@@ -18,10 +18,11 @@ module LibraryResolutionSpec (spec) where
 import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, finally, throwIO, try)
 import Control.Monad (forM_)
+import Control.Monad.IO.Class (liftIO)
 import Data.Char (toLower)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (nub, sort)
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.Time.Clock.POSIX (getPOSIXTime)
@@ -56,7 +57,10 @@ import qualified LSP.Core.Shake as Shake
 import LSP.L4.FolderListing (cachedListingWith, newListingCache)
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
-  ( LibraryCandidate (..)
+  ( GetImportEdges (..)
+  , GetImports (..)
+  , ImportResult (..)
+  , LibraryCandidate (..)
   , LibraryProbe (..)
   , LibraryResolution (..)
   , LibraryScope (..)
@@ -509,8 +513,9 @@ spec = around withSandbox $
       -- their length, times the number of questions. Measured 2026-12-12 on a
       -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
       -- 150 characters: 47 KB allocated for each name when the folder is folded
-      -- at each question, 8 to 10 KB (in this example alone, and in the whole
-      -- suite) when it is folded once for as long as its listing is kept. The example checks one file in a folder of its own and
+      -- at each question, 8 to 11 KB (in this example alone, in its group and in
+      -- the whole suite) when it is folded once for as long as its listing is
+      -- kept. The example checks one file in a folder of its own and
       -- in a folder beside 3,000 such names, both still for two seconds, and
       -- bounds the difference at 25 KB a name. It reads the bytes the runtime
       -- allocated (the suite runs with +RTS -T) and not a count of folds, so
@@ -618,23 +623,42 @@ spec = around withSandbox $
         second.winner `shouldSatisfy` isNothing
         variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
 
-      -- The three rules that resolve one IMPORT meet the same listing, so they
-      -- give one answer: another resolution that reads the folder between them
-      -- used to make the third answer differently from the second.
-      it "gives one answer to every resolution of an import after the folder changed" $ \ sb -> do
-        p <- plant sb.rootDir "rates"
-        (probe, _) <- keeping caseInsensitiveDisk
-        first <- resolveFrom probe sb inRoot "rates"
-        winnerFile first `shouldBe` Just p
-        aSecond
-        renameFile p (sb.rootDir </> "Rates.l4")
-        zzother <- plant sb.rootDir "zzother"
-        forM_ [1, 2 :: Int] $ \ _ -> do
-          again <- resolveFrom probe sb inRoot "rates"
-          again.winner `shouldSatisfy` isNothing
-          variantsByTier again `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
-          other <- resolveFrom probe sb inRoot "zzother"
-          winnerFile other `shouldBe` Just zzother
+      -- The rules that resolve an IMPORT meet one listing, so they give one
+      -- answer: GetImports (what the file imports) and GetImportEdges (the same,
+      -- with the range of each IMPORT; an unresolved one is in neither) are read for two files that write `IMPORT rates`, one
+      -- before `rates.l4` is renamed to `Rates.l4` and one after, in one
+      -- session, on a disk that ignores capitals. The first resolves; the
+      -- second is refused by both, and says so in one diagnostic. A listing
+      -- that is not read again after the rename gives the second file the
+      -- first's answer, since the disk says yes to `rates.l4` either way.
+      it "gives the rules one answer to an import after the folder changed" $ \ _ -> whereKept do
+        let importsRates = "IMPORT rates\n\nx MEANS 1\n"
+        withTree "rules-after-rename" [("a", importsRates), ("b", importsRates), ("rates", "`rates marker` MEANS TRUE\n")] \ dir -> do
+          threadDelay 2200000
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          let asked file = do
+                let nfp = toNormalizedFilePath (dir </> file <.> "l4")
+                    uri = normalizedFilePathToUri nfp
+                _ <- Shake.addVirtualFileFromFS nfp
+                imports <- Shake.use GetImports uri
+                edges <- Shake.use GetImportEdges uri
+                pure (uri, [ r.moduleUri | r <- fromMaybe [] imports ], [ u | (_, u) <- fromMaybe [] edges ])
+          (_, diags, (uriA, importsA, edgesA, _, importsB, edgesB)) <-
+            oneshotL4ActionAndDiagnosticsOn caseInsensitiveDisk AmbientLibraries evalConfig (dir </> "a.l4") \ _ -> do
+              (uriA', importsA', edgesA') <- asked "a"
+              liftIO $ do
+                threadDelay 1100000
+                renameFile (dir </> "rates.l4") (dir </> "Rates.l4")
+              (uriB', importsB', edgesB') <- asked "b"
+              pure (uriA', importsA', edgesA', uriB', importsB', edgesB')
+          -- before the rename: one import, resolved, and the same by both rules
+          length edgesA `shouldBe` 1
+          importsA `shouldBe` edgesA
+          importsA `shouldNotBe` [uriA]
+          -- after it: refused by both
+          edgesB `shouldBe` []
+          importsB `shouldBe` []
+          length [ () | d <- diags, "I could not find a module with this name: rates" `T.isInfixOf` d.fdLspDiagnostic._message ] `shouldBe` 1
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded
