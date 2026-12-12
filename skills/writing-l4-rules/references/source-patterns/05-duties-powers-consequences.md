@@ -926,6 +926,8 @@ GIVETH A DEONTIC Role Act
 ```
 
 No `OF` is needed: under `HENCE` the next duty's window starts at the act that completed the one before ([regulative.md](../regulative.md), "`WITHIN` — deadlines").
+Leave the `MAY` without a `WITHIN` here.
+With one, the two dialects part when the permission lapses unused: `unstable` takes the `LEST` (commit `04223450a7`, 2026-07-06) and `main` continues with the `HENCE`, which would arm the Buyer's duty although nobody invoiced (`origin/main`, `Machine.hs:927-929`, read on 2026-12-12 and not run).
 Invoice 10 May, payment 9 June: `FULFILLED`; payment 10 June: `DEONTIC BREACHED` (same probe).
 Use the chain when the first sentence makes the duty arise at the invoice, as "pay each invoice" does.
 The invoice is an act the contract takes for granted, and when another clause regulates invoicing (who may or must send it, by when, on what condition) the chain joins the two.
