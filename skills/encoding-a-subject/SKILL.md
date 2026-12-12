@@ -38,6 +38,7 @@ Which seats a law needs, how their questions are put and where to record them ar
 - **Know the target, and do not confuse it with the binary.** The brief names the target compiler, `main` or `unstable`: the one that has to read the deposit. The `l4` you run is a different question. Commons wants encodings a `main` build can read, so the target is `main` unless the brief says `unstable`, and running an `unstable` binary does not license `unstable` syntax. Write inside what `writing-l4-rules/references/dialects.md` says `main` reads, and let `check.sh` (step 7) confirm it with a main build.
 - **Get a current `l4`.** Install it with this plugin's `scripts/install-l4.sh`, which fetches the release it was built against and checks its digest, or download an archive from [`legalese/prereleases`](https://github.com/legalese/prereleases/releases) — each carries a `BUILD-INFO.txt` naming the commit it was built from.
   `l4 --version` prints the build, as a release line or as `dev` for a build from a working tree; the `BUILD-INFO.txt` of an archive is the record for a binary old enough not to answer it (the flag landed on `unstable` on 2026-10-14 and on `main` the next day).
+  `check.sh` (step 7) copies that line into `encoding.json`, so write with a prerelease or `main` build: a build that says `dev` leaves no record of what checked the encoding.
   The authoring skill documents the language as it is on `unstable`; **a binary older than the skill rejects constructs the skill tells you exist**, and the symptom is a parse error that reads like your mistake.
   Measured: `@lang en`, a spelling of the `@lang` declaration the authoring skill documents, is a parse error at line 1 on the 7 September 2026 prerelease.
   Note that `install-l4.sh` links `~/.local/bin/l4`, replacing whatever was there.
@@ -166,6 +167,16 @@ A module `main` does not finish within `L4_MAIN_TIMEOUT` seconds (300 unless you
 The check counts error diagnostics and assertion lines and nothing else.
 It sees a module `main` rejects, and a difference that changes an `#ASSERT`'s outcome.
 It does not see a different `#TRACE` outcome, because a trace prints no assertion line: for the rows `dialects.md` marks as degrading, run the file with both builds and compare the traces yourself.
+
+**It also writes down which builds checked the encoding.**
+When it has run every module, it adds to a `checked_with` list in the `encoding.json` beside the modules one row for your `l4` (role `writer`) and, with the target `main`, one for the main build (role `main-check`).
+A row holds the first line of that build's `l4 --version` as `build`, its `commit`, the `role`, the `target`, the UTC date as `checked_at`, `basis: "measured"`, and `clean`.
+`clean` is true only when that build's own counts show no unexpected error and no refused assertion, and, for the main build, every module also read the same as on yours.
+A rerun replaces the row with the same `build` and `role`, keeps the rows for other builds, and changes nothing else in the file.
+A build whose `--version` says `dev`, fails, or prints something that is not a build line gets no row, and a line on stderr says so.
+The same goes, with a line saying why, for an `encoding.json` that is missing, is not written one member to a line, or already has a `checked_with` that is not a list.
+The exit status is the same with or without the recording.
+`l4_version` in `encoding.json` is the older, coarser field and is left alone: it usually names an extension release (`1.6.98 (stable, L4 VS Code extension)`), not a compiler build.
 
 ### 8. The independent test pass (recommended)
 

@@ -33,6 +33,11 @@ For target `main`, `NOTES.md` also carries the output of `check.sh` with its mai
 Put the main step's result in the `checks` field of `encoding.json` as well.
 If you copy `check.sh` into the encoding's folder, copy `fetch-main-l4.sh` beside it.
 
+`check.sh` also records the builds itself, in a `checked_with` list in the `encoding.json` beside it: one row for the `l4` that ran the modules (role `writer`) and, for target `main`, one for the main build (role `main-check`).
+Each row carries the `l4 --version` line verbatim, the commit it names, the target, the UTC date, `basis: "measured"` and whether the run was `clean`.
+A build that says `dev` records nothing, so run it with a prerelease or `main` build.
+The older `l4_version` field is a coarse label (usually an extension release) and `check.sh` does not touch it.
+
 ## The commands
 
 Before you push, check the source's licence, because what you push to Commons, or to a fork of it, is public.

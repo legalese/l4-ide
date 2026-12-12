@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Tests for the `checked_with` step of check.sh.  Run:  python3 -I skills/encoding-a-subject/assets/test_checked_with.py
+
+Every fixture is built in a temporary directory inside the test, and every l4 is a shell shim that prints a
+version line and answers `run`, so no real build is needed and nothing is fetched (L4_MAIN is always set).
+Nothing outside the temporary directory is read or written.
+"""
+import datetime
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+CHECK = os.path.join(HERE, "check.sh")
+
+UNSTABLE = "unstable-20261211-6831db5 (unstable, 6831db5, 2026-12-11)"
+MAIN98 = "1.6.98 (main, 7689b0d, 2026-10-19)"
+MAIN113 = "1.6.113 (main, 96cbcca, 2026-12-03)"
+
+# Not pretty on purpose: no final newline, a \u escape and a raw non-ASCII character, an inline array, a nested
+# object, an empty array. A tool that parsed and re-printed the file would change several of these.
+BASE = """{
+  "id": "x",
+  "display_name": "Pensions — Act caf\\u00e9",
+  "modules": ["a.l4", "b.l4"],
+  "scope": "s — t",
+  "forks": {
+    "F1": "one"
+  },
+  "projections": []
+}"""
+
+SHIM_RUN = {
+    "ok": 'echo "Checking succeeded."',
+    # an #ASSERT whose expression refuses: a Warning, on the line after `Message:`
+    "refuse": 'printf "File: a.l4\\n  Range: 1:1-1:2\\n  Severity: DiagnosticSeverity_Warning\\n  Message:\\n    assertion refused: boom\\n"',
+}
+
+
+def shim(path, version, mode="ok", version_rc=0):
+    """An `l4` that answers --version with `version` (printing nothing when it is None) and `run` as `mode` says."""
+    say = "exit %d" % version_rc if version is None else "echo %s; exit %d" % (shlex.quote(version), version_rc)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#!/bin/sh\ncase \"$1\" in\n  --version) %s ;;\n  run|check) %s ;;\nesac\n" % (say, SHIM_RUN[mode]))
+    os.chmod(path, 0o755)
+    return path
+
+
+class CheckedWith(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = os.path.realpath(self._tmp.name)
+        self.n = 0
+
+    def folder(self, encoding=BASE):
+        """A new encoding folder with one module, and an encoding.json holding `encoding` unless that is None."""
+        self.n += 1
+        d = os.path.join(self.tmp, "enc%d" % self.n)
+        os.mkdir(d)
+        with open(os.path.join(d, "a.l4"), "w", encoding="utf-8") as f:
+            f.write("-- not read by the shim\n")
+        if encoding is not None:
+            with open(os.path.join(d, "encoding.json"), "wb") as f:
+                f.write(encoding.encode("utf-8"))
+        return d
+
+    def l4(self, version, mode="ok", version_rc=0):
+        self.n += 1
+        return shim(os.path.join(self.tmp, "l4-%d" % self.n), version, mode, version_rc)
+
+    def run_check(self, d, l4, main=None, target=None):
+        """Run check.sh over d. With `main` the target is main and L4_MAIN is that shim; otherwise the target is unstable."""
+        env = {"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, "L4": l4}
+        if main is not None:
+            env["L4_TARGET"] = target or "main"
+            env["L4_MAIN"] = main
+        else:
+            env["L4_TARGET"] = "unstable"
+        before = datetime.datetime.now(datetime.timezone.utc).date()
+        r = subprocess.run(["bash", CHECK, d], env=env, capture_output=True, text=True, timeout=120)
+        after = datetime.datetime.now(datetime.timezone.utc).date()
+        r.days = {before.isoformat(), after.isoformat()}  # the UTC date at either end of the run
+        return r
+
+    def read(self, d):
+        with open(os.path.join(d, "encoding.json"), "rb") as f:
+            return f.read().decode("utf-8")
+
+    def rows(self, d):
+        return json.loads(self.read(d))["checked_with"]
+
+    def lines(self, r, stream="stdout"):
+        return [l for l in getattr(r, stream).splitlines() if l.startswith("checked_with:")]
+
+    # ---- a row is written -------------------------------------------------------------------------------------
+
+    def test_writer_row_is_written_with_every_field(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rows = self.rows(d)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(
+            list(row),
+            ["build", "commit", "role", "target", "checked_at", "basis", "clean"],
+        )
+        self.assertEqual(row["build"], UNSTABLE)
+        self.assertEqual(row["commit"], "6831db5")
+        self.assertEqual(row["role"], "writer")
+        self.assertEqual(row["target"], "unstable")
+        self.assertIn(row["checked_at"], r.days)
+        self.assertRegex(row["checked_at"], r"^\d{4}-\d\d-\d\d$")
+        self.assertEqual(row["basis"], "measured")
+        self.assertIs(row["clean"], True)
+        self.assertEqual(len(self.lines(r)), 1, r.stdout)
+        self.assertIn(UNSTABLE, self.lines(r)[0])
+
+    def test_the_only_change_to_stdout_and_the_exit_status_is_the_summary_line(self):
+        with_json = self.folder()
+        without = self.folder(encoding=None)
+        l4 = self.l4(UNSTABLE)
+        a = self.run_check(with_json, l4)
+        b = self.run_check(without, l4)
+        self.assertEqual(a.returncode, b.returncode)
+        self.assertEqual([l for l in a.stdout.splitlines() if not l.startswith("checked_with:")], b.stdout.splitlines())
+        self.assertEqual(self.lines(b), [])
+
+    def test_exit_status_is_the_same_when_the_run_is_red(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE, mode="refuse"))
+        plain = self.run_check(self.folder(encoding=None), self.l4(UNSTABLE, mode="refuse"))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(plain.returncode, 1)
+        self.assertIs(self.rows(d)[0]["clean"], False)
+
+    def test_commit_is_null_when_the_line_names_none(self):
+        d = self.folder()
+        self.run_check(d, self.l4("1.6.98 (main, 2026-10-19)"))
+        self.assertIsNone(self.rows(d)[0]["commit"])
+
+    def test_main_target_writes_the_main_check_row_as_well(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE), main=self.l4(MAIN98))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        w, m = self.rows(d)
+        self.assertEqual((w["role"], w["build"], w["target"], w["clean"]), ("writer", UNSTABLE, "main", True))
+        self.assertEqual((m["role"], m["build"], m["commit"], m["target"], m["clean"]), ("main-check", MAIN98, "7689b0d", "main", True))
+        self.assertEqual(m["basis"], "measured")
+        self.assertIn(m["checked_at"], r.days)
+        self.assertEqual(len(self.lines(r)), 1)
+        self.assertIn(MAIN98, self.lines(r)[0])
+
+    def test_unstable_target_writes_no_main_check_row(self):
+        d = self.folder()
+        self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual([x["role"] for x in self.rows(d)], ["writer"])
+
+    # ---- reruns replace, other rows stay ----------------------------------------------------------------------
+
+    def test_a_rerun_replaces_the_row_and_does_not_duplicate_it(self):
+        d = self.folder()
+        l4 = self.l4(UNSTABLE)
+        self.run_check(d, l4)
+        first = self.read(d)
+        self.run_check(d, l4)
+        self.assertEqual(len(self.rows(d)), 1)
+        self.assertEqual(self.read(d), first)  # same build, same day, same counts: the same bytes
+        # the same build, now unclean: the row is replaced in place and says so
+        self.run_check(d, self.l4(UNSTABLE, mode="refuse"))
+        self.assertEqual([x["clean"] for x in self.rows(d)], [False])
+
+    def test_rows_for_other_builds_are_kept_and_a_rerun_keeps_their_order(self):
+        d = self.folder()
+        a, b = self.l4(UNSTABLE), self.l4("unstable-20261201-aaaaaaa (unstable, aaaaaaa, 2026-12-01)")
+        self.run_check(d, a)
+        self.run_check(d, b)
+        self.assertEqual([x["commit"] for x in self.rows(d)], ["6831db5", "aaaaaaa"])
+        self.run_check(d, self.l4(UNSTABLE, mode="refuse"))
+        self.assertEqual([(x["commit"], x["clean"]) for x in self.rows(d)], [("6831db5", False), ("aaaaaaa", True)])
+
+    def test_one_build_in_both_roles_gives_two_rows_and_a_rerun_keeps_two(self):
+        d = self.folder()
+        same = self.l4(MAIN98)
+        self.run_check(d, same, main=same)
+        self.assertEqual([(x["role"], x["build"]) for x in self.rows(d)], [("writer", MAIN98), ("main-check", MAIN98)])
+        self.run_check(d, same, main=same)
+        self.assertEqual(len(self.rows(d)), 2)
+
+    def test_an_existing_list_is_replaced_where_it_stands_and_foreign_rows_stay(self):
+        enc = (
+            '{\n  "id": "x",\n  "checked_with": [\n    "a note somebody typed",\n'
+            '    {\n      "build": "old-build (main)",\n      "role": "writer"\n    }\n  ],\n  "scope": "after"\n}\n'
+        )
+        d = self.folder(enc)
+        self.run_check(d, self.l4(UNSTABLE))
+        doc = json.loads(self.read(d))
+        self.assertEqual(list(doc), ["id", "checked_with", "scope"])
+        self.assertEqual(doc["scope"], "after")
+        self.assertEqual(doc["checked_with"][0], "a note somebody typed")
+        self.assertEqual(doc["checked_with"][1], {"build": "old-build (main)", "role": "writer"})
+        self.assertEqual(doc["checked_with"][2]["build"], UNSTABLE)
+        text = self.read(d)
+        self.assertTrue(text.startswith('{\n  "id": "x",\n  "checked_with": [\n'))
+        self.assertTrue(text.endswith('  ],\n  "scope": "after"\n}\n'), text)
+
+    # ---- the rest of the file is not touched ------------------------------------------------------------------
+
+    def test_every_other_byte_of_encoding_json_is_kept(self):
+        for tail in ("", "\n"):  # with and without a final newline: 572 of 1373 Commons files have none
+            d = self.folder(BASE + tail)
+            self.run_check(d, self.l4(UNSTABLE))
+            new = self.read(d)
+            body = BASE[: -len("\n}")]  # everything up to the end of the last member
+            self.assertTrue(new.startswith(body + ',\n  "checked_with": [\n    {\n      "build": '), new)
+            self.assertTrue(new.endswith("    }\n  ]\n}" + tail), repr(new[-30:]))
+            self.assertIn("caf\\u00e9", new)  # the escape was not turned into a character
+            self.assertIn("—", new)  # and the raw character was not turned into an escape
+            self.assertIn('["a.l4", "b.l4"]', new)  # the inline array was not exploded
+            self.assertEqual(
+                list(json.loads(new)),
+                ["id", "display_name", "modules", "scope", "forks", "projections", "checked_with"],
+            )
+
+    def test_the_file_mode_survives(self):
+        d = self.folder()
+        os.chmod(os.path.join(d, "encoding.json"), 0o640)
+        self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(os.stat(os.path.join(d, "encoding.json")).st_mode & 0o777, 0o640)
+        self.assertEqual(sorted(os.listdir(d)), ["a.l4", "encoding.json"])  # no temporary file left behind
+
+    # ---- a build that names nothing gets no row ---------------------------------------------------------------
+
+    def test_dev_writes_no_row_and_says_so(self):
+        d = self.folder()
+        before = self.read(d)
+        r = self.run_check(d, self.l4("dev"))
+        self.assertEqual(self.read(d), before)
+        self.assertIn(
+            "checked_with: no row written for writer: l4 --version says dev; point L4 at a prerelease or main build to record one",
+            r.stderr,
+        )
+        self.assertEqual(self.lines(r), [])
+        self.assertEqual(r.returncode, 0)
+
+    def test_a_version_that_fails_or_is_not_a_build_line_writes_no_row(self):
+        for version, rc, why in (
+            (None, 1, "fails or prints nothing"),
+            ("dev", 1, "fails or prints nothing"),
+            ("Usage: l4 [COMMAND]", 0, "not a build line"),
+        ):
+            d = self.folder()
+            before = self.read(d)
+            r = self.run_check(d, self.l4(version, version_rc=rc))
+            self.assertEqual(self.read(d), before, version)
+            self.assertIn("checked_with: no row written for writer: l4 --version " + ("fails" if "fails" in why else "prints"), r.stderr)
+            self.assertIn(why, r.stderr)
+            self.assertEqual(self.lines(r), [])
+
+    def test_a_dev_writer_still_records_the_main_build(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4("dev"), main=self.l4(MAIN98))
+        self.assertEqual([x["role"] for x in self.rows(d)], ["main-check"])
+        self.assertIn("no row written for writer: l4 --version says dev", r.stderr)
+
+    def test_a_main_build_that_says_nothing_gets_no_row(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE), main=self.l4(None))
+        self.assertEqual([x["role"] for x in self.rows(d)], ["writer"])
+        self.assertIn("no row written for main-check: l4 --version fails or prints nothing; point L4_MAIN at", r.stderr)
+
+    # ---- clean --------------------------------------------------------------------------------------------------
+
+    def test_a_refused_assertion_on_either_build_makes_that_row_unclean(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE), main=self.l4(MAIN98, mode="refuse"))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual([(x["role"], x["clean"]) for x in self.rows(d)], [("writer", True), ("main-check", False)])
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE, mode="refuse"), main=self.l4(MAIN98, mode="refuse"))
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual([(x["role"], x["clean"]) for x in self.rows(d)], [("writer", False), ("main-check", False)])
+
+    def test_a_module_that_reads_differently_on_main_makes_the_main_row_unclean(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE, mode="refuse"), main=self.l4(MAIN98))
+        self.assertIn("reads differently on main", r.stdout)
+        self.assertEqual([(x["role"], x["clean"]) for x in self.rows(d)], [("writer", False), ("main-check", False)])
+
+    # ---- when nothing can be written ----------------------------------------------------------------------------
+
+    def test_no_encoding_json_is_a_notice_and_creates_nothing(self):
+        d = self.folder(encoding=None)
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(len(re.findall(r"^checked_with: nothing recorded", r.stderr, re.M)), 1, r.stderr)
+        self.assertEqual(os.listdir(d), ["a.l4"])
+
+    def test_a_checked_with_that_is_not_a_list_is_left_alone(self):
+        enc = '{\n  "id": "x",\n  "checked_with": {\n    "l4": "by hand"\n  }\n}\n'
+        d = self.folder(enc)
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(self.read(d), enc)
+        self.assertIn("checked_with: no row written: checked_with in encoding.json is a dict, not a list", r.stderr)
+        self.assertEqual(r.returncode, 0)
+
+    def test_a_file_that_is_not_json_or_not_one_member_to_a_line_is_left_alone(self):
+        for enc in ('{"id": "x", "scope": "y"}\n', "not json at all\n", '["a"]\n', "{}\n", '{\n  "id": "x",\n  "id": "y"\n}\n'):
+            d = self.folder(enc)
+            r = self.run_check(d, self.l4(UNSTABLE))
+            self.assertEqual(self.read(d), enc, enc)
+            self.assertIn("checked_with: no row written:", r.stderr, enc)
+            self.assertEqual(self.lines(r), [], enc)
+            self.assertEqual(r.returncode, 0)
+
+    def test_an_early_exit_writes_nothing(self):
+        # target main with L4_MAIN naming an unstable build: check.sh exits 2 before it checks anything
+        d = self.folder()
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE), main=self.l4(UNSTABLE))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.read(d), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

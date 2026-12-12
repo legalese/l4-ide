@@ -41,11 +41,28 @@
 # A `NOTE:` line (an assertion that took a TYPICALLY default) also moves the message
 # below `Message:`; l4-cli-test runs this script on a module with both layouts.
 #
+# WHAT IT WRITES DOWN. A run that gets to the end records which l4 builds did the checking, in a list
+# `checked_with` in DIR/encoding.json: one row for your l4 (role `writer`) and, with the target main, one for the
+# main build (role `main-check`). A row holds `build` (the first line of `l4 --version`, verbatim), `commit` (the short
+# commit that line names, or null), `role`, `target`, `checked_at` (the UTC date), `basis` (always `measured`) and
+# `clean`. For `writer`, `clean` is true when every module met the exit-status test above on that build's own counts
+# (no error but the expected failed assertions, no refused assertion, exactly the expected failures). For `main-check`
+# it is true when the same holds of the main counts and every module read the same on main (not timed out, not
+# different). A row is replaced when its `build` and `role` are already in the list, and other rows are kept, so a
+# rerun does not pile up rows. Only `checked_with` is touched: the rest of the file is kept byte for byte, apart from
+# a comma and the new key when the list is new. A build whose `--version` says `dev` (a working tree), fails, or
+# prints something that is not a build line gets NO row, and a line on stderr says so: a row that names nothing is
+# worse than none. With no encoding.json in DIR, or no python3, or a `checked_with` that is not a list, nothing
+# is written and one line on stderr says why. Recording never changes the exit status, and a run that ends early
+# (exit 2, a signal) writes nothing. When rows are written, one line on stdout begins `checked_with:`.
+# `l4_version` in encoding.json is an older, coarser field (an extension release, not a compiler build).
+#
 # Usage:  check.sh [DIR]          (DIR defaults to the directory this script is in)
 # Env:    L4         the l4 binary you write with        (default: `l4` on PATH)
 #         L4_TARGET  main | unstable                    (default: main)
 #                    `unstable` skips the main check and says so on stderr; stdout and the exit
-#                    status are then what this script printed before the target check existed.
+#                    status are then what this script printed before the target check existed,
+#                    plus the one `checked_with:` line when rows were written.
 #         L4_MAIN    the path of a main-build l4         (default: whatever fetch-main-l4.sh,
 #                    next to this script, prints: the newest main build, cached)
 #         L4_FETCH   a fetch-main-l4.sh somewhere else   (default: next to this script)
@@ -184,6 +201,7 @@ esac
 
 status=0 total_err=0 total_ok=0 total_bad=0 total_ref=0 n=0
 m_err=0 m_ok=0 m_bad=0 m_ref=0 differ=0
+w_clean=1 m_clean=1   # for the checked_with rows: your l4's own counts, and the main build's counts and verdicts
 if [ "$TARGET" = main ]; then
   echo "target: main. Each module is run with your l4 and with the main build below; the main columns must match."
   echo "main build: ${MAIN_VERSION:-unversioned}"
@@ -205,7 +223,7 @@ for f in "$DIR"/*.l4; do
     echo "check.sh: your l4 ('$L4') printed nothing it recognises for $m, so the target check cannot compare anything. A run with this step missing is not a full check." >&2
     exit 2
   fi
-  [ $((err - bad)) -eq 0 ] && [ "$ref" -eq 0 ] && [ "$bad" -eq "$exp" ] || status=1
+  [ $((err - bad)) -eq 0 ] && [ "$ref" -eq 0 ] && [ "$bad" -eq "$exp" ] || { status=1; w_clean=0; }
   total_err=$((total_err + err)) total_ok=$((total_ok + ok)) total_bad=$((total_bad + bad)) total_ref=$((total_ref + ref)) n=$((n + 1))
   if [ "$TARGET" = main ]; then
     # The same module, the same counting, with the main build. JL4_LIBRARY_PATH is unset for it: a
@@ -242,7 +260,8 @@ for f in "$DIR"/*.l4; do
     elif [ "$mrc" != 0 ] && [ "$merr" -eq 0 ] && [ "$rc" = 0 ]; then
       verdict="reads differently on main (it exited $mrc and printed no error)"
     fi
-    [ "$verdict" = same ] || { status=1; differ=$((differ + 1)); }
+    [ "$verdict" = same ] || { status=1; differ=$((differ + 1)); m_clean=0; }
+    [ $((merr - mbad)) -eq 0 ] && [ "$mref" -eq 0 ] && [ "$mbad" -eq "$exp" ] || m_clean=0
     printf '%-40s %7d %9d %7d %8d %9d | %6d %9d %7d %8d  %s\n' "$m" "$err" "$ok" "$bad" "$ref" "$exp" "$merr" "$mok" "$mbad" "$mref" "$verdict"
     if [ "$verdict" != same ] && [ "$merr" -gt 0 ]; then
       printf '    main says: %s\n' "$(printf '%s\n' "$mout" | first_error)"
@@ -265,4 +284,167 @@ if [ "$TARGET" = main ]; then
     echo "(target main: $differ module(s) read differently on main, so this encoding is not readable by main as it stands; see references/dialects.md in the writing-l4-rules skill, or set L4_TARGET=unstable if the brief says the target is unstable)"
   fi
 fi
+
+# --- write down which builds did the checking (the header says what, and when it does not) ----------
+# Everything here goes to stderr except the one summary line, and nothing here can change $status.
+# The edit is a splice, not a rewrite: python3 finds where the top-level `checked_with` value is (or where a new
+# key would go, after the last member) and replaces only that stretch of the file, so every other byte of
+# encoding.json, its key order, its indent and whether it ends in a newline, is what it was.
+record_checked_with() {
+  local ej="$DIR/encoding.json" today wout wrc wver PY
+  if [ ! -f "$ej" ]; then
+    echo "checked_with: nothing recorded: there is no encoding.json in $DIR to record the builds in." >&2
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "checked_with: no row written: python3 is needed to edit encoding.json and was not found on PATH." >&2
+    return 0
+  fi
+  today="$(date -u +%Y-%m-%d)"
+  wrc=0; wout="$("$L4" --version 2>/dev/null </dev/null)" || wrc=$?
+  wver="$(printf '%s\n' "$wout" | tr -d '\000\r' | head -n 1)"
+  local args=(writer "$wrc" "$wver" "$w_clean" L4)
+  if [ "$TARGET" = main ]; then
+    args+=(main-check 0 "$MAIN_VERSION" "$m_clean" L4_MAIN)
+  fi
+  IFS= read -r -d '' PY <<'PYEOF'
+import json, os, re, shutil, sys, tempfile
+
+BUILD_LINE = re.compile(r"^[^\s()]+ \(([^()]*)\)$")
+SHORT_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+class Fail(Exception):
+    pass
+
+
+def row_for(role, rc, line, clean, envname, target, date):
+    """The row for one build, or None after saying on stderr why there is none."""
+    line = line.rstrip()
+    m = BUILD_LINE.match(line)
+    if rc != "0" or not line:
+        why = "l4 --version fails or prints nothing"
+    elif line == "dev":
+        why = "l4 --version says dev"
+    elif not m:
+        why = "l4 --version prints %r, which is not a build line" % line[:60]
+    else:
+        parts = [p.strip() for p in m.group(1).split(",")]
+        commit = next((p for p in parts[1:] if SHORT_COMMIT.match(p)), None)
+        return {
+            "build": line,
+            "commit": commit,
+            "role": role,
+            "target": target,
+            "checked_at": date,
+            "basis": "measured",
+            "clean": clean == "1",
+        }
+    print("checked_with: no row written for %s: %s; point %s at a prerelease or main build to record one" % (role, why, envname), file=sys.stderr)
+    return None
+
+
+def dump(value, base, unit, nl):
+    # json.dumps puts a raw newline only where it indents; newlines inside strings are escaped
+    return json.dumps(value, indent=unit, ensure_ascii=False).replace("\n", nl + base)
+
+
+def splice(text, rows):
+    doc = json.loads(text)
+    if not isinstance(doc, dict):
+        raise Fail("the top level of encoding.json is not an object")
+    dec = json.JSONDecoder()
+    n = len(text)
+
+    def skip(i):
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        return i
+
+    i = skip(0)
+    opener = i
+    i = skip(i + 1)
+    members = []  # (key, start of key, start of value, end of value)
+    while text[i] != "}":
+        ks = i
+        key, i = dec.raw_decode(text, i)
+        i = skip(i)
+        vs = skip(i + 1)
+        _, ve = dec.raw_decode(text, vs)
+        members.append((key, ks, vs, ve))
+        i = skip(ve)
+        if text[i] == ",":
+            i = skip(i + 1)
+    if not members or [m[0] for m in members] != list(doc.keys()):
+        raise Fail("cannot find the members of encoding.json reliably (no members, or a repeated key)")
+    lead = re.fullmatch(r"[ \t]*(\r?\n)([ \t]*)", text[opener + 1 : members[0][1]])
+    if not lead:
+        raise Fail("encoding.json does not have one member to a line")
+    nl, unit = lead.group(1), lead.group(2)
+    have = [m for m in members if m[0] == "checked_with"]
+    merged = list(doc.get("checked_with", []))
+    if "checked_with" in doc and not isinstance(doc["checked_with"], list):
+        raise Fail("checked_with in encoding.json is a %s, not a list; rename or remove it, then rerun" % type(doc["checked_with"]).__name__)
+    for r in rows:
+        for j, e in enumerate(merged):
+            if isinstance(e, dict) and e.get("build") == r["build"] and e.get("role") == r["role"]:
+                merged[j] = r
+                break
+        else:
+            merged.append(r)
+    if have:
+        _, ks, vs, ve = have[0]
+        sol = text.rfind("\n", 0, ks) + 1
+        base = text[sol:ks] if not text[sol:ks].strip(" \t") else unit
+        new = text[:vs] + dump(merged, base, unit, nl) + text[ve:]
+    else:
+        end = members[-1][3]
+        new = text[:end] + "," + nl + unit + '"checked_with": ' + dump(merged, unit, unit, nl) + text[end:]
+    want = dict(doc)
+    want["checked_with"] = merged
+    got = json.loads(new)
+    if got != want or list(got.keys()) != list(want.keys()):
+        raise Fail("the edit did not come out as planned, so it was not written")
+    return new
+
+
+def main(argv):
+    path, target, date = argv[0:3]
+    spec = argv[3:]
+    rows = []
+    for k in range(0, len(spec), 5):
+        row = row_for(*spec[k : k + 5], target, date)
+        if row:
+            rows.append(row)
+    if not rows:
+        return
+    real = os.path.realpath(path)
+    with open(real, "rb") as f:
+        text = f.read().decode("utf-8")
+    new = splice(text, rows)
+    if new != text:
+        fd, tmp = tempfile.mkstemp(prefix=".encoding.json.", dir=os.path.dirname(real))
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(new.encode("utf-8"))
+            shutil.copymode(real, tmp)
+            os.replace(tmp, real)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+    print("checked_with: recorded %d row(s) in %s: %s" % (len(rows), path, "; ".join("%s %s, clean=%s" % (r["role"], r["build"], str(r["clean"]).lower()) for r in rows)))
+
+
+try:
+    main(sys.argv[1:])
+except Fail as e:
+    print("checked_with: no row written: %s" % e, file=sys.stderr)
+except Exception as e:
+    print("checked_with: no row written: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+PYEOF
+  python3 -I -c "$PY" "$ej" "$TARGET" "$today" "${args[@]}"
+  return 0
+}
+record_checked_with
 exit $status
