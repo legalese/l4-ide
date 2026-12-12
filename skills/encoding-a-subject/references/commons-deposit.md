@@ -34,7 +34,7 @@ Put the main step's result in the `checks` field of `encoding.json` as well.
 If you copy `check.sh` into the encoding's folder, copy `fetch-main-l4.sh` beside it.
 
 `check.sh` also records the builds itself, in a `checked_with` list in the `encoding.json` of the folder whose modules it ran (the folder it is in, unless you give it another): one row for the `l4` that ran the modules (role `writer`) and, for target `main`, one for the main build (role `main-check`).
-Each row carries the first line of `l4 --version`, with trailing whitespace stripped, the commit it names, the target, the UTC date, `basis: "measured"`, whether the run was `clean`, and `modules_sha256`, which step 7 of `SKILL.md` defines.
+Each row carries the first line of `l4 --version`, with trailing whitespace stripped, the commit it names, the target, the UTC date, `basis: "measured"`, whether the run was `clean`, and `modules_sha256`, which step 7 of `SKILL.md` defines (a digest of the checked `.l4` files, sorted by basename in byte order, as with `LC_ALL=C sort`).
 A build that says `dev` gets no row of its own, and the other build's row is still written, so run with a prerelease or `main` build.
 The older `l4_version` field is a coarse label (usually an extension release) and `check.sh` does not touch it.
 

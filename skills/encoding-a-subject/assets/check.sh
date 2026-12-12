@@ -46,9 +46,11 @@
 # unless you give another): one row for your l4 (role `writer`) and, with the target main, one for the main build
 # (role `main-check`). A row holds `build` (the first line of `l4 --version`, with trailing whitespace stripped),
 # `commit` (the short commit that line names, or null), `role`, `target`, `checked_at` (the UTC date), `basis` (always
-# `measured`), `clean` and `modules_sha256`. `modules_sha256` is the lowercase hex sha256 of the checked .l4 files in
-# sorted basename order, each contributing its basename, a NUL byte, its bytes and a NUL byte, so a row can be told
-# from a later state of the modules. For `writer`, `clean` is true when every module met the exit-status test above on
+# `measured`), `clean` and `modules_sha256`. `modules_sha256` is the lowercase hex sha256 of the checked .l4 files,
+# sorted by basename in byte order (as with `LC_ALL=C sort`, not the shell's glob order), each contributing its
+# basename, a NUL byte, its bytes and a NUL byte, so a row can be told from a later state of the modules. It is taken
+# before the first module runs and again when the run ends; if the two differ (a module was added, removed or edited
+# during the run) no row is written, and one line on stderr says so. For `writer`, `clean` is true when every module met the exit-status test above on
 # that build's own counts (no error but the expected failed assertions, no refused assertion, exactly the expected
 # failures) and your l4's `run` printed what a real `l4 run` prints for every module (a crash or empty output is not
 # clean, though it leaves the exit status alone). For `main-check` it is true when the same holds of the main counts
@@ -139,7 +141,8 @@ trap 'cleanup; exit 129' HUP
 # starts with "File:" or "Evaluation[". Output with none of them did not come from an l4 that ran
 # the module (a stub, `true`, a crash), and a count of zero from it is not a reading of the module.
 produced_output() {
-  printf '%s\n' "$1" | grep -a -q -E '^(Checking succeeded|File:|Evaluation\[)'
+  # a here-string, not a pipe: grep -q quits at the first match, and a writer feeding it a large output then fails with a Broken pipe
+  grep -a -q -E '^(Checking succeeded|File:|Evaluation\[)' <<<"$1"
 }
 
 expected_failed() {
@@ -205,6 +208,200 @@ case "$TARGET" in
     echo "check.sh: L4_TARGET must be main or unstable, not '$TARGET'." >&2
     exit 2 ;;
 esac
+
+# --- checked_with: the python that records, and the digest of the modules before the first one runs -----
+# The digest is taken here and again when the run ends: a module added, removed or edited in between means a row
+# could not say which modules were checked, so none is written.
+checked_with_py() {
+  IFS= read -r -d '' PY <<'PYEOF'
+import hashlib, json, os, re, shutil, sys, tempfile
+
+BUILD_LINE = re.compile(r"^[^\s()]+ \(([^()]*)\)$")
+SHORT_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+class Fail(Exception):
+    pass
+
+
+def attempt(what, fn):
+    """Run fn(). An OSError becomes a Fail that says what was being done and why, and names no path."""
+    try:
+        return fn()
+    except OSError as e:
+        raise Fail("%s: %s" % (what, e.strerror or "failed"))
+
+
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def replace_file(fd, tmp, real, data):
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    shutil.copymode(real, tmp)
+    os.replace(tmp, real)
+
+
+def row_for(role, rc, line, clean, envname, target, date):
+    """The row for one build, or None after saying on stderr why there is none."""
+    line = line.rstrip()
+    m = BUILD_LINE.match(line)
+    if rc != "0" or not line:
+        why = "l4 --version fails or prints nothing"
+    elif line == "dev":
+        why = "l4 --version says dev"
+    elif not m:
+        why = "l4 --version prints something that is not a build line"
+    else:
+        parts = [p.strip() for p in m.group(1).split(",")]
+        commit = next((p for p in parts[1:] if SHORT_COMMIT.match(p)), None)
+        return {
+            "build": line,
+            "commit": commit,
+            "role": role,
+            "target": target,
+            "checked_at": date,
+            "basis": "measured",
+            "clean": clean == "1",
+        }
+    print("checked_with: no row written for %s: %s; point %s at a prerelease or main build to record one" % (role, why, envname), file=sys.stderr)
+    return None
+
+
+def json_type(v):
+    return {dict: "an object", str: "a string", bool: "a boolean", int: "a number", float: "a number", type(None): "null"}.get(type(v), "a " + type(v).__name__)
+
+
+def modules_digest(directory):
+    """sha256 of the .l4 files the run covers (`*.l4`, no dotfiles), by basename in byte order: name, NUL, bytes, NUL."""
+    h = hashlib.sha256()
+    names = attempt("cannot list the folder of the modules", lambda: os.listdir(directory))
+    for name in sorted((n for n in names if n.endswith(".l4") and not n.startswith(".")), key=os.fsencode):
+        data = attempt("cannot read module %s" % name, lambda: read_bytes(os.path.join(directory, name)))
+        h.update(os.fsencode(name) + b"\0" + data + b"\0")
+    return h.hexdigest()
+
+
+def dump(value, base, unit, nl):
+    # json.dumps puts a raw newline only where it indents; newlines inside strings are escaped
+    return json.dumps(value, indent=unit, ensure_ascii=False).replace("\n", nl + base)
+
+
+def splice(text, rows):
+    doc = json.loads(text)
+    if not isinstance(doc, dict):
+        raise Fail("the top level of encoding.json is not an object")
+    dec = json.JSONDecoder()
+    n = len(text)
+
+    def skip(i):
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        return i
+
+    i = skip(0)
+    opener = i
+    i = skip(i + 1)
+    members = []  # (key, start of key, start of value, end of value)
+    while text[i] != "}":
+        ks = i
+        key, i = dec.raw_decode(text, i)
+        i = skip(i)
+        vs = skip(i + 1)
+        _, ve = dec.raw_decode(text, vs)
+        members.append((key, ks, vs, ve))
+        i = skip(ve)
+        if text[i] == ",":
+            i = skip(i + 1)
+    if not members or [m[0] for m in members] != list(doc.keys()):
+        raise Fail("cannot find the members of encoding.json reliably (no members, or a repeated key)")
+    lead = re.fullmatch(r"[ \t]*(\r?\n)([ \t]*)", text[opener + 1 : members[0][1]])
+    if not lead:
+        raise Fail("encoding.json does not have one member to a line")
+    nl, unit = lead.group(1), lead.group(2)
+    have = [m for m in members if m[0] == "checked_with"]
+    if "checked_with" in doc and not isinstance(doc["checked_with"], list):
+        raise Fail("checked_with in encoding.json is %s, not a list; rename or remove it, then rerun" % json_type(doc["checked_with"]))
+    merged = list(doc.get("checked_with", []))
+    for r in rows:
+        for j, e in enumerate(merged):
+            if isinstance(e, dict) and e.get("build") == r["build"] and e.get("role") == r["role"]:
+                merged[j] = r
+                break
+        else:
+            merged.append(r)
+    if have:
+        _, ks, vs, ve = have[0]
+        sol = text.rfind("\n", 0, ks) + 1
+        base = text[sol:ks] if not text[sol:ks].strip(" \t") else unit
+        new = text[:vs] + dump(merged, base, unit, nl) + text[ve:]
+    else:
+        end = members[-1][3]
+        new = text[:end] + "," + nl + unit + '"checked_with": ' + dump(merged, unit, unit, nl) + text[end:]
+    want = dict(doc)
+    want["checked_with"] = merged
+    got = json.loads(new)
+    if got != want or list(got.keys()) != list(want.keys()):
+        raise Fail("the edit did not come out as planned, so it was not written")
+    return new
+
+
+def main(argv):
+    if argv[0] == "digest":  # the digest of the modules before the run, for check.sh to hold on to
+        print(modules_digest(argv[1]))
+        return
+    path, target, date, pre = argv[1:5]
+    spec = argv[5:]
+    rows = []
+    for k in range(0, len(spec), 5):
+        row = row_for(*spec[k : k + 5], target, date)
+        if row:
+            rows.append(row)
+    if not rows:
+        return
+    now = modules_digest(os.path.dirname(path) or ".")
+    if not pre:
+        raise Fail("the .l4 files could not be read before the run, so no row can say which modules were checked")
+    if now != pre:
+        raise Fail("the .l4 files changed while the checks ran (one was added, removed or edited), so no row can say which modules were checked")
+    for r in rows:
+        r["modules_sha256"] = pre
+    real = os.path.realpath(path)
+    text = attempt("cannot read encoding.json", lambda: read_bytes(real)).decode("utf-8")
+    new = splice(text, rows)
+    if new != text:
+        if not os.access(real, os.W_OK):
+            raise Fail("encoding.json is not writable, so it was left unchanged")
+        if attempt("cannot examine encoding.json", lambda: os.stat(real)).st_nlink > 1:
+            raise Fail("encoding.json has other hard links, which replacing it would break, so it was left unchanged")
+        fd, tmp = attempt("cannot create a temporary file beside encoding.json", lambda: tempfile.mkstemp(prefix=".encoding.json.", dir=os.path.dirname(real)))
+        try:
+            attempt("cannot replace encoding.json", lambda: replace_file(fd, tmp, real, new.encode("utf-8")))
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+    print("checked_with: recorded %d row(s) in encoding.json: %s" % (len(rows), "; ".join("%s %s, clean=%s" % (r["role"], r["build"], str(r["clean"]).lower()) for r in rows)))
+
+
+try:
+    main(sys.argv[1:])
+except Fail as e:
+    print("checked_with: no row written: %s" % e, file=sys.stderr)
+except OSError as e:
+    # not expected: the wrappers above catch each OSError that can happen. Name the file, never its path: this output is pasted into NOTES.md
+    print("checked_with: no row written: %s: %s%s" % (type(e).__name__, e.strerror or "failed", " (%s)" % os.path.basename(e.filename) if isinstance(e.filename, str) else ""), file=sys.stderr)
+except Exception as e:
+    print("checked_with: no row written: %s: %s" % (type(e).__name__, e), file=sys.stderr)
+PYEOF
+}
+cw_pre=""
+if [ -f "$DIR/encoding.json" ] && command -v python3 >/dev/null 2>&1; then
+  checked_with_py
+  cw_pre="$(python3 -I -c "$PY" digest "$DIR" 2>/dev/null)" || cw_pre=""
+fi
 
 status=0 total_err=0 total_ok=0 total_bad=0 total_ref=0 n=0
 m_err=0 m_ok=0 m_bad=0 m_ref=0 differ=0
@@ -299,7 +496,7 @@ fi
 # key would go, after the last member) and replaces only that stretch of the file, so every other byte of
 # encoding.json, its key order, its indent and whether it ends in a newline, is what it was.
 record_checked_with() {
-  local ej="$DIR/encoding.json" today wout wrc wver PY
+  local ej="$DIR/encoding.json" today wout wrc wver
   if [ ! -f "$ej" ]; then
     echo "checked_with: nothing recorded: there is no encoding.json beside the modules to record the builds in." >&2
     return 0
@@ -315,166 +512,8 @@ record_checked_with() {
   if [ "$TARGET" = main ]; then
     args+=(main-check 0 "$MAIN_VERSION" "$m_clean" L4_MAIN)
   fi
-  IFS= read -r -d '' PY <<'PYEOF'
-import hashlib, json, os, re, shutil, sys, tempfile
-
-BUILD_LINE = re.compile(r"^[^\s()]+ \(([^()]*)\)$")
-SHORT_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
-
-
-class Fail(Exception):
-    pass
-
-
-def row_for(role, rc, line, clean, envname, target, date):
-    """The row for one build, or None after saying on stderr why there is none."""
-    line = line.rstrip()
-    m = BUILD_LINE.match(line)
-    if rc != "0" or not line:
-        why = "l4 --version fails or prints nothing"
-    elif line == "dev":
-        why = "l4 --version says dev"
-    elif not m:
-        why = "l4 --version prints something that is not a build line"
-    else:
-        parts = [p.strip() for p in m.group(1).split(",")]
-        commit = next((p for p in parts[1:] if SHORT_COMMIT.match(p)), None)
-        return {
-            "build": line,
-            "commit": commit,
-            "role": role,
-            "target": target,
-            "checked_at": date,
-            "basis": "measured",
-            "clean": clean == "1",
-        }
-    print("checked_with: no row written for %s: %s; point %s at a prerelease or main build to record one" % (role, why, envname), file=sys.stderr)
-    return None
-
-
-def json_type(v):
-    return {dict: "an object", str: "a string", bool: "a boolean", int: "a number", float: "a number", type(None): "null"}.get(type(v), "a " + type(v).__name__)
-
-
-def modules_digest(directory):
-    """sha256 of the .l4 files the run covered (`*.l4`, no dotfiles), by sorted basename: name, NUL, bytes, NUL."""
-    h = hashlib.sha256()
-    for name in sorted((n for n in os.listdir(directory) if n.endswith(".l4") and not n.startswith(".")), key=os.fsencode):
-        with open(os.path.join(directory, name), "rb") as f:
-            h.update(os.fsencode(name) + b"\0" + f.read() + b"\0")
-    return h.hexdigest()
-
-
-def dump(value, base, unit, nl):
-    # json.dumps puts a raw newline only where it indents; newlines inside strings are escaped
-    return json.dumps(value, indent=unit, ensure_ascii=False).replace("\n", nl + base)
-
-
-def splice(text, rows):
-    doc = json.loads(text)
-    if not isinstance(doc, dict):
-        raise Fail("the top level of encoding.json is not an object")
-    dec = json.JSONDecoder()
-    n = len(text)
-
-    def skip(i):
-        while i < n and text[i] in " \t\r\n":
-            i += 1
-        return i
-
-    i = skip(0)
-    opener = i
-    i = skip(i + 1)
-    members = []  # (key, start of key, start of value, end of value)
-    while text[i] != "}":
-        ks = i
-        key, i = dec.raw_decode(text, i)
-        i = skip(i)
-        vs = skip(i + 1)
-        _, ve = dec.raw_decode(text, vs)
-        members.append((key, ks, vs, ve))
-        i = skip(ve)
-        if text[i] == ",":
-            i = skip(i + 1)
-    if not members or [m[0] for m in members] != list(doc.keys()):
-        raise Fail("cannot find the members of encoding.json reliably (no members, or a repeated key)")
-    lead = re.fullmatch(r"[ \t]*(\r?\n)([ \t]*)", text[opener + 1 : members[0][1]])
-    if not lead:
-        raise Fail("encoding.json does not have one member to a line")
-    nl, unit = lead.group(1), lead.group(2)
-    have = [m for m in members if m[0] == "checked_with"]
-    if "checked_with" in doc and not isinstance(doc["checked_with"], list):
-        raise Fail("checked_with in encoding.json is %s, not a list; rename or remove it, then rerun" % json_type(doc["checked_with"]))
-    merged = list(doc.get("checked_with", []))
-    for r in rows:
-        for j, e in enumerate(merged):
-            if isinstance(e, dict) and e.get("build") == r["build"] and e.get("role") == r["role"]:
-                merged[j] = r
-                break
-        else:
-            merged.append(r)
-    if have:
-        _, ks, vs, ve = have[0]
-        sol = text.rfind("\n", 0, ks) + 1
-        base = text[sol:ks] if not text[sol:ks].strip(" \t") else unit
-        new = text[:vs] + dump(merged, base, unit, nl) + text[ve:]
-    else:
-        end = members[-1][3]
-        new = text[:end] + "," + nl + unit + '"checked_with": ' + dump(merged, unit, unit, nl) + text[end:]
-    want = dict(doc)
-    want["checked_with"] = merged
-    got = json.loads(new)
-    if got != want or list(got.keys()) != list(want.keys()):
-        raise Fail("the edit did not come out as planned, so it was not written")
-    return new
-
-
-def main(argv):
-    path, target, date = argv[0:3]
-    spec = argv[3:]
-    rows = []
-    for k in range(0, len(spec), 5):
-        row = row_for(*spec[k : k + 5], target, date)
-        if row:
-            rows.append(row)
-    if not rows:
-        return
-    digest = modules_digest(os.path.dirname(path) or ".")
-    for r in rows:
-        r["modules_sha256"] = digest
-    real = os.path.realpath(path)
-    with open(real, "rb") as f:
-        text = f.read().decode("utf-8")
-    new = splice(text, rows)
-    if new != text:
-        if not os.access(real, os.W_OK):
-            raise Fail("encoding.json is not writable, so it was left unchanged")
-        if os.stat(real).st_nlink > 1:
-            raise Fail("encoding.json has other hard links, which replacing it would break, so it was left unchanged")
-        fd, tmp = tempfile.mkstemp(prefix=".encoding.json.", dir=os.path.dirname(real))
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(new.encode("utf-8"))
-            shutil.copymode(real, tmp)
-            os.replace(tmp, real)
-        except BaseException:
-            if os.path.exists(tmp):
-                os.unlink(tmp)
-            raise
-    print("checked_with: recorded %d row(s) in encoding.json: %s" % (len(rows), "; ".join("%s %s, clean=%s" % (r["role"], r["build"], str(r["clean"]).lower()) for r in rows)))
-
-
-try:
-    main(sys.argv[1:])
-except Fail as e:
-    print("checked_with: no row written: %s" % e, file=sys.stderr)
-except OSError as e:
-    # an OSError's text names a path, and this output is pasted into NOTES.md
-    print("checked_with: no row written: %s: %s" % (type(e).__name__, e.strerror or "failed"), file=sys.stderr)
-except Exception as e:
-    print("checked_with: no row written: %s: %s" % (type(e).__name__, e), file=sys.stderr)
-PYEOF
-  python3 -I -c "$PY" "$ej" "$TARGET" "$today" "${args[@]}"
+  checked_with_py
+  python3 -I -c "$PY" record "$ej" "$TARGET" "$today" "$cw_pre" "${args[@]}"
   return 0
 }
 record_checked_with

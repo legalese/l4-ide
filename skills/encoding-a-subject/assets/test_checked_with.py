@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,12 @@ SHIM_RUN = {
     # a crash, and output that is not l4's: an exit status check.sh does not look at, and no count that moves
     "crash": 'echo "l4: out of memory" >&2; exit 139',
     "empty": "exit 0",
+    # a large output (1.6 MB) whose first line is the one produced_output looks for
+    "big": 'echo "Checking succeeded."; awk \'BEGIN { for (i = 0; i < 40000; i++) print "padding line padding line padding line" }\'',
+    # a module changed while the checks ran: edited, added, or made readable again after it could not be read
+    "edit": 'echo "Checking succeeded."; echo "-- edited during the run" >> "$2"',
+    "add": 'echo "Checking succeeded."; echo "-- added during the run" > "$(dirname "$2")/late.l4"',
+    "unlock": 'echo "Checking succeeded."; chmod 644 "$2"',
     "parse": 'echo "Parse error at 1:1"; exit 1',
     "refuse": 'printf "File: a.l4\\n  Range: 1:1-1:2\\n  Severity: DiagnosticSeverity_Warning\\n  Message:\\n    assertion refused: boom\\n"',
 }
@@ -81,7 +88,7 @@ class CheckedWith(unittest.TestCase):
         self.n += 1
         return shim(os.path.join(self.tmp, "l4-%d" % self.n), version, mode, version_rc)
 
-    def run_check(self, d, l4, main=None, target=None):
+    def run_check(self, d, l4, main=None, target=None, ignore_sigpipe=False):
         """Run check.sh over d. With `main` the target is main and L4_MAIN is that shim; otherwise the target is unstable."""
         env = {"PATH": os.environ["PATH"], "HOME": self.tmp, "TMPDIR": self.tmp, "L4": l4}
         if main is not None:
@@ -90,7 +97,9 @@ class CheckedWith(unittest.TestCase):
         else:
             env["L4_TARGET"] = "unstable"
         before = datetime.datetime.now(datetime.timezone.utc).date()
-        r = subprocess.run(["bash", CHECK, d], env=env, capture_output=True, text=True, timeout=120)
+        # with SIGPIPE ignored (as under some harnesses) a writer into a closed pipe says "Broken pipe" instead of dying quietly
+        pre = (lambda: signal.signal(signal.SIGPIPE, signal.SIG_IGN)) if ignore_sigpipe else None
+        r = subprocess.run(["bash", CHECK, d], env=env, capture_output=True, text=True, timeout=120, preexec_fn=pre)
         after = datetime.datetime.now(datetime.timezone.utc).date()
         r.days = {before.isoformat(), after.isoformat()}  # the UTC date at either end of the run
         return r
@@ -332,13 +341,13 @@ class CheckedWith(unittest.TestCase):
     @staticmethod
     def digest(files):
         h = hashlib.sha256()
-        for name, data in sorted(files.items()):
+        for name, data in sorted(files.items(), key=lambda kv: kv[0].encode("utf-8")):  # byte order, as LC_ALL=C sort
             h.update(name.encode("utf-8") + b"\0" + data + b"\0")
         return h.hexdigest()
 
     def test_modules_sha256_covers_the_checked_l4_files_by_sorted_basename(self):
         d = self.folder()
-        files = {"a.l4": b"-- not read by the shim\n", "b.l4": b"two\n", "Z-upper.l4": "caf\u00e9 \u2014 \x00\xff bytes\n".encode("latin-1", "replace")}
+        files = {"a.l4": b"-- not read by the shim\n", "b.l4": b"two\n", "_x.l4": b"under\n", "Z-upper.l4": "caf\u00e9 \u2014 \x00\xff bytes\n".encode("latin-1", "replace")}
         for name, data in files.items():
             with open(os.path.join(d, name), "wb") as f:
                 f.write(data)
@@ -348,6 +357,7 @@ class CheckedWith(unittest.TestCase):
             f.write(b"x")
         self.run_check(d, self.l4(UNSTABLE))
         want = self.digest(files)
+        self.assertEqual(sorted(files, key=lambda n: n.encode("utf-8")), ["Z-upper.l4", "_x.l4", "a.l4", "b.l4"])
         self.assertRegex(want, r"^[0-9a-f]{64}$")
         self.assertEqual(self.rows(d)[0]["modules_sha256"], want)
         # a module that changes after the run changes the digest of the next run's row, which replaces this one
@@ -386,6 +396,78 @@ class CheckedWith(unittest.TestCase):
         r = self.run_check(d, self.l4(UNSTABLE, mode="crash"), main=self.l4(MAIN98))
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.read(d), before)
+
+    # ---- a row says which modules were checked: none is written if they changed during the run -----------------
+
+    def test_a_module_edited_or_added_during_the_run_gets_no_row(self):
+        for mode in ("edit", "add"):
+            d = self.folder()
+            plain = self.run_check(self.folder(encoding=None), self.l4(UNSTABLE, mode=mode))
+            before = self.read(d)
+            r = self.run_check(d, self.l4(UNSTABLE, mode=mode))
+            self.assertEqual(self.read(d), before, mode)
+            self.assertEqual(r.returncode, plain.returncode, mode)
+            self.assertEqual(
+                [l for l in r.stderr.splitlines() if l.startswith("checked_with:")],
+                ["checked_with: no row written: the .l4 files changed while the checks ran (one was added, removed or edited), so no row can say which modules were checked"],
+                mode,
+            )
+            self.assertEqual(self.lines(r), [], mode)
+        # the same with the target main, where the main build's run is also in the window
+        d = self.folder()
+        before = self.read(d)
+        self.run_check(d, self.l4(UNSTABLE, mode="edit"), main=self.l4(MAIN98))
+        self.assertEqual(self.read(d), before)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a mode 000 file")
+    def test_modules_that_could_not_be_read_before_the_run_get_no_row(self):
+        d = self.folder()
+        os.chmod(os.path.join(d, "a.l4"), 0o000)
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE))  # unreadable at the end of the run too: the message names the module
+        self.assertEqual(self.read(d), before)
+        self.assertIn("checked_with: no row written: cannot read module a.l4: Permission denied", r.stderr)
+        # unreadable before the run and readable after it: nothing to compare with, so no row
+        d = self.folder()
+        os.chmod(os.path.join(d, "a.l4"), 0o000)
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE, mode="unlock"))
+        self.assertEqual(self.read(d), before)
+        self.assertIn("checked_with: no row written: the .l4 files could not be read before the run", r.stderr)
+
+    # ---- a refusal says what was refused, by name and never by path --------------------------------------------
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root is not refused")
+    def test_an_os_error_names_the_file_by_basename(self):
+        d = self.folder()
+        os.chmod(os.path.join(d, "encoding.json"), 0o000)
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertIn("checked_with: no row written: cannot read encoding.json: Permission denied", r.stderr)
+        d = self.folder()
+        os.chmod(d, 0o555)  # no new file can be made beside encoding.json
+        try:
+            r = self.run_check(d, self.l4(UNSTABLE))
+        finally:
+            os.chmod(d, 0o755)
+        self.assertEqual(
+            [l for l in r.stderr.splitlines() if l.startswith("checked_with:")],
+            ["checked_with: no row written: cannot create a temporary file beside encoding.json: Permission denied"],
+        )
+        self.assertNotIn(self.tmp, r.stderr)
+
+    # ---- a large output does not make the recogniser's pipe break ----------------------------------------------
+
+    def test_a_large_output_gives_no_broken_pipe_even_where_sigpipe_is_ignored(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE, mode="big"), main=self.l4(MAIN98, mode="big"), ignore_sigpipe=True)
+        self.assertNotIn("Broken pipe", r.stderr)
+        self.assertNotIn("write error", r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([(x["role"], x["clean"]) for x in self.rows(d)], [("writer", True), ("main-check", True)])
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE, mode="big"), ignore_sigpipe=True)
+        self.assertNotIn("Broken pipe", r.stderr)
+        self.assertEqual([x["clean"] for x in self.rows(d)], [True])
 
     # ---- nothing printed names where the encoding lives --------------------------------------------------------
 
