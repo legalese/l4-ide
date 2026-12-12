@@ -132,6 +132,11 @@
       hint: 'Edit files in your workspace',
     },
     {
+      id: 'fs.move',
+      label: 'Move files',
+      hint: "Move or rename a file in your workspace. Doesn't run while deleting is off",
+    },
+    {
       id: 'fs.delete',
       label: 'Delete files',
       hint: 'Send a file in your workspace to trash',

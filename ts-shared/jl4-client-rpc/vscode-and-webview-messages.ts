@@ -983,6 +983,10 @@ export const AiChatToolCall: NotificationType<{
    *  tool-call card resolve render-meta directly from the deployment
    *  without going through the IDE's sanitized MCP target map. */
   deploymentId?: string
+  /** With `pending-approval`: false when "Always accept" would save
+   *  nothing, because the call asks for a reason no setting turns off
+   *  (a path the workspace wants confirmed). */
+  alwaysAllow?: boolean
 }> = {
   method: 'aiChatToolCall',
 }
@@ -1001,6 +1005,7 @@ export type AiPermissionCategory =
   | 'fs.read'
   | 'fs.create'
   | 'fs.edit'
+  | 'fs.move'
   | 'fs.delete'
   | 'l4.evaluate'
   | 'l4.refactor'
