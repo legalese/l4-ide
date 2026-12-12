@@ -58,7 +58,7 @@ GIVEN price IS A NUMBER
 GIVETH A DEONTIC Actor Action
 `payment obligation` MEANS
     PARTY Buyer
-    MUST `pay invoice` (EXACTLY price)
+    MUST `pay invoice` price
     WITHIN `payment deadline`
     HENCE FULFILLED
     LEST BREACH
@@ -77,7 +77,7 @@ GIVETH A DEONTIC Actor Action
     WITHIN 14
     HENCE
         PARTY Buyer
-        MUST `pay invoice` (EXACTLY price)
+        MUST `pay invoice` price
         WITHIN 30
         HENCE FULFILLED
         LEST BREACH BY Buyer BECAUSE "failed to pay"
@@ -183,6 +183,21 @@ GIVETH A DEONTIC Actor Action
     PARTY Seller DOES `deliver goods` "merchandise" AT 10
     PARTY Buyer DOES `pay invoice` 500 AT 30
 
+-- Test 4b: Sale contract - a mismatched payment does not discharge the duty.
+-- `price` above is a GIVEN parameter, not a fresh name: it names the 500 this
+-- contract fixed, so a payment of 300 does not fit the pattern and is passed
+-- over. The buyer's obligation is still outstanding when the trace ends...
+#TRACE `sale contract` 500 AT 0 WITH
+    PARTY Seller DOES `deliver goods` "merchandise" AT 10
+    PARTY Buyer DOES `pay invoice` 300 AT 30
+
+-- ...and running the clock past the deadline without a matching payment
+-- turns that into a breach, blamed on the buyer.
+#TRACE `sale contract` 500 AT 0 WITH
+    PARTY Seller DOES `deliver goods` "merchandise" AT 10
+    PARTY Buyer DOES `pay invoice` 300 AT 30
+    WAITUNTIL 41
+
 -- Test 5: Mutual obligations with RAND
 #TRACE `mutual obligations` AT 0 WITH
     PARTY Seller DOES `deliver goods` "item A" AT 10
@@ -227,16 +242,19 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer DOES `pay invoice` 50 AT 20
 
 -- ============================================================
--- § Advanced: EXACTLY for Precise Matching
+-- § A GIVEN name in an action requires that value, by default
 -- ============================================================
 
--- EXACTLY requires an exact value match in patterns
+-- `required amount` is a GIVEN parameter, so it names a value, not a blank:
+-- the action requires a payment of exactly that value. (Before names in an
+-- action referred to what they name, this was written with the keyword
+-- EXACTLY; the keyword still works, but is no longer needed here.)
 
 GIVEN `required amount` IS A NUMBER
 GIVETH A DEONTIC Actor Action
 `exact payment required` MEANS
     PARTY Buyer
-    MUST EXACTLY `pay invoice` `required amount`
+    MUST `pay invoice` `required amount`
     WITHIN 30
     HENCE FULFILLED
     LEST BREACH
@@ -276,7 +294,7 @@ GIVETH A DEONTIC Actor Action
         WITHIN 3
         HENCE
             PARTY Buyer
-            MUST `pay invoice` (EXACTLY `express price`)
+            MUST `pay invoice` `express price`
             WITHIN 7
             HENCE FULFILLED
             LEST BREACH
@@ -287,7 +305,7 @@ GIVETH A DEONTIC Actor Action
         WITHIN 14
         HENCE
             PARTY Buyer
-            MUST `pay invoice` (EXACTLY price)
+            MUST `pay invoice` price
             WITHIN 30
             HENCE FULFILLED
             LEST BREACH
