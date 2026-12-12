@@ -288,6 +288,10 @@ LEST    penaltyState           -- optional; consequence on failure
 
 `SHANT` flips polarity — for prohibitions, doing the action is the failure.
 
+**A rule's party is someone who acts, and its action is something they do.**
+A sentence whose subject is a thing and whose verb is a state ("invoices are due 30 days after the invoice date", "fees are payable", "no invoice shall be issued before acceptance") is not a rule of its own: it is a term of someone's duty, a state other rules read, or a duty whose agent the passive hides.
+Do not make the thing a `PARTY`, and do not cut a duty at its full stop; entry 5.12 of [references/source-patterns.md](references/source-patterns.md) has the three cases and the probes.
+
 **Actors and actions are sum types.** Declare them first; a regulative rule's type is `DEONTIC Party Action`, not `CONTRACT`:
 
 ```l4

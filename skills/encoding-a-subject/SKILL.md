@@ -99,6 +99,12 @@ The rules that decide whether a reviewer can trust the result:
   One source provision → one recognisable place in the L4, with the source's numbering and an `@ref` citation on every rule.
   If you keep the source as a text file, quote it and put source locators on the `@ref`, so that a script can check the quotation and the citation against the file: [`references/source-locators.md`](references/source-locators.md).
   In inert style, field opening lets an operative atom read as the source's own words (`building`, not `f's building`) (target `unstable`). It is experimental: a `main` target keeps the `f's`, whatever `l4` you run (`main` rejects it, `writing-l4-rules`' `references/dialects.md`, probe 41); see "Field opening" in `writing-l4-rules`' `references/drafting-patterns.md`.
+- **The unit of a rule is the duty, not the sentence.**
+  Contract sentences are often cut for readability, so a sentence that only adds a time, a condition or an exception to the duty before it goes on that duty, as one rule with one party and one act.
+  A rule numbered by sentence (`Payment rule 1`, `Payment rule 2`) is the tell, and so is a `PARTY` that is a thing (`all amounts`) with an "action" that is a state (`be due`).
+  Splitting to leaves, below, is for the limbs of one test inside a rule; it is not a licence to cut a rule, and restatements of one another are not limbs.
+  The reasoning and the probes are in `writing-l4-rules`, source-patterns entry 5.12.
+  Meng pointed this out on 2026-12-12, reading a whole-contract encoding whose fees clause was cut into two rules; the wording here is decided by Claude 2026-12-12, pending Meng's review.
 - **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
   This is the resolution to encode at.
   The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.
