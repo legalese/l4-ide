@@ -140,7 +140,7 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("interpretation",     "פרשנות")
     , ("imported definitions", "הגדרות מיובאות")
     , ("in this document, unless the context otherwise requires:", "במסמך זה, אלא אם כן ההקשר מחייב אחרת:")
-    , ("the following are taken as given:", "להלן הנחות היסוד:")
+    , ("the following are supplied for each case:", "להלן הנתונים הנמסרים בכל מקרה ומקרה:")
     -- what l4 render says inside a rule
     , ("is more than",       "גדול מ־")
     , ("is not",             "אינו")

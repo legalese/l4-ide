@@ -694,11 +694,13 @@ toDocSection imported rankOf bmap (MkSection _ mName _ mgiven decls) =
 --
 -- unstable writes an input that the rules under a heading share as a section
 -- GIVEN, where main writes an ASSUME, and legalese/l4-ide#803 opens a document
--- with what it takes as given ("The following are taken as given:"). The checker
+-- with what it takes as given (now "The following are supplied for each case:", since
+-- smucclaw/l4-ide#1156). The checker
 -- elaborates each input into an ASSUME, which the document strips
 -- ('stripSectionBinderElaborations'), so without this the inputs were stated
--- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording.
--- Assumed, not ruled (2026-11-01): a TYPICALLY default is not stated.
+-- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording, and
+-- its type in brackets. Assumed, not ruled (2026-11-01): a TYPICALLY default is
+-- not stated.
 givenBlocks :: Bool -> Maybe (GivenSig Resolved) -> [Block]
 givenBlocks imported = \case
   Nothing -> []
@@ -709,7 +711,7 @@ givenBlocks imported = \case
         , blockHeading      = resolvedText r
         , blockSentence     = renderNlgWith Map.empty <$> (getActual r ^. annoOf % annNlg)
         , blockConnector    = ""
-        , blockBody         = CLeaf ""
+        , blockBody         = inputTypeBody mty
         , blockRenderedAs   = RenderedInline
         , blockCitation     = Nothing
         , blockSources      = []
@@ -717,7 +719,24 @@ givenBlocks imported = \case
         , blockSourceModule = uriText (getUnique r).moduleUri
         , blockImported     = imported
         }
-    | MkOptionallyTypedName _ r _ _ <- names ]
+    | MkOptionallyTypedName _ r mty _ <- names ]
+
+-- | What follows an input's name: its type, in brackets, in the reader's words.
+-- An input is declared by its type and answered for each case, so its line says
+-- what kind of thing it is and does not say that it holds (smucclaw/l4-ide#1156).
+-- A function-typed input (a predicate that the facts of the case settle) keeps its
+-- bare name: "a function" would be programming jargon to the reader and says nothing
+-- of what the predicate takes or tells. Assumed, not ruled (2026-12-12).
+inputTypeBody :: Maybe (Type' Resolved) -> Clause
+inputTypeBody = \case
+  Nothing                 -> CLeaf ""
+  Just t | isFunction t   -> CLeaf ""
+         | otherwise      -> CLeaf ("(" <> typeText t <> ")")
+ where
+  isFunction = \case
+    Fun{}         -> True
+    Forall _ _ ty -> isFunction ty
+    _             -> False
 
 -- | A section's heading already frames its only group; a label would only repeat
 -- it, as "Definitions:" under a heading with nothing but definitions.
@@ -808,7 +827,7 @@ groupByKind rankOf blocks =
     [ MkDocGroup { groupLabel = lbl, groupLead = lead, groupBlocks = bs }
     | (lbl, lead, k, sortIt) <-
         [ (Just "Definitions", Nothing, TypeUnit, True)
-        , (Just "Assumptions", Just "The following are taken as given:", AssumptionUnit, False)
+        , (Just "Assumptions", Just "The following are supplied for each case:", AssumptionUnit, False)
         , (Nothing, Nothing, RuleUnit, False)
         ]
     , let raw = filter (\b -> b.blockKind == k) blocks
@@ -1067,7 +1086,7 @@ unitRendering imported u = case u.uDecl of
         in case mapMaybe (localDefClause reading u.uCalls subst) locals of
              []   -> (conn, mainClause)
              defs -> (conn, CWhere mainClause defs)
-  UAssume _ -> ("", CLeaf "")
+  UAssume (MkAssume _ _ _ mty _) -> ("", inputTypeBody mty)
   UDeclare (MkDeclare _ _ _ tyDecl) ->
     case tyDecl of
       RecordDecl _ _ (_ : _) -> ("consists of", declareClause tyDecl)

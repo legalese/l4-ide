@@ -7598,11 +7598,13 @@ spec bin = do
     -- A section GIVEN is unstable's way to write what main writes as an ASSUME,
     -- and #803 opens a document with what it takes as given. The checker's
     -- ASSUMEs for the section are stripped, so the section states its inputs.
-    it "states a section GIVEN's inputs as taken as given" $ do
+    -- An input is declared by its type and answered for each case, so each line
+    -- carries its type and the lead does not say the input holds (#1156).
+    it "states a section GIVEN's inputs as supplied for each case, with their types" $ do
       Output code sout _ <- runL4 bin ["render", "--format", "text", renderSectionGivenBlanksFixture]
       code `shouldBe` ExitSuccess
       filter (/= '\r') sout `shouldSatisfy`
-        ("The following are taken as given:\n\n1. Age.\n\n2. Income." `isInfixOf`)
+        ("The following are supplied for each case:\n\n1. Age (number).\n\n2. Income (number)." `isInfixOf`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]
@@ -8175,7 +8177,7 @@ spec bin = do
     it "opens with an interpretation section" $ do
       out <- render "text"
       out `shouldSatisfy` ("§ 1  Interpretation\n\nIn this document, unless the context otherwise requires:" `isInfixOf`)
-      out `shouldSatisfy` ("The following are taken as given:\n\n1. The person is a hotel." `isInfixOf`)
+      out `shouldSatisfy` ("The following are supplied for each case:\n\n1. The person is a hotel (yes or no)." `isInfixOf`)
 
     it "moves long constant data to a Schedule, and says so where it is used" $ do
       out <- render "text"
