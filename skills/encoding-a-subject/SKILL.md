@@ -105,6 +105,14 @@ The rules that decide whether a reviewer can trust the result:
   Splitting to leaves, below, is for the limbs of one test inside a rule; it is not a licence to cut a rule, and restatements of one another are not limbs.
   The reasoning and the probes are in `writing-l4-rules`, source-patterns entry 5.12.
   Meng pointed this out on 2026-12-12, reading a whole-contract encoding whose fees clause was cut into two rules; the wording here is decided by Claude 2026-12-12, pending Meng's review.
+- **Supply what the text takes for granted.**
+  A sentence often refers to something it never introduces: "the invoice date" takes an invoice for granted, and someone who sends it; "the fees described in the SOW" takes a SOW for granted.
+  A reader supplies these without being told, and the encoding should too, in the way a type checker infers a type nobody annotated: declare the entity, the event or the act the words presuppose, so that the rest of the encoding has something to point at.
+  Do not wait for the source to say it, and do not leave a name dangling to stay literal.
+  Record each one in the fork register as inferred, with the words that presuppose it and the other reading (take it as an input), so a reviewer can see what was supplied and reverse it cheaply.
+  The limit is the burden: entities, events, the order in which things happen, and the standing to perform an act the text itself relies on may be supplied; a duty, a liability or a right that changes who owes what needs words in the source, or a question to a person.
+  A round trip shows what you supplied: the regenerated text has a sentence the source lacks, and that sentence is the inference made visible, not an error.
+  Meng put the principle on 2026-12-12 (the encoding skill has to trust its own model as much as we trust models to read between the lines); the limit and the wording are decided by Claude 2026-12-12, pending Meng's review.
 - **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
   This is the resolution to encode at.
   The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.

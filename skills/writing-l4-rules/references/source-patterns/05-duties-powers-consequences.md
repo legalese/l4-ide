@@ -912,8 +912,10 @@ Run with the invoice date 10 May 2026 and no override, `#TRACE` gives `FULFILLED
 A `WITHIN` that holds a call needs the parentheses, and the unit word `days` after a parenthesis is a parse error.
 
 **Two ways to place the invoice.**
-The encoding above takes the invoice date as a date the case supplies, which is all the source sentence says: it counts from "the invoice date" and does not say who sends an invoice or when.
-The other way makes the invoice an act, a `MAY` whose `HENCE` is the payment duty:
+The encoding above takes the invoice date as a date the case supplies.
+The other way makes the invoice an act, a `MAY` whose `HENCE` is the payment duty.
+The sentence never says that anyone sends an invoice, but "the invoice date" takes one for granted, and a reader supplies it without being told.
+The encoding should too, as a type checker infers a type nobody wrote; linguists call it accommodating a presupposition:
 
 ```l4
 GIVEN `order days` IS A MAYBE NUMBER
@@ -925,8 +927,11 @@ GIVETH A DEONTIC Role Act
 
 No `OF` is needed: under `HENCE` the next duty's window starts at the act that completed the one before ([regulative.md](../regulative.md), "`WITHIN` — deadlines").
 Invoice 10 May, payment 9 June: `FULFILLED`; payment 10 June: `DEONTIC BREACHED` (same probe).
-Choose this shape when the contract regulates invoicing somewhere else (who may or must send an invoice, by when, on what condition), because then the invoice is already an act in the contract and the chain joins the two clauses.
-It adds a `MAY` that the sentence in front of you does not state, so put it in the fork register.
+Prefer this shape.
+The invoice is an act the contract takes for granted, and when another clause regulates invoicing (who may or must send it, by when, on what condition) the chain joins the two.
+Record the supplied act in the fork register with the words that presuppose it, so that a reviewer can see it was inferred and not stated; that is a record, not a reason to leave it out.
+Use the input-date shape when the case supplies the date from outside the contract.
+What may be supplied, and what may not, is in `encoding-a-subject` ("Supply what the text takes for granted").
 When another clause counts from the same invoice date (a dispute window, a late charge), take the date as an input in both clauses until a contract can read its own history; the norm log, `specs/todo/NORM-LOG-SPEC.md` in the l4-ide repository, is that work, and its status header says how much is built.
 
 **Not** a rule for the second sentence, with the thing as its party:
