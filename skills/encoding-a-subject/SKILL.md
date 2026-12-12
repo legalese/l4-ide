@@ -169,12 +169,14 @@ It sees a module `main` rejects, and a difference that changes an `#ASSERT`'s ou
 It does not see a different `#TRACE` outcome, because a trace prints no assertion line: for the rows `dialects.md` marks as degrading, run the file with both builds and compare the traces yourself.
 
 **It also writes down which builds checked the encoding.**
-When it has run every module, it adds to a `checked_with` list in the `encoding.json` beside the modules one row for your `l4` (role `writer`) and, with the target `main`, one for the main build (role `main-check`).
-A row holds the first line of that build's `l4 --version` as `build`, its `commit`, the `role`, the `target`, the UTC date as `checked_at`, `basis: "measured"`, and `clean`.
-`clean` is true only when that build's own counts show no unexpected error and no refused assertion, and, for the main build, every module also read the same as on yours.
+When it has run every module, it adds to a `checked_with` list in the `encoding.json` of the folder whose modules it ran one row for your `l4` (role `writer`) and, with the target `main`, one for the main build (role `main-check`).
+A row holds the first line of that build's `l4 --version`, with trailing whitespace stripped, as `build`, its `commit`, the `role`, the `target`, the UTC date as `checked_at`, `basis: "measured"`, `clean`, and `modules_sha256`.
+`clean` is true only when every module, on that build's own counts, shows no error other than its expected failed assertions, no refused assertion, and exactly the expected number of failures (none, unless the module is listed in `expected_failed`), when your `l4` printed what a real `l4 run` prints for every module (a crash or empty output is not clean), and, for the main build, when every module also read the same as on yours.
+`modules_sha256` is the lowercase hex sha256 of the checked `.l4` files in sorted basename order, each contributing its basename, a NUL byte, its bytes and a NUL byte, so a row can be told apart from a later state of the modules.
 A rerun replaces the row with the same `build` and `role`, keeps the rows for other builds, and changes nothing else in the file.
-A build whose `--version` says `dev`, fails, or prints something that is not a build line gets no row, and a line on stderr says so.
-The same goes, with a line saying why, for an `encoding.json` that is missing, is not written one member to a line, or already has a `checked_with` that is not a list.
+A build whose `--version` says `dev`, fails, or prints something that is not a build line gets no row of its own, and a line on stderr says so; the other build's row is still written.
+Nothing is written, again with a line on stderr saying why, when `encoding.json` is missing, is not written one member to a line, is not writable or has other hard links, or already has a `checked_with` that is not a list.
+The line on stdout that names the rows says `encoding.json`, not its path, so the output can be pasted into `NOTES.md`.
 The exit status is the same with or without the recording.
 `l4_version` in `encoding.json` is the older, coarser field and is left alone: it usually names an extension release (`1.6.98 (stable, L4 VS Code extension)`), not a compiler build.
 

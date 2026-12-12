@@ -6,6 +6,7 @@ version line and answers `run`, so no real build is needed and nothing is fetche
 Nothing outside the temporary directory is read or written.
 """
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -40,6 +41,10 @@ BASE = """{
 SHIM_RUN = {
     "ok": 'echo "Checking succeeded."',
     # an #ASSERT whose expression refuses: a Warning, on the line after `Message:`
+    # a crash, and output that is not l4's: an exit status check.sh does not look at, and no count that moves
+    "crash": 'echo "l4: out of memory" >&2; exit 139',
+    "empty": "exit 0",
+    "parse": 'echo "Parse error at 1:1"; exit 1',
     "refuse": 'printf "File: a.l4\\n  Range: 1:1-1:2\\n  Severity: DiagnosticSeverity_Warning\\n  Message:\\n    assertion refused: boom\\n"',
 }
 
@@ -111,7 +116,7 @@ class CheckedWith(unittest.TestCase):
         row = rows[0]
         self.assertEqual(
             list(row),
-            ["build", "commit", "role", "target", "checked_at", "basis", "clean"],
+            ["build", "commit", "role", "target", "checked_at", "basis", "clean", "modules_sha256"],
         )
         self.assertEqual(row["build"], UNSTABLE)
         self.assertEqual(row["commit"], "6831db5")
@@ -309,7 +314,152 @@ class CheckedWith(unittest.TestCase):
         d = self.folder(enc)
         r = self.run_check(d, self.l4(UNSTABLE))
         self.assertEqual(self.read(d), enc)
-        self.assertIn("checked_with: no row written: checked_with in encoding.json is a dict, not a list", r.stderr)
+        self.assertIn("checked_with: no row written: checked_with in encoding.json is an object, not a list", r.stderr)
+        self.assertEqual(r.returncode, 0)
+
+    def test_a_checked_with_of_any_other_json_type_gets_the_plain_not_a_list_line(self):
+        for literal, name in (("null", "null"), ("3", "a number"), ("2.5", "a number"), ("true", "a boolean"), ('"x"', "a string")):
+            enc = '{\n  "id": "x",\n  "checked_with": %s\n}\n' % literal
+            d = self.folder(enc)
+            r = self.run_check(d, self.l4(UNSTABLE))
+            self.assertEqual(self.read(d), enc, literal)
+            self.assertIn("checked_with: no row written: checked_with in encoding.json is %s, not a list" % name, r.stderr, literal)
+            self.assertNotIn("Error", r.stderr, literal)  # not a Python TypeError
+            self.assertEqual(r.returncode, 0)
+
+    # ---- the row is tied to the modules it checked ------------------------------------------------------------
+
+    @staticmethod
+    def digest(files):
+        h = hashlib.sha256()
+        for name, data in sorted(files.items()):
+            h.update(name.encode("utf-8") + b"\0" + data + b"\0")
+        return h.hexdigest()
+
+    def test_modules_sha256_covers_the_checked_l4_files_by_sorted_basename(self):
+        d = self.folder()
+        files = {"a.l4": b"-- not read by the shim\n", "b.l4": b"two\n", "Z-upper.l4": "caf\u00e9 \u2014 \x00\xff bytes\n".encode("latin-1", "replace")}
+        for name, data in files.items():
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        with open(os.path.join(d, ".hidden.l4"), "wb") as f:  # the glob in check.sh does not run a dotfile
+            f.write(b"x")
+        with open(os.path.join(d, "notes.txt"), "wb") as f:
+            f.write(b"x")
+        self.run_check(d, self.l4(UNSTABLE))
+        want = self.digest(files)
+        self.assertRegex(want, r"^[0-9a-f]{64}$")
+        self.assertEqual(self.rows(d)[0]["modules_sha256"], want)
+        # a module that changes after the run changes the digest of the next run's row, which replaces this one
+        with open(os.path.join(d, "b.l4"), "wb") as f:
+            f.write(b"two, changed\n")
+        files["b.l4"] = b"two, changed\n"
+        self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual([x["modules_sha256"] for x in self.rows(d)], [self.digest(files)])
+        self.assertNotEqual(self.digest(files), want)
+
+    def test_both_rows_of_a_run_carry_the_same_digest(self):
+        d = self.folder()
+        self.run_check(d, self.l4(UNSTABLE), main=self.l4(MAIN98))
+        w, m = self.rows(d)
+        self.assertEqual(w["modules_sha256"], m["modules_sha256"])
+        self.assertEqual(w["modules_sha256"], self.digest({"a.l4": b"-- not read by the shim\n"}))
+
+    # ---- a crash or empty output is not clean --------------------------------------------------------------
+
+    def test_a_writer_that_crashed_or_printed_nothing_is_not_clean_and_the_exit_status_is_unchanged(self):
+        for mode in ("crash", "empty", "parse"):
+            d = self.folder()
+            plain = self.run_check(self.folder(encoding=None), self.l4(UNSTABLE, mode=mode))
+            r = self.run_check(d, self.l4(UNSTABLE, mode=mode))
+            self.assertEqual(r.returncode, plain.returncode, mode)
+            self.assertEqual(r.returncode, 0, mode)  # the counts are all zero, so the run is not red: that is the trap
+            self.assertEqual([x["clean"] for x in self.rows(d)], [False], mode)
+        # a run that recognises its output stays clean
+        d = self.folder()
+        self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual([x["clean"] for x in self.rows(d)], [True])
+
+    def test_with_target_main_a_writer_that_printed_nothing_ends_the_run_before_any_row(self):
+        d = self.folder()
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE, mode="crash"), main=self.l4(MAIN98))
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(self.read(d), before)
+
+    # ---- nothing printed names where the encoding lives --------------------------------------------------------
+
+    def test_no_checked_with_line_prints_a_path(self):
+        cases = []
+        d = self.folder()
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE), main=self.l4(MAIN98))))  # the summary line
+        d = self.folder(encoding=None)
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE))))  # no encoding.json
+        d = self.folder()
+        cases.append((d, self.run_check(d, self.l4("dev"))))  # dev
+        d = self.folder()
+        cases.append((d, self.run_check(d, self.l4("/some/path/l4: not a build line"))))  # junk on stdout
+        d = self.folder('{\n  "checked_with": {}\n}\n')
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE))))  # not a list
+        d = self.folder("not json\n")
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE))))  # not json
+        d = self.folder()
+        os.chmod(os.path.join(d, "encoding.json"), 0o444)
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE))))  # not writable (or, as root, written)
+        d = self.folder()
+        os.link(os.path.join(d, "encoding.json"), os.path.join(self.tmp, "elsewhere.json"))
+        cases.append((d, self.run_check(d, self.l4(UNSTABLE))))  # hard-linked
+        d = self.folder()
+        os.chmod(d, 0o555)  # no new file can be made beside encoding.json: an OSError that names a path
+        try:
+            cases.append((d, self.run_check(d, self.l4(UNSTABLE))))
+        finally:
+            os.chmod(d, 0o755)
+        said = 0
+        for d, r in cases:
+            for line in (r.stdout + r.stderr).splitlines():
+                if line.startswith("checked_with:"):
+                    said += 1
+                    self.assertNotIn(self.tmp, line)
+                    self.assertNotIn(d, line)
+                    self.assertNotIn(os.sep + "enc", line)
+        self.assertGreaterEqual(said, len(cases) - 1)
+
+    def test_the_summary_names_the_file_not_its_path(self):
+        d = self.folder()
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertTrue(self.lines(r)[0].startswith("checked_with: recorded 1 row(s) in encoding.json: writer "), self.lines(r))
+
+    # ---- an encoding.json that cannot be replaced safely is refused -------------------------------------------
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write a mode 0444 file")
+    def test_a_file_that_is_not_writable_is_refused_loudly_and_left_unchanged(self):
+        d = self.folder()
+        os.chmod(os.path.join(d, "encoding.json"), 0o444)  # in a writable directory, where os.replace would still succeed
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(self.read(d), before)
+        self.assertEqual(os.stat(os.path.join(d, "encoding.json")).st_mode & 0o777, 0o444)
+        self.assertEqual(
+            [l for l in r.stderr.splitlines() if l.startswith("checked_with:")],
+            ["checked_with: no row written: encoding.json is not writable, so it was left unchanged"],
+        )
+        self.assertEqual(self.lines(r), [])
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(sorted(os.listdir(d)), ["a.l4", "encoding.json"])
+
+    def test_a_hard_linked_file_is_refused_loudly_and_both_names_are_left_alone(self):
+        d = self.folder()
+        other = os.path.join(self.tmp, "other-name.json")
+        os.link(os.path.join(d, "encoding.json"), other)
+        before = self.read(d)
+        r = self.run_check(d, self.l4(UNSTABLE))
+        self.assertEqual(self.read(d), before)
+        with open(other, "rb") as f:
+            self.assertEqual(f.read().decode("utf-8"), before)
+        self.assertEqual(os.stat(other).st_ino, os.stat(os.path.join(d, "encoding.json")).st_ino)  # still one file
+        self.assertIn("checked_with: no row written: encoding.json has other hard links", r.stderr)
+        self.assertEqual(self.lines(r), [])
         self.assertEqual(r.returncode, 0)
 
     def test_a_file_that_is_not_json_or_not_one_member_to_a_line_is_left_alone(self):

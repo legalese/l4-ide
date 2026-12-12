@@ -42,19 +42,26 @@
 # below `Message:`; l4-cli-test runs this script on a module with both layouts.
 #
 # WHAT IT WRITES DOWN. A run that gets to the end records which l4 builds did the checking, in a list
-# `checked_with` in DIR/encoding.json: one row for your l4 (role `writer`) and, with the target main, one for the
-# main build (role `main-check`). A row holds `build` (the first line of `l4 --version`, verbatim), `commit` (the short
-# commit that line names, or null), `role`, `target`, `checked_at` (the UTC date), `basis` (always `measured`) and
-# `clean`. For `writer`, `clean` is true when every module met the exit-status test above on that build's own counts
-# (no error but the expected failed assertions, no refused assertion, exactly the expected failures). For `main-check`
-# it is true when the same holds of the main counts and every module read the same on main (not timed out, not
-# different). A row is replaced when its `build` and `role` are already in the list, and other rows are kept, so a
-# rerun does not pile up rows. Only `checked_with` is touched: the rest of the file is kept byte for byte, apart from
-# a comma and the new key when the list is new. A build whose `--version` says `dev` (a working tree), fails, or
-# prints something that is not a build line gets NO row, and a line on stderr says so: a row that names nothing is
-# worse than none. With no encoding.json in DIR, or no python3, or a `checked_with` that is not a list, nothing
-# is written and one line on stderr says why. Recording never changes the exit status, and a run that ends early
-# (exit 2, a signal) writes nothing. When rows are written, one line on stdout begins `checked_with:`.
+# `checked_with` in DIR/encoding.json (DIR is the folder whose modules it ran, which is the folder this script is in
+# unless you give another): one row for your l4 (role `writer`) and, with the target main, one for the main build
+# (role `main-check`). A row holds `build` (the first line of `l4 --version`, with trailing whitespace stripped),
+# `commit` (the short commit that line names, or null), `role`, `target`, `checked_at` (the UTC date), `basis` (always
+# `measured`), `clean` and `modules_sha256`. `modules_sha256` is the lowercase hex sha256 of the checked .l4 files in
+# sorted basename order, each contributing its basename, a NUL byte, its bytes and a NUL byte, so a row can be told
+# from a later state of the modules. For `writer`, `clean` is true when every module met the exit-status test above on
+# that build's own counts (no error but the expected failed assertions, no refused assertion, exactly the expected
+# failures) and your l4's `run` printed what a real `l4 run` prints for every module (a crash or empty output is not
+# clean, though it leaves the exit status alone). For `main-check` it is true when the same holds of the main counts
+# and every module read the same on main (not timed out, not different). A row is replaced when its `build` and
+# `role` are already in the list, and other rows are kept, so a rerun does not pile up rows. Only `checked_with` is
+# touched: the rest of the file is kept byte for byte, apart from a comma and the new key when the list is new. A
+# build whose `--version` says `dev` (a working tree), fails, or prints something that is not a build line gets NO
+# row of its own, and a line on stderr says so: a row that names nothing is worse than none. The other build's row is
+# still written. With no encoding.json in DIR, or no python3, or a `checked_with` that is not a list, or an
+# encoding.json that is not writable or has other hard links (replacing it would break them), nothing is written and
+# one line on stderr says why. Recording never changes the exit status, and a run that ends early (exit 2, a signal)
+# writes nothing. When rows are written, one line on stdout begins `checked_with:`; it names the file as
+# `encoding.json`, never by its path, because encoders paste this output into NOTES.md.
 # `l4_version` in encoding.json is an older, coarser field (an extension release, not a compiler build).
 #
 # Usage:  check.sh [DIR]          (DIR defaults to the directory this script is in)
@@ -224,6 +231,7 @@ for f in "$DIR"/*.l4; do
     exit 2
   fi
   [ $((err - bad)) -eq 0 ] && [ "$ref" -eq 0 ] && [ "$bad" -eq "$exp" ] || { status=1; w_clean=0; }
+  produced_output "$out" || w_clean=0   # a crash or empty output counts zero everywhere; that is not a clean module
   total_err=$((total_err + err)) total_ok=$((total_ok + ok)) total_bad=$((total_bad + bad)) total_ref=$((total_ref + ref)) n=$((n + 1))
   if [ "$TARGET" = main ]; then
     # The same module, the same counting, with the main build. JL4_LIBRARY_PATH is unset for it: a
@@ -293,7 +301,7 @@ fi
 record_checked_with() {
   local ej="$DIR/encoding.json" today wout wrc wver PY
   if [ ! -f "$ej" ]; then
-    echo "checked_with: nothing recorded: there is no encoding.json in $DIR to record the builds in." >&2
+    echo "checked_with: nothing recorded: there is no encoding.json beside the modules to record the builds in." >&2
     return 0
   fi
   if ! command -v python3 >/dev/null 2>&1; then
@@ -308,7 +316,7 @@ record_checked_with() {
     args+=(main-check 0 "$MAIN_VERSION" "$m_clean" L4_MAIN)
   fi
   IFS= read -r -d '' PY <<'PYEOF'
-import json, os, re, shutil, sys, tempfile
+import hashlib, json, os, re, shutil, sys, tempfile
 
 BUILD_LINE = re.compile(r"^[^\s()]+ \(([^()]*)\)$")
 SHORT_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
@@ -327,7 +335,7 @@ def row_for(role, rc, line, clean, envname, target, date):
     elif line == "dev":
         why = "l4 --version says dev"
     elif not m:
-        why = "l4 --version prints %r, which is not a build line" % line[:60]
+        why = "l4 --version prints something that is not a build line"
     else:
         parts = [p.strip() for p in m.group(1).split(",")]
         commit = next((p for p in parts[1:] if SHORT_COMMIT.match(p)), None)
@@ -342,6 +350,19 @@ def row_for(role, rc, line, clean, envname, target, date):
         }
     print("checked_with: no row written for %s: %s; point %s at a prerelease or main build to record one" % (role, why, envname), file=sys.stderr)
     return None
+
+
+def json_type(v):
+    return {dict: "an object", str: "a string", bool: "a boolean", int: "a number", float: "a number", type(None): "null"}.get(type(v), "a " + type(v).__name__)
+
+
+def modules_digest(directory):
+    """sha256 of the .l4 files the run covered (`*.l4`, no dotfiles), by sorted basename: name, NUL, bytes, NUL."""
+    h = hashlib.sha256()
+    for name in sorted((n for n in os.listdir(directory) if n.endswith(".l4") and not n.startswith(".")), key=os.fsencode):
+        with open(os.path.join(directory, name), "rb") as f:
+            h.update(os.fsencode(name) + b"\0" + f.read() + b"\0")
+    return h.hexdigest()
 
 
 def dump(value, base, unit, nl):
@@ -382,9 +403,9 @@ def splice(text, rows):
         raise Fail("encoding.json does not have one member to a line")
     nl, unit = lead.group(1), lead.group(2)
     have = [m for m in members if m[0] == "checked_with"]
-    merged = list(doc.get("checked_with", []))
     if "checked_with" in doc and not isinstance(doc["checked_with"], list):
-        raise Fail("checked_with in encoding.json is a %s, not a list; rename or remove it, then rerun" % type(doc["checked_with"]).__name__)
+        raise Fail("checked_with in encoding.json is %s, not a list; rename or remove it, then rerun" % json_type(doc["checked_with"]))
+    merged = list(doc.get("checked_with", []))
     for r in rows:
         for j, e in enumerate(merged):
             if isinstance(e, dict) and e.get("build") == r["build"] and e.get("role") == r["role"]:
@@ -418,11 +439,18 @@ def main(argv):
             rows.append(row)
     if not rows:
         return
+    digest = modules_digest(os.path.dirname(path) or ".")
+    for r in rows:
+        r["modules_sha256"] = digest
     real = os.path.realpath(path)
     with open(real, "rb") as f:
         text = f.read().decode("utf-8")
     new = splice(text, rows)
     if new != text:
+        if not os.access(real, os.W_OK):
+            raise Fail("encoding.json is not writable, so it was left unchanged")
+        if os.stat(real).st_nlink > 1:
+            raise Fail("encoding.json has other hard links, which replacing it would break, so it was left unchanged")
         fd, tmp = tempfile.mkstemp(prefix=".encoding.json.", dir=os.path.dirname(real))
         try:
             with os.fdopen(fd, "wb") as f:
@@ -433,13 +461,16 @@ def main(argv):
             if os.path.exists(tmp):
                 os.unlink(tmp)
             raise
-    print("checked_with: recorded %d row(s) in %s: %s" % (len(rows), path, "; ".join("%s %s, clean=%s" % (r["role"], r["build"], str(r["clean"]).lower()) for r in rows)))
+    print("checked_with: recorded %d row(s) in encoding.json: %s" % (len(rows), "; ".join("%s %s, clean=%s" % (r["role"], r["build"], str(r["clean"]).lower()) for r in rows)))
 
 
 try:
     main(sys.argv[1:])
 except Fail as e:
     print("checked_with: no row written: %s" % e, file=sys.stderr)
+except OSError as e:
+    # an OSError's text names a path, and this output is pasted into NOTES.md
+    print("checked_with: no row written: %s: %s" % (type(e).__name__, e.strerror or "failed"), file=sys.stderr)
 except Exception as e:
     print("checked_with: no row written: %s: %s" % (type(e).__name__, e), file=sys.stderr)
 PYEOF
