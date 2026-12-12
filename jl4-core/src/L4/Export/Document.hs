@@ -694,8 +694,8 @@ toDocSection imported rankOf bmap (MkSection _ mName _ mgiven decls) =
 --
 -- unstable writes an input that the rules under a heading share as a section
 -- GIVEN, where main writes an ASSUME, and legalese/l4-ide#803 opens a document
--- with what it takes as given (now "The following are supplied for each case:", since
--- smucclaw/l4-ide#1156). The checker
+-- with what it takes as given (and, since smucclaw/l4-ide#1156, with "The following
+-- are supplied for each case:"). The checker
 -- elaborates each input into an ASSUME, which the document strips
 -- ('stripSectionBinderElaborations'), so without this the inputs were stated
 -- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording, and
@@ -724,19 +724,31 @@ givenBlocks imported = \case
 -- | What follows an input's name: its type, in brackets, in the reader's words.
 -- An input is declared by its type and answered for each case, so its line says
 -- what kind of thing it is and does not say that it holds (smucclaw/l4-ide#1156).
--- A function-typed input (a predicate that the facts of the case settle) keeps its
--- bare name: "a function" would be programming jargon to the reader and says nothing
--- of what the predicate takes or tells. Assumed, not ruled (2026-12-12).
+-- Only a built-in scalar type, or a MAYBE or LIST of one, gets brackets: "yes or no",
+-- "number", "list of text". A record or enumeration, a function, a predicate written
+-- with arguments (@ASSUME p n IS A BOOLEAN@), a type variable and the type of types
+-- keep their bare name, since "a function" or "t" would be programming jargon to the
+-- reader and says nothing of what the input takes or tells. Assumed, not ruled
+-- (2026-12-12).
 inputTypeBody :: Maybe (Type' Resolved) -> Clause
 inputTypeBody = \case
-  Nothing                 -> CLeaf ""
-  Just t | isFunction t   -> CLeaf ""
-         | otherwise      -> CLeaf ("(" <> typeText t <> ")")
+  Just t | isScalar t -> CLeaf ("(" <> typeText t <> ")")
+  _                   -> CLeaf ""
  where
-  isFunction = \case
-    Fun{}         -> True
-    Forall _ _ ty -> isFunction ty
-    _             -> False
+  isScalar = \case
+    TyApp _ n []                                       -> resolvedText n `Map.member` builtinTypeGloss
+    TyApp _ n [t] | resolvedText n `elem` ["MAYBE", "LIST"] -> isScalar t
+    _                                                  -> False
+
+-- | The type an ASSUME's input is written with: after IS A, or else in its GIVETH.
+-- An ASSUME with arguments (a head such as @p n@, or a GIVEN) is a predicate, not a
+-- value, and has none.
+assumeInputType :: Assume Resolved -> Maybe (Type' Resolved)
+assumeInputType (MkAssume _ (MkTypeSig _ (MkGivenSig _ params) mgiveth) (MkAppForm _ _ args _) mty _)
+  | not (null args) || not (null params) = Nothing
+  | otherwise = maybe (givethType <$> mgiveth) Just mty
+ where
+  givethType (MkGivethSig _ t) = t
 
 -- | A section's heading already frames its only group; a label would only repeat
 -- it, as "Definitions:" under a heading with nothing but definitions.
@@ -1086,7 +1098,7 @@ unitRendering imported u = case u.uDecl of
         in case mapMaybe (localDefClause reading u.uCalls subst) locals of
              []   -> (conn, mainClause)
              defs -> (conn, CWhere mainClause defs)
-  UAssume (MkAssume _ _ _ mty _) -> ("", inputTypeBody mty)
+  UAssume a -> ("", inputTypeBody (assumeInputType a))
   UDeclare (MkDeclare _ _ _ tyDecl) ->
     case tyDecl of
       RecordDecl _ _ (_ : _) -> ("consists of", declareClause tyDecl)

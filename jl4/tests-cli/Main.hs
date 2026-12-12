@@ -1061,6 +1061,10 @@ renderMixfixNestedFixture = fixtureDir </> "render-mixfix-nested.l4"
 renderSectionGivenBlanksFixture :: FilePath
 renderSectionGivenBlanksFixture = fixtureDir </> "render-section-given-blanks.l4"
 
+-- Inputs of several types, and one rule with a Hebrew wording (smucclaw/l4-ide#1156).
+renderInputTypesFixture :: FilePath
+renderInputTypesFixture = fixtureDir </> "render-input-types.l4"
+
 -- An obligation whose action is an input.
 regulativeActionParamSource :: FilePath
 regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
@@ -1353,7 +1357,7 @@ coreFixtures =
   , sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain
   , sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid
   , sectionGivenImportContractChain, sectionGivenImportContractUnset
-  , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture
+  , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
@@ -7605,6 +7609,26 @@ spec bin = do
       code `shouldBe` ExitSuccess
       filter (/= '\r') sout `shouldSatisfy`
         ("The following are supplied for each case:\n\n1. Age (number).\n\n2. Income (number)." `isInfixOf`)
+
+    -- A built-in type is said in brackets; a record, a predicate written with
+    -- arguments, a function and a type variable keep their bare name.
+    it "puts a built-in type in brackets after an input, and leaves a record and a predicate bare" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderInputTypesFixture]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("1. The person is a body corporate (yes or no)." `isInfixOf`)
+      out `shouldSatisfy` ("2. The person's names (list of text)." `isInfixOf`)
+      out `shouldSatisfy` ("3. The person's age in years (number, if any)." `isInfixOf`)
+      out `shouldSatisfy` ("4. The applicant." `isInfixOf`)
+      out `shouldSatisfy` ("5. N is licensed." `isInfixOf`)
+
+    -- The lead and the type words are the renderer's, so --lang he translates them
+    -- once the module has any Hebrew wording. "list of" read "the list" before.
+    it "says the lead and a list's type in Hebrew when the module has Hebrew wording" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderInputTypesFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\1500\1492\1500\1503 \1492\1504\1514\1493\1504\1497\1501 \1492\1504\1502\1505\1512\1497\1501 \1489\1499\1500 \1502\1511\1512\1492 \1493\1502\1511\1512\1492:" `isInfixOf`)
+      sout `shouldSatisfy` ("(\1512\1513\1497\1502\1492 \1513\1500 \1496\1511\1505\1496)" `isInfixOf`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]

@@ -100,7 +100,7 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("by",                 "על ידי")
     , ("modulo",             "מודולו")
     , ("followed by",        "ואחריו")
-    , ("list of",            "הרשימה")
+    , ("list of",            "רשימה של")
     -- case analysis
     , ("consider the case distinctions of", "בחינת המקרים של")
     , ("when",               "כאשר")
