@@ -380,7 +380,7 @@ syncStoreWithDisk st loaded = do
 -- On a disk that ignores capitals, as macOS and Windows disks do by default, a
 -- file renamed from @lib.l4@ to @Lib.l4@ can still be read as @lib.l4@, but an
 -- @IMPORT lib@ no longer finds it: the import ladder asks the folder's listing
--- too ('ModuleNameCase.classifyEntry', in "LSP.L4.Rules"), and this asks it
+-- too ('ModuleNameCase.classifyIn', in "LSP.L4.Rules"), and this asks it
 -- the same way. A name the folder lists in another Unicode form, as HFS+ does,
 -- still counts as listed, and so does a folder that cannot be listed.
 listedAsSpelled :: FilePath -> IO Bool

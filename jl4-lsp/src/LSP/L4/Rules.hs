@@ -563,8 +563,8 @@ realLibraryProbe = LibraryProbe
   , probeListing = readListing
   }
 
--- | 'readFolder', with the entries indexed for 'ModuleNameCase.classifyIn'. The
--- index is built when it is first asked, once for each listing that is kept.
+-- | 'readFolder', indexed for 'ModuleNameCase.classifyIn'. The index is built
+-- when first asked: once per kept listing, at every read of a folder not kept.
 readListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
 readListing dir = fmap ModuleNameCase.indexListing <$> readFolder dir
 

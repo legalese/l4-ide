@@ -513,15 +513,16 @@ spec = around withSandbox $
       -- their length, times the number of questions. Measured 2026-12-12 on a
       -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
       -- 150 characters: 47 KB allocated for each name when the folder is folded
-      -- at each question, 8 to 11 KB (in this example alone, in its group and in
-      -- the whole suite) when it is folded once for as long as its listing is
-      -- kept. The example checks one file in a folder of its own and
-      -- in a folder beside 3,000 such names, both still for two seconds, and
+      -- at each question (47,051 bytes), and 10 to 11 KB when it is folded once
+      -- for as long as its listing is kept (10,162 and 10,751 bytes in two runs
+      -- of the whole suite). The example checks one file in a folder of its own
+      -- and in a folder beside 3,000 such names, both still for two seconds, and
       -- bounds the difference at 25 KB a name. It reads the bytes the runtime
       -- allocated (the suite runs with +RTS -T) and not a count of folds, so
-      -- that it fails for any way of folding the folder at each question, and
-      -- it goes through the rules, so that it fails for a cache that keeps the
-      -- entries and not their index.
+      -- that it fails for a listing whose names are folded at each question; it
+      -- says nothing about a comparison that allocates little, such as one that
+      -- stops at the first difference. It goes through the rules, so that it
+      -- fails for a cache that keeps the entries and not their index.
       it "folds a kept listing once, not once for each import that looks in it" $ \ _ -> whereKept do
         enabled <- getRTSStatsEnabled
         if not enabled then pendingWith "the runtime's statistics are off (+RTS -T)" else do
