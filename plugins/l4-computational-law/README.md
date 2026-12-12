@@ -1,6 +1,8 @@
 # L4 Computational Law Plugin for Claude Code
 
-A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pure-functional programming language for computational law. Encode legislation, contracts, policies, and regulations as executable, type-checked rules, then deploy them as live REST APIs, MCP tools, and WebMCP agents via [Legalese Cloud](https://legalese.cloud).
+L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.
+
+This Claude Code plugin teaches Claude to write L4 rules and deploy them as live REST APIs, MCP tools, and WebMCP agents via [Legalese Cloud](https://legalese.cloud).
 
 ## Features
 
@@ -12,7 +14,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
   - **OpenAPI 3.0** schemas (`GET /deployments/{id}/openapi.json`)
   - **Query planning** for interactive questionnaires that only ask inputs that still matter
   - **Audit-grade execution traces** (`?trace=full&graphviz=true` on any evaluation)
-- **Reference documentation** — curated deep-dives on regulative rules, builtin libraries, and traps a general-purpose LLM won't get right, all discoverable from the skill.
+- **The L4 documentation on demand** — the skill stays short and looks up the page it needs in the [documentation index](https://legalese.com/search-index.json), then reads that page from [legalese.com/l4](https://legalese.com/l4/).
 
 ## Installation
 
@@ -20,12 +22,14 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 
 1. Add the Legalese marketplace:
    ```
-   /plugin marketplace add legalese/l4-ide
+   claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin
    ```
 2. Install the plugin:
    ```
-   /plugin install l4-computational-law@legalese
+   claude plugin install l4-computational-law@legalese
    ```
+
+`--sparse` keeps the download small: Claude Code fetches the marketplace catalog and this plugin's folder, not the whole repository. Inside Claude Code, `/plugin marketplace add legalese/l4-ide` also works, but downloads more.
 
 Once installed, Claude Code auto-loads the `writing-l4-rules` skill whenever the plugin is active.
 
@@ -105,10 +109,7 @@ A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/vali
 
 Inside the plugin ([skills/writing-l4-rules/](skills/writing-l4-rules/)):
 
-- [SKILL.md](skills/writing-l4-rules/SKILL.md) — operational guide for writing and deploying L4
-- [references/regulative.md](skills/writing-l4-rules/references/regulative.md) — obligations, `#TRACE`, and the `MUST` / `HENCE` / `LEST` / `BREACH` machinery
-- [references/builtins.md](skills/writing-l4-rules/references/builtins.md) — coercions, HTTP/JSON, temporal globals, and the library index
-- [references/gotchas.md](skills/writing-l4-rules/references/gotchas.md) — ditto `^`, asyndetic `...` / `..`, one-line `NOT`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix
+- [SKILL.md](skills/writing-l4-rules/SKILL.md) — the work loop, the shape of an L4 file, the traps a first draft falls into, and how to find the right documentation page
 
 External:
 
