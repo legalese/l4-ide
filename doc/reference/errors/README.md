@@ -721,13 +721,29 @@ I have tried the following locations:
 
 When several modules differ from your spelling only in capitals, the line lists them all: ``Did you mean one of: `DayDate`, `daydate`?``.
 When a name differs by more than capitals, in a way some disks ignore, such as `ß` for `ss`, the line begins `Module names must match exactly, letter for letter:` instead.
-The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed.
-When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: ```foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT.``
+The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed, so it gets a line of its own.
+When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: `` `foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. ``
+
+When a file of the module's name is there but its name ends in `.L4` rather than `.l4`, as for `rates.L4` beside `IMPORT rates`, the error names that file and says to rename it, on a line after the one above when both apply:
+
+```
+I could not find a module with this name: rates
+`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`.
+Nothing it defines is in scope here; names you expected from it are reported as undefined.
+I have tried the following locations:
+...
+```
+
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``.
+When the name differs in more than capitals, as for `strasse.L4` and `` IMPORT `straße` ``, the reason ends `letter for letter` instead.
+When several files qualify, the line names them all.
+The line never names the file you are in.
 
 **How to fix it:**
 
 - Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
-- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
+- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`.
+- If a file of the module's name ends in `.L4` rather than `.l4`, rename it to `daydate.l4`: no spelling of the `IMPORT` reaches it.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
@@ -826,7 +842,7 @@ Its `#EVAL`, `#ASSERT` and `#TRACE` lines do not run, even a line that uses noth
 The same holds for every file that imports this one, directly or not, since its `IMPORT` gets the second form of the error.
 
 - `l4 run` prints the errors and no results, and exits with status 1.
-  `l4 check` fails as before.
+  `l4 check` fails.
 - `l4 trace` says that evaluation failed.
   `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
 - The editor shows the errors and no new results for the file.
@@ -847,9 +863,6 @@ What this does not cover:
 - A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
   When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
   `l4 deploy` and `l4 redeploy`, with or without `--server`, refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
-
-Older versions of L4 evaluated the file without the broken module, and every line that used a name from it answered with an internal error, on four lines: `Internal error:`, the name, `is not in scope.`, and `Please report this as a bug.`
-If you see that beside this error, it is not a bug in your file: the error to read is the one in the imported module.
 
 **How to fix it:** fix the error in the imported module.
 The file's `#EVAL` lines run again once every module it imports, directly or not, checks.

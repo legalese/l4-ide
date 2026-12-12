@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | Table-driven unit tests for 'LSP.L4.Rules.resolveLibrary' — the ordered
 -- candidate walk behind bare-module-name @IMPORT@ resolution.
 --
@@ -13,11 +15,17 @@
 -- hspec runs items sequentially so this does not race.
 module LibraryResolutionSpec (spec) where
 
+import Control.Concurrent (threadDelay)
 import Control.Exception (IOException, bracket, finally, throwIO, try)
 import Control.Monad (forM_)
+import Control.Monad.IO.Class (liftIO)
 import Data.Char (toLower)
-import Data.Maybe (isNothing)
+import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.List (nub, sort)
+import Data.Maybe (fromMaybe, isNothing)
 import Data.Text (Text)
+import qualified Data.Text as T
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Directory
   ( canonicalizePath
   , createDirectoryIfMissing
@@ -25,7 +33,9 @@ import System.Directory
   , emptyPermissions
   , getTemporaryDirectory
   , listDirectory
+  , removeFile
   , removePathForcibly
+  , renameFile
   , setOwnerReadable
   , setOwnerSearchable
   , setOwnerWritable
@@ -33,20 +43,36 @@ import System.Directory
   )
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
+import qualified System.Info
+import GHC.Stats (allocated_bytes, getRTSStats, getRTSStatsEnabled)
 import System.IO.Error (isPermissionError)
 
-import Language.LSP.Protocol.Types (toNormalizedFilePath)
+import Language.LSP.Protocol.Types (Diagnostic (..), normalizedFilePathToUri, toNormalizedFilePath)
+import L4.EvaluateLazy (resolveEvalConfig)
+import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
+import L4.TracePolicy (lspDefaultPolicy)
+import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import L4.Import.ModuleNameCase (indexListing)
+import qualified LSP.Core.Shake as Shake
+import LSP.L4.FolderListing (cachedListingWith, newListingCache)
+import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
-  ( LibraryCandidate (..)
+  ( GetImportEdges (..)
+  , GetImports (..)
+  , ImportResult (..)
+  , LibraryCandidate (..)
   , LibraryProbe (..)
   , LibraryResolution (..)
   , LibraryScope (..)
   , distinctCopies
+  , pattern TypeCheck
+  , readListing
   , realLibraryProbe
   , resolveLibrary
   , resolveLibraryWith
   )
 
+import ImportOnceSpec (withTree)
 import Test.Hspec
 
 -- | An embedded stdlib module ('L4.API.EmbeddedLibraries' always carries the
@@ -116,6 +142,14 @@ tryLink target link = do
 -- whether the platform lets a test make one.
 linkOrPending :: FilePath -> FilePath -> IO ()
 linkOrPending target link = tryLink target link >>= either pendingWith pure
+
+-- | Nothing is kept on Windows ('LSP.L4.FolderListing'), so an example that
+-- counts how often a folder was read is not true there: each resolution reads
+-- the folder it asks about. It is pending there, as the cache's own spec is.
+whereKept :: IO () -> IO ()
+whereKept act
+  | System.Info.os == "mingw32" = pendingWith "nothing is kept on Windows"
+  | otherwise = act
 
 plant :: FilePath -> String -> IO FilePath
 plant dir modName = do
@@ -294,7 +328,7 @@ spec = around withSandbox $
       it "keeps a file whose listing spells the name in another Unicode normal form" $ \sb -> do
         let probe = LibraryProbe
               { probeExists  = \ _ -> pure True
-              , probeListing = \ _ -> pure (Just ["cafe\x301.l4"])
+              , probeListing = \ _ -> pure (Just (indexListing ["cafe\x301.l4"]))
               }
         res <- resolveWith probe sb "caf\xe9"
         winnerFile res `shouldBe` Just (sb.rootDir </> "caf\xe9.l4")
@@ -406,12 +440,226 @@ spec = around withSandbox $
       it "still names another variant beside the importing file" $ \sb -> do
         let probe = LibraryProbe
               { probeExists  = \ _ -> pure False
-              , probeListing = \ dir -> pure (Just (if dir == sb.siblingDir then ["Zzself.l4", "ZZSELF.l4"] else []))
+              , probeListing = \ dir -> pure (Just (indexListing (if dir == sb.siblingDir then ["Zzself.l4", "ZZSELF.l4"] else [])))
               }
         res <- resolveLibraryWith probe AmbientLibraries sb.rootDir
           (Just (toNormalizedFilePath (sb.siblingDir </> "Zzself.l4"))) "zzself"
         variantsByTier res `shouldBe` [("importer-relative", ["ZZSELF.l4"])]
         res.importerCaseVariant `shouldBe` Just "Zzself.l4"
+
+    -- The rules keep a folder's listing between the IMPORTs of a session
+    -- ('LSP.L4.FolderListing'), for as long as the folder is the same and
+    -- unchanged, so a listing is never older than the folder. Each example
+    -- here lists a real folder through that cache, on a clock a minute ahead so
+    -- that a folder made a moment ago counts as still, changes the folder, and
+    -- resolves again with the same cache. The disk's own answer is the stand-in
+    -- for a case-insensitive or a case-sensitive disk, so each runs on every
+    -- operating system. Where an example changes a folder after it was listed,
+    -- it waits just over a second first, because some filesystems keep times to
+    -- the whole second.
+    describe "a listing the session keeps follows its folder" $ do
+      let importer sb = toNormalizedFilePath (sb.siblingDir </> "importer.l4")
+          inRoot sb = toNormalizedFilePath (sb.rootDir </> "importer.l4")
+          aSecond = threadDelay 1100000
+          -- the disk, with its listings through one session's cache, and the
+          -- folders it was asked to read, in order
+          keeping disk = do
+            cache <- newListingCache
+            seen <- newIORef []
+            let counted dir = modifyIORef' seen (dir :) >> readListing dir
+                clock = (+ 60) <$> getPOSIXTime
+            pure ( disk { probeListing = cachedListingWith clock counted cache }
+                 , reverse <$> readIORef seen )
+          resolveFrom probe sb who m =
+            resolveLibraryWith probe AmbientLibraries sb.rootDir (Just (who sb)) m
+
+      -- Six imports of the embedded standard library, none of which has a copy
+      -- or a variant anywhere on disk: a resolution lists the folders of the
+      -- tiers above the embedded copy, and the session reads each once.
+      it "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" $ \ sb -> whereKept do
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ ["prelude", "daydate", "math", "time", "currency", "jurisdiction"] $ \ m -> do
+          res <- resolveFrom probe sb importer m
+          winnerIsEmbedded res `shouldBe` True
+          res.caseVariantsFound `shouldBe` []
+        sort <$> listed `shouldReturn` sort [sb.rootDir, sb.siblingDir]
+
+      -- The same through the rules that `l4 check` runs (the oneshot path):
+      -- three rules resolve every IMPORT of the file, and they share the one
+      -- cache of the session. A cache made afresh for each resolution, which the
+      -- examples above cannot tell from this one, reads the folder of the file
+      -- once for each of them. The folder must have been still for two seconds
+      -- by the real clock before its listing is kept, so the example waits.
+      it "reads each folder once for a whole check of a file with six standard-library imports" $ \ _ -> whereKept do
+        let stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
+        withTree "listing" [("main", T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""]))] \ dir -> do
+          threadDelay 2200000
+          seen <- newIORef []
+          let probe = realLibraryProbe { probeListing = \ d -> modifyIORef' seen (d :) >> readListing d }
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+            _ <- Shake.addVirtualFileFromFS nfp
+            Shake.use TypeCheck (normalizedFilePathToUri nfp)
+          -- every import resolved, so the listings are those of the resolutions
+          [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
+          listed <- reverse <$> readIORef seen
+          dir `shouldSatisfy` (`elem` listed)
+          listed `shouldBe` nub listed
+
+      -- A kept listing is folded once. Each of the three rules that resolve an
+      -- IMPORT asks about the importer's folder, and answering compares the
+      -- asked name with every entry under full case folding, so a listing that
+      -- is folded again at each question costs the number of entries, times
+      -- their length, times the number of questions. Measured 2026-12-12 on a
+      -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
+      -- 150 characters: 47 KB allocated for each name when the folder is folded
+      -- at each question (47,051 bytes), and 10 to 11 KB when it is folded once
+      -- for as long as its listing is kept (10,162 and 10,751 bytes in two runs
+      -- of the whole suite). The example checks one file in a folder of its own
+      -- and in a folder beside 3,000 such names, both still for two seconds, and
+      -- bounds the difference at 25 KB a name. It reads the bytes the runtime
+      -- allocated (the suite runs with +RTS -T) and not a count of folds, so
+      -- that it fails for a listing whose names are folded at each question; it
+      -- says nothing about a comparison that allocates little, such as one that
+      -- stops at the first difference. It goes through the rules, so that it
+      -- fails for a cache that keeps the entries and not their index.
+      it "folds a kept listing once, not once for each import that looks in it" $ \ _ -> whereKept do
+        enabled <- getRTSStatsEnabled
+        if not enabled then pendingWith "the runtime's statistics are off (+RTS -T)" else do
+          let stdlibImports = ["prelude", "daydate", "math", "time", "currency", "jurisdiction"]
+              source = T.unlines (["IMPORT " <> T.pack m | m <- stdlibImports] <> ["", "x MEANS 1", ""])
+              names = 3000 :: Int
+              bytesPerName = 25000 :: Integer
+              nameOf i = take 147 (("Case-" <> show i <> "-") <> repeat 'x') <> ".l4"
+              bytesOfCheck dir = do
+                bytesBefore <- allocated_bytes <$> getRTSStats
+                evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+                (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn realLibraryProbe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+                  _ <- Shake.addVirtualFileFromFS nfp
+                  Shake.use TypeCheck (normalizedFilePathToUri nfp)
+                bytesAfter <- allocated_bytes <$> getRTSStats
+                -- every import resolved, so the cost is that of resolving them
+                [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
+                pure (fromIntegral (bytesAfter - bytesBefore) :: Integer)
+          withTree "fold-alone" [("main", source)] \ alone ->
+            withTree "fold-crowded" [("main", source)] \ crowded -> do
+              forM_ [1 .. names] \ i -> writeFile (crowded </> nameOf i) ""
+              threadDelay 2200000
+              bytesAlone <- bytesOfCheck alone
+              bytesCrowded <- bytesOfCheck crowded
+              putStrLn ("      allocated: " <> show bytesAlone <> " alone, " <> show bytesCrowded <> " beside " <> show names <> " names, " <> show ((bytesCrowded - bytesAlone) `div` fromIntegral names) <> " bytes a name")
+              (bytesCrowded - bytesAlone) `shouldSatisfy` (< bytesPerName * fromIntegral names)
+
+      -- The warning for a file passed over because of its capitals, through the
+      -- rules and a kept listing. On a disk that says no to `math.l4` beside
+      -- `Math.l4` the listing is the only evidence there is, so this is the
+      -- check where the warning comes from the one listing that the three rules
+      -- share, and not from a fresh read: once, with the text that
+      -- SkippedVariantDiagnosticSpec pins for a folder that was just made, and
+      -- the folder read once. The disk is stood in for, so this runs on every
+      -- operating system.
+      it "gives the skipped-variant warning once for a whole check, from the kept listing, on a disk that says no" $ \ _ -> whereKept do
+        withTree "listing-skipped" [("Math", "DECIDE siblingMarker IS 11\n"), ("main", "IMPORT math\n#EVAL 1 PLUS 1\n")] \ dir -> do
+          threadDelay 2200000
+          seen <- newIORef []
+          let probe = caseSensitiveDisk { probeListing = \ d -> modifyIORef' seen (d :) >> readListing d }
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          (_, diags, _) <- oneshotL4ActionAndDiagnosticsOn probe AmbientLibraries evalConfig (dir </> "main.l4") \ nfp -> do
+            _ <- Shake.addVirtualFileFromFS nfp
+            Shake.use TypeCheck (normalizedFilePathToUri nfp)
+          let said = [ d.fdLspDiagnostic._message | d <- diags, "did not use `Math.l4`" `T.isInfixOf` d.fdLspDiagnostic._message ]
+          length said `shouldBe` 1
+          listed <- reverse <$> readIORef seen
+          dir `shouldSatisfy` (`elem` listed)
+          listed `shouldBe` nub listed
+
+      -- The skipped variant is told from the listing whatever the disk said, so
+      -- it is told from the kept listing too, on a disk that says no.
+      it "still records the skipped variant above the winner, from a kept listing, on a disk that says no" $ \ sb -> do
+        _ <- plant sb.siblingDir "Zzmod"
+        xdgCopy <- plant sb.xdgLibs "zzmod"
+        (probe, listed) <- keeping caseSensitiveDisk
+        forM_ [1, 2 :: Int] $ \ _ -> do
+          res <- resolveFrom probe sb importer "zzmod"
+          winnerFile res `shouldBe` Just xdgCopy
+          variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
+        whereKept $ length . filter (== sb.siblingDir) <$> listed `shouldReturn` 1
+
+      -- Created: a variant on a case-sensitive disk, where the disk says no to
+      -- every spelling but the exact one and so agrees with the old listing.
+      it "sees a variant created since the folder was listed (case-sensitive disk)" $ \ sb -> do
+        (probe, _) <- keeping caseSensitiveDisk
+        first <- resolveFrom probe sb inRoot "zzmod"
+        variantsByTier first `shouldBe` []
+        aSecond
+        _ <- plant sb.rootDir "Zzmod"
+        second <- resolveFrom probe sb inRoot "zzmod"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Zzmod.l4"]), ("importer-relative", ["Zzmod.l4"])]
+
+      -- Deleted: the disk says the exact name is not there and so did the old
+      -- listing, and the hint went on naming a file that was gone.
+      forM_ [("case-insensitive", caseInsensitiveDisk), ("case-sensitive", caseSensitiveDisk)] $ \ (kind, disk) ->
+        it ("sees a variant deleted since the folder was listed (" <> kind <> " disk)") $ \ sb -> do
+          p <- plant sb.rootDir "Rates"
+          (probe, _) <- keeping disk
+          first <- resolveFrom probe sb inRoot "rates"
+          variantsByTier first `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+          aSecond
+          removeFile p
+          second <- resolveFrom probe sb inRoot "rates"
+          variantsByTier second `shouldBe` []
+
+      -- Renamed to other capitals, away from the spelling the IMPORT asks for,
+      -- on a disk that ignores capitals: the disk says yes to `rates.l4` before
+      -- and after, and the old listing still had it.
+      it "refuses a file renamed to other capitals since the folder was listed (case-insensitive disk)" $ \ sb -> do
+        p <- plant sb.rootDir "rates"
+        (probe, _) <- keeping caseInsensitiveDisk
+        first <- resolveFrom probe sb inRoot "rates"
+        winnerFile first `shouldBe` Just p
+        aSecond
+        renameFile p (sb.rootDir </> "Rates.l4")
+        second <- resolveFrom probe sb inRoot "rates"
+        second.winner `shouldSatisfy` isNothing
+        variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
+
+      -- The rules that resolve an IMPORT meet one listing, so they give one
+      -- answer: GetImports (what the file imports) and GetImportEdges (the same,
+      -- with the range of each IMPORT; an unresolved one is in neither) are read for two files that write `IMPORT rates`, one
+      -- before `rates.l4` is renamed to `Rates.l4` and one after, in one
+      -- session, on a disk that ignores capitals. The first resolves; the
+      -- second is refused by both, and says so in one diagnostic. A listing
+      -- that is not read again after the rename gives the second file the
+      -- first's answer, since the disk says yes to `rates.l4` either way.
+      it "gives the rules one answer to an import after the folder changed" $ \ _ -> whereKept do
+        let importsRates = "IMPORT rates\n\nx MEANS 1\n"
+        withTree "rules-after-rename" [("a", importsRates), ("b", importsRates), ("rates", "`rates marker` MEANS TRUE\n")] \ dir -> do
+          threadDelay 2200000
+          evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+          let asked file = do
+                let nfp = toNormalizedFilePath (dir </> file <.> "l4")
+                    uri = normalizedFilePathToUri nfp
+                _ <- Shake.addVirtualFileFromFS nfp
+                imports <- Shake.use GetImports uri
+                edges <- Shake.use GetImportEdges uri
+                pure (uri, [ r.moduleUri | r <- fromMaybe [] imports ], [ u | (_, u) <- fromMaybe [] edges ])
+          (_, diags, (uriA, importsA, edgesA, _, importsB, edgesB)) <-
+            oneshotL4ActionAndDiagnosticsOn caseInsensitiveDisk AmbientLibraries evalConfig (dir </> "a.l4") \ _ -> do
+              (uriA', importsA', edgesA') <- asked "a"
+              liftIO $ do
+                threadDelay 1100000
+                renameFile (dir </> "rates.l4") (dir </> "Rates.l4")
+              (uriB', importsB', edgesB') <- asked "b"
+              pure (uriA', importsA', edgesA', uriB', importsB', edgesB')
+          -- before the rename: one import, resolved, and the same by both rules
+          length edgesA `shouldBe` 1
+          importsA `shouldBe` edgesA
+          importsA `shouldNotBe` [uriA]
+          -- after it: refused by both
+          edgesB `shouldBe` []
+          importsB `shouldBe` []
+          length [ () | d <- diags, "I could not find a module with this name: rates" `T.isInfixOf` d.fdLspDiagnostic._message ] `shouldBe` 1
 
     -- A host that serves uploaded bundles must not let its own files or
     -- environment replace the stdlib (jl4-service). Every tier but the embedded

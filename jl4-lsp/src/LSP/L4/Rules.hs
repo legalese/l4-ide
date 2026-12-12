@@ -57,7 +57,8 @@ import UnliftIO
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
-import LSP.L4.FolderListing (cachedListing, newListingCache, readFolder)
+import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
@@ -555,16 +556,23 @@ data LibraryProbe = LibraryProbe
   { probeExists  :: FilePath -> IO Bool
     -- ^ does a file exist at this path (the operating system's answer, which
     -- ignores capitals on a case-insensitive disk)
-  , probeListing :: FilePath -> IO (Maybe [FilePath])
-    -- ^ the entries of a folder, 'Nothing' when it cannot be listed
+  , probeListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+    -- ^ the entries of a folder, indexed for the case rule ('readListing'),
+    -- 'Nothing' when it cannot be listed. The session keeps the index with the
+    -- listing ('cachedListingWith'), so a folder is folded once per read.
   }
 
 -- | The real disk.
 realLibraryProbe :: LibraryProbe
 realLibraryProbe = LibraryProbe
   { probeExists  = doesFileExist
-  , probeListing = readFolder
+  , probeListing = readListing
   }
+
+-- | 'readFolder', indexed for 'ModuleNameCase.classifyIn'. The index is built
+-- when first asked: once per kept listing, at every read of a folder not kept.
+readListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+readListing dir = fmap ModuleNameCase.indexListing <$> readFolder dir
 
 -- | What the existence probe and the folder's listing said about one file tier.
 data FileTierAnswer
@@ -676,7 +684,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
 
   -- Each folder is listed at most once per resolution: from the CLI the
   -- project root and the importer-relative tier are the same folder.
-  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe [FilePath]))
+  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe ModuleNameCase.Listing))
   let listingOf dir = do
         cached <- Map.lookup dir <$> UnliftIO.readIORef listingCache
         case cached of
@@ -686,7 +694,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
             UnliftIO.modifyIORef' listingCache (Map.insert dir l)
             pure l
       matchOf p =
-        fmap (\ entries -> ModuleNameCase.classifyEntry entries (takeFileName p))
+        fmap (\ listing -> ModuleNameCase.classifyIn listing (takeFileName p))
           <$> listingOf (takeDirectory p)
 
       -- Pass 1, the copies: what the operating system reports, minus the
@@ -848,11 +856,15 @@ data ImportOutcome = ImportOutcome
     -- be empty was the one tier the error could not mention. See
     -- 'renderEmbedStatus'.
   , caseVariantNames :: ![Text]
-    -- ^ Module names that differ from the asked one only in capitals and that
-    -- an IMPORT could load: the base names of the @.l4@ entries in
-    -- 'caseVariantsFound', then 'embeddedCaseVariants'. What the not-found
-    -- diagnostic's hint names ('ModuleNameCase.caseVariantHint'); empty when
-    -- the import resolved, and when nothing is that close.
+    -- ^ The names, among those the import could have reached, that are close to
+    -- the asked one: the base names of the @.l4@ entries in
+    -- 'caseVariantsFound', which differ from it only in capitals and which an
+    -- IMPORT could load; the file names, ending included, of the other entries
+    -- there (@rates.L4@), which no IMPORT can load; then 'embeddedCaseVariants'.
+    -- What the not-found diagnostic's hints name
+    -- ('ModuleNameCase.caseVariantHint', 'ModuleNameCase.wrongEndingHint'), each
+    -- taking the names that concern it; empty when the import resolved, and
+    -- when nothing is that close.
   , ownModuleVariant :: !(Maybe Text)
     -- ^ The importing file's own module name (@Foo@) when its folder lists it
     -- as the asked module under other capitals ('importerCaseVariant'), and
@@ -1236,8 +1248,8 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
             , embedTried = embedStatus
             , caseVariantNames =
                 if Maybe.isJust mUri then [] else
-                  [ Text.pack (dropExtension e)
-                  | (_, _, es) <- res.caseVariantsFound, e <- es, takeExtension e == ".l4" ]
+                  [ Text.pack (if takeExtension e == ".l4" then dropExtension e else e)
+                  | (_, _, es) <- res.caseVariantsFound, e <- es ]
                   <> res.embeddedCaseVariants
             , ownModuleVariant =
                 if Maybe.isJust mUri then Nothing else
@@ -1392,16 +1404,9 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
 skippedCaseVariantMessage :: Text -> LibraryCandidate -> [([Text], FilePath)] -> Text
 skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
   [(lbls, f)]
-    | not (endsInL4 f) && stem f == modName ->
-        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file name must end in `.l4`, in small letters."
-        , "It used " <> used <> " instead."
-        , "To use that file, rename it to `" <> modName <> ".l4`."
-        ]
     | not (endsInL4 f) ->
         [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file must be named exactly `" <> modName
-            <> ".l4`, and capitals count."
+            <> ", because " <> ModuleNameCase.wrongEndingReason modName (Text.pack (takeFileName f)) <> "."
         , "It used " <> used <> " instead."
         , "To use that file, rename it to `" <> modName <> ".l4`."
         ]
@@ -1585,7 +1590,13 @@ jl4Rules :: EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -
 jl4Rules = jl4RulesIn AmbientLibraries
 
 jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
-jl4RulesIn scope evalConfig rootDirectory recorder = do
+jl4RulesIn = jl4RulesWith realLibraryProbe
+
+-- | 'jl4RulesIn' resolving imports through the given probe, whose listings the
+-- session keeps ('cachedListingWith'): a test that counts the folders the rules
+-- read gives it a probe that counts.
+jl4RulesWith :: LibraryProbe -> LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
+jl4RulesWith probe scope evalConfig rootDirectory recorder = do
   -- The files a host has made stand in for another importer (jl4-repl's).
   addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
   -- Session-scoped memory for 'resolveImportShared''s shadow warning, so a
@@ -1595,12 +1606,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
-  -- Folder listings, shared by every import the session resolves
-  -- ('cachedListing').
+  -- Folder listings, shared by every import the session resolves and kept
+  -- while their folder is unchanged ('cachedListingWith').
   listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
       resolveImport = resolveImportShared
-        realLibraryProbe { probeListing = cachedListing listings }
+        probe { probeListing = cachedListingWith getPOSIXTime probe.probeListing listings }
         recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
@@ -1771,9 +1782,14 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
             -- When the only near match is the importing file itself, the line
             -- says that instead of offering it (review finding A, as revised by
             -- GM on 2026-11-21; assumed, not ruled).
-            let caseHint = Maybe.maybeToList $
-                  ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
-                    <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant)
+            let caseHint =
+                  Maybe.maybeToList
+                    (ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
+                      <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant))
+                  -- A file such as @rates.L4@ that no IMPORT can reach: the
+                  -- line after, which says to rename it.
+                  <> Maybe.maybeToList
+                    (ModuleNameCase.wrongEndingHint (Text.pack modName) outcome.caseVariantNames)
                 diag = mkSimpleFileDiagnostic uri
                   $ mkSimpleDiagnostic
                     "import/module-not-found"

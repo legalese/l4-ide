@@ -286,6 +286,11 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
+          -- A module that has already been loaded is found in the engine's
+          -- virtual file system before any folder is looked at, so a rename or
+          -- deletion of its file is not seen at the next line, whatever the
+          -- folder listings say; ':load', ':reload' and ':reset' read it again
+          -- (specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md, 11.7).
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
@@ -375,7 +380,7 @@ syncStoreWithDisk st loaded = do
 -- On a disk that ignores capitals, as macOS and Windows disks do by default, a
 -- file renamed from @lib.l4@ to @Lib.l4@ can still be read as @lib.l4@, but an
 -- @IMPORT lib@ no longer finds it: the import ladder asks the folder's listing
--- too ('ModuleNameCase.classifyEntry', in "LSP.L4.Rules"), and this asks it
+-- too ('ModuleNameCase.classifyIn', in "LSP.L4.Rules"), and this asks it
 -- the same way. A name the folder lists in another Unicode form, as HFS+ does,
 -- still counts as listed, and so does a folder that cannot be listed.
 listedAsSpelled :: FilePath -> IO Bool

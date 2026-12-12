@@ -20,6 +20,11 @@
 -- leaves the old listing in a long-running editor or REPL. Network file systems
 -- were not tested.
 --
+-- What is kept is whatever the reading function returns, so that the resolver
+-- can keep a folder's listing together with its case-folded index
+-- ('L4.Import.ModuleNameCase.Listing'): the folder is folded once per read, not
+-- once for each IMPORT that looks in it.
+--
 -- A listing is kept only if the folder had been still for two seconds when it
 -- was read, because some filesystems keep times to the whole second (HFS+),
 -- where a folder changed twice within one second carries one time for both.
@@ -75,9 +80,9 @@ lastChange :: FolderStamp -> POSIXTime
 lastChange FolderStamp = 0
 #endif
 
-newtype ListingCache = ListingCache (IORef (Map.Map FilePath (FolderStamp, [FilePath])))
+newtype ListingCache a = ListingCache (IORef (Map.Map FilePath (FolderStamp, a)))
 
-newListingCache :: MonadIO m => m ListingCache
+newListingCache :: MonadIO m => m (ListingCache a)
 newListingCache = liftIO (ListingCache <$> newIORef Map.empty)
 
 -- | The entries of a folder, 'Nothing' when it cannot be listed.
@@ -85,17 +90,18 @@ readFolder :: FilePath -> IO (Maybe [FilePath])
 readFolder dir = either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
 
 -- | 'readFolder', answered from memory while the folder is unchanged.
-cachedListing :: ListingCache -> FilePath -> IO (Maybe [FilePath])
+cachedListing :: ListingCache [FilePath] -> FilePath -> IO (Maybe [FilePath])
 cachedListing = cachedListingWith getPOSIXTime readFolder
 
 -- | 'cachedListing' with the clock and the reading of a folder given, so that a
--- test can see when the folder is read.
+-- test can see when the folder is read, and with whatever the reading returns
+-- kept, which the resolver uses to keep an index of the entries beside them.
 cachedListingWith
   :: IO POSIXTime
-  -> (FilePath -> IO (Maybe [FilePath]))
-  -> ListingCache
+  -> (FilePath -> IO (Maybe a))
+  -> ListingCache a
   -> FilePath
-  -> IO (Maybe [FilePath])
+  -> IO (Maybe a)
 cachedListingWith clock list (ListingCache cache) dir =
   -- the stamp is taken before the folder is read, so that a change made while
   -- it is being read shows the next time
