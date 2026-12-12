@@ -14,20 +14,20 @@ HENCE rule-if-complied      -- optional: what follows when the rule is complied 
 LEST rule-if-not            -- optional: what follows when it is not
 ```
 
-| Keyword               | Meaning                          | Page                                                               |
-| --------------------- | -------------------------------- | ------------------------------------------------------------------ |
-| `PARTY`               | who the rule applies to          | [PARTY, MUST, MAY, SHANT](PARTY.md)                                |
-| `MUST`                | obligation                       | [PARTY, MUST, MAY, SHANT](PARTY.md#must)                           |
-| `MAY`                 | permission                       | [PARTY, MUST, MAY, SHANT](PARTY.md#may)                            |
-| `SHANT / MUST NOT`    | prohibition                      | [PARTY, MUST, MAY, SHANT](PARTY.md#shant-and-must-not)             |
-| `DO`                  | bare action                      | [PARTY, MUST, MAY, SHANT](PARTY.md#do)                             |
-| `PROVIDED`            | condition on the action          | [Deadlines and consequences](consequences.md#provided)             |
-| `EXACTLY`             | match the value of an expression | [Deadlines and consequences](consequences.md#exactly)              |
-| `WITHIN`              | relative deadline                | [Deadlines and consequences](consequences.md#within)               |
-| `HENCE`, `LEST`       | what follows                     | [Deadlines and consequences](consequences.md#hence-and-lest)       |
-| `FULFILLED`, `BREACH` | end states                       | [Deadlines and consequences](consequences.md#fulfilled-and-breach) |
-| `BECAUSE`             | reason for a breach              | [BECAUSE](BECAUSE.md)                                              |
-| `RAND`, `ROR`         | rules that run side by side      | [Deadlines and consequences](consequences.md#rand-and-ror)         |
+| Keyword               | Meaning                      | Page                                                               |
+| --------------------- | ---------------------------- | ------------------------------------------------------------------ |
+| `PARTY`               | who the rule applies to      | [PARTY, MUST, MAY, SHANT](PARTY.md)                                |
+| `MUST`                | obligation                   | [PARTY, MUST, MAY, SHANT](PARTY.md#must)                           |
+| `MAY`                 | permission                   | [PARTY, MUST, MAY, SHANT](PARTY.md#may)                            |
+| `SHANT / MUST NOT`    | prohibition                  | [PARTY, MUST, MAY, SHANT](PARTY.md#shant-and-must-not)             |
+| `DO`                  | bare action                  | [PARTY, MUST, MAY, SHANT](PARTY.md#do)                             |
+| `PROVIDED`            | condition on the action      | [Deadlines and consequences](consequences.md#provided)             |
+| `EXACTLY`             | deprecated, no longer needed | [Deadlines and consequences](consequences.md#a-name-in-an-action)  |
+| `WITHIN`              | relative deadline            | [Deadlines and consequences](consequences.md#within)               |
+| `HENCE`, `LEST`       | what follows                 | [Deadlines and consequences](consequences.md#hence-and-lest)       |
+| `FULFILLED`, `BREACH` | end states                   | [Deadlines and consequences](consequences.md#fulfilled-and-breach) |
+| `BECAUSE`             | reason for a breach          | [BECAUSE](BECAUSE.md)                                              |
+| `RAND`, `ROR`         | rules that run side by side  | [Deadlines and consequences](consequences.md#rand-and-ror)         |
 
 ## Example
 
@@ -71,7 +71,7 @@ See [DEONTIC: Evaluation](DEONTIC.md#evaluation) and [EVENT](EVENT.md).
 ## Pages
 
 - [PARTY, MUST, MAY, SHANT](PARTY.md): the party and the modal
-- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, `EXACTLY`, `FULFILLED`, `BREACH`, `RAND`, `ROR`
+- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, a name in an action, `FULFILLED`, `BREACH`, `RAND`, `ROR`
 - [BECAUSE](BECAUSE.md): reasons for a breach
 - [DEONTIC](DEONTIC.md): the type of rules, and `EVALTRACE`
 - [EVENT](EVENT.md): events and `WAITUNTIL`

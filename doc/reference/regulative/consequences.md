@@ -1,6 +1,6 @@
 # Deadlines and consequences
 
-A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, `EXACTLY`), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
+A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, and what a name in the action means), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
 
 ```text
 PARTY party
@@ -115,14 +115,19 @@ GIVETH A DEONTIC Party Action
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
 
-## EXACTLY
+## A name in an action
 
-The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md):
+The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md): an event counts only if it fits it.
+What a name in the action means depends on what the name already stands for:
 
 - a value, such as `pay 1000` or `deliver "goods"`, matches only that value;
-- a name, such as `pay amount`, matches anything and binds the name for `PROVIDED` and for the rules after `HENCE` and `LEST`. This holds even when a name with that spelling is already defined: with `GIVEN price IS A NUMBER`, `MUST pay price` matches a payment of any amount.
+- a name that already means something in scope refers to it, and matches only an event that carries that value. That covers an input of the rule, a local value, a value defined elsewhere in the file, and one that is imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
+- a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE` and `LEST`.
 
-`EXACTLY` turns an expression into a value to match. Use it to compare with an input or another defined value:
+A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
+A name that is only a field of the action, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
+A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.
+If an input of the rule has the same name as a definition at the top of the file, the name is ambiguous in the action as it is in the rest of the rule, and `l4 check` says so (`check/ambiguous-identifier`): rename one of the two.
 
 ```l4
 DECLARE Party IS ONE OF Buyer
@@ -132,11 +137,38 @@ GIVEN price IS A NUMBER
 GIVETH A DEONTIC Party Action
 `pay the price` price MEANS
   PARTY Buyer
-  MUST payment (EXACTLY price)
+  MUST payment price
   WITHIN 10
+
+#TRACE `pay the price` 100 AT 0 WITH
+  PARTY Buyer DOES payment 99 AT 1
+  PARTY Buyer DOES payment 100 AT 2
 ```
 
-`EXACTLY` can also come before the whole action: `MUST EXACTLY payment price`.
+The payment of 99 does not fit, so it does not count; the payment of 100 does.
+
+To compare with something computed, put the expression in brackets: `MUST payment (price PLUS 50)`.
+Without the brackets, `PLUS 50` would read as another argument of `payment`.
+
+When a name written as an argument of the action refers to a value defined at the top of the file, or imported, `l4 check` adds a note that says which one, and where it is defined.
+There is no note for a name that is the action itself, for an input or other local value, or for a name inside brackets.
+The note asks for nothing.
+It is there so that a rule keeps meaning what it says if a file later defines a name that a placeholder was already using.
+If a placeholder was meant, choose a name that is not already taken.
+
+### EXACTLY (deprecated)
+
+`EXACTLY` was the keyword for the second case above, a name or expression to compare with, when a plain name always meant a placeholder.
+It still works and means the same as before, but `l4 check` now warns that it is no longer needed, and says what to write instead: the name without the keyword, or the expression with its brackets.
+
+```l4
+MUST payment (EXACTLY price)   -- deprecated
+MUST payment price             -- means the same
+```
+
+The warning does not suggest dropping the keyword where that would change the rule.
+That is the case when the name refers to nothing in scope, so that without the keyword it would be a placeholder, and the case when the name is both a value and a constructor, so that without the keyword it would be the constructor.
+Fix the name there.
 
 ## RAND and ROR
 
