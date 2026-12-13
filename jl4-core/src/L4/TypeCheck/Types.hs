@@ -173,19 +173,21 @@ data CheckError =
     --
     -- Arguments: the pinned expression, as checked, and its type.
   | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
-    -- ^ The same refusal, for a pinned value whose slot holds a function, where
-    -- the value's own type is not known to be one: a name defined lower in the
-    -- file than the rule is a lambda with no signature, and its type is an
-    -- unsolved variable when the action is checked. Whatever fits the slot is
-    -- a function, and no function can be compared.
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
     --
     -- Arguments: the pinned expression, as checked, and the slot's type.
   | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
     -- ^ The same refusal for a name in an argument slot whose every meaning
     -- is a function, once field selectors are left out (a field of any record
-    -- is a placeholder there), where more than one function has the name: @MUST pay max@ with the prelude's two @max@. The checker could
-    -- not pick one of them, and need not: no function can be compared, so the
-    -- answer is the same for each.
+    -- is a placeholder there), where more than one function has the name:
+    -- @MUST pay max@ with the prelude's two @max@. The checker could not pick
+    -- one of them, and need not: no function can be compared, so the answer is
+    -- the same for each.
     --
     -- Arguments: the name as written, and each function that has it, by its
     -- defining name and its type. One function is 'ActionPatternNotComparable'.
