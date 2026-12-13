@@ -147,7 +147,7 @@ data CheckError =
     --
     -- Arguments: the name as written in the pattern, and the referent's
     -- defining name (whose range is the definition site).
-  | ActionPatternNotComparable (Expr Name) (Type' Resolved)
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
     -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
@@ -161,7 +161,10 @@ data CheckError =
     -- uses — are the same two R7 already offers for a reference that does not
     -- fit its slot.
     --
-    -- Arguments: the pinned expression as written, and its type.
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
   | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
     -- ^ The same refusal for a name in an argument slot whose every meaning
     -- is a function, once the field selectors of the action's own slots are

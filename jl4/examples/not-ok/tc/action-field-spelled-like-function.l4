@@ -13,6 +13,10 @@
 -- ambiguous, and the error is not repeated as a type mismatch or a note.
 --
 -- Giving the placeholder another name makes all three rules check.
+--
+-- The golden for this file carries the position of the prelude's `sum`
+-- (`prelude.l4`, line:column), so an edit to the prelude that moves `sum`
+-- changes it.
 
 IMPORT prelude
 

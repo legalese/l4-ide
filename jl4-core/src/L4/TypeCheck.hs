@@ -3232,7 +3232,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
     -- fresh type, as in 'inferPattern' for a 'PatExpr' that is not
     -- comparable, and refers to the first of them.
     refuseFunctions fns@((u, o, t, tk) : _) = do
-      tys <- traverse (\ (_, o', ty, _) -> (o',) <$> instantiate ty) fns
+      tys <- traverse (\ (_, o', ty, _) -> (o',) <$> applySubst (withoutForall ty)) fns
       addError (ActionPatternNotComparableNames n tys)
       n' <- setAnnResolvedType t (Just tk) n
       resPat <- setAnnResolvedType t Nothing
@@ -3327,8 +3327,9 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- under another name.
   tyNow <- applySubst ty
   notComparable <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
-  when notComparable $
-    addError (ActionPatternNotComparable expr tyNow)
+  when notComparable $ do
+    shown <- declaredTypeOf rexpr tyNow
+    addError (ActionPatternNotComparable rexpr shown)
   resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
   patTy <- if notComparable then fresh (NormalName "p") else pure ty
   pure (resPatExpr, patTy, [])
@@ -4685,6 +4686,27 @@ isFunctionType (Fun _ _ _) = True
 isFunctionType (Forall _ _ t) = isFunctionType t
 isFunctionType _ = False
 
+-- | A type without the quantifier of a polymorphic function, whose variables
+-- then read as the function's declaration names them.
+withoutForall :: Type' n -> Type' n
+withoutForall = \ case
+  Forall _ _ t -> withoutForall t
+  t            -> t
+
+-- | The type to show for a pinned expression that is a name: its declared type,
+-- so that a polymorphic function reads @FUNCTION FROM LIST OF a TO NUMBER@ and
+-- not with the inference variable it was instantiated at. Any other
+-- expression, and a name with no declaration known, is shown at the type it was
+-- checked at.
+declaredTypeOf :: Expr Resolved -> Type' Resolved -> Check (Type' Resolved)
+declaredTypeOf e fallback = case e of
+  App _ r [] -> do
+    ei <- asks (.entityInfo)
+    case Map.lookup (getUnique r) ei of
+      Just (_, KnownTerm t _) -> applySubst (withoutForall t)
+      _                       -> pure fallback
+  _ -> pure fallback
+
 -- | Is this a function type as it stands now? The type is read after the
 -- substitution so far, and through type synonyms, which 'isFunctionType' does
 -- not do: an inference variable that has been solved to a function, and a
@@ -5634,7 +5656,9 @@ prettyCheckError (ActionPatternReference n referent) =
 prettyCheckError (ActionPatternNotComparable e t) =
   [ "This pins a value that cannot be compared."
   , ""
-  , "  " <> prettyLayout e
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
   , ""
   , "is of type"
   , ""
@@ -6139,10 +6163,11 @@ prettyResolvedWithRange r =
     Nothing    -> prettyLayout r <> " (predefined)"
     Just range -> prettyLayout r <> " (defined at " <> prettySrcRange range <>  ")"
 
--- | Where a definition is, as 'prettyResolvedWithRange' says it after a name.
+-- | Where a definition is, as 'prettyResolvedWithRange' says it after a name,
+-- or nothing for one that has no place in the source: an input of a rule.
 definedAt :: Maybe SrcRange -> Text
 definedAt = \ case
-  Nothing    -> " (predefined)"
+  Nothing    -> ""
   Just range -> " (defined at " <> prettySrcRange range <> ")"
 
 -- | Show the name with its source range.

@@ -10,7 +10,7 @@ File: action-argument-is-function.l4
   Message:
     This pins a value that cannot be compared.
 
-      `rent with service charge`
+      `rent with service charge` (defined at action-argument-is-function.l4:18:1-27)
 
     is of type
 
