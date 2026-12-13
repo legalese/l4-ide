@@ -1,11 +1,12 @@
 -- The warning `lint/deprecated-exactly` that says to drop the keyword also says
 -- that nothing is broken and that the rule means what it meant without it. It is
--- given only when what follows `EXACTLY` checks.
+-- given only when the pattern checks, the slot it fills included.
 --
 -- `rate` is a field of `pay rate` and also a function of this file, so
 -- `EXACTLY rate` is ambiguous between the two, and `EXACTLY fee` pins a function
--- that is not a field. Each draws its error alone, with no warning beside it.
--- `EXACTLY price`, the input of the rule, checks, and draws the warning.
+-- that is not a field. `EXACTLY text`, an input that is a STRING, checks but
+-- does not fit a NUMBER slot. Each draws its error alone, with no warning beside
+-- it. `EXACTLY price`, the input of the rule, checks, and draws the warning.
 --
 -- The other form of the warning says that the keyword cannot be dropped, and
 -- does not say that nothing is broken. `EXACTLY nothing` names nothing in scope:
@@ -31,6 +32,11 @@ GIVETH A DEONTIC Actor Action
 GIVETH A DEONTIC Actor Action
 `function operand` MEANS
     PARTY Buyer MUST `pay` (EXACTLY fee) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN text IS A STRING
+GIVETH A DEONTIC Actor Action
+`operand of another type` text MEANS
+    PARTY Buyer MUST `pay` (EXACTLY text) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVEN price IS A NUMBER
 GIVETH A DEONTIC Actor Action

@@ -2237,26 +2237,49 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT = do
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
 --
--- The warning wraps the check of what is pinned, which it takes as its last
--- argument. The form that says to drop the keyword also says that nothing is
--- broken and the rule means what it meant, so it follows the check and is given
--- only when the check found no error. The two forms that say the keyword cannot
--- be dropped say nothing of the kind, and are given before it, as the advice for
--- an operand that does not check: they stand beside the error.
+-- The two forms that say the keyword cannot be dropped are given here, before
+-- the check of what is pinned, which this takes as its last argument: they say
+-- nothing about whether the file checks, and stand beside the error of an
+-- operand that does not check, as the advice for it. The form that says to drop
+-- the keyword is 'warnDropExactly', given after the pattern has been checked.
 warnDeprecatedExactly :: Anno -> Expr Name -> Check a -> Check a
 warnDeprecatedExactly ann expr pinned = do
+  advice <- exactlyAdvice ann expr
+  case advice of
+    Just (kwRange, a@(KeepItUnresolved)) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
+    _ -> pinned
+
+-- | The form of the warning that says to drop the keyword. It also says that
+-- nothing is broken and that the rule means what it meant, so it follows the
+-- check of the whole pattern, the slot it fills included, and is given only when
+-- that check found no error: not beside an operand that is ambiguous, a function
+-- that cannot be compared, or a value that does not fit its slot.
+warnDropExactly :: Pattern Name -> Check ()
+warnDropExactly = \ case
+  PatExpr ann expr -> do
+    advice <- exactlyAdvice ann expr
+    case advice of
+      Just (kwRange, a@(DropTheKeyword _)) -> emitDeprecatedExactly kwRange a
+      _                                    -> pure ()
+  _ -> pure ()
+
+-- | The range of an @EXACTLY@ written in an action, and what to write instead.
+exactlyAdvice :: Anno -> Expr Name -> Check (Maybe (SrcRange, ExactlyAdvice))
+exactlyAdvice ann expr = do
   inAction <- inActionPattern
   case guard inAction *> exactlyKeywordRange ann of
-    Nothing -> pinned
+    Nothing      -> pure Nothing
     Just kwRange -> do
       advice <- exactlyReplacement expr
-      let warn = addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
-            { range = Just kwRange
-            , advice
-            }
-      case advice of
-        DropTheKeyword _ -> afterIfClean pinned \ _ -> warn
-        _                -> warn *> pinned
+      pure (Just (kwRange, advice))
+
+emitDeprecatedExactly :: SrcRange -> ExactlyAdvice -> Check ()
+emitDeprecatedExactly kwRange advice =
+  addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
+    { range = Just kwRange
+    , advice
+    }
 
 -- | What to write instead of @EXACTLY \<operand\>@. A bare name loses the
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
@@ -3171,7 +3194,7 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
     <$> nlgExpr re
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkPattern ec p t = errorContext (WhileCheckingPattern p) do
+checkPattern ec p t = (`afterIfClean` \ _ -> warnDropExactly p) $ errorContext (WhileCheckingPattern p) do
   (rp, rt, extend) <- inferPatternAt (Just t) p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
@@ -3307,7 +3330,7 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
     (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
 inferPatternAt _slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
-  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
+  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1 `afterIfClean` \ _ -> warnDropExactly p1)
   let listType = list rt1
   (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
 
@@ -3320,9 +3343,10 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
   --
-  -- The warning that says nothing is broken follows the check of what is
-  -- pinned, and is given only when that check found no error: see
-  -- 'warnDeprecatedExactly'.
+  -- The forms that say the keyword cannot be dropped are given before the
+  -- check of what is pinned; the form that says nothing is broken is given by
+  -- whoever checks the pattern, when that check is clean: see
+  -- 'warnDeprecatedExactly' and 'warnDropExactly'.
   warnDeprecatedExactly ann expr pinned
   where
     pinned = do
