@@ -1,32 +1,20 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | How the text of a result grows with the obligations in it.
+-- | How the text of a result grows with the obligations in it, and what the
+-- groups that keep it short must not flatten.
 --
--- A @#TRACE@ whose events leave N obligations pending prints them as one
--- value, and an @#EVAL@ of a list prints them as one. The obligations that
--- follow the first are joined to it by the @AND@ or @OR@ of the result (a
--- @RAND@ or @ROR@ of the rule), or by a comma, so each starts partway along the
--- last line of the one before. 'L4.Print.prettyObligation' aligns the lines of
--- an obligation under its own PARTY (af90dee38e), so each obligation was
--- indented one line's width further than the one before, and N of them took
--- N-squared characters. Taking that @align@ out of main's printer and nothing
--- else made the text linear again (measured). Bytes on the stdout of @l4 run@,
--- at 8, 32 and 128 copies, on the printer before the change:
+-- An obligation's lines are aligned under its own PARTY. When the obligations
+-- of a result follow one another partway along a line (after the @AND@ or @OR@
+-- of the result, or a comma in a list), each would be indented further than the
+-- one before, and the text would grow with the square of their number. The size
+-- examples check that it grows with their number. The others check what the
+-- groups that make that possible must not flatten: the lines of a WHERE, an
+-- event, the inputs of a lambda or a breach, the line break in a string, and the
+-- column an @AND@ or @OR@ stands at inside a list, a constructor or a record.
 --
--- > a PARTY and an action:               2,238   31,663  494,962
--- > an obligation in its HENCE:          3,491   50,112  783,795
--- > a LIST of a PARTY and an action:     2,087   27,588  423,350
---
--- A list of obligations that each hold an obligation in their HENCE or LEST
--- is not covered: it took 3,256, 43,385 and 664,699 bytes, and still does.
---
--- Everything printed on one line, or in a group, has its soft line breaks
--- flattened, so the second half of this module holds the values and parts that
--- must keep their lines or their line breaks: they have to print as main
--- prints them. See 'L4.Print.prettyResidualObligation', the layout of @ValROp@
--- in the instance of 'L4.Print.LayoutPrinter' for
--- 'L4.Evaluate.ValueLazy.Value', and 'L4.Print.prettyTextHard'.
+-- See 'L4.Print.prettyResidualObligation'. Not covered: a list of obligations
+-- that each hold an obligation in their HENCE or LEST.
 module ResidualPrintScaleSpec (spec) where
 
 import Control.Monad (unless)
@@ -99,11 +87,8 @@ spec = describe "the result of many obligations" $ do
         take 2 rest `shouldBe` ["MUST act", "WITHIN 4"]
       ls -> expectationFailure ("the obligation printed on " <> show (length ls) <> " lines, not several:\n" <> Text.unpack printed)
 
-  -- The one line takes every part of an obligation as it is printed outside a
-  -- line of its own, so a part that is laid out on lines, and cannot be read
-  -- without them, has to keep them: a plain @vcat@ in such a part flattened to
-  -- nothing in the group ('L4.Print.prettyResidualObligation') and printed
-  -- @HENCE   zWHERE  DECIDE z IS  b@. The words are checked, not the spaces.
+  -- A part that the parser needs on lines has to keep them in the group of
+  -- 'L4.Print.prettyResidualObligation'. The words are checked, not the spaces.
   describe "an obligation whose parts are laid out on lines" $ do
     it "keeps the words of a WHERE in its HENCE apart" $
       wordsOfResult
@@ -128,13 +113,11 @@ spec = describe "the result of many obligations" $ do
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever
--- they stand: a breach, a string. Each of these printed jammed or with the line
--- break turned into a space under a group, and each is checked against what
--- main prints, line by line, its indentation aside.
+-- they stand: a breach, a string, a lambda. Each is checked line by line,
+-- its indentation aside, against the lines it is printed in outside a group.
 linesSpec :: Spec
 linesSpec = describe "a value with line breaks of its own" $ do
-  -- Not under a group of ours, but a list is where a breach is most often
-  -- printed more than once.
+  -- A list prints its items outside any group, so these keep their lines.
   it "keeps the lines of each breach in a list of breaches" $ do
     printed <- strippedLinesOf (breachModule "3"
       [ "#EVAL LIST (EVALTRACE `b` 0 (LIST (EVENT Bob (pay 1) 9))), (EVALTRACE `b` 0 (LIST (EVENT Bob (pay 1) 9)))" ])
@@ -145,7 +128,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
     printed <- strippedLinesOf "#EVAL LIST \"line one\\nline two\", \"x\"\n"
     printed `shouldBe` ["LIST \"line one", "line two\", \"x\""]
 
-  -- A breach that is an operand of an OR: the OR's group flattened it.
+  -- A breach that is an operand of an OR.
   it "keeps the lines of a breach that is an operand of an OR" $ do
     printed <- printedResultOf (breachModule "5"
       [ "GIVETH A DEONTIC Person Action"
@@ -189,8 +172,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
     length (filter (== "ice\"") printed) `shouldBe` 2
 
   -- A lambda passed as an argument in a HENCE: each of its inputs has to be on
-  -- a line of its own to be read, and the group flattened them to
-  -- `GIVEN x IS NUMBER y IS NUMBER YIELD ...`, which does not re-parse.
+  -- a line of its own to be read.
   it "keeps each input of a lambda in a HENCE on a line of its own" $ do
     printed <- strippedLinesOf (Text.unlines
       [ "DECLARE Person IS ONE OF Alice, Bob"
@@ -218,10 +200,9 @@ linesSpec = describe "a value with line breaks of its own" $ do
       [ "PARTY Alice", "MUST act", "WITHIN 4"
       , "HENCE apply OF (GIVEN x IS NUMBER", "y IS NUMBER YIELD x PLUS y)" ]
 
-  -- These two collapse to one line where main printed lines, and say the same
-  -- words: an action with two pattern arguments, and a string as an operand of
-  -- AND in a PROVIDED, in which main's own AND chain turns a line break in the
-  -- string into a space.
+  -- These two print on one line, in the words of their lines: an action with two
+  -- pattern arguments, and a string as an operand of AND in a PROVIDED, in which
+  -- the AND chain's own group turns a line break in the string into a space.
   it "puts an action with two pattern arguments on one line, in the same words" $ do
     printed <- printedResultOf (Text.unlines
       [ "DECLARE Person IS ONE OF Alice, Bob"
@@ -238,7 +219,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
       ])
     Text.words printed `shouldBe` Text.words "PARTY Alice MUST pay a c PROVIDED a GREATER THAN 0 WITHIN 4 HENCE FULFILLED"
 
-  it "prints a string that is an operand of AND in a PROVIDED as main does" $ do
+  it "turns the line break in a string that is an operand of AND in a PROVIDED into a space" $ do
     printed <- printedResultOf (Text.unlines
       [ "DECLARE Person IS ONE OF Alice, Bob"
       , "DECLARE Action IS ONE OF"
@@ -252,7 +233,50 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "  WAITUNTIL 1"
       ])
     Text.words printed `shouldBe` Text.words "PARTY Alice MUST pay a PROVIDED a GREATER THAN 0 AND ... \"the buyer is a resident\" WITHIN 4 HENCE FULFILLED"
+
+  -- An AND of obligations that cannot go on one line stands under the operand
+  -- it joins, wherever that operand stands: as an item of a list, as the
+  -- argument of a constructor, as the field of a record.
+  describe "an AND of obligations that holds a line break" $ do
+    let first = "PARTY Tenant"
+    it "stands under its first operand, in a list" $
+      andColumns first (leaseModule "#EVAL LIST (EVALTRACE `both` 0 (LIST)), (EVALTRACE `repairs` 0 (LIST))")
+        >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
+    it "stands under its first operand, in the argument of a constructor" $
+      andColumns first (leaseModule "#EVAL JUST (EVALTRACE `both` 0 (LIST))")
+        >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
+    it "stands under its first operand, in the field of a record" $
+      andColumns first (leaseModule "#EVAL Lease (EVALTRACE `both` 0 (LIST)) 11")
+        >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
+    it "stands under its first operand, at the top of a result" $
+      andColumns first (leaseModule "#EVAL EVALTRACE `both` 0 (LIST)")
+        >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
   where
+    -- A rent whose payment is followed by a receipt, and some repairs, joined
+    -- by RAND; the directive is the given line.
+    leaseModule directive = Text.unlines
+      [ "DECLARE Party IS ONE OF Tenant, Landlord"
+      , "DECLARE Duty IS ONE OF"
+      , "  `pay rent`"
+      , "  `issue a receipt`"
+      , "  `repair the boiler`"
+      , "DECLARE Lease HAS"
+      , "  duties IS A DEONTIC Party Duty"
+      , "  term IS A NUMBER"
+      , ""
+      , "GIVETH A DEONTIC Party Duty"
+      , "`rent` MEANS"
+      , "  PARTY Tenant MUST `pay rent` WITHIN 7"
+      , "  HENCE PARTY Landlord MUST `issue a receipt` WITHIN 3"
+      , ""
+      , "GIVETH A DEONTIC Party Duty"
+      , "`repairs` MEANS PARTY Landlord MUST `repair the boiler` WITHIN 14"
+      , ""
+      , "GIVETH A DEONTIC Party Duty"
+      , "`both` MEANS `rent` RAND `repairs`"
+      , ""
+      , directive
+      ]
     breachLines =
       [ "party", "Bob", "who did action", "pay OF 1", "at", "9"
       , "surpassed the deadline of party", "Bob"
@@ -274,6 +298,19 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "DECLARE Action IS ONE OF act"
       , ""
       ] <> rest
+
+-- | In the printed result of a module: the column the first operand of an AND
+-- starts at (where the given text begins), the column of the line that holds
+-- the AND alone, and the column of the line after it.
+andColumns :: Text -> Text -> IO (Int, Int, Int)
+andColumns first src = do
+  printed <- printedResultOf src
+  let ls = Text.lines printed
+      column = Text.length . Text.takeWhile (== ' ')
+  case (filter (Text.isInfixOf first) ls, break ((== "AND") . Text.strip) ls) of
+    (firstLine : _, (_, andLine : operand : _)) ->
+      pure (Text.length (fst (Text.breakOn first firstLine)), column andLine, column operand)
+    _ -> fail ("no AND alone on a line after " <> Text.unpack first <> " in:\n" <> Text.unpack printed)
 
 -- | The lines of the printed result of a module, without their indentation.
 strippedLinesOf :: Text -> IO [Text]
