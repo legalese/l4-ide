@@ -1072,12 +1072,58 @@ GIVETH A DEONTIC Party Action
 ```
 
 **What went wrong:** A name written as an argument of an action refers to what it names when it names something in scope (see [A name in an action](../regulative/consequences.md#a-name-in-an-action)).
-Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda.
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
 An event matches the action only when its argument equals what the name refers to, and two functions cannot be compared, so no event could match.
 This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error.
 
 **How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
+The error is given once, and says that the type holds a function:
+
+```text
+This pins a value that cannot be compared.
+
+  `the steps` (defined at steps.l4:8:1-12)
+
+is of type
+
+  LIST OF FUNCTION FROM NUMBER TO NUMBER
+
+which holds a function. An action written with a value in it accepts only
+events carrying that same value, which means comparing the two, and a
+function cannot be compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it".
+
+**A lambda defined below the rule.** A lambda with no signature that is defined lower in the file than the rule has no type when the rule is checked.
+When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
+
+```text
+This pins a value that cannot be compared.
+
+  bump (defined at later.l4:10:1-5)
+
+is written where the action holds a value of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+and a value of that type cannot be compared: it is, or holds, a function.
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two, so no event could ever match
+this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+When the slot holds a number, nothing says the lambda is a function until its definition is reached, which comes after the rule.
+The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as [Argument of the wrong type](#argument-of-the-wrong-type).
 
 **A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
 The field is a placeholder where it is written, so the name's only other meaning is the function.
@@ -1138,7 +1184,7 @@ GIVETH A DEONTIC Firm Act
   WITHIN 10
 ```
 
-**What it means:** The note is information, and by itself the file checks; it can stand beside another error of the same name, such as [Argument of the wrong type](#argument-of-the-wrong-type) for a value that does not fit its slot.
+**What it means:** The note is information, and by itself the file checks; it can stand beside another error about the same name, such as [Argument of the wrong type](#argument-of-the-wrong-type) for a value that does not fit its slot.
 A name written as an argument of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
 The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
 When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
@@ -1186,10 +1232,13 @@ GIVETH A DEONTIC Party Action
 **What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
 A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
 It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
-This form is given only when what follows `EXACTLY` checks. Beside an ambiguous name or a function that cannot be compared, only the error is given.
+This form is given only when the pattern checks, the slot it fills included.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given.
 
 The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
-Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons, and they stand beside the error that the operand draws.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
+They are given whatever the check of the operand says.
+They stand beside its error when the operand names nothing in scope (`check/unknown-identifier`), or names a constructor and a value of the same type (`check/ambiguous-identifier`), and stand alone when the constructor and the value differ in type and the value is the one that fits.
 Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
 In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
 In the second, rename one of the two, so that the name means one thing where it is written.
