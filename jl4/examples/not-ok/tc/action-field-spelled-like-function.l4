@@ -1,0 +1,36 @@
+-- A field name written as a placeholder in an action is refused when a
+-- function in scope has the same spelling, and the refusal is one diagnostic.
+--
+-- `sum` is a field of `pay invoice`, and `IMPORT prelude` brings in a function
+-- `sum`. `surcharge` is a field of `pay levy`, and this file defines a function
+-- `surcharge`. In each action the name could be the field's own selector or the
+-- function, and the checker does not choose for the author: it reports
+-- `check/ambiguous-identifier` and nothing else. It does not also say that the
+-- name "refers to" one of the two.
+--
+-- Giving the placeholder another name, one nothing in scope has, makes both
+-- rules check.
+--
+-- The golden for this file carries the position of the prelude's `sum`
+-- (`prelude.l4`, line:column), so an edit to the prelude that moves `sum`
+-- changes it.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay invoice` HAS sum IS A NUMBER
+    `pay levy`    HAS surcharge IS A NUMBER
+
+GIVEN x IS A NUMBER
+surcharge x MEANS x PLUS 1
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a prelude function` MEANS
+    PARTY Buyer MUST `pay invoice` sum WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of this file` MEANS
+    PARTY Buyer MUST `pay levy` surcharge WITHIN 30 HENCE FULFILLED LEST BREACH

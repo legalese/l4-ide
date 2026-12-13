@@ -1475,6 +1475,24 @@ orElse m1 m2 = do
         [] -> runCheck m2 e s
         xs -> xs
 
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
