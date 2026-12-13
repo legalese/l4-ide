@@ -50,7 +50,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  vacuousFixture, jsonFixture :: FilePath
+  vacuousFixture, jsonFixture, jsonSameNameFixture :: FilePath
+jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
 jsonFixture          = fixtureDir </> "prove" </> "json.l4"
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
@@ -126,7 +127,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
-           , vacuousFixture, jsonFixture
+           , vacuousFixture, jsonFixture, jsonSameNameFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -373,7 +374,9 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("no solver was run" `isInfixOf`)
       files <- listDirectory dir
-      length files `shouldBe` 5
+      -- five obligations, and the premises of the one on line 15, an implication
+      length files `shouldBe` 6
+      doesFileExist (dir </> "numbers-15-1-premises.smt2") `shouldReturn` True
       pi' <- readFile (dir </> "numbers-22-1.smt2")
       -- `pi` is a theory symbol in some solvers; the user's must not be it
       pi' `shouldSatisfy` ("(declare-const |l4_pi| Real)" `isInfixOf`)
@@ -1506,7 +1509,8 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
 -- sample point where the premises fail checks nothing: the row must not say
 -- the evaluator agreed with a conclusion it was never asked about. And
 -- @--json@, whose records carry what the spot check found. vacuous.l4 has its
--- #ASSERTs on lines 14, 17, 20, 23 and 26; json.l4 on lines 12, 15 and 18.
+-- #ASSERTs on lines 14, 17, 20, 23, 26 and 29; json.l4 on lines 15, 18, 21,
+-- 24, 27, 30 and 33.
 premisesSpec :: FilePath -> Spec
 premisesSpec bin = do
   describe "the premises of an implication" $ do
@@ -1517,19 +1521,24 @@ premisesSpec bin = do
       forM_ [14, 17] \n -> do
         unwords (rowFor n sout) `shouldSatisfy` ("(vacuous: no input satisfies the premises, z3 found;" `isInfixOf`)
         unwords (rowFor n sout) `shouldNotSatisfy` ("the evaluator agreed" `isInfixOf`)
-      sout `shouldSatisfy` ("5 proved (2 vacuous), 0 refuted" `isInfixOf`)
+      sout `shouldSatisfy` ("1 decided by evaluation (1 vacuous), not re-proved; 5 obligations: 5 proved (2 vacuous), 0 refuted" `isInfixOf`)
+
+    it "marks an assertion the evaluator found TRUE vacuous when its premises are FALSE" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", vacuousFixture]
+      verdictOf 29 sout `shouldBe` "decided"
+      unwords (rowFor 29 sout) `shouldSatisfy` ("by evaluation: assertion satisfied, vacuously: its premises are FALSE" `isInfixOf`)
 
     it "says at how many sample points the premises held, when they held at some" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["prove", vacuousFixture]
       unwords (rowFor 20 sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
       unwords (rowFor 20 sout) `shouldSatisfy` (" of them where the premises hold" `isInfixOf`)
 
-    it "does not claim agreement when satisfiable premises held at no sample point" $ withZ3 $ do
+    it "checks the claim at the solver's point when satisfiable premises held at no sample point" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["prove", vacuousFixture]
       let row = unwords (rowFor 23 sout)
       row `shouldSatisfy` ("the spot check reached no point where the premises hold" `isInfixOf`)
-      row `shouldSatisfy` ("though z3 found that some input does" `isInfixOf`)
-      row `shouldNotSatisfy` ("the evaluator agreed" `isInfixOf`)
+      row `shouldSatisfy` ("z3 found one that does, at age = 1 DIVIDED BY 15, and the evaluator agreed there" `isInfixOf`)
+      row `shouldSatisfy` ("checked at one point where the premises hold" `isInfixOf`)
 
     it "reads only the outermost form of an assertion for premises" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["prove", vacuousFixture]
@@ -1549,17 +1558,38 @@ premisesSpec bin = do
         -- sample point met
         timesAsked dir "z3" `shouldReturn` 8
 
+    -- The solver's point where the premises hold is replayed, as a
+    -- counterexample is: a point the evaluator says they fail at is a defect.
+    it "reports a point where the solver says the premises hold and the evaluator does not as an ENCODING DEFECT, exit 4" $
+      withStubSolvers [("z3", ByPosition [("whether the premises", Says "sat\n((|l4_age| 20.0) (|l4.defined| true) (|l4.goal| true))" 0)] stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", vacuousFixture]
+        code `shouldBe` ExitFailure 4
+        verdictOf 14 sout `shouldBe` "ENCODING"
+        unwords (rowFor 14 sout) `shouldSatisfy` ("z3 says the premises hold at age = 20, but the evaluator says they are FALSE there" `isInfixOf`)
+
+    it "writes the question about the premises beside the obligation's script with --emit-smt" $
+      withSystemTempDirectory "l4-prove-premises-smt" \dir -> do
+        Output code sout _ <- runL4 bin ["prove", vacuousFixture, "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` ("5 obligation script(s) and 4 premises script(s) written; no solver was run" `isInfixOf`)
+        script <- readFile (dir </> "vacuous-14-1-premises.smt2")
+        script `shouldSatisfy` ("; l4 prove: whether the premises of the #ASSERT at vacuous.l4:14:" `isPrefixOf`)
+        script `shouldSatisfy` ("(assert (and |l4.defined| |l4.goal|))" `isInfixOf`)
+        doesFileExist (dir </> "vacuous-26-1-premises.smt2") `shouldReturn` False
+
   describe "--json" $ do
     it "gives each #ASSERT one record, with the vacuous verdict and the spot check's counts" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", vacuousFixture, "--json"]
       code `shouldBe` ExitSuccess
       let rs = jsonRecords sout
-      length rs `shouldBe` 5
-      length (outputLines sout) `shouldBe` 5
+      length rs `shouldBe` 6
+      length (outputLines sout) `shouldBe` 6
       let r14 = recordAt 14 rs
       jsonAt ["verdict"] r14 `shouldBe` Aeson.String "vacuous"
+      jsonAt ["vacuous"] r14 `shouldBe` Aeson.Bool True
       jsonAt ["reason"] r14 `shouldBe` Aeson.String "no input satisfies the premises"
       jsonAt ["solver"] r14 `shouldBe` Aeson.String "z3"
+      jsonAt ["no_answer"] r14 `shouldBe` Aeson.toJSON ([] :: [Aeson.Value])
       jsonAt ["spot_check", "guard_satisfied"] r14 `shouldBe` Aeson.Number 0
       jsonAt ["spot_check", "sampled"] r14 `shouldBe` jsonAt ["spot_check", "agreed"] r14
       jsonAt ["premises", "satisfiable"] r14 `shouldBe` Aeson.Bool False
@@ -1569,15 +1599,24 @@ premisesSpec bin = do
       jsonAt ["file"] r14 `shouldBe` Aeson.String (T.pack vacuousFixture)
       let r20 = recordAt 20 rs
       jsonAt ["verdict"] r20 `shouldBe` Aeson.String "proved"
+      jsonAt ["vacuous"] r20 `shouldBe` Aeson.Bool False
       jsonAt ["spot_check", "guard_satisfied"] r20 `shouldSatisfy` (\v -> v /= Aeson.Null && v /= Aeson.Number 0)
       jsonAt ["premises", "satisfiable"] r20 `shouldBe` Aeson.Bool True
       let r23 = recordAt 23 rs
       jsonAt ["verdict"] r23 `shouldBe` Aeson.String "proved"
       jsonAt ["spot_check", "guard_satisfied"] r23 `shouldBe` Aeson.Number 0
       jsonAt ["premises", "satisfiable"] r23 `shouldBe` Aeson.Bool True
+      jsonAt ["premises", "checked"] r23 `shouldBe` Aeson.Bool True
+      case jsonAt ["premises", "witness"] r23 of
+        Aeson.Array w -> map (jsonAt ["value"]) (toList' w) `shouldBe` [fraction 1 15]
+        other -> expectationFailure ("premises.witness is not an array: " <> show other)
       let r26 = recordAt 26 rs
       jsonAt ["premises"] r26 `shouldBe` Aeson.Null
       jsonAt ["spot_check", "guard_satisfied"] r26 `shouldBe` Aeson.Null
+      let r29 = recordAt 29 rs
+      jsonAt ["verdict"] r29 `shouldBe` Aeson.String "decided"
+      jsonAt ["vacuous"] r29 `shouldBe` Aeson.Bool True
+      jsonAt ["fails"] r29 `shouldBe` Aeson.Bool False
 
     it "gives a counterexample's values typed, each number an exact fraction, and exits 2 as the report does" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", jsonFixture, "--json"]
@@ -1585,17 +1624,71 @@ premisesSpec bin = do
       code `shouldBe` ExitFailure 2
       humanCode `shouldBe` code
       let rs = jsonRecords sout
-      length rs `shouldBe` 3
-      jsonAt ["verdict"] (recordAt 12 rs) `shouldBe` Aeson.String "refuted"
-      jsonAt ["witness", "x"] (recordAt 12 rs) `shouldBe` fraction 1 3
-      jsonAt ["witness", "p", "constructor"] (recordAt 15 rs) `shouldBe` Aeson.String "Pair"
-      jsonAt ["witness", "p", "fields", "share"] (recordAt 15 rs) `shouldBe` fraction 2 7
-      jsonAt ["witness", "p", "fields", "paid"] (recordAt 15 rs) `shouldBe` Aeson.Bool True
-      jsonAt ["reason"] (recordAt 15 rs) `shouldSatisfy` \case
+          witness n = case jsonAt ["witness"] (recordAt n rs) of
+            Aeson.Array w -> [ (jsonAt ["name"] e, jsonAt ["value"] e) | e <- toList' w ]
+            _ -> []
+      length rs `shouldBe` 7
+      jsonAt ["verdict"] (recordAt 15 rs) `shouldBe` Aeson.String "refuted"
+      witness 15 `shouldBe` [(Aeson.String "x", fraction 1 3)]
+      case witness 18 of
+        [(name, pair)] -> do
+          name `shouldBe` Aeson.String "p"
+          jsonAt ["constructor"] pair `shouldBe` Aeson.String "Pair"
+          jsonAt ["fields", "share"] pair `shouldBe` fraction 2 7
+          jsonAt ["fields", "paid"] pair `shouldBe` Aeson.Bool True
+        other -> expectationFailure ("the witness of line 18 is not one input: " <> show other)
+      jsonAt ["reason"] (recordAt 18 rs) `shouldSatisfy` \case
         Aeson.String t -> "the evaluator agrees" `T.isInfixOf` t
         _ -> False
-      jsonAt ["verdict"] (recordAt 18 rs) `shouldBe` Aeson.String "proved"
-      jsonAt ["witness"] (recordAt 18 rs) `shouldBe` Aeson.Null
+      jsonAt ["verdict"] (recordAt 21 rs) `shouldBe` Aeson.String "proved"
+      jsonAt ["witness"] (recordAt 21 rs) `shouldBe` Aeson.Null
+      -- a negative fraction keeps its sign on the numerator
+      witness 24 `shouldBe` [(Aeson.String "x", fraction (-1) 3)]
+      -- an option with no fields has no "fields" key
+      witness 27 `shouldBe` [(Aeson.String "c", Aeson.object [(Key.fromString "constructor", Aeson.String "Red")])]
+      -- the evaluator's own answers, and whether each fails the file
+      jsonAt ["verdict"] (recordAt 30 rs) `shouldBe` Aeson.String "decided"
+      jsonAt ["fails"] (recordAt 30 rs) `shouldBe` Aeson.Bool True
+      jsonAt ["solver"] (recordAt 30 rs) `shouldBe` Aeson.Null
+      jsonAt ["smt_sha256"] (recordAt 30 rs) `shouldBe` Aeson.Null
+      jsonAt ["verdict"] (recordAt 33 rs) `shouldBe` Aeson.String "decided"
+      jsonAt ["fails"] (recordAt 33 rs) `shouldBe` Aeson.Bool False
+      jsonAt ["fails"] (recordAt 15 rs) `shouldBe` Aeson.Null
+
+    it "keeps both of two inputs of one name in a witness, in the report's order, told apart" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", jsonSameNameFixture, "--json"]
+      Output _ human _ <- runL4 bin ["prove", jsonSameNameFixture]
+      code `shouldBe` ExitFailure 2
+      unwords (rowFor 14 human) `shouldSatisfy` ("counterexample: age = " `isInfixOf`)
+      case jsonAt ["witness"] (recordAt 14 (jsonRecords sout)) of
+        Aeson.Array w -> do
+          let es = toList' w
+          map (jsonAt ["name"]) es `shouldBe` [Aeson.String "age", Aeson.String "age"]
+          -- declared on lines 5 and 11, so the first is the first section's
+          map (jsonAt ["line"]) es `shouldBe` [Aeson.Number 5, Aeson.Number 11]
+          length (nubJson (map (jsonAt ["symbol"]) es)) `shouldBe` 2
+          -- the first age is over 5, the second under -2, as the report prints them
+          let num e = case jsonAt ["value", "num"] e of Aeson.Number n -> n; _ -> 0
+              den e = case jsonAt ["value", "den"] e of Aeson.Number n -> n; _ -> 0
+          case es of
+            [first, second] -> do
+              num first `shouldSatisfy` (> 5 * den first)
+              num second `shouldSatisfy` (< (-2) * den second)
+            _ -> expectationFailure "not two entries"
+        other -> expectationFailure ("witness is not an array: " <> show other)
+
+    it "lists the solvers that gave no answer, in order" $
+      withStubSolvers [("z3", Says "unknown" 0), ("cvc5", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondHoldsFixture, "--json"]
+        code `shouldBe` ExitSuccess
+        let r = recordAt 6 (jsonRecords sout)
+        jsonAt ["solver"] r `shouldBe` Aeson.String "cvc5"
+        case jsonAt ["no_answer"] r of
+          Aeson.Array a -> map (jsonAt ["solver"]) (toList' a) `shouldBe` [Aeson.String "z3"]
+          other -> expectationFailure ("no_answer is not an array: " <> show other)
+        jsonAt ["no_answer"] r `shouldSatisfy` \v -> case v of
+          Aeson.Array a -> all (\e -> case jsonAt ["reason"] e of Aeson.String t -> "unknown" `T.isInfixOf` t; _ -> False) (toList' a)
+          _ -> False
 
     it "keeps the report's exit statuses for unknown (3) and an encoding defect (4)" $ withZ3 $ do
       Output unknownCode unknownOut _ <- runL4 bin ["prove", outOfFragmentFixture, "--json"]
@@ -1606,12 +1699,24 @@ premisesSpec bin = do
       defectCode `shouldBe` ExitFailure 4
       jsonAt ["verdict"] (recordAt 17 (jsonRecords defectOut)) `shouldBe` Aeson.String "encoding defect"
 
-    it "gives the SHA-256 of exactly the script --emit-smt writes" $ withZ3 $
+    -- Each hash against its own file, so that a test fails if the two were
+    -- swapped.
+    it "gives the SHA-256 of exactly the scripts --emit-smt writes, the obligation's and the premises'" $ withZ3 $
       withSystemTempDirectory "l4-prove-json-smt" \dir -> do
         Output emitCode _ _ <- runL4 bin ["prove", vacuousFixture, "--emit-smt", dir]
         emitCode `shouldBe` ExitSuccess
         Output _ sout _ <- runL4 bin ["prove", vacuousFixture, "--json"]
         let rs = jsonRecords sout
+            sha file = do
+              bytes <- BS.readFile (dir </> file)
+              pure (Aeson.String (T.pack (show (hash bytes :: Digest SHA256))))
         forM_ [14, 17, 20, 23, 26 :: Int] \n -> do
-          bytes <- BS.readFile (dir </> ("vacuous-" <> show n <> "-1.smt2"))
-          jsonAt ["smt_sha256"] (recordAt n rs) `shouldBe` Aeson.String (T.pack (show (hash bytes :: Digest SHA256)))
+          expected <- sha ("vacuous-" <> show n <> "-1.smt2")
+          jsonAt ["smt_sha256"] (recordAt n rs) `shouldBe` expected
+        -- the premises question is asked where no sample point met them
+        forM_ [14, 17, 23 :: Int] \n -> do
+          expected <- sha ("vacuous-" <> show n <> "-1-premises.smt2")
+          jsonAt ["premises", "smt_sha256"] (recordAt n rs) `shouldBe` expected
+ where
+  toList' = foldr (:) []
+  nubJson = foldr (\x acc -> if x `elem` acc then acc else x : acc) []

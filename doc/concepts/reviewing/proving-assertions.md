@@ -184,17 +184,29 @@ When the premises held at none of them, the solver is asked one more question, w
   Here `premises` asks for an age that is at least 18 and less than 10, and the two readings after `THEN` differ at every age but those from 5 to 100.
   The coverage line counts such proofs, as in `5 proved (2 vacuous)`.
 
-- **Some input meets them, but no sample point did.** The proof stands, but the evaluator never checked the claim, and the line says `the spot check reached no point where the premises hold` instead of saying that the evaluator agreed.
+- **Some input meets them, but no sample point did.** The line says `the spot check reached no point where the premises hold` instead of saying that the evaluator agreed.
+  The solver's answer comes with an input at which the premises hold, and that input is checked as a counterexample is: the evaluator must agree that the premises hold there, and is then asked about the whole assertion there (any input the premises do not read takes its first sample value).
+  When it says TRUE, the line says that the claim was checked at one point where the premises hold:
+
+  ```
+    proved   vacuous.l4:23:1-66  #ASSERT ((age TIMES 3) EQUALS (1 DIVIDED BY 5)) IMPLIES (age LESS THAN 1)  (the spot check reached no point where the premises hold: none of the 18 sample points met them; z3 found one that does, at age = 1 DIVIDED BY 15, and the evaluator agreed there, so the claim was checked at one point where the premises hold)
+  ```
+
+  When the evaluator says the premises do not hold at the solver's input, or that the assertion is FALSE or raises there, the line is an `ENCODING DEFECT`, exit status 4, as for a disagreement over the assertion's own answer.
+  When the evaluator stops at a limit there, or the input cannot be given to it (an irrational number, say), the line says the claim was not checked there, and why.
+
 - **No solver can say.** The line says `the spot check reached no point where the premises hold`, and that whether any input meets them is not known, with each solver's reason.
 
 The question goes to the solvers in the same order as the assertion did, with the same `--timeout`.
 Output from a solver that cannot be read counts as no answer to it, since no verdict rests on it.
-Its answer is not checked by the evaluator: an answer that the premises can hold is not replayed.
-It is not written by `--emit-smt`, which writes only the assertions' own scripts; `--json` gives its SHA-256.
+`--emit-smt` writes it beside the assertion's own script (below), and `--json` gives its SHA-256.
 
-Only the outermost form of the assertion is read for premises.
+An assertion the evaluator decides by itself, with no solver, is marked the same way when it has premises and the evaluator finds them FALSE: `#ASSERT IF 1 GREATER THAN 2 THEN age EQUALS 1 ELSE TRUE` is `decided`, `by evaluation: assertion satisfied, vacuously: its premises are FALSE`, and the coverage line counts it, as in `1 decided by evaluation (1 vacuous)`.
+
+Only the outermost form of the assertion is read for premises, and only those two forms.
 An implication under an `AND`, or in the body of a rule the assertion calls (`` #ASSERT `the policy is consistent` ``, say), has premises `l4 prove` does not look for, and its line reads as any other proof's.
-To have its premises checked, write the implication in the `#ASSERT` itself.
+So do the forms that mean the same as an implication but are written otherwise, such as `IF p THEN TRUE ELSE q` (whose premise is `NOT p`) and `NOT p OR q`.
+To have its premises checked, write the implication in the `#ASSERT` itself, as `p IMPLIES q` or `IF p THEN q ELSE TRUE`.
 (This scope is decided by Claude 2026-12-14, pending Meng's review.)
 
 ### Two solvers
@@ -264,6 +276,7 @@ Only the solver asked second gets the leniency above, so with `--solver cvc5` al
 
 `l4 prove FILE --json` prints, in place of the report, one JSON object a line, one for each `#ASSERT` of the file, in the order of the file.
 The exit status is the one the report would have had.
+An `#ASSERT REFUSED` is not attempted and has no record, so a file whose only assertions are of that kind prints nothing.
 The last lines of the report (coverage, what was not attempted, the solvers' versions) are not printed.
 Errors that stop the run (a file that does not check, a solver that cannot be found) are printed on standard error as before, with no JSON.
 `--emit-smt` takes precedence: with both, the scripts are written and no solver is run.
@@ -281,20 +294,34 @@ Each object has these keys, every one of them present, with `null` where it does
 | `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                            |
 | `solver`     | the solver that answered, `"z3"` or `"cvc5"`; `null` when none did, or none was asked                                                                                                                    |
 | `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                     |
-| `witness`    | for `refuted`, the counterexample: an object from each input's name to its value (below)                                                                                                                 |
+| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                       |
 | `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                   |
 | `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                      |
+| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                              |
 | `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at |
-| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …}`, below; `null` otherwise                                                                       |
+| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                           |
 | `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes; `null` for an `#ASSERT` with no script                                    |
 
-A value in `witness` is typed:
+Each input in `witness` is an object with these keys:
+
+- `name`, the input's name as the rule writes it;
+- `symbol`, the name the solver knew it by, which is different for every input of one script;
+- `line` and `column`, where the input is declared (its section `GIVEN`), or `null` where that is not known;
+- `value`, its value.
+
+Two inputs can share a name, when an assertion reads a section `GIVEN` of each of two sections that both call it `age`, say; they are two entries, told apart by `symbol` and by where they are declared.
+
+A `value` is typed:
 
 - a true-or-false value is `true` or `false`;
 - a number is an exact fraction in lowest terms, `{"num": 1, "den": 3}`, with the sign on `num`; a whole number has `"den": 1`; it is never a decimal;
+  `num` and `den` are integers of any size, which some readers of JSON round: JavaScript's `JSON.parse` turns an integer larger than 2<sup>53</sup> into the nearest number it can hold, so read them with a parser that keeps big integers if your values can be that large;
 - a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key.
 
-In `premises`, `satisfiable` is `true` when the premises held at a sample point (then `solver` and `smt_sha256` are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say; `smt_sha256` is the hash of the question asked about them, and `reason` says why no solver could.
+In `premises`, `satisfiable` is `true` when the premises held at a sample point (then the other keys are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say.
+`smt_sha256` is the hash of the question asked about them, the same text `--emit-smt` writes to the `-premises` file.
+`witness` is the solver's input at which they hold, as in the record's own `witness`, with any input the premises do not read at its first sample value.
+`checked` is `true` when the evaluator agreed that the assertion is TRUE there, `false` when it was not checked there, and `null` when no such input was found; `reason` says why it was not checked, or why no solver could say.
 In `spot_check`, `sampled` and `agreed` are equal, because a proof the evaluator disagrees with at a point is an encoding defect and has no `spot_check`.
 
 This is the record for the vacuous assertion above, which is one line in the output, broken here at its keys:
@@ -302,17 +329,19 @@ This is the record for the vacuous assertion above, which is one line in the out
 ```
 {"assert":"IF (premises OF age) THEN ((age GREATER THAN 100) EQUALS (age LESS THAN 5)) ELSE TRUE",
  "column":1,"end_column":89,"end_line":14,"fails":null,"file":"vacuous.l4","line":14,"no_answer":[],
- "premises":{"reason":null,"satisfiable":false,
-             "smt_sha256":"e6119760107634dcd6ad2efbd66c78359a54156dd9ad4678278117117874945c","solver":"z3"},
+ "premises":{"checked":null,"reason":null,"satisfiable":false,
+             "smt_sha256":"e6119760107634dcd6ad2efbd66c78359a54156dd9ad4678278117117874945c","solver":"z3",
+             "witness":null},
  "reason":"no input satisfies the premises",
  "smt_sha256":"0558c2a6f76688956364373bd54c1ffdb5acb95de0ac6fa0d881fb5d4ed05278","solver":"z3",
- "spot_check":{"agreed":30,"guard_satisfied":0,"sampled":30},"verdict":"vacuous","witness":null}
+ "spot_check":{"agreed":30,"guard_satisfied":0,"sampled":30},"vacuous":true,"verdict":"vacuous","witness":null}
 ```
 
-And this is a counterexample with exact values, for `#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)` over a record `Pair` with a NUMBER `share` and a BOOLEAN `paid`; only the `witness` key is shown:
+And this is a counterexample with exact values, for `#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)` over a section `GIVEN` `p`, declared on line 11, of a record type `Pair` with a NUMBER `share` and a BOOLEAN `paid`; only the `witness` key is shown:
 
 ```
-"witness":{"p":{"constructor":"Pair","fields":{"paid":true,"share":{"den":7,"num":2}}}}
+"witness":[{"column":11,"line":11,"name":"p","symbol":"|l4_p|",
+            "value":{"constructor":"Pair","fields":{"paid":true,"share":{"den":7,"num":2}}}}]
 ```
 
 Keys are printed in alphabetical order; read them by name, not by position.
@@ -321,6 +350,7 @@ Keys are printed in alphabetical order; read them by name, not by position.
 
 `l4 prove FILE --emit-smt DIR` writes the formula for each assertion to `DIR`, one `.smt2` file each, and stops without running a solver.
 Each file is named after the source file and the assertion's line and column (`refunds-8-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
+For an assertion with premises ([above](#when-the-assertion-has-premises)), a second file, `refunds-8-1-premises.smt2`, holds the question whether they can hold, which a run asks only when no sample point meets them, and is likewise the text it sends; the last line counts the two kinds apart (`5 obligation script(s) and 4 premises script(s) written`).
 The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refunds.l4` would overwrite the first run's files.
 Within one run, two scripts that would land on one name stop the run with an error and write neither.
 The files are standard SMT-LIB2, the solvers' common text format, so any SMT-LIB2 solver can read them; every name from your file is prefixed (`|l4_price|`), so none can collide with a name the solver reserves for itself, such as `pi`.

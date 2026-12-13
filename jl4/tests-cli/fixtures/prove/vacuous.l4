@@ -24,3 +24,6 @@ GIVETH A BOOLEAN
 
 -- not an implication at its outermost form: read as any other proof
 #ASSERT (`premises` age IMPLIES age GREATER THAN 100) AND TRUE
+
+-- decided by the evaluator, vacuously: its premises are FALSE
+#ASSERT IF 1 GREATER THAN 2 THEN age EQUALS 1 ELSE TRUE
