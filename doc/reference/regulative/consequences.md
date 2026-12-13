@@ -125,7 +125,8 @@ What a name in the action means depends on what the name already stands for:
 - a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE` and `LEST`.
 
 A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
-A name that is only a field of the action, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
+A name that is only a field, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
+A field whose name is also a value in scope, a constant of the file or an input of the rule, refers to that value like any other name, and a value of another type than the slot's is a type mismatch.
 A field whose name is also a function in scope is refused.
 The function can be one the file defines or an imported one, such as the prelude's `sum`, `count` or `max`.
 The field is a placeholder where it is written, so the name's only other meaning is the function, and an action cannot be compared with a function: `l4 check` says so (`check/action-pattern-not-comparable`).
@@ -147,7 +148,7 @@ GIVETH A DEONTIC Party Action
 ```text
 This pins a value that cannot be compared.
 
-  sum
+  sum (defined at prelude.l4:267:1-4)
 
 is of type
 

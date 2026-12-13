@@ -4,8 +4,8 @@
 -- `sum` is a field of `pay invoice`, and `IMPORT prelude` brings in a function
 -- `sum`. `surcharge` is a field of `pay levy`, and this file defines a function
 -- `surcharge`. `amount due` is a field of `pay balance`, and this file defines a
--- function `amount due` of a record. A field of the action's own slots is a
--- placeholder where it is written, so the name has no other meaning than the
+-- function `amount due` of a record. A field of any record is a placeholder
+-- where it is written in an argument, so the name has no other meaning than the
 -- function, and the checker reports `check/action-pattern-not-comparable` for
 -- each: the function cannot be compared, so no event could match it. The two
 -- ways out the error names are to pin something that can be compared, and to give
