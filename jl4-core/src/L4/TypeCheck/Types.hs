@@ -165,6 +165,14 @@ data CheckError =
     -- is shown with where it is defined, and a function with type variables
     -- at its declared type, so that those read as written and not as inference
     -- variables.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, where
+    -- the value's own type is not known to be one: a name defined lower in the
+    -- file than the rule is a lambda with no signature, and its type is an
+    -- unsolved variable when the action is checked. Whatever fits the slot is
+    -- a function, and no function can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
   | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
     -- ^ The same refusal for a name in an argument slot whose every meaning
     -- is a function, once field selectors are left out (a field of any record
@@ -433,6 +441,7 @@ checkErrorCode = \ case
   ActionPatternReference {}      -> "lint/action-pattern-reference"
   ActionPatternNotComparable {}  -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -539,6 +548,7 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
   rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
   rangeOf _                                 = Nothing
 
 -- | A token in a mixfix pattern, representing either a keyword (part of the function name)

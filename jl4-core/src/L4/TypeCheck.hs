@@ -3172,7 +3172,7 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkPattern ec p t = errorContext (WhileCheckingPattern p) do
-  (rp, rt, extend) <- inferPattern p
+  (rp, rt, extend) <- inferPatternAt (Just t) p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
   -- ...") is the wrong sentence: the reader needs to be told that the name
@@ -3191,9 +3191,17 @@ checkPattern ec p t = errorContext (WhileCheckingPattern p) do
 -- PatApps that are not in scope with PatVar applications here in the
 -- scope and type checker.
 inferPattern :: Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPattern g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
+inferPattern = inferPatternAt Nothing
+
+-- | 'inferPattern', for a pattern that fills a slot of the given type, where
+-- the type is known. A pinned value in an argument slot of a regulative action
+-- is refused when the slot holds a function (R7), whatever the value's own type
+-- turns out to be: a name defined further down the file has no type yet when
+-- the action is checked, and the slot is what says it cannot be compared.
+inferPatternAt :: Maybe (Type' Resolved) -> Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternAt _slot g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
   inferPatternVar n
-inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
   -- R1 lives here. Outside a regulative action this is the old behaviour
   -- verbatim: try the constructor reading, else bind a fresh name. Inside
   -- one, 'actionNameReading' decides, and a name that resolves to something
@@ -3256,7 +3264,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
     -- Note [Hole arity of a synthesised reference].
-    reference = inferPattern (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
+    reference = inferPatternAt slot (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
 
     -- In an argument slot a field of the action is a placeholder, so the
     -- reference is to the name's other meanings, as 'actionNameReading' reads
@@ -3268,7 +3276,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       | pos == InActionArgument = withoutSelectorsNamed n reference
       | otherwise               = reference
     asBinder    = inferPatternApp ann n [] `orElse` inferPatternVar n
-inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
   -- pattern at all ('resolveConstructor' would refuse it); read the whole
@@ -3295,10 +3303,10 @@ inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- (it was refused outright before, "I could not find a definition"), and
   -- such a notice would have no hazard behind it.
   case (reading, patternAsExpr (PatApp ann n ps)) of
-    (ReadsAsLexicalReference, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    (ReadsAsOuterReference, Just e)    -> inferPattern (PatExpr (wrapperAnno ann) e)
+    (ReadsAsLexicalReference, Just e)  -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
+    (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
-inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
+inferPatternAt _slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
   (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
   let listType = list rt1
   (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
@@ -3307,7 +3315,7 @@ inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
   -- giving us a type signature.
   patCons <- setAnnResolvedType listType Nothing (PatCons ann rp1 rp2)
   pure (patCons, listType, extend1 <> extend2)
-inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- R3: an @EXACTLY@ written inside a deontic action is now redundant, and
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
@@ -3344,14 +3352,26 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
       -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
       -- under another name.
       tyNow <- applySubst ty
-      notComparable <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
-      when notComparable $ do
+      pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+      --
+      -- The slot's own type is read the same way. A name defined LOWER in the
+      -- file than the rule, a lambda with no signature, has no type yet when the
+      -- action is checked, so its own type says nothing; but if the slot holds a
+      -- function, then so would whatever fits it, and no function can be
+      -- compared. A name that is not a function there does not fit the slot at
+      -- all, and is reported for that where it is defined, as before.
+      slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
+      slotFunction <- maybe (pure False) isFunctionTypeNow slotType
+      let notComparable = pinnedFunction || slotFunction
+      when pinnedFunction $ do
         shown <- declaredTypeOf rexpr tyNow
         addError (ActionPatternNotComparable rexpr shown)
+      forM_ (guard (slotFunction && not pinnedFunction) *> slotType) \ st ->
+        addError (ActionPatternNotComparableSlot rexpr st)
       resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
       patTy <- if notComparable then fresh (NormalName "p") else pure ty
       pure (resPatExpr, patTy, [])
-inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
+inferPatternAt _slot g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
   pure (resPatLit, ty, [])
@@ -5685,6 +5705,25 @@ prettyCheckError (ActionPatternNotComparable e t) =
   , "An action written with a value in it accepts only events carrying that"
   , "same value, which means comparing the two. Two functions cannot be"
   , "compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableSlot e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is written where the action holds a value of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "and a value of that type cannot be compared: it is, or holds, a function."
+  , "An action written with a value in it accepts only events carrying that"
+  , "same value, which means comparing the two, so no event could ever match"
+  , "this one."
   , ""
   , "Pin something that can be compared, or -- if you meant a name that stands"
   , "for anything here -- give it a spelling nothing else is using."

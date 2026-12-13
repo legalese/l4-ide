@@ -1,0 +1,53 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 25:28-25:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      bump (defined at action-argument-lambda-defined-below.l4:31:1-5)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 29:26-29:30
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: lint/action-pattern-reference
+  Message:
+    In this action, `bump` refers to
+
+      bump (at action-argument-lambda-defined-below.l4:31:1-5)
+
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 31:12-31:34
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    From looking at the context, I have inferred that the type of this definition must be
+
+      NUMBER
+
+    but is here of type
+
+      FUNCTION FROM NUMBER TO NUMBER
