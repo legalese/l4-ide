@@ -1166,7 +1166,9 @@ It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is 
 The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
 Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
 Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
-Rename the name until it means one thing, and then the keyword can go.
+In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
+In the second, rename one of the two, so that the name means one thing where it is written.
+The keyword can go after that.
 
 **How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
 Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
