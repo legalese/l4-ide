@@ -54,6 +54,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
@@ -465,6 +468,11 @@ A type you declare yourself is ambiguous in the same way when it has the same na
 L4 then reports this error at each place that names the type, with your type and the built-in one as the two options, and nothing else about the use.
 Give your type another name.
 A type called `EVENT` with no parameters is not affected, because the built-in `EVENT` takes two.
+
+A field of an action, written as a placeholder in a regulative rule, is ambiguous in the same way when a function in scope has the same spelling, whether the file defines it or imports it.
+The error names the field's own selector and the function as the two options.
+[A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
+Give the placeholder another name.
 
 ---
 
@@ -1026,6 +1034,142 @@ GIVETH A DEONTIC Party Action
 ```
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge`
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name written as an argument of an action refers to what it names when it names something in scope (see [A name in an action](../regulative/consequences.md#a-name-in-an-action)).
+Here that is a function.
+An event matches the action only when its argument equals what the name refers to, and two functions cannot be compared, so no event could match.
+This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error.
+
+**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** Nothing is wrong, and the file checks.
+A name written as an argument of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
+The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+It is not given for a name that is the action itself, for an input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
+It is not given for a name that is ambiguous, or one that names a function, because each of those is an error of its own: see [Several definitions with the same name](#several-definitions-with-the-same-name) and [A function named in an action](#a-function-named-in-an-action).
+
+**What to do:** Nothing, if the rule says what you meant.
+If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
+[A name in an action](../regulative/consequences.md#a-name-in-an-action) says how a name in an action is read.
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+
+The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
+Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
+Rename the name until it means one thing, and then the keyword can go.
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 

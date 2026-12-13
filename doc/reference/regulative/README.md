@@ -14,20 +14,20 @@ HENCE rule-if-complied      -- optional: what follows when the rule is complied 
 LEST rule-if-not            -- optional: what follows when it is not
 ```
 
-| Keyword               | Meaning                      | Page                                                               |
-| --------------------- | ---------------------------- | ------------------------------------------------------------------ |
-| `PARTY`               | who the rule applies to      | [PARTY, MUST, MAY, SHANT](PARTY.md)                                |
-| `MUST`                | obligation                   | [PARTY, MUST, MAY, SHANT](PARTY.md#must)                           |
-| `MAY`                 | permission                   | [PARTY, MUST, MAY, SHANT](PARTY.md#may)                            |
-| `SHANT / MUST NOT`    | prohibition                  | [PARTY, MUST, MAY, SHANT](PARTY.md#shant-and-must-not)             |
-| `DO`                  | bare action                  | [PARTY, MUST, MAY, SHANT](PARTY.md#do)                             |
-| `PROVIDED`            | condition on the action      | [Deadlines and consequences](consequences.md#provided)             |
-| `EXACTLY`             | deprecated, no longer needed | [Deadlines and consequences](consequences.md#a-name-in-an-action)  |
-| `WITHIN`              | relative deadline            | [Deadlines and consequences](consequences.md#within)               |
-| `HENCE`, `LEST`       | what follows                 | [Deadlines and consequences](consequences.md#hence-and-lest)       |
-| `FULFILLED`, `BREACH` | end states                   | [Deadlines and consequences](consequences.md#fulfilled-and-breach) |
-| `BECAUSE`             | reason for a breach          | [BECAUSE](BECAUSE.md)                                              |
-| `RAND`, `ROR`         | rules that run side by side  | [Deadlines and consequences](consequences.md#rand-and-ror)         |
+| Keyword               | Meaning                                                 | Page                                                               |
+| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| `PARTY`               | who the rule applies to                                 | [PARTY, MUST, MAY, SHANT](PARTY.md)                                |
+| `MUST`                | obligation                                              | [PARTY, MUST, MAY, SHANT](PARTY.md#must)                           |
+| `MAY`                 | permission                                              | [PARTY, MUST, MAY, SHANT](PARTY.md#may)                            |
+| `SHANT / MUST NOT`    | prohibition                                             | [PARTY, MUST, MAY, SHANT](PARTY.md#shant-and-must-not)             |
+| `DO`                  | bare action                                             | [PARTY, MUST, MAY, SHANT](PARTY.md#do)                             |
+| `PROVIDED`            | condition on the action                                 | [Deadlines and consequences](consequences.md#provided)             |
+| `EXACTLY`             | compare with a value; `l4 check` warns it is deprecated | [Deadlines and consequences](consequences.md#exactly-deprecated)   |
+| `WITHIN`              | relative deadline                                       | [Deadlines and consequences](consequences.md#within)               |
+| `HENCE`, `LEST`       | what follows                                            | [Deadlines and consequences](consequences.md#hence-and-lest)       |
+| `FULFILLED`, `BREACH` | end states                                              | [Deadlines and consequences](consequences.md#fulfilled-and-breach) |
+| `BECAUSE`             | reason for a breach                                     | [BECAUSE](BECAUSE.md)                                              |
+| `RAND`, `ROR`         | rules that run side by side                             | [Deadlines and consequences](consequences.md#rand-and-ror)         |
 
 ## Example
 

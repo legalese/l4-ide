@@ -126,6 +126,38 @@ What a name in the action means depends on what the name already stands for:
 
 A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
 A name that is only a field of the action, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
+A field whose name is also a function in scope is not only a field.
+The function can be one the file defines or an imported one, such as the prelude's `sum`, `count` or `max`.
+`l4 check` reports the name as ambiguous (`check/ambiguous-identifier`), because it cannot tell the field from the function.
+With `IMPORT prelude`, a field called `sum` is such a case:
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS sum IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`pay a sum` MEANS
+  PARTY Buyer
+  MUST `pay invoice` sum
+  WITHIN 30
+```
+
+```text
+There are multiple definitions for the identifier
+
+  sum
+
+and I do not have sufficient information to make a choice between them.
+The options are:
+
+  sum (defined at pay-a-sum.l4:4:44-47) of type FUNCTION FROM Action TO NUMBER
+  sum (defined at prelude.l4:267:1-4) of type FUNCTION FROM LIST OF NUMBER TO NUMBER
+```
+
+Give the placeholder another name, one that nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``.
+
 A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.
 If an input of the rule has the same name as a definition at the top of the file, the name is ambiguous in the action as it is in the rest of the rule, and `l4 check` says so (`check/ambiguous-identifier`): rename one of the two.
 
@@ -151,15 +183,17 @@ To compare with something computed, put the expression in brackets: `MUST paymen
 Without the brackets, `PLUS 50` would read as another argument of `payment`.
 
 When a name written as an argument of the action refers to a value defined at the top of the file, or imported, `l4 check` adds a note that says which one, and where it is defined.
-There is no note for a name that is the action itself, for an input or other local value, or for a name inside brackets.
+There is no note for a name that is the action itself, for an input or other local value, or for an expression in brackets, such as `(price PLUS 50)`.
+A name alone in brackets, ``(`standard deposit`)``, is the same as the name without them and draws the same note.
 The note asks for nothing.
 It is there so that a rule keeps meaning what it says if a file later defines a name that a placeholder was already using.
 If a placeholder was meant, choose a name that is not already taken.
 
 ### EXACTLY (deprecated)
 
-`EXACTLY` was the keyword for the second case above, a name or expression to compare with, when a plain name always meant a placeholder.
-It still works and means the same as before, but `l4 check` now warns that it is no longer needed, and says what to write instead: the name without the keyword, or the expression with its brackets.
+`EXACTLY` before a name or an expression says to compare an event's value with it.
+`l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`) and says what to write instead: the name without the keyword, or the expression with its brackets.
+The rule means the same with the keyword as without it, except in the two cases at the end of this section.
 
 ```l4
 MUST payment (EXACTLY price)   -- deprecated
