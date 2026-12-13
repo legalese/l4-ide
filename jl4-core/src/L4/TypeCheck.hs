@@ -3361,12 +3361,16 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       -- compared. A name that is not a function there does not fit the slot at
       -- all, and is reported for that where it is defined, as before.
       slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
-      slotFunction <- maybe (pure False) isFunctionTypeNow slotType
-      let notComparable = pinnedFunction || slotFunction
-      when pinnedFunction $ do
+      slotHolds <- maybe (pure False) holdsFunctionNow slotType
+      --
+      -- A value of a type that holds a function, a @LIST OF@ functions, is not
+      -- comparable either: comparing two lists compares their elements.
+      pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
+      let notComparable = pinnedFunction || pinnedHolds || slotHolds
+      when (pinnedFunction || pinnedHolds) $ do
         shown <- declaredTypeOf rexpr tyNow
-        addError (ActionPatternNotComparable rexpr shown)
-      forM_ (guard (slotFunction && not pinnedFunction) *> slotType) \ st ->
+        addError $ (if pinnedFunction then ActionPatternNotComparable else ActionPatternNotComparableHolds) rexpr shown
+      forM_ (guard (slotHolds && not pinnedFunction && not pinnedHolds) *> slotType) \ st ->
         addError (ActionPatternNotComparableSlot rexpr st)
       resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
       patTy <- if notComparable then fresh (NormalName "p") else pure ty
@@ -4724,6 +4728,28 @@ isFunctionType (Fun _ _ _) = True
 isFunctionType (Forall _ _ t) = isFunctionType t
 isFunctionType _ = False
 
+-- | Is this a type whose values cannot be compared, as it stands now? It is a
+-- function type, or a type application with one among its arguments (a @LIST
+-- OF@ functions, a @MAYBE@ of one, any constructor's), read after the
+-- substitution so far and through type synonyms. The field types of a record
+-- are not read: a record with a function field is a limit of the rule (spec
+-- \"Limits of this change\").
+holdsFunctionNow :: Type' Resolved -> Check Bool
+holdsFunctionNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts  -> do
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t' -> go (fuel - 1) t'
+            Nothing -> or <$> traverse (go fuel) ts
+        _             -> pure False
+
 -- | A type without the quantifier of a polymorphic function, whose variables
 -- then read as the function's declaration names them.
 withoutForall :: Type' n -> Type' n
@@ -5705,6 +5731,24 @@ prettyCheckError (ActionPatternNotComparable e t) =
   , "An action written with a value in it accepts only events carrying that"
   , "same value, which means comparing the two. Two functions cannot be"
   , "compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableHolds e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "which holds a function. An action written with a value in it accepts only"
+  , "events carrying that same value, which means comparing the two, and a"
+  , "function cannot be compared, so no event could ever match this one."
   , ""
   , "Pin something that can be compared, or -- if you meant a name that stands"
   , "for anything here -- give it a spelling nothing else is using."
