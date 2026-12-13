@@ -2350,12 +2350,14 @@ data ActionNameReading
     -- ^ A lexical local — a @GIVEN@, a lambda parameter, a @WHERE@\/@LET@
     -- local, an outer action's binder, a @CONSIDER@ variable.
     -- Unambiguously a reference; draws no notice.
-  | ReadsAsOuterReference Name
+  | ReadsAsOuterReference
     -- ^ Some other in-scope term that is not a selector: a same-module
     -- top-level, an @ASSUME@d term, an imported name.
     -- Also a reference — the rule is uniform, @a pattern name never silently
     -- shadows anything in scope@ — but it draws the R5 notice in argument
-    -- position. Carries the referent's defining name.
+    -- position. The notice names what the reference resolved to, which is
+    -- known only once it has: a name that has several meanings is resolved by
+    -- type.
   | ReadsAsBinder
     -- ^ Nothing in scope, or only selectors: a genuine fresh wildcard.
 
@@ -2389,9 +2391,9 @@ actionNameReading n = do
       then if null values then ReadsAsConstructor else ReadsAsConstructorShadowingTerm
       else case values of
         []            -> ReadsAsBinder
-        ((_, o) : _)
+        _ : _
           | any (\ (u, _) -> Set.member u locals) values -> ReadsAsLexicalReference
-          | otherwise                                    -> ReadsAsOuterReference o
+          | otherwise                                    -> ReadsAsOuterReference
 
 -- | The meanings a name has in an action argument, other than a field selector
 -- or a constructor, when every one of them is a function; else none. See
@@ -3178,7 +3180,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
       ReadsAsLexicalReference -> unlessOnlyFunctions pos asReference
-      ReadsAsOuterReference o
+      ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
         -- at the head, and the head's declared type already catches a
@@ -3188,10 +3190,15 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
         -- in which that check found no error. The notice says the name
         -- "refers to" the thing; beside an error that says the checker could
         -- not choose between two things of that spelling, or that the thing
-        -- cannot be compared, it would say the opposite.
+        -- cannot be compared, it would say the opposite. It names the thing
+        -- the reference resolved to, read off the checked pattern: a name
+        -- that has several meanings is resolved by type, and the first of
+        -- them is not necessarily the one the rule uses.
         | pos == InActionArgument ->
             unlessOnlyFunctions pos $
-              asReference `afterIfClean` \ _ -> addError (ActionPatternReference n o)
+              asReference `afterIfClean` \ (rpat, _, _) -> case rpat of
+                PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
+                _                      -> pure ()
         | otherwise -> asReference
   where
     -- In an argument slot, a name whose every meaning other than a field
@@ -3258,7 +3265,7 @@ inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- such a notice would have no hazard behind it.
   case (reading, patternAsExpr (PatApp ann n ps)) of
     (ReadsAsLexicalReference, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    (ReadsAsOuterReference _, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
+    (ReadsAsOuterReference, Just e)    -> inferPattern (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
 inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
   (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
