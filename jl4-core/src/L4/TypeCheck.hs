@@ -2404,7 +2404,8 @@ actionArgumentFunctions n = do
         | (u, o, KnownTerm t tk) <- options
         , tk `notElem` [Constructor, Selector, ComputedSelector]
         ]
-  pure (if not (null meanings) && all (\ (_, _, t, _) -> isFunctionType t) meanings then meanings else [])
+  allFunctions <- and <$> traverse (\ (_, _, t, _) -> isFunctionTypeNow t) meanings
+  pure (if not (null meanings) && allFunctions then meanings else [])
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -3292,9 +3293,16 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- a function in a slot that is not a function's would report a second error
   -- for the same mistake. The annotation keeps the function's type, which is
   -- what the name has.
-  let notComparable = pos == InActionArgument && isFunctionType ty
+  --
+  -- Whether the type is a function's is read as it stands now, after the
+  -- substitution so far and through type synonyms: a name defined as a lambda
+  -- has a type that is an inference variable until it is solved, and
+  -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+  -- under another name.
+  tyNow <- applySubst ty
+  notComparable <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
   when notComparable $
-    addError (ActionPatternNotComparable expr ty)
+    addError (ActionPatternNotComparable expr tyNow)
   resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
   patTy <- if notComparable then fresh (NormalName "p") else pure ty
   pure (resPatExpr, patTy, [])
@@ -4650,6 +4658,24 @@ isFunctionType :: Type' n -> Bool
 isFunctionType (Fun _ _ _) = True
 isFunctionType (Forall _ _ t) = isFunctionType t
 isFunctionType _ = False
+
+-- | Is this a function type as it stands now? The type is read after the
+-- substitution so far, and through type synonyms, which 'isFunctionType' does
+-- not do: an inference variable that has been solved to a function, and a
+-- name that stands for one (@DECLARE Pricer IS A FUNCTION FROM NUMBER TO
+-- NUMBER@), are function types too.
+isFunctionTypeNow :: Type' Resolved -> Check Bool
+isFunctionTypeNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts
+          | fuel > 0  -> tryExpandTypeSynonym n ts >>= maybe (pure False) (go (fuel - 1))
+        _             -> pure False
 
 -- | Try to match against any of the registered patterns for this function name.
 -- Returns:
