@@ -246,9 +246,9 @@ GIVETH A DEONTIC Actor Action
 -- ============================================================
 
 -- `required amount` is a GIVEN parameter, so it names a value, not a blank:
--- the action requires a payment of exactly that value. (Before names in an
--- action referred to what they name, this was written with the keyword
--- EXACTLY; the keyword still works, but is no longer needed here.)
+-- the action requires a payment of exactly that value. Writing EXACTLY before
+-- the name asks for the same, and `l4 check` warns that the keyword is
+-- deprecated.
 
 GIVEN `required amount` IS A NUMBER
 GIVETH A DEONTIC Actor Action

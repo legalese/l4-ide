@@ -90,6 +90,22 @@ GIVETH A STRING
 - A name in a pattern matches anything and stands for that part of the value, like `r` and `first` above.
 - `` `_` ``, an underscore in backquotes, matches anything without naming it. A bare `_` is a syntax error.
 - `EXACTLY expression` matches a value equal to the expression, for example ``WHEN EXACTLY `the limit` THEN …``.
+- An expression in brackets matches a value equal to the value of the expression, for example ``WHEN (`the limit` PLUS 1) THEN …``.
+- A name alone in brackets, ``WHEN (`the limit`) THEN …``, is a new name, like a name without brackets, and matches anything. The branches after it are never reached, and `l4 check` warns that they are redundant. To compare with a name, write `EXACTLY` before it.
+
+```l4
+`the limit` MEANS 5
+
+GIVEN n IS A NUMBER
+GIVETH A STRING
+`compare with the limit` n MEANS
+  CONSIDER n
+  WHEN (`the limit` PLUS 1) THEN "one above the limit"
+  WHEN EXACTLY `the limit` THEN "at the limit"
+  OTHERWISE "somewhere else"
+```
+
+`` `compare with the limit` 6 `` gives `"one above the limit"`, `5` gives `"at the limit"`, and `3` gives `"somewhere else"`.
 
 ## Missing and redundant branches
 
