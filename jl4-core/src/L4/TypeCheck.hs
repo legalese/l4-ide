@@ -3158,13 +3158,20 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
       ReadsAsLexicalReference -> asReference
-      ReadsAsOuterReference o -> do
+      ReadsAsOuterReference o
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
         -- at the head, and the head's declared type already catches a
         -- mis-capture.
-        when (pos == InActionArgument) $ addError (ActionPatternReference n o)
-        asReference
+        --
+        -- Written after the reference is checked, and only along an outcome
+        -- in which that check found no error. The notice says the name
+        -- "refers to" the thing; beside an error that says the checker could
+        -- not choose between two things of that spelling, or that the thing
+        -- cannot be compared, it would say the opposite.
+        | pos == InActionArgument ->
+            asReference `afterIfClean` \ _ -> addError (ActionPatternReference n o)
+        | otherwise -> asReference
   where
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
@@ -3228,10 +3235,18 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- Argument position only: at the head a function-typed action already fails
   -- the rule's declared @DEONTIC OF …@ type, and that message is the better
   -- one.
-  when (pos == InActionArgument && isFunctionType ty) $
+  --
+  -- The pattern then stands in the slot at a type of its own, not at the
+  -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+  -- a function in a slot that is not a function's would report a second error
+  -- for the same mistake. The annotation keeps the function's type, which is
+  -- what the name has.
+  let notComparable = pos == InActionArgument && isFunctionType ty
+  when notComparable $
     addError (ActionPatternNotComparable expr ty)
   resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  pure (resPatExpr, ty, [])
+  patTy <- if notComparable then fresh (NormalName "p") else pure ty
+  pure (resPatExpr, patTy, [])
 inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
