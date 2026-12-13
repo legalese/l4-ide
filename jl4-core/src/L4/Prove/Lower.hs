@@ -43,6 +43,7 @@ module L4.Prove.Lower
   , CtorDef (..)
   , Obligation (..)
   , lowerObligation
+  , lowerSatisfiable
   , AtomSpace (..)
   , lowerAtoms
   , assumesReadBy
@@ -262,8 +263,20 @@ data Ctx = Ctx
   , cxExpanding :: !(Set Unique)
   }
 
+-- | The question whether an assertion fails anywhere: the script asserts that
+-- it is not (defined and true), so @unsat@ proves it.
 lowerObligation :: ProveEnv -> Expr Resolved -> Either Text Obligation
-lowerObligation env written = do
+lowerObligation env = lowerAsking env (SList [Atom "not", SList [Atom "and", Atom definedSymbol, Atom goalSymbol]])
+
+-- | The question whether a BOOLEAN expression holds anywhere: the script
+-- asserts that it is defined and true, so @unsat@ means no value of what it
+-- reads satisfies it. @l4 prove@ asks this of an implication's premises when
+-- its spot check met no point at which they hold.
+lowerSatisfiable :: ProveEnv -> Expr Resolved -> Either Text Obligation
+lowerSatisfiable env = lowerAsking env (SList [Atom "and", Atom definedSymbol, Atom goalSymbol])
+
+lowerAsking :: ProveEnv -> SExpr -> Expr Resolved -> Either Text Obligation
+lowerAsking env assertion written = do
   let goal = runIdentity (elaborateExprs (Identity written))
   (t, st) <- runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal) emptyState
   when (t.srt /= SBool) $ Left "the assertion is not BOOLEAN"
@@ -272,7 +285,7 @@ lowerObligation env written = do
         preamble st
         <> [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", t.val]
            , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", t.def]
-           , SList [Atom "assert", SList [Atom "not", SList [Atom "and", Atom definedSymbol, Atom goalSymbol]]]
+           , SList [Atom "assert", assertion]
            , SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free <> [Atom definedSymbol, Atom goalSymbol])]
            ]

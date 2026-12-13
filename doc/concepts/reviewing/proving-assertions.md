@@ -81,6 +81,7 @@ solver: Z3 version 4.16.0 - 64 bit
 Each `#ASSERT` gets one line.
 
 - **`proved`**: no value of what the assertion reads makes it false, or makes it raise an error. The line also says at how many sample points the ordinary evaluator was asked and agreed (see below).
+  For an assertion that is an implication, it says how many of those points met the premises, and a proof whose premises no input can meet is marked `vacuous` (see [When the assertion has premises](#when-the-assertion-has-premises)).
 - **`refuted`**: here are values at which it is false, or at which evaluating it raises an error (a division by zero, say). A point where the assertion _raises_ counts against it: an assertion that crashes for some input does not hold for that input.
 - **`unknown`**: no verdict, with the reason. Usually `out of fragment: …`, naming what `l4 prove` cannot reason about (see the limits below); sometimes a timeout, or the solver itself saying it does not know.
 - **`decided`**: not sent to the solver at all, but still counted in the exit status: if the evaluator found the assertion FALSE, or it raised, the file fails as a refutation does. Either `l4 run` could already decide it (it reads no section `GIVEN`, or its answer does not depend on one, like `TRUE OR x EQUALS 1`), or evaluating it raised an error for a reason other than a missing input. These are counted, and not proved again.
@@ -92,7 +93,7 @@ Each `#ASSERT` gets one line.
   Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
-The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
+The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (with how many of the proofs were vacuous, when any were) (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
 
 ### Every answer is checked twice
 
@@ -161,6 +162,41 @@ What is not promised, because 64 points cannot:
 
 Both checks apply to every answer, whichever solver gave it.
 
+### When the assertion has premises
+
+An assertion of the form `IF premises THEN claim ELSE TRUE`, or `premises IMPLIES claim`, is TRUE at every point where its premises are not met, whatever the claim says.
+A sample point there checks nothing about the claim.
+So for an assertion whose outermost form is one of those two, `l4 prove` also counts the sample points at which the premises hold, and the `proved` line says how many did:
+
+```
+  proved   vacuous.l4:20:1-56  #ASSERT (age GREATER THAN 18) IMPLIES (age GREATER THAN 10)  (the evaluator agreed at 18 sample points, 2 of them where the premises hold)
+```
+
+When the premises held at none of them, the solver is asked one more question, whether any input meets the premises at all, and the line says what it answered:
+
+- **No input meets them.** The proof is _vacuous_: the assertion holds only because its premises never do, so it says nothing about the claim, and two readings of a rule that plainly differ can both pass this way.
+  The verdict is still `proved`, and the exit status is 0, as for any proof, because that is what the assertion means; the line is marked so that you can see it:
+
+  ```
+    proved   vacuous.l4:14:1-89  #ASSERT IF (premises OF age) THEN ((age GREATER THAN 100) EQUALS (age LESS THAN 5)) ELSE TRUE  (vacuous: no input satisfies the premises, z3 found; none of the 30 sample points met them)
+  ```
+
+  Here `premises` asks for an age that is at least 18 and less than 10, and the two readings after `THEN` differ at every age but those from 5 to 100.
+  The coverage line counts such proofs, as in `5 proved (2 vacuous)`.
+
+- **Some input meets them, but no sample point did.** The proof stands, but the evaluator never checked the claim, and the line says `the spot check reached no point where the premises hold` instead of saying that the evaluator agreed.
+- **No solver can say.** The line says `the spot check reached no point where the premises hold`, and that whether any input meets them is not known, with each solver's reason.
+
+The question goes to the solvers in the same order as the assertion did, with the same `--timeout`.
+Output from a solver that cannot be read counts as no answer to it, since no verdict rests on it.
+Its answer is not checked by the evaluator: an answer that the premises can hold is not replayed.
+It is not written by `--emit-smt`, which writes only the assertions' own scripts; `--json` gives its SHA-256.
+
+Only the outermost form of the assertion is read for premises.
+An implication under an `AND`, or in the body of a rule the assertion calls (`` #ASSERT `the policy is consistent` ``, say), has premises `l4 prove` does not look for, and its line reads as any other proof's.
+To have its premises checked, write the implication in the `#ASSERT` itself.
+(This scope is decided by Claude 2026-12-14, pending Meng's review.)
+
 ### Two solvers
 
 z3 is asked first, about every assertion sent to a solver.
@@ -223,6 +259,63 @@ Only the solver asked second gets the leniency above, so with `--solver cvc5` al
 | 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+### Machine-readable output: `--json`
+
+`l4 prove FILE --json` prints, in place of the report, one JSON object a line, one for each `#ASSERT` of the file, in the order of the file.
+The exit status is the one the report would have had.
+The last lines of the report (coverage, what was not attempted, the solvers' versions) are not printed.
+Errors that stop the run (a file that does not check, a solver that cannot be found) are printed on standard error as before, with no JSON.
+`--emit-smt` takes precedence: with both, the scripts are written and no solver is run.
+
+Each object has these keys, every one of them present, with `null` where it does not apply:
+
+| key          | value                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`       | the file as given on the command line                                                                                                                                                                    |
+| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                |
+| `column`     | its first column, counted from 1                                                                                                                                                                         |
+| `end_line`   | the line it ends on                                                                                                                                                                                      |
+| `end_column` | the column it ends on                                                                                                                                                                                    |
+| `assert`     | the assertion, on one line                                                                                                                                                                               |
+| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                            |
+| `solver`     | the solver that answered, `"z3"` or `"cvc5"`; `null` when none did, or none was asked                                                                                                                    |
+| `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                     |
+| `witness`    | for `refuted`, the counterexample: an object from each input's name to its value (below)                                                                                                                 |
+| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                   |
+| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                      |
+| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at |
+| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …}`, below; `null` otherwise                                                                       |
+| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes; `null` for an `#ASSERT` with no script                                    |
+
+A value in `witness` is typed:
+
+- a true-or-false value is `true` or `false`;
+- a number is an exact fraction in lowest terms, `{"num": 1, "den": 3}`, with the sign on `num`; a whole number has `"den": 1`; it is never a decimal;
+- a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key.
+
+In `premises`, `satisfiable` is `true` when the premises held at a sample point (then `solver` and `smt_sha256` are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say; `smt_sha256` is the hash of the question asked about them, and `reason` says why no solver could.
+In `spot_check`, `sampled` and `agreed` are equal, because a proof the evaluator disagrees with at a point is an encoding defect and has no `spot_check`.
+
+This is the record for the vacuous assertion above, which is one line in the output, broken here at its keys:
+
+```
+{"assert":"IF (premises OF age) THEN ((age GREATER THAN 100) EQUALS (age LESS THAN 5)) ELSE TRUE",
+ "column":1,"end_column":89,"end_line":14,"fails":null,"file":"vacuous.l4","line":14,"no_answer":[],
+ "premises":{"reason":null,"satisfiable":false,
+             "smt_sha256":"e6119760107634dcd6ad2efbd66c78359a54156dd9ad4678278117117874945c","solver":"z3"},
+ "reason":"no input satisfies the premises",
+ "smt_sha256":"0558c2a6f76688956364373bd54c1ffdb5acb95de0ac6fa0d881fb5d4ed05278","solver":"z3",
+ "spot_check":{"agreed":30,"guard_satisfied":0,"sampled":30},"verdict":"vacuous","witness":null}
+```
+
+And this is a counterexample with exact values, for `#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)` over a record `Pair` with a NUMBER `share` and a BOOLEAN `paid`; only the `witness` key is shown:
+
+```
+"witness":{"p":{"constructor":"Pair","fields":{"paid":true,"share":{"den":7,"num":2}}}}
+```
+
+Keys are printed in alphabetical order; read them by name, not by position.
 
 ### Seeing what was sent to the solver
 

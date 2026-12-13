@@ -1,0 +1,18 @@
+-- `l4 prove --json`: a counterexample's values are typed, with each number an
+-- exact fraction.
+DECLARE Pair
+  HAS share IS A NUMBER
+      paid  IS A BOOLEAN
+
+§ `Json`
+    GIVEN x IS A NUMBER
+          p IS A Pair
+
+-- refuted at x = 1/3
+#ASSERT NOT (x TIMES 3 EQUALS 1)
+
+-- refuted at a Pair whose share is 2/7 and which is paid
+#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)
+
+-- proved, and not an implication
+#ASSERT x PLUS 1 GREATER THAN x

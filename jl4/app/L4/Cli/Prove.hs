@@ -9,7 +9,8 @@
 -- solution, and reports one of three verdicts (R-V8):
 --
 -- [@proved@] the negation is unsatisfiable: the assertion holds for every
---   value of what it reads, within the fragment.
+--   value of what it reads, within the fragment. A proof of an implication
+--   whose premises no input satisfies is marked vacuous ('premisesOf').
 -- [@refuted@] the solver found values at which it does not hold, and the
 --   evaluator, run at those values, agrees (R-V5).
 -- [@unknown@] with its reason: out of fragment, a timeout, or the solver's own
@@ -45,9 +46,16 @@ module L4.Cli.Prove
 import Base
 import qualified Base.Text as Text
 import Control.Exception (IOException, try)
+import Crypto.Hash (Digest, SHA256, hash)
+import Data.Aeson ((.=))
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.Key as Key
+import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
+import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
+import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
 import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
 import System.Environment (lookupEnv)
@@ -82,6 +90,7 @@ import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
 import qualified L4.TypeCheck as TC
+import L4.TypeCheck.Environment (falseUnique, impliesUnique, trueUnique)
 
 import L4.Cli.Common
 
@@ -130,6 +139,24 @@ proveBound =
     , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
     , "  in this command, or one of the limits in the documentation, and never"
     , "  a fact about the rules."
+    , ""
+    , "  An #ASSERT that is an implication at its outermost form, p IMPLIES q"
+    , "  or IF p THEN q ELSE TRUE, holds at every point where p does not, so a"
+    , "  sample point there checks nothing. Its proved line says at how many"
+    , "  points p held. Where it held at none, the solvers are asked one more"
+    , "  question, whether p can hold at all: if not, the line is marked"
+    , "  `vacuous: no input satisfies the premises'; if so, or if no solver can"
+    , "  say, it says `the spot check reached no point where the premises"
+    , "  hold'. Either way the verdict is proved, and the exit status is as"
+    , "  for any proof. An implication deeper inside the assertion, or inside"
+    , "  a rule it calls, is not looked for."
+    , ""
+    , "  --json prints one JSON object a line, one for each #ASSERT, in place"
+    , "  of the report: the position, the verdict (proved, vacuous, refuted,"
+    , "  unknown, encoding defect, decided), the solver that answered, the"
+    , "  counterexample with each number an exact fraction, the reason, the"
+    , "  spot check's counts and the SHA-256 of the script sent. The exit"
+    , "  status is the same. The documentation gives the schema."
     , ""
     , "  Not attempted: the well-definedness obligations that no #ASSERT"
     , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
@@ -197,6 +224,8 @@ data ProveOptions = ProveOptions
   , proveEmitSmt  :: Maybe FilePath
   , proveSolvers  :: [SolverKind]
     -- ^ as given to @--solver@, in order; empty for the default
+  , proveJson     :: Bool
+    -- ^ one JSON record per @#ASSERT@ instead of the report
   , proveFixedNow :: FixedNowOpt
   , proveLimits   :: EvalLimits
   }
@@ -224,6 +253,10 @@ proveOptionsParser = ProveOptions
            <> metavar "NAME"
            <> help "Ask this solver, z3 or cvc5; give two to ask both in that order, the second only where the first gave no answer (default: z3, then cvc5 if it is installed)"
             )
+        )
+  <*> switch
+        ( long "json"
+       <> help "Print one JSON object a line, one for each #ASSERT, instead of the report; the exit status is the same (the schema is in the documentation)"
         )
   <*> fixedNowParser
   <*> evalLimitsParser
@@ -444,16 +477,48 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 ----------------------------------------------------------------------------
 
 data Verdict
-  = Proved Int [Text] (Maybe [Text])
-    -- ^ sample points the evaluator agreed at; the constructors no sample value
-    -- could use because every value built with one is too large; and, where the
-    -- check stopped adding points because the values given to the evaluator
-    -- came to 'sampleBudget' parts, the constructors that no point used
-  | Refuted [(Text, Text)] Text -- ^ the counterexample, and what the evaluator said there
+  = Proved Proof
+  | Refuted [(Text, Text)] [(Text, Expr Resolved)] Text
+    -- ^ the counterexample as printed, its values, and what the evaluator said there
   | Unknown Text
   | Defect Text
   | Decided Bool Text          -- ^ not an obligation: the evaluator's own answer,
                                -- and whether that answer fails the file (FALSE, or a raise)
+
+-- | A proof, and what the evaluator's spot check of it found.
+data Proof = Proof
+  { pfPoints   :: Int
+    -- ^ sample points the evaluator agreed at
+  , pfSkipped  :: [Text]
+    -- ^ the constructors no sample value could use because every value built
+    -- with one is too large
+  , pfStopped  :: Maybe [Text]
+    -- ^ where the check stopped adding points because the values given to the
+    -- evaluator came to 'sampleBudget' parts, the constructors that no point used
+  , pfPremises :: Premises
+  }
+
+-- | What the spot check says about the premises of an assertion that has them
+-- ('premisesOf'). A sample point at which the premises do not hold checks
+-- nothing, since the assertion is TRUE there whatever its conclusion says, so
+-- a proof whose check met no point where they hold must not read as checked.
+data Premises
+  = NoPremises
+    -- ^ the assertion is not of a form 'premisesOf' reads
+  | PremisesMet Int
+    -- ^ the sample points at which they hold: at least one
+  | PremisesUnmet (Maybe Text) Reach
+    -- ^ none: the SHA-256 of the question then asked of a solver, whether
+    -- they hold anywhere ('Nothing' if it could not be written), and its answer
+
+-- | Whether the premises of an assertion hold anywhere, as a solver answered.
+data Reach
+  = Unreachable Text
+    -- ^ nowhere, said this solver: the proof is vacuous
+  | Reachable Text
+    -- ^ somewhere, said this solver, but at no sample point
+  | ReachUnsettled Text
+    -- ^ no solver said, and why
 
 data Row = Row
   { rowRange  :: Maybe SrcRange
@@ -461,6 +526,8 @@ data Row = Row
   , rowResult :: Verdict
   , rowAsked  :: Maybe Asked
     -- ^ 'Nothing' for an #ASSERT no solver was asked about
+  , rowScript :: Maybe Text
+    -- ^ the SHA-256 of the script of an obligation, as @--emit-smt@ writes it
   }
 
 -- | The solvers an obligation reached, in the order asked: those that gave no
@@ -546,17 +613,22 @@ proveWith opts evalConfig = do
               exitWith (ExitFailure 1)
             _ -> pure ()
           rows <- for lowered \(r, e, c) -> do
+            -- the question about the premises is written only if it is asked
+            let premises = (\g -> (g, lowerSatisfiable env g)) <$> premisesOf e
             (v, asked) <- case c of
               Left v -> pure (v, Nothing)
               Right ob -> case mchain of
-                Right chain -> fmap Just <$> solve opts evalConfig tc importEnv chain r e ob
+                Right chain -> fmap Just <$> solve opts evalConfig tc importEnv chain r e ob premises
                 Left _ -> pure (Unknown "no solver", Nothing)
-            pure (Row r (oneLine (prettyLayout e)) v asked)
+            pure (Row r (oneLine (prettyLayout e)) v asked (either (const Nothing) (Just . sha256 . scriptText r) c))
           let crossModule =
                 nubOrd [ u | (_, _, Right ob) <- lowered, u <- Set.toList ob.obReached, not (Set.member u ownDecides) ]
               crossNames = [ Map.findWithDefault "?" u decideNames | u <- crossModule ]
-          solverLines <- either (const (pure [])) (solverFooter rows) mchain
-          Text.putStr (render opts rows refusedCount crossNames solverLines)
+          if opts.proveJson
+            then for_ rows \row -> BL.putStrLn (Aeson.encode (rowJson opts.proveFile (fieldNamesOf mods) row))
+            else do
+              solverLines <- either (const (pure [])) (solverFooter rows) mchain
+              Text.putStr (render opts rows refusedCount crossNames solverLines)
           exitWith (exitFor rows)
     _ -> exitWith (ExitFailure 1)
  where
@@ -675,6 +747,33 @@ scriptText mr ob =
   "; l4 prove: the negation of the #ASSERT at " <> maybe "?" prettySrcRange mr <> "\n"
     <> renderScript ob.obCommands
 
+-- | The question whether the premises of the @#ASSERT@ here hold anywhere.
+premisesScript :: Maybe SrcRange -> Obligation -> Text
+premisesScript mr ob =
+  "; l4 prove: whether the premises of the #ASSERT at " <> maybe "?" prettySrcRange mr <> " can hold\n"
+    <> renderScript ob.obCommands
+
+-- | The SHA-256 of a script's UTF-8 text, in lower-case hexadecimal.
+sha256 :: Text -> Text
+sha256 t = Text.pack (show (hash (TextEnc.encodeUtf8 t) :: Digest SHA256))
+
+-- | The premises of an assertion that is an implication at its outermost
+-- form: @p IMPLIES q@, or @IF p THEN q ELSE TRUE@. Nothing deeper is read: an
+-- implication under an AND, or in the body of a rule the assertion calls, has
+-- premises this does not see, and its proof's spot check reads as any other.
+-- (Decided by Claude 2026-12-14, pending Meng's review: the outermost form
+-- only, as the narrowest rule that covers the case reported.)
+premisesOf :: Expr Resolved -> Maybe (Expr Resolved)
+premisesOf = \case
+  Implies _ p _ -> Just p
+  App _ r [p, _] | getUnique r == impliesUnique -> Just p
+  IfThenElse _ p _ els | isTrue els -> Just p
+  _ -> Nothing
+ where
+  isTrue = \case
+    App _ r [] -> getUnique r == trueUnique
+    _ -> False
+
 -- | What a solver's output says about an obligation.
 data Reply
   = NoAnswer Text      -- ^ a timeout, a failure to start, @unknown@, and so on
@@ -719,8 +818,10 @@ readReply strict ob = \case
 
 solve
   :: ProveOptions -> EvalConfig -> Rules.TypeCheckResult -> Environment -> Chain
-  -> Maybe SrcRange -> Expr Resolved -> Obligation -> IO (Verdict, Asked)
-solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst []
+  -> Maybe SrcRange -> Expr Resolved -> Obligation
+  -> Maybe (Expr Resolved, Either Text Obligation)
+  -> IO (Verdict, Asked)
+solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain.chFirst []
  where
   -- Ask one solver; on no answer, the next, with the same script and the
   -- whole --timeout. An obligation no solver answers is unknown for the
@@ -753,6 +854,7 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
       Right binding -> do
         r <- evalAt binding
         let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- binding ]
+            typed = [ (fv.fvName, x) | (fv, x) <- binding ]
             -- what the solver's own model says about the assertion: the script
             -- asks for the two parts of the negated assertion, and the
             -- evaluator has to give the same answer as they do
@@ -784,9 +886,9 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
           -- a disagreement into a refutation with a note and a defect.)
           EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
                   | Just SaysRaises <- says ->
-                      Refuted shown "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
-                  | otherwise -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-          EvRaised msg | agrees SaysRaises -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
+                      Refuted shown typed "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                  | otherwise -> Refuted shown typed "the evaluator agrees: the assertion is FALSE there"
+          EvRaised msg | agrees SaysRaises -> Refuted shown typed ("the evaluator agrees: the assertion raises there: " <> msg)
                        | otherwise -> mismatch ("says it raises there: " <> msg)
           -- Where the solver counted the assertion as undefined, say so: it is
           -- the known case when a record is read whole there, and a bug in this
@@ -812,23 +914,62 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
         usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
         unused = nubOrd [ n | (no, n) <- usable, not (IntSet.member no usedCtors) ]
     bad <- firstBad Nothing points
-    pure case bad of
-      -- A proof the evaluator was never asked to check is not a proof: with no
-      -- point to ask at, the check would pass with nothing to fail. A type has no
-      -- sample value only when its smallest value is too large for the evaluator
-      -- ('proofSampleValues'; a type with no value at all is refused earlier).
-      Nothing | null points ->
-        Unknown ("the smallest value of the type of "
-                 <> eachOf [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
-                 <> " is too large for the evaluator to check a proof against, so the proof was not checked")
+    case bad of
       -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
       -- cut short stays proved, with the row saying so and naming what no point
       -- used, as for a constructor too large to build; the solver's proof
       -- stands, and the check is the spot check it is for every proof.
-      Nothing -> Proved (length points) skipped (if stoppedEarly then Just unused else Nothing)
-      Just (shown, Right what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
-      Just (shown, Left msg) -> Unknown ("the solver proved it, but at " <> showBinding shown
-                                         <> " the evaluator stopped at a limit before it could check it: " <> msg)
+      Nothing | not (null points) ->
+        Proved . Proof (length points) skipped (if stoppedEarly then Just unused else Nothing)
+          <$> premisesCheck points
+      _ -> pure case bad of
+        -- A proof the evaluator was never asked to check is not a proof: with no
+        -- point to ask at, the check would pass with nothing to fail. A type has no
+        -- sample value only when its smallest value is too large for the evaluator
+        -- ('proofSampleValues'; a type with no value at all is refused earlier).
+        Nothing ->
+          Unknown ("the smallest value of the type of "
+                   <> eachOf [ "`" <> fv.fvName <> "`" | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
+                   <> " is too large for the evaluator to check a proof against, so the proof was not checked")
+        Just (shown, Right what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
+        Just (shown, Left msg) -> Unknown ("the solver proved it, but at " <> showBinding shown
+                                           <> " the evaluator stopped at a limit before it could check it: " <> msg)
+
+  -- At how many of the points the premises hold, and, where at none, whether
+  -- they hold anywhere: one more question, asked of the solvers in the order
+  -- the obligation was. The answer qualifies the proof and never changes it:
+  -- premises that hold nowhere make the assertion true everywhere, which is
+  -- what the solver proved. Output from a solver that cannot be read is no
+  -- answer here, whichever solver gave it, since no verdict rests on it.
+  -- (Decided by Claude 2026-12-14, pending Meng's review: one question, only
+  -- when no point meets the premises, and a top-level implication only.)
+  premisesCheck points = case premises of
+    Nothing -> pure NoPremises
+    Just (g, question) -> do
+      held <- length . filter isTrue <$> traverse (evalExprAt g) points
+      if held > 0 then pure (PremisesMet held) else case question of
+        Left why -> pure (PremisesUnmet Nothing (ReachUnsettled ("the question could not be written: " <> why)))
+        Right gob -> do
+          let script = premisesScript mr gob
+          PremisesUnmet (Just (sha256 script)) <$> askPremises script gob True chain.chFirst []
+   where
+    isTrue = \case EvTrue -> True; _ -> False
+
+  askPremises script gob isFirst solver gaveUp = do
+    out <- solver.solverRun opts.proveTimeout script
+    case readReply False gob out of
+      GotUnsat -> pure (Unreachable solver.solverName)
+      GotSat _ -> pure (Reachable solver.solverName)
+      NoAnswer why -> nextPremises script gob isFirst (gaveUp <> [(solver.solverName, why)])
+      Unreadable why -> nextPremises script gob isFirst (gaveUp <> [(solver.solverName, why)])
+
+  nextPremises script gob wasFirst gaveUp = case chain.chSecond of
+    Just sc | wasFirst -> sc.scGet >>= \case
+      Right solver -> askPremises script gob False solver gaveUp
+      Left _ -> pure (unsettled gaveUp)
+    _ -> pure (unsettled gaveUp)
+   where
+    unsettled g = ReachUnsettled (Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- g ])
 
   -- the constructors left out of the check for size, named in the row
   skipped = nubOrd [ nameToText (getOriginal r) | fv <- ob.obFree, r <- tooLargeConstructors ob fv.fvSort ]
@@ -857,14 +998,16 @@ solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst 
   -- Bind each ASSUME to its value by replacing it with a definition at its
   -- own address (as @l4 batch@ and the service do), then evaluate the
   -- assertion's expression once against that module.
-  evalAt binding = do
+  evalAt = evalExprAt e
+
+  evalExprAt ex binding = do
     let byUnique = Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]
         bind (MkAssume _ tySig appForm@(MkAppForm _ r _ _) _ _) =
           case Map.lookup (getUnique r) byUnique of
             Nothing -> KeepAssume
             Just x -> ReplaceAssume (Decide emptyAnno (MkDecide emptyAnno tySig appForm x))
         bound = rewriteModuleAssumes bind tc.module'
-    res <- execEvalExprInContextOfModule evalConfig tc.entityInfo e (importEnv, bound)
+    res <- execEvalExprInContextOfModule evalConfig tc.entityInfo ex (importEnv, bound)
     pure case res of
       Nothing -> EvOther "returned no result"
       Just d -> case d.result of
@@ -1019,17 +1162,17 @@ render opts rows refusedCount crossNames solverLines =
  where
   renderRow r = verdictLines r <> map ("      " <>) (maybe [] (attribution r.rowResult) r.rowAsked)
   verdictLines r = case r.rowResult of
-    Proved n skipped stopped ->
-      [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n
-          <> (if null skipped then ""
-              else "; no value built with " <> Text.intercalate ", " (map quote skipped) <> " was small enough to check")
-          <> (case stopped of
+    Proved p ->
+      [ line "proved " <> "  (" <> spotCheck p
+          <> (if null p.pfSkipped then ""
+              else "; no value built with " <> Text.intercalate ", " (map quote p.pfSkipped) <> " was small enough to check")
+          <> (case p.pfStopped of
                 Nothing -> ""
                 Just unused ->
                   "; it stopped adding points when the values given to the evaluator came to a million parts"
                     <> (if null unused then "" else ", and no point used " <> Text.intercalate ", " (map quote unused)))
           <> ")" ]
-    Refuted cex said ->
+    Refuted cex _ said ->
       [ line "refuted"
       , "      counterexample: " <> showBinding cex
       , "      " <> said ]
@@ -1038,6 +1181,23 @@ render opts rows refusedCount crossNames solverLines =
     Decided _ what -> [ line "decided", "      " <> what ]
    where
     line verdict = "  " <> verdict <> "  " <> maybe "?" prettySrcRange r.rowRange <> "  #ASSERT " <> r.rowText
+  -- What the spot check of a proof establishes. Where the assertion has
+  -- premises and no point met them, the evaluator was never asked about the
+  -- conclusion, so the row does not say that it agreed.
+  spotCheck p = case p.pfPremises of
+    NoPremises -> agreed
+    PremisesMet k -> agreed <> ", " <> tshow k <> " of them where the premises hold"
+    PremisesUnmet _ (Unreachable by) ->
+      "vacuous: no input satisfies the premises, " <> by <> " found; none of the "
+        <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints <> " met them"
+    PremisesUnmet _ (Reachable by) ->
+      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
+        <> " sample point" <> plural p.pfPoints <> " met them, though " <> by <> " found that some input does"
+    PremisesUnmet _ (ReachUnsettled why) ->
+      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
+        <> " sample point" <> plural p.pfPoints <> " met them, and whether any input does is not known: " <> why
+   where
+    agreed = "the evaluator agreed at " <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints
   -- Which solver answered, when it was not the first asked; or, when none
   -- did, the reasons of all but the first, whose reason is the verdict's.
   attribution v a = case (a.askedNoAnswer, a.askedBy) of
@@ -1050,19 +1210,21 @@ render opts rows refusedCount crossNames solverLines =
   -- be given, or a limit it stopped at) settled nothing, so the row says
   -- what the solver said, and the line above it why that is no verdict.
   lead v by said = case v of
-    Proved _ _ _ -> "proved by " <> by
-    Refuted _ _ -> "refuted by " <> by
+    Proved _ -> "proved by " <> by
+    Refuted _ _ _ -> "refuted by " <> by
     Unknown _ -> by <> " said " <> said
     _ -> "answered by " <> by
   coverage =
     "coverage: " <> tshow (length rows) <> " #ASSERT: "
       <> tshow decided <> " decided by evaluation, not re-proved; "
       <> tshow sent <> " obligation" <> plural sent <> ": "
-      <> tshow proved <> " proved, " <> tshow refuted <> " refuted, " <> tshow unknown <> " unknown"
+      <> tshow proved <> " proved" <> (if vacuousCount > 0 then " (" <> tshow vacuousCount <> " vacuous)" else "")
+      <> ", " <> tshow refuted <> " refuted, " <> tshow unknown <> " unknown"
       <> (if defects > 0 then ", " <> tshow defects <> " ENCODING DEFECT" else "")
   decided = count \case Decided _ _ -> True; _ -> False
-  proved  = count \case Proved _ _ _ -> True; _ -> False
-  refuted = count \case Refuted _ _ -> True; _ -> False
+  proved  = count \case Proved _ -> True; _ -> False
+  vacuousCount = count isVacuous
+  refuted = count \case Refuted _ _ _ -> True; _ -> False
   unknown = count \case Unknown _ -> True; _ -> False
   defects = count \case Defect _ -> True; _ -> False
   sent = proved + refuted + unknown + defects
@@ -1073,7 +1235,7 @@ render opts rows refusedCount crossNames solverLines =
 exitFor :: [Row] -> ExitCode
 exitFor rows
   | has \case Defect _ -> True; _ -> False = ExitFailure 4
-  | has \case Refuted _ _ -> True; _ -> False = ExitFailure 2
+  | has \case Refuted _ _ _ -> True; _ -> False = ExitFailure 2
   -- an #ASSERT the evaluator itself found FALSE, or that raised, fails the
   -- file as a refutation does, so `l4 prove f && deploy` cannot pass it
   | has \case Decided True _ -> True; _ -> False = ExitFailure 2
@@ -1082,5 +1244,110 @@ exitFor rows
  where
   has p = any (p . (.rowResult)) rows
 
+-- | A proof whose premises no input satisfies.
+isVacuous :: Verdict -> Bool
+isVacuous = \case
+  Proved p | PremisesUnmet _ (Unreachable _) <- p.pfPremises -> True
+  _ -> False
+
 tshow :: Show a => a -> Text
 tshow = Text.pack . show
+
+----------------------------------------------------------------------------
+-- The JSON records (--json)
+----------------------------------------------------------------------------
+
+-- | The names of each constructor's fields, so that a counterexample's record
+-- reads by field.
+fieldNamesOf :: [Module Resolved] -> Map Unique [Text]
+fieldNamesOf mods = Map.fromList
+  [ (getUnique c, [ nameToText (getOriginal f) | MkTypedName _ f _ _ _ <- fs ])
+  | m <- mods
+  , MkDeclare _ _ (MkAppForm _ t _ _) td <- _foldNodeType (: []) m
+  , (c, fs) <- case td of
+      RecordDecl _ mc fs -> [(fromMaybe t mc, fs)]
+      EnumDecl _ cds -> [ (c, fs) | MkConDecl _ c fs <- cds ]
+      _ -> []
+  ]
+
+-- | One @#ASSERT@ as a JSON object. The schema is documented in
+-- doc/concepts/reviewing/proving-assertions.md ("Machine-readable output");
+-- a change here is a change there.
+rowJson :: FilePath -> Map Unique [Text] -> Row -> Aeson.Value
+rowJson file fields r = Aeson.object
+  [ "file" .= file
+  , "line" .= fmap (\rg -> rg.start.line) r.rowRange
+  , "column" .= fmap (\rg -> rg.start.column) r.rowRange
+  , "end_line" .= fmap (\rg -> rg.end.line) r.rowRange
+  , "end_column" .= fmap (\rg -> rg.end.column) r.rowRange
+  , "assert" .= r.rowText
+  , "verdict" .= verdict
+  , "solver" .= (r.rowAsked >>= \a -> fst <$> a.askedBy)
+  , "no_answer" .= [ Aeson.object ["solver" .= n, "reason" .= why] | Just a <- [r.rowAsked], (n, why) <- a.askedNoAnswer ]
+  , "witness" .= case r.rowResult of
+      Refuted _ typed _ -> Just (Aeson.object [ Key.fromText n .= valueJson fields x | (n, x) <- typed ])
+      _ -> Nothing
+  , "reason" .= reason
+  , "fails" .= case r.rowResult of
+      Decided fails _ -> Just fails
+      _ -> Nothing
+  , "spot_check" .= case r.rowResult of
+      Proved p -> Just (Aeson.object
+        [ "sampled" .= p.pfPoints
+        , "guard_satisfied" .= case p.pfPremises of
+            NoPremises -> Nothing
+            PremisesMet k -> Just k
+            PremisesUnmet _ _ -> Just 0
+        , "agreed" .= p.pfPoints
+        ])
+      _ -> Nothing
+  , "premises" .= case r.rowResult of
+      Proved p -> case p.pfPremises of
+        NoPremises -> Nothing
+        PremisesMet _ -> Just (premisesJson (Just True) Nothing Nothing Nothing)
+        PremisesUnmet sha (Unreachable by) -> Just (premisesJson (Just False) (Just by) sha Nothing)
+        PremisesUnmet sha (Reachable by) -> Just (premisesJson (Just True) (Just by) sha Nothing)
+        PremisesUnmet sha (ReachUnsettled why) -> Just (premisesJson Nothing Nothing sha (Just why))
+      _ -> Nothing
+  , "smt_sha256" .= r.rowScript
+  ]
+ where
+  verdict :: Text
+  verdict = case r.rowResult of
+    v@(Proved _) | isVacuous v -> "vacuous"
+    Proved _ -> "proved"
+    Refuted {} -> "refuted"
+    Unknown _ -> "unknown"
+    Defect _ -> "encoding defect"
+    Decided _ _ -> "decided"
+  reason :: Maybe Text
+  reason = case r.rowResult of
+    v@(Proved _) | isVacuous v -> Just "no input satisfies the premises"
+    Proved _ -> Nothing
+    Refuted _ _ said -> Just said
+    Unknown why -> Just why
+    Defect why -> Just why
+    Decided _ what -> Just what
+  premisesJson :: Maybe Bool -> Maybe Text -> Maybe Text -> Maybe Text -> Aeson.Value
+  premisesJson satisfiable by sha why = Aeson.object
+    [ "satisfiable" .= satisfiable, "solver" .= by, "smt_sha256" .= sha, "reason" .= why ]
+
+-- | A value of a counterexample: a BOOLEAN as itself, a NUMBER as an exact
+-- fraction in lowest terms, and a record or a choice by its constructor, with
+-- its fields by name.
+valueJson :: Map Unique [Text] -> Expr Resolved -> Aeson.Value
+valueJson fields = go
+ where
+  go = \case
+    Lit _ (NumericLit _ q) -> Aeson.object ["num" .= numerator q, "den" .= denominator q]
+    App _ c []
+      | getUnique c == trueUnique -> Aeson.Bool True
+      | getUnique c == falseUnique -> Aeson.Bool False
+    App _ c args -> Aeson.object
+      ( ("constructor" .= nameToText (getOriginal c))
+      : [ "fields" .= case Map.lookup (getUnique c) fields of
+            Just ns | length ns == length args -> Aeson.object [ Key.fromText n .= go a | (n, a) <- zip ns args ]
+            _ -> Aeson.toJSON (map go args)
+        | not (null args) ]
+      )
+    other -> Aeson.String (oneLine (prettyLayout other))

@@ -1,0 +1,26 @@
+-- `l4 prove` over assertions that are implications: the spot check counts the
+-- sample points at which the premises hold, and where there are none, asks
+-- whether any input satisfies them. Every assertion here is proved, so the run
+-- exits 0.
+§ `Demo`
+    GIVEN age IS A NUMBER
+
+GIVEN a IS A NUMBER
+GIVETH A BOOLEAN
+`premises` a MEANS a AT LEAST 18 AND a LESS THAN 10
+
+-- vacuous: no age is at least 18 and less than 10, so this holds whatever the
+-- two different readings after THEN say
+#ASSERT IF `premises` age THEN (age GREATER THAN 100) EQUALS (age LESS THAN 5) ELSE TRUE
+
+-- vacuous, written with IMPLIES
+#ASSERT `premises` age IMPLIES age GREATER THAN 100
+
+-- the premises hold at some sample points: proved, and checked there
+#ASSERT age GREATER THAN 18 IMPLIES age GREATER THAN 10
+
+-- satisfiable premises (age = 1/15) that no sample point meets
+#ASSERT age TIMES 3 EQUALS 1 DIVIDED BY 5 IMPLIES age LESS THAN 1
+
+-- not an implication at its outermost form: read as any other proof
+#ASSERT (`premises` age IMPLIES age GREATER THAN 100) AND TRUE
