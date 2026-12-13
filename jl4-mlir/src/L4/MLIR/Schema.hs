@@ -24,6 +24,8 @@ module L4.MLIR.Schema
   , TraceMeta (..)
   , TraceNode (..)
   , bundleExports
+  , DeonticExpr (..)
+  , patternToDeonticExpr
   , applyDiagnostics
   , collectTraceNodes
   , lookupTypeAt
@@ -971,15 +973,30 @@ partyDeonticExpr e = case e of
 
 -- | Pattern variant: 'PatVar' is the param-ref shape; a bare action name is
 -- its PLAIN name, as @Backend.Jl4.actionText@ spells it; everything else (an
--- action that carries a value, @say "pay"@) collapses to its pretty-printed
--- rule source.
+-- action that carries a value, @say "pay"@) collapses to its rule source, as
+-- the command line prints an action ('Print.printActionPattern'), so that a
+-- pinned name or expression in an argument reads @pay price@ and
+-- @pay (price PLUS 50)@, as @Backend.Jl4.actionText@ spells them.
+--
+-- A pinned name, a 'PatExpr' whose expression is a bare name, maps as the name
+-- does: it is the param-ref shape too. It is what the checker makes of an action
+-- head or argument that names an input of the rule (a name in an action refers
+-- to what it names), and the runtime resolves it against the request's
+-- @arguments@ as it does a 'PatVar'. An author-written @EXACTLY name@ is the
+-- same pinned name.
 patternToDeonticExpr :: Pattern Resolved -> DeonticExpr
 patternToDeonticExpr p = case p of
-  PatVar _ n ->
-    let nm = rawNameToText (rawName (getActual n))
-    in if isLikelyParam nm then DEParam nm else DEName nm
+  PatVar _ n -> nameDeonticExpr n
   PatApp _ n [] -> DEName (rawNameToText (rawName (getActual n)))
-  _ -> DELiteral (Print.prettyLayout p)
+  PatExpr _ (App _ n []) -> nameDeonticExpr n
+  _ -> DELiteral (Print.docText (Print.printActionPattern p))
+
+-- | A name that stands for a value: a parameter reference when it is spelled
+-- like one ('isLikelyParam'), else its plain name.
+nameDeonticExpr :: Resolved -> DeonticExpr
+nameDeonticExpr n =
+  let nm = rawNameToText (rawName (getActual n))
+  in if isLikelyParam nm then DEParam nm else DEName nm
 
 -- | Heuristic: a bare lowercase identifier without surrounding
 -- backticks is likely a GIVEN-param ref ("driver", "car"); anything
