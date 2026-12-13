@@ -1001,7 +1001,9 @@ testInternalCallFillsAssumes = do
 -- | An action that is a name of an input of the rule is a reference, and it
 -- maps as the name does: a parameter reference, as a 'PatVar' does. An @EXACTLY@
 -- before the name is the same pinned name. A name that is only an action stays a
--- bare name. An action that carries a pinned name or expression is rule source,
+-- bare name. A name of a value the file defines is rule source, since the
+-- runtime would look a parameter reference for it up in the arguments and not
+-- find it. An action that carries a pinned name or expression is rule source,
 -- spelled as the command line spells it.
 --
 -- Contract rules are left out of a bundle, so this goes through
@@ -1018,7 +1020,7 @@ testActionNamingAnInput =
           pure False
       | otherwise -> do
           let MkModule _ _ (MkSection _ _ _ decls) = r.tcdModule
-              got = [ patternToDeonticExpr pat
+              got = [ patternToDeonticExpr (`elem` ["chosen", "price"]) pat
                     | Decide _ (MkDecide _ _ _ (Regulative _ (MkDeonton _ _ (MkAction _ _ pat _) _ _ _))) <- decls
                     ]
               want =
@@ -1027,6 +1029,7 @@ testActionNamingAnInput =
                 , DEName "pay"
                 , DELiteral "payment price"
                 , DELiteral "payment (price PLUS 50)"
+                , DELiteral "fixed"
                 ]
           when (got /= want) $
             putStrLn $ "\n    expected " <> show want <> "\n    got      " <> show got
@@ -1061,6 +1064,12 @@ testActionNamingAnInput =
       , "GIVETH A DEONTIC Party Act"
       , "`brackets an expression in an argument` price MEANS"
       , "  PARTY Buyer MUST payment (price PLUS 50) WITHIN 1"
+      , ""
+      , "fixed MEANS pay"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names a value of the file` MEANS"
+      , "  PARTY Buyer MUST fixed WITHIN 1"
       ]
 
 -- | When the @export-ed function's parameter type is DECLAREd in an
