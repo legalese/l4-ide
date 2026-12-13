@@ -1041,7 +1041,7 @@ This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVE
 ```text
 This pins a value that cannot be compared.
 
-  `rent with service charge`
+  `rent with service charge` (defined at rent.l4:5:1-27)
 
 is of type
 
@@ -1055,7 +1055,7 @@ Pin something that can be compared, or -- if you meant a name that stands
 for anything here -- give it a spelling nothing else is using.
 ```
 
-**What you wrote:**
+**What you wrote**, in a file called `rent.l4`:
 
 ```l4
 DECLARE Party IS ONE OF Tenant
@@ -1072,15 +1072,16 @@ GIVETH A DEONTIC Party Action
 ```
 
 **What went wrong:** A name written as an argument of an action refers to what it names when it names something in scope (see [A name in an action](../regulative/consequences.md#a-name-in-an-action)).
-Here that is a function.
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda.
 An event matches the action only when its argument equals what the name refers to, and two functions cannot be compared, so no event could match.
 This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error.
 
 **How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
-**A field placeholder spelled like a function.** The same error is given when a field of the action, written as a placeholder, has the spelling of a function in scope, whether the file defines the function or imports it.
+**A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
 The field is a placeholder where it is written, so the name's only other meaning is the function.
+A field spelled like a value, a constant of the file or an input of the rule, refers to that value instead, and a value that does not fit the slot is [Argument of the wrong type](#argument-of-the-wrong-type).
 With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
 When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
 
@@ -1137,9 +1138,10 @@ GIVETH A DEONTIC Firm Act
   WITHIN 10
 ```
 
-**What it means:** Nothing is wrong, and the file checks.
+**What it means:** The note is information, and by itself the file checks; it can stand beside another error of the same name, such as [Argument of the wrong type](#argument-of-the-wrong-type) for a value that does not fit its slot.
 A name written as an argument of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
 The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
 It is not given for a name that is the action itself, for an input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
 It is not given for a name that is ambiguous, or one that names a function, because each of those is an error of its own: see [Several definitions with the same name](#several-definitions-with-the-same-name) and [A function named in an action](#a-function-named-in-an-action).
 
@@ -1184,9 +1186,10 @@ GIVETH A DEONTIC Party Action
 **What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
 A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
 It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+This form is given only when what follows `EXACTLY` checks. Beside an ambiguous name or a function that cannot be compared, only the error is given.
 
 The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
-Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons, and they stand beside the error that the operand draws.
 Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
 In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
 In the second, rename one of the two, so that the name means one thing where it is written.

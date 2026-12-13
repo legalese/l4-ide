@@ -167,9 +167,8 @@ data CheckError =
     -- variables.
   | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
     -- ^ The same refusal for a name in an argument slot whose every meaning
-    -- is a function, once the field selectors of the action's own slots are
-    -- left out (they are placeholders there), where more than one function has
-    -- the name: @MUST pay max@ with the prelude's two @max@. The checker could
+    -- is a function, once field selectors are left out (a field of any record
+    -- is a placeholder there), where more than one function has the name: @MUST pay max@ with the prelude's two @max@. The checker could
     -- not pick one of them, and need not: no function can be compared, so the
     -- answer is the same for each.
     --
