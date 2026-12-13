@@ -145,9 +145,13 @@ verdictOf n sout = case rowFor n sout of
   [] -> "<no row for line " <> show n <> ">"
 
 -- | The records of a @--json@ run, one a line; a line that is not a JSON
--- value is left out, so a test compares the count with the lines'.
+-- value is left out, so a test compares the count with 'outputLines'.
 jsonRecords :: String -> [Aeson.Value]
-jsonRecords sout = [ v | l <- lines sout, Just v <- [Aeson.decodeStrict (TE.encodeUtf8 (T.pack l))] ]
+jsonRecords sout = [ v | l <- outputLines sout, Just v <- [Aeson.decodeStrict (TE.encodeUtf8 (T.pack l))] ]
+
+-- | The lines of a run's output, without the @\r@ Windows ends them with.
+outputLines :: String -> [String]
+outputLines = map (filter (/= '\r')) . lines
 
 -- | The record of the @#ASSERT@ on this line of the fixture.
 recordAt :: Int -> [Aeson.Value] -> Aeson.Value
@@ -1551,7 +1555,7 @@ premisesSpec bin = do
       code `shouldBe` ExitSuccess
       let rs = jsonRecords sout
       length rs `shouldBe` 5
-      length (lines sout) `shouldBe` 5
+      length (outputLines sout) `shouldBe` 5
       let r14 = recordAt 14 rs
       jsonAt ["verdict"] r14 `shouldBe` Aeson.String "vacuous"
       jsonAt ["reason"] r14 `shouldBe` Aeson.String "no input satisfies the premises"
