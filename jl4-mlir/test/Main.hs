@@ -4,6 +4,7 @@
 -- Integration tests that require mlir-opt / wasmtime are separate.
 module Main (main) where
 
+import Control.Monad (when)
 import qualified Data.Text as Text
 import System.Exit (ExitCode (..), exitFailure, exitSuccess)
 import System.Directory (findExecutable)
@@ -23,7 +24,8 @@ import L4.MLIR.Dialect.SCF
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Lower (lowerProgramWithInfo, lowerProgramWithDiagnostics)
 import L4.MLIR.Pipeline (compileToMLIR)
-import L4.MLIR.Schema (bundleExports, applyDiagnostics, encodeBundle)
+import L4.MLIR.Schema (DeonticExpr (..), bundleExports, applyDiagnostics, encodeBundle, patternToDeonticExpr)
+import L4.Syntax (Decide (..), Deonton (..), Expr (..), Module (..), RAction (..), Section (..), TopDecl (..))
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -59,6 +61,7 @@ main = do
     , test "@export ASSUMEs become args"       testExportAssumePromotion
     , test "internal callers fill via extern"  testInternalCallFillsAssumes
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
+    , test "an action that names an input maps as the name" testActionNamingAnInput
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
@@ -994,6 +997,71 @@ testInternalCallFillsAssumes = do
       pure $ T.isInfixOf "func.call @age()" mlir
           && T.isInfixOf "func.call @is_adult" mlir
       && Text.isInfixOf "arith.cmpf" mlir
+
+-- | An action that is a name of an input of the rule is a reference, and it
+-- maps as the name does: a parameter reference, as a 'PatVar' does. An @EXACTLY@
+-- before the name is the same pinned name. A name that is only an action stays a
+-- bare name. An action that carries a pinned name or expression is rule source,
+-- spelled as the command line spells it.
+--
+-- Contract rules are left out of a bundle, so this goes through
+-- 'patternToDeonticExpr' itself.
+testActionNamingAnInput :: IO Bool
+testActionNamingAnInput =
+  case checkWithImportsAndUri emptyVFS "main" source of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let MkModule _ _ (MkSection _ _ _ decls) = r.tcdModule
+              got = [ patternToDeonticExpr pat
+                    | Decide _ (MkDecide _ _ _ (Regulative _ (MkDeonton _ _ (MkAction _ _ pat _) _ _ _))) <- decls
+                    ]
+              want =
+                [ DEParam "chosen"
+                , DEParam "chosen"
+                , DEName "pay"
+                , DELiteral "payment price"
+                , DELiteral "payment (price PLUS 50)"
+                ]
+          when (got /= want) $
+            putStrLn $ "\n    expected " <> show want <> "\n    got      " <> show got
+          pure (got == want)
+  where
+    source = T.unlines
+      [ "DECLARE Party IS ONE OF Buyer"
+      , "DECLARE Act IS ONE OF"
+      , "  pay"
+      , "  payment HAS amount IS A NUMBER"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input` chosen MEANS"
+      , "  PARTY Buyer MUST chosen WITHIN 1"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`pins an input` chosen MEANS"
+      , "  PARTY Buyer MUST (EXACTLY chosen) WITHIN 1"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an action` MEANS"
+      , "  PARTY Buyer MUST pay WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment price WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`brackets an expression in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment (price PLUS 50) WITHIN 1"
+      ]
 
 -- | When the @export-ed function's parameter type is DECLAREd in an
 -- IMPORTed module (not in the main file), the schema must still expand
