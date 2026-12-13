@@ -1,0 +1,58 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 26:42-26:46
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      rate
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      rate (defined at action-exactly-operand-refused.l4:19:1-5) of type FUNCTION FROM NUMBER TO NUMBER
+      rate (defined at action-exactly-operand-refused.l4:15:20-24) of type FUNCTION FROM Action TO NUMBER
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 30:37-30:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      fee (defined at action-exactly-operand-refused.l4:22:1-4)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 35:29-35:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+
+      price
+
+    in place of the EXACTLY and this rule means exactly what it means now.

@@ -1,0 +1,35 @@
+-- The warning `lint/deprecated-exactly` says that nothing is broken and that
+-- the rule means what it meant without the keyword. It is given only when what
+-- follows `EXACTLY` checks.
+--
+-- `rate` is a field of `pay rate` and also a function of this file, so
+-- `EXACTLY rate` is ambiguous between the two, and `EXACTLY fee` pins a function
+-- that is not a field.
+-- Each draws its error alone, with no warning beside it. `EXACTLY price`, the
+-- input of the rule, checks, and draws the warning.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay rate` HAS rate IS A NUMBER
+    `pay`      HAS amount IS A NUMBER
+
+GIVEN x IS A NUMBER
+rate x MEANS x PLUS 1
+
+GIVEN x IS A NUMBER
+fee x MEANS x PLUS 2
+
+GIVETH A DEONTIC Actor Action
+`ambiguous operand` MEANS
+    PARTY Buyer MUST `pay rate` (EXACTLY rate) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`function operand` MEANS
+    PARTY Buyer MUST `pay` (EXACTLY fee) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`input operand` price MEANS
+    PARTY Buyer MUST `pay` (EXACTLY price) WITHIN 30 HENCE FULFILLED LEST BREACH

@@ -3299,40 +3299,47 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- R3: an @EXACTLY@ written inside a deontic action is now redundant, and
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
-  warnDeprecatedExactly ann expr
-  pos <- asks (.actionPatternPos)
-  -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
-  -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
-  (rexpr, ty) <- leaveActionPattern (inferExpr expr)
-  -- R7, second error: a pinned value is matched by
-  -- EQUALITY, and a function has none. Both spellings land here — the
-  -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
-  -- it once here covers both, and covers it at @l4 check@ rather than at the
-  -- first @#TRACE@, where it arrived as "trying to check equality on types
-  -- that do not support it" with nothing to say which name was at fault.
-  -- Argument position only: at the head a function-typed action already fails
-  -- the rule's declared @DEONTIC OF …@ type, and that message is the better
-  -- one.
   --
-  -- The pattern then stands in the slot at a type of its own, not at the
-  -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
-  -- a function in a slot that is not a function's would report a second error
-  -- for the same mistake. The annotation keeps the function's type, which is
-  -- what the name has.
-  --
-  -- Whether the type is a function's is read as it stands now, after the
-  -- substitution so far and through type synonyms: a name defined as a lambda
-  -- has a type that is an inference variable until it is solved, and
-  -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
-  -- under another name.
-  tyNow <- applySubst ty
-  notComparable <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
-  when notComparable $ do
-    shown <- declaredTypeOf rexpr tyNow
-    addError (ActionPatternNotComparable rexpr shown)
-  resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  patTy <- if notComparable then fresh (NormalName "p") else pure ty
-  pure (resPatExpr, patTy, [])
+  -- The warning says that nothing is broken and that the rule means what it
+  -- meant, so it follows the check of what is pinned and is given only when
+  -- that check found no error: not beside an operand that is ambiguous or that
+  -- names nothing, and not beside a function that cannot be compared.
+  afterIfClean pinned \ _ -> warnDeprecatedExactly ann expr
+  where
+    pinned = do
+      pos <- asks (.actionPatternPos)
+      -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
+      -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
+      (rexpr, ty) <- leaveActionPattern (inferExpr expr)
+      -- R7, second error: a pinned value is matched by
+      -- EQUALITY, and a function has none. Both spellings land here — the
+      -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
+      -- it once here covers both, and covers it at @l4 check@ rather than at the
+      -- first @#TRACE@, where it arrived as "trying to check equality on types
+      -- that do not support it" with nothing to say which name was at fault.
+      -- Argument position only: at the head a function-typed action already fails
+      -- the rule's declared @DEONTIC OF …@ type, and that message is the better
+      -- one.
+      --
+      -- The pattern then stands in the slot at a type of its own, not at the
+      -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+      -- a function in a slot that is not a function's would report a second error
+      -- for the same mistake. The annotation keeps the function's type, which is
+      -- what the name has.
+      --
+      -- Whether the type is a function's is read as it stands now, after the
+      -- substitution so far and through type synonyms: a name defined as a lambda
+      -- has a type that is an inference variable until it is solved, and
+      -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+      -- under another name.
+      tyNow <- applySubst ty
+      notComparable <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+      when notComparable $ do
+        shown <- declaredTypeOf rexpr tyNow
+        addError (ActionPatternNotComparable rexpr shown)
+      resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
+      patTy <- if notComparable then fresh (NormalName "p") else pure ty
+      pure (resPatExpr, patTy, [])
 inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
