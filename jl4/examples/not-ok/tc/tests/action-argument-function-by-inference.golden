@@ -10,7 +10,7 @@ File: action-argument-function-by-inference.l4
   Message:
     This pins a value that cannot be compared.
 
-      p
+      p (defined at action-argument-function-by-inference.l4:24:34-35)
 
     is of type
 
@@ -32,7 +32,7 @@ File: action-argument-function-by-inference.l4
   Message:
     This pins a value that cannot be compared.
 
-      bump
+      bump (defined at action-argument-function-by-inference.l4:27:1-5)
 
     is of type
 
@@ -54,7 +54,7 @@ File: action-argument-function-by-inference.l4
   Message:
     This pins a value that cannot be compared.
 
-      bump
+      bump (defined at action-argument-function-by-inference.l4:27:1-5)
 
     is of type
 
