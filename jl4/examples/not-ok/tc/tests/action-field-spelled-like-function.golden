@@ -3,34 +3,66 @@ Typechecking successful
 Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: action-field-spelled-like-function.l4
   Hidden: no
-  Range: 32:36-32:39
+  Range: 38:36-38:39
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-identifier
+  Code: check/action-pattern-not-comparable
   Message:
-    There are multiple definitions for the identifier
+    This pins a value that cannot be compared.
 
       sum
 
-    and I do not have sufficient information to make a choice between them.
-    The options are:
+    is of type
 
-      sum (defined at action-field-spelled-like-function.l4:24:23-26) of type FUNCTION FROM Action TO NUMBER
-      sum (defined at prelude.l4:267:1-4) of type FUNCTION FROM LIST OF NUMBER TO NUMBER
+      FUNCTION FROM LIST OF NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
 
 File: action-field-spelled-like-function.l4
   Hidden: no
-  Range: 36:33-36:42
+  Range: 42:33-42:42
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-identifier
+  Code: check/action-pattern-not-comparable
   Message:
-    There are multiple definitions for the identifier
+    This pins a value that cannot be compared.
 
       surcharge
 
-    and I do not have sufficient information to make a choice between them.
-    The options are:
+    is of type
 
-      surcharge (defined at action-field-spelled-like-function.l4:28:1-10) of type FUNCTION FROM NUMBER TO NUMBER
-      surcharge (defined at action-field-spelled-like-function.l4:25:23-32) of type FUNCTION FROM Action TO NUMBER
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-field-spelled-like-function.l4
+  Hidden: no
+  Range: 46:36-46:48
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      `amount due`
+
+    is of type
+
+      FUNCTION FROM Invoice TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.

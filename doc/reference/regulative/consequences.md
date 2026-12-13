@@ -126,9 +126,9 @@ What a name in the action means depends on what the name already stands for:
 
 A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
 A name that is only a field of the action, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
-A field whose name is also a function in scope is not only a field.
+A field whose name is also a function in scope is refused.
 The function can be one the file defines or an imported one, such as the prelude's `sum`, `count` or `max`.
-`l4 check` reports the name as ambiguous (`check/ambiguous-identifier`), because it cannot tell the field from the function.
+The field is a placeholder where it is written, so the name's only other meaning is the function, and an action cannot be compared with a function: `l4 check` says so (`check/action-pattern-not-comparable`).
 With `IMPORT prelude`, a field called `sum` is such a case:
 
 ```l4
@@ -145,17 +145,23 @@ GIVETH A DEONTIC Party Action
 ```
 
 ```text
-There are multiple definitions for the identifier
+This pins a value that cannot be compared.
 
   sum
 
-and I do not have sufficient information to make a choice between them.
-The options are:
+is of type
 
-  sum (defined at pay-a-sum.l4:4:44-47) of type FUNCTION FROM Action TO NUMBER
-  sum (defined at prelude.l4:267:1-4) of type FUNCTION FROM LIST OF NUMBER TO NUMBER
+  FUNCTION FROM LIST OF NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
 ```
 
+When several functions have the name, as the prelude's two `max` do, the error lists each one with its type: see [A function named in an action](../errors/README.md#a-function-named-in-an-action).
 Give the placeholder another name, one that nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``.
 
 A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.

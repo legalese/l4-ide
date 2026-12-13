@@ -162,6 +162,16 @@ data CheckError =
     -- fit its slot.
     --
     -- Arguments: the pinned expression as written, and its type.
+  | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
+    -- ^ The same refusal for a name in an argument slot whose every meaning
+    -- is a function, once the field selectors of the action's own slots are
+    -- left out (they are placeholders there), where more than one function has
+    -- the name: @MUST pay max@ with the prelude's two @max@. The checker could
+    -- not pick one of them, and need not: no function can be compared, so the
+    -- answer is the same for each.
+    --
+    -- Arguments: the name as written, and each function that has it, by its
+    -- defining name and its type. One function is 'ActionPatternNotComparable'.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -420,6 +430,7 @@ checkErrorCode = \ case
   NotReachesConnective {}        -> "check/negation-reaches-over-connective"
   ActionPatternReference {}      -> "lint/action-pattern-reference"
   ActionPatternNotComparable {}  -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -525,6 +536,7 @@ instance HasSrcRange CheckError where
   rangeOf (NotReachesConnective site)       = Just site.range
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
   rangeOf _                                 = Nothing
 
 -- | A token in a mixfix pattern, representing either a keyword (part of the function name)

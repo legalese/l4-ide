@@ -1,0 +1,28 @@
+-- A field name written as a placeholder in an action is refused when the
+-- functions in scope with the same spelling are several, and the refusal is one
+-- diagnostic.
+--
+-- `max` is a field of `pay maximum`, and `IMPORT prelude` brings in two
+-- functions `max`, one over numbers and one over MAYBE numbers. The field is a
+-- placeholder where it is written, so the name's meanings are the two functions.
+-- The checker does not choose between them, and need not: no function can be
+-- compared, so it reports `check/action-pattern-not-comparable` once, naming each
+-- function with its type. The name is not reported as ambiguous.
+--
+-- Giving the placeholder another name makes the rule check.
+--
+-- The golden for this file carries the positions of the prelude's two `max`
+-- (`prelude.l4`, line:column), so an edit to the prelude that moves either
+-- changes it.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay maximum` HAS max IS A NUMBER
+
+GIVETH A DEONTIC Actor Action
+`field spelled like overloaded prelude functions` MEANS
+    PARTY Buyer MUST `pay maximum` max WITHIN 30 HENCE FULFILLED LEST BREACH
