@@ -158,7 +158,8 @@ l4Golden evalConfig isOk dir inputFile = do
 -- portable across machines and CI. In jl4-test @JL4_LIBRARY_PATH@ is always set
 -- (see 'main'), so a library import is always resolved from the filesystem at
 -- that path; the only environment-dependent part of the log is the prefix.
--- No-op when the variable is unset or empty. A separator at the end of the
+-- No-op when the variable is unset or empty, or is a drive or the root, which
+-- would replace every separator in the output. A separator at the end of the
 -- value is not part of the prefix, since the log joins the file name to the
 -- directory with one.
 --
@@ -168,7 +169,7 @@ mkLibraryPathScrubber :: IO (String -> String)
 mkLibraryPathScrubber = do
   mp <- lookupEnv "JL4_LIBRARY_PATH"
   pure $ case mp of
-    Just (dropTrailingPathSeparator -> p) | not (null p) ->
+    Just (dropTrailingPathSeparator -> p) | not (null p), not (isDrive p) ->
       Text.unpack . Text.replace (Text.pack p) "$JL4_LIBRARY_PATH" . Text.pack
     _ -> id
 
