@@ -3,7 +3,7 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: action-exactly-operand-refused.l4
   Hidden: no
-  Range: 26:42-26:46
+  Range: 29:42-29:46
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/ambiguous-identifier
@@ -15,19 +15,19 @@ File: action-exactly-operand-refused.l4
     and I do not have sufficient information to make a choice between them.
     The options are:
 
-      rate (defined at action-exactly-operand-refused.l4:19:1-5) of type FUNCTION FROM NUMBER TO NUMBER
-      rate (defined at action-exactly-operand-refused.l4:15:20-24) of type FUNCTION FROM Action TO NUMBER
+      rate (defined at action-exactly-operand-refused.l4:22:1-5) of type FUNCTION FROM NUMBER TO NUMBER
+      rate (defined at action-exactly-operand-refused.l4:18:20-24) of type FUNCTION FROM Action TO NUMBER
 
 File: action-exactly-operand-refused.l4
   Hidden: no
-  Range: 30:37-30:40
+  Range: 33:37-33:40
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      fee (defined at action-exactly-operand-refused.l4:22:1-4)
+      fee (defined at action-exactly-operand-refused.l4:25:1-4)
 
     is of type
 
@@ -42,7 +42,7 @@ File: action-exactly-operand-refused.l4
 
 File: action-exactly-operand-refused.l4
   Hidden: no
-  Range: 35:29-35:36
+  Range: 38:29-38:36
   Source: check
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-exactly
@@ -56,3 +56,35 @@ File: action-exactly-operand-refused.l4
       price
 
     in place of the EXACTLY and this rule means exactly what it means now.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 42:29-42:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+
+    What follows it does not name anything in scope. Written without the
+    keyword it would not be a reference at all: it would be a brand new
+    name, and a new name in an action matches anything. So removing the
+    keyword would change what this rule requires.
+
+    Say what the name should refer to, or -- if a placeholder really is
+    what you want -- give it a spelling that says so.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 42:37-42:44
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      nothing
+
+    which I have inferred to be of type: 
+
+      NUMBER
