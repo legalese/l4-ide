@@ -2328,7 +2328,7 @@ exactlyReplacement = \ case
 -- function (the prelude's @sum@, a function of the file) has the function as
 -- its only meaning besides the field, since the field is a placeholder there.
 -- It is then refused as a function that cannot be compared, once however many
--- functions there are: see 'actionArgumentFunctions'.
+-- functions there are: see 'actionArgumentOverloadedFunctions'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
   enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
@@ -2396,10 +2396,10 @@ actionNameReading n = do
           | otherwise                                    -> ReadsAsOuterReference
 
 -- | The meanings a name has in an action argument, other than a field selector
--- or a constructor, when every one of them is a function; else none. See
--- 'inferPattern', where it is read.
-actionArgumentFunctions :: Name -> Check [(Unique, Name, Type' Resolved, TermKind)]
-actionArgumentFunctions n = do
+-- or a constructor, when there is more than one and every one of them is a
+-- function; else none. See 'inferPattern', where it is read.
+actionArgumentOverloadedFunctions :: Name -> Check [(Unique, Name, Type' Resolved, TermKind)]
+actionArgumentOverloadedFunctions n = do
   options <- lookupRawNameInEnvironment (rawName n)
   let meanings =
         [ (u, o, t, tk)
@@ -2407,7 +2407,21 @@ actionArgumentFunctions n = do
         , tk `notElem` [Constructor, Selector, ComputedSelector]
         ]
   allFunctions <- and <$> traverse (\ (_, _, t, _) -> isFunctionTypeNow t) meanings
-  pure (if not (null meanings) && allFunctions then meanings else [])
+  pure (if length meanings > 1 && allFunctions then meanings else [])
+
+-- | Run a computation with the field selectors of this name out of the
+-- environment, so that nothing in it resolves the name to one.
+withoutSelectorsNamed :: Name -> Check a -> Check a
+withoutSelectorsNamed n act = do
+  options <- lookupRawNameInEnvironment (rawName n)
+  let selectors = [ u | (u, _, KnownTerm _ tk) <- options, tk == Selector || tk == ComputedSelector ]
+  if null selectors
+    then act
+    else local (hide selectors) act
+  where
+    hide :: [Unique] -> CheckEnv -> CheckEnv
+    hide selectors env =
+      env & #environment %~ Map.adjust (filter (`notElem` selectors)) (rawName n)
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -3179,7 +3193,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
-      ReadsAsLexicalReference -> unlessOnlyFunctions pos asReference
+      ReadsAsLexicalReference -> unlessOverloadedFunctions pos (asReference pos)
       ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
@@ -3195,24 +3209,21 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
         -- that has several meanings is resolved by type, and the first of
         -- them is not necessarily the one the rule uses.
         | pos == InActionArgument ->
-            unlessOnlyFunctions pos $
-              asReference `afterIfClean` \ (rpat, _, _) -> case rpat of
+            unlessOverloadedFunctions pos $
+              asReference pos `afterIfClean` \ (rpat, _, _) -> case rpat of
                 PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
                 _                      -> pure ()
-        | otherwise -> asReference
+        | otherwise -> asReference pos
   where
-    -- In an argument slot, a name whose every meaning other than a field
-    -- selector is a function is refused as one: no function can be compared,
-    -- so which of them the name means does not matter, and a name that has two
-    -- of them (the prelude's @max@) is not ambiguous in any way that
-    -- matters. The selectors are left out because 'actionNameReading' leaves
-    -- them out, as the placeholder idiom of Appendix A.4: reading the name
-    -- as a reference to them as well would report an ambiguity between a field
-    -- and a function, two meanings of which the checker has already chosen to
-    -- ignore the first. A name with any other meaning, a constant or a
-    -- constructor, reads as before.
-    unlessOnlyFunctions pos ifNot
-      | pos == InActionArgument = actionArgumentFunctions n >>= \ case
+    -- In an argument slot, a name that has more than one meaning other than a
+    -- field selector, and only functions among them (the prelude's two @max@),
+    -- is refused as a function: no function can be compared, so which of them
+    -- the name means does not matter, and resolving the reference would report
+    -- an ambiguity between them that matters to nobody. A name with one
+    -- function is resolved as any name is, and refused where the pattern is
+    -- checked; a name with any meaning that is not a function reads as before.
+    unlessOverloadedFunctions pos ifNot
+      | pos == InActionArgument = actionArgumentOverloadedFunctions n >>= \ case
           []  -> ifNot
           fns -> refuseFunctions fns
       | otherwise = ifNot
@@ -3222,20 +3233,28 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
     -- comparable, and refers to the first of them.
     refuseFunctions fns@((u, o, t, tk) : _) = do
       tys <- traverse (\ (_, o', ty, _) -> (o',) <$> instantiate ty) fns
-      addError $ case tys of
-        [(_, ty)] -> ActionPatternNotComparable (Var (soleHoleAnno ann) n) ty
-        _         -> ActionPatternNotComparableNames n tys
+      addError (ActionPatternNotComparableNames n tys)
       n' <- setAnnResolvedType t (Just tk) n
       resPat <- setAnnResolvedType t Nothing
         (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) (Ref n' u o)))
       patTy <- fresh (NormalName "p")
       pure (resPat, patTy, [])
-    refuseFunctions [] = asReference
+    refuseFunctions [] = reference
 
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
     -- Note [Hole arity of a synthesised reference].
-    asReference = inferPattern (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
+    reference = inferPattern (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
+
+    -- In an argument slot a field of the action is a placeholder, so the
+    -- reference is to the name's other meanings, as 'actionNameReading' reads
+    -- it: a selector is not among the candidates it resolves among. Otherwise
+    -- a field beside a name of another type is reported as an ambiguity that
+    -- lists the field, between two things of which the checker has already
+    -- chosen the second. At the head a selector still counts.
+    asReference pos
+      | pos == InActionArgument = withoutSelectorsNamed n reference
+      | otherwise               = reference
     asBinder    = inferPatternApp ann n [] `orElse` inferPatternVar n
 inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
