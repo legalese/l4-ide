@@ -205,7 +205,7 @@ An assertion the evaluator decides by itself, with no solver, is marked the same
 
 Only the outermost form of the assertion is read for premises, and only those two forms.
 An implication under an `AND`, or in the body of a rule the assertion calls (`` #ASSERT `the policy is consistent` ``, say), has premises `l4 prove` does not look for, and its line reads as any other proof's.
-So do the forms that mean the same as an implication but are written otherwise, such as `IF p THEN TRUE ELSE q` (whose premise is `NOT p`) and `NOT p OR q`.
+The same goes for the forms that mean the same as an implication but are written otherwise, such as `IF p THEN TRUE ELSE q` (whose premise is `NOT p`) and `NOT p OR q`: their premises are not looked for either.
 To have its premises checked, write the implication in the `#ASSERT` itself, as `p IMPLIES q` or `IF p THEN q ELSE TRUE`.
 (This scope is decided by Claude 2026-12-14, pending Meng's review.)
 
@@ -305,7 +305,7 @@ Each object has these keys, every one of them present, with `null` where it does
 Each input in `witness` is an object with these keys:
 
 - `name`, the input's name as the rule writes it;
-- `symbol`, the name the solver knew it by, which is different for every input of one script;
+- `symbol`, the name the solver knew it by, as the script writes it, with SMT-LIB's bars (`"|l4_age|"`), which is different for every input of one script;
 - `line` and `column`, where the input is declared (its section `GIVEN`), or `null` where that is not known;
 - `value`, its value.
 

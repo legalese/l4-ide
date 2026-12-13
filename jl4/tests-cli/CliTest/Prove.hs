@@ -50,7 +50,9 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  vacuousFixture, jsonFixture, jsonSameNameFixture :: FilePath
+  vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture :: FilePath
+premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
+premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
 jsonFixture          = fixtureDir </> "prove" </> "json.l4"
@@ -127,7 +129,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
-           , vacuousFixture, jsonFixture, jsonSameNameFixture
+           , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -1566,6 +1568,44 @@ premisesSpec bin = do
         code `shouldBe` ExitFailure 4
         verdictOf 14 sout `shouldBe` "ENCODING"
         unwords (rowFor 14 sout) `shouldSatisfy` ("z3 says the premises hold at age = 20, but the evaluator says they are FALSE there" `isInfixOf`)
+
+    -- premises-replay.l4 has its #ASSERTs on lines 9 and 13; the premises of
+    -- each read `a` and not `b`.
+    it "fills an input the premises do not read with its first sample value, and checks the claim there" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", premisesReplayFixture, "--json"]
+      let r = recordAt 9 (jsonRecords sout)
+      jsonAt ["verdict"] r `shouldBe` Aeson.String "proved"
+      jsonAt ["premises", "checked"] r `shouldBe` Aeson.Bool True
+      case jsonAt ["premises", "witness"] r of
+        Aeson.Array w ->
+          [ (jsonAt ["name"] e, jsonAt ["value"] e) | e <- foldr (:) [] w ]
+            `shouldBe` [(Aeson.String "a", fraction 1 15), (Aeson.String "b", fraction 0 1)]
+        other -> expectationFailure ("premises.witness is not an array: " <> show other)
+
+    -- A solver that says unsat to a FALSE assertion: the sample points all
+    -- miss the premises, so only the replay of the solver's point where they
+    -- hold can find it.
+    it "reports a point where the premises hold and the evaluator finds the assertion FALSE as an ENCODING DEFECT, exit 4" $
+      withStubSolvers [("z3", ByPosition [("whether the premises", Says "sat\n((|l4_a| (/ 1.0 15.0)) (|l4.defined| true) (|l4.goal| true))" 0)] stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", premisesReplayFixture]
+        code `shouldBe` ExitFailure 4
+        verdictOf 9 sout `shouldBe` "proved"
+        verdictOf 13 sout `shouldBe` "ENCODING"
+        unwords (rowFor 13 sout) `shouldSatisfy`
+          ("the solver proved it, but at a = 1 DIVIDED BY 15, b = 0, where the premises hold, the evaluator says it is FALSE" `isInfixOf`)
+
+    it "leaves a proof standing, not checked at the solver's point, when that point cannot be given to the evaluator" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", premisesIrrationalFixture, "--json"]
+      code `shouldBe` ExitSuccess
+      let r = recordAt 7 (jsonRecords sout)
+      jsonAt ["verdict"] r `shouldBe` Aeson.String "proved"
+      jsonAt ["premises", "satisfiable"] r `shouldBe` Aeson.Bool True
+      jsonAt ["premises", "checked"] r `shouldBe` Aeson.Bool False
+      jsonAt ["premises", "reason"] r `shouldSatisfy` \case
+        Aeson.String t -> "not a rational" `T.isInfixOf` t
+        _ -> False
+      Output _ human _ <- runL4 bin ["prove", premisesIrrationalFixture]
+      unwords (rowFor 7 human) `shouldSatisfy` ("but the claim was not checked there" `isInfixOf`)
 
     it "writes the question about the premises beside the obligation's script with --emit-smt" $
       withSystemTempDirectory "l4-prove-premises-smt" \dir -> do
