@@ -2236,15 +2236,27 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT = do
 -- R2 admits a bare parenthesised expression in pattern position, and that
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
-warnDeprecatedExactly :: Anno -> Expr Name -> Check ()
-warnDeprecatedExactly ann expr = do
+--
+-- The warning wraps the check of what is pinned, which it takes as its last
+-- argument. The form that says to drop the keyword also says that nothing is
+-- broken and the rule means what it meant, so it follows the check and is given
+-- only when the check found no error. The two forms that say the keyword cannot
+-- be dropped say nothing of the kind, and are given before it, as the advice for
+-- an operand that does not check: they stand beside the error.
+warnDeprecatedExactly :: Anno -> Expr Name -> Check a -> Check a
+warnDeprecatedExactly ann expr pinned = do
   inAction <- inActionPattern
-  forM_ (guard inAction *> exactlyKeywordRange ann) \ kwRange -> do
-    advice <- exactlyReplacement expr
-    addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
-      { range = Just kwRange
-      , advice
-      }
+  case guard inAction *> exactlyKeywordRange ann of
+    Nothing -> pinned
+    Just kwRange -> do
+      advice <- exactlyReplacement expr
+      let warn = addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
+            { range = Just kwRange
+            , advice
+            }
+      case advice of
+        DropTheKeyword _ -> afterIfClean pinned \ _ -> warn
+        _                -> warn *> pinned
 
 -- | What to write instead of @EXACTLY \<operand\>@. A bare name loses the
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
@@ -3300,11 +3312,10 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
   --
-  -- The warning says that nothing is broken and that the rule means what it
-  -- meant, so it follows the check of what is pinned and is given only when
-  -- that check found no error: not beside an operand that is ambiguous or that
-  -- names nothing, and not beside a function that cannot be compared.
-  afterIfClean pinned \ _ -> warnDeprecatedExactly ann expr
+  -- The warning that says nothing is broken follows the check of what is
+  -- pinned, and is given only when that check found no error: see
+  -- 'warnDeprecatedExactly'.
+  warnDeprecatedExactly ann expr pinned
   where
     pinned = do
       pos <- asks (.actionPatternPos)
