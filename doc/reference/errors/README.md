@@ -469,11 +469,6 @@ L4 then reports this error at each place that names the type, with your type and
 Give your type another name.
 A type called `EVENT` with no parameters is not affected, because the built-in `EVENT` takes two.
 
-A field of an action, written as a placeholder in a regulative rule, is ambiguous in the same way when a function in scope has the same spelling, whether the file defines it or imports it.
-The error names the field's own selector and the function as the two options.
-[A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
-Give the placeholder another name.
-
 ---
 
 ## Names and imports
@@ -1083,6 +1078,33 @@ This error is the only one given for the mistake: the slot expects a `NUMBER`, b
 
 **How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**A field placeholder spelled like a function.** The same error is given when a field of the action, written as a placeholder, has the spelling of a function in scope, whether the file defines the function or imports it.
+The field is a placeholder where it is written, so the name's only other meaning is the function.
+With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
+When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
+
+```text
+This pins a value that cannot be compared.
+
+  max
+
+names each of these functions, and no function can be compared:
+
+  max (defined at prelude.l4:405:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
+  max (defined at prelude.l4:304:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+Give the placeholder a name that nothing else in scope uses.
+[A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
+The positions are those of the prelude's own source, and change when it does.
 
 ---
 

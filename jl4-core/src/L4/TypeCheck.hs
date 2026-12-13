@@ -2323,6 +2323,12 @@ exactlyReplacement = \ case
 -- be the intended value in an action slot. At the HEAD a selector-spelled name
 -- stays a reference and fails the head's declared type: see
 -- 'actionNameReading'.
+--
+-- A name in an argument slot that is a field of the action as well as a
+-- function (the prelude's @sum@, a function of the file) has the function as
+-- its only meaning besides the field, since the field is a placeholder there.
+-- It is then refused as a function that cannot be compared, once however many
+-- functions there are: see 'actionArgumentFunctions'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
   enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
@@ -2386,6 +2392,19 @@ actionNameReading n = do
         ((_, o) : _)
           | any (\ (u, _) -> Set.member u locals) values -> ReadsAsLexicalReference
           | otherwise                                    -> ReadsAsOuterReference o
+
+-- | The meanings a name has in an action argument, other than a field selector
+-- or a constructor, when every one of them is a function; else none. See
+-- 'inferPattern', where it is read.
+actionArgumentFunctions :: Name -> Check [(Unique, Name, Type' Resolved, TermKind)]
+actionArgumentFunctions n = do
+  options <- lookupRawNameInEnvironment (rawName n)
+  let meanings =
+        [ (u, o, t, tk)
+        | (u, o, KnownTerm t tk) <- options
+        , tk `notElem` [Constructor, Selector, ComputedSelector]
+        ]
+  pure (if not (null meanings) && all (\ (_, _, t, _) -> isFunctionType t) meanings then meanings else [])
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -3157,7 +3176,7 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
-      ReadsAsLexicalReference -> asReference
+      ReadsAsLexicalReference -> unlessOnlyFunctions pos asReference
       ReadsAsOuterReference o
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
@@ -3170,9 +3189,41 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
         -- not choose between two things of that spelling, or that the thing
         -- cannot be compared, it would say the opposite.
         | pos == InActionArgument ->
-            asReference `afterIfClean` \ _ -> addError (ActionPatternReference n o)
+            unlessOnlyFunctions pos $
+              asReference `afterIfClean` \ _ -> addError (ActionPatternReference n o)
         | otherwise -> asReference
   where
+    -- In an argument slot, a name whose every meaning other than a field
+    -- selector is a function is refused as one: no function can be compared,
+    -- so which of them the name means does not matter, and a name that has two
+    -- of them (the prelude's @max@) is not ambiguous in any way that
+    -- matters. The selectors are left out because 'actionNameReading' leaves
+    -- them out, as the placeholder idiom of Appendix A.4: reading the name
+    -- as a reference to them as well would report an ambiguity between a field
+    -- and a function, two meanings of which the checker has already chosen to
+    -- ignore the first. A name with any other meaning, a constant or a
+    -- constructor, reads as before.
+    unlessOnlyFunctions pos ifNot
+      | pos == InActionArgument = actionArgumentFunctions n >>= \ case
+          []  -> ifNot
+          fns -> refuseFunctions fns
+      | otherwise = ifNot
+
+    -- One error, whichever function the name is: the pattern stands at a
+    -- fresh type, as in 'inferPattern' for a 'PatExpr' that is not
+    -- comparable, and refers to the first of them.
+    refuseFunctions fns@((u, o, t, tk) : _) = do
+      tys <- traverse (\ (_, o', ty, _) -> (o',) <$> instantiate ty) fns
+      addError $ case tys of
+        [(_, ty)] -> ActionPatternNotComparable (Var (soleHoleAnno ann) n) ty
+        _         -> ActionPatternNotComparableNames n tys
+      n' <- setAnnResolvedType t (Just tk) n
+      resPat <- setAnnResolvedType t Nothing
+        (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) (Ref n' u o)))
+      patTy <- fresh (NormalName "p")
+      pure (resPat, patTy, [])
+    refuseFunctions [] = asReference
+
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
     -- Note [Hole arity of a synthesised reference].
@@ -5544,6 +5595,22 @@ prettyCheckError (ActionPatternNotComparable e t) =
   , "Pin something that can be compared, or -- if you meant a name that stands"
   , "for anything here -- give it a spelling nothing else is using."
   ]
+prettyCheckError (ActionPatternNotComparableNames n fns) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout n
+  , ""
+  , "names each of these functions, and no function can be compared:"
+  , ""
+  ] ++ map (\ (o, t) -> "  " <> prettyLayout n <> definedAt (rangeOf o) <> " of type " <> prettyLayout t) fns ++
+  [ ""
+  , "An action written with a value in it accepts only events carrying that"
+  , "same value, which means comparing the two. Two functions cannot be"
+  , "compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
 
 -- | Pretty print mixfix match errors with helpful suggestions.
 prettyMixfixMatchError :: Name -> MixfixMatchError -> [Text]
@@ -6019,6 +6086,12 @@ prettyResolvedWithRange r =
   case rangeOf (getOriginal r) of
     Nothing    -> prettyLayout r <> " (predefined)"
     Just range -> prettyLayout r <> " (defined at " <> prettySrcRange range <>  ")"
+
+-- | Where a definition is, as 'prettyResolvedWithRange' says it after a name.
+definedAt :: Maybe SrcRange -> Text
+definedAt = \ case
+  Nothing    -> " (predefined)"
+  Just range -> " (defined at " <> prettySrcRange range <> ")"
 
 -- | Show the name with its source range.
 --
