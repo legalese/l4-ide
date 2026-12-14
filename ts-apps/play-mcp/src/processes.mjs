@@ -13,7 +13,7 @@
 // 56 KB with 30 rules: see README.md). So the drawings are computed one rule at a time, cached per notebook version, and the
 // page asks for them one at a time and stops when the notebook has moved on.
 import { stitch, locate } from "./notebook.mjs";
-import { renderStateGraphSvg, parseDot } from "./stategraph.mjs";
+import { parseDot, MAX_DOT_BYTES } from "./stategraph.mjs";
 
 export const STATE_GRAPH_LENS = "l4.stateGraph";
 const URI = "file:///notebook.l4";
@@ -23,11 +23,17 @@ export const LIMIT_NOTE =
 
 /**
  * drawEngine: a createEngine of the drawing build, or null (then nothing here is available).
- * stategraphDir: PLAY_MCP_STATEGRAPH_DIR (see stategraph.mjs); without it a drawing still has its DOT and structure, and
- *   its SVG says why it is missing.
+ * render(dot): DOT to an inline SVG, in a worker thread with a time limit (createRenderer in stategraph.mjs); null without
+ *   PLAY_MCP_STATEGRAPH_DIR, and then a drawing still has its DOT and structure, and its SVG says why it is missing.
+ * maxDotBytes: a graph whose DOT is longer is not drawn, and is not parsed or returned either (tests lower and raise it).
  * errorCount(store, s, text): how many errors the MAIN engine's check finds in this version (cached by the caller).
  */
-export function createProcesses({ drawEngine, stategraphDir, errorCount }) {
+export function createProcesses({
+  drawEngine,
+  render = null,
+  errorCount,
+  maxDotBytes = MAX_DOT_BYTES,
+}) {
   const cache = new Map(); // store.dir -> {version, listP, drawn: Map(name -> Promise<drawing>)}
   const slot = (store, s) => {
     let c = cache.get(store.dir);
@@ -87,6 +93,12 @@ export function createProcesses({ drawEngine, stategraphDir, errorCount }) {
               error: r.error || "the engine gave no graph",
               notFound: !!r.notFound,
             };
+          if (r.dot.length > maxDotBytes)
+            return {
+              function: name,
+              error: `too large to draw: its graph is ${r.dot.length} bytes of DOT, over the limit of ${maxDotBytes}`,
+              tooLarge: true,
+            };
           let structure;
           try {
             structure = parseDot(r.dot);
@@ -110,7 +122,15 @@ export function createProcesses({ drawEngine, stategraphDir, errorCount }) {
       }
       const d = await p;
       if (!svg || !d.dot) return d;
-      d.svgP ??= renderStateGraphSvg(stategraphDir, d.dot).then(
+      d.svgP ??= (
+        render
+          ? render(d.dot)
+          : Promise.reject(
+              new Error(
+                "no state-graph renderer configured (PLAY_MCP_STATEGRAPH_DIR is not set)",
+              ),
+            )
+      ).then(
         (x) => ({ svg: x }),
         (e) => ({ svgError: String(e.message || e) }),
       );

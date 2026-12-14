@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyBatch, setSelection, stitch, locate, view } from "./notebook.mjs";
 import { createEngine } from "./engine.mjs";
+import { createRenderer } from "./stategraph.mjs";
 import { loadSkills, frontmatter, SKILLS_EXT } from "./skills.mjs";
 import { renderLadder } from "./render.mjs";
 import {
@@ -388,7 +389,8 @@ const textResult = (text) => ({
  * store: from openStore. engineDir: dir with jl4-core.{mjs,wasm}. rendererDir: dir with the ladder renderer's core/ and svg/.
  * drawEngineDir: a SECOND engine, an unstable build that exports l4_state_graph_by_name, used only to draw process graphs
  * (without it there is no Processes block, no `kind: "process"` and nothing else changes). stategraphDir: a copy of the
- * @viz-js/viz package that turns their DOT into SVG (stategraph.mjs).
+ * @viz-js/viz package that turns their DOT into SVG (stategraph.mjs), run in a worker thread with a time limit.
+ * maxDotBytes and graphvizTimeoutMs: the limits on one graph (stategraph.mjs); tests change them.
  * skillDirs: skill directories to serve over MCP (default: this package's l4-notebook skill; [] serves none).
  * commons: options for createCommons (tests pass {fetchFn}), or false to offer no commons tools.
  */
@@ -401,6 +403,8 @@ export function createServer({
   rendererDir,
   drawEngineDir,
   stategraphDir,
+  maxDotBytes,
+  graphvizTimeoutMs,
   skillDirs = [DEFAULT_SKILL_DIR],
   log = () => {},
   callLog = null,
@@ -443,7 +447,16 @@ export function createServer({
     errorsCache.set(store.dir, { version: s.version, errors });
     return errors;
   };
-  const processes = createProcesses({ drawEngine, stategraphDir, errorCount });
+  const renderer =
+    drawEngine && stategraphDir
+      ? createRenderer(stategraphDir, { timeoutMs: graphvizTimeoutMs, log })
+      : null;
+  const processes = createProcesses({
+    drawEngine,
+    render: renderer ? (dot) => renderer.render(dot) : null,
+    errorCount,
+    maxDotBytes,
+  });
   const skills = loadSkills(skillDirs);
   log(
     `skills: ${skills.skills.map((s) => s.uri).join(", ") || "none"} (${skills.totalBytes} bytes)`,
@@ -1132,7 +1145,8 @@ export function createServer({
     handlePage,
     tools,
     multi,
-    close: () => Promise.all([engine?.close(), drawEngine?.close()]),
+    close: () =>
+      Promise.all([engine?.close(), drawEngine?.close(), renderer?.close()]),
   };
 }
 

@@ -7,79 +7,50 @@
 // JavaScript file: no .wasm asset, no worker, no fetch.
 //
 // The approach is ts-shared/state-graph-render/src/index.ts (the wrapper the VS Code and jl4-web "Show state graph" panels
-// use, read at l4-ide d94be345de): one Graphviz instance per process, render with the `dot` engine to `svg`, drop the XML
-// prologue, drop the opaque white rectangle Graphviz paints behind the graph. The wrapper is TypeScript with a bare
-// `@viz-js/viz` import, which Node cannot resolve from here, so its few lines are repeated.
-import path from "node:path";
-import fs from "node:fs";
-import { pathToFileURL } from "node:url";
+// use, read at l4-ide d94be345de): one Graphviz instance, render with the `dot` engine to `svg`, drop the XML prologue, drop
+// the opaque white rectangle Graphviz paints behind the graph. The wrapper is TypeScript with a bare `@viz-js/viz` import, which
+// Node cannot resolve from here, so its few lines are repeated (in stategraph-worker.mjs).
+//
+// Unlike the wrapper, which runs in a browser tab or the editor's host, this runs in a server that other people's notebooks
+// share, and Graphviz's layout is synchronous and super-linear in the size of the graph (measured 2026-12-15 on a Mac, DOT
+// from nested choices: 129 KB in 0.2 s, 261 KB in 1.1 s, 531 KB in 8.4 s). So it runs in a
+// worker thread with a time limit, like the engine, and a graph over MAX_DOT_BYTES is not given to it at all.
+import { createEngine } from "./engine.mjs";
 
-const vizByDir = new Map(); // dir -> Promise<{viz, graphvizVersion}>
-function loadViz(dir) {
+/**
+ * The largest DOT that is drawn, in bytes (decided by Claude 2026-12-15, pending Meng's review): 128 KiB. The largest graph of
+ * the Singapore Legal Profession Act Part VII encodings is 20,370 bytes (31 rules in the unstable file, 30 in the main slice,
+ * the largest 11,737), so the limit is 6 times that; the layout of a graph at the limit took 0.2 s.
+ */
+export const MAX_DOT_BYTES = 128 * 1024;
+/** How long Graphviz may take on one graph before its thread is stopped, in ms. */
+export const RENDER_TIMEOUT_MS = 10_000;
+
+/**
+ * The Graphviz renderer behind a worker thread: render(dot) resolves with an inline `<svg>…</svg>` and rejects with Graphviz's
+ * own words when it refuses the DOT, or, after timeoutMs, with an error whose `timeout` is true: the thread is TERMINATED (which
+ * stops a layout that never ends) and a fresh one starts for the next call. Calls are serialised.
+ */
+export function createRenderer(
+  dir,
+  { timeoutMs = RENDER_TIMEOUT_MS, log = () => {} } = {},
+) {
   if (!dir)
     throw new Error(
       "no state-graph renderer configured (PLAY_MCP_STATEGRAPH_DIR is not set)",
     );
-  let p = vizByDir.get(dir);
-  if (!p) {
-    p = import(pathToFileURL(path.join(dir, "dist/viz.js")).href)
-      .then(async (m) => ({
-        viz: await m.instance(),
-        graphvizVersion: m.graphvizVersion,
-      }))
-      .catch((e) => {
-        vizByDir.delete(dir); // a later call may find the directory repaired
-        throw new Error(
-          `the state-graph renderer in ${dir} did not load: ${String(e.message || e)}`,
-        );
-      });
-    vizByDir.set(dir, p);
-  }
-  return p;
-}
-
-/** What the renderer directory says it is: {version, graphvizVersion}, for the page to show and the README to state. */
-export async function rendererInfo(dir) {
-  const { graphvizVersion } = await loadViz(dir);
-  let version = null;
-  try {
-    version = JSON.parse(
-      fs.readFileSync(path.join(dir, "PINNED.json"), "utf8"),
-    ).version;
-  } catch {
-    /* PINNED.json is optional here; the build that copied the files is the one that insists on it */
-  }
-  return { version, graphvizVersion };
-}
-
-/** Everything before the `<svg` start tag: XML declaration, DOCTYPE, comments. */
-const stripPrologue = (svg) => {
-  const at = svg.indexOf("<svg");
-  return at < 0 ? svg : svg.slice(at);
-};
-/** Graphviz's first drawing element is a white polygon covering the canvas: remove exactly that one element. */
-const stripBackground = (svg) =>
-  svg.replace(
-    /<polygon fill="white" stroke="(?:none|transparent)" points="[^"]*"\/>\n?/,
-    "",
-  );
-
-/**
- * DOT (as the compiler's `stateGraphToDot` writes it) to an inline-ready `<svg>…</svg>`. Rejects with Graphviz's own words
- * when it refuses the input. The result is plain Graphviz output (g, polygon, ellipse, path, text, title); the page still
- * passes it through its SVG sanitiser before inserting it.
- */
-export async function renderStateGraphSvg(dir, dot) {
-  const { viz } = await loadViz(dir);
-  const r = viz.render(dot, { format: "svg", engine: "dot" });
-  if (r.status !== "success")
-    throw new Error(
-      `Graphviz could not render the state graph: ${r.errors
-        .filter((e) => e.level !== "warning")
-        .map((e) => e.message.trim())
-        .join("; ")}`,
-    );
-  return stripBackground(stripPrologue(r.output));
+  const eng = createEngine(dir, {
+    timeoutMs,
+    log,
+    worker: new URL("./stategraph-worker.mjs", import.meta.url),
+    label: "the state-graph renderer",
+    timeoutMessage: (_fn, secs) =>
+      `too large to draw: Graphviz did not finish laying it out within ${secs} s, so it was stopped`,
+  });
+  return {
+    render: (dot) => eng.call("render", [dot]),
+    close: () => eng.close(),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

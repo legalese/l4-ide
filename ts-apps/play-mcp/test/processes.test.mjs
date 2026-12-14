@@ -14,7 +14,9 @@ import { createServer, toolsFor } from "../src/tools.mjs";
 import { openRooms } from "../src/rooms.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { createProcesses, pageEntry } from "../src/processes.mjs";
-import { parseDot, renderStateGraphSvg } from "../src/stategraph.mjs";
+// A namespace, so that a name a test needs that the code under it does not have yet fails that test and not the whole file.
+import * as SG from "../src/stategraph.mjs";
+const { parseDot } = SG;
 
 const tmpRoot = fs.mkdtempSync(
   path.join(process.env.PLAY_MCP_TEST_TMP || os.tmpdir(), "play-mcp-proc-"),
@@ -150,38 +152,115 @@ test(
 );
 
 test(
-  "renderStateGraphSvg gives an inline <svg>: no XML prologue, no white background, the words of the graph; a bad DOT is refused in Graphviz's words",
+  "the renderer gives an inline <svg>: no XML prologue, no white background, the words of the graph; a bad DOT is refused in Graphviz's words",
   {
     skip: skip(VIZ, "PLAY_MCP_STATEGRAPH_DIR is not set"),
   },
   async () => {
-    const svg = await renderStateGraphSvg(VIZ, DOT);
-    assert.ok(svg.startsWith("<svg "), svg.slice(0, 60));
-    assert.ok(!svg.includes("<?xml") && !svg.includes("<!DOCTYPE"));
-    assert.ok(
-      !/<polygon fill="white" stroke="none"/.test(svg),
-      "the white canvas is gone",
-    );
-    for (const word of ["Fulfilled", "Breach", "Buyer MUST pay 100 [14]"])
-      assert.ok(svg.includes(word), `${word} is drawn`);
-    assert.ok(!/<script|<foreignObject|\son[a-z]+=/i.test(svg));
-    await assert.rejects(
-      renderStateGraphSvg(VIZ, "digraph { 0 -> }"),
-      /Graphviz could not render the state graph/,
-    );
+    const r = SG.createRenderer(VIZ);
+    try {
+      const svg = await r.render(DOT);
+      assert.ok(svg.startsWith("<svg "), svg.slice(0, 60));
+      assert.ok(!svg.includes("<?xml") && !svg.includes("<!DOCTYPE"));
+      assert.ok(
+        !/<polygon fill="white" stroke="none"/.test(svg),
+        "the white canvas is gone",
+      );
+      for (const word of ["Fulfilled", "Breach", "Buyer MUST pay 100 [14]"])
+        assert.ok(svg.includes(word), `${word} is drawn`);
+      assert.ok(!/<script|<foreignObject|\son[a-z]+=/i.test(svg));
+      await assert.rejects(
+        r.render("digraph { 0 -> }"),
+        /Graphviz could not render the state graph/,
+      );
+    } finally {
+      await r.close();
+    }
   },
 );
 
-test("renderStateGraphSvg without a renderer directory says which variable to set; a directory with no renderer says it did not load", async () => {
-  await assert.rejects(
-    renderStateGraphSvg(undefined, DOT),
+test("createRenderer without a directory says which variable to set; a directory with no renderer says it did not load", async () => {
+  assert.throws(
+    () => SG.createRenderer(undefined),
     /PLAY_MCP_STATEGRAPH_DIR is not set/,
   );
-  await assert.rejects(
-    renderStateGraphSvg(tmpRoot, DOT),
-    /state-graph renderer in .* did not load/,
-  );
+  const r = SG.createRenderer(tmpRoot);
+  try {
+    await assert.rejects(r.render(DOT), /did not load/);
+  } finally {
+    await r.close();
+  }
 });
+
+// A graph that is far under the size limit and still takes seconds to lay out: random edges between 600 nodes (37 KB of DOT;
+// 2.6 s on a Mac with 10 cores, 8.9 s for 1,000 nodes and 4,000 edges, 118 ms for 200 and 600).
+function randomDot(nodes, edges, seed = 12345) {
+  let x = seed;
+  const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let out = "digraph {\n";
+  for (let e = 0; e < edges; e++) {
+    const a = Math.floor(rnd() * nodes),
+      b = Math.floor(rnd() * nodes);
+    if (a !== b) out += `  n${Math.min(a, b)} -> n${Math.max(a, b)};\n`;
+  }
+  return out + "}\n";
+}
+
+test(
+  "Graphviz runs off the main thread: the event loop keeps ticking through a slow layout",
+  { skip: skip(VIZ, "PLAY_MCP_STATEGRAPH_DIR is not set"), timeout: 120000 },
+  async () => {
+    const r = SG.createRenderer(VIZ, { timeoutMs: 100000 });
+    try {
+      await r.render("digraph { a -> b }"); // the thread is up before the clock starts
+      let last = performance.now(),
+        worst = 0;
+      const tick = setInterval(() => {
+        const now = performance.now();
+        worst = Math.max(worst, now - last);
+        last = now;
+      }, 20);
+      const t0 = performance.now();
+      const svg = await r.render(randomDot(600, 2400));
+      const took = performance.now() - t0;
+      // A tick that was held up fires only after the layout is over, so wait for one before reading the longest gap.
+      await new Promise((r) => setTimeout(r, 60));
+      clearInterval(tick);
+      assert.ok(svg.startsWith("<svg "));
+      assert.ok(
+        took > 300,
+        `the layout took ${Math.round(took)} ms: this graph is meant to be slow, or the test shows nothing`,
+      );
+      assert.ok(
+        worst < 250,
+        `the loop stood still for ${Math.round(worst)} ms during a layout of ${Math.round(took)} ms`,
+      );
+    } finally {
+      await r.close();
+    }
+  },
+);
+
+test(
+  "a layout that takes too long is stopped and said to be too large, and the next graph is drawn by a fresh thread",
+  { skip: skip(VIZ, "PLAY_MCP_STATEGRAPH_DIR is not set"), timeout: 60000 },
+  async () => {
+    const r = SG.createRenderer(VIZ, { timeoutMs: 150 });
+    try {
+      await r.render("digraph { a -> b }");
+      const e = await r.render(randomDot(600, 2400)).then(
+        () => null,
+        (x) => x,
+      );
+      assert.ok(e, "the slow layout was refused");
+      assert.match(e.message, /too large to draw/);
+      assert.equal(e.timeout, true);
+      assert.ok((await r.render(DOT)).startsWith("<svg "));
+    } finally {
+      await r.close();
+    }
+  },
+);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The cache and the refusals, with a drawing engine that only counts what it is asked.
@@ -240,7 +319,6 @@ test("list: the rules the drawing engine offers a state-graph lens for (not the 
   let errCalls = 0;
   const p = createProcesses({
     drawEngine: eng,
-    stategraphDir: undefined,
     errorCount: async () => (errCalls++, 0),
   });
   const a = await p.list(store("n1"), nbState(1));
@@ -558,6 +636,146 @@ test(
       });
       assert.equal(refused.isError, true);
       assert.match(refused.error, /1 error.*call check/);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A rule that nests `ROR` choices n deep, two to a level: its graph has about 3·2^n states (n = 7: 76 KB of source and 129 KB of
+// DOT; n = 8: 171 KB and 261 KB, which the layout takes 1.1 s on a Mac with 10 cores; n = 9: 378 KB and 531 KB, 8.4 s).
+function nested(n, w = 2) {
+  const acts = Array.from({ length: n * w + 1 }, (_, i) => `    act${i}`).join(
+    "\n",
+  );
+  const block = (depth, ind) => {
+    const p = " ".repeat(ind);
+    if (depth === n) return [p + "FULFILLED"];
+    const lines = [];
+    for (let j = 0; j < w; j++) {
+      if (j) lines.push(p + "ROR");
+      lines.push(
+        p + "(",
+        p + `  PARTY ${depth % 2 === 0 ? "Buyer" : "Seller"}`,
+        p + `  MUST act${depth * w + j}`,
+        p + `  WITHIN ${depth + 1}`,
+        p + "  HENCE (",
+        ...block(depth + 1, ind + 4),
+        p + "  )",
+        p + "  LEST BREACH",
+        p + ")",
+      );
+    }
+    return lines;
+  };
+  return [
+    "DECLARE Party IS ONE OF Buyer, Seller",
+    "DECLARE Act IS ONE OF",
+    acts,
+    "",
+    "`big` MEANS",
+    ...block(0, 4),
+    "",
+    "`quick` MEANS",
+    "    PARTY Buyer",
+    "    MUST act0",
+    "    WITHIN 1",
+    "    HENCE FULFILLED",
+    "    LEST BREACH",
+  ].join("\n");
+}
+async function serverWith(options, text) {
+  const server = createServer({
+    rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))),
+    publicUrl: "http://x",
+    engineDir: MAIN,
+    drawEngineDir: DRAW,
+    stategraphDir: VIZ,
+    engineTimeoutMs: 60000,
+    commons: false,
+    ...options,
+  });
+  const nb = (await server.tools.new_notebook({})).notebook;
+  const e = await server.tools.edit({
+    notebook: nb,
+    base_version: 0,
+    ops: [{ op: "replace", cell: "c1", text }],
+  });
+  assert.equal(e.ok, true);
+  const page = async (args) =>
+    (await server.handlePage("processes", { notebook: nb, ...args })).body;
+  return { server, nb, page };
+}
+const bigOnes = skip(
+  MAIN && DRAW && VIZ,
+  "PLAY_MCP_ENGINE_DIR, PLAY_MCP_DRAW_ENGINE_DIR and PLAY_MCP_STATEGRAPH_DIR are not all set",
+);
+
+test(
+  "a graph over the size limit is refused before Graphviz sees it, for the page and for Claude",
+  { skip: bigOnes, timeout: 120000 },
+  async () => {
+    const { server, nb, page } = await serverWith({}, nested(8));
+    try {
+      const l = await page({ list: true });
+      assert.deepEqual(l.functions.map((f) => f.function).sort(), [
+        "big",
+        "quick",
+      ]);
+      const t0 = performance.now();
+      const [pe] = (await page({ function: "big" })).processes;
+      assert.equal(pe.svg, null);
+      assert.match(pe.error, /too large to draw/);
+      assert.match(pe.error, /over the limit of 131072/);
+      assert.equal(pe.states, null, "it was not parsed either");
+      assert.ok(performance.now() - t0 < 20000);
+      const d = await server.tools.draw({
+        notebook: nb,
+        kind: "process",
+        function: "big",
+        svg: true,
+      });
+      assert.equal(d.isError, true);
+      assert.match(d.error, /too large to draw/);
+      assert.equal(d.dot, undefined, "a 260 KB graph is not sent to Claude");
+      // A small rule beside it is still drawn.
+      assert.ok((await page({ function: "quick" })).processes[0].svg);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  "a layout that takes too long is stopped: the figure says too large to draw, draw with svg says so beside the DOT, and the next rule is drawn",
+  { skip: bigOnes, timeout: 120000 },
+  async () => {
+    const { server, nb, page } = await serverWith(
+      { maxDotBytes: 5_000_000, graphvizTimeoutMs: 60 },
+      nested(7),
+    );
+    try {
+      const [pe] = (await page({ function: "big" })).processes;
+      assert.equal(pe.svg, null);
+      assert.match(pe.error, /too large to draw: Graphviz did not finish/);
+      assert.ok(pe.states > 300, "its structure was read all the same");
+      const d = await server.tools.draw({
+        notebook: nb,
+        kind: "process",
+        function: "big",
+        svg: true,
+      });
+      assert.equal(
+        d.isError,
+        undefined,
+        "the DOT and structure are still Claude's",
+      );
+      assert.match(d.dot, /^digraph/);
+      assert.match(d.svg_error, /too large to draw/);
+      assert.equal(d.svg, null);
+      const [q] = (await page({ function: "quick" })).processes;
+      assert.ok(q.svg.startsWith("<svg "), q.error);
     } finally {
       await server.close();
     }

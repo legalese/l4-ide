@@ -10,16 +10,26 @@ import { Worker } from "node:worker_threads";
  * The engine behind a worker thread. call(fn, args) resolves with the engine's string answer, or rejects:
  * after timeoutMs the worker is TERMINATED (which stops a loop inside the wasm) and a fresh one is started for the next call.
  * Calls are serialised: the engine is single-threaded, and a queue makes the timeout per call, not per queue.
+ * Options for another thing that must not run on the main thread (the Graphviz renderer, stategraph.mjs): `worker`, the URL of a
+ * worker that speaks the same messages as engine-worker.mjs; `label`, what to call it in a message; `timeoutMessage(fn, seconds)`.
  */
-export function createEngine(dir, { timeoutMs = 20_000, log = () => {} } = {}) {
+export function createEngine(
+  dir,
+  {
+    timeoutMs = 20_000,
+    log = () => {},
+    worker: workerUrl = new URL("./engine-worker.mjs", import.meta.url),
+    label = "the L4 engine",
+    timeoutMessage = (fn, s) =>
+      `the L4 engine did not finish ${fn} within ${s} s (a rule may call itself forever); it was stopped and restarted`,
+  } = {},
+) {
   let worker = null,
     info = null,
     nextId = 1;
   let queue = Promise.resolve();
   const start = () => {
-    const w = new Worker(new URL("./engine-worker.mjs", import.meta.url), {
-      workerData: { dir },
-    });
+    const w = new Worker(workerUrl, { workerData: { dir } });
     const pending = new Map();
     const readyP = new Promise((resolve, reject) => {
       w.on("message", (m) => {
@@ -27,7 +37,11 @@ export function createEngine(dir, { timeoutMs = 20_000, log = () => {} } = {}) {
         if ("ready" in m)
           return m.ready
             ? resolve(m)
-            : reject(new Error(`the L4 engine did not load: ${m.error}`));
+            : reject(
+                Object.assign(new Error(`${label} did not load: ${m.error}`), {
+                  loadFailure: true,
+                }),
+              );
         const p = pending.get(m.id);
         if (!p) return;
         pending.delete(m.id);
@@ -41,7 +55,7 @@ export function createEngine(dir, { timeoutMs = 20_000, log = () => {} } = {}) {
       });
       w.on("exit", () => {
         for (const p of pending.values())
-          p.reject(new Error("the L4 engine stopped"));
+          p.reject(new Error(`${label} stopped`));
         pending.clear();
       });
     });
@@ -52,6 +66,7 @@ export function createEngine(dir, { timeoutMs = 20_000, log = () => {} } = {}) {
       },
       () => {
         worker = null;
+        w.terminate(); // a worker that failed to load would otherwise stay up, and keep the process from ending
       },
     );
     return worker;
@@ -72,9 +87,7 @@ export function createEngine(dir, { timeoutMs = 20_000, log = () => {} } = {}) {
             () =>
               reject(
                 Object.assign(
-                  new Error(
-                    `the L4 engine did not finish ${fn} within ${Math.round(timeoutMs / 1000)} s (a rule may call itself forever); it was stopped and restarted`,
-                  ),
+                  new Error(timeoutMessage(fn, Math.round(timeoutMs / 1000))),
                   { timeout: true },
                 ),
               ),
