@@ -863,13 +863,15 @@ prettyResidualOp followed op l r = Prettyprinter.group $ align $ vsep
 -- 'Expr' printer brackets it ('parensIfNeeded') when what follows it on one line
 -- could be read as part of it: a rule, an IF, a BREACH with BY or BECAUSE, and a
 -- RAND or ROR, each of which has a tail that a LEST, or an @AND@ or @OR@, joins,
--- which parses, and means something else. Any other operand is printed bare, as
--- before: a name, a WHERE and a BRANCH, which stand on lines of their own, and a
--- call, which ends at the keyword that follows it.
+-- which parses, and means something else; and a CONSIDER, whose branches take
+-- the comma after the obligation, in a list, for a separator. Any other operand
+-- is printed bare: a name, a WHERE, a BRANCH, a LET and a call, say. A HENCE
+-- that a LEST follows is in brackets whatever it is ('prettyObligationWith').
 parensIfClause :: LayoutPrinterWithName n => Expr n -> Doc ann
 parensIfClause e = case carameliseNode e of
   Regulative{} -> parensIfNeeded e
   IfThenElse{} -> parensIfNeeded e
+  Consider{} -> parensIfNeeded e
   Breach _ Nothing Nothing -> printWithLayout e
   Breach{} -> parensIfNeeded e
   RAnd{} -> parensIfNeeded e
