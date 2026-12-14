@@ -313,9 +313,11 @@ So two rules in one map can both say `d` and mean different inputs, because each
 `EVERY … MUST …`, `RAND`, `ROR`, an `IF` choosing between those, or a `CONSIDER` all of whose arms
 the map can follow — for instance one that only refers to another rule by name — is not drawn, and
 the editor offers nothing above it.
-An arm the map can follow is an obligation, `FULFILLED`, `BREACH`, another regulative rule of the file, or a `RAND`, `ROR`, `IF` or `CONSIDER` made of those.
-A `CONSIDER` with a single arm the map cannot follow — a rule from an `IMPORT`ed file, an input, a `RECORD` step — is not drawn at all, rather than drawn with a dead end in it.
-An arm after an `OTHERWISE`, or after an arm that is only a name, can never run, so it is not drawn.
+An arm the map can follow is an obligation, `FULFILLED`, `BREACH`, another regulative rule of the file, or a `RAND`, `ROR` or `CONSIDER` made of those, or an `IF` made of those that has an obligation written out in at least one of its branches.
+An `IF` over nothing but rule names is not one, and a `CONSIDER` with such an arm is not drawn.
+A `CONSIDER` with even one arm the map cannot follow — a rule from an `IMPORT`ed file, an input, a `RECORD` step — is not drawn at all, rather than drawn with a dead end in it.
+An arm that can never run is not drawn: one after an `OTHERWISE` or after an arm that is only a name, and one of a constructor that an earlier arm already matches whatever it holds (`remit to who` before `remit to Alice`).
+An `IF` whose later `ELSE IF` can never be reached is still drawn with that arm, because the map does not work out when a condition holds.
 The **Show state graph** lens in the editor, the decision service's list of state graphs and the bundle compiled by the MLIR backend all list the rules that have a map, so a rule whose body is a `CONSIDER` appears in each.
 
 **A rule that renews itself is a loop.** `HENCE` back into the rule's own name draws an arrow back
