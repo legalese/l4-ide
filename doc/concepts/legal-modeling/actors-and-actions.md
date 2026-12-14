@@ -293,7 +293,9 @@ p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 > action of an obligation. A rule called with named inputs, `` `copy by rule` WITH sender IS x, … ``,
 > is not: it is read by name, in the order the inputs are written, because the
 > order a rule lists its inputs in says nothing about the fields of the act it
-> builds. Positional `OF` is the canonical form and is always
+> builds. The one exception is a call that leaves an input out to a `TYPICALLY`
+> default, which is read in the order the rule declares its inputs (section 7).
+> Positional `OF` is the canonical form and is always
 > correct; keying the performer to a role name (e.g. always `from`) is a planned
 > refinement. See the theory note, §3.
 
@@ -457,6 +459,11 @@ So `PARTY Alice MUST send x Bob` is rejected as "performed by `x`, not by `Alice
 The same holds for an event: with `` chair MEANS `the Council` ``, the event ``PARTY chair DOES `give a direction` `the Council` dismiss`` is rejected as "performed by `the Council`, not by `chair`".
 An argument that is itself a call is passed over, and the next argument of the party type is read as the performer.
 A rule called with named inputs (`` `copy by rule` WITH sender IS x, … ``) is read by name in the order its inputs are written, and not in the order the rule lists them: that order says nothing about the fields of the act it builds.
+The exception is a call that leaves an input out to a `TYPICALLY` default: the checker fills the default in, and the call is then read in the order the rule declares its inputs.
+That exception is a known limit, and it is wrong in the same way.
+Take a rule `message to` that lists `recipient` first and `sender` second, with `sender` `TYPICALLY Alice`, building a message whose first actor field is the sender, and ``a3 MEANS `message to` WITH recipient IS Bob``.
+The message is from Alice, yet `PARTY Alice MUST a3` is rejected as "performed by `Bob`", because the recipient is the first input the rule declares.
+It is not new: a build of `unstable` at commit `7c8a28c41b`, before the named-construction readings of this section, refuses it the same way.
 In an obligation, writing the action out as a constructor with its fields, with or without brackets around it, leaves an input alone.
 Wrapping it in `EXACTLY` does not: ``MUST EXACTLY (`copy to` w B1)`` is read like a call, by name, and is rejected as "performed by `w`" when `w` is an input.
 An event written with named fields is read the same careful way, on the constructor's declared fields, whatever order they are written in.
