@@ -110,6 +110,18 @@ spec = describe "the result of many obligations" $ do
         [ "PARTY Alice MUST act PROVIDED ((PARTY Alice DOES act AT 1) EQUALS (PARTY Alice DOES act AT 1)) WITHIN 5" ]
         `shouldReturn` Text.words "PARTY Alice MUST act PROVIDED (PARTY Alice DOES act AT 1) EQUALS (PARTY Alice DOES act AT 1) WITHIN 4 HENCE FULFILLED"
 
+  -- A rule has no closing token, so on one line a bare rule under a HENCE takes
+  -- the LEST that follows for its own. The brackets keep that LEST the outer
+  -- rule's.
+  describe "a rule under the HENCE and the LEST of an obligation" $
+    it "is in brackets, so that the LEST is the outer rule's" $
+      wordsOfResult
+        [ "PARTY Alice MUST act WITHIN 5"
+        , "HENCE (PARTY Bob MUST pay WITHIN 3)"
+        , "LEST (PARTY Bob MUST act WITHIN 9)"
+        ]
+        `shouldReturn` Text.words "PARTY Alice MUST act WITHIN 4 HENCE (PARTY Bob MUST pay WITHIN 3) LEST (PARTY Bob MUST act WITHIN 9)"
+
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever

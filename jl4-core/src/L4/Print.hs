@@ -780,6 +780,9 @@ parensIfOpenTailed e
 -- be indented further at each link, and the text would grow with the square of
 -- its length.
 --
+-- A rule under its HENCE or LEST is in brackets ('parensIfRule'), so that on one
+-- line the LEST that follows it is not read as its own.
+--
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
 -- an event, the inputs of a lambda), or whose text holds a line break (a
@@ -790,23 +793,34 @@ parensIfOpenTailed e
 -- Not covered: a list of obligations that each hold a part on lines of their
 -- own (a BRANCH in the HENCE, say), which still takes the square of its length.
 prettyResidualObligation
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t, LayoutPrinterWithName n)
+  => p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
+
+-- | The operand of a HENCE or LEST, in brackets when it is itself a rule, as
+-- the 'Regulative' arm of the 'Expr' printer brackets it, and bare otherwise. A
+-- rule has no closing token, so on one line a bare rule under a HENCE takes the
+-- LEST that follows for its own, which parses, and means something else.
+-- 'parensIfNeeded' would also bracket a WHERE or a call, which a residual
+-- prints bare.
+parensIfRule :: LayoutPrinterWithName n => Expr n -> Doc ann
+parensIfRule e = case e of
+  Regulative{} -> parensIfNeeded e
+  _ -> printWithLayout e
 
 -- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
 -- joined by the given layout.
 prettyObligationWith
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => ([Doc ann] -> Doc ann) -> p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t, LayoutPrinterWithName n)
+  => ([Doc ann] -> Doc ann) -> p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyObligationWith joinParts p a t f l =
   joinParts $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]
     <> mprint "WITHIN" t
-    <> mprint "HENCE" f
-    <> mprint "LEST" l
+    <> foldMap (\ x -> ["HENCE" <+> parensIfRule x]) f
+    <> foldMap (\ x -> ["LEST" <+> parensIfRule x]) l
 
 mprint :: (Foldable t, LayoutPrinter a) => Doc ann -> t a -> [Doc ann]
 mprint kw = foldMap \x -> [kw <+> printWithLayout x]
