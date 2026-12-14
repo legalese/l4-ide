@@ -596,23 +596,27 @@ opposite.
 
 ### EXACTLY (deprecated)
 
-`EXACTLY` used to be the keyword that spelled the first branch above -- "this
-argument is a value to require," not a name to bind. It still parses and
-still works exactly as it always did, but it is no longer needed: the checker
-now takes the reference on its own. Where dropping it is safe, the checker's
-warning says exactly what to write instead -- for a name, just the name; for
-any other expression, the expression with its parentheses kept:
+`EXACTLY` before a name or an expression says to compare an event's value with
+it. `l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`)
+and says what to write instead: the name without the keyword, or the expression
+with its parentheses kept. The rule means the same with the keyword as without
+it, except in the two cases at the end of this section.
 
 ```l4
 MUST EXACTLY (send capital to borrower)   -- deprecated
 MUST (send capital to borrower)           -- means the same thing
 ```
 
-One case keeps its warning without a suggested drop: an `EXACTLY` operand
-that refers to nothing in scope (a typo, or a name not yet defined) would
-become a silent placeholder if the keyword were simply removed, so the
-checker flags it without offering that rewrite. Fix the name instead of
-dropping the keyword there.
+The advice to drop the keyword says that nothing is broken, so it is given only
+when the whole action checks: beside an error in the action, wherever in it, only
+the error is given. An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or
+`LEST` does not withhold it.
+
+The warning does not suggest dropping the keyword where that would change the
+rule. That is the case when the name refers to nothing in scope, so that without
+the keyword it would be a placeholder, and the case when the name is both a value
+and a constructor, so that without the keyword it would be the constructor. Fix
+the name there. These warnings are given whatever the check of the name says.
 
 ## RAND and ROR
 

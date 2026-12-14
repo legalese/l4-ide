@@ -78,6 +78,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
@@ -1872,6 +1873,59 @@ It is not given beside an error about the name itself: a name that is ambiguous 
 **What to do:** Nothing, if the rule says what you meant.
 If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
 [Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+This form is given only when the action's pattern checks, each input and `FOLLOWED BY` element included, and the action type it is checked against.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action's pattern, whichever element of a `FOLLOWED BY` pattern or whichever input the error is in.
+An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
+An `EXACTLY` inside an input that applies a function, `MUST pay (double (EXACTLY price))`, draws it too.
+
+The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
+Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
+In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
+In the second, rename one of the two, so that the name means one thing where it is written.
+The keyword can go after that.
+These forms are given whatever the check of the operand says: beside its error when the operand names nothing in scope (`check/unknown-identifier`), and alone when it names a constructor and a value, which check.
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 

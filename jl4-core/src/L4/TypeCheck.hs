@@ -1408,15 +1408,56 @@ warnDeprecatedAssume origin ann n role mReplacement aliases carried =
 -- R2 admits a bare parenthesised expression in pattern position, and that
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
-warnDeprecatedExactly :: Anno -> Expr Name -> Check ()
-warnDeprecatedExactly ann expr = do
+--
+-- The two forms that say the keyword cannot be dropped are given here, before
+-- the check of what is pinned, which this takes as its last argument: they say
+-- nothing about whether the file checks, and stand beside the error of an
+-- operand that does not check, as the advice for it. The form that says to drop
+-- the keyword is 'warnDropExactly', given after the pattern has been checked.
+warnDeprecatedExactly :: Anno -> Expr Name -> Check a -> Check a
+warnDeprecatedExactly ann expr pinned = do
+  advice <- exactlyAdvice ann expr
+  case advice of
+    Just (kwRange, a@KeepItUnresolved) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
+    _ -> pinned
+
+-- | The form of the warning that says to drop the keyword, for every @EXACTLY@
+-- in an action pattern, an element of a @FOLLOWED BY@ or an argument of a
+-- constructor included. It also says that nothing is broken and that the rule
+-- means what it meant, so it follows the check of the whole action pattern, the
+-- action type it is checked against included, and is given only when that check
+-- found no error: not beside an operand that is ambiguous, a function that
+-- cannot be compared, or a value that does not fit its slot, wherever in the
+-- pattern the error is. Each element is read where the checker read it, at an
+-- argument position, which decides how a selector-spelled name reads.
+warnDropExactly :: Pattern Name -> Check ()
+warnDropExactly = \ case
+  PatExpr ann expr -> do
+    advice <- exactlyAdvice ann expr
+    case advice of
+      Just (kwRange, a@(DropTheKeyword _)) -> emitDeprecatedExactly kwRange a
+      _                                    -> pure ()
+  PatCons _ p1 p2 -> descendActionPattern (warnDropExactly p1 *> warnDropExactly p2)
+  PatApp _ _ ps   -> descendActionPattern (traverse_ warnDropExactly ps)
+  _               -> pure ()
+
+-- | The range of an @EXACTLY@ written in an action, and what to write instead.
+exactlyAdvice :: Anno -> Expr Name -> Check (Maybe (SrcRange, ExactlyAdvice))
+exactlyAdvice ann expr = do
   inAction <- inActionPattern
-  forM_ (guard inAction *> exactlyKeywordRange ann) \ kwRange -> do
-    advice <- exactlyReplacement expr
-    addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
-      { range = Just kwRange
-      , advice
-      }
+  case guard inAction *> exactlyKeywordRange ann of
+    Nothing      -> pure Nothing
+    Just kwRange -> do
+      advice <- exactlyReplacement expr
+      pure (Just (kwRange, advice))
+
+emitDeprecatedExactly :: SrcRange -> ExactlyAdvice -> Check ()
+emitDeprecatedExactly kwRange advice =
+  addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
+    { range = Just kwRange
+    , advice
+    }
 
 -- | What to write instead of @EXACTLY \<operand\>@. A bare name loses the
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
@@ -4400,7 +4441,9 @@ sameTypeHead _              _              = False
 -- 2026-09-16 review restored: see 'actionNameReading'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
-  enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
+  enterActionPattern $
+    checkPattern ExpectRegulativeActionContext action actionT
+      `afterIfClean` \ _ -> warnDropExactly action
 
 -- | How a bare name written in a regulative action pattern reads (R1).
 data ActionNameReading
@@ -6918,40 +6961,47 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- R3: an @EXACTLY@ written inside a deontic action is now redundant, and
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
-  warnDeprecatedExactly ann expr
-  pos <- asks (.actionPatternPos)
-  -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
-  -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
-  (rexpr, ty) <- leaveActionPattern (inferExpr expr)
-  -- R7, extended by the 2026-09-16 review: a pinned value is matched by
-  -- EQUALITY, and a function has none. Both spellings land here — the
-  -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
-  -- it once here covers both, and covers it at @l4 check@ rather than at the
-  -- first @#TRACE@, where it arrived as "trying to check equality on types
-  -- that do not support it" with nothing to say which name was at fault.
-  -- Argument position only: at the head a function-typed action already fails
-  -- the rule's declared @DEONTIC OF …@ type, and that message is the better
-  -- one.
   --
-  -- The pattern then stands in the slot at a type of its own, not at the
-  -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
-  -- a function in a slot that is not a function's would report a second error
-  -- for the same mistake. The annotation keeps the function's type, which is
-  -- what the name has.
-  --
-  -- Whether the type is a function's is read as it stands now, after the
-  -- substitution so far and through type synonyms: a name defined as a lambda
-  -- has a type that is an inference variable until it is solved, and
-  -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
-  -- under another name.
-  tyNow <- applySubst ty
-  pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
-  when pinnedFunction $ do
-    shown <- declaredTypeOf rexpr tyNow
-    addError (ActionPatternNotComparable rexpr shown)
-  resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  patTy <- if pinnedFunction then fresh (NormalName "p") else pure ty
-  pure (resPatExpr, patTy, [])
+  -- The forms that say the keyword cannot be dropped are given before the
+  -- check of what is pinned; the form that says nothing is broken is given by
+  -- 'checkActionPattern' once the whole action has checked: see
+  -- 'warnDeprecatedExactly' and 'warnDropExactly'.
+  warnDeprecatedExactly ann expr pinned
+  where
+    pinned = do
+      pos <- asks (.actionPatternPos)
+      -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
+      -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
+      (rexpr, ty) <- leaveActionPattern (inferExpr expr)
+      -- R7, extended by the 2026-09-16 review: a pinned value is matched by
+      -- EQUALITY, and a function has none. Both spellings land here — the
+      -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
+      -- it once here covers both, and covers it at @l4 check@ rather than at the
+      -- first @#TRACE@, where it arrived as "trying to check equality on types
+      -- that do not support it" with nothing to say which name was at fault.
+      -- Argument position only: at the head a function-typed action already fails
+      -- the rule's declared @DEONTIC OF …@ type, and that message is the better
+      -- one.
+      --
+      -- The pattern then stands in the slot at a type of its own, not at the
+      -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+      -- a function in a slot that is not a function's would report a second error
+      -- for the same mistake. The annotation keeps the function's type, which is
+      -- what the name has.
+      --
+      -- Whether the type is a function's is read as it stands now, after the
+      -- substitution so far and through type synonyms: a name defined as a lambda
+      -- has a type that is an inference variable until it is solved, and
+      -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+      -- under another name.
+      tyNow <- applySubst ty
+      pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+      when pinnedFunction $ do
+        shown <- declaredTypeOf rexpr tyNow
+        addError (ActionPatternNotComparable rexpr shown)
+      resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
+      patTy <- if pinnedFunction then fresh (NormalName "p") else pure ty
+      pure (resPatExpr, patTy, [])
 inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)

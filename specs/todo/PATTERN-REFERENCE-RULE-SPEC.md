@@ -241,6 +241,16 @@ cannot fall back into a constructor pattern with fresh names.
 The prerelease shelf ships `unstable` to outside users (CLAUDE.md §1), so removal of the keyword is
 a **separate ruling** for Meng, after at least one shelf cut with the warning live (§10).
 
+**AS BUILT 2026-12-14: the form that says nothing is broken follows the check of the whole action.**
+`DeprecatedExactly` has three forms, and only `DropTheKeyword` says "Nothing is broken: the file still checks".
+It was written before the operand was checked, so it stood beside an error that said the opposite: an operand that is ambiguous between a field and a function (`MUST pay invoice (EXACTLY sum)` with `IMPORT prelude`), a function that cannot be compared, an operand of another type than its slot, and a head or later element of a `FOLLOWED BY` of the wrong type.
+`warnDropExactly` now gives it once the action's whole pattern has checked, the action type it is checked against included, and only when no error was reported anywhere in that pattern; an error in the rule's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
+It reads the action as written, so an `EXACTLY` inside an argument that applies a function, `pay (double (EXACTLY price))`, draws it too; before, that one was not warned.
+The two forms that say the keyword cannot be dropped are still given ahead of the check, whatever it says, beside the operand's error.
+Fixtures: `jl4/examples/not-ok/tc/action-exactly-operand-refused.l4` and `jl4/examples/ok/regulative-exactly-inside-application.l4`; the golden of `not-ok/tc/action-pinned-function.l4` loses the warning that stood beside its `EXACTLY g` error.
+
+Decided by Claude 2026-12-14, pending Meng's review: an error anywhere in an action's pattern withholds the "nothing is broken" warning for every `EXACTLY` in it, not only for the one beside the error.
+
 ### R4. `QuantifierVariableRebound` is retired
 
 Under R1, `EVERY Tenant t MUST Sign t` means the member; the error's message ("this would be a
