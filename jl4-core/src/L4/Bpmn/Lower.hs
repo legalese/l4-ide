@@ -186,7 +186,7 @@ stateGraphToBpmn opts sg =
         { nodeId = "Split_" <> tag
         , nodeName = fanName s.stateFan
         , nodeKind = Gateway (fanGateway s.stateFan) Unspecified
-        , nodeDoc = Just (fanDoc s.stateConstruct s.stateFan)
+        , nodeDoc = Just (fanDoc s.stateConstruct exhaustive s.stateFan)
         , nodeLane = Nothing
         , nodeMultiInstance = Nothing
         , nodeParent = Nothing
@@ -348,10 +348,15 @@ stateGraphToBpmn opts sg =
       _ -> "IF/ELSE chain"
 
     -- Whether the arms end in a catch-all. An @IF@ always does (its @ELSE@);
-    -- a @CONSIDER@ does only with an @OTHERWISE@ or a bare-variable arm, and
-    -- then the arm has no condition of its own ('bgOwn'). Without one the
-    -- arms may not cover every case, and the note must not say the source
-    -- promises they do (@l4 check@ warns @lint\/non-exhaustive-match@).
+    -- a @CONSIDER@ does with an @OTHERWISE@ or a bare-variable arm, and then
+    -- the arm has no condition of its own ('bgOwn'). Without one, whether the
+    -- arms cover every case is a fact about the TYPE the @CONSIDER@ matches on
+    -- (@l4 check@ warns @lint\/non-exhaustive-match@ when they do not), and the
+    -- graph does not carry the type. So the note and the gateway's
+    -- documentation claim exhaustiveness when it is shown, and say nothing
+    -- either way when it is not: "may not cover every case" is as wrong of a
+    -- CONSIDER that lists every constructor as "exhaust the cases" is of
+    -- `WHEN 1 ... WHEN 2 ...` (the second review, R1).
     exhaustive =
       any
         (maybe False (isNothing . (.bgOwn)) . (.transLabel.labelBranch))
@@ -379,10 +384,10 @@ stateGraphToBpmn opts sg =
                   \what the L4 "
                     <> source
                     <> " they came from does say. It has no OTHERWISE, so \
-                       \these arms may not cover every case, which the diagram \
-                       \cannot say and the source does not promise."
+                       \whether its arms cover every case depends on the type \
+                       \it matches on, which this diagram does not carry."
         , lost =
-            (if exhaustive then "exhaustiveness and mutual exclusion" else "mutual exclusion")
+            (if exhaustive then "exhaustiveness and mutual exclusion" else "mutual exclusion, and exhaustiveness, where the arms have it,")
               <> " as properties of the \
                  \gateway — and whatever decision structure backed each \
                  \condition, for which DMN, not BPMN, is the right home"
@@ -2092,11 +2097,18 @@ fanName = \case
 -- wording for an @IF@ is left as it was (it says @ROR@, which is wrong, and is
 -- pinned by the goldens), and a @CONSIDER@ gets its own, since this change is
 -- what puts one on the page.
-fanDoc :: Maybe Text -> FanKind -> Text
-fanDoc construct = \case
+--
+-- A @CONSIDER@'s says "exactly one arm applies" only when its arms end in a
+-- catch-all, which is what makes that true; without one it says what is true
+-- either way (the second review, R1).
+fanDoc :: Maybe Text -> Bool -> FanKind -> Text
+fanDoc construct exhaustive = \case
   AllOf -> "RAND: every branch is entered"
   OneOf
-    | construct == Just "CONSIDER" -> "CONSIDER: exactly one arm applies, the one the value matches"
+    | construct == Just "CONSIDER", exhaustive ->
+        "CONSIDER: exactly one arm applies, the one the value matches"
+    | construct == Just "CONSIDER" ->
+        "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"
     | otherwise -> "ROR: exactly one branch is entered"
   Linear -> ""
 

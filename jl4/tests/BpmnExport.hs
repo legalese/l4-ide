@@ -1165,8 +1165,12 @@ spec = do
         ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
 
     -- An IF always ends in an ELSE, so its arms exhaust the cases; a CONSIDER
-    -- does so only with an OTHERWISE (or a catch-all variable). The note may
-    -- say what the source says and no more.
+    -- does so with an OTHERWISE (or a catch-all variable). Without one the
+    -- exporter cannot tell whether the arms cover the type, because the graph
+    -- does not carry it: `considerSrc` lists both constructors of its type and
+    -- `considerNonExhaustiveSrc` covers 1 and 2 of all the numbers. So it says
+    -- what is true of both, and nothing is claimed either way (the second
+    -- review, R1; the first wording said "may not cover every case" of both).
     it "claims exhaustiveness only when the arms end in an OTHERWISE" $ do
       let claims e = [Text.isInfixOf "exhaust the cases" n.message | n <- findingsFor "P-BRANCHGUARD" e]
       claims (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc) `shouldBe` [True]
@@ -1174,17 +1178,33 @@ spec = do
       claims bx `shouldBe` [False]
       claims (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc) `shouldBe` [False]
 
-    it "says the arms may not cover every case when there is no OTHERWISE, and says what is lost" $
-      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc) of
-        [n] -> do
-          n.message `shouldSatisfy` Text.isInfixOf "may not cover every case"
-          n.lost `shouldSatisfy` not . Text.isInfixOf "exhaustiveness"
-        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+    it "says only what is true of a CONSIDER without an OTHERWISE, covering its type or not" $
+      sequence_
+        [ case findingsFor "P-BRANCHGUARD" e of
+            [n] -> do
+              n.message `shouldSatisfy` Text.isInfixOf "whether its arms cover every case depends on the type it matches on"
+              -- neither direction is asserted
+              n.message `shouldSatisfy` not . Text.isInfixOf "may not cover every case"
+              n.message `shouldSatisfy` not . Text.isInfixOf "exhaust the cases"
+              n.lost `shouldSatisfy` Text.isInfixOf "exhaustiveness, where the arms have it"
+            ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+        | e <-
+            [ bx
+            , exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc
+            ]
+        ]
 
-    -- N4: the gateway's own <documentation> said ROR for every one-of.
-    it "documents the gateway as a CONSIDER, not as a ROR" $
-      [ n.nodeDoc | n <- gateways bx ]
+    -- N4, and R1 of the second review: the gateway's own <documentation> must
+    -- agree with the note. "Exactly one arm applies" is true with an OTHERWISE
+    -- and not otherwise (`by code` has no arm for 3).
+    it "documents the gateway as a CONSIDER, and as exclusive only where the arms end in an OTHERWISE" $ do
+      let docs e = [n.nodeDoc | n <- gateways e]
+      docs (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc)
         `shouldBe` [Just "CONSIDER: exactly one arm applies, the one the value matches"]
+      docs bx
+        `shouldBe` [Just "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"]
+      docs (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc)
+        `shouldBe` [Just "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"]
 
     it "keeps the IF's wording for an IF" $
       case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) of
