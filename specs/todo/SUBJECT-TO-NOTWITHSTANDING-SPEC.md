@@ -1,7 +1,7 @@
 > **Status (re-audited 2026-08-28):** OPEN — analysis-only; none of the proposed override constructs are implemented.
 >
 > - `SUBJECT TO`/`NOTWITHSTANDING`/`DESPITE`/`EXCEPT WHEN`/`WITHOUT AFFECTING` are not lexer keywords (the `keywords` table is `jl4-core/src/L4/Lexer.hs:245-332`) and appear nowhere in core; no priority-graph or defeater machinery.
-> - Only `UNLESS` exists as a keyword (`Lexer.hs:330`) but without the defeasibility semantics §6.1 proposes. "Next Steps" items 2-5 remain unstarted.
+> - Only `UNLESS` exists as a keyword (`Lexer.hs:330`) but without the defeasibility semantics §6.1 proposes, and §12.4 (ANSWERED 2026-12-14) rules that it never gets them: `UNLESS` is strictly `AND NOT`. "Next Steps" items 2-5 remain unstarted.
 > - §9 (`APPLIES`, added 2026-08-16) is likewise PROPOSED, not implemented — `APPLIES` is not a lexer keyword, and no per-provision applicability projections are derived anywhere in core.
 > - §10 (corpus survey, added 2026-08-28) is a **measurement of existing corpora**, not a proposal; it discharges "Next Steps" item 1 for the read side. The line references above were re-verified on that date; the 2026-07-03 audit's `Lexer.hs:230-299`/`:298` had drifted.
 > - §11 (defeasance by recorded act, added 2026-08-28) is likewise PROPOSED, not implemented — no power/immunity constructs and no ledger-consulting defeasible nodes exist in core.
@@ -495,7 +495,7 @@ The seven semantic functions identified suggest L4 needs multiple distinct const
 | Output modification    | `QUALIFIED BY` or modifier syntax                     | **declined on measurement**     |
 | Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**     |
 | Domain restriction     | Input type constraints                                | **declined on measurement**     |
-| Defeasibility          | `UNLESS` with defeater semantics                      | separate ruling, not taken      |
+| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**  |
 | Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken      |
 
 > **Amended 2026-09-05 — see §12.1.** The sentence above ("L4 needs multiple distinct constructs")
@@ -1596,7 +1596,7 @@ rules fewer:
 | Domain restriction   | input type constraints           | **declined 2026-09-05**             |
 | Exception carve-out  | `EXCEPT WHEN`                    | **declined 2026-09-05**             |
 | Preservation         | `WITHOUT AFFECTING`              | **declined 2026-09-05**             |
-| Defeasibility        | `UNLESS` with defeaters          | separate ruling, not taken here     |
+| Defeasibility        | `UNLESS` with defeaters          | **declined 2026-12-14, §12.4**      |
 | Applicability        | `APPLIES` (§9)                   | separate ruling, not taken here     |
 | Priority declaration | `SUBJECT TO` / `NOTWITHSTANDING` | **not ready to be spelled** (below) |
 
@@ -1858,6 +1858,30 @@ This is a proposal, not a ruling, and deliberately front-loads the reversible wo
 The write side (`SUBJECT TO` et al.) is not in this sequence and remains the larger prize: §10.3
 measures that weaving currently lives in comments, and three shipped export backends have
 defeasibility constructs with nothing in L4 to lower into them.
+
+### 12.4 `UNLESS` means `AND NOT` and nothing more; burden of proof, if it comes, is explicit. ANSWERED 2026-12-14.
+
+Meng ruled by voice on 2026-12-14, in a call about the `NOT` precedence question and Commons PRs #97, #106 and #109.
+Nothing in this section is built.
+
+**R1. `UNLESS` carries no defeasibility.**
+`a UNLESS b` means `a AND NOT b`, as `doc/reference/operators/UNLESS.md` and `infixUnless` (`jl4-core/src/L4/Parser.hs`) already have it, and §6.1's "`UNLESS` with defeater semantics" is declined.
+No burden of proof, presumption or exception-to-a-default reading attaches to the keyword.
+Meng's reasons, in substance: he will not give a single keyword connotations it does not state; C-style and Perl-style languages define `unless` plainly and get away with it; and a lawyer who reads more into it is "making liberal use of their imagination".
+Review raised two points against, recorded here and not adopted: in Perl and Ruby `unless` is a conditional ("if not"), not an infix `AND NOT`, so the precedent is close but not exact; and in legal drafting "unless" often allocates the burden of proving the exception to whoever relies on it, so drafters may still need a way to mark that (R2).
+
+**R2. If L4 takes on burden of proof, it does so with a construct of its own.**
+A new keyword or directive, not a connotation of `UNLESS`, and not inferred from the shape of a rule.
+The theory exists on the PROLEG bridge (`jl4-proleg/docs/burden-of-proof.md`, `L4.Proleg.Burden`), and three-valued evaluation over `MAYBE BOOLEAN` exists in `negation-as-failure`; what is missing is the surface construct and a ruling on its spelling.
+A burden construct needs "not proven" kept apart from `FALSE`, or it adopts negation as failure everywhere (§5.6).
+§5.6's requirement stands: an override construct should be able to carry the burden allocation; that construct is the R2 one, not `UNLESS`.
+
+**R3. `UNLESS` alone means `NOT`.**
+Where `UNLESS` is the only Boolean operator, with no left operand, it means `NOT`: `UNLESS b` is `NOT b`.
+Today's parser has only the infix form (`infixUnless`, precedence 1), so this is a new prefix form to build, with a regression fixture.
+Open, not ruled: the reach of a prefix `UNLESS` over a compound operand.
+If it keeps `UNLESS`'s low precedence, `UNLESS a AND b` is `NOT (a AND b)`, which would give the left-margin, whole-group negation that the one-line `NOT` currently gives by accident, and would leave `NOT` free to bind tightly as in C.
+That bears on the `NOT` precedence question (Commons `docs/ENCODING-GUIDE.md` §5; PRs #97, #106, #109 there), which this section does not decide.
 
 ---
 
