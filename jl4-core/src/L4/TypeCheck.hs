@@ -4472,7 +4472,8 @@ data ActorField
   | FieldUnreadable
     -- ^ Anything the text does not settle: a fresh name the pattern binds, a
     -- reference to an input or a constant (a bound name is a @Var@), a call, a
-    -- constructor with fields of its own, a @FOLLOWED BY@, a field left out.
+    -- constructor with fields of its own, a @FOLLOWED BY@, a field a named
+    -- construction has no entry for.
 
 -- | The performer of a data constructor applied to its fields in an
 -- obligation's action pattern, by the subject-first canon of 'subjectField':
@@ -4516,8 +4517,10 @@ subjectOfConstructorPattern partyT ctor fields = do
 -- action, or a parenthesised action of an obligation. Read as
 -- 'subjectOfConstructorPattern' reads a constructor with fields, and on the
 -- constructor's /declared/ fields, so the order the fields are written in does
--- not change who the performer is. A field the construction does not give is
--- unreadable. 'Nothing' for a callee that is not a data constructor with named
+-- not change who the performer is. A field the construction has no entry for is
+-- unreadable. A field it leaves out to a default (@TYPICALLY@) does have one:
+-- the checker puts the default in the list, and it is read as the value it
+-- is. 'Nothing' for a callee that is not a data constructor with named
 -- fields, a rule called with named inputs for one.
 subjectOfNamedConstruction :: Type' Resolved -> Resolved -> [NamedExpr Resolved] -> Check (Maybe Resolved)
 subjectOfNamedConstruction partyT ctor nes = do
