@@ -80,11 +80,22 @@ File: value-actor-decidable.l4
 
 File: value-actor-decidable.l4
   Hidden: no
-  Range: 95:11-95:16
+  Range: 112:11-112:14
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
   Message:
     An actor may only perform its own actions.
 
-      `Act` is performed by `Second`, not by `First`.
+      `g4` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 127:11-127:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `g0` is performed by `Alice`, not by `Bob`.

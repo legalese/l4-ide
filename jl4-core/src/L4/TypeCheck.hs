@@ -4174,9 +4174,9 @@ checkPartyActionAgreement partyT actionT = do
 -- ('firstActorField'). A field after it is never read in its place.
 checkRegulativeActorAgreement :: Type' Resolved -> Expr Resolved -> Maybe ActionRead -> Check ()
 checkRegulativeActorAgreement partyT partyR mAction = do
-  mPartyHead <- expandedTypeHead partyT
-  case (mPartyHead, mAction) of
-    (Just ph, Just action) ->
+  partyT' <- expandedType [] partyT
+  case (partyT', mAction) of
+    (TyApp {}, Just action) -> let ph = PartyTy partyT' in
       actorOfValue ph 0 noInputs partyR >>= \ case
         FieldIsParty party -> do
           mPerformer <- performerOfAction ph action
@@ -4195,6 +4195,11 @@ checkRegulativeActorAgreement partyT partyR mAction = do
     App _ n [] -> Just n
     Var _ n    -> Just n
     _          -> Nothing
+
+-- | The party type of the contract, applied to its arguments, with its synonyms
+-- expanded: @Party NUMBER@, and not the type constructor @Party@ alone. A
+-- member of @Party STRING@ is not a member of it.
+newtype PartyTy = PartyTy (Type' Resolved)
 
 -- | What the performer check reads of an action: the name that the diagnostic
 -- reports, and the shape its performer is looked for in.
@@ -4240,10 +4245,14 @@ bindInputs = ActorEnv . Map.fromList
 lookupInput :: Resolved -> ActorEnv -> Maybe (Expr Resolved, ActorEnv)
 lookupInput n (ActorEnv m) = Map.lookup (getUnique n) m
 
--- | How many names, constants and rules the performer check follows before it
--- gives up. A chain this long is not one anyone wrote; a cycle is cut by it.
+-- | How many steps the performer check follows before it gives up: the rules
+-- called, the constants named and the arguments passed through, each counted
+-- once. A chain this long is not one anyone wrote, and a cycle is cut by it. A
+-- rule that calls a rule costs two steps, one for the call and one for each
+-- argument's hop back to its caller, so the limit is generous: a chain of 100
+-- rules is followed, and so is one of 250 constants.
 actorDepthLimit :: Int
-actorDepthLimit = 8
+actorDepthLimit = 256
 
 -- | What one value is, to the performer check.
 data ActorField
@@ -4260,7 +4269,7 @@ data ActorField
     -- construction has no entry for.
 
 -- | The performer of an action, if the text settles it.
-performerOfAction :: Unique -> ActionRead -> Check (Maybe Resolved)
+performerOfAction :: PartyTy -> ActionRead -> Check (Maybe Resolved)
 performerOfAction ph = \ case
   ActionAsExpr _ e -> performerOfExpr ph 0 noInputs e
   ActionAsConstructor c fields ->
@@ -4290,7 +4299,7 @@ performerOfAction ph = \ case
 --   * a record update, whose written fields replace the base's.
 --
 -- 'Nothing' whenever the text does not settle it.
-performerOfExpr :: Unique -> Int -> ActorEnv -> Expr Resolved -> Check (Maybe Resolved)
+performerOfExpr :: PartyTy -> Int -> ActorEnv -> Expr Resolved -> Check (Maybe Resolved)
 performerOfExpr ph depth env e
   | depth > actorDepthLimit = pure Nothing
   | otherwise = case e of
@@ -4373,22 +4382,25 @@ ruleBody f =
 -- | What a value is: a bare data constructor of the party type, a constant
 -- defined as one, a name one of the rule's inputs stands for, or nothing the
 -- text settles.
-actorOfValue :: Unique -> Int -> ActorEnv -> Expr Resolved -> Check ActorField
+actorOfValue :: PartyTy -> Int -> ActorEnv -> Expr Resolved -> Check ActorField
 actorOfValue ph depth env = \ case
   App _ n [] -> actorOfName ph depth env n
   Var _ n    -> actorOfName ph depth env n
   Lit {}     -> pure FieldNotParty
   _          -> pure FieldUnreadable
 
-actorOfName :: Unique -> Int -> ActorEnv -> Resolved -> Check ActorField
+actorOfName :: PartyTy -> Int -> ActorEnv -> Resolved -> Check ActorField
 actorOfName ph depth env n
   | depth > actorDepthLimit = pure FieldUnreadable
   | Just (e, env') <- lookupInput n env = actorOfValue ph (depth + 1) env' e
   | otherwise =
       termEntry n >>= \ case
         Just (ty, Constructor) -> do
-          h <- expandedTypeHead (resultOfConstructor ty)
-          pure (if h == Just ph then FieldIsParty n else FieldNotParty)
+          let (quantified, resultTy) = splitForall ty
+          typeVsParty ph quantified resultTy >>= \ case
+            IsParty    -> pure (FieldIsParty n)
+            NotParty   -> pure FieldNotParty
+            MaybeParty -> pure FieldUnreadable
         -- An input, a local or a constant. Only a constant defined as a bare
         -- constructor has a value the check can see.
         _ ->
@@ -4396,11 +4408,13 @@ actorOfName ph depth env n
             case Map.lookup (getUnique n) bodies of
               Just ([], body) -> actorOfValue ph (depth + 1) noInputs body
               _               -> pure FieldUnreadable
- where
-  -- A nullary constructor of a type with a type parameter has a quantified type.
-  resultOfConstructor = \ case
-    Forall _ _ t -> resultOfConstructor t
-    t            -> t
+-- | The type variables a type quantifies, and what is left of it.
+splitForall :: Type' Resolved -> ([Unique], Type' Resolved)
+splitForall = go []
+  where
+    go qs = \ case
+      Forall _ ns t -> go (qs ++ map getUnique ns) t
+      t             -> (qs, t)
 
 -- | The fields of a record value that can be read off the text, with their types
 -- and each one's value where it is known, in declared order, and the type
@@ -4454,7 +4468,7 @@ recordRead depth env e
 -- fields are all there is to go on, so the record's fields are taken in the
 -- order they were declared, and the answer is given up ('Nothing') at the first
 -- field that is carried from the base and could hold a party.
-subjectOverUnreadBase :: Unique -> Int -> ActorEnv -> [(Unique, Expr Resolved)] -> Check (Maybe Resolved)
+subjectOverUnreadBase :: PartyTy -> Int -> ActorEnv -> [(Unique, Expr Resolved)] -> Check (Maybe Resolved)
 subjectOverUnreadBase ph depth env written = do
   ei <- asks (.entityInfo)
   let declared =
@@ -4472,29 +4486,60 @@ subjectOverUnreadBase ph depth env written = do
         [ (ty, maybe (pure FieldUnreadable) (actorOfValue ph (depth + 1) env) (lookup u written))
         | (u, ty) <- named ]
 
--- | The type constructor a type stands for, once its synonyms are expanded;
--- 'Nothing' for a type that is not an application (an unsolved variable, a
--- function). A field declared with a synonym of the party type is of the party
--- type, and a bare comparison of heads does not see it.
-expandedTypeHead :: Type' Resolved -> Check (Maybe Unique)
-expandedTypeHead = expandedTypeHeadExcept []
-
--- | 'expandedTypeHead' for a type written inside a constructor's declaration,
--- given that constructor's quantified type variables. A variable is a head to
--- stop at: it has no entry in the environment to expand, so asking for one is
--- an internal error, and a synonym can expand to one (@DECLARE Id a IS a@,
--- then a field of type @Id a@), after which the walk lands on it.
-expandedTypeHeadExcept :: [Unique] -> Type' Resolved -> Check (Maybe Unique)
-expandedTypeHeadExcept variables t = applySubst t >>= go (0 :: Int)
+-- | A type with the synonym at its head expanded, and the arguments left as they
+-- are. A field declared with a synonym of the party type is of the party type,
+-- and a bare comparison of heads does not see it.
+--
+-- Given the type variables a constructor quantifies, it stops at one: a variable
+-- has no entry in the environment to expand, so asking for one is an internal
+-- error, and a synonym can expand to one (@DECLARE Id a IS a@, then a field of
+-- type @Id a@), after which the walk lands on it.
+expandedType :: [Unique] -> Type' Resolved -> Check (Type' Resolved)
+expandedType variables t = applySubst t >>= go (0 :: Int)
  where
-  go fuel = \ case
-    TyApp _ r _ | getUnique r `elem` variables -> pure (Just (getUnique r))
+  go fuel ty = case ty of
+    TyApp _ r _ | getUnique r `elem` variables -> pure ty
     TyApp _ r args
       | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
           Just t' -> go (fuel + 1) t'
-          Nothing -> pure (Just (getUnique r))
-    TyApp _ r _ -> pure (Just (getUnique r))
-    _           -> pure Nothing
+          Nothing -> pure ty
+    _ -> pure ty
+
+-- | Whether a type is the party type, as far as the text settles it.
+data PartyMatch
+  = IsParty
+    -- ^ The same type constructor once synonyms are expanded, and arguments that
+    -- agree; a type variable the constructor quantifies agrees with anything.
+  | NotParty
+    -- ^ A different type constructor, or a different argument: a member of
+    -- @Party STRING@ is not a member of @Party NUMBER@.
+  | MaybeParty
+    -- ^ An argument that is not settled yet, as the argument of the party type is
+    -- when a contract is checked before its @GIVETH@ has fixed it. Nothing can
+    -- be said, and the check says nothing.
+  deriving stock (Eq)
+
+-- | Whether a type is the party type of the contract, argument for argument.
+typeVsParty :: PartyTy -> [Unique] -> Type' Resolved -> Check PartyMatch
+typeVsParty (PartyTy partyT) quantified ty0 = agree (0 :: Int) ty0 partyT
+ where
+  agree fuel a b = do
+    a' <- expandedType quantified a
+    b' <- expandedType [] b
+    case (a', b') of
+      (TyApp _ r1 args1, _)
+        | null args1 && getUnique r1 `elem` quantified -> pure IsParty
+      (InfVar {}, _) -> pure MaybeParty
+      (_, InfVar {}) -> pure MaybeParty
+      (TyApp _ r1 args1, TyApp _ r2 args2)
+        | getUnique r1 /= getUnique r2             -> pure NotParty
+        | length args1 /= length args2 || fuel > 8 -> pure MaybeParty
+        | otherwise -> combine <$> traverse (uncurry (agree (fuel + 1))) (zip args1 args2)
+      _ -> pure IsParty
+  combine ms
+    | NotParty `elem` ms   = NotParty
+    | MaybeParty `elem` ms = MaybeParty
+    | otherwise            = IsParty
 
 -- | The written fields of a list, by the 'Unique' of the field.
 writtenFields :: [NamedExpr Resolved] -> [(Unique, Expr Resolved)]
@@ -4546,25 +4591,25 @@ termEntry n = do
 -- binds, an input or a call is not skipped, because skipping it takes a later
 -- field, the recipient of @\`copy to\` x \`the Committee\`@, for the performer, and
 -- refuses a party that may well be the performer.
-firstActorField :: Unique -> [Unique] -> [(Type' Resolved, Check ActorField)] -> Check (Maybe Resolved)
+firstActorField :: PartyTy -> [Unique] -> [(Type' Resolved, Check ActorField)] -> Check (Maybe Resolved)
 firstActorField ph quantified = go
   where
     go [] = pure Nothing
     go ((slotTy, readField) : rest) =
-      readField >>= \ case
-        FieldIsParty c  -> pure (Just c)
-        FieldNotParty   -> go rest
-        FieldUnreadable -> do
-          mayBeActor <- slotMayHoldParty slotTy
-          if mayBeActor then pure Nothing else go rest
-
-    -- A field whose type is not settled (an unsolved variable, a quantified
-    -- one) may be the party type, so it counts as an actor field. The type is
-    -- expanded first and then looked at, so a synonym of a quantified variable
-    -- is one too.
-    slotMayHoldParty slotTy =
-      maybe True (\ h -> h == ph || h `elem` quantified)
-        <$> expandedTypeHeadExcept quantified slotTy
+      -- A field whose type is not settled (an unsolved variable, a quantified
+      -- one) may be the party type, so it counts as an actor field, and so does
+      -- a synonym of one. A field of another instance of a type with a
+      -- parameter does not: a member of @Party STRING@ is not a performer of a
+      -- contract over @Party NUMBER@. Where the text does not settle which it
+      -- is, nothing is said.
+      typeVsParty ph quantified slotTy >>= \ case
+        NotParty   -> go rest
+        MaybeParty -> pure Nothing
+        IsParty ->
+          readField >>= \ case
+            FieldIsParty c  -> pure (Just c)
+            FieldNotParty   -> go rest
+            FieldUnreadable -> pure Nothing
 
 -- | The quantified type variables of a data constructor, and its fields, in
 -- declared order, each with its name when it has one; 'Nothing' for a name that

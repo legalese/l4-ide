@@ -157,7 +157,12 @@ GIVETH A DEONTIC Actor Msg
 #TRACE `a call in an event` AT 0 WITH
     AT 1 PARTY Alice DOES Msg (pick 1) Bob "hi"
 
--- A party type with a type parameter is compared like any other.
+-- A party type with a type parameter. When an obligation is checked, the
+-- argument of its party type has not been settled yet: a `GIVETH` names it, and
+-- the body is checked against that afterwards. So the check cannot tell a
+-- `Party NUMBER` from a `Party STRING`, and says nothing. Here `witness` is a
+-- `Party STRING`, which is not the party type of the contract, and the Second in
+-- it is not the performer: First is, in `by`.
 DECLARE Party a IS ONE OF
     First
     Second
@@ -170,3 +175,12 @@ DECLARE Act HAS
 GIVETH A DEONTIC (Party NUMBER) Act
 `a first party acts` MEANS
     PARTY First MUST Act First Second WITHIN 10
+
+DECLARE Witnessed HAS
+    witness IS A Party STRING
+    by      IS A Party NUMBER
+    to      IS A Party NUMBER
+
+GIVETH A DEONTIC (Party NUMBER) Witnessed
+`a first party acts before a witness` MEANS
+    PARTY First MUST Witnessed Second First Second WITHIN 10

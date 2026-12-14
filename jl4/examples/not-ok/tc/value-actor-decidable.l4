@@ -64,7 +64,7 @@ GIVETH A DEONTIC Actor Msg
 #TRACE `alice writes` AT 0 WITH
     AT 1 PARTY Bob DOES `message to` Bob Alice
 
--- (7) a rule that builds its act the other way round from how it lists its
+-- (6) a rule that builds its act the other way round from how it lists its
 -- inputs: the performer of `write crossed Bob Alice` is Alice, and of the call
 -- that leaves `sender` to its default, Alice
 GIVEN recipient IS AN Actor
@@ -80,16 +80,48 @@ GIVETH A DEONTIC Actor Msg
 `crossed, by default` MEANS
     PARTY Bob MUST (`write crossed` WITH recipient IS Alice) WITHIN 10
 
--- (6) a party type with a type parameter is compared like any other
-DECLARE Party a IS ONE OF
-    First
-    Second
-    Other HAS x IS AN a
+-- (7) a chain of rules, each calling the one before, is read to its end: the
+-- performer of `g4 Alice Bob` is Alice, however many rules it passes through
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+g0 a b MEANS Msg a b "x"
 
-DECLARE Act HAS
-    by IS A Party NUMBER
-    to IS A Party NUMBER
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+g1 a b MEANS g0 a b
 
-GIVETH A DEONTIC (Party NUMBER) Act
-`the first party gives the second's act` MEANS
-    PARTY First MUST Act Second First WITHIN 10
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+g2 a b MEANS g1 a b
+
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+g3 a b MEANS g2 a b
+
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+g4 a b MEANS g3 a b
+
+GIVETH A DEONTIC Actor Msg
+`a chain of rules` MEANS
+    PARTY Bob MUST g4 Alice Bob WITHIN 10
+
+-- (8) and so is a chain of constants, each defined as the one before: `link8`
+-- is Alice
+link1 MEANS Alice
+link2 MEANS link1
+link3 MEANS link2
+link4 MEANS link3
+link5 MEANS link4
+link6 MEANS link5
+link7 MEANS link6
+link8 MEANS link7
+
+GIVETH A DEONTIC Actor Msg
+`a chain of constants` MEANS
+    PARTY Bob MUST g0 link8 Alice WITHIN 10
