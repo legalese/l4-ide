@@ -825,17 +825,21 @@ parensIfEndsOpen x
       Right _ -> False
 
 -- | The operand of a HENCE or LEST, in brackets as the 'Regulative' arm of the
--- 'Expr' printer brackets it ('parensIfNeeded': all but a literal, a name, a
--- call without arguments and a REFUSE), except a WHERE and a call with
--- arguments, which are printed bare. A rule, an IF, a BREACH or a RAND or ROR
--- of rules has a tail that a LEST that follows it on one line could join, which
--- parses, and means something else. A WHERE stands on lines of its own, and a
--- call ends at the keyword that follows it.
+-- 'Expr' printer brackets it ('parensIfNeeded') when what follows it on one line
+-- could be read as part of it: a rule, an IF, a BREACH with BY or BECAUSE, and a
+-- RAND or ROR, each of which has a tail that a LEST, or an @AND@ or @OR@, joins,
+-- which parses, and means something else. Any other operand is printed bare, as
+-- before: a name, a WHERE and a BRANCH, which stand on lines of their own, and a
+-- call, which ends at the keyword that follows it.
 parensIfClause :: LayoutPrinterWithName n => Expr n -> Doc ann
 parensIfClause e = case carameliseNode e of
-  Where{} -> printWithLayout e
-  App{} -> printWithLayout e
-  _ -> parensIfNeeded e
+  Regulative{} -> parensIfNeeded e
+  IfThenElse{} -> parensIfNeeded e
+  Breach _ Nothing Nothing -> printWithLayout e
+  Breach{} -> parensIfNeeded e
+  RAnd{} -> parensIfNeeded e
+  ROr{} -> parensIfNeeded e
+  _ -> printWithLayout e
 
 -- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
 -- joined by the given layout.

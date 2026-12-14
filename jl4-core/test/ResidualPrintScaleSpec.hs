@@ -123,8 +123,8 @@ spec = describe "the result of many obligations" $ do
         `shouldReturn` Text.words "PARTY Alice MUST act WITHIN 4 HENCE (PARTY Bob MUST pay WITHIN 3) LEST (PARTY Bob MUST act WITHIN 9)"
 
   -- An IF, a BREACH and a RAND under the HENCE have a tail that the LEST after
-  -- them could join, as a rule has: they are in brackets too. A call and a WHERE
-  -- are not, as above.
+  -- them could join, as a rule has: they are in brackets too. A call, a WHERE
+  -- and a BRANCH are not, as above.
   describe "an IF, a BREACH or a RAND under the HENCE of an obligation with a LEST" $ do
     let under hence = wordsOfResult
           [ "PARTY Alice MUST act WITHIN 5"
@@ -141,6 +141,9 @@ spec = describe "the result of many obligations" $ do
     it "brackets a RAND" $
       under "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
         `shouldReturn` outer "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
+    it "does not bracket a BRANCH, which stands on lines of its own" $
+      under "(BRANCH IF TRUE THEN FULFILLED OTHERWISE FULFILLED)"
+        `shouldReturn` outer "BRANCH IF TRUE THEN FULFILLED OTHERWISE FULFILLED"
 
   -- An AND or OR after an obligation that ends in an open tail, its LEST here,
   -- would be read as part of that LEST: the obligation is in brackets. One that
