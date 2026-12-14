@@ -240,6 +240,34 @@ wrong MEANS PARTY Bob MUST aliceToBob WITHIN 10
 > construct the message with Bob first. The diagnostic always names the
 > performer, so the rule is visible exactly where you'd trip on it.
 
+**An action whose first actor field is its object.**
+The canon looks at fields, not at the verb, so an action that names only the person it is done to has that person as its performer.
+In an obligation this is refused, as the same action in an event always was:
+
+```l4
+DECLARE Who IS ONE OF Employer, Alice
+DECLARE Act IS ONE OF
+    hire HAS employee IS A Who
+
+GIVETH A DEONTIC Who Act
+bad MEANS PARTY Employer MUST hire Alice WITHIN 10
+```
+
+```
+  `hire` is performed by `Alice`, not by `Employer`.
+```
+
+Write the action with its performer first, and the object after it:
+
+```l4
+DECLARE Act IS ONE OF
+    hire HAS employer IS A Who
+             employee IS A Who
+
+GIVETH A DEONTIC Who Act
+good MEANS PARTY Employer MUST hire Employer Alice WITHIN 10
+```
+
 ---
 
 ## 4. Two construction styles: positional `OF` and prepositional `WITH`
@@ -259,12 +287,12 @@ p1 MEANS PARTY Alice MUST positional   WITHIN 10    -- ✓
 p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 ```
 
-> **Note (current limitation).** With named `WITH` construction of a pinned
-> action the performer is currently read in _source_ order (a `WITH` written in
-> an event, or in a parenthesised action of an obligation, is read on the
-> declared fields instead; see section 7). Positional `OF` is the canonical form and is
-> always correct; keying the performer to a role name (e.g. always `from`) is a
-> planned refinement. See the theory note, §3.
+> **Note.** With named `WITH` construction the performer is
+> the first actor field _as declared_, whatever order you write the fields in,
+> whether the construction is a pinned constant, an event, or a parenthesised
+> action of an obligation. Positional `OF` is the canonical form and is always
+> correct; keying the performer to a role name (e.g. always `from`) is a planned
+> refinement. See the theory note, §3.
 
 ---
 
@@ -404,9 +432,12 @@ It is silent (the obligation is left to runtime) when:
 - **the actor is computed**, not a statically-known constructor;
 - **the action has no actor field** (flat-union / legacy actions): nothing to
   check, so older contracts are untouched;
-- **the action reference crosses a module import** (constant bodies are not yet
-  threaded through imports);
-- **the party is quantified**: under `EVERY m IN …` the party is the bound member, and the check is not run.
+- **the action is a named constant declared in another file** and brought in
+  with `IMPORT` (constant bodies are not yet threaded through imports); an
+  action written out with its fields is checked whichever file declares its
+  constructor;
+- **the party is quantified**: under `EVERY m IN …` the party is the bound member, and the check is not run;
+- **the party type takes a type parameter** (`DECLARE Party a IS ONE OF …`, a contract over `Party NUMBER`): no reading of any kind compares its members.
 
 When the action of an obligation is written out as a constructor with its fields (see "The action can be written out in the obligation" in section 2), or an event or a parenthesised action is written as a named construction (`` `give a direction` WITH `by` IS x, … ``), it is also silent when:
 
@@ -422,7 +453,8 @@ An input, or a constant defined as a member (`who`), is compared as if it were a
 So `PARTY Alice MUST send x Bob` is rejected as "performed by `x`, not by `Alice`", although `x` may be Alice when the rule runs.
 The same holds for an event: with `` chair MEANS `the Council` ``, the event ``PARTY chair DOES `give a direction` `the Council` dismiss`` is rejected as "performed by `the Council`, not by `chair`".
 An argument that is itself a call is passed over, and the next argument of the party type is read as the performer.
-In an obligation, writing the action out as a constructor with its fields leaves an input alone.
+In an obligation, writing the action out as a constructor with its fields, with or without brackets around it, leaves an input alone.
+Wrapping it in `EXACTLY` does not: ``MUST EXACTLY (`copy to` w B1)`` is read like a call, by name, and is rejected as "performed by `w`" when `w` is an input.
 An event written with named fields is read the same careful way, on the constructor's declared fields, whatever order they are written in.
 An event written with its fields in order is not.
 
