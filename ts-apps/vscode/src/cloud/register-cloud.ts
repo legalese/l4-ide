@@ -393,11 +393,31 @@ export function registerCloudHandlers(deps: {
         del
       )
       if (choice !== del) return { ok: false, cancelled: true }
-      // 204 at once, also while the session still runs (cleaned up later).
+      const forget = async (): Promise<void> => {
+        await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
+        if (viewedSession === sessionId) viewedSession = undefined
+        deps.history.removed(cloudConversationId(sessionId))
+      }
+      // The server deletes a running session too (204 at once, cleaned
+      // up later), and the state above can be old: ask it right before.
+      const state = await manager.currentState(sessionId)
+      if (state === undefined) {
+        await forget()
+        return { ok: true }
+      }
+      if (isLiveCloudState(state)) {
+        await cacheList(
+          cachedList().map((s) =>
+            s.sessionId === sessionId ? { ...s, state } : s
+          )
+        )
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before deleting it.',
+        }
+      }
       await manager.delete(sessionId)
-      await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
-      if (viewedSession === sessionId) viewedSession = undefined
-      deps.history.removed(cloudConversationId(sessionId))
+      await forget()
       return { ok: true }
     })
   )

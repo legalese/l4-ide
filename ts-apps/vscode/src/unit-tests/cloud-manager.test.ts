@@ -1187,3 +1187,35 @@ describe('CloudSessionManager.mcpServerLabels', () => {
     ])
   })
 })
+
+describe('CloudSessionManager.currentState', () => {
+  test("asks the server, and updates a tracked session's state", async () => {
+    const { api, manager } = setup()
+    api.state = 'sleeping'
+    await manager.open(SID)
+    assert.equal(manager.stateOf(SID), 'sleeping')
+    // Started since, e.g. from another window.
+    api.state = 'busy'
+    assert.equal(await manager.currentState(SID), 'busy')
+    assert.equal(manager.stateOf(SID), 'busy')
+  })
+
+  test("doesn't track a session it only checks", async () => {
+    const { api, manager } = setup()
+    api.state = 'running'
+    assert.equal(await manager.currentState(SID), 'running')
+    assert.equal(manager.stateOf(SID), undefined)
+  })
+
+  test('is undefined once the session is gone; other errors throw', async () => {
+    const { api, manager } = setup()
+    api.getSession = async () => {
+      throw new SessionsApiError(404, 'not_found')
+    }
+    assert.equal(await manager.currentState(SID), undefined)
+    api.getSession = async () => {
+      throw new SessionsApiError(503, 'unavailable')
+    }
+    await assert.rejects(manager.currentState(SID), SessionsApiError)
+  })
+})
