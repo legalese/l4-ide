@@ -3,14 +3,14 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 25:28-25:32
+  Range: 35:28-35:32
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      bump (defined at action-argument-lambda-defined-below.l4:31:1-5)
+      bump (defined at action-argument-lambda-defined-below.l4:53:1-5)
 
     is written where the action holds a value of type
 
@@ -26,20 +26,93 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 29:26-29:30
+  Range: 39:26-39:30
   Source: check
   Severity: DiagnosticSeverity_Information
   Code: lint/action-pattern-reference
   Message:
     In this action, `bump` refers to
 
-      bump (at action-argument-lambda-defined-below.l4:31:1-5)
+      bump (at action-argument-lambda-defined-below.l4:53:1-5)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 31:12-31:34
+  Range: 43:28-43:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    In this action, `price` names something already in scope, so it
+    refers to that thing rather than introducing a new name. Read that way it
+    does not fit the slot it is in, which is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+    There are two ways to fix this, and which one is right depends on what
+    you meant. If you meant the thing `price` names, then this action's
+    type is wrong here. If you meant a name that stands for anything, give
+    it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 43:28-43:33
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: lint/action-pattern-reference
+  Message:
+    In this action, `price` refers to
+
+      price (at action-argument-lambda-defined-below.l4:31:1-6)
+
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 47:28-47:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:29:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 51:28-51:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:29:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 53:12-53:34
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch

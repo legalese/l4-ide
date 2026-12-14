@@ -12,6 +12,14 @@
 -- reaches its definition, which comes after the rule, so the rule's name
 -- refers to it and draws the note, and the mistake is reported where `bump` is
 -- defined, as a type mismatch: it is a function, and the slot holds a number.
+-- Which rule the mismatch lands on depends on the rules above it: a rule that
+-- has already used `bump` in a slot has given it a type.
+--
+-- The refusal by the slot applies only to a value whose own type is not yet
+-- known. A value whose type is known is judged by that type: `price` is a
+-- NUMBER, and so are `EXACTLY 5` and `price PLUS 1`, so each draws
+-- `check/type-mismatch` in the function slot, and none draws "cannot be
+-- compared". A NUMBER can be compared; it does not fit the slot.
 
 DECLARE Actor IS ONE OF
     Buyer
@@ -20,6 +28,8 @@ DECLARE Action IS ONE OF
     pay   HAS amount IS A NUMBER
     scale HAS g IS A FUNCTION FROM NUMBER TO NUMBER
 
+price MEANS 5
+
 GIVETH A DEONTIC Actor Action
 `names a later lambda in a function slot` MEANS
     PARTY Buyer MUST scale bump WITHIN 30 HENCE FULFILLED LEST BREACH
@@ -27,5 +37,17 @@ GIVETH A DEONTIC Actor Action
 GIVETH A DEONTIC Actor Action
 `names a later lambda in a number slot` MEANS
     PARTY Buyer MUST pay bump WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a number in a function slot` MEANS
+    PARTY Buyer MUST scale price WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`pins a number in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY 5) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`pins a sum in a function slot` MEANS
+    PARTY Buyer MUST scale (price PLUS 1) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 bump MEANS GIVEN x YIELD x PLUS 1
