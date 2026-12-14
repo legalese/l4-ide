@@ -238,10 +238,15 @@ export function createProcesses({
           // A failure that is the same next time (Graphviz refusing this DOT, a layout that ran out of time) is remembered with
           // the drawing; one that may not be (the renderer would not start) is asked again on the next call.
           if (e?.retry) d.svgP = undefined;
-          return { svgError: String(e.message || e) };
+          return e?.busy
+            ? { svgBusy: e }
+            : { svgError: String(e.message || e) };
         },
       );
-      return { ...d, ...(await d.svgP) };
+      const r = await d.svgP;
+      // The renderer's own queue is full: a wait for the caller, like the engine's, and not a figure's error.
+      if (r.svgBusy) throw r.svgBusy;
+      return { ...d, ...r };
     },
   };
 }

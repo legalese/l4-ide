@@ -1401,6 +1401,65 @@ test("an address that keeps its slots full does not starve another address: the 
   );
 });
 
+// ---------------------------------------------------------------------------------------------------------------------
+// The renderer's own queue.
+test(
+  "the renderer takes only a few outstanding graphs: the rest are told it is busy at once",
+  { skip: skip(VIZ, "PLAY_MCP_STATEGRAPH_DIR is not set"), timeout: 60000 },
+  async () => {
+    const r = SG.createRenderer(VIZ, { timeoutMs: 30000, maxPending: 2 });
+    try {
+      await r.render("digraph { a -> b }");
+      const slow = randomDot(400, 1200); // about half a second each
+      const tries = await Promise.allSettled(
+        Array.from({ length: 5 }, () => r.render(slow)),
+      );
+      const refused = tries.filter((t) => t.status === "rejected");
+      assert.equal(tries.length - refused.length, 2, "two were taken");
+      assert.equal(refused.length, 3);
+      for (const x of refused) {
+        assert.equal(x.reason.busy, true);
+        assert.equal(x.reason.retry, true, "and not to be remembered");
+        assert.match(x.reason.message, /busy/);
+      }
+      assert.ok(
+        (await r.render(DOT)).startsWith("<svg "),
+        "it takes work again once it has drained",
+      );
+    } finally {
+      await r.close();
+    }
+  },
+);
+
+test("a renderer that is busy is a wait for the caller, not a figure's error, and the drawing is asked again afterwards", async () => {
+  let busy = true,
+    asked = 0;
+  const p = createProcesses({
+    drawEngine: fakeEngine(),
+    errorCount: async () => 0,
+    render: async () => {
+      asked++;
+      if (busy)
+        throw Object.assign(new Error("the renderer is busy: try again"), {
+          busy: true,
+          retry: true,
+        });
+      return "<svg></svg>";
+    },
+  });
+  const s = nbState(1);
+  const e = await p.draw(store("n"), s, "sale", { svg: true }).then(
+    () => null,
+    (x) => x,
+  );
+  assert.equal(e?.busy, true, "draw says busy, as it does for the engine");
+  busy = false;
+  const d = await p.draw(store("n"), s, "sale", { svg: true });
+  assert.equal(d.svg, "<svg></svg>");
+  assert.equal(asked, 2, "the refusal was not remembered");
+});
+
 test("the size limit counts bytes, as it says: a graph under it in characters and over it in bytes is refused", async () => {
   // 70,000 Hebrew letters are 70,000 characters and 140,000 bytes of UTF-8, against a limit of 131,072.
   const dot = `digraph { 0 [label="${"מ".repeat(70000)}"]; }`;

@@ -25,6 +25,12 @@ import { createEngine } from "./engine.mjs";
 export const MAX_DOT_BYTES = 128 * 1024;
 /** How long Graphviz may take on one graph before its thread is stopped, in ms. */
 export const RENDER_TIMEOUT_MS = 10_000;
+/**
+ * The most graphs outstanding at the renderer, one laid out and the rest waiting (decided by Claude 2026-12-15, pending Meng's
+ * review): 4. A fifth is turned away at once with `busy`. Each graph arrives only after a call to the drawing engine, which has six
+ * slots, so the queue could not be deep for long; the limit is there so that it cannot be, whatever else changes.
+ */
+export const MAX_RENDER_PENDING = 4;
 
 /**
  * The Graphviz renderer behind a worker thread: render(dot) resolves with an inline `<svg>…</svg>` and rejects with Graphviz's
@@ -33,12 +39,17 @@ export const RENDER_TIMEOUT_MS = 10_000;
  */
 export function createRenderer(
   dir,
-  { timeoutMs = RENDER_TIMEOUT_MS, log = () => {} } = {},
+  {
+    timeoutMs = RENDER_TIMEOUT_MS,
+    log = () => {},
+    maxPending = MAX_RENDER_PENDING,
+  } = {},
 ) {
   if (!dir)
     throw new Error(
       "no state-graph renderer configured (PLAY_MCP_STATEGRAPH_DIR is not set)",
     );
+  let pending = 0;
   const eng = createEngine(dir, {
     timeoutMs,
     log,
@@ -55,6 +66,14 @@ export function createRenderer(
      * and `retry` is true, because a renderer repaired while the server runs should be asked again.
      */
     async render(dot) {
+      if (pending >= maxPending)
+        throw Object.assign(
+          new Error(
+            `the renderer is busy: ${pending} graphs are already waiting to be drawn; try again in a moment`,
+          ),
+          { busy: true, retry: true },
+        );
+      pending++;
       try {
         return await eng.call("render", [dot]);
       } catch (e) {
@@ -68,6 +87,8 @@ export function createRenderer(
           ),
           { retry: true },
         );
+      } finally {
+        pending--;
       }
     },
     close: () => eng.close(),
