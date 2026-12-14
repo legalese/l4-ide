@@ -780,8 +780,8 @@ parensIfOpenTailed e
 -- be indented further at each link, and the text would grow with the square of
 -- its length.
 --
--- A rule under its HENCE or LEST is in brackets ('parensIfRule'), so that on one
--- line the LEST that follows it is not read as its own.
+-- An operand of its HENCE or LEST is in brackets as 'parensIfClause' says, so
+-- that on one line the LEST that follows it is not read as its own.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -797,16 +797,18 @@ prettyResidualObligation
   => p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
 
--- | The operand of a HENCE or LEST, in brackets when it is itself a rule, as
--- the 'Regulative' arm of the 'Expr' printer brackets it, and bare otherwise. A
--- rule has no closing token, so on one line a bare rule under a HENCE takes the
--- LEST that follows for its own, which parses, and means something else.
--- 'parensIfNeeded' would also bracket a WHERE or a call, which a residual
--- prints bare.
-parensIfRule :: LayoutPrinterWithName n => Expr n -> Doc ann
-parensIfRule e = case e of
-  Regulative{} -> parensIfNeeded e
-  _ -> printWithLayout e
+-- | The operand of a HENCE or LEST, in brackets as the 'Regulative' arm of the
+-- 'Expr' printer brackets it ('parensIfNeeded': all but a literal, a name, a
+-- call without arguments and a REFUSE), except a WHERE and a call with
+-- arguments, which are printed bare. A rule, an IF, a BREACH or a RAND or ROR
+-- of rules has a tail that a LEST that follows it on one line could join, which
+-- parses, and means something else. A WHERE stands on lines of its own, and a
+-- call ends at the keyword that follows it.
+parensIfClause :: LayoutPrinterWithName n => Expr n -> Doc ann
+parensIfClause e = case carameliseNode e of
+  Where{} -> printWithLayout e
+  App{} -> printWithLayout e
+  _ -> parensIfNeeded e
 
 -- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
 -- joined by the given layout.
@@ -819,8 +821,8 @@ prettyObligationWith joinParts p a t f l =
     , printWithLayout a
     ]
     <> mprint "WITHIN" t
-    <> foldMap (\ x -> ["HENCE" <+> parensIfRule x]) f
-    <> foldMap (\ x -> ["LEST" <+> parensIfRule x]) l
+    <> foldMap (\ x -> ["HENCE" <+> parensIfClause x]) f
+    <> foldMap (\ x -> ["LEST" <+> parensIfClause x]) l
 
 mprint :: (Foldable t, LayoutPrinter a) => Doc ann -> t a -> [Doc ann]
 mprint kw = foldMap \x -> [kw <+> printWithLayout x]

@@ -122,6 +122,26 @@ spec = describe "the result of many obligations" $ do
         ]
         `shouldReturn` Text.words "PARTY Alice MUST act WITHIN 4 HENCE (PARTY Bob MUST pay WITHIN 3) LEST (PARTY Bob MUST act WITHIN 9)"
 
+  -- An IF, a BREACH and a RAND under the HENCE have a tail that the LEST after
+  -- them could join, as a rule has: they are in brackets too. A call and a WHERE
+  -- are not, as above.
+  describe "an IF, a BREACH or a RAND under the HENCE of an obligation with a LEST" $ do
+    let under hence = wordsOfResult
+          [ "PARTY Alice MUST act WITHIN 5"
+          , "HENCE " <> hence
+          , "LEST (PARTY Bob MUST act WITHIN 9)"
+          ]
+        outer hence = Text.words ("PARTY Alice MUST act WITHIN 4 HENCE " <> hence <> " LEST (PARTY Bob MUST act WITHIN 9)")
+    it "brackets an IF" $
+      under "(IF TRUE THEN PARTY Bob MUST pay WITHIN 3 ELSE FULFILLED)"
+        `shouldReturn` outer "(IF TRUE THEN (PARTY Bob MUST pay WITHIN 3) ELSE FULFILLED)"
+    it "brackets a BREACH" $
+      under "(BREACH BY Bob BECAUSE \"late\")"
+        `shouldReturn` outer "(BREACH BY Bob BECAUSE \"late\")"
+    it "brackets a RAND" $
+      under "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
+        `shouldReturn` outer "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
+
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever
