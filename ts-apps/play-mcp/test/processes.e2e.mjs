@@ -3,7 +3,7 @@
 //      appears after Logic maps, draws one figure per regulative rule labelled with the drawing engine's build, enlarges
 //      without the what-if help, goes away with "Fix the problems" when the notebook has an error and comes back when it is fixed;
 //   2. a server WITHOUT it: the block never appears;
-//   3. the standalone page opened from a file (PAGE given): the block says process graphs need the server.
+//   3. the standalone page opened from a file (PAGE given): no block, because there is no server to ask.
 // Not part of `node --test` (it needs a browser):
 //   CHROME=<Chrome binary> PLAYWRIGHT=<playwright/index.mjs> PLAY_MCP_ENGINE_DIR=<main engine> PLAY_MCP_DRAW_ENGINE_DIR=<unstable engine>
 //   PLAY_MCP_STATEGRAPH_DIR=<@viz-js/viz copy> [PLAY_MCP_RENDERER_DIR=<ladder renderer>] [PAGE=<built notebook-standalone.html>]
@@ -410,23 +410,32 @@ try {
 
   if (process.env.PAGE) {
     step(
-      "the standalone page opened from a file: the block says process graphs need the server",
+      "the standalone page opened from a file has no server to ask: no Processes block at all",
     );
     const page = await browser.newPage({
       viewport: { width: 1400, height: 1000 },
     });
     await page.goto("file://" + path.resolve(process.env.PAGE));
-    await page.waitForSelector("#processes:not([hidden])");
-    assert.match(
-      (await page.textContent("#processes")).replace(/\s+/g, " "),
-      /Process graphs need the server/,
+    await page.waitForFunction(
+      () =>
+        /checked in this page/.test(
+          document.querySelector("#engine-note")?.textContent || "",
+        ),
+      null,
+      { timeout: 30000 },
     );
-    assert.deepEqual(await headings(page), [
-      "Logic maps",
-      "Processes",
-      "Results",
-      "Problems",
-    ]);
+    await new Promise((z) => setTimeout(z, 3500)); // longer than the page's wait before it would ask a server
+    assert.deepEqual(
+      await headings(page),
+      ["Logic maps", "Results", "Problems"],
+      "no Processes heading",
+    );
+    assert.equal(await page.isHidden("#processes"), true);
+    assert.doesNotMatch(
+      await page.textContent(".right"),
+      /Process graphs need the server/,
+      "no instruction to go to a server that may have no such engine",
+    );
     await shot(page, "processes-offline.png");
     await page.close();
   } else console.log("SKIPPED the offline step: PAGE is not set");

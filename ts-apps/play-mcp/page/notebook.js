@@ -1134,7 +1134,7 @@ if (document.body.classList.contains("nb")) {
   // ---- the Processes block: the compiler's own state graph of each regulative rule (PARTY ... MUST/MAY ... HENCE/LEST).
   // Drawn by the SERVER, from a second, newer L4 build than the one that checks the notebook (the page that carries an
   // engine carries only the checking one, so its size does not grow). A server without that build answers {available:false}
-  // and the block never appears. Opened from disk there is no server: the block says so.
+  // and the block never appears. Opened from disk there is no server to ask, and no block.
   // The server draws one rule per call (each call checks the whole notebook again, seconds on a big one), so the page asks
   // for the list of rules, then for each in turn; it stops when the notebook has moved on and starts again. Figures from the
   // last round stay on screen, dimmed, until each is replaced.
@@ -1347,13 +1347,8 @@ if (document.body.classList.contains("nb")) {
       if (procAgain) processesSoon(retryMs);
     }
   }
-  if (!ROOM) {
-    // Opened from a file: this page carries the checking engine only, and the process graphs come from the server.
-    procHead.hidden = procBox.hidden = false;
-    procSay(
-      "Process graphs need the server: this page is open from a file and has no connection to one. Open the notebook from its link (the one with its code) to see them.",
-    );
-  }
+  // Opened from a file there is no server to ask, so no block: the page cannot know whether a server it is not connected to has
+  // a drawing engine, and a message sending the person to one that may have none would be wrong as often as right.
   // With the page's own engine: check what is on screen now, as the person types. Without it: ask the server per version.
   let viewTimer = null,
     viewSeq = 0,
