@@ -8,7 +8,7 @@
   import ConversationLead from './conversation-lead.svelte'
 
   // The session history (its own view in the primary sidebar): New
-  // session, then Active chats and Archived chats, each grouped by day.
+  // session, then Active sessions and Archived sessions, each grouped by day.
   // A row's archive and delete buttons show on hover, except while the
   // conversation runs.
   let {
@@ -73,8 +73,8 @@
   </div>
 
   <div class="history-scroll">
-    {@render section('active', 'Active chats', active, activeOpen)}
-    {@render section('archived', 'Archived chats', archived, archivedOpen)}
+    {@render section('active', 'Active sessions', active, activeOpen)}
+    {@render section('archived', 'Archived sessions', archived, archivedOpen)}
   </div>
 </div>
 

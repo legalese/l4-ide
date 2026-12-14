@@ -30,7 +30,7 @@
     waiting?: boolean
     /** To the left of the menu: a cloud session's Clone / Sync. */
     action?: Snippet
-    /** In the history's Archived chats. */
+    /** In the history's Archived sessions. */
     archived?: boolean
     onStop?: () => void
     /** Archive (true) or bring back (false); without it, no menu item
@@ -205,8 +205,8 @@
                     ? 'Stop the session before archiving it'
                     : 'Stop the turn before archiving it'
                   : archived
-                    ? 'Back to Active chats'
-                    : 'Move to Archived chats'}
+                    ? 'Back to Active sessions'
+                    : 'Move to Archived sessions'}
                 onclick={archiveConversation}
                 >{archived ? 'Unarchive session' : 'Archive session'}</button
               >
