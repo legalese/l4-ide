@@ -266,13 +266,26 @@ linesSpec = describe "a value with line breaks of its own" $ do
     it "stands under its first operand, at the top of a result" $
       andColumns first (leaseModule "#EVAL EVALTRACE `both` 0 (LIST)")
         >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
+
+  -- The same lease with the receipt as a rule under the HENCE, which prints on
+  -- one line, holds no line break: the whole result is on one line, with its AND
+  -- inline and the rule under the HENCE in brackets.
+  it "puts a lease on one line, with its AND inline, when no part of it holds a line break" $ do
+    printed <- printedResultOf (leaseWith "PARTY Landlord MUST `issue a receipt` WITHIN 3" "#EVAL EVALTRACE `both` 0 (LIST)")
+    length (Text.lines printed) `shouldBe` 1
+    Text.words printed `shouldBe` Text.words
+      "PARTY Tenant MUST `pay rent` WITHIN 7 HENCE (PARTY Landlord MUST `issue a receipt` WITHIN 3) \
+      \AND PARTY Landlord MUST `repair the boiler` WITHIN 14 HENCE FULFILLED"
   where
     -- A rent whose payment is followed by a receipt, and some repairs, joined
     -- by RAND; the directive is the given line. The receipt is the arm of a
     -- BRANCH, which is laid out on lines of its own: a rule inside an expression
     -- prints on one line, so without it the rent would hold no line break and
     -- the AND would not stand on a line of its own.
-    leaseModule directive = Text.unlines
+    leaseModule = leaseWith "BRANCH IF TRUE THEN PARTY Landlord MUST `issue a receipt` WITHIN 3 OTHERWISE FULFILLED"
+
+    -- The same lease, with the given expression under the rent's HENCE.
+    leaseWith hence directive = Text.unlines
       [ "DECLARE Party IS ONE OF Tenant, Landlord"
       , "DECLARE Duty IS ONE OF"
       , "  `pay rent`"
@@ -285,7 +298,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "GIVETH A DEONTIC Party Duty"
       , "`rent` MEANS"
       , "  PARTY Tenant MUST `pay rent` WITHIN 7"
-      , "  HENCE BRANCH IF TRUE THEN PARTY Landlord MUST `issue a receipt` WITHIN 3 OTHERWISE FULFILLED"
+      , "  HENCE " <> hence
       , ""
       , "GIVETH A DEONTIC Party Duty"
       , "`repairs` MEANS PARTY Landlord MUST `repair the boiler` WITHIN 14"
