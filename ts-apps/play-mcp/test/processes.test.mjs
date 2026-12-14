@@ -1231,3 +1231,34 @@ test(
     }
   },
 );
+
+test("a call for an older version, read before an edit, does not push the newer version's drawings out of the cache", async () => {
+  const eng = fakeEngine();
+  const p = createProcesses({ drawEngine: eng, errorCount: async () => 0 });
+  const drawn = (name) =>
+    eng.calls.filter(([f, n]) => f === "l4_state_graph_by_name" && n === name)
+      .length;
+  await p.draw(store("n"), nbState(2), "sale");
+  assert.equal(drawn("sale"), 1);
+  // A slow request that read version 1 arrives after version 2 has been drawn: it is answered...
+  assert.equal((await p.draw(store("n"), nbState(1), "sale")).dot, DOT);
+  assert.equal(
+    drawn("sale"),
+    2,
+    "the older version is drawn for the caller that asked",
+  );
+  // ...and the newer version's drawing is still there.
+  await p.draw(store("n"), nbState(2), "sale");
+  assert.equal(drawn("sale"), 2, "version 2 was kept, not recomputed");
+  // The list is the same.
+  await p.list(store("n"), nbState(2));
+  const lenses = () => eng.calls.filter(([f]) => f === "l4_code_lenses").length;
+  const before = lenses();
+  await p.list(store("n"), nbState(1));
+  await p.list(store("n"), nbState(2));
+  assert.equal(
+    lenses(),
+    before + 1,
+    "only the older version's list was asked for again",
+  );
+});

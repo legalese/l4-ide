@@ -68,6 +68,10 @@ export function createProcesses({
   const cache = new Map(); // store.dir -> {version, listP, drawn: Map(name -> Promise<drawing>)}
   const slot = (store, s) => {
     let c = cache.get(store.dir);
+    // A call that read an older version than the one kept (a slow request that began before an edit) is answered from a slot of
+    // its own, which is not kept: replacing the newer version's entry with it would throw away drawings the next call needs.
+    if (c && c.version > s.version)
+      return { version: s.version, listP: null, drawn: new Map() };
     if (!c || c.version !== s.version)
       c = { version: s.version, listP: null, drawn: new Map() };
     cache.delete(store.dir); // re-insert: the Map's order is the recency order
