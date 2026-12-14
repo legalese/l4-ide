@@ -222,6 +222,16 @@ spec = describe "the result of many obligations" $ do
       residual "`b` ROR (`c` RAND `aR`)" `shouldReturn`
         Text.words ("(" <> bob <> ") OR ((" <> carol <> ") AND " <> aliceLest <> ")")
 
+  -- In a list a comma follows the obligation, and the branches of a CONSIDER under
+  -- its HENCE take it for their separator: the CONSIDER is in brackets.
+  describe "a list of obligations whose HENCE is a CONSIDER" $
+    it "has the CONSIDER in brackets" $ do
+      printed <- resultOf
+        [ ("x", "PARTY Alice MUST act WITHIN 5 HENCE (CONSIDER TRUE WHEN TRUE THEN FULFILLED, WHEN FALSE THEN PARTY Bob MUST pay WITHIN 3)") ]
+        [ "#EVAL LIST (EVALTRACE `x` 0 (LIST)), (EVALTRACE `x` 0 (LIST))" ]
+      let item = "PARTY Alice MUST act WITHIN 5 HENCE (CONSIDER TRUE WHEN TRUE THEN FULFILLED WHEN FALSE THEN PARTY Bob MUST pay WITHIN 3)"
+      Text.words printed `shouldBe` Text.words ("LIST " <> item <> ", " <> item)
+
   -- A result that was not traced still holds its operands as expressions. An AND
   -- inside an OR, or an OR inside an AND, is in brackets there too, the last
   -- operand included: the parser binds RAND tighter than ROR, so `c AND a OR b`
