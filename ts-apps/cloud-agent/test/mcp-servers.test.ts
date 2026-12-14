@@ -24,8 +24,11 @@ interface Seen {
   session: string | null
 }
 
-/** Two fake MCP servers behind a fake fetch. */
-function mcpFetch(opts: { sse?: boolean; status?: () => number } = {}): {
+/** Two fake MCP servers behind a fake fetch. `status` answers each
+ *  request; 200 by default. */
+function mcpFetch(
+  opts: { sse?: boolean; status?: (req: Seen) => number } = {}
+): {
   fetch: typeof fetch
   seen: Seen[]
 } {
@@ -38,13 +41,14 @@ function mcpFetch(opts: { sse?: boolean; status?: () => number } = {}): {
       method: string
       params?: { name?: string; arguments?: Record<string, unknown> }
     }
-    seen.push({
+    const req: Seen = {
       url,
       method: body.method,
       auth: headers.get('authorization'),
       session: headers.get('mcp-session-id'),
-    })
-    const status = opts.status?.() ?? 200
+    }
+    seen.push(req)
+    const status = opts.status?.(req) ?? 200
     if (status !== 200) return new Response('no', { status })
     let result: unknown = {}
     if (body.method === 'tools/list') {
@@ -84,6 +88,12 @@ function mcpFetch(opts: { sse?: boolean; status?: () => number } = {}): {
   }) as typeof fetch
   return { fetch: f, seen }
 }
+
+/** Every server needs a sign-in. */
+const signIn = (req: Seen) => (req.auth ? 200 : 401)
+/** `docs` needs a sign-in; `crm` doesn't. */
+const docsSignIn = (req: Seen) =>
+  req.url.startsWith('https://docs') && !req.auth ? 401 : 200
 
 describe('McpServers', () => {
   let root: string
@@ -141,19 +151,40 @@ describe('McpServers', () => {
   }
 
   test('publishes a public key and registers as a tool provider', async () => {
-    const mcp = new McpServers({ fetch: mcpFetch().fetch })
+    const mcp = new McpServers({ fetch: mcpFetch({ status: signIn }).fetch })
     await mcp.start(ctx)
     const { publicKey } = mcp.sessionStateFields()
     assert.match(publicKey ?? '', /^[A-Za-z0-9_-]{43}$/)
     assert.deepEqual(providers, [mcp])
-    // Nothing is advertised before credentials arrive.
+    // Servers that need a sign-in advertise nothing before credentials.
     assert.deepEqual(await mcp.listTools(), [])
   })
 
-  test('connects with sealed credentials and calls tools', async () => {
+  test('connects servers that need no sign-in at start', async () => {
     const f = mcpFetch()
     const mcp = new McpServers({ fetch: f.fetch })
     await mcp.start(ctx)
+    assert.deepEqual(
+      (await mcp.listTools()).map((t) => t.function.name),
+      ['vsmcp__docs_search_docs', 'vsmcp__crm_search_docs', 'vsmcp__crm_hidden']
+    )
+    assert.equal(
+      await mcp.callTool('vsmcp__crm_search_docs', '{"q":"open"}'),
+      'found open'
+    )
+    assert.ok(f.seen.every((s) => s.auth === null))
+    assert.deepEqual(events, [])
+  })
+
+  test('connects with sealed credentials and calls tools', async () => {
+    const f = mcpFetch({ status: docsSignIn })
+    const mcp = new McpServers({ fetch: f.fetch })
+    await mcp.start(ctx)
+    // docs turned down the try at start and asks for a sign-in.
+    await mcp.listTools()
+    assert.deepEqual(events, [
+      { type: 'auth-required', reason: 'mcp', server: 'docs' },
+    ])
     await mcp.handleCommand(
       sealed(mcp.sessionStateFields().publicKey!, {
         servers: [
@@ -165,7 +196,11 @@ describe('McpServers', () => {
     const tools = await mcp.listTools()
     assert.deepEqual(
       tools.map((t) => t.function.name),
-      [wireName('docs', 'search docs')]
+      [
+        wireName('docs', 'search docs'),
+        'vsmcp__crm_search_docs',
+        'vsmcp__crm_hidden',
+      ]
     )
     assert.equal(tools[0]!.function.name, 'vsmcp__docs_search_docs')
     const out = await mcp.callTool('vsmcp__docs_search_docs', '{"q":"leases"}')
@@ -173,12 +208,23 @@ describe('McpServers', () => {
     const docs = f.seen.filter((s) => s.url.startsWith('https://docs'))
     assert.deepEqual(
       docs.map((s) => s.method),
-      ['initialize', 'notifications/initialized', 'tools/list', 'tools/call']
+      [
+        'initialize',
+        'initialize',
+        'notifications/initialized',
+        'tools/list',
+        'tools/call',
+      ]
     )
-    assert.ok(docs.every((s) => s.auth === 'Bearer tok-1'))
+    assert.equal(docs[0]!.auth, null)
+    assert.ok(docs.slice(1).every((s) => s.auth === 'Bearer tok-1'))
     assert.equal(docs.at(-1)!.session, 'sess-1')
-    // crm got no credentials: never contacted.
-    assert.ok(!f.seen.some((s) => s.url.startsWith('https://crm')))
+    // crm needs no sign-in and got no credentials.
+    assert.ok(
+      f.seen
+        .filter((s) => s.url.startsWith('https://crm'))
+        .every((s) => s.auth === null)
+    )
     // Credentials never reach the logs.
     assert.ok(!logger.lines.some((l) => l.message.includes('tok-1')))
   })
@@ -192,7 +238,10 @@ describe('McpServers', () => {
       })
     )
     const tools = await mcp.listTools()
-    assert.equal(tools.length, 2)
+    assert.equal(
+      tools.filter((t) => t.function.name.startsWith('vsmcp__crm_')).length,
+      2
+    )
     assert.equal(
       await mcp.callTool(wireName('crm', 'search docs'), '{"q":"x"}'),
       'found x'
@@ -232,7 +281,7 @@ describe('McpServers', () => {
   })
 
   test('refuses credentials whose headers could not be sent as they are', async () => {
-    const f = mcpFetch()
+    const f = mcpFetch({ status: signIn })
     const mcp = new McpServers({ fetch: f.fetch })
     await mcp.start(ctx)
     await mcp.handleCommand(
@@ -244,7 +293,8 @@ describe('McpServers', () => {
       })
     )
     assert.deepEqual(await mcp.listTools(), [])
-    assert.equal(f.seen.length, 0)
+    // Only the tries at start, without credentials.
+    assert.ok(f.seen.every((s) => s.auth === null && s.session === null))
     assert.ok(logger.has('warn', /credentials for docs refused/))
     assert.ok(logger.has('warn', /credentials for crm refused/))
     assert.ok(!logger.lines.some((l) => l.message.includes('Bearer a')))
@@ -280,7 +330,9 @@ describe('McpServers', () => {
     release()
     const tools = await mcp.listTools()
     assert.deepEqual(
-      tools.map((t) => t.function.name),
+      tools
+        .map((t) => t.function.name)
+        .filter((n) => n.startsWith('vsmcp__docs_')),
       ['vsmcp__docs_search_docs']
     )
     assert.equal(
@@ -291,7 +343,7 @@ describe('McpServers', () => {
   })
 
   test('ignores credentials sealed for another session or key', async () => {
-    const mcp = new McpServers({ fetch: mcpFetch().fetch })
+    const mcp = new McpServers({ fetch: mcpFetch({ status: signIn }).fetch })
     await mcp.start(ctx)
     const other = generateSealingKeyPair()
     await mcp.handleCommand(

@@ -41,9 +41,10 @@ Plugins (`RunnerPlugin` in `runner.ts`):
   key rides on every running/busy/waiting `session-state` event;
   `mcp-credentials` is opened with `mcpCredentialsContext(sid)`, validated,
   and merged by server name (re-sent credentials replace the old ones). The
-  HTTP servers from `session.json` connect once their credentials arrive
-  (streamable HTTP, JSON or SSE responses) and appear as `vsmcp__<server>_<tool>`
-  tools. A 401/403 or an expired token emits `auth-required { reason: "mcp",
+  HTTP servers from `session.json` are tried at start without credentials, so
+  one that needs no sign-in just works; the others connect once their
+  credentials arrive (streamable HTTP, JSON or SSE responses). They appear as
+  `vsmcp__<server>_<tool>` tools. A 401/403 or an expired token emits `auth-required { reason: "mcp",
 server }` once per credential. stdio servers never reach a cloud session.
 
 ## Run records

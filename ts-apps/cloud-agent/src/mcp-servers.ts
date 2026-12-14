@@ -100,8 +100,10 @@ export function wireName(server: string, tool: string): string {
  *   repeating a command is harmless. Plaintext never touches disk or
  *   logs.
  * - Servers come from `session.json` (names and https URLs only; stdio
- *   servers never get there) and connect once their credentials arrive,
- *   over streamable HTTP (JSON or SSE responses, `Mcp-Session-Id`).
+ *   servers never get there). Each is tried at start without credentials,
+ *   so a server that needs no sign-in just works; one that answers 401 or
+ *   403 reports `auth-required` and connects once its credentials arrive.
+ *   Streamable HTTP (JSON or SSE responses, `Mcp-Session-Id`).
  *   `transport: 'sse'` servers are spoken to the same way, as the
  *   extension does.
  * - A 401/403, or credentials past their `expiresAt`, emits
@@ -150,6 +152,9 @@ export class McpServers implements RunnerPlugin, ToolProvider {
     }
     if (this.servers.size > 0) ctx.providers.push(this)
     this.logger.info(`mcp: ${this.servers.size} server(s) configured`)
+    // Servers that need no sign-in connect now; the others when their
+    // credentials arrive.
+    for (const server of this.servers.values()) void this.connect(server)
   }
 
   sessionStateFields(): { publicKey?: string } {
