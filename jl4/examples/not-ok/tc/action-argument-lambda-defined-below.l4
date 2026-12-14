@@ -21,6 +21,9 @@
 -- `check/type-mismatch` in the function slot, and none draws "cannot be
 -- compared". A NUMBER can be compared; it does not fit the slot.
 --
+-- A polymorphic function (`same`) is refused once, alone in a function slot and
+-- in a list in a LIST OF function slot.
+--
 -- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
 -- lambda defined below the rule is refused there too (`follow`, `step`).
 --
@@ -93,6 +96,14 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer MUST scale seven WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
+`a polymorphic function in a function slot` MEANS
+    PARTY Buyer MUST scale same WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list of a polymorphic function` MEANS
+    PARTY Buyer MUST follow (LIST same) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
 `a later value as the tail of a list pattern` MEANS
     PARTY Buyer MUST follow (first FOLLOWED BY later) WITHIN 30 HENCE FULFILLED LEST BREACH
 
@@ -107,3 +118,8 @@ step MEANS GIVEN x YIELD x TIMES 2
 later MEANS LIST (GIVEN x YIELD x PLUS 5)
 
 seven MEANS 7
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`same` x MEANS x

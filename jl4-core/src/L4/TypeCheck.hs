@@ -3413,11 +3413,12 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
       slotHolds <- maybe (pure False) holdsFunctionNow slotType
       pinnedUnknown <- hasUnsolvedNow tyNow
-      let slotRefuses = slotHolds && pinnedUnknown
       --
       -- A value of a type that holds a function, a @LIST OF@ functions, is not
       -- comparable either: comparing two lists compares their elements.
       pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
+      -- Beside either of those the value is already refused, and once is enough.
+      let slotRefuses = slotHolds && pinnedUnknown && not (pinnedFunction || pinnedHolds)
       let notComparable = pinnedFunction || pinnedHolds || slotRefuses
       when (pinnedFunction || pinnedHolds) $ do
         shown <- declaredTypeOf rexpr tyNow
