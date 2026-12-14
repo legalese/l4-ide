@@ -766,30 +766,19 @@ parensIfOpenTailed e
       Event{}       -> True
       _             -> False
 
-prettyObligation
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
--- `vcatHard`, not `vcat`: an obligation that is an operand of RAND or ROR is
--- printed inside the `group` of 'prettyConj', where a plain `vcat` flattens to
--- nothing under the Unbounded layout and printed `(PARTY BuyerMUST pay n ...`.
--- Outside a group `vcat` and `vcatHard` both give a newline.
--- `align`: 'L4.Parser.obligation' reads each part of an obligation from the
--- column of its own PARTY, so the later lines have to sit under it, also when
--- the obligation is not the first thing on its line: the HENCE or LEST of
--- another, or the arm of a BRANCH. Printed at the enclosing column they did not
--- parse. An obligation that starts its line prints as before; one that does not
--- changes in indentation, which shows in the text `#EVAL` prints for it.
-prettyObligation = prettyObligationWith (align . vcatHard)
-
 -- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
--- obligation in a constructor or a list. It prints on one line when it can, and
--- as 'prettyObligation' does when a part of it holds a hard line break.
+-- obligation in a constructor or a list. It prints on one line when it can.
+-- When a part of it holds a hard line break (a BRANCH, a WHERE, an event, a
+-- breach, a string with a line break in it), the 'Prettyprinter.group' cannot
+-- flatten, and each part (the PARTY, the action, WITHIN, HENCE and LEST) stands
+-- on a line of its own, aligned under the PARTY, where 'L4.Parser.obligation'
+-- reads each part from.
 --
--- 'prettyObligation' aligns an obligation's lines under its own PARTY. In a
+-- On one line an obligation has no column to keep. On lines it has one: in a
 -- result an obligation often starts partway along a line, after the @AND@ of a
--- 'Lazy.ValROp' or a comma in a list, so a chain of them would be indented
--- further at each link, and the text would grow with the square of its length.
--- A line has no column to keep.
+-- 'Lazy.ValROp' or a comma in a list, so a chain of obligations on lines would
+-- be indented further at each link, and the text would grow with the square of
+-- its length.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -798,8 +787,8 @@ prettyObligation = prettyObligationWith (align . vcatHard)
 -- @vsep@ or 'pretty': a hard break fails the flattening and the group keeps its
 -- lines.
 --
--- Not covered: a list of obligations that each hold an obligation in their
--- HENCE or LEST, which still takes the square of its length.
+-- Not covered: a list of obligations that each hold a part on lines of their
+-- own (a BRANCH in the HENCE, say), which still takes the square of its length.
 prettyResidualObligation
   :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
   => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
