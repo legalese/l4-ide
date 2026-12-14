@@ -21,6 +21,7 @@ They may not read code. Talk to them about the rule, the words of the source, an
 - `check` type-checks the whole notebook; each diagnostic names its cell and line.
 - `run` evaluates every `#EVAL` and `#ASSERT` line and gives each result with its cell and line.
 - `draw` lists the functions that have a logic map, or returns one map's structure.
+- Where the server offers it (the `draw` schema then has `kind`), `draw` with `kind: "process"` gives the state graph of a regulative rule (`PARTY … MUST/MAY … HENCE/LEST`) as the compiler draws it: with no `function` the rules that have one, with a `function` its Graphviz DOT, the same graph as states and transitions, and the build of the engine that drew it. The person sees these graphs in the notebook's Processes block; they are drawn only while the notebook checks without errors, and by a newer L4 build than the checker, whose name each figure carries. A rule that takes what follows as an input is drawn as a dead end, a state whose label begins `HENCE of`: when you describe a graph, say that it stops there, and do not read the stop as the end of the rule.
 - `open_from_commons` and `read_commons`, where the server offers them, bring in law already encoded in `legalese/commons` (see "Reading encodings from commons").
 
 ## Finding the notebook

@@ -670,11 +670,26 @@ if (document.body.classList.contains("nb")) {
   const showHint = (fig) => {
     const box = fig.querySelector(".map-scroll"),
       hint = fig.querySelector(".map-hint");
-    if (box && hint) hint.hidden = box.scrollWidth <= box.clientWidth + 1;
+    if (box && hint && !fig.closest("#processes"))
+      hint.hidden = box.scrollWidth <= box.clientWidth + 1;
   };
   addEventListener("resize", () => {
     for (const fig of $("maps").querySelectorAll(".map")) showHint(fig);
+    // The process graphs are fitted to the panel's width, so they follow it.
+    for (const fig of $("processes").querySelectorAll(".map")) {
+      const svg = fig.querySelector(".map-scroll svg");
+      if (!svg) continue;
+      sizeMap(svg, panelScale(svg));
+      const hint = fig.querySelector(".map-hint");
+      if (hint) hint.hidden = panelScale(svg) >= 0.999;
+    }
   });
+  /** The scale that fits an SVG to the width of the right-hand panel, never above its own size. */
+  const panelScale = (svg) => {
+    const vb = svg.viewBox?.baseVal,
+      w = $("processes").clientWidth;
+    return vb && vb.width && w ? Math.min(1, w / vb.width) : 1;
+  };
   // Zoom runs from 400% (a box's words about 56 px) down to 10%, or lower if that is what fits the whole map in the window.
   const ZOOMS = [
       0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4,
@@ -741,8 +756,13 @@ if (document.body.classList.contains("nb")) {
       viewBody.scrollTop = top;
     } // a redraw keeps the zoom and place
   }
+  // A process graph has no boxes to try, so its window does not say so.
+  const helpEl = document.querySelector(".map-view-help"),
+    HELP_MAP = helpEl.textContent,
+    HELP_GRAPH = "Scroll or pinch to zoom, drag to move.";
   function openView(mp) {
     viewing = mp.function;
+    helpEl.textContent = mp.process ? HELP_GRAPH : HELP_MAP;
     if (!viewDlg.open) viewDlg.showModal();
     showInView(svgFor(mp), mp.function, true);
   }
@@ -932,7 +952,20 @@ if (document.body.classList.contains("nb")) {
     title.textContent =
       plain(mp.function) + (mp.cell ? `  (cell ${mp.cell})` : "");
     cap.appendChild(title);
+    if (mp.process && mp.engine) {
+      // The graph is drawn by a different L4 build from the one that checks the notebook: say which.
+      const eng = document.createElement("span");
+      eng.className = "map-engine small";
+      eng.textContent = `engine build ${mp.engine}`;
+      eng.title =
+        "The L4 build that drew this graph. It is not the build that checks this notebook.";
+      cap.appendChild(eng);
+    }
     fig.appendChild(cap);
+    if (mp.pending) {
+      muted(fig, "Drawing…");
+      return fig;
+    }
     const svgText = svgFor(mp),
       node = svgText ? sanitizeSvg(svgText) : null;
     if (node) {
@@ -959,7 +992,10 @@ if (document.body.classList.contains("nb")) {
       box.className = "map-scroll";
       box.appendChild(node);
       fig.appendChild(box);
-      sizeMap(node, 1);
+      // A process graph is often thousands of pixels wide (one of 29 states: 3,000 by 2,500), so a 1:1 window onto it would show
+      // a corner of white space: it is shown fitted to the panel's width, as a thumbnail of its shape, and the full-window
+      // view (Enlarge, or a click) is where its words are read. Smaller ones stay at their own size.
+      sizeMap(node, mp.process ? panelScale(node) : 1);
       // A click on a box tries a value; a click elsewhere on the map opens it full-window. A press that moves (selecting
       // text, dragging a scrollbar) does neither.
       let down = null;
@@ -981,13 +1017,18 @@ if (document.body.classList.contains("nb")) {
       );
       tip.textContent = canTry(mp)
         ? "Click a box to try it true or false; click elsewhere to see the map full-window"
-        : "Click to see the map full-window";
+        : mp.process
+          ? "Click to see the graph full-window"
+          : "Click to see the map full-window";
       node.prepend(tip);
       const hint = document.createElement("p");
       hint.className = "map-hint small";
       hint.hidden = true;
-      hint.textContent =
-        "This map is wider than the panel: scroll sideways, or click it to see it full-window.";
+      hint.textContent = mp.process
+        ? "Shown smaller than its real size: click it, or Enlarge, to read it full-window."
+        : "This map is wider than the panel: scroll sideways, or click it to see it full-window.";
+      // A process graph's hint is true whenever it was scaled down; a map's whenever it is wider than the panel (showHint).
+      if (mp.process) hint.hidden = panelScale(node) >= 0.999;
       fig.appendChild(hint);
     } else {
       const p = document.createElement("p");
@@ -1043,7 +1084,7 @@ if (document.body.classList.contains("nb")) {
       showHint(fig);
     }
     if (viewing !== null) {
-      const mp = shown.get(viewing);
+      const mp = shown.get(viewing) ?? procShown.get(viewing);
       showInView(mp ? svgFor(mp) : null, viewing, false);
     }
     const res = $("results");
@@ -1084,7 +1125,234 @@ if (document.body.classList.contains("nb")) {
     $("engine-note").textContent = v.local
       ? `checked in this page (engine ${v.engine || ""})`
       : "checked by the server";
+    processesSoon();
   }
+
+  // ---- the Processes block: the compiler's own state graph of each regulative rule (PARTY ... MUST/MAY ... HENCE/LEST).
+  // Drawn by the SERVER, from a second, newer L4 build than the one that checks the notebook (the page that carries an
+  // engine carries only the checking one, so its size does not grow). A server without that build answers {available:false}
+  // and the block never appears. Opened from disk there is no server to ask, and no block.
+  // The server draws one rule per call (each call checks the whole notebook again, seconds on a big one), so the page asks
+  // for the list of rules, then for each in turn; it stops when the notebook has moved on and starts again. Figures from the
+  // last round stay on screen, dimmed, until each is replaced.
+  const procHead = $("processes-head"),
+    procBox = $("processes"),
+    procNote = $("processes-note");
+  const procShown = new Map(); // function -> the drawing as last received ({function, cell, engine, svg, error, process})
+  let procFor = -1,
+    procBusy = false,
+    procAgain = false,
+    procOff = false,
+    procTimer = null;
+  const procFigs = () => [...procBox.querySelectorAll("figure.map")];
+  function procSay(text) {
+    procNote.hidden = !text;
+    procNote.textContent = text || "";
+  }
+  function procClear() {
+    for (const f of procFigs()) f.remove();
+    procShown.clear();
+  }
+  /** Put the figure for `entry` in the block: replacing the one there (keeping its scroll place), or appending. */
+  // Graphviz titles each node and edge with its number, which would show as a tooltip ("12", "3->4"). They are taken out of the
+  // SVG text once, here, so that the figure in the panel and the full-window view (which draws from the same entry) agree.
+  const withoutTitles = (svg) =>
+    typeof svg === "string"
+      ? svg.replace(/<title>[\s\S]*?<\/title>/g, "")
+      : svg;
+  function procPut(entry) {
+    if (entry.svg) entry = { ...entry, svg: withoutTitles(entry.svg) };
+    const old = procFigs().find((f) => f.dataset.fn === entry.function),
+      prev = procShown.get(entry.function);
+    procShown.set(entry.function, entry);
+    const same =
+      old &&
+      prev &&
+      !prev.pending &&
+      !entry.pending &&
+      prev.svg === entry.svg &&
+      prev.error === entry.error &&
+      prev.cell === entry.cell &&
+      prev.engine === entry.engine;
+    if (same) {
+      old.classList.remove("stale");
+      return;
+    }
+    const sc = old?.querySelector(".map-scroll"),
+      keep = sc ? [sc.scrollLeft, sc.scrollTop] : null;
+    const fig = figureFor(entry);
+    if (old) old.replaceWith(fig);
+    else procBox.appendChild(fig);
+    const box = fig.querySelector(".map-scroll");
+    if (box && keep) {
+      box.scrollLeft = keep[0];
+      box.scrollTop = keep[1];
+    }
+    showHint(fig);
+    if (viewing === entry.function && !entry.pending)
+      showInView(svgFor(entry), entry.function, false);
+  }
+  function procOrder(names) {
+    const have = procFigs().map((f) => f.dataset.fn);
+    if (have.join("\n") === names.join("\n")) return;
+    for (const fn of names) {
+      const f = procFigs().find((x) => x.dataset.fn === fn);
+      if (f) procBox.appendChild(f); // moves it, so the block follows the notebook's order
+    }
+  }
+  let procOmitted = 0; // rules the server left out because the notebook has more than it draws
+  function procLimit() {
+    const stubs = [...procShown.values()].some((e) => e.dead_ends > 0);
+    procSay(
+      [
+        procOmitted > 0
+          ? `Drawn: ${procShown.size} of the notebook's ${procShown.size + procOmitted} rules (the server draws only so many for one notebook).`
+          : "",
+        stubs
+          ? 'A box that begins "HENCE of" is where a rule takes what follows as an input: the drawing stops there, although the rule goes on.'
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+  function processesSoon(ms = 1200) {
+    if (!ROOM || procOff) return;
+    clearTimeout(procTimer);
+    procTimer = setTimeout(refreshProcesses, ms);
+  }
+  async function refreshProcesses() {
+    if (!ROOM || procOff || V < 0) return;
+    if (procBusy) {
+      procAgain = true;
+      return;
+    }
+    if (V === procFor) return;
+    procBusy = true;
+    procAgain = false;
+    let retryMs = 1500;
+    try {
+      const list = await api("processes", { ...nb, list: true });
+      if (list.available === false) {
+        procOff = true; // this server has no drawing engine: no block, and no more asking
+        return;
+      }
+      procHead.hidden = procBox.hidden = false;
+      if (list.busy) {
+        // The one drawing engine every notebook shares has its hands full: wait, and ask again.
+        procSay("The drawing engine is busy; trying again shortly.");
+        retryMs = 5000;
+        procAgain = true;
+        return;
+      }
+      if (list.isError)
+        throw new Error(
+          list.error || "the server could not list the processes",
+        );
+      procOmitted = list.omitted || 0;
+      if (list.errors > 0) {
+        procClear();
+        procSay("Fix the problems below to see the process graphs.");
+        procFor = list.version;
+        return;
+      }
+      const names = list.functions.map((f) => f.function);
+      if (!names.length) {
+        procClear();
+        procSay(
+          "A process graph appears here for each regulative rule (PARTY … MUST or MAY …) once the notebook checks clean.",
+        );
+        procFor = list.version;
+        return;
+      }
+      for (const f of procFigs()) {
+        if (!names.includes(f.dataset.fn)) {
+          procShown.delete(f.dataset.fn);
+          f.remove();
+        } else f.classList.add("stale");
+      }
+      for (const f of list.functions)
+        if (!procShown.has(f.function))
+          procPut({
+            function: f.function,
+            cell: f.cell,
+            process: true,
+            pending: true,
+          });
+      procOrder(names);
+      procLimit();
+      let done = true;
+      for (const f of list.functions) {
+        if (V > list.version) {
+          done = false; // the notebook moved on: start again from its new version
+          break;
+        }
+        let r;
+        try {
+          r = await api("processes", { ...nb, function: f.function });
+        } catch (e) {
+          if (e.status === 429) {
+            procSay("The server asked us to slow down; trying again shortly.");
+            retryMs = 10000;
+            procAgain = true;
+            done = false;
+            break;
+          }
+          procPut({
+            function: f.function,
+            cell: f.cell,
+            process: true,
+            error: `could not draw this rule (${e.message})`,
+          });
+          continue;
+        }
+        if (r.busy) {
+          procSay("The drawing engine is busy; trying again shortly.");
+          retryMs = 5000;
+          procAgain = true;
+          done = false;
+          break;
+        }
+        if (r.version !== list.version) {
+          done = false;
+          break;
+        }
+        const e = r.processes?.[0];
+        procPut(
+          e
+            ? { ...e, process: true }
+            : {
+                function: f.function,
+                cell: f.cell,
+                process: true,
+                error: r.error || "no drawing",
+              },
+        );
+        procLimit();
+      }
+      if (done) procFor = list.version;
+      else procAgain = true;
+    } catch (e) {
+      if (e.status === 404)
+        procOff = true; // an older server that has no such call
+      else if (e.status === 429) {
+        procHead.hidden = procBox.hidden = false;
+        procSay("The server asked us to slow down; trying again shortly.");
+        retryMs = 10000;
+        procAgain = true;
+      } else {
+        procHead.hidden = procBox.hidden = false;
+        procSay(`The process graphs could not be drawn: ${e.message}`);
+        retryMs = 5000;
+        procAgain = true;
+      }
+    } finally {
+      procBusy = false;
+      if (procAgain) processesSoon(retryMs);
+    }
+  }
+  // Opened from a file there is no server to ask, so no block: the page cannot know whether a server it is not connected to has
+  // a drawing engine, and a message sending the person to one that may have none would be wrong as often as right.
   // With the page's own engine: check what is on screen now, as the person types. Without it: ask the server per version.
   let viewTimer = null,
     viewSeq = 0,
