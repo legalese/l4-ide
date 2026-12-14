@@ -442,7 +442,9 @@ Two different inputs of a rule may be equal when the rule runs, and an input may
 - A pinned action and a call to a rule: `eat MEANS Action OF Eater, "eat"` is performed by Eater.
   A call to a rule is read _through_ the rule's body: when the body is a constructor applied to the rule's inputs, the call's arguments are put in for the inputs, and the performer is the one the rule builds into its act.
   So `send Alice Bob` is performed by Alice, `swap Alice Bob` with `swap a b MEANS Msg OF b, a, "hi"` by Bob, and a call that leaves an input to its `TYPICALLY` default is performed by that default.
-  The rule must be declared earlier in the same file, and its body must be that plain application; a chain of constants longer than eight links is not followed, and nothing is said of it.
+  The rule must be declared earlier in the same file, and its body must be one the check can read: a constructor applied to the rule's inputs, a call to another rule that is read the same way, a constant, a named construction, or a record update.
+  A chain of constants, each defined as the one before, is followed for at most 256 links, and a chain of rules, each calling the one before, for at most 127 rules; a longer one is not followed and nothing is said of it.
+  The limit is one count of 256 steps, where a rule called, a constant named and an argument passed back to its caller are one step each, so a chain mixing them is cut at another length.
 - A named construction, an event, a parenthesised action, and a record update, on the constructor's declared fields.
 
 **Which field is the performer** is decided by the declared types of the constructor's fields, not by the values written in them: it is the first field whose type is the actor type, and the check stops there.
@@ -455,7 +457,8 @@ So `` PARTY `the Council` MUST `copy to` x `the Committee` `` is accepted, with 
 - the performer field holds a call, a constructor with fields of its own, or a name the obligation introduces;
 - the action has no actor field (flat-union / legacy actions): nothing to check, so older contracts are untouched;
 - the action is a named constant, or a rule, declared in another file and brought in with `IMPORT` (definitions are not carried across an import), or a rule declared later in the same file than the obligation that calls it; an action written out with its fields is checked whichever file declares its constructor;
-- a rule's body is anything but a constructor applied to its inputs: a conditional, a `CONSIDER`, a `WHERE`;
+- a rule's body is anything but what the check can read, as above: a conditional, a `CONSIDER`, a `WHERE`; and a rule defined by clauses is not read either;
+- the party type takes a type parameter that is not settled when the obligation is checked, as the `NUMBER` of `GIVETH A DEONTIC (Party NUMBER) Act` is not: the check cannot tell a `Party NUMBER` from a `Party STRING`, so it says nothing;
 - the party is quantified: under `EVERY m IN …` the party is the bound member, and the check is not run.
 
 **What it still refuses, and why.**
