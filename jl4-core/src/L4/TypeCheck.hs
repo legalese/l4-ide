@@ -3313,7 +3313,7 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
     asReference pos
       | pos == InActionArgument = withoutSelectorsNamed n reference
       | otherwise               = reference
-    asBinder    = inferPatternApp ann n [] `orElse` inferPatternVar n
+    asBinder    = inferPatternApp Nothing ann n [] `orElse` inferPatternVar n
 inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
@@ -3343,7 +3343,7 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
   case (reading, patternAsExpr (PatApp ann n ps)) of
     (ReadsAsLexicalReference, Just e)  -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
-    _                                  -> inferPatternApp ann n ps
+    _                                  -> inferPatternApp slot ann n ps
 inferPatternAt slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
   -- When the pattern fills a slot that holds a list, the head fills a slot of
   -- the list's element type, and R7 refuses a pinned value against that slot
@@ -3398,19 +3398,22 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
       --
       -- The slot's own type is read the same way, but only for a value whose
-      -- own type is still an unsolved variable. A name defined LOWER in the file
-      -- than the rule, a lambda with no signature, is such a value: it has no
-      -- type yet when the action is checked, so its own type says nothing. But if
-      -- the slot holds a function, so would whatever fits it, and no function can
-      -- be compared. A value whose type is known is judged by that type: a
-      -- function, or a type that holds one, is refused as above, and any other
-      -- type goes to unification with the slot, which reports the mismatch.
+      -- own type still contains an unsolved variable, anywhere in it. A name
+      -- defined LOWER in the file than the rule, with no signature, is such a
+      -- value, and so is a list or a @MAYBE@ made of one (@LIST bump@, @JUST
+      -- bump@): its type has no function in it yet when the action is checked,
+      -- so its own type says nothing. But if the slot holds a function, so would
+      -- whatever fits it, and no function can be compared. A value whose type is
+      -- fully known is judged by that type: a function, or a type that holds
+      -- one, is refused as above, and any other type goes to unification with
+      -- the slot, which reports the mismatch.
+      --
+      -- So @NOTHING@ and an empty @LIST@, whose element type is unsolved, are
+      -- refused in a slot that holds a function, though they would compare.
       slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
       slotHolds <- maybe (pure False) holdsFunctionNow slotType
-      let pinnedUnknown = case tyNow of
-            InfVar {} -> True
-            _         -> False
-          slotRefuses = slotHolds && pinnedUnknown
+      pinnedUnknown <- hasUnsolvedNow tyNow
+      let slotRefuses = slotHolds && pinnedUnknown
       --
       -- A value of a type that holds a function, a @LIST OF@ functions, is not
       -- comparable either: comparing two lists compares their elements.
@@ -3440,8 +3443,8 @@ inferPatternVar n = do
         rn
   pure (patVar, rt, [makeKnown rn (KnownTerm rt Local)])
 
-inferPatternApp :: Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPatternApp ann n ps = do
+inferPatternApp :: Maybe (Type' Resolved) -> Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternApp slot ann n ps = do
   -- We are employing a similar strategy as in the App case for expressions.
   --
   -- 1.
@@ -3449,7 +3452,7 @@ inferPatternApp ann n ps = do
   t <- instantiate pt
 
   -- 2. - 5.
-  (rps, rt, extend) <- matchPatFunTy rn t ps
+  (rps, rt, extend) <- matchPatFunTy slot rn t ps
 
   ann' <- setAnnResolvedType rt (Just Constructor) ann
 
@@ -4265,10 +4268,14 @@ matchFunTy  argContext r t0 args =
 -- names, and we need to collect these. With a little bit of work, we could probably unify
 -- this with matchFunTy.
 --
-matchPatFunTy :: Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
-matchPatFunTy _r t []   =
+-- | Check the arguments of a constructor pattern. The slot, when it is known,
+-- is the one the whole application fills: it tells an argument whose type is
+-- still a variable of the constructor's (the @a@ of @JUST a@) what the slot
+-- makes of it, which is what R7 refuses a pinned value against.
+matchPatFunTy :: Maybe (Type' Resolved) -> Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
+matchPatFunTy _slot _r t []   =
   pure ([], t, [])
-matchPatFunTy  r t args =
+matchPatFunTy  slot r t args =
   case t of
     InfVar _ann _pre i -> do
       subst <- use #substitution
@@ -4287,14 +4294,16 @@ matchPatFunTy  r t args =
           (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args argts)
           pure (rargs, rt, concat extends)
 
-        Just t' -> matchPatFunTy r t' args
+        Just t' -> matchPatFunTy slot r t' args
     Fun _ann onts rt
       -- We know already that the type of the thing we're applying
       -- is a function, good. So we can check the number of arguments
       -- and then check the arguments against their expected result
       -- types.
       | nonts == nargs -> do
-        (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args (optionallyNamedTypeType <$> onts))
+        let argts = optionallyNamedTypeType <$> onts
+        argSlots <- argumentSlots slot rt argts
+        (rargs, extends) <- unzip <$> traverse (\ (j, e, t', s') -> descendActionPattern (checkPatternAt (Just s') (ExpectAppArgContext False r j) e t')) (zip4 [1 ..] args argts argSlots)
         pure (rargs, rt, concat extends)
 
       | otherwise -> do
@@ -4309,6 +4318,43 @@ matchPatFunTy  r t args =
       addError (IllegalApp r t (length args))
       (rargs, _, extends) <- unzip3 <$> traverse (descendActionPattern . inferPattern) args
       pure (rargs, t, concat extends)
+
+-- | The slot each argument of a constructor pattern fills, for R7. An argument
+-- keeps its own type as its slot, except where that type is still a variable of
+-- the constructor's that appears in its result type, and the application fills
+-- a slot of the same type constructor: then the slot's own component stands
+-- for it. In a slot @MAYBE OF FUNCTION FROM NUMBER TO NUMBER@, the argument of
+-- @JUST@ fills a slot that holds a function.
+argumentSlots :: Maybe (Type' Resolved) -> Type' Resolved -> [Type' Resolved] -> Check [Type' Resolved]
+argumentSlots Nothing _ argts = pure argts
+argumentSlots (Just slot) result argts = do
+  slotNow <- expandHeadNow slot
+  resultNow <- applySubst result
+  let components = shapeComponents resultNow slotNow
+  for argts \ t -> do
+    t' <- applySubst t
+    pure case t' of
+      InfVar _ _ i | Just c <- lookup i components -> c
+      _                                           -> t
+  where
+    shapeComponents :: Type' Resolved -> Type' Resolved -> [(Int, Type' Resolved)]
+    shapeComponents (InfVar _ _ i) c = [(i, c)]
+    shapeComponents (TyApp _ n ts) (TyApp _ m cs)
+      | getUnique n == getUnique m, length ts == length cs = concat (zipWith shapeComponents ts cs)
+    shapeComponents _ _ = []
+
+-- | A type after the substitution so far, with a type synonym at its head
+-- expanded.
+expandHeadNow :: Type' Resolved -> Check (Type' Resolved)
+expandHeadNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check (Type' Resolved)
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure ty') (go (fuel - 1))
+        _ -> pure ty'
 
 -- ----------------------------------------------------------------------------
 -- Forward References high level helpers
@@ -4798,6 +4844,19 @@ holdsFunctionNow = go synonymExpansionFuel
             Just t' -> go (fuel - 1) t'
             Nothing -> or <$> traverse (go fuel) ts
         _             -> pure False
+
+-- | Does a type still contain an unsolved inference variable, anywhere in it,
+-- after the substitution so far?
+hasUnsolvedNow :: Type' Resolved -> Check Bool
+hasUnsolvedNow ty = go <$> applySubst ty
+  where
+    go :: Type' Resolved -> Bool
+    go = \ case
+      InfVar {}       -> True
+      TyApp _ _ ts    -> any go ts
+      Fun _ onts r    -> any (go . optionallyNamedTypeType) onts || go r
+      Forall _ _ t    -> go t
+      Type {}         -> False
 
 -- | The element type of a list type, as it stands now: after the substitution
 -- so far and through type synonyms.
