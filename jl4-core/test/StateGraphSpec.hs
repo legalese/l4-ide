@@ -881,6 +881,22 @@ spec = do
         -- says so rather than inventing a sink.
         [ s | s <- sg.sgStates, s.stateType == TerminalFulfilled ] `shouldBe` []
 
+    -- Review of the CONSIDER change, R3: "which rule is handed over to" is a
+    -- question about rules, and a state's name does not answer it.
+    it "records the rules a graph hands over to by identity, in sgReaches" $ do
+      let decideOf nm = fmap (.sgDecide) (graphNamed nm namedHenceSrc)
+          reachesOf nm = fmap (.sgReaches) (graphNamed nm namedHenceSrc)
+      receipt <- either (fail . show) pure (decideOf "the receipt")
+      fmap (map Just) (reachesOf "the rent") `shouldBe` Right [receipt]
+      reachesOf "the receipt" `shouldBe` Right []
+
+    it "and a loop reaches each rule from the other, and itself" $
+      withGraph (graphNamed "ping" mutualSrc) \sg -> do
+        let pong = case graphNamed "pong" mutualSrc of
+              Right g -> g.sgDecide
+              Left errs -> error (show errs)
+        map Just sg.sgReaches `shouldSatisfy` (\us -> pong `elem` us)
+
     it "captions a LEST back into the rule's own name like any other LEST arm" $
       -- The old special case said "timeout" of a prohibition.
       lestCaptions lestSelfSrc `shouldBe` Right ["violation"]

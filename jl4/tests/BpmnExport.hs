@@ -579,6 +579,7 @@ byHand nm ss ts =
     -- there is no DECIDE to name — and nothing here is about the DMN wiring,
     -- which 'defaultBpmnOptions' leaves off.
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates = ss
     , sgTransitions = ts
     , sgInitialState = 0
@@ -670,6 +671,7 @@ enclosedJoinGraph =
   StateGraph
     { sgName = "inner join first"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         [ node 1 "inner split" IntermediateState AllOf
         , node 0 "start" InitialState Linear
@@ -704,6 +706,7 @@ wideFanGraph n =
   StateGraph
     { sgName = "wide fan"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         node 0 "start" InitialState OneOf
           : [node i ("branch " <> Text.textShow i) IntermediateState Linear | i <- [1 .. n]]
@@ -727,6 +730,7 @@ wideGraph lanes len =
   StateGraph
     { sgName = "wide"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         node 0 "start" InitialState Linear
           : [node i ("step " <> Text.textShow i) IntermediateState Linear | i <- [1 .. len - 1]]
@@ -1053,6 +1057,7 @@ graphWithDeadline due =
   StateGraph
     { sgName = "unit"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         [ ContractState 0 "initial" InitialState Linear Nothing Nothing
         , ContractState 1 "Fulfilled" TerminalFulfilled Linear Nothing Nothing

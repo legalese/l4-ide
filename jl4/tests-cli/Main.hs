@@ -364,6 +364,13 @@ captionFixture = fixtureDir </> "state-graph-captions.l4"
 considerFixture :: FilePath
 considerFixture = fixtureDir </> "state-graph-consider.l4"
 
+-- | Rules named like a state graph's own start state: see the fixtures. A rule
+-- is handed over to by identity, and not because a state shares its name.
+rootInitialFixture, rootInitialOnlyFixture, rootAndLoopFixture :: FilePath
+rootInitialFixture = fixtureDir </> "bpmn-root-initial.l4"
+rootInitialOnlyFixture = fixtureDir </> "bpmn-root-initial-only.l4"
+rootAndLoopFixture = fixtureDir </> "bpmn-root-and-loop.l4"
+
 -- | A rule that starts a process and a @CONSIDER@ rule it hands over to: two
 -- regulative rules, one of which no other rule reaches. See the fixture.
 considerRootFixture :: FilePath
@@ -4461,6 +4468,19 @@ spec bin = do
       Output code2 _ serr2 <- runL4 bin ["export", "bpmn", captionFixture]
       code2 `shouldNotBe` ExitSuccess
       serr2 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+
+    -- R3 of the second review of the CONSIDER change. Which rule is handed over
+    -- to was decided by comparing state names with rule names, and every graph
+    -- starts in a state named `initial`.
+    it "decides which rule is handed over to by the rule, not by a state's name" $ do
+      -- `initial` hands over to `step`; `other` is unrelated: two roots.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", rootInitialFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- without `other`, `initial` is the one root and draws `step` inside it
+      Output code2 sout2 _ <- runL4 bin ["export", "bpmn", rootInitialOnlyFixture]
+      code2 `shouldBe` ExitSuccess
+      sout2 `shouldSatisfy` ("Process_initial" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per

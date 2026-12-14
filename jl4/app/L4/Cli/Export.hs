@@ -96,7 +96,7 @@ import L4.Dmn.Lower
 import L4.Dmn.Markdown (emitMarkdown, markdownReport)
 import L4.Interchange.Fidelity
   (FidelityNote (..), FidelityReport (..), FidelitySeverity (..), addNote, emptyReport, renderReport)
-import L4.StateGraph (ContractState (..), StateGraph (..), extractStateGraphs)
+import L4.StateGraph (StateGraph (..), extractStateGraphs)
 import L4.Syntax
 
 import L4.Cli.Common
@@ -906,8 +906,12 @@ exportBpmn opts tcRes = do
 -- hands over to it) the process is that rule's, and the others are its steps.
 -- Without the exception a file whose only rule gained a second, because a
 -- @CONSIDER@ it hands over to became a rule of its own, would stop exporting
--- without @--rule@ (review of 2c64a4b8fe, finding N3). A loop of rules has no
+-- without @--rule@ (review of the CONSIDER change, N3). A loop of rules has no
 -- root, and several unrelated rules have several; both still refuse.
+--
+-- Which rule is handed over to is decided by the rule's identity
+-- ('sgReaches', against 'sgDecide'), never by a state's name: every graph
+-- starts in a state called @initial@, and a rule can be called that.
 selectGraph :: Maybe Text -> [StateGraph] -> IO StateGraph
 selectGraph mWanted graphs = case (mWanted, graphs) of
   (_, []) -> die
@@ -926,13 +930,12 @@ selectGraph mWanted graphs = case (mWanted, graphs) of
       "No regulative rule named `" <> wanted <> "` in this module. Available: " <> names
  where
   names = Text.intercalate ", " ["`" <> g.sgName <> "`" | g <- graphs]
-  -- A graph draws every rule it hands over to as a state named after that
-  -- rule ('L4.StateGraph.wireTarget'), so a rule is handed over to when some
-  -- OTHER graph has a state of its name.
+  -- A rule is handed over to when some OTHER graph reaches it.
   roots =
     [ g
     | g <- graphs
-    , not (any (\h -> h.sgName /= g.sgName && any (\s -> s.stateName == g.sgName) h.sgStates) graphs)
+    , Just u <- [g.sgDecide]
+    , not (any (\h -> h.sgDecide /= Just u && u `elem` h.sgReaches) graphs)
     ]
   die msg = do
     hPutStrLn stderr (Text.unpack msg)

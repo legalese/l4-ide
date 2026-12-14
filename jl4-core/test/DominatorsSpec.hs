@@ -253,6 +253,7 @@ orphanGraph :: StateGraph
 orphanGraph = StateGraph
   { sgName = "orphan"
   , sgDecide = Nothing
+  , sgReaches = []
   , sgStates =
       [ ContractState 0 "initial" InitialState Linear Nothing Nothing
       , ContractState 1 "Bob must deliver" IntermediateState Linear Nothing Nothing

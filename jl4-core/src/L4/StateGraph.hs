@@ -623,6 +623,18 @@ data StateGraph = StateGraph
     -- The name cannot answer that question: whether a decide survives into the
     -- DRG at all depends on the population filter, and its emitted id depends
     -- on collisions with its siblings.
+  , sgReaches      :: [Unique]
+    -- ^ The rules this graph hands over to, by identity: every named rule an
+    -- arm of it, or of a rule it handed over to, points at, in the order of
+    -- 'Unique'. The graph draws each of them as a state, so this is the
+    -- answer to "which other rules are steps of this one's process?".
+    --
+    -- It exists because the only other record of it is the NAME of the state
+    -- a hand-over draws, and a state's name is not a rule's identity: every
+    -- graph starts in a state called @initial@, so a rule named @initial@
+    -- looked handed over to by every other rule, and a name can be shared by
+    -- two rules of different sections (review of the CONSIDER change, R3).
+    -- A graph built by hand records none, and then reaches nothing.
   , sgStates       :: [ContractState]
   , sgTransitions  :: [Transition]
   , sgInitialState :: StateId
@@ -656,6 +668,9 @@ data ExtractState = ExtractState
     -- @DECIDE@; two arms written at two different ranges that both name it
     -- must land on one state. A range identifies an /arm/ — that is what
     -- 'labelSite' carries on the edge — not the rule the arm points at.
+  , esReached     :: Set Unique
+    -- ^ Every named rule an arm has pointed at, on any path. Unlike 'esMemo'
+    -- it is never given back: it is the graph's 'sgReaches'.
   }
 
 -- | The regulative rules of a module, by the 'Unique' of their @DECIDE@:
@@ -1064,11 +1079,13 @@ runExtraction rules self name expr =
         , esTransitions = []
         , esRules = rules
         , esMemo = Map.singleton self initialStateId
+        , esReached = Set.empty
         }
       finalState = St.execState (extractExpr Nothing expr) initialState
   in StateGraph
        { sgName = name
        , sgDecide = Just self
+       , sgReaches = Set.toAscList finalState.esReached
        , sgStates = reverse finalState.esStates
        , sgTransitions = reverse finalState.esTransitions
        , sgInitialState = initialStateId
@@ -1305,6 +1322,7 @@ wireTarget from label ttype otherName expr = do
       extractDeonton (Just entryId) obl
 
     TargetNamed u name body -> do
+      St.modify $ \st -> st { esReached = Set.insert u st.esReached }
       memo <- St.gets (.esMemo)
       case Map.lookup u memo of
         Just sid -> addTransition from sid label ttype
