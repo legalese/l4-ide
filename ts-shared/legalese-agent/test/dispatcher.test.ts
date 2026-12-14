@@ -78,8 +78,8 @@ describe('ToolDispatcher', () => {
   test('runs a move, snapshots and opens its target', async () => {
     const { ws, dispatcher: d } = dispatcher({
       files: { 'tmp/a.txt': 'new', 'a.txt': 'old' },
-      // A move deletes its source: allowed here, asked by default.
-      permissions: { 'fs.delete': 'always' },
+      // Moves: allowed here, asked by default.
+      permissions: { 'fs.move': 'always' },
     })
     assert.equal(d.categoryFor('fs__copy_file'), 'fs.edit')
     const call = {
@@ -96,15 +96,15 @@ describe('ToolDispatcher', () => {
     assert.equal(d.resolveFile(call), 'file:///ws/a.txt')
   })
 
-  // A copy creates (and with overwrite replaces), a move also deletes:
-  // each needs what the dedicated tool would.
+  // A copy creates (and with overwrite replaces), a move also removes
+  // its source: each needs what it does.
   test('a copy or move needs the permissions of what it does', async () => {
     const move = {
       callId: 'c1',
       name: 'fs__copy_file',
       argsJson: '{"from":"a.txt","to":"b.txt","deleteSource":true}',
     }
-    // Deletes ask by default: so does a move.
+    // Moves ask by default.
     const asked = dispatcher({ files: { 'a.txt': 'x' } })
     asked.interaction.autoDecision = 'deny'
     assert.equal(
@@ -117,13 +117,46 @@ describe('ToolDispatcher', () => {
     ])
     assert.equal(asked.ws.get('a.txt'), 'x')
 
+    // Allowing moves doesn't allow deletes, and deletes that ask don't
+    // make a move ask.
+    const moves = dispatcher({
+      files: { 'a.txt': 'x' },
+      permissions: { 'fs.move': 'always' },
+    })
+    assert.equal(moves.dispatcher.permissionFor('fs__delete_file'), 'ask')
+    assert.equal((await moves.dispatcher.run(move, ctxA)).ok, true)
+    assert.deepEqual(moves.interaction.approvalRequests, [])
+    assert.equal(moves.ws.get('b.txt'), 'x')
+    assert.equal(moves.ws.get('a.txt'), undefined)
+
+    // Allowing deletes doesn't allow moves.
+    const deletes = dispatcher({
+      files: { 'a.txt': 'x' },
+      permissions: { 'fs.delete': 'always' },
+    })
+    assert.equal(
+      deletes.dispatcher.permissionFor(move.name, move.argsJson),
+      'ask'
+    )
+
+    const noMoves = dispatcher({
+      files: { 'a.txt': 'x' },
+      permissions: { 'fs.move': 'never' },
+    })
+    const refused = await noMoves.dispatcher.run(move, ctxA)
+    assert.equal((refused as { code?: string }).code, 'denied')
+    assert.match((refused as { error: string }).error, /"fs\.move"/)
+
+    // A move removes a file: with deletes off it doesn't run, even
+    // when moves are allowed.
     const noDeletes = dispatcher({
       files: { 'a.txt': 'x' },
-      permissions: { 'fs.delete': 'never' },
+      permissions: { 'fs.delete': 'never', 'fs.move': 'always' },
     })
     const denied = await noDeletes.dispatcher.run(move, ctxA)
     assert.equal((denied as { code?: string }).code, 'denied')
     assert.match((denied as { error: string }).error, /"fs\.delete"/)
+    assert.equal(noDeletes.ws.get('a.txt'), 'x')
 
     const noCreates = dispatcher({
       files: { 'a.txt': 'x' },

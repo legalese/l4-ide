@@ -168,7 +168,8 @@
      *  post-creation; opening it shows the new content as a plain
      *  editor tab — no diff). For `edited` it points at the FIRST
      *  edit call in the turn, so the applied-diff view shows the
-     *  full turn-wide delta rather than just the last edit. */
+     *  full turn-wide delta rather than just the last edit. A move's
+     *  two rows share one. */
     callId: string
   }
   const fileChanges = $derived.by<FileChange[]>(() => {
@@ -437,7 +438,9 @@
             {@render filesAction?.()}
           </div>
           <ul class="review-list">
-            {#each fileChanges as change (change.callId)}
+            <!-- Keyed by path: one row per path, while a move's two rows
+                 (its source and its target) share a call id. -->
+            {#each fileChanges as change (change.path)}
               <li class="review-row">
                 <span class="review-action review-action-{change.action}"
                   >{change.action}</span
