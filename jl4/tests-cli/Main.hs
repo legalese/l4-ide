@@ -4895,6 +4895,15 @@ spec bin = do
       batchResults bin (fixtureDir </> "batch-trace.l4") (fixtureDir </> "batch-trace.json") "doubled"
         `shouldReturn` [String "FULFILLED", Number 42]
 
+  -- A #TRACE whose start is written `AT (s WHERE s MEANS 0)` has to print with
+  -- the start in brackets: bare, `AT s WHERE ... WITH` does not parse, the
+  -- WHERE ending the directive's start where the parser wants a WITH. The
+  -- expected results are the fixture's own, under `l4 run`.
+  describe "l4 batch keeps a #TRACE whose start is a WHERE" $
+    it "answers instead of refusing the printed module" $
+      batchResults bin (fixtureDir </> "batch-trace-where.l4") (fixtureDir </> "batch-trace.json") "doubled"
+        `shouldReturn` [String "FULFILLED", Number 42]
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.

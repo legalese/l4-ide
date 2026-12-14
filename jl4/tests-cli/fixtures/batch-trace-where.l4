@@ -1,0 +1,25 @@
+-- The same as batch-trace.l4, but the #TRACE starts at a WHERE: its start is
+-- `start WHERE start MEANS 0`, in brackets, since a WHERE cannot stand bare
+-- between the directive's AT and WITH. `l4 batch` re-prints the module, and a
+-- printer that leaves the brackets off makes the printed text fail to parse:
+-- "unexpected WHERE, expecting %, OF, WITH".
+
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH DEONTIC Person Action
+`the duty` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN 5
+
+#TRACE `the duty` AT (start WHERE start MEANS 0) WITH
+  PARTY Alice DOES pay AT 2
+  PARTY Bob DOES deliver AT 3
+
+@export A plain computation, in a module that has a #TRACE
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+doubled n MEANS n * 2
+
+#EVAL doubled 21
