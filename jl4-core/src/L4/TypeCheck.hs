@@ -3378,23 +3378,29 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       tyNow <- applySubst ty
       pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
       --
-      -- The slot's own type is read the same way. A name defined LOWER in the
-      -- file than the rule, a lambda with no signature, has no type yet when the
-      -- action is checked, so its own type says nothing; but if the slot holds a
-      -- function, then so would whatever fits it, and no function can be
-      -- compared. A name that is not a function there does not fit the slot at
-      -- all, and is reported for that where it is defined, as before.
+      -- The slot's own type is read the same way, but only for a value whose
+      -- own type is still an unsolved variable. A name defined LOWER in the file
+      -- than the rule, a lambda with no signature, is such a value: it has no
+      -- type yet when the action is checked, so its own type says nothing. But if
+      -- the slot holds a function, so would whatever fits it, and no function can
+      -- be compared. A value whose type is known is judged by that type: a
+      -- function, or a type that holds one, is refused as above, and any other
+      -- type goes to unification with the slot, which reports the mismatch.
       slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
       slotHolds <- maybe (pure False) holdsFunctionNow slotType
+      let pinnedUnknown = case tyNow of
+            InfVar {} -> True
+            _         -> False
+          slotRefuses = slotHolds && pinnedUnknown
       --
       -- A value of a type that holds a function, a @LIST OF@ functions, is not
       -- comparable either: comparing two lists compares their elements.
       pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
-      let notComparable = pinnedFunction || pinnedHolds || slotHolds
+      let notComparable = pinnedFunction || pinnedHolds || slotRefuses
       when (pinnedFunction || pinnedHolds) $ do
         shown <- declaredTypeOf rexpr tyNow
         addError $ (if pinnedFunction then ActionPatternNotComparable else ActionPatternNotComparableHolds) rexpr shown
-      forM_ (guard (slotHolds && not pinnedFunction && not pinnedHolds) *> slotType) \ st ->
+      forM_ (guard slotRefuses *> slotType) \ st ->
         addError (ActionPatternNotComparableSlot rexpr st)
       resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
       patTy <- if notComparable then fresh (NormalName "p") else pure ty
