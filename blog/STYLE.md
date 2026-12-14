@@ -288,6 +288,8 @@ Act, the Jersey instruments — over new examples. One corpus, not two.
 
   `blog/check-post.sh` fails a post that lacks it or alters it.
 
+  For work done after the programme ended (June 2025), the last paragraph first says that the work builds on the earlier funded work, then quotes the stanza as that work's acknowledgement (Meng, 2026-12-14: it "should talk about how the current work builds on previous funded work"); the stanza stays verbatim, so `check-post.sh` still passes.
+
 - **No images that carry the argument.** A ladder diagram or a table may illustrate; the text
   must stand without it (second reader: the model).
 - **Titles are sentences,** as in the arc table. Title case is not used.
