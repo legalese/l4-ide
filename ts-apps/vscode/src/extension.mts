@@ -655,6 +655,19 @@ export async function activate(context: ExtensionContext) {
     () => auth.getUserStorageKey(),
     () => sessionHistory.changed({ local: true })
   )
+  // Saved sessions are per user, and the list is empty until the user is
+  // known. The history view can open (and start the extension) before
+  // sign-in is restored: list again once it is, or when the key changes.
+  context.subscriptions.push(
+    auth.onDidChange(() =>
+      sessionHistory.changed({ local: true, cloud: true, fresh: true })
+    ),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('legaleseAi.apiKey')) {
+        sessionHistory.changed({ local: true })
+      }
+    })
+  )
   // UserInteraction port for the sidebar chat. The chat service and
   // dispatcher are built before the sidebar messenger, so its outbound
   // channels start as no-ops; registerAiChatHandlers plugs in the
