@@ -123,8 +123,7 @@ spec = describe "the result of many obligations" $ do
         `shouldReturn` Text.words "PARTY Alice MUST act WITHIN 4 HENCE (PARTY Bob MUST pay WITHIN 3) LEST (PARTY Bob MUST act WITHIN 9)"
 
   -- An IF, a BREACH and a RAND under the HENCE have a tail that the LEST after
-  -- them could join, as a rule has: they are in brackets too. A call, a WHERE
-  -- and a BRANCH are not, as above.
+  -- them could join, as a rule has: they are in brackets too.
   describe "an IF, a BREACH or a RAND under the HENCE of an obligation with a LEST" $ do
     let under hence = wordsOfResult
           [ "PARTY Alice MUST act WITHIN 5"
@@ -141,9 +140,32 @@ spec = describe "the result of many obligations" $ do
     it "brackets a RAND" $
       under "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
         `shouldReturn` outer "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
-    it "does not bracket a BRANCH, which stands on lines of its own" $
-      under "(BRANCH IF TRUE THEN FULFILLED OTHERWISE FULFILLED)"
-        `shouldReturn` outer "BRANCH IF TRUE THEN FULFILLED OTHERWISE FULFILLED"
+
+  -- A LEST after a WHERE or a BRANCH, which stand on lines of their own, is read
+  -- as a clause of the last rule inside it, so a HENCE that a LEST follows is in
+  -- brackets whatever it is.
+  describe "a WHERE or a BRANCH under the HENCE of an obligation with a LEST" $ do
+    let withLest hence = wordsOfResult (["PARTY Alice MUST act WITHIN 5"] <> hence <> ["LEST (PARTY Bob MUST act WITHIN 9)"])
+        outerWords hence = Text.words ("PARTY Alice MUST act WITHIN 4 HENCE " <> hence <> " LEST (PARTY Bob MUST act WITHIN 9)")
+    it "brackets a WHERE" $
+      withLest ["HENCE (z WHERE z MEANS PARTY Bob MUST pay WITHIN 3)"]
+        `shouldReturn` outerWords "( z WHERE DECIDE z IS PARTY Bob MUST pay WITHIN 3)"
+    it "brackets a WHERE that defines a function" $
+      withLest
+        [ "HENCE (`pick` 1"
+        , "  WHERE"
+        , "    GIVEN n IS A NUMBER"
+        , "    GIVETH A DEONTIC Person Action"
+        , "    `pick` n MEANS PARTY Bob MUST pay WITHIN n)"
+        ]
+        `shouldReturn` outerWords "( pick OF 1 WHERE GIVEN n IS NUMBER GIVETH DEONTIC OF Person, Action DECIDE pick n IS PARTY Bob MUST pay WITHIN n)"
+    it "brackets a BRANCH whose last arm is a rule" $
+      withLest
+        [ "HENCE (BRANCH"
+        , "        IF TRUE THEN FULFILLED"
+        , "        OTHERWISE PARTY Bob MUST pay WITHIN 3)"
+        ]
+        `shouldReturn` outerWords "(BRANCH IF TRUE THEN FULFILLED OTHERWISE PARTY Bob MUST pay WITHIN 3)"
 
   -- An AND or OR after an obligation that ends in an open tail, its LEST here,
   -- would be read as part of that LEST: the obligation is in brackets. One that
