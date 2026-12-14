@@ -17,11 +17,30 @@ One small server, three ways in, notebooks of L4 cells.
   `src/rooms.mjs` keeps many notebooks, each under a random 12-character code.
 - **The tools** (`src/tools.mjs`): `get_guide`, `new_notebook` (many-notebook mode only), `read`, `edit`, `check`, `run`, `draw`, `set_selection`, `open_from_commons`, `read_commons`, and the spike-only `probe_limits`, offered only with `PLAY_MCP_PROBE_LIMITS=1` (ruled 2026-12-04).
   `check`, `run` and `draw` use the real L4 engine (`jl4-core.wasm`) in a Node worker thread that is stopped after 20 s.
+  The page's own calls are the same tools plus `view` (diagnostics, results and the logic maps as SVG, for one version) and `processes` (the Processes block, below); neither is offered to Claude.
 - **Commons** (`src/commons.mjs`): `open_from_commons` fetches one `.l4` file of `legalese/commons` and every sibling it imports, at one commit, from `raw.githubusercontent.com` (a branch name is resolved through git's own ref list, `info/refs`, which needs no API key), and adds them to a notebook one cell per file after a first cell naming the subject, encoding, commit, status and the licence of the quoted text.
   `read_commons` reads one small file. Only that one repository is reachable; `PLAY_MCP_COMMONS=off` removes both tools.
 - **The skill** (`skill/l4-notebook/`) is served over MCP (`skills/list`, `skills/get`) and by `get_guide`.
 - **The doors**: `bin/stdio.mjs` for Claude's desktop app as a local MCP server (with `PLAY_MCP_LOCAL_PORT` it also serves the page on 127.0.0.1: the local bridge); `bin/http.mjs`, stateless Streamable HTTP at `/mcp` plus the page at `/n/<code>`, bound to 127.0.0.1 behind a TLS proxy.
 - **The ladder renderer**: a copy of five files of `ts-shared/ladder-core` and `ts-shared/ladder-svg`, each with a `PINNED.json` naming the l4-ide commit it came from; the build and the host take its directory (`--renderer`, `PLAY_MCP_RENDERER_DIR`). The page of 2026-12-04 uses the copy from unstable b5227f3e0, which includes #908.
+- **Process drawings** (`src/processes.mjs`, `src/stategraph.mjs`; added 2026-12-14): the Processes block in the right-hand pane, after Logic maps, has one figure per regulative rule (`PARTY … MUST/MAY … HENCE/LEST`), the compiler's own state graph as Graphviz draws it.
+  - **Two engines** (ruled 2026-12-14): checking and running stay on the main engine (`PLAY_MCP_ENGINE_DIR`, build 20261118-e4f4bf30 when this was written); the graphs come from a SECOND engine, an unstable jl4-core WASM build that exports `l4_state_graph_by_name` (`PLAY_MCP_DRAW_ENGINE_DIR`), so the Notebook still checks what `main` reads.
+  - The second build must be from unstable `60f9d011` or later, which includes #1029 (a `CONSIDER` over a rule's input is followed as a choice).
+  - The one tried here is the CI artifact `jl4-wasm-20261214-084edcaa` of the push run 49300439128 of `PR Checks` on unstable (`gh run download <run> --repo legalese/l4-ide --name jl4-wasm-20261214-084edcaa`: `jl4-core.wasm`, `jl4-core.mjs`, `version.txt`); the engine reads the version from `version.txt` when there is no `wasm-version.txt`.
+  - Every figure says which build drew it ("engine build 20261214-084edcaa"), because it is not the build that checks.
+  - **Without `PLAY_MCP_DRAW_ENGINE_DIR` there is no Processes block, `draw` does not mention `kind`, and nothing else changes.**
+  - **Server only.** The server runs the second engine in a worker of its own (`createEngine`, the same 20 s limit per call) and turns the DOT into SVG with `@viz-js/viz` (Graphviz in one JavaScript file), loaded from `PLAY_MCP_STATEGRAPH_DIR`: a copy of that package's `dist/` and `package.json` with a `PINNED.json` naming the version (3.30.0, Graphviz 16.0.0, the pin of `ts-shared/state-graph-render`, whose approach `src/stategraph.mjs` repeats: one instance, engine `dot`, drop the prologue and the white background).
+  - The page that carries the engine carries neither a second engine nor Graphviz: its size went from 5,890,469 to 5,900,272 bytes (the page's own script, measured 2026-12-14), and a copy of it served in a room asks the server (`processes`). Opened from a file it says, in the block, that process graphs need the server.
+  - **Which rules get a graph**: the ones the drawing engine offers a state-graph code lens for (command id `l4.stateGraph`, `jl4-core/src/L4/API.hs` `l4CodeLenses`), and only when the main engine's check has no errors, as the logic maps.
+  - Where the unstable build offers no such lens there is nothing to list; a fallback that takes every regulative rule the check knows of was not built, because the check returns diagnostics, not rules.
+  - **Cost.** One engine call per rule, and each call checks the whole notebook again. Measured 2026-12-14 on a Mac with 10 cores, the Part VII main slice (`part7-act.l4`, 56 KB, 30 rules): the list 2.1 and 2.3 s, all 30 drawings 46.6 and 50.0 s the first time (about 1.6 s a rule; SVG 569 KB in all), under 1 ms from the cache.
+  - So the page asks for the list, then for each rule in turn, and stops when the notebook has moved on; the server caches per notebook version, for the eight most recently used notebooks. In the thin page in headless Chrome the first figure appeared 17 s after opening and all 30 after 64 and 69 s (two runs); the server's `view` of that notebook took 10 s of the first 17.
+  - A figure is drawn from the notebook as the server holds it, so it can lag the person's typing by a second.
+  - The `draw` tool takes `kind: "process"` where the server offers it: with no function, the rules that have a graph; with one, its DOT, the same graph as a structure (states and transitions with their labels) and the engine build.
+  - **Known limit**: a rule that takes what follows as an input is drawn as a dead end, a state whose label begins "HENCE of", and the drawing stops there although the rule goes on. The block and the tool say so when a graph has one; the Part VII main slice's `a complaint is made` has three (29 states, 49 transitions).
+  - Loud failures: a notebook with errors ("Fix the problems below…" in the block; `draw` refuses and says to call `check`), an engine call stopped after its time limit (that figure says so; not cached, the next try runs again), Graphviz refusing a DOT (that figure says so, in Graphviz's words), a drawing engine that does not export `l4_state_graph_by_name` ("no engine function").
+  - Silent ones: a server without the drawing engine shows no block at all (the person cannot tell it from a notebook with no regulative rule); a build older than #1029 does not follow a `CONSIDER` over a rule's input as a choice (the title of that pull request), and the block shows only the build's version string, not whether it has the change; a build with the export but no state-graph lens would list no rules and the block would read as if there were none (not seen: the build used here has both).
+  - Not done: `deploy/deploy.sh`, `deploy/setup-host.sh` and the desktop extension do not carry the second engine or the renderer, so a host they set up has no Processes block until they do.
 - **The page**: `page/notebook.html` + `notebook.js` (the thin page: the server checks and draws), or `deploy/build-standalone.mjs`, which builds ONE html file carrying the engine and the ladder renderer.
   In the page that carries them, each logic map is drawn at its own size with the current on, and clicking a box tries it unknown, true, false (a what-if in the page only: not saved, not sent to Claude; Reset clears it).
   A long box label breaks onto at most 3 lines no wider than 280 px, as the Commons pages are drawn (their `ladder/recipe.pinned.json` sets `leaf_wrap` 280 and 3; ruled 2026-12-05); the `draw` tool's SVG, drawn on the server, does not wrap.
@@ -38,6 +57,8 @@ It was run on Node 26.4.0 (macOS) and Node 24.23.0 (Linux); `src/render.mjs` imp
 ```
 PLAY_MCP_DIR=<dir> PLAY_MCP_ENGINE_DIR=<dir with jl4-core.mjs, jl4-core.wasm> PLAY_MCP_RENDERER_DIR=<renderer copy> [PLAY_MCP_LOCAL_PORT=18790 PLAY_MCP_STANDALONE=<built html>] node bin/stdio.mjs
 PLAY_MCP_ROOMS_DIR=<dir> PLAY_MCP_PUBLIC_URL=https://<host> PLAY_MCP_ENGINE_DIR=... PLAY_MCP_RENDERER_DIR=... [PLAY_MCP_STANDALONE=<built html>] node bin/http.mjs
+# optional, either door: process drawings (see "Process drawings")
+#   PLAY_MCP_DRAW_ENGINE_DIR=<dir with jl4-core.mjs, jl4-core.wasm of an unstable build, and wasm-version.txt or version.txt>   PLAY_MCP_STATEGRAPH_DIR=<copy of @viz-js/viz: dist/, package.json, PINNED.json>
 node deploy/build-standalone.mjs --engine <dir> --renderer <renderer copy> --esbuild <esbuild binary> --out <file.html>
 deploy/build-mcpb.sh <engine dir> <built notebook-standalone.html> <mcpb CLI> <out.mcpb>
 ```
@@ -45,11 +66,13 @@ deploy/build-mcpb.sh <engine dir> <built notebook-standalone.html> <mcpb CLI> <o
 Tests:
 
 ```
-PLAY_MCP_TEST_TMP=<scratch dir> PLAY_MCP_ENGINE_DIR=<engine dir> node --test test/notebook.test.mjs test/two-doors.test.mjs test/commons.test.mjs
+PLAY_MCP_TEST_TMP=<scratch dir> PLAY_MCP_ENGINE_DIR=<engine dir> [PLAY_MCP_DRAW_ENGINE_DIR=<unstable engine dir> PLAY_MCP_STATEGRAPH_DIR=<viz copy>] node --test test/notebook.test.mjs test/two-doors.test.mjs test/commons.test.mjs test/processes.test.mjs
 PLAY_MCP_TEST_TMP=<scratch dir> PLAY_MCP_ENGINE_DIR=<engine dir> node test/commons-net.e2e.mjs      # the real commons, over the network
 CHROME=<Chrome binary> PLAYWRIGHT=<playwright/index.mjs> BASE=<server URL> node test/commons-page.e2e.mjs   # an opened encoding, as the page shows it
 CHROME=<Chrome binary> PLAYWRIGHT=<playwright/index.mjs> BASE=<server URL> node test/page.e2e.mjs          # or BRIDGE=1 ... (see the file)
 CHROME=<Chrome binary> PLAYWRIGHT=<playwright/index.mjs> PAGE=<built html> node test/standalone.e2e.mjs     # offline, from disk
+PLAY_MCP_ENGINE_DIR=.. PLAY_MCP_DRAW_ENGINE_DIR=.. PLAY_MCP_STATEGRAPH_DIR=.. [PLAY_MCP_RENDERER_DIR=.. PAGE=<built html>] CHROME=.. PLAYWRIGHT=.. node test/processes.e2e.mjs   # the Processes block, starting its own servers
+PLAY_MCP_ENGINE_DIR=.. PLAY_MCP_DRAW_ENGINE_DIR=.. PLAY_MCP_STATEGRAPH_DIR=.. node test/processes-net.e2e.mjs   # Part VII from the real commons: how many rules, and what it costs
 ```
 
 ## Desktop extension (.mcpb)
@@ -82,6 +105,20 @@ On a machine that also has the `l4-notebook` entry in `claude_desktop_config.jso
 ## Rulings
 
 - **2026-12-04**: add the 30-day notice to the reply that opens a notebook from Commons, stop offering the connection-test tool (`probe_limits`), and add a "download .l4" button.
+
+- **2026-12-14**: the engine policy for process drawings is two engines: checking and running stay on the main engine, and the drawings come from a second, unstable one, on the server only, labelled with its build.
+
+Decided by Claude 2026-12-14, pending Meng's review (design choices inside that ruling):
+
+- The server draws one rule per call (`processes` with `list`, then `function`), and the page asks for them in turn and stops when the notebook has moved on, so a big notebook's figures arrive one by one and no single call comes near the 20 s limit.
+- Candidates come from the drawing engine's `l4.stateGraph` code lens; no fallback was built.
+- "Clean" for drawing means the main check found no errors (warnings are allowed), for the page and for Claude's `draw`.
+- Drawings are cached per notebook version, for the eight most recently used notebooks.
+- A process figure is shown fitted to the panel's width, in a window 360 px high that scrolls, with Graphviz's node and edge titles removed so they are not tooltips; Enlarge and a click open it full-window without what-if clicks.
+- The structure given to Claude marks a state whose label begins "HENCE of" as `dead_end`, and names a state's `kind` from the shape and fill the compiler draws it with (`L4.StateGraph.Dot`); `kind` is `state` when they say nothing.
+- A server without the drawing engine shows no block, and its `draw` schema has no `kind`; a page opened from a file shows the block with the reason.
+- `engine.mjs` reads `version.txt` when there is no `wasm-version.txt`, because that is the name in a CI artifact.
+- `build-standalone.mjs` matches the page's tags as Prettier writes them and stops when one is missing (a separate commit: the build had silently produced a page with no Content-Security-Policy).
 
 ## Later (directions, not built)
 
