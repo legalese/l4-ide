@@ -1,0 +1,246 @@
+-- Value-actor agreement for an action written out in the obligation: the
+-- action's own constructor applied to its fields, as in
+--
+--     PARTY `the Council` MUST `give a direction` `the Council` d WITHIN 10
+--
+-- rather than a pinned name (`eat`, in regulative-value-actor.l4) or an applied
+-- rule (`send Alice Bob`, in regulative-actor-duplex.l4). The performer is the
+-- first actor field, by the subject-first canon. This file is the positive
+-- lock-in; the rejections are in not-ok/tc/value-actor-constructor.l4.
+--
+-- The check only ever rejects a performer that is DECIDABLY a different member
+-- of the party type. Where the performer slot holds a name the pattern binds, an
+-- input of the rule, a call or a constructor with fields of its own, nothing
+-- can be said at check time, and the obligation is left to the run. Every rule
+-- below that has such a slot is accepted for that reason, and several have a
+-- later field that is a member of the party type, which must not be read as the
+-- performer. See doc/concepts/legal-modeling/actors-and-actions.md, section 7.
+
+DECLARE Who IS ONE OF `the Council`, `the Committee`, `the complainant`, `the solicitor`
+
+DECLARE Direction IS ONE OF dismiss, `refer back`
+
+DECLARE Step IS ONE OF
+    `refer the complaint` HAS `by` IS A Who
+    `give a direction`    HAS `by` IS A Who
+                              `the direction` IS A Direction
+    `copy to`             HAS `by` IS A Who
+                              `to` IS A Who
+    `apply for leave`     HAS `by` IS A Who
+
+-- The performer is written, and agrees; a field after it binds a name, and the
+-- HENCE branches on that name.
+GIVETH A DEONTIC Who Step
+`stage` MEANS
+    PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 10
+    HENCE PARTY `the Committee` MUST `give a direction` `the Committee` d WITHIN 10
+          HENCE CONSIDER d
+                WHEN dismiss THEN FULFILLED
+                WHEN `refer back` THEN PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 5
+
+#TRACE `stage` AT 0 WITH
+    AT 1 PARTY `the Council`   DOES `refer the complaint` `the Council`
+    AT 3 PARTY `the Committee` DOES `give a direction` `the Committee` dismiss
+
+#TRACE `stage` AT 0 WITH
+    AT 1 PARTY `the Council`   DOES `refer the complaint` `the Council`
+    AT 3 PARTY `the Committee` DOES `give a direction` `the Committee` `refer back`
+
+-- A quantified party: the member is the performer. The rule is not compared, by
+-- design: see doc/reference/regulative/EVERY.md.
+GIVETH A DEONTIC Who Step
+`leave` MEANS
+    EVERY a IN LIST `the complainant`, `the solicitor`
+        MAY `apply for leave` a WITHIN 30
+
+#TRACE `leave` AT 0 WITH
+    AT 4 PARTY `the solicitor` DOES `apply for leave` `the solicitor`
+
+-- The performer slot is a name the pattern binds: it matches any member, so
+-- there is nothing to compare.
+GIVETH A DEONTIC Who Step
+`any one directs` MEANS
+    PARTY `the Council` MUST `give a direction` someone dismiss WITHIN 10
+
+-- A name the pattern binds in the performer slot, and the party type again in a
+-- later field. That field is the recipient. If it were read as the performer,
+-- the Council would be refused for an act it may well perform.
+GIVETH A DEONTIC Who Step
+`copy to the committee` MEANS
+    PARTY `the Council` MUST `copy to` someone `the Committee` WITHIN 10
+
+-- A name bound by an earlier action, then used as the performer of the next.
+GIVETH A DEONTIC Who Step
+`pass it on` MEANS
+    PARTY `the Council` MUST `copy to` `the Council` recipient WITHIN 10
+    HENCE PARTY `the Committee` MUST `give a direction` recipient dismiss WITHIN 10
+
+-- The party, or the performer, or both, is an input of the rule.
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Step
+`input is the party` w MEANS
+    PARTY w MUST `give a direction` `the Council` d WITHIN 10
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Step
+`input is the performer` w MEANS
+    PARTY `the Council` MUST `give a direction` w d WITHIN 10
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Step
+`input is both` w MEANS
+    PARTY w MUST `give a direction` w d WITHIN 10
+
+-- The performer is the result of a call, and a later field is another member.
+GIVEN name IS A STRING
+GIVETH A Who
+`the chair named` name MEANS `the Council`
+
+GIVETH A DEONTIC Who Step
+`a chair directs` MEANS
+    PARTY `the Committee` MUST `give a direction` (`the chair named` "Ms Ng") d WITHIN 10
+
+GIVETH A DEONTIC Who Step
+`a chair copies` MEANS
+    PARTY `the Council` MUST `copy to` (`the chair named` "Ms Ng") `the Committee` WITHIN 10
+
+-- The party is a constant of the party type, not one of its constructors.
+`the usual party` MEANS `the Council`
+
+GIVETH A DEONTIC Who Step
+`the usual party directs` MEANS
+    PARTY `the usual party` MUST `give a direction` `the Committee` d WITHIN 10
+
+-- A party type whose constructors carry details. A performer that is built with
+-- fields, or a party that is, is not compared: only a bare constructor is.
+DECLARE Org IS ONE OF Acme, Beta, Person HAS name IS A STRING
+
+DECLARE OrgStep IS ONE OF
+    sign    HAS `by` IS AN Org
+    witness HAS `by` IS AN Org
+                `of` IS AN Org
+
+GIVETH A DEONTIC Org OrgStep
+`a person signs` MEANS
+    PARTY Acme MUST sign (Person "Ms Ng") WITHIN 10
+
+GIVETH A DEONTIC Org OrgStep
+`a person witnesses` MEANS
+    PARTY Acme MUST witness (Person "Ms Ng") Beta WITHIN 10
+
+GIVETH A DEONTIC Org OrgStep
+`a person is the party` MEANS
+    PARTY (Person "Ms Ng") MUST sign Acme WITHIN 10
+
+GIVETH A DEONTIC Org OrgStep
+`acme signs` MEANS
+    PARTY Acme MUST sign Acme WITHIN 10
+
+-- A record action written out, with a literal before the performer. A literal is
+-- not an actor field.
+DECLARE Message HAS
+    body IS A STRING
+    from IS A Who
+
+GIVETH A DEONTIC Who Message
+`a message from the council` MEANS
+    PARTY `the Council` MUST Message "hello" `the Council` WITHIN 10
+
+-- A name in the performer's own field: nothing to compare.
+GIVETH A DEONTIC Who Message
+`a message from anyone` MEANS
+    PARTY `the Council` MUST Message text sender WITHIN 10
+
+-- A field declared with a synonym of the party type is of the party type: the
+-- name bound in it settles nothing, and the Committee after it is the recipient.
+DECLARE Role IS A Who
+
+DECLARE Pass HAS
+    `passed by` IS A Role
+    `passed to` IS A Who
+
+GIVETH A DEONTIC Who Pass
+`pass it to the committee` MEANS
+    PARTY `the Council` MUST Pass someone `the Committee` WITHIN 10
+
+-- The same where the party type of the contract is the synonym.
+GIVETH A DEONTIC Role Pass
+`pass it to the committee, by role` MEANS
+    PARTY `the Council` MUST Pass someone `the Committee` WITHIN 10
+
+-- A field whose type is a type variable may be the party type, so a name bound
+-- in it settles nothing either.
+DECLARE Boxed a HAS
+    first  IS AN a
+    second IS A Who
+
+GIVETH A DEONTIC Who (Boxed Who)
+`a box` MEANS
+    PARTY `the Council` MUST Boxed something `the Committee` WITHIN 10
+
+-- An event, and a parenthesised action, written with named fields. The performer
+-- is the first actor field as DECLARED, `by`, whatever order the fields are
+-- written in: here `to` is written first, and is not the performer.
+GIVETH A DEONTIC Who Step
+`the committee copies the council` MEANS
+    PARTY `the Committee` MUST `copy to` `the Committee` `the Council` WITHIN 10
+
+#TRACE `the committee copies the council` AT 0 WITH
+    AT 1 PARTY `the Committee` DOES `copy to` WITH
+                                        `to` IS `the Council`
+                                        `by` IS `the Committee`
+
+GIVETH A DEONTIC Who Step
+`the council directs, named` MEANS
+    PARTY `the Council` MUST (`give a direction` WITH `the direction` IS dismiss, `by` IS `the Council`) WITHIN 10
+
+-- A synonym that expands to a type variable: a field of type `Id a` is a field
+-- of type `a`, which may be the party type, so a name bound in it settles
+-- nothing, and neither does an input.
+DECLARE Id a IS a
+
+DECLARE Casket a HAS
+    first IS AN Id a
+    by    IS A Who
+
+GIVETH A DEONTIC Who (Casket Who)
+`a casket` MEANS
+    PARTY `the Council` MUST Casket something `the Committee` WITHIN 10
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who (Casket Who)
+`a casket, an input` w MEANS
+    PARTY `the Council` MUST Casket w `the Committee` WITHIN 10
+
+-- A pinned constant built with named fields is read as the same construction is
+-- in an event: on the declared fields. The performer is `by`, the first actor
+-- field the constructor declares, though `to` is written first.
+`a copy from the committee` MEANS
+    `copy to` WITH `to` IS `the Council`, `by` IS `the Committee`
+
+GIVETH A DEONTIC Who Step
+`the committee is to copy` MEANS
+    PARTY `the Committee` MUST `a copy from the committee` WITHIN 10
+
+#TRACE `the committee is to copy` AT 0 WITH
+    AT 1 PARTY `the Committee` DOES `a copy from the committee`
+
+-- A rule called with named inputs, in a pinned constant, is not read in the order
+-- the rule lists its inputs, which says nothing about the fields of the act it
+-- builds: the rule lists `recipient` first, and this act is the Council's. The
+-- contract is accepted; reading the call in the rule's order would make the
+-- Committee the performer.
+GIVEN recipient IS A Who
+      sender    IS A Who
+GIVETH A Step
+`copy by rule` recipient sender MEANS `copy to` sender recipient
+
+`the council copies the committee by rule` MEANS
+    `copy by rule` WITH sender IS `the Council`, recipient IS `the Committee`
+
+GIVETH A DEONTIC Who Step
+`the council is to copy by rule` MEANS
+    PARTY `the Council` MUST `the council copies the committee by rule` WITHIN 10
+
+#TRACE `the council is to copy by rule` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `the council copies the committee by rule`
