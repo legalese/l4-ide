@@ -1228,8 +1228,9 @@ extractGuardedFanWith wrap kind construct mFromState branches = do
 -- needs no entry state: the junction points straight at the terminal — and
 -- likewise a branch naming a rule points straight at that rule's state.
 extractBranch :: StateId -> Maybe BranchGuard -> Expr Resolved -> ExtractM ()
-extractBranch junction mGuard branch =
-  wireTarget junction (fanLabel mGuard) DefaultTransition (branchStateName branch) branch
+extractBranch junction mGuard branch = do
+  known <- knownRules
+  wireTarget junction (fanLabel mGuard) DefaultTransition (branchStateName known branch) branch
 
 -- | Wire an arm — a @HENCE@, a @LEST@, or a junction's branch — from a state
 -- to whatever its expression denotes, creating the target's state when the
@@ -1306,15 +1307,21 @@ wireTarget from label ttype otherName expr = do
 
 -- | Name for the entry state of a branch that is neither a bare obligation
 -- nor a terminal.
-branchStateName :: Expr Resolved -> Text
-branchStateName expr = case expr of
+--
+-- A @CONSIDER@ is a @one of@ only when it is drawn as a junction
+-- ('considerCounts'); one the extractor cannot follow becomes the dead-end
+-- state it always was, named @branch@, and calling that @one of@ would make a
+-- hole look like a junction.
+branchStateName :: Set Unique -> Expr Resolved -> Text
+branchStateName known expr = case expr of
   RAnd{}       -> "all of"
   ROr{}        -> "one of"
   IfThenElse{} -> "one of"
-  Consider{}   -> "one of"
+  Consider{}
+    | considerCounts EveryArm known expr -> "one of"
   App _ n _    -> resolvedToText n
-  Where _ e _  -> branchStateName e
-  LetIn _ _ e  -> branchStateName e
+  Where _ e _  -> branchStateName known e
+  LetIn _ _ e  -> branchStateName known e
   _            -> "branch"
 
 -- | The edge from a junction to a branch entry carries no action of its own —

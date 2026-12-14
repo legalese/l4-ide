@@ -1068,6 +1068,18 @@ spec = do
         [ t.transTo | t <- outOf sg sg.sgInitialState, t.transLabel.labelGuard == Just "c IS right" ]
           `shouldBe` [sg.sgInitialState]
 
+    it "names the operand of a RAND that is a CONSIDER it does not draw as the base did, branch" $
+      withGraph (graphNamed "under a CONSIDER" (considerOperandSrc False)) \sg -> do
+        map (.stateName) sg.sgStates `shouldSatisfy` elem "branch"
+        map (.stateName) sg.sgStates `shouldNotSatisfy` elem "one of"
+        [ s.stateFan | s <- sg.sgStates, s.stateName == "branch" ] `shouldBe` [Linear]
+
+    it "and the operand of a RAND that is a CONSIDER it does draw as a junction, one of" $
+      withGraph (graphNamed "under a CONSIDER" (considerOperandSrc True)) \sg -> do
+        [ (s.stateFan, s.stateConstruct) | s <- sg.sgStates, s.stateName == "one of" ]
+          `shouldBe` [(OneOf, Just "CONSIDER")]
+        deadEnds sg `shouldBe` []
+
     it "draws a CONSIDER written inside the HENCE, naming the input as the act bound it" $
       withGraph (graphNamed "the review" considerInlineSrc) \sg -> do
         [ (s.stateFan, s.stateConstruct) | s <- sg.sgStates, s.stateFan /= Linear ]
@@ -1378,6 +1390,22 @@ considerAfterVarSrc =
   , "  WHEN uphold THEN FULFILLED"
   , "  WHEN x THEN PARTY Carol MUST notify WITHIN 7"
   , "  WHEN withdraw THEN BREACH"
+  ]
+
+-- | A @CONSIDER@ as one operand of a @RAND@, once with an arm the extractor
+-- cannot follow (@duty@ is a DEONTIC input) and once without. The first is not
+-- drawn, so its operand is the dead-end state the base drew, named @branch@;
+-- the second is a junction named @one of@. Review of 2c64a4b8fe, finding I2:
+-- naming the first @one of@ made a dead end look like a junction, and changed
+-- the base's output for @ok/section-given-import-contract-call.l4@.
+considerOperandSrc :: Bool -> [Text]
+considerOperandSrc followable =
+  [ "GIVEN duty IS A DEONTIC Person Action"
+  , "GIVETH DEONTIC Person Action"
+  , "`under a CONSIDER` MEANS"
+  , "  (CONSIDER TRUE"
+  , "   WHEN TRUE THEN " <> (if followable then "PARTY Alice MUST pay WITHIN 3" else "duty")
+  , "   WHEN FALSE THEN FULFILLED) RAND (PARTY Bob MUST deliver WITHIN 10)"
   ]
 
 -- | A @CONSIDER@ written inside the @HENCE@, over a name the act binds. The
