@@ -2250,11 +2250,15 @@ warnDeprecatedExactly ann expr pinned = do
     Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
     _ -> pinned
 
--- | The form of the warning that says to drop the keyword. It also says that
--- nothing is broken and that the rule means what it meant, so it follows the
--- check of the whole pattern, the slot it fills included, and is given only when
--- that check found no error: not beside an operand that is ambiguous, a function
--- that cannot be compared, or a value that does not fit its slot.
+-- | The form of the warning that says to drop the keyword, for every @EXACTLY@
+-- in an action pattern, an element of a @FOLLOWED BY@ or an argument of a
+-- constructor included. It also says that nothing is broken and that the rule
+-- means what it meant, so it follows the check of the whole action pattern, the
+-- action type it is checked against included, and is given only when that check
+-- found no error: not beside an operand that is ambiguous, a function that
+-- cannot be compared, or a value that does not fit its slot, wherever in the
+-- pattern the error is. Each element is read where the checker read it, at an
+-- argument position, which decides how a selector-spelled name reads.
 warnDropExactly :: Pattern Name -> Check ()
 warnDropExactly = \ case
   PatExpr ann expr -> do
@@ -2262,7 +2266,9 @@ warnDropExactly = \ case
     case advice of
       Just (kwRange, a@(DropTheKeyword _)) -> emitDeprecatedExactly kwRange a
       _                                    -> pure ()
-  _ -> pure ()
+  PatCons _ p1 p2 -> descendActionPattern (warnDropExactly p1 *> warnDropExactly p2)
+  PatApp _ _ ps   -> descendActionPattern (traverse_ warnDropExactly ps)
+  _               -> pure ()
 
 -- | The range of an @EXACTLY@ written in an action, and what to write instead.
 exactlyAdvice :: Anno -> Expr Name -> Check (Maybe (SrcRange, ExactlyAdvice))
@@ -2366,7 +2372,9 @@ exactlyReplacement = \ case
 -- functions there are: see 'actionArgumentOverloadedFunctions'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
-  enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
+  enterActionPattern $
+    checkPattern ExpectRegulativeActionContext action actionT
+      `afterIfClean` \ _ -> warnDropExactly action
 
 -- | How a bare name written in a regulative action pattern reads (R1).
 data ActionNameReading
@@ -3194,7 +3202,7 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
     <$> nlgExpr re
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkPattern ec p t = (`afterIfClean` \ _ -> warnDropExactly p) $ errorContext (WhileCheckingPattern p) do
+checkPattern ec p t = errorContext (WhileCheckingPattern p) do
   (rp, rt, extend) <- inferPatternAt (Just t) p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
@@ -3330,7 +3338,7 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
     (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
 inferPatternAt _slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
-  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1 `afterIfClean` \ _ -> warnDropExactly p1)
+  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
   let listType = list rt1
   (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
 
@@ -3345,7 +3353,7 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
   --
   -- The forms that say the keyword cannot be dropped are given before the
   -- check of what is pinned; the form that says nothing is broken is given by
-  -- whoever checks the pattern, when that check is clean: see
+  -- 'checkActionPattern' once the whole action has checked: see
   -- 'warnDeprecatedExactly' and 'warnDropExactly'.
   warnDeprecatedExactly ann expr pinned
   where

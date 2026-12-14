@@ -1,12 +1,18 @@
 -- The warning `lint/deprecated-exactly` that says to drop the keyword also says
 -- that nothing is broken and that the rule means what it meant without it. It is
--- given only when the pattern checks, the slot it fills included.
+-- given only when the action checks, every element of it and the type it is
+-- checked against included, so an error anywhere in the action withholds it for
+-- every `EXACTLY` in the action.
 --
 -- `rate` is a field of `pay rate` and also a function of this file, so
 -- `EXACTLY rate` is ambiguous between the two, and `EXACTLY fee` pins a function
 -- that is not a field. `EXACTLY text`, an input that is a STRING, checks but
 -- does not fit a NUMBER slot. Each draws its error alone, with no warning beside
 -- it. `EXACTLY price`, the input of the rule, checks, and draws the warning.
+--
+-- The same holds in a FOLLOWED BY pattern, for the head and for any later
+-- element: a STRING operand in a slot that holds a LIST OF NUMBER draws the type
+-- mismatch alone, and a NUMBER operand there draws the warning alone.
 --
 -- The other form of the warning says that the keyword cannot be dropped, and
 -- does not say that nothing is broken. `EXACTLY nothing` names nothing in scope:
@@ -18,6 +24,7 @@ DECLARE Actor IS ONE OF
 DECLARE Action IS ONE OF
     `pay rate` HAS rate IS A NUMBER
     `pay`      HAS amount IS A NUMBER
+    deliver    HAS items IS A LIST OF NUMBER
 
 GIVEN x IS A NUMBER
 rate x MEANS x PLUS 1
@@ -46,3 +53,18 @@ GIVETH A DEONTIC Actor Action
 GIVETH A DEONTIC Actor Action
 `unknown operand` MEANS
     PARTY Buyer MUST `pay` (EXACTLY nothing) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN heading IS A STRING
+GIVETH A DEONTIC Actor Action
+`head of a list pattern of another type` heading MEANS
+    PARTY Buyer MUST deliver ((EXACTLY heading) FOLLOWED BY rest) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN count IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`head of a list pattern` count MEANS
+    PARTY Buyer MUST deliver ((EXACTLY count) FOLLOWED BY rest) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN label IS A STRING
+GIVETH A DEONTIC Actor Action
+`later element of a list pattern of another type` label MEANS
+    PARTY Buyer MUST deliver (first FOLLOWED BY (EXACTLY label) FOLLOWED BY rest) WITHIN 30 HENCE FULFILLED LEST BREACH
