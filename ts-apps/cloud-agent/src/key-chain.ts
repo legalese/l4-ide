@@ -79,10 +79,12 @@ const CHAIN_LOST = 'chain_lost'
  *   there.
  * - When the chain ends, headers become `{}` (requests fail fast as
  *   unauthenticated) and `onEnded` fires once; the runner parks.
- * - Every AI request carries `X-Legalese-Session: <sid>`.
+ * - Every AI request carries `X-Legalese-Session: <sid>`, and the
+ *   session's purpose headers once they're set (session-purpose.ts).
  */
 export class KeyChainAuth implements AuthProvider {
   private key: string
+  private purpose: Record<string, string> = {}
   /** Epoch ms; unknown for the initial key (renewed at once). */
   private expiresAt: number
   private ended: ChainEnded | null = null
@@ -114,9 +116,15 @@ export class KeyChainAuth implements AuthProvider {
     if (this.renewing) await this.renewing
     if (this.ended) return {}
     return {
+      ...this.purpose,
       Authorization: `Bearer ${this.key}`,
       [SESSION_HEADER]: this.opts.sessionId,
     }
+  }
+
+  /** Headers saying what the session is for (`purposeHeaders`). */
+  setPurpose(headers: Record<string, string>): void {
+    this.purpose = { ...headers }
   }
 
   getEffectiveServiceUrl(): string | undefined {
@@ -325,10 +333,16 @@ export class KeyChainAuth implements AuthProvider {
 /** `--dev`: no key chain; the local AI server takes `Bearer dev-local`
  *  (stamped by the AiClient in local mode). */
 export class DevAuth implements AuthProvider {
+  private purpose: Record<string, string> = {}
+
   constructor(private readonly sessionId: string) {}
 
   async getAiAuthHeaders(): Promise<Record<string, string>> {
-    return { [SESSION_HEADER]: this.sessionId }
+    return { ...this.purpose, [SESSION_HEADER]: this.sessionId }
+  }
+
+  setPurpose(headers: Record<string, string>): void {
+    this.purpose = { ...headers }
   }
 
   getEffectiveServiceUrl(): string | undefined {

@@ -25,6 +25,8 @@ import { checkRun } from './lease.js'
 import { JsonLogger } from './logger.js'
 import { DATA_DIR, NodeWorkspace, TMP_DIR } from './node-workspace.js'
 import { ensureDirNoFollow } from './safe-fs.js'
+import { purposeHeaders } from './session-purpose.js'
+import { SessionJson } from './session-file.js'
 import {
   CHAIN_END_WAIT_MS,
   Runner,
@@ -169,6 +171,15 @@ async function runSession(
     auth = keyChain
   } else {
     auth = new DevAuth(cfg.sessionId)
+  }
+  // What the session is for goes with every AI request. A session.json
+  // that can't be read now fails the start a moment later anyway.
+  try {
+    const session = await new SessionJson(sessionDir).read()
+    auth.setPurpose(purposeHeaders(session))
+    if (session.kind) logger.info(`session kind ${session.kind}`)
+  } catch (err) {
+    logger.warn(`session.json: ${String(err)}`)
   }
 
   // One jl4-lsp, project root repo/data, for every .l4 file

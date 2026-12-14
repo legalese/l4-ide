@@ -96,9 +96,51 @@ export interface SessionFile {
   /** Where the seed came from locally; later files map through
    *  it on any machine. */
   seedBase?: SeedBase
+  /** What the session is for, as the client that created it said
+   *  (e.g. `debug`, a draft review). A chat has none. */
+  kind?: string
+  /** Switches for the session's kind, set by that client. */
+  options?: SessionOptions
 }
 
 export const SESSION_TITLE_MAX = 200
+
+/** A session kind: lower-case letters, digits and hyphens. */
+export const SESSION_KIND_RE = /^[a-z][a-z0-9-]{0,31}$/
+
+/** Switches a client sets for a session of its kind: at most 16, each a
+ *  boolean or a string of up to 200 characters. */
+export type SessionOptions = Record<string, boolean | string>
+
+export const SESSION_OPTION_KEY_RE = /^[a-z][A-Za-z0-9]{0,31}$/
+const SESSION_OPTIONS_MAX = 16
+const SESSION_OPTION_VALUE_MAX = 200
+
+/** The session's kind, or undefined when it isn't one. The task can
+ *  rewrite `session.json`, so a bad value is left out, not an error. */
+const sessionKind: Check<string | undefined> = (v) =>
+  typeof v === 'string' && SESSION_KIND_RE.test(v) ? v : undefined
+
+/** The session's options, or undefined when they aren't valid. */
+const sessionOptions: Check<SessionOptions | undefined> = (v) => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (entries.length > SESSION_OPTIONS_MAX) return undefined
+  const out: SessionOptions = {}
+  for (const [key, value] of entries) {
+    // No underscore in the pattern, so `__proto__` never gets here.
+    if (!SESSION_OPTION_KEY_RE.test(key)) return undefined
+    if (typeof value === 'boolean') out[key] = value
+    else if (
+      typeof value === 'string' &&
+      value.length <= SESSION_OPTION_VALUE_MAX &&
+      !/[\u0000-\u001f\u007f]/.test(value)
+    ) {
+      out[key] = value
+    } else return undefined
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
 
 export const sessionFile: Check<SessionFile> = obj({
   sessionId,
@@ -113,6 +155,8 @@ export const sessionFile: Check<SessionFile> = obj({
     literal('invalid_key', 'chain_expired', 'chain_forked')
   ),
   seedBase: optional(seedBase),
+  kind: optional(sessionKind),
+  options: optional(sessionOptions),
   mcpServers: (v, path) => {
     const servers = arr(mcpServerConfig, { max: 32 })(v, path)
     const seen = new Set<string>()

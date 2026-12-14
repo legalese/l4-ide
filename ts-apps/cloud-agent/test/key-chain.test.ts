@@ -6,6 +6,11 @@ import {
   type ChainEnded,
 } from '../src/key-chain.js'
 import { SID, silent } from './helpers.js'
+import {
+  SESSION_KIND_HEADER,
+  SESSION_OPTIONS_HEADER,
+  purposeHeaders,
+} from '../src/session-purpose.js'
 
 const KEY0 = 'sk_initial_key_000'
 const key = (n: number): string =>
@@ -78,6 +83,27 @@ describe('KeyChainAuth', () => {
       'X-Legalese-Session': SID,
     })
     assert.equal(auth.keyExpiresAt, 1_900_000)
+  })
+
+  test('sends what the session is for with every request', async () => {
+    const api = cloudApi([
+      { status: 200, body: { token: key(1), id: 'k1', expiresAt: 1_900_000 } },
+    ])
+    const auth = chain(api.fetch)
+    auth.setPurpose(
+      purposeHeaders({
+        kind: 'debug',
+        options: { commons: true, encodeMissing: false, note: 'x' },
+      })
+    )
+    assert.equal(await auth.start(), true)
+    auth.stopTimer()
+    assert.deepEqual(await auth.getAiAuthHeaders(), {
+      [SESSION_KIND_HEADER]: 'debug',
+      [SESSION_OPTIONS_HEADER]: 'commons',
+      Authorization: `Bearer ${key(1)}`,
+      'X-Legalese-Session': SID,
+    })
   })
 
   for (const [status, error] of [
@@ -435,5 +461,18 @@ describe('authRetryingFetch', () => {
     })
     assert.equal(userToken.status, 401)
     assert.equal(renew.calls.length, 0)
+  })
+})
+
+describe('purposeHeaders', () => {
+  test('a chat has none', () => {
+    assert.deepEqual(purposeHeaders({}), {})
+  })
+
+  test('only options that are on are named', () => {
+    assert.deepEqual(
+      purposeHeaders({ options: { a: false, b: true, c: 'text', d: true } }),
+      { [SESSION_OPTIONS_HEADER]: 'b,d' }
+    )
   })
 })

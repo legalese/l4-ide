@@ -70,6 +70,37 @@ describe('session files', () => {
     assert.deepEqual(parsed, session)
   })
 
+  test('session.json keeps what the session is for', () => {
+    const parsed = parseSessionFile(
+      JSON.stringify({
+        ...session,
+        kind: 'debug',
+        options: { commons: true, note: 'x' },
+      })
+    )
+    assert.equal(parsed.kind, 'debug')
+    assert.deepEqual(parsed.options, { commons: true, note: 'x' })
+  })
+
+  test('session.json leaves out a kind or options it would not accept', () => {
+    for (const bad of [
+      { kind: 'Debug' },
+      { kind: 'a'.repeat(40) },
+      { options: { 'no-hyphens': true } },
+      { options: { n: 1 } },
+      {
+        options: Object.fromEntries(
+          [...Array(17)].map((_, i) => [`o${i}`, true])
+        ),
+      },
+    ]) {
+      const parsed = parseSessionFile(JSON.stringify({ ...session, ...bad }))
+      assert.equal(parsed.kind, undefined)
+      assert.equal(parsed.options, undefined)
+      assert.equal(parsed.title, session.title)
+    }
+  })
+
   test('session.json round-trips and drops unknown fields', () => {
     const parsed = parseSessionFile(
       JSON.stringify(session).replace(
