@@ -1,0 +1,14 @@
+-- `l4 prove --json`: two section GIVENs of one name, both read by one
+-- assertion, are two entries of its witness, told apart by where each is
+-- declared and the name the solver knew it by.
+§ `First`
+    GIVEN age IS A NUMBER
+
+GIVETH A BOOLEAN
+`old` MEANS age GREATER THAN 5
+
+§ `Second`
+    GIVEN age IS A NUMBER
+
+-- refuted where the first age is over 5 and the second under -2
+#ASSERT NOT (`old` AND age LESS THAN -2)

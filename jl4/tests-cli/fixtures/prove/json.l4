@@ -1,0 +1,33 @@
+-- `l4 prove --json`: a counterexample's values are typed, with each number an
+-- exact fraction.
+DECLARE Pair
+  HAS share IS A NUMBER
+      paid  IS A BOOLEAN
+
+DECLARE Colour IS ONE OF Red, Green
+
+§ `Json`
+    GIVEN x IS A NUMBER
+          p IS A Pair
+          c IS A Colour
+
+-- refuted at x = 1/3
+#ASSERT NOT (x TIMES 3 EQUALS 1)
+
+-- refuted at a Pair whose share is 2/7 and which is paid
+#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)
+
+-- proved, and not an implication
+#ASSERT x PLUS 1 GREATER THAN x
+
+-- refuted at a negative fraction, x = -1/3
+#ASSERT NOT (x TIMES 3 EQUALS -1)
+
+-- refuted at an option with no fields
+#ASSERT NOT (c EQUALS Red)
+
+-- decided by the evaluator: FALSE, which fails the file
+#ASSERT 1 GREATER THAN 2
+
+-- decided by the evaluator: TRUE
+#ASSERT 2 GREATER THAN 1
