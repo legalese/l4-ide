@@ -31,6 +31,13 @@ export const MAX_RULES = 60;
  */
 export const MAX_PENDING = 6;
 /**
+ * The most of those slots one address may hold at once (decided by Claude 2026-12-15, pending Meng's review): 2 of 6. An address
+ * that keeps its calls coming leaves four slots to others, two addresses leave two, three can fill the engine. Without it one
+ * address refilled all six the moment each was freed, and a notebook from another address was answered "busy" for as long as
+ * that went on (measured by the review: three minutes without a single list).
+ */
+export const MAX_PER_ADDRESS = 2;
+/**
  * Who a request came from, for the limits that are per address: the HTTP door runs each request inside
  * callerContext.run({address}, ...), and every call to the drawing engine reads it here, wherever the request entered (the page's
  * `processes`, the page's `draw`, Claude's `draw` over /mcp), so no route goes round a limit. No context, as with the stdio door,
@@ -51,7 +58,7 @@ export const LIMIT_NOTE =
  *   PLAY_MCP_STATEGRAPH_DIR, and then a drawing still has its DOT and structure, and its SVG says why it is missing.
  * maxDotBytes: a graph whose DOT is longer is not drawn, and is not parsed or returned either (tests lower and raise it).
  * errorCount(store, s, text): how many errors the MAIN engine's check finds in this version (cached by the caller).
- * maxRules, maxPending, rate: see MAX_RULES, MAX_PENDING and DRAW_RATE.
+ * maxRules, maxPending, maxPerAddress, rate: see MAX_RULES, MAX_PENDING, MAX_PER_ADDRESS and DRAW_RATE.
  */
 export function createProcesses({
   drawEngine,
@@ -60,10 +67,12 @@ export function createProcesses({
   maxDotBytes = MAX_DOT_BYTES,
   maxRules = MAX_RULES,
   maxPending = MAX_PENDING,
+  maxPerAddress = MAX_PER_ADDRESS,
   rate = DRAW_RATE,
 }) {
   let pending = 0;
   const windows = new Map(); // address -> {start, n}: the rate limit's fixed windows
+  const held = new Map(); // address -> how many of the outstanding calls are its
   /**
    * Every call to the drawing engine goes through here, so that no address makes more than `rate` of them, and no more than
    * maxPending are ever outstanding. A call that is refused never reaches the engine and is not counted.
@@ -87,6 +96,13 @@ export function createProcesses({
           { rateLimited: true },
         );
     }
+    if (address !== undefined && (held.get(address) ?? 0) >= maxPerAddress)
+      throw Object.assign(
+        new Error(
+          `the drawing engine is busy with ${held.get(address)} calls of yours; try again in a moment`,
+        ),
+        { busy: true },
+      );
     if (pending >= maxPending)
       throw Object.assign(
         new Error(
@@ -96,10 +112,16 @@ export function createProcesses({
       );
     pending++;
     if (w) w.n++;
+    if (address !== undefined) held.set(address, (held.get(address) ?? 0) + 1);
     try {
       return await drawEngine.call(fn, args);
     } finally {
       pending--;
+      if (address !== undefined) {
+        const left = (held.get(address) ?? 1) - 1;
+        if (left > 0) held.set(address, left);
+        else held.delete(address);
+      }
     }
   };
   const cache = new Map(); // store.dir -> {version, listP, drawn: Map(name -> Promise<drawing>)}

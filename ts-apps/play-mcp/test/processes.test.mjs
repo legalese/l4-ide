@@ -1331,3 +1331,72 @@ test(
     }
   },
 );
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One address may hold only a share of the outstanding slots at the drawing engine, so the others stay open to other addresses.
+test("one address holds at most two of the six slots, so another address is not turned away: three addresses can fill the engine, a fourth is busy", async () => {
+  const eng = fakeEngine({ delayMs: 150 });
+  const p = createProcesses({ drawEngine: eng, errorCount: async () => 0 });
+  const s = nbState(1);
+  const from = (address, names) =>
+    names.map((n) =>
+      asAddress(address, () => p.draw(store("n"), s, n)).then(
+        (d) => ({ ok: true, d }),
+        (e) => ({ ok: false, e }),
+      ),
+    );
+  const a = await Promise.all(from("a", ["a0", "a1", "a2", "a3", "a4"]));
+  assert.equal(a.filter((x) => x.ok).length, 2, "one address got two slots");
+  for (const x of a.filter((y) => !y.ok)) {
+    assert.equal(x.e.busy, true);
+    assert.match(x.e.message, /busy/);
+  }
+  // At the same moment: b and c each take two, d is turned away by the engine's own limit of six.
+  const all = await Promise.all([
+    ...from("a", ["a5", "a6"]),
+    ...from("b", ["b0", "b1", "b2"]),
+    ...from("c", ["c0", "c1"]),
+    ...from("d", ["d0"]),
+  ]);
+  const ok = (names) => all.filter((x, i) => names.includes(i) && x.ok).length;
+  assert.equal(ok([0, 1]), 2, "a, again, two");
+  assert.equal(ok([2, 3, 4]), 2, "b: two of three");
+  assert.equal(ok([5, 6]), 2, "c: two");
+  assert.equal(ok([7]), 0, "d: all six slots were taken");
+  assert.equal(all[7].e.busy, true);
+  // A call with no address (the local door) is held to the six alone.
+  assert.ok((await p.draw(store("n"), s, "z")).dot);
+});
+
+test("an address that keeps its slots full does not starve another address: the other is admitted at once and finishes within the queue ahead of it", async () => {
+  const eng = fakeEngine({ delayMs: 100 });
+  const p = createProcesses({ drawEngine: eng, errorCount: async () => 0 });
+  const s = nbState(1);
+  let stop = false,
+    n = 0;
+  const attacker = (async () => {
+    // six calls kept outstanding, each re-issued the moment it returns or is turned away
+    const one = async () => {
+      while (!stop)
+        await asAddress("attacker", () =>
+          p.draw(store("n"), s, `x${n++}`),
+        ).catch(() => new Promise((r) => setTimeout(r, 5)));
+    };
+    await Promise.all(Array.from({ length: 6 }, one));
+  })();
+  let d, took;
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const t0 = performance.now();
+    d = await asAddress("victim", () => p.draw(store("n"), s, "mine"));
+    took = performance.now() - t0;
+  } finally {
+    stop = true;
+    await attacker;
+  }
+  assert.equal(d.dot, DOT);
+  assert.ok(
+    took < 700,
+    `the victim waited ${Math.round(took)} ms behind the queue`,
+  );
+});
