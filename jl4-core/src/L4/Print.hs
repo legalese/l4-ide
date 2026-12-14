@@ -774,9 +774,10 @@ openTailed = \ case
 
 -- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
 -- obligation in a constructor or a list. It prints on one line when it can.
--- When a part of it holds a hard line break (a BRANCH, a WHERE, an event, the
--- inputs of a lambda, a string with a line break in it; not a BREACH, which in a
--- HENCE or LEST prints on one line), the 'Prettyprinter.group' cannot
+-- When a part of it holds a hard line break (for example a BRANCH, a WHERE, a
+-- LET, a CONSIDER, an event, a record built WITH several fields, the inputs of a
+-- lambda, or a string with a line break in it; not a BREACH, which in a HENCE or
+-- LEST prints on one line), the 'Prettyprinter.group' cannot
 -- flatten, and each part (the PARTY, the action, WITHIN, HENCE and LEST) stands
 -- on a line of its own, aligned under the PARTY, where 'L4.Parser.obligation'
 -- reads each part from.
