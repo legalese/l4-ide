@@ -1878,10 +1878,34 @@ A burden construct needs "not proven" kept apart from `FALSE`, or it adopts nega
 
 **R3. `UNLESS` alone means `NOT`.**
 Where `UNLESS` is the only Boolean operator, with no left operand, it means `NOT`: `UNLESS b` is `NOT b`.
+This is not a special case.
+`a UNLESS b` is `a AND NOT b`, and a missing left operand takes the identity of `AND`, which is `TRUE`, just as an empty conjunction is `TRUE` and an empty disjunction `FALSE`; so `UNLESS b` is `TRUE AND NOT b`, which is `NOT b`.
+(The burden-of-proof note makes the same move: its §4.2, "the identity is the presumption", is the value a monoid falls back on when nothing is given. A burden construct under R2 would attach where this `TRUE` stands.)
 Today's parser has only the infix form (`infixUnless`, precedence 1), so this is a new prefix form to build, with a regression fixture.
-Open, not ruled: the reach of a prefix `UNLESS` over a compound operand.
-If it keeps `UNLESS`'s low precedence, `UNLESS a AND b` is `NOT (a AND b)`, which would give the left-margin, whole-group negation that the one-line `NOT` currently gives by accident, and would leave `NOT` free to bind tightly as in C.
-That bears on the `NOT` precedence question (Commons `docs/ENCODING-GUIDE.md` §5; PRs #97, #106, #109 there), which this section does not decide.
+
+### 12.5 The planned design: a loose `UNLESS`, a tight `NOT`. PLANNED 2026-12-14, NOT RULED.
+
+**Status: planned by Meng on 2026-12-14, by voice; not ruled; nothing built.**
+It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is owned by `SET-OPERATORS-SPEC.md` §18, and it is ruled there or nowhere.
+
+**The design.**
+- A leading `UNLESS` keeps `UNLESS`'s low precedence, so `UNLESS a AND b` is `NOT (a AND b)`: the negation of a whole group, written at the left margin.
+- `NOT` then binds tightly, so `NOT a AND b` is `(NOT a) AND b`, as most readers take it.
+- Together they give both readings a spelling with no special case for a `NOT` at the start of a line, which Meng rejected the same day as confusing and as damage to the parsing rules.
+
+**How this meets what is already recorded.**
+- **R-NOT-1** (`SET-OPERATORS-SPEC.md` §18.1, RULED 2026-09-05) declined a tight `NOT`, made `NOT`'s reach a layout scope, and refused the one-line `NOT a AND b`. That refusal is built on `unstable` (§18.3) and not on `main`. Its reason was that a flip would silently re-mean the group negations the corpus writes on purpose.
+- **R-NOT-2** (§18.4, PROPOSED 2026-10-07, NOT RULED) is the tight-`NOT` half of this design already, in Python's placement: tighter than `AND`, `OR`, `IMPLIES` and `UNLESS`, looser than comparisons, with "`UNLESS` stays the loose negation" in its table. It carries a parser census and four questions (placement, the `NOT "(3)" ... x` label idiom, a one-release transition warning, and the order across `main` and `unstable`), each with a recommendation.
+- So this design is R-NOT-2 plus R3. Marking R-NOT-2 is the decision it waits on; R3 does not depend on it, since a leading `UNLESS` means the same under either rule.
+- Under R-NOT-1 as it stands, a leading `UNLESS` should take `NOT`'s layout scope, so that the two prefix negations never reach differently. Under R-NOT-2 it keeps precedence 1. The two agree on every case with a single line or a deeper continuation.
+
+**Measured 2026-12-14** (text scans, not the parser; both over-count where §18.4 says a scan cannot see):
+- `legalese/commons` at `c3563529` now holds 10,931 `.l4` files, against 1,009 in §18.4's census.
+  `etc/check-not-precedence.mjs --dir .` reports 14 one-line findings in 9 files, the sites legalese/commons#97, #106 and #109 bracket.
+  A scan for a `NOT` whose operand reaches a deeper connective on a later line, outside any bracket (§18.4's silent "M" sites), finds 1 candidate, and it is a false hit: `mccpa-minor-cases.l4:329`, where the `NOT`'s operand ends at `THEN`. So R-NOT-2's "no silent change in Commons" still holds, on a corpus ten times larger.
+- This repository at `60f9d01` (2,297 `.l4` files): the same scan finds 15 candidates in 13 files, against §18.4's 12 in 11 by the parser; the difference is the scan's over-count.
+  20 lines here begin with `UNLESS`; all are infix continuations, which a prefix form would not touch, because it is tried only where an expression starts.
+- No compiler could be built or downloaded in the session that measured this, so nothing here was run through `l4`.
 
 ---
 
