@@ -155,6 +155,17 @@ export function mergeHistory(
   return entries.sort((a, b) => b.lastActivity - a.lastActivity)
 }
 
+/** A history row's age: "just now", "5m ago", "3h ago", "2d ago", then
+ *  the date. */
+export function relativeTime(ms: number, now: number = Date.now()): string {
+  const diff = Math.floor((now - ms) / 1000)
+  if (diff < 60) return 'just now'
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`
+  if (diff < 604_800) return `${Math.floor(diff / 86_400)}d ago`
+  return new Date(ms).toLocaleDateString()
+}
+
 // ── Turns this webview didn't start ───────────────────────────────────
 
 function newId(prefix: string): string {

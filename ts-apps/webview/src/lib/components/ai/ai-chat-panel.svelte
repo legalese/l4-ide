@@ -323,6 +323,10 @@
     {#if showEmptyState}
       <EmptyState
         onSeed={onSeedSelect}
+        recent={store.historyEntries.slice(0, 3)}
+        streamingIds={store.streamingConversationIds}
+        waitingIds={store.waitingConversationIds}
+        onOpen={(id) => void onLoadConversation(id)}
         deployment={store.deploymentBinding
           ? {
               deploymentId: store.deploymentBinding.deploymentId,
