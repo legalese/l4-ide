@@ -194,10 +194,11 @@ export function createProcesses({
               error: r.error || "the engine gave no graph",
               notFound: !!r.notFound,
             };
-          if (r.dot.length > maxDotBytes)
+          const dotBytes = Buffer.byteLength(r.dot, "utf8"); // bytes, as the limit and its message say, not UTF-16 code units
+          if (dotBytes > maxDotBytes)
             return {
               function: name,
-              error: `too large to draw: its graph is ${r.dot.length} bytes of DOT, over the limit of ${maxDotBytes}`,
+              error: `too large to draw: its graph is ${dotBytes} bytes of DOT, over the limit of ${maxDotBytes}`,
               tooLarge: true,
             };
           let structure;

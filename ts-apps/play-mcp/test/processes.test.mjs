@@ -301,7 +301,7 @@ function fakeEngine(over = {}) {
                 error: "Rule 'missing' not found or has no state graph",
                 notFound: true,
               }
-            : { name: args[1], dot: DOT },
+            : { name: args[1], dot: over.dot ?? DOT },
         );
       throw new Error(`no fake for ${fn}`);
     },
@@ -1399,4 +1399,31 @@ test("an address that keeps its slots full does not starve another address: the 
     took < 700,
     `the victim waited ${Math.round(took)} ms behind the queue`,
   );
+});
+
+test("the size limit counts bytes, as it says: a graph under it in characters and over it in bytes is refused", async () => {
+  // 70,000 Hebrew letters are 70,000 characters and 140,000 bytes of UTF-8, against a limit of 131,072.
+  const dot = `digraph { 0 [label="${"מ".repeat(70000)}"]; }`;
+  assert.ok(dot.length < 131072 && Buffer.byteLength(dot) > 131072);
+  const p = createProcesses({
+    drawEngine: fakeEngine({ dot }),
+    errorCount: async () => 0,
+  });
+  const d = await p.draw(store("n"), nbState(1), "sale");
+  assert.equal(d.tooLarge, true);
+  assert.match(d.error, /too large to draw/);
+  assert.ok(
+    d.error.includes(String(Buffer.byteLength(dot))) &&
+      d.error.includes("bytes") &&
+      d.error.includes("131072"),
+    d.error,
+  );
+  // And the same graph in ASCII, as long in characters, is under the limit in bytes and is read.
+  const ascii = `digraph { 0 [label="${"m".repeat(70000)}"]; }`;
+  const ok = await createProcesses({
+    drawEngine: fakeEngine({ dot: ascii }),
+    errorCount: async () => 0,
+  }).draw(store("n"), nbState(1), "sale");
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.structure.states.length, 1);
 });
