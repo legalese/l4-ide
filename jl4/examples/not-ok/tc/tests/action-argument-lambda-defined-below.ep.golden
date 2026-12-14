@@ -24,6 +24,10 @@
 -- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
 -- lambda defined below the rule is refused there too (`follow`, `step`).
 --
+-- A value defined below the rule that is the tail of a FOLLOWED BY pattern
+-- (`first FOLLOWED BY later`) fills a slot that holds the whole list, and is
+-- refused in the same way.
+--
 -- A value whose type is partly unknown is read by the slot in the same way: a
 -- list or a MAYBE made of a lambda defined below the rule (`LIST listed`,
 -- `JUST wrapped`) is refused where the slot holds a function. So are NOTHING and
@@ -77,6 +81,10 @@ GIVETH A DEONTIC Actor Action
 `nothing in a slot that holds a function` MEANS
     PARTY Buyer MUST give (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
 
+GIVETH A DEONTIC Actor Action
+`a later value as the tail of a list pattern` MEANS
+    PARTY Buyer MUST follow (first FOLLOWED BY later) WITHIN 30 HENCE FULFILLED LEST BREACH
+
 bump MEANS GIVEN x YIELD x PLUS 1
 
 listed MEANS GIVEN x YIELD x PLUS 3
@@ -84,3 +92,5 @@ listed MEANS GIVEN x YIELD x PLUS 3
 wrapped MEANS GIVEN x YIELD x PLUS 4
 
 step MEANS GIVEN x YIELD x TIMES 2
+
+later MEANS LIST (GIVEN x YIELD x PLUS 5)
