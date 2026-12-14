@@ -180,6 +180,16 @@
             "default": "always",
             "description": "Legalese AI permission: edit files in the workspace."
           },
+          "legaleseAi.permissions.moveFiles": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ask",
+              "always"
+            ],
+            "default": "ask",
+            "description": "Legalese AI permission: move or rename files in the workspace. Moves don't run while deleting files is set to never."
+          },
           "legaleseAi.permissions.deleteFiles": {
             "type": "string",
             "enum": [

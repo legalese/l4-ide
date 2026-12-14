@@ -7,7 +7,7 @@ import type { PermissionPolicy } from './ports.js'
  * everything" posture: the user invoked the AI to do work, so gating
  * every file read with a confirmation is friction theater. Only
  * operations with serious blast radius default to Ask — today that's
- * `fs.delete` and any newly-added third-party MCP server.
+ * `fs.delete`, `fs.move` and any newly-added third-party MCP server.
  *
  * Where values are stored is the host's business (the
  * {@link PermissionPolicy} port): the VS Code adapter persists them in
@@ -21,6 +21,7 @@ export type PermissionCategory =
   | 'fs.read'
   | 'fs.create'
   | 'fs.edit'
+  | 'fs.move'
   | 'fs.delete'
   | 'l4.evaluate'
   | 'l4.refactor'
@@ -35,6 +36,7 @@ export const PERMISSION_CATEGORIES: readonly PermissionCategory[] = [
   'fs.read',
   'fs.create',
   'fs.edit',
+  'fs.move',
   'fs.delete',
   'l4.evaluate',
   'l4.refactor',
@@ -51,6 +53,10 @@ export const DEFAULT_PERMISSIONS: Readonly<
   'fs.read': 'always',
   'fs.create': 'always',
   'fs.edit': 'always',
+  // A move removes its source, but the file lives on at its new path,
+  // so moves have their own setting: allowing them doesn't allow
+  // deletes. Asks by default, as moves did when they counted as deletes.
+  'fs.move': 'ask',
   // Destructive. Always confirm unless the user explicitly opts out.
   'fs.delete': 'ask',
   'l4.evaluate': 'always',
@@ -95,8 +101,8 @@ export function categoryForTool(toolName: string): PermissionCategory | null {
   if (toolName === 'fs__create_file') return 'fs.create'
   if (toolName === 'fs__edit_file') return 'fs.edit'
   if (toolName === 'fs__delete_file') return 'fs.delete'
-  // Its main category (for "always allow"); what a call needs depends on
-  // its arguments, see categoriesForCall.
+  // Its main category; what a call needs depends on its arguments, see
+  // categoriesForCall.
   if (toolName === 'fs__copy_file') return 'fs.edit'
   if (toolName === 'l4__evaluate') return 'l4.evaluate'
   // Reads and computes, like evaluate; writes nothing.
@@ -112,7 +118,7 @@ export function categoryForTool(toolName: string): PermissionCategory | null {
 
 /**
  * Every category a call needs, from its arguments: a copy creates its
- * target, replaces it with `overwrite` (an edit), and deletes its
+ * target, replaces it with `overwrite` (an edit), and removes its
  * source with `deleteSource` (a move); a create with `content` also
  * writes text. Read as the tool reads them (truthy), so a call can't do
  * more than it was checked for.
@@ -129,7 +135,7 @@ export function categoriesForCall(
     return [
       'fs.create',
       ...(a.overwrite ? (['fs.edit'] as const) : []),
-      ...(a.deleteSource ? (['fs.delete'] as const) : []),
+      ...(a.deleteSource ? (['fs.move'] as const) : []),
     ]
   }
   // Without content, create only makes a stub and the text arrives through
@@ -209,7 +215,8 @@ export function effectivePermission(
 }
 
 /** The strictest permission among `categories`, with the category it
- *  comes from (the first, on a tie). */
+ *  comes from (the first, on a tie). A move also removes a file, so it
+ *  never runs while deletes are set to `never`. */
 export function strictestPermission(
   policy: PermissionPolicy,
   categories: readonly PermissionCategory[]
@@ -223,6 +230,13 @@ export function strictestPermission(
     if (!worst || STRICTNESS[permission] > STRICTNESS[worst.permission]) {
       worst = { category, permission }
     }
+  }
+  if (
+    worst?.permission !== 'never' &&
+    categories.includes('fs.move') &&
+    policy.getPermission('fs.delete') === 'never'
+  ) {
+    return { category: 'fs.delete', permission: 'never' }
   }
   return worst
 }
