@@ -210,6 +210,18 @@ button:hover {
 .map-hint {
   margin: 4px 0 0;
 }
+/* The Processes block: one figure per regulative rule, each a window of its own (a graph of 30 states is 2,000 px tall). */
+#processes .map-scroll {
+  max-height: 360px;
+  overflow: auto;
+}
+#processes .map.stale {
+  opacity: 0.5;
+}
+.map-engine {
+  font-weight: 400;
+  color: var(--muted);
+}
 .map-scroll svg {
   cursor: zoom-in;
 }
