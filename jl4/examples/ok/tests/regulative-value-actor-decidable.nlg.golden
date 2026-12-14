@@ -1,0 +1,3 @@
+executing contract `a constant is the party` at 0 with the following events: party `who` did `send` with `Alice` and `Bob` at 1
+executing contract `bob writes` at 0 with the following events: party `Bob` did `bob writes to alice` at 1
+executing contract `a call in an event` at 0 with the following events: party `Alice` did `Msg` with `pick` with 1, `Bob` and hi at 1

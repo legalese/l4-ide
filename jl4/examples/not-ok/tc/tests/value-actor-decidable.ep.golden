@@ -1,0 +1,95 @@
+-- What the performer check still refuses once it refuses only what it can decide
+-- (decided by Claude 2026-12-14, pending Meng): a party and a performer that are
+-- both known members of the party type, and differ. The ones it can see are a
+-- bare constructor, a constant defined as one, and the performer a rule builds
+-- into its act from the arguments of the call. The contracts it no longer
+-- refuses are in ok/regulative-value-actor-decidable.l4.
+
+DECLARE Actor IS ONE OF Alice, Bob, Carol
+
+DECLARE Msg HAS
+    from IS AN Actor
+    to   IS AN Actor
+    body IS A STRING
+
+GIVEN from IS AN Actor
+      to   IS AN Actor
+GIVETH A Msg
+send from to MEANS Msg OF from, to, "hi"
+
+-- (1) a constant defined as a bare constructor is that constructor: `who` is
+-- Alice, and the performer of `send who Bob` is Alice, not Bob
+who MEANS Alice
+
+GIVETH A DEONTIC Actor Msg
+`a constant performs` MEANS
+    PARTY Bob MUST send who Bob WITHIN 10
+
+-- (2) the same for the party: `boss` is Carol
+boss MEANS Carol
+
+GIVETH A DEONTIC Actor Msg
+`a constant is the party` MEANS
+    PARTY boss MUST send Alice Bob WITHIN 10
+
+-- (3) a rule is read through: this one builds its act from its inputs the other
+-- way round, so the performer of `swap Alice Bob` is Bob
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+swap a b MEANS Msg OF b, a, "hi"
+
+GIVETH A DEONTIC Actor Msg
+`a rule swaps` MEANS
+    PARTY Alice MUST swap Alice Bob WITHIN 10
+
+-- (4) a rule called by name, with an input left to its default: `sender` is
+-- Alice, and `recipient` is listed first
+GIVEN recipient IS AN Actor
+      sender    IS AN Actor TYPICALLY Alice
+GIVETH A Msg
+`message to` recipient sender MEANS Msg sender recipient "hi"
+
+`a message to bob` MEANS `message to` WITH recipient IS Bob
+
+GIVETH A DEONTIC Actor Msg
+`bob is not the sender` MEANS
+    PARTY Bob MUST `a message to bob` WITHIN 10
+
+-- (5) an event is read the same way
+GIVETH A DEONTIC Actor Msg
+`alice writes` MEANS
+    PARTY Alice MUST `message to` Bob Alice WITHIN 10
+
+#TRACE `alice writes` AT 0 WITH
+    AT 1 PARTY Bob DOES `message to` Bob Alice
+
+-- (7) a rule that builds its act the other way round from how it lists its
+-- inputs: the performer of `write crossed Bob Alice` is Alice, and of the call
+-- that leaves `sender` to its default, Alice
+GIVEN recipient IS AN Actor
+      sender    IS AN Actor TYPICALLY Alice
+GIVETH A Msg
+`write crossed` MEANS Msg sender recipient "x"
+
+GIVETH A DEONTIC Actor Msg
+`crossed, positionally` MEANS
+    PARTY Bob MUST `write crossed` Bob Alice WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`crossed, by default` MEANS
+    PARTY Bob MUST (`write crossed` WITH recipient IS Alice) WITHIN 10
+
+-- (6) a party type with a type parameter is compared like any other
+DECLARE Party a IS ONE OF
+    First
+    Second
+    Other HAS x IS AN a
+
+DECLARE Act HAS
+    by IS A Party NUMBER
+    to IS A Party NUMBER
+
+GIVETH A DEONTIC (Party NUMBER) Act
+`the first party gives the second's act` MEANS
+    PARTY First MUST Act Second First WITHIN 10

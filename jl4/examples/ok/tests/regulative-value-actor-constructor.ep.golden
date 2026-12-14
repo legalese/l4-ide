@@ -104,8 +104,9 @@ GIVETH A DEONTIC Who Step
 `a chair copies` MEANS
     PARTY `the Council` MUST `copy to` (`the chair named` "Ms Ng") `the Committee` WITHIN 10
 
--- The party is a constant of the party type, not one of its constructors.
-`the usual party` MEANS `the Council`
+-- The party is a constant of the party type that is not defined as a bare
+-- constructor: it is a call, so there is no value to compare.
+`the usual party` MEANS `the chair named` "Ms Ng"
 
 GIVETH A DEONTIC Who Step
 `the usual party directs` MEANS
