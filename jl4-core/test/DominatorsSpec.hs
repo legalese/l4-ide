@@ -52,6 +52,53 @@ graphFor body =
       (sg:_) -> Right sg
       []     -> Left ["no state graph was extracted"]
 
+-- | The named graph of a whole module, declarations and all: the shared
+-- 'preamble' ends in a @GIVETH@ line, so a fixture that needs a type of its
+-- own cannot use 'withGraph'.
+withModuleGraph :: Text -> [Text] -> (StateGraph -> Expectation) -> Expectation
+withModuleGraph nm src k =
+  case checkWithImports emptyVFS (Text.unlines src) of
+    Left errs -> expectationFailure ("fixture failed to check: " <> show errs)
+    Right r   -> case [ g | g <- extractStateGraphs r.tcdModule, g.sgName == nm ] of
+      (sg:_) -> k sg
+      []     -> expectationFailure ("no state graph named " <> Text.unpack nm)
+
+-- | A CONSIDER with an arm after a catch-all, and the same module without that
+-- arm: they are one rule, so they must have one answer. The only difference
+-- is the dead arm, @WHEN withdraw THEN BREACH@, which sits after the
+-- bare-variable arm and can never run (review of 2c64a4b8fe, finding I1).
+afterCatchAllSrc :: Bool -> [Text]
+afterCatchAllSrc withDeadArm =
+  [ "DECLARE Body IS ONE OF"
+  , "  `the Chair`"
+  , "  `the Board`"
+  , ""
+  , "DECLARE `Board order` IS ONE OF"
+  , "  uphold"
+  , "  `remit to` HAS `the body` IS A Body"
+  , "  withdraw"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  `reopen the file`"
+  , "  `make an order` HAS `the order` IS A `Board order`"
+  , ""
+  , "GIVETH A DEONTIC Body Step"
+  , "`the hearing` MEANS"
+  , "  PARTY `the Board`"
+  , "  MUST `make an order` `the order`"
+  , "  HENCE `after the order` `the order`"
+  , ""
+  , "GIVEN o IS A `Board order`"
+  , "GIVETH A DEONTIC Body Step"
+  , "`after the order` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN uphold THEN FULFILLED"
+  , "  WHEN x THEN"
+  , "    PARTY `the Chair`"
+  , "    MUST `reopen the file` WITHIN 10"
+  ]
+    <> [ "  WHEN withdraw THEN BREACH" | withDeadArm ]
+
 withGraph :: [Text] -> (StateGraph -> Expectation) -> Expectation
 withGraph body k = case graphFor body of
   Left errs -> expectationFailure ("fixture failed to check: " <> show errs)
@@ -84,7 +131,7 @@ fulfilled, breach :: StateGraph -> StateId
 fulfilled = terminal TerminalFulfilled
 breach    = terminal TerminalBreach
 
-chainSrc, randSrc, rand3Src, rorSrc, prefixRorSrc, rorInRandSrc, randInRorSrc, ifSrc, renewSrc :: [Text]
+chainSrc, randSrc, rand3Src, rorSrc, prefixRorSrc, rorInRandSrc, randInRorSrc, ifSrc, considerSrc, renewSrc :: [Text]
 
 chainSrc =
   [ "`chain` MEANS"
@@ -141,6 +188,21 @@ ifSrc =
   , "                       ELSE (PARTY Bob MUST deliver WITHIN 5))"
   ]
 
+-- | A @CONSIDER@ over regulative arms after an act, the @IF@'s twin: also a
+-- @OneOf@ whose branch edges carry a guard, so also exclusive, and also not
+-- to be sequentialised by the breach view. The scrutinee is a constant
+-- because this module's shared preamble ends in the @GIVETH@ of the rule, so a
+-- fixture has no room to declare an input of its own; what is under test is
+-- the shape of the junction, which does not depend on it.
+considerSrc =
+  [ "`sign then consider` MEANS"
+  , "  PARTY Carol MUST sign WITHIN 1"
+  , "  HENCE (CONSIDER Alice"
+  , "         WHEN Alice THEN (PARTY Alice MUST pay WITHIN 3)"
+  , "         WHEN Bob THEN (PARTY Bob MUST deliver WITHIN 5)"
+  , "         OTHERWISE FULFILLED)"
+  ]
+
 renewSrc =
   [ "`renew` MEANS"
   , "  PARTY Alice MUST pay WITHIN 3"
@@ -191,6 +253,7 @@ orphanGraph :: StateGraph
 orphanGraph = StateGraph
   { sgName = "orphan"
   , sgDecide = Nothing
+  , sgReaches = []
   , sgStates =
       [ ContractState 0 "initial" InitialState Linear Nothing Nothing
       , ContractState 1 "Bob must deliver" IntermediateState Linear Nothing Nothing
@@ -350,6 +413,28 @@ spec = do
     it "a state id the graph does not have is reported as unreachable" $
       dominators orphanGraph 99 `shouldBe` Unreachable
 
+  describe "dominators over a CONSIDER" $ do
+    it "the arm taken dominates the state inside it, and either arm can breach" $
+      withGraph considerSrc \sg -> do
+        case [ s.stateId | s <- sg.sgStates, s.stateName == "Alice must pay WITHIN 3" ] of
+          [alice] -> acts sg (dominators sg alice) `shouldBe` Just ["sign", "the arm IF Alice IS Alice"]
+          other   -> expectationFailure ("expected one Alice state, got " <> show other)
+        -- The OTHERWISE arm is FULFILLED outright, so the act in the other
+        -- two arms is not on every route to it.
+        acts sg (dominators sg (fulfilled sg)) `shouldBe` Just ["sign"]
+
+  describe "dominators over a CONSIDER with a catch-all" $ do
+    it "an arm after the catch-all changes no answer: the BREACH dominators are those of the module without it" $
+      withModuleGraph "after the order" (afterCatchAllSrc True) \withDead ->
+        withModuleGraph "after the order" (afterCatchAllSrc False) \without -> do
+          let breachActs sg = acts sg (dominators sg (breach sg))
+              fulfilledActs sg = acts sg (dominators sg (fulfilled sg))
+          -- the control: without the dead arm the answer is not empty, so
+          -- "equal" is not "both said nothing"
+          breachActs without `shouldSatisfy` maybe False (not . null)
+          breachActs withDead `shouldBe` breachActs without
+          fulfilledActs withDead `shouldBe` fulfilledActs without
+
   describe "fulfilmentView" $ do
     it "leaves a graph without RAND untouched" $
       withGraph chainSrc \sg ->
@@ -385,6 +470,9 @@ spec = do
 
     it "leaves an IF-derived OneOf untouched: its arms are exclusive" $
       withGraph ifSrc \sg -> breachView sg `shouldBe` sg
+
+    it "leaves a CONSIDER-derived OneOf untouched, the OTHERWISE arm's edge included" $
+      withGraph considerSrc \sg -> breachView sg `shouldBe` sg
 
     it "runs ROR branches in sequence: the first branch's timeout exits into the second" $
       withGraph rorSrc \sg -> do

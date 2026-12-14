@@ -357,6 +357,33 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 captionFixture :: FilePath
 captionFixture = fixtureDir </> "state-graph-captions.l4"
 
+-- | A rule that hands over to a rule whose body is a @CONSIDER@ over an input
+-- the first act bound, a second @CONSIDER@ with a constructor that has a field
+-- and an @OTHERWISE@, and a boolean @CONSIDER@ that is no rule. A CLI fixture
+-- for the reason 'captionFixture' is one.
+considerFixture :: FilePath
+considerFixture = fixtureDir </> "state-graph-consider.l4"
+
+-- | A decision and a CONSIDER that sends the process back to it. See the fixture.
+loopBackFixture :: FilePath
+loopBackFixture = fixtureDir </> "bpmn-loop-back.l4"
+
+-- | A CONSIDER with an arm shadowed by an earlier arm. See the fixture.
+shadowedFixture :: FilePath
+shadowedFixture = fixtureDir </> "state-graph-consider-shadowed.l4"
+
+-- | Rules named like a state graph's own start state: see the fixtures. A rule
+-- is handed over to by identity, and not because a state shares its name.
+rootInitialFixture, rootInitialOnlyFixture, rootAndLoopFixture :: FilePath
+rootInitialFixture = fixtureDir </> "bpmn-root-initial.l4"
+rootInitialOnlyFixture = fixtureDir </> "bpmn-root-initial-only.l4"
+rootAndLoopFixture = fixtureDir </> "bpmn-root-and-loop.l4"
+
+-- | A rule that starts a process and a @CONSIDER@ rule it hands over to: two
+-- regulative rules, one of which no other rule reaches. See the fixture.
+considerRootFixture :: FilePath
+considerRootFixture = fixtureDir </> "state-graph-consider-root.l4"
+
 -- | A module whose first line is an annotation this version does not know.
 -- A CLI fixture because what is under test is the exit status and the one
 -- diagnostic the command prints.
@@ -4389,6 +4416,122 @@ spec bin = do
       -- back quote in a string literal silently defeated the wrap for
       -- everything after it and the box grew with no diagnostic.
       sout `shouldSatisfy` ("after\\nit" `isInfixOf`)
+
+    -- A hand-over into a rule whose body is a @CONSIDER@. Until 2026-12-14
+    -- such a rule was no rule, so the @HENCE@ into it drew a dead-end state
+    -- called @HENCE of ...@ and the map stopped there; measured on this very
+    -- fixture, which draws two graphs with such a stub and none of the
+    -- @after ...@ ones on that binary.
+    it "follows a hand-over through a CONSIDER, one arrow per WHEN arm" $ do
+      Output code sout _ <- runL4 bin ["state-graph", considerFixture]
+      code `shouldBe` ExitSuccess
+
+      -- Four rules are rules; the boolean @CONSIDER@ beside them is not.
+      countInfix "digraph {" sout `shouldBe` 4
+      sout `shouldSatisfy` ("the direction ends the matter" `notInfixOf`)
+
+      -- No dead-end stub: the @HENCE@ into `after the direction` and the one
+      -- into `after the order` both reach their rule's own junction.
+      sout `shouldSatisfy` ("HENCE of" `notInfixOf`)
+      sout `shouldSatisfy` ("CONSIDER: ONE OF" `isInfixOf`)
+
+      -- Each arm says which value takes it. A constructor with a field is
+      -- named by the constructor alone, and the @OTHERWISE@ arm by the
+      -- negation of the arms above it.
+      sout `shouldSatisfy` ("IF d IS dismiss" `isInfixOf`)
+      sout `shouldSatisfy` ("IF d IS `refer back`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS `remit to`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS withdraw" `isInfixOf`)
+      sout `shouldSatisfy` ("IF NOT (o IS `remit to`) AND NOT (o\\nIS withdraw)" `isInfixOf`)
+
+    -- The same rule through the BPMN export. The inheritance is the point: the
+    -- graph is what the exporter reads, so a @CONSIDER@ comes out as the
+    -- exclusive gateway an @IF@ does, with its guards on the flows.
+    it "exports a CONSIDER as an exclusive gateway with a guard on each flow" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerFixture, "--rule", "after the order"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+      sout `shouldSatisfy` ("parallelGateway" `notInfixOf`)
+      sout `shouldSatisfy` (">o IS `remit to`</bpmn:conditionExpression>" `isInfixOf`)
+      sout `shouldSatisfy` (">o IS withdraw</bpmn:conditionExpression>" `isInfixOf`)
+
+    -- N3 of the review of 2c64a4b8fe. Making a CONSIDER a rule gave a file that
+    -- had one regulative rule a second, and `l4 export bpmn FILE` with no
+    -- --rule then exited 1 where it had exported: a regression for a script.
+    -- The default is the one rule no other rule of the file hands over to.
+    it "exports the one rule nothing hands over to when no --rule is given" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerRootFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_process" `isInfixOf`)
+      -- it is the whole process, the CONSIDER's gateway included
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+
+    it "still asks for --rule when no rule, or several, is a root" $ do
+      -- A loop through the CONSIDER fixture's four rules: each is handed over
+      -- to by another, so none is a root.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", considerFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- Two rules that nothing hands over to.
+      Output code2 _ serr2 <- runL4 bin ["export", "bpmn", captionFixture]
+      code2 `shouldNotBe` ExitSuccess
+      serr2 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+
+    -- R3 of the second review of the CONSIDER change. Which rule is handed over
+    -- to was decided by comparing state names with rule names, and every graph
+    -- starts in a state named `initial`.
+    it "decides which rule is handed over to by the rule, not by a state's name" $ do
+      -- `initial` hands over to `step`; `other` is unrelated: two roots.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", rootInitialFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- without `other`, `initial` is the one root and draws `step` inside it
+      Output code2 sout2 _ <- runL4 bin ["export", "bpmn", rootInitialOnlyFixture]
+      code2 `shouldBe` ExitSuccess
+      sout2 `shouldSatisfy` ("Process_initial" `isInfixOf`)
+
+    -- R2 of the second review: the default may never export a process that
+    -- leaves another rule out. A loop of rules has no root, so a file with one
+    -- unrelated rule beside a loop has exactly one root, and its process
+    -- would silently drop the loop.
+    it "does not default to a root whose process leaves another rule out" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", rootAndLoopFixture]
+      code `shouldNotBe` ExitSuccess
+      -- all three rules are named, so --rule can pick any of them
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      for_ ["`payment`", "`question`", "`reply`"] \r ->
+        serr `shouldSatisfy` (r `isInfixOf`)
+
+    -- R4 of the second review. The shadowed arm was drawn, and the dominators
+    -- said every path to BREACH passes through an arm whose guard contradicts
+    -- itself, for a rule that cannot breach.
+    it "--dominators does not name an arm that can never run" $ do
+      Output code sout _ <- runL4 bin ["state-graph", "--dominators", shadowedFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("AND o IS `remit to` `the Chair`" `notInfixOf`)
+      -- and the same for a list: `h FOLLOWED BY t` already matches every
+      -- non-empty list, so `h FOLLOWED BY EMPTY` after it never runs
+      sout `shouldSatisfy` ("FOLLOWED BY EMPTY" `notInfixOf`)
+      -- the shadowed arm was the only way to BREACH, so there is none to ask about
+      sout `shouldSatisfy` ("BREACH" `notInfixOf`)
+
+    -- N6 of the third review. A module whose rules hand over to each other in a
+    -- loop (a CONSIDER that says `refer back`) has no root, so it needs --rule;
+    -- on the base it had one rule and exported without. Refusing beats guessing
+    -- which of the two is the process, so this pins the refusal, its message,
+    -- and that --rule gets the process back.
+    it "asks for --rule when a CONSIDER sends the process back to its start, and --rule exports it" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", loopBackFixture]
+      code `shouldNotBe` ExitSuccess
+      serr `shouldSatisfy` ("This module has 2 regulative rules" `isInfixOf`)
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      serr `shouldSatisfy` ("`the review`" `isInfixOf`)
+      serr `shouldSatisfy` ("`after the review`" `isInfixOf`)
+      Output code' sout _ <- runL4 bin ["export", "bpmn", loopBackFixture, "--rule", "the review"]
+      code' `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_review" `isInfixOf`)
+      -- the CONSIDER is inside it, as the gateway the loop goes back through
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per

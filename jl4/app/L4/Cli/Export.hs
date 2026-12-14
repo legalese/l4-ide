@@ -901,12 +901,28 @@ exportBpmn opts tcRes = do
 -- A BPMN file is one @\<definitions\>@ holding one process, and 'renderBpmn'
 -- writes its own XML prolog, so \"export them all to stdout\" — which is what
 -- @l4 state-graph@ does with DOT — would produce a document no tool can read.
--- Refusing and naming the alternatives is the honest answer.
+-- Refusing and naming the alternatives is the honest answer, with one
+-- exception: when exactly one rule is a __root__ (no other rule of the file
+-- hands over to it) AND every other regulative rule of the file is drawn
+-- inside that root's graph, the process is the root's and the others are its
+-- steps. Without the exception a file whose only rule gained a second, because
+-- a @CONSIDER@ it hands over to became a rule of its own, would stop exporting
+-- without @--rule@ (review of the CONSIDER change, N3).
+--
+-- The second condition is not decoration. A loop of rules has no root, so a
+-- file with one unrelated rule beside a loop has exactly one, and exporting it
+-- would write a process that silently leaves the loop out (R2 of the second
+-- review). Several unrelated rules have several roots. Both refuse.
+--
+-- Which rule is handed over to is decided by the rule's identity
+-- ('sgReaches', against 'sgDecide'), never by a state's name: every graph
+-- starts in a state called @initial@, and a rule can be called that.
 selectGraph :: Maybe Text -> [StateGraph] -> IO StateGraph
 selectGraph mWanted graphs = case (mWanted, graphs) of
   (_, []) -> die
     "No regulative rules found in module — nothing to export as BPMN"
   (Nothing, [g]) -> pure g
+  (Nothing, _) | [g] <- roots, all (drawnIn g) graphs -> pure g
   (Nothing, _) -> die $
     "This module has "
       <> Text.pack (show (length graphs))
@@ -919,6 +935,15 @@ selectGraph mWanted graphs = case (mWanted, graphs) of
       "No regulative rule named `" <> wanted <> "` in this module. Available: " <> names
  where
   names = Text.intercalate ", " ["`" <> g.sgName <> "`" | g <- graphs]
+  -- A graph's own rule, or one the graph reaches: drawn inside it.
+  drawnIn g h = h.sgDecide == g.sgDecide || any (\u -> Just u == h.sgDecide) g.sgReaches
+  -- A rule is handed over to when some OTHER graph reaches it.
+  roots =
+    [ g
+    | g <- graphs
+    , Just u <- [g.sgDecide]
+    , not (any (\h -> h.sgDecide /= Just u && u `elem` h.sgReaches) graphs)
+    ]
   die msg = do
     hPutStrLn stderr (Text.unpack msg)
     exitFailure

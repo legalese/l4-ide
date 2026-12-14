@@ -1,0 +1,82 @@
+-- A rule that hands over to a second rule whose body is a CONSIDER over an
+-- input the first act bound. `l4 state-graph` has to follow the hand-over
+-- through the CONSIDER, one branch per WHEN arm, and not stop at a state
+-- called "HENCE of ...". The assertions are in jl4/tests-cli/Main.hs
+-- ("l4 state-graph" and "l4 export bpmn", beside the other state-graph
+-- fixtures), because no golden in the tree captures state-graph output.
+--
+-- Four things this file has that the assertions lean on:
+--
+--   * `after the direction`: two constructors, one arm a bare obligation and
+--     the other a hand-back to the first rule (a loop).
+--   * `after the order`: a constructor WITH a field, a FULFILLED arm, and an
+--     OTHERWISE.
+--   * `the direction ends the matter`: a CONSIDER with no regulative arm. It
+--     is not a rule, and must not get a graph.
+--   * `the hearing is open` is a deontic rule whose body is NOT a CONSIDER, so
+--     the extraction of an ordinary rule next to these is unchanged.
+
+DECLARE Body IS ONE OF
+    `the Chair`
+    `the Panel`
+    `the Board`
+
+DECLARE `Panel direction` IS ONE OF
+    `dismiss`
+    `refer back`
+
+DECLARE `Board order` IS ONE OF
+    `uphold`
+    `remit to` HAS `the body` IS A Body
+    `withdraw`
+
+DECLARE Step IS ONE OF
+    `convene the panel`
+    `give a direction` HAS `the direction` IS A `Panel direction`
+    `close the file`
+    `reopen the file`
+    `make an order` HAS `the order` IS A `Board order`
+    `sit again`
+
+GIVETH A DEONTIC Body Step
+`the review stage` MEANS
+    PARTY `the Chair`
+    MUST  `convene the panel`
+    HENCE PARTY `the Panel`
+          MUST  `give a direction` `the direction`
+          HENCE `after the direction` `the direction`
+
+GIVEN d IS A `Panel direction`
+GIVETH A DEONTIC Body Step
+`after the direction` MEANS
+    CONSIDER d
+    WHEN `dismiss` THEN
+        PARTY `the Chair`
+        MUST  `close the file`
+        HENCE `the hearing is open`
+    WHEN `refer back` THEN `the review stage`
+
+GIVETH A DEONTIC Body Step
+`the hearing is open` MEANS
+    PARTY `the Board`
+    MUST  `make an order` `the order`
+    HENCE `after the order` `the order`
+
+GIVEN o IS A `Board order`
+GIVETH A DEONTIC Body Step
+`after the order` MEANS
+    CONSIDER o
+    WHEN `remit to` who THEN
+        PARTY who
+        MUST  `sit again`
+    WHEN `withdraw` THEN FULFILLED
+    OTHERWISE
+        PARTY `the Chair`
+        MUST  `reopen the file`
+
+GIVEN d IS A `Panel direction`
+GIVETH A BOOLEAN
+`the direction ends the matter` MEANS
+    CONSIDER d
+    WHEN `dismiss` THEN TRUE
+    OTHERWISE FALSE
