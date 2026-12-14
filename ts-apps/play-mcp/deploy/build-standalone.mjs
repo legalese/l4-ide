@@ -154,12 +154,24 @@ const csp = [
   "form-action 'none'",
 ].join("; ");
 let html = read(path.join(root, "page/notebook.html"));
+// The page's own tags are matched as Prettier writes them (a space before "/>", attributes in this order). A tag that is
+// not found stops the build: left in place, the built page would carry no CSP and would ask for /static files it cannot get.
+const CSS_LINK = /<link rel="stylesheet" href="\/static\/notebook\.css"\s*\/?>/;
+const JS_TAG = /<script src="\/static\/notebook\.js" defer><\/script>/;
+for (const [what, re] of [
+  ["the stylesheet link", CSS_LINK],
+  ["the notebook.js script tag", JS_TAG],
+])
+  if (!re.test(html))
+    throw new Error(
+      `page/notebook.html has no ${what} the build knows how to replace`,
+    );
 html = html.replace(
-  '<link rel="stylesheet" href="/static/notebook.css">',
+  CSS_LINK,
   () =>
     `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<style>${css}</style>`,
 );
-html = html.replace('<script src="/static/notebook.js" defer></script>', "");
+html = html.replace(JS_TAG, "");
 const footer = `<footer class="licence small">This page carries the L4 engine (build ${version}, sha256 ${wasmSha.slice(0, 16)}…), built from <a href="https://github.com/legalese/l4-ide" rel="noreferrer">legalese/l4-ide</a> (Apache-2.0). The engine includes tree-diff (GPL-2.0-or-later); its source is at <a href="https://hackage.haskell.org/package/tree-diff" rel="noreferrer">hackage.haskell.org/package/tree-diff</a>. The logic-map renderer is l4-ide's own (Apache-2.0).</footer>`;
 html = html.replace(
   "</body>",
