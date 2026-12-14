@@ -836,7 +836,9 @@ prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . v
 --   chain.
 --
 -- The last operand of the outermost operation has nothing after it in the
--- operation, and is not bracketed for that; in a list, a comma follows it.
+-- operation, and is not bracketed for that; in a list, a comma follows it, which
+-- a last clause that is a call with arguments takes for another argument, as
+-- 'prettyResidualObligation' says.
 prettyResidualOp
   :: LayoutPrinter a
   => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
