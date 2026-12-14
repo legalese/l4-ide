@@ -12,6 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer, toolsFor } from "../src/tools.mjs";
 import { openRooms } from "../src/rooms.mjs";
+import { openStore } from "../src/store.mjs";
 import { startHttpDoor } from "../src/http-door.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { createProcesses, pageEntry } from "../src/processes.mjs";
@@ -1001,3 +1002,122 @@ for (const name of ["über", "מכירה", "日本語の規則"]) {
     },
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Which engine does what (the two-engine ruling): the MAIN engine checks, runs and gates; the drawing engine only draws.
+// `EVERY ... IN` over a list is a construct of the unstable line: build 112 rejects it, the unstable build accepts it (measured
+// 2026-12-15; none of the guide's eight snippets and five examples, all of which build 112 accepts, is refused by the unstable
+// build, so there is no construct that goes the other way), so the engine that answers is told by the answer.
+const UNSTABLE_ONLY = `GIVEN who IS A LIST OF Party
+GIVETH A DEONTIC Party Act
+\`everyone pays\` MEANS
+    EVERY p IN who
+        MAY deliver
+        UPON EACH
+        HENCE FULFILLED`;
+test(
+  "the main engine checks, runs and gates; the drawing engine would have accepted what the main one refuses, and is not asked",
+  { skip: engines, timeout: 60000 },
+  async () => {
+    const { server, nb, page } = await serverWith(
+      {},
+      SALE + "\n\n" + UNSTABLE_ONLY,
+    );
+    try {
+      // Control: the drawing engine does accept the construct, so it is the main engine's refusal that we see.
+      const probe = createEngine(DRAW, { timeoutMs: 60000 });
+      const direct = JSON.parse(
+        await probe.call("l4_check", [SALE + "\n\n" + UNSTABLE_ONLY]),
+      );
+      await probe.close();
+      assert.equal(
+        direct.filter((d) => d.severity === 1).length,
+        0,
+        "the unstable build accepts EVERY ... IN",
+      );
+      const c = await server.tools.check({ notebook: nb });
+      assert.equal(
+        c.engine,
+        versionOf(MAIN),
+        "check is answered by the main engine",
+      );
+      assert.ok(c.errors >= 1, "the main engine refuses EVERY ... IN");
+      const r = await server.tools.run({ notebook: nb });
+      assert.equal(r.ran, false, "run is the main engine's too");
+      // The gate on drawing is the main engine's count, so nothing is drawn and the drawing engine is not asked. This comes
+      // before `view`, which would hand the gate the main engine's count from its own cache.
+      const l = await page({ list: true });
+      assert.ok(l.errors >= 1);
+      assert.deepEqual(l.functions, []);
+      const d = await server.tools.draw({ notebook: nb, kind: "process" });
+      assert.equal(d.isError, true);
+      assert.match(d.error, /call check/);
+      const v = (await server.handlePage("view", { notebook: nb })).body;
+      assert.ok(v.diagnostics.some((d) => d.severity === "error"));
+      // Without it the notebook is clean on the main engine, and the drawing engine draws.
+      const fixed = await server.tools.edit({
+        notebook: nb,
+        base_version: c.version,
+        ops: [{ op: "replace", cell: "c1", text: SALE }],
+      });
+      assert.equal(fixed.ok, true);
+      const c2 = await server.tools.check({ notebook: nb });
+      assert.equal(c2.engine, versionOf(MAIN));
+      assert.equal(c2.errors, 0);
+      const l2 = await page({ list: true });
+      assert.equal(l2.engine, versionOf(DRAW));
+      assert.deepEqual(
+        l2.functions.map((f) => f.function),
+        ["sale"],
+      );
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  "the tool list a server offers shows draw's kind only when the server has a drawing engine, in both modes",
+  {
+    skip: skip(DRAW, "PLAY_MCP_DRAW_ENGINE_DIR is not set"),
+  },
+  async () => {
+    const list = async (options, multi = true) => {
+      const server = createServer({
+        ...(multi
+          ? { rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))) }
+          : { store: openStore(fs.mkdtempSync(path.join(tmpRoot, "one-"))) }),
+        publicUrl: "http://x",
+        commons: false,
+        ...options,
+      });
+      try {
+        const out = await server.handleRpc(
+          { jsonrpc: "2.0", id: 1, method: "tools/list" },
+          "test",
+        );
+        return out.result.tools.find((t) => t.name === "draw");
+      } finally {
+        await server.close();
+      }
+    };
+    for (const multi of [true, false]) {
+      const without = await list({}, multi);
+      assert.equal(
+        without.inputSchema.properties.kind,
+        undefined,
+        `no kind without the engine (multi ${multi})`,
+      );
+      const withE = await list({ drawEngineDir: DRAW }, multi);
+      assert.deepEqual(withE.inputSchema.properties.kind.enum, [
+        "logic_map",
+        "process",
+      ]);
+      assert.equal(
+        withE.inputSchema.required?.includes("notebook") ?? false,
+        multi,
+        "notebook stays required exactly in the many-notebook mode",
+      );
+    }
+  },
+);
