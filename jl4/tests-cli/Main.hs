@@ -4168,8 +4168,11 @@ spec bin = do
       runEnv <- jsonEnvelope bin ["run", fixture, "--json"]
       let verdict = \ case
             String "FULFILLED" -> "fulfilled" :: String
-            -- `A OR B` with one side breached is still open
-            String t | "DEONTIC BREACHED" `T.isPrefixOf` t, not (" OR " `T.isInfixOf` t) -> "breached"
+            -- `A OR B` with one side breached is still open; the OR stands
+            -- inside a line, or alone on one when an operand holds a hard line
+            -- break
+            String t | "DEONTIC BREACHED" `T.isPrefixOf` t
+                     , not (" OR " `T.isInfixOf` t || any ((== "OR") . T.strip) (T.lines t)) -> "breached"
             Object o | KeyMap.member "breached" o -> "breached"
             _ -> "open"
           batchVerdicts = case objField row "output" of
