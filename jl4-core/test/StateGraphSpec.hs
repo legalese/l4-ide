@@ -1004,6 +1004,20 @@ spec = do
                      , Just "NOT (o IS `remit to` Alice) AND NOT (o IS `remit to`)"
                      ]
 
+    it "does not draw a cons arm shadowed by an earlier cons over two variables" $
+      withGraph (graphNamed "list shadow" considerListShadowSrc) \sg -> do
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "xs IS _ FOLLOWED BY _", Just "NOT (xs IS _ FOLLOWED BY _)"]
+        [ s.stateName | s <- sg.sgStates, s.stateType == TerminalBreach ] `shouldBe` []
+
+    it "and keeps the specific cons first, which the general one after it does not shadow" $
+      withGraph (graphNamed "list narrow first" considerListShadowSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "xs IS _ FOLLOWED BY EMPTY"
+                     , Just "NOT (xs IS _ FOLLOWED BY EMPTY) AND xs IS _ FOLLOWED BY _"
+                     , Just "NOT (xs IS _ FOLLOWED BY EMPTY) AND NOT (xs IS _ FOLLOWED BY _)"
+                     ]
+
     it "names the shape of a list pattern, with _ for each variable the arm introduces" $
       withGraph (graphNamed "by list" considerListSrc) \sg ->
         map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
@@ -1461,6 +1475,28 @@ considerShadowedSrc =
   , "  CONSIDER o"
   , "  WHEN `remit to` Alice THEN BREACH"
   , "  WHEN `remit to` someone THEN FULFILLED"
+  , "  OTHERWISE FULFILLED"
+  ]
+
+-- | The same for a list. @h FOLLOWED BY t@ matches every non-empty list, so
+-- @h FOLLOWED BY EMPTY@ after it can never run (the third review, N8); put the
+-- other way round the specific arm is not shadowed.
+considerListShadowSrc :: [Text]
+considerListShadowSrc =
+  [ "GIVEN xs IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`list shadow` MEANS"
+  , "  CONSIDER xs"
+  , "  WHEN h FOLLOWED BY t THEN FULFILLED"
+  , "  WHEN h FOLLOWED BY EMPTY THEN BREACH"
+  , "  OTHERWISE FULFILLED"
+  , ""
+  , "GIVEN xs IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`list narrow first` MEANS"
+  , "  CONSIDER xs"
+  , "  WHEN h FOLLOWED BY EMPTY THEN BREACH"
+  , "  WHEN h FOLLOWED BY t THEN FULFILLED"
   , "  OTHERWISE FULFILLED"
   ]
 

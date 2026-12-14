@@ -4505,6 +4505,9 @@ spec bin = do
       Output code sout _ <- runL4 bin ["state-graph", "--dominators", shadowedFixture]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("AND o IS `remit to` `the Chair`" `notInfixOf`)
+      -- and the same for a list: `h FOLLOWED BY t` already matches every
+      -- non-empty list, so `h FOLLOWED BY EMPTY` after it never runs
+      sout `shouldSatisfy` ("FOLLOWED BY EMPTY" `notInfixOf`)
       -- the shadowed arm was the only way to BREACH, so there is none to ask about
       sout `shouldSatisfy` ("BREACH" `notInfixOf`)
 

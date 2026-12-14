@@ -959,8 +959,9 @@ guardedIfBranches = go []
 -- never run, so it is not drawn: it would be a reachable-looking branch whose
 -- guard overlaps the catch-all's, and a dominator answer would change with it
 -- (@l4 check@ already says @lint\/redundant-branch@, so the drafter is told).
--- A constructor over nothing but variables is the catch-all of that constructor,
--- so a later arm of the same constructor is not drawn either: it is skipped
+-- A constructor over nothing but variables is the catch-all of that constructor
+-- (and @h FOLLOWED BY t@ of the non-empty lists), so a later arm of the same
+-- constructor is not drawn either: it is skipped
 -- and the chain goes on, since arms of other constructors can still run. (An
 -- @IF@'s @ELSE IF@ that can never be reached is drawn all the same; whether a
 -- condition holds is not worked out.)
@@ -1054,8 +1055,14 @@ guardedConsiderBranches = \case
   -- every value built with that constructor, whatever it holds, and so
   -- shadows every later arm of that constructor. That is the catch-all of
   -- that constructor, and the same blind spot as the bare variable's.
+  --
+  -- The same for a list: @h FOLLOWED BY t@ matches every non-empty list, so
+  -- it shadows every later @FOLLOWED BY@. Conservative on purpose: an earlier
+  -- arm shadows a later one only when it is certainly the more general, so a
+  -- cons whose head or tail is anything but a variable shadows nothing.
   shadows (PatApp _ later _) (PatApp _ earlier args) =
     getUnique later == getUnique earlier && all isVariable args
+  shadows PatCons{} (PatCons _ hd tl) = isVariable hd && isVariable tl
   shadows _ _ = False
 
   -- Applications of different constructors cannot both match.
