@@ -788,7 +788,10 @@ openTailed = \ case
 -- its length.
 --
 -- An operand of its HENCE or LEST is in brackets as 'parensIfClause' says, so
--- that on one line the LEST that follows it is not read as its own.
+-- that on one line the LEST that follows it is not read as its own. A HENCE
+-- that a LEST follows is in brackets whatever it is ('parensIfNeeded', as the
+-- 'Regulative' arm brackets it): the LEST after a WHERE or a BRANCH on lines of
+-- its own is read as a clause of the last rule inside it.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -852,7 +855,7 @@ prettyObligationWith joinParts p a t f l =
     , printWithLayout a
     ]
     <> mprint "WITHIN" t
-    <> foldMap (\ x -> ["HENCE" <+> parensIfClause x]) f
+    <> foldMap (\ x -> ["HENCE" <+> (if isJust l then parensIfNeeded x else parensIfClause x)]) f
     <> foldMap (\ x -> ["LEST" <+> parensIfClause x]) l
 
 mprint :: (Foldable t, LayoutPrinter a) => Doc ann -> t a -> [Doc ann]
