@@ -307,12 +307,14 @@ A `CONSIDER` between regulative arms is drawn the same way, with one arrow per `
 An arm is captioned ``IF o IS `withdraw` `` for the input `o` and the value it matches, and the `OTHERWISE` arm is captioned `NOT (…)` for each arm above it.
 An arm that names a list or a nested pattern is captioned by its shape, with `_` for each name the arm introduces: `IF owed IS _ FOLLOWED BY _`.
 The input is named as the rule that holds the `CONSIDER` names it, which is that rule's own `GIVEN`, and not the argument the step before it passed.
+So two rules in one map can both say `d` and mean different inputs, because each name is read in its own rule.
 
 **Some rules have no map yet.** A rule whose body is not a `PARTY … MUST/MAY/SHANT …`,
 `EVERY … MUST …`, `RAND`, `ROR`, an `IF` choosing between those, or a `CONSIDER` with at least one
 arm that is an obligation, `FULFILLED`, `BREACH` or another regulative rule of the file — for
 instance one that only refers to another rule by name — is not drawn, and the editor offers
 nothing above it.
+The **Show state graph** lens in the editor, the decision service's list of state graphs and the bundle compiled by the MLIR backend all list the rules that have a map, so a rule whose body is a `CONSIDER` appears in each.
 
 **A rule that renews itself is a loop.** `HENCE` back into the rule's own name draws an arrow back
 to the start, so a renewing duty is drawn as a cycle rather than a dead end; so is a rule that
