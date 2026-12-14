@@ -23,6 +23,10 @@
 --   - ROR  → a @OneOf@ junction: exactly one branch runs
 --   - IF/THEN/ELSE over regulative arms → a @OneOf@ junction whose branch
 --     edges carry the guard that selects them (see 'guardedIfBranches')
+--   - CONSIDER … WHEN … OTHERWISE over regulative arms → a @OneOf@ junction
+--     too, one branch per arm, each edge guarded by the value it selects on
+--     (see 'guardedConsiderBranches'); an arm that names another rule is
+--     followed into it, as a @HENCE@ is
 --   - a @HENCE@ \/ @LEST@ into a named rule → an edge into that rule's own
 --     entry state, drawn once per path however many arms on that path point
 --     at it (the sibling branches of a @RAND@ \/ @ROR@ each draw their own
@@ -66,6 +70,7 @@ module L4.StateGraph
 
 import Base
 import qualified Base.Map as Map
+import qualified Base.Set as Set
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
 import qualified Control.Monad.State.Strict as St
@@ -90,6 +95,8 @@ import L4.Syntax
   , RAction(..)
   , DeonticModal(..)
   , Pattern(..)
+  , Branch(..)
+  , BranchLhs(..)
   , AppForm(..)
   , Unique (..)
   , unqualifiedNameToText
@@ -122,14 +129,15 @@ data ContractState = ContractState
   , stateType :: StateType
   , stateFan  :: FanKind   -- ^ How this state's outgoing transitions relate
   , stateConstruct :: Maybe Text
-    -- ^ The rule construct that made this state a junction — @RAND@, @ROR@ or
-    -- @IF@ — set by 'markFan' at the moment the construct is known, and
-    -- 'Nothing' on every 'Linear' state and on a hand-built fixture.
+    -- ^ The rule construct that made this state a junction — @RAND@, @ROR@,
+    -- @IF@ or @CONSIDER@ — set by 'markFan' at the moment the construct is
+    -- known, and 'Nothing' on every 'Linear' state and on a hand-built fixture.
     --
-    -- 'FanKind' cannot answer this: @ROR@ and a regulative @IF@ are BOTH
-    -- 'OneOf', so a junction drawn from either says \"ONE OF\" and a reader
-    -- cannot tell a choice the obliged party makes from a branch the facts
-    -- make — the distinction 'guardedIfBranches' exists to preserve. It is a
+    -- 'FanKind' cannot answer this: @ROR@, a regulative @IF@ and a regulative
+    -- @CONSIDER@ are ALL 'OneOf', so a junction drawn from any of them says
+    -- \"ONE OF\" and a reader cannot tell a choice the obliged party makes from
+    -- a branch the facts make — the distinction 'guardedIfBranches' exists to
+    -- preserve — nor an @IF@ from a @CONSIDER@. It is a
     -- field rather than a third 'FanKind' constructor because the two answer
     -- different questions: 'FanKind' says how many branches fire, which is
     -- what a gateway needs, and this says which keyword wrote them.
@@ -216,13 +224,16 @@ data TransitionLabel = TransitionLabel
     -- as a duration sees at once that it is not one.
   , labelGuard    :: Maybe Text    -- ^ PROVIDED condition
   , labelBranch   :: Maybe BranchGuard
-    -- ^ The @IF@-chain arm this edge came from, kept in pieces rather than only
-    -- as the flattened 'labelGuard' text.
+    -- ^ The @IF@-chain or @CONSIDER@ arm this edge came from, kept in pieces
+    -- rather than only as the flattened 'labelGuard' text.
     --
-    -- __Only an @IF@ junction sets it__; a @RAND@ \/ @ROR@ branch edge and an
-    -- obligation's own @PROVIDED@ both leave it 'Nothing'. When it is set,
-    -- @'renderBranchGuard' == 'labelGuard'@ by construction, so nothing here
-    -- is a second, drift-prone spelling of the text — see 'guardedIfBranches'.
+    -- __Only an @IF@ or a @CONSIDER@ junction sets it__; a @RAND@ \/ @ROR@
+    -- branch edge and an obligation's own @PROVIDED@ both leave it 'Nothing'.
+    -- When it is set, @'renderBranchGuard' == 'labelGuard'@ by construction,
+    -- so nothing here is a second, drift-prone spelling of the text — see
+    -- 'guardedIfBranches' and 'guardedConsiderBranches'. 'L4.StateGraph.Dominators'
+    -- reads its presence as \"the facts pick the arm\", so a junction whose
+    -- branch edges are exclusive must set it on EVERY one of them.
     --
     -- It exists because a consumer that has to /resolve/ a guard cannot work
     -- from the flattened string: @PROCESS-TRACK.md@ §8.3's BPMN→DMN wiring has
@@ -293,13 +304,19 @@ data GuardAtom = MkGuardAtom
   , gaDecide :: Maybe Unique  -- ^ the applied @DECIDE@, when the atom is one
   } deriving (Eq, Show)
 
--- | An @IF@-chain arm's guard, before it is flattened to text.
+-- | An @IF@-chain or @CONSIDER@ arm's guard, before it is flattened to text.
 --
 -- The n-th arm of @IF p THEN x ELSE IF q THEN y ELSE z@ is guarded by its own
 -- condition conjoined with the negation of every condition above it. 'bgPriors'
 -- is that list of conditions-above (each to be read /negated/) and 'bgOwn' is
 -- the arm's own condition — absent on the trailing @ELSE@, which is guarded by
 -- the accumulated negations alone.
+--
+-- A @CONSIDER@ arm is guarded the same way, with a pattern match for the
+-- condition: @o IS \`withdraw\`@ says that @o@ was built with that constructor.
+-- The trailing @OTHERWISE@ is the 'bgOwn'-less arm. See
+-- 'guardedConsiderBranches' for which earlier arms an arm's guard still
+-- negates.
 data BranchGuard = MkBranchGuard
   { bgPriors :: [GuardAtom]
   , bgOwn    :: Maybe GuardAtom
@@ -702,10 +719,9 @@ getTerminalState name stype = do
 -- inside its own graph (and the named rule still gets a graph of its own).
 extractStateGraphs :: Module Resolved -> [StateGraph]
 extractStateGraphs (MkModule _ _ section) =
-  let rules = regulativeRules section
-  in [ runExtraction rules u name body | (u, (name, body)) <- regulativeRulesInOrder section ]
-  where
-    regulativeRules = Map.fromList . regulativeRulesInOrder
+  let found = regulativeRulesInOrder section
+      rules = Map.fromList found
+  in [ runExtraction rules u name body | (u, (name, body)) <- found ]
 
 -- | Extract the first state graph from a module (convenience function)
 extractStateGraph :: Module Resolved -> Maybe StateGraph
@@ -715,18 +731,40 @@ extractStateGraph m = case extractStateGraphs m of
 
 -- | Every @DECIDE@ of a section (subsections included) whose body is
 -- regulative, in declaration order, with its drawn name and peeled body.
+--
+-- Whether a body is regulative can depend on which /other/ rules are: a
+-- @CONSIDER@ whose arms only name rules ('deonticArm') is regulative exactly
+-- when one of them is. So this is the least fixed point of that question,
+-- found by asking it again with the answer so far until the answer stops
+-- growing. It does stop: each round can only add rules, and there are only
+-- as many rules as @DECIDE@s. A rule that names itself, or two that name each
+-- other, and nothing else, are never regulative by that route alone, because
+-- the first round has no rule to start from.
 regulativeRulesInOrder :: Section Resolved -> [(Unique, (Text, Expr Resolved))]
-regulativeRulesInOrder (MkSection _ _ _ _ decls) = concatMap ofDecl decls
+regulativeRulesInOrder section = settle Set.empty
+  where
+    settle known =
+      let found =
+            [ (u, (nm, regExpr))
+            | (u, nm, body) <- decidesOf section
+            , Just regExpr <- [findRegulativeExpr known body]
+            ]
+          known' = Set.fromList (map fst found)
+       in if known' == known then found else settle known'
+
+-- | The @DECIDE@s of a section, subsections included, in declaration order:
+-- the 'Unique' of each, its drawn name, and its body.
+decidesOf :: Section Resolved -> [(Unique, Text, Expr Resolved)]
+decidesOf (MkSection _ _ _ _ decls) = concatMap ofDecl decls
   where
     ofDecl = \case
       Decide _ (MkDecide _ _ (MkAppForm _ name _ _) body) ->
-        case findRegulativeExpr body of
-          Just regExpr -> [(getUnique name, (resolvedToText name, regExpr))]
-          Nothing      -> []
-      Section _ sec -> regulativeRulesInOrder sec
+        [(getUnique name, resolvedToText name, body)]
+      Section _ sec -> decidesOf sec
       _ -> []
 
--- | Find a regulative expression in an expression tree.
+-- | Find a regulative expression in an expression tree, given the rules
+-- already known to be regulative (see 'regulativeRulesInOrder').
 --
 -- @IF … THEN … ELSE …@ counts when at least one arm is regulative, because
 -- that is how legislation actually writes a conditional duty: the CFR puts its
@@ -742,18 +780,49 @@ regulativeRulesInOrder (MkSection _ _ _ _ decls) = concatMap ofDecl decls
 -- a module full of obligations. All three regulative rules in
 -- @jl4\/examples\/legal\/regcf\/regcf.l4@ were in that position.
 --
+-- @CONSIDER … WHEN … OTHERWISE …@ counts on the same footing, and for the
+-- same reason: a duty that depends on what an earlier act decided is written
+-- @CONSIDER the decision WHEN … THEN \<the duty that follows\>@, and until
+-- 2026-12-14 a rule so written was no rule here, so a @HENCE@ into it drew a
+-- dead-end stub. Its test is 'deonticArm', which is wider than the @IF@'s:
+-- see there for why.
+--
 -- A conditional whose arms are all non-regulative is still not a regulative
 -- rule, and still yields 'Nothing': the test is on the arms, not on the shape.
-findRegulativeExpr :: Expr Resolved -> Maybe (Expr Resolved)
-findRegulativeExpr expr = case expr of
+findRegulativeExpr :: Set Unique -> Expr Resolved -> Maybe (Expr Resolved)
+findRegulativeExpr known expr = case expr of
   Regulative{} -> Just expr
   RAnd{}       -> Just expr
   ROr{}        -> Just expr
-  Where _ e _  -> findRegulativeExpr e
-  LetIn _ _ e  -> findRegulativeExpr e
+  Where _ e _  -> findRegulativeExpr known e
+  LetIn _ _ e  -> findRegulativeExpr known e
   IfThenElse{}
-    | any (isJust . findRegulativeExpr . snd) (guardedIfBranches expr) -> Just expr
+    | any (isJust . findRegulativeExpr known . snd) (guardedIfBranches expr) -> Just expr
+  Consider _ _ branches
+    | any (\(MkBranch _ _ arm) -> deonticArm known arm) branches -> Just expr
   _            -> Nothing
+
+-- | Is this a @CONSIDER@ arm that makes the @CONSIDER@ regulative?
+--
+-- Yes for what 'findRegulativeExpr' already accepts, and also for the three
+-- things a @HENCE@ or @LEST@ can point at without being regulative on its own
+-- ('classifyTarget'): @FULFILLED@, @BREACH@, and the name of a rule that is
+-- regulative. The @IF@ does not accept these. Measured 2026-12-14 on an
+-- encoding of a professional-discipline process, which writes the step after
+-- each body's decision as a @CONSIDER@: one with the arms @FULFILLED@ and the
+-- name of a rule, and one whose arms are all calls of rules. Under the
+-- narrower test neither was a rule, and the map stopped at each of them.
+--
+-- A BOOLEAN @CONSIDER@ is not caught by this: @TRUE@, a comparison and a call
+-- of a boolean decide are none of the things above.
+deonticArm :: Set Unique -> Expr Resolved -> Bool
+deonticArm known = \case
+  App _ name [] | isFulfilled name -> True
+  App _ name _ -> getUnique name `Set.member` known
+  Breach{} -> True
+  Where _ e _ -> deonticArm known e
+  LetIn _ _ e -> deonticArm known e
+  e -> isJust (findRegulativeExpr known e)
 
 -- | Peel a chain of @IF c THEN a ELSE b@ into guarded branches.
 --
@@ -786,6 +855,76 @@ guardedIfBranches = go []
     other -> [(MkBranchGuard {bgPriors = priors, bgOwn = Nothing}, other)]
 
   atomOf c = MkGuardAtom {gaText = prettyLayout c, gaDecide = guardHeadDecide c}
+
+-- | Peel a @CONSIDER@ into guarded branches, one per arm.
+--
+-- This is 'guardedIfBranches' for a pattern match. The guard on an arm is the
+-- match it makes, @o IS \`withdraw\`@, conjoined with the negation of every
+-- earlier arm it could overlap; the @OTHERWISE@ arm, and an arm whose pattern
+-- is a bare variable and so matches anything, carry the negation of every
+-- earlier arm alone.
+--
+-- __Which earlier arms an arm still negates.__ Not all of them, though @IF@
+-- negates all of them: two arms whose patterns are applications of /different
+-- constructors/ cannot both match, so the second's own match already implies
+-- the negation of the first, and writing it out would only turn
+-- @o IS \`withdraw\`@ into @NOT (o IS \`uphold\`) AND NOT (o IS \`remit to\`) AND
+-- o IS \`withdraw\`@ on the sixth arm of a six-constructor enumeration. The
+-- pruned guard is equivalent to the full one, which is the property that
+-- matters: the branch set stays exhaustive and mutually exclusive, so it is a
+-- fact-driven choice and not a @ROR@. Patterns that can overlap — a
+-- constructor repeated with different arguments, a literal, a list pattern —
+-- keep the full negation.
+--
+-- __What the guard says of the scrutinee__ is its source text, 'edgeText', and
+-- of the pattern only its constructor when every argument is a variable:
+-- @\`remit to\` who@ is @o IS \`remit to\`@, because @who@ is a name the arm
+-- introduces and says nothing about @o@. A pattern with anything else in it is
+-- printed whole.
+--
+-- The scrutinee is named as the rule that holds the @CONSIDER@ names it: a
+-- rule's own @GIVEN@, not the argument the @HENCE@ into it passed. That is the
+-- same deliberate loss as everywhere a named rule's arguments are ignored (see
+-- 'wireTarget'), and the reason is the same: the rule's state is shared by
+-- every arm that names it.
+--
+-- No atom carries a 'gaDecide': a pattern match is not an application of a
+-- @DECIDE@, and 'L4.Bpmn.Lower' refuses to wire a gateway to a decision on
+-- the strength of an atom that has none.
+guardedConsiderBranches :: Expr Resolved -> [(BranchGuard, Expr Resolved)]
+guardedConsiderBranches = \case
+  Consider _ scrut branches -> go (edgeText scrut) [] branches
+  _ -> []
+ where
+  go _ _ [] = []
+  go scrut seen (MkBranch _ lhs arm : rest) = case matchAtom scrut lhs of
+    Just (pat, atom) ->
+      ( MkBranchGuard {bgPriors = [a | (p, a) <- seen, overlaps p pat], bgOwn = Just atom}
+      , arm
+      )
+        : go scrut (seen <> [(pat, atom)]) rest
+    Nothing ->
+      (MkBranchGuard {bgPriors = map snd seen, bgOwn = Nothing}, arm) : go scrut seen rest
+
+  -- The pattern an arm matches and the atom that says so, or 'Nothing' for an
+  -- arm that matches whatever the earlier ones left.
+  matchAtom scrut = \case
+    Otherwise _ -> Nothing
+    When _ PatVar{} -> Nothing
+    When _ pat ->
+      Just (pat, MkGuardAtom {gaText = scrut <> " IS " <> patternText pat, gaDecide = Nothing})
+
+  patternText = \case
+    PatApp _ con args | all isVariable args -> prettyLayout con
+    pat -> prettyLayout pat
+
+  isVariable = \case
+    PatVar{} -> True
+    _ -> False
+
+  -- Applications of different constructors cannot both match.
+  overlaps (PatApp _ a _) (PatApp _ b _) = getUnique a == getUnique b
+  overlaps _ _ = True
 
 -- | The @DECIDE@ a guard condition applies, when the condition /is/ one
 -- application and nothing more.
@@ -848,6 +987,10 @@ extractExpr mFromState expr = case expr of
   -- guard. Downstream that is the difference between an exclusive gateway a
   -- reader can evaluate and one that reads as a free choice.
   IfThenElse{} -> extractIf mFromState expr
+
+  -- A @CONSIDER@ over regulative arms, likewise exclusive and likewise
+  -- guarded, the guard being the value the arm matches. See 'extractConsider'.
+  Consider{} -> extractConsider mFromState expr
 
   Where _ e _ -> extractExpr mFromState e
   LetIn _ _ e -> extractExpr mFromState e
@@ -918,7 +1061,8 @@ flattenROr = \case
 -- @ok/contracts.l4@'s @a@, until 2026-09-16). A loop still closes: a rule
 -- on the path /above/ the junction is in the memo each branch inherits, so
 -- an arm back into it is a back-edge. An @IF@'s arms are exclusive — the
--- facts run one — and keep sharing ('extractIfFan'), as do an obligation's
+-- facts run one — and keep sharing ('extractIfFan'), as do a @CONSIDER@'s
+-- ('extractConsider'), and as do an obligation's
 -- @HENCE@ and @LEST@, which are two outcomes of which exactly one occurs.
 extractFan :: FanKind -> Text -> Maybe StateId -> [Expr Resolved] -> ExtractM ()
 extractFan kind construct mFromState branches =
@@ -942,12 +1086,35 @@ extractIfFan mFromState branches =
 -- produces nothing, so that an ordinary boolean conditional reached through a
 -- @HENCE@ target does not manufacture a spurious gateway.
 extractIf :: Maybe StateId -> Expr Resolved -> ExtractM ()
-extractIf mFromState expr
-  | any (isJust . findRegulativeExpr . snd) branches =
-      extractIfFan mFromState branches
-  | otherwise = pure ()
- where
-  branches = guardedIfBranches expr
+extractIf mFromState expr = do
+  known <- knownRules
+  let branches = guardedIfBranches expr
+  when (any (isJust . findRegulativeExpr known . snd) branches) $
+    extractIfFan mFromState branches
+
+-- | Extract a @CONSIDER@ whose arms are regulative as a guarded @OneOf@
+-- junction, one branch per arm, in source order.
+--
+-- It is the @IF@'s junction ('extractIf') with the guards of
+-- 'guardedConsiderBranches', the construct recorded as @CONSIDER@, and the arms
+-- exclusive for the same reason: the facts run one. Each arm is wired by
+-- 'wireTarget', so an arm that is an obligation gets its own states, one that
+-- names a rule continues into that rule, and one that is @FULFILLED@ or
+-- @BREACH@ points straight at the terminal.
+--
+-- A @CONSIDER@ none of whose arms is regulative ('deonticArm') produces
+-- nothing, so an ordinary @CONSIDER@ reached through a @HENCE@ target does not
+-- manufacture a spurious gateway.
+extractConsider :: Maybe StateId -> Expr Resolved -> ExtractM ()
+extractConsider mFromState expr = do
+  known <- knownRules
+  let branches = guardedConsiderBranches expr
+  when (any (deonticArm known . snd) branches) $
+    extractGuardedFan OneOf "CONSIDER" mFromState [(Just g, b) | (g, b) <- branches]
+
+-- | The rules of the module that are regulative, by 'Unique'.
+knownRules :: ExtractM (Set Unique)
+knownRules = Map.keysSet <$> St.gets (.esRules)
 
 -- | As 'extractFan', with a guard attached to each branch edge.
 extractGuardedFan
@@ -955,8 +1122,8 @@ extractGuardedFan
 extractGuardedFan = extractGuardedFanWith id
 
 -- | 'extractGuardedFan' with each branch's extraction wrapped: 'perBranch'
--- for a @RAND@ \/ @ROR@, whose branches all run, and 'id' for an @IF@, whose
--- arms are exclusive (see 'extractFan').
+-- for a @RAND@ \/ @ROR@, whose branches all run, and 'id' for an @IF@ or a
+-- @CONSIDER@, whose arms are exclusive (see 'extractFan').
 extractGuardedFanWith
   :: (ExtractM () -> ExtractM ())
   -> FanKind -> Text -> Maybe StateId -> [(Maybe BranchGuard, Expr Resolved)] -> ExtractM ()
@@ -1060,6 +1227,7 @@ branchStateName expr = case expr of
   RAnd{}       -> "all of"
   ROr{}        -> "one of"
   IfThenElse{} -> "one of"
+  Consider{}   -> "one of"
   App _ n _    -> resolvedToText n
   Where _ e _  -> branchStateName e
   LetIn _ _ e  -> branchStateName e
@@ -1067,8 +1235,8 @@ branchStateName expr = case expr of
 
 -- | The edge from a junction to a branch entry carries no action of its own —
 -- a junction is a control point, not a task — but it may carry the condition
--- that selects the branch, when the junction came from an @IF@ rather than
--- from a @RAND@ \/ @ROR@.
+-- that selects the branch, when the junction came from an @IF@ or a
+-- @CONSIDER@ rather than from a @RAND@ \/ @ROR@.
 fanLabel :: Maybe BranchGuard -> TransitionLabel
 fanLabel mGuard = TransitionLabel
   { labelParty    = Nothing

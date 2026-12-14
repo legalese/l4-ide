@@ -84,7 +84,7 @@ fulfilled, breach :: StateGraph -> StateId
 fulfilled = terminal TerminalFulfilled
 breach    = terminal TerminalBreach
 
-chainSrc, randSrc, rand3Src, rorSrc, prefixRorSrc, rorInRandSrc, randInRorSrc, ifSrc, renewSrc :: [Text]
+chainSrc, randSrc, rand3Src, rorSrc, prefixRorSrc, rorInRandSrc, randInRorSrc, ifSrc, considerSrc, renewSrc :: [Text]
 
 chainSrc =
   [ "`chain` MEANS"
@@ -139,6 +139,21 @@ ifSrc =
   , "  PARTY Carol MUST sign WITHIN 1"
   , "  HENCE (IF 1 EQUALS 1 THEN (PARTY Alice MUST pay WITHIN 3)"
   , "                       ELSE (PARTY Bob MUST deliver WITHIN 5))"
+  ]
+
+-- | A @CONSIDER@ over regulative arms after an act, the @IF@'s twin: also a
+-- @OneOf@ whose branch edges carry a guard, so also exclusive, and also not
+-- to be sequentialised by the breach view. The scrutinee is a constant
+-- because this module's shared preamble ends in the @GIVETH@ of the rule, so a
+-- fixture has no room to declare an input of its own; what is under test is
+-- the shape of the junction, which does not depend on it.
+considerSrc =
+  [ "`sign then consider` MEANS"
+  , "  PARTY Carol MUST sign WITHIN 1"
+  , "  HENCE (CONSIDER Alice"
+  , "         WHEN Alice THEN (PARTY Alice MUST pay WITHIN 3)"
+  , "         WHEN Bob THEN (PARTY Bob MUST deliver WITHIN 5)"
+  , "         OTHERWISE FULFILLED)"
   ]
 
 renewSrc =
@@ -350,6 +365,16 @@ spec = do
     it "a state id the graph does not have is reported as unreachable" $
       dominators orphanGraph 99 `shouldBe` Unreachable
 
+  describe "dominators over a CONSIDER" $ do
+    it "the arm taken dominates the state inside it, and either arm can breach" $
+      withGraph considerSrc \sg -> do
+        case [ s.stateId | s <- sg.sgStates, s.stateName == "Alice must pay WITHIN 3" ] of
+          [alice] -> acts sg (dominators sg alice) `shouldBe` Just ["sign", "the arm IF Alice IS Alice"]
+          other   -> expectationFailure ("expected one Alice state, got " <> show other)
+        -- The OTHERWISE arm is FULFILLED outright, so the act in the other
+        -- two arms is not on every route to it.
+        acts sg (dominators sg (fulfilled sg)) `shouldBe` Just ["sign"]
+
   describe "fulfilmentView" $ do
     it "leaves a graph without RAND untouched" $
       withGraph chainSrc \sg ->
@@ -385,6 +410,9 @@ spec = do
 
     it "leaves an IF-derived OneOf untouched: its arms are exclusive" $
       withGraph ifSrc \sg -> breachView sg `shouldBe` sg
+
+    it "leaves a CONSIDER-derived OneOf untouched, the OTHERWISE arm's edge included" $
+      withGraph considerSrc \sg -> breachView sg `shouldBe` sg
 
     it "runs ROR branches in sequence: the first branch's timeout exits into the second" $
       withGraph rorSrc \sg -> do

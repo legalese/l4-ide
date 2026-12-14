@@ -323,7 +323,7 @@ stateGraphToBpmn opts sg =
       (Just t, tn : _) -> quantifierNotes tn t.transLabel
       _ -> []
 
-    -- The @IF@ that chose between arms. This is the branch-edge counterpart of
+    -- The @IF@ (or @CONSIDER@) that chose between arms. This is the branch-edge counterpart of
     -- @F4@: @F4@ accounts for a @PROVIDED@ on one obligation, this accounts
     -- for the condition on a gateway's outgoing flow. Both end as opaque text
     -- in a @conditionExpression@ and both are reported, because a guard that
@@ -340,6 +340,13 @@ stateGraphToBpmn opts sg =
           Nothing -> [opaqueNote gw guards]
       ]
 
+    -- What wrote this gateway's arms, in the words 'opaqueNote' uses: a
+    -- @CONSIDER@ is no @IF@\/@ELSE@ chain, though both are exclusive and
+    -- exhaustive, and the note names the one the reader wrote.
+    source = case s.stateConstruct of
+      Just "CONSIDER" -> "CONSIDER"
+      _ -> "IF/ELSE chain"
+
     opaqueNote gw guards =
       MkFidelityNote
         { code = "P-BRANCHGUARD"
@@ -351,8 +358,9 @@ stateGraphToBpmn opts sg =
               <> Text.intercalate "\8217, \8216" guards
               <> "\8217, written into each outgoing flow as an opaque \
                  \conditionExpression: BPMN has no way to say that these \
-                 \exhaust the cases and cannot overlap, which is what the L4 \
-                 \IF/ELSE chain they came from does say."
+                 \exhaust the cases and cannot overlap, which is what the L4 "
+              <> source
+              <> " they came from does say."
         , lost =
             "exhaustiveness and mutual exclusion as properties of the \
             \gateway — and whatever decision structure backed each condition, \
@@ -520,7 +528,7 @@ stateGraphToBpmn opts sg =
             , Just tgt <- [entryOf t.transTo]
             ]
           -- A branch edge out of a junction carries a guard when the junction
-          -- came from an @IF@ rather than from @RAND@ \/ @ROR@, and that guard
+          -- came from an @IF@ or a @CONSIDER@ rather than from @RAND@ \/ @ROR@, and that guard
           -- is the whole reason the gateway is readable: without it the
           -- diagram says "pick an arm", then does the work, and only then
           -- tests the condition that decided which arm applied. Dropping it
@@ -573,7 +581,8 @@ stateGraphToBpmn opts sg =
   -- What each guarded gateway resolved to, when a 'DmnWiring' was supplied:
   -- 'Right' a call and its arm conditions, or 'Left' the reason it was refused.
   -- Absent from the map means the question does not arise — no wiring in hand,
-  -- or a gateway that did not come from an @IF@ and so has no guard to delegate.
+  -- or a gateway that did not come from an @IF@ or @CONSIDER@ and so has no
+  -- guard to delegate.
   --
   -- __The refusal is the design, not a fallback.__ Every way this can fail ends
   -- here rather than in a guessed decision name, which is why a dangling

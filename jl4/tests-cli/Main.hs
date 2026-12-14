@@ -357,6 +357,13 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 captionFixture :: FilePath
 captionFixture = fixtureDir </> "state-graph-captions.l4"
 
+-- | A rule that hands over to a rule whose body is a @CONSIDER@ over an input
+-- the first act bound, a second @CONSIDER@ with a constructor that has a field
+-- and an @OTHERWISE@, and a boolean @CONSIDER@ that is no rule. A CLI fixture
+-- for the reason 'captionFixture' is one.
+considerFixture :: FilePath
+considerFixture = fixtureDir </> "state-graph-consider.l4"
+
 -- | A module whose first line is an annotation this version does not know.
 -- A CLI fixture because what is under test is the exit status and the one
 -- diagnostic the command prints.
@@ -4389,6 +4396,44 @@ spec bin = do
       -- back quote in a string literal silently defeated the wrap for
       -- everything after it and the box grew with no diagnostic.
       sout `shouldSatisfy` ("after\\nit" `isInfixOf`)
+
+    -- A hand-over into a rule whose body is a @CONSIDER@. Until 2026-12-14
+    -- such a rule was no rule, so the @HENCE@ into it drew a dead-end state
+    -- called @HENCE of ...@ and the map stopped there; measured on this very
+    -- fixture, which draws two graphs with such a stub and none of the
+    -- @after ...@ ones on that binary.
+    it "follows a hand-over through a CONSIDER, one arrow per WHEN arm" $ do
+      Output code sout _ <- runL4 bin ["state-graph", considerFixture]
+      code `shouldBe` ExitSuccess
+
+      -- Four rules are rules; the boolean @CONSIDER@ beside them is not.
+      countInfix "digraph {" sout `shouldBe` 4
+      sout `shouldSatisfy` ("the direction ends the matter" `notInfixOf`)
+
+      -- No dead-end stub: the @HENCE@ into `after the direction` and the one
+      -- into `after the order` both reach their rule's own junction.
+      sout `shouldSatisfy` ("HENCE of" `notInfixOf`)
+      sout `shouldSatisfy` ("CONSIDER: ONE OF" `isInfixOf`)
+
+      -- Each arm says which value takes it. A constructor with a field is
+      -- named by the constructor alone, and the @OTHERWISE@ arm by the
+      -- negation of the arms above it.
+      sout `shouldSatisfy` ("IF d IS dismiss" `isInfixOf`)
+      sout `shouldSatisfy` ("IF d IS `refer back`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS `remit to`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS withdraw" `isInfixOf`)
+      sout `shouldSatisfy` ("IF NOT (o IS `remit to`) AND NOT (o\\nIS withdraw)" `isInfixOf`)
+
+    -- The same rule through the BPMN export. The inheritance is the point: the
+    -- graph is what the exporter reads, so a @CONSIDER@ comes out as the
+    -- exclusive gateway an @IF@ does, with its guards on the flows.
+    it "exports a CONSIDER as an exclusive gateway with a guard on each flow" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerFixture, "--rule", "after the order"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+      sout `shouldSatisfy` ("parallelGateway" `notInfixOf`)
+      sout `shouldSatisfy` (">o IS `remit to`</bpmn:conditionExpression>" `isInfixOf`)
+      sout `shouldSatisfy` (">o IS withdraw</bpmn:conditionExpression>" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per

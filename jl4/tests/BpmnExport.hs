@@ -53,6 +53,24 @@ preamble =
   , ""
   ]
 
+-- | A @CONSIDER@ over an input, one regulative arm each. The extractor draws it
+-- as an exclusive junction whose arms carry the value they select on, so the
+-- exporter has to treat it as it treats an @IF@: an exclusive gateway, a
+-- condition on each flow, and no decision to wire it to.
+considerSrc :: [Text]
+considerSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN PARTY Alice MUST pay WITHIN 3"
+  , "  WHEN `refer back` THEN PARTY Bob MUST deliver WITHIN 5"
+  ]
+
 -- | A plain HENCE chain across two parties. No RAND, no ROR, so no gateway may
 -- appear anywhere in the output.
 linearSrc :: [Text]
@@ -1093,6 +1111,40 @@ spec = do
       renderBpmn strict `shouldSatisfy` not . Text.isInfixOf "timeDuration"
       map (.element) (findingsFor "P-DEADLINE" strict)
         `shouldBe` ["Boundary_0", "Boundary_2"]
+
+  describe "a CONSIDER is an exclusive gateway whose flows carry the value they select on" $ do
+    let bx = exportOf defaultBpmnOptions "after the direction" considerSrc
+        flowConds = [c | f <- bx.bxProcess.procFlows, Just c <- [f.flowCondition]]
+
+    it "is one exclusive gateway, and no parallel one" $ do
+      map (.nodeKind) (gateways bx) `shouldBe` [Gateway ExclusiveGateway Diverging]
+      renderBpmn bx `shouldSatisfy` not . Text.isInfixOf "parallelGateway"
+
+    it "writes each arm's guard on its flow, as the IF does" $
+      flowConds `shouldBe` ["d IS dismiss", "d IS `refer back`"]
+
+    it "reports the loss, and names the construct the reader wrote" $
+      case findingsFor "P-BRANCHGUARD" bx of
+        [n] -> do
+          n.message `shouldSatisfy` Text.isInfixOf "the L4 CONSIDER they came from"
+          n.message `shouldSatisfy` not . Text.isInfixOf "IF/ELSE"
+        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    it "keeps the IF's wording for an IF" $
+      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) of
+        [n] -> n.message `shouldSatisfy` Text.isInfixOf "the L4 IF/ELSE chain they came from"
+        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    -- A pattern match is not an application of a DECIDE, so the guard shape
+    -- must refuse and the gateway must stay opaque, even handed a wiring.
+    it "is never wired to a decision, because a pattern match is not one" $ do
+      let none = MkDmnWiring {dwNamespace = "ns", dwModel = "m", dwDecisions = mempty}
+          wired = exportOf defaultBpmnOptions {optWiring = Just none} "after the direction" considerSrc
+      [c | fn <- wired.bxProcess.procNodes, BusinessRule c <- [fn.nodeKind]] `shouldBe` []
+      case findingsFor "P-NODMN" wired of
+        [n] -> n.message `shouldSatisfy` Text.isInfixOf "is not a bare application of a DECIDE"
+        ns -> expectationFailure ("expected one P-NODMN, got " <> show (length ns))
+      length (findingsFor "P-BRANCHGUARD" wired) `shouldBe` 1
 
   describe "RAND and ROR are different gateways (the P0 bug, at the surface)" $ do
     let randBx = exportOf defaultBpmnOptions "split" randSrc
