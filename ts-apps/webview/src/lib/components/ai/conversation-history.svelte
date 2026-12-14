@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { HistoryEntry } from '$lib/stores/cloud-chat'
-  import CloudStatusIcon from './cloud-status-icon.svelte'
+  import { relativeTime, type HistoryEntry } from '$lib/stores/cloud-chat'
+  import ConversationLead from './conversation-lead.svelte'
 
   let {
     items,
@@ -29,16 +29,6 @@
 
   const streamingSet = $derived(new Set(streamingIds))
   const waitingSet = $derived(new Set(waitingIds))
-
-  function relativeTime(d: number): string {
-    const now = Date.now()
-    const diff = Math.floor((now - d) / 1000)
-    if (diff < 60) return 'just now'
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`
-    if (diff < 604_800) return `${Math.floor(diff / 86_400)}d ago`
-    return new Date(d).toLocaleDateString()
-  }
 
   const monthLabel = new Intl.DateTimeFormat('en', {
     month: 'long',
@@ -94,29 +84,11 @@
             >
               <span class="row-text">
                 <span class="row-title">
-                  <!-- One slot for every row, so titles line up: a cloud
-                       session's state as its cloud; a local chat's dot
-                       (crimson, fading in and out, while a turn runs; amber
-                       while it waits for the user), or nothing. -->
-                  <span class="row-lead">
-                    {#if item.kind === 'cloud'}
-                      <CloudStatusIcon state={item.state} size={13} />
-                    {:else if waitingSet.has(item.id)}
-                      <span
-                        class="dot waiting"
-                        role="img"
-                        aria-label="Waiting for you"
-                        title="Waiting for you: an approval or a question"
-                      ></span>
-                    {:else if streamingSet.has(item.id)}
-                      <span
-                        class="dot streaming"
-                        role="img"
-                        aria-label="Running"
-                        title="A turn is still running in this conversation"
-                      ></span>
-                    {/if}
-                  </span>
+                  <ConversationLead
+                    {item}
+                    streaming={streamingSet.has(item.id)}
+                    waiting={waitingSet.has(item.id)}
+                  />
                   <span class="row-title-text">{item.title || 'Untitled'}</span>
                 </span>
                 {#if item.kind === 'local' && item.deploymentId}
@@ -262,43 +234,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  /* Pulsing crimson dot — same accent colour as the sidebar's
-     active-tab underline, so a streaming chat in the history list
-     reads as "live" without needing a label. Kept small and
-     non-interactive; users still click the row to open it. */
-  .row-lead {
-    flex-shrink: 0;
-    width: 13px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-  }
-  .dot.streaming {
-    background: #c8376a;
-    animation: streaming-pulse 1.2s ease-in-out infinite;
-  }
-  .dot.waiting {
-    background: var(--vscode-editorWarning-foreground, #cca700);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dot.streaming {
-      animation: none;
-    }
-  }
-  @keyframes streaming-pulse {
-    0%,
-    100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 1;
-    }
   }
   .row-meta {
     font-size: 10px;

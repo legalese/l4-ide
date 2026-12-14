@@ -5,6 +5,7 @@ import {
   canCloneOrSync,
   mergeHistory,
   newCloudInfo,
+  relativeTime,
   rollbackOffer,
   type CloudConversation,
 } from './cloud-chat'
@@ -63,6 +64,20 @@ describe('mergeHistory', () => {
       title: 'Cloud session',
       state: 'sleeping',
     })
+  })
+})
+
+describe('relativeTime', () => {
+  const NOW = Date.parse('2026-12-13T12:00:00Z')
+  test('steps from seconds to days', () => {
+    expect(relativeTime(NOW - 30_000, NOW)).toBe('just now')
+    expect(relativeTime(NOW - 5 * 60_000, NOW)).toBe('5m ago')
+    expect(relativeTime(NOW - 3 * 3_600_000, NOW)).toBe('3h ago')
+    expect(relativeTime(NOW - 2 * 86_400_000, NOW)).toBe('2d ago')
+  })
+  test('gives the date after a week', () => {
+    const then = NOW - 8 * 86_400_000
+    expect(relativeTime(then, NOW)).toBe(new Date(then).toLocaleDateString())
   })
 })
 
