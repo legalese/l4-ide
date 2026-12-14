@@ -4327,28 +4327,41 @@ matchPatFunTy  slot r t args =
       pure (rargs, t, concat extends)
 
 -- | The slot each argument of a constructor pattern fills, for R7. An argument
--- keeps its own type as its slot, except where that type is still a variable of
--- the constructor's that appears in its result type, and the application fills
--- a slot of the same type constructor: then the slot's own component stands
--- for it. In a slot @MAYBE OF FUNCTION FROM NUMBER TO NUMBER@, the argument of
--- @JUST@ fills a slot that holds a function.
+-- keeps its own type as its slot, except that a variable of the constructor's
+-- that appears in its result type, wherever it stands in the argument's type, is
+-- replaced by the component of the slot it stands for, when the application
+-- fills a slot of the same type constructor. In a slot @MAYBE OF FUNCTION FROM
+-- NUMBER TO NUMBER@, the argument of @JUST@ fills a slot that holds a function;
+-- in a slot @Box OF FUNCTION FROM NUMBER TO NUMBER@, where a @Box@ has a field
+-- @LIST OF a@, the field fills a slot that is a @LIST@ of functions.
+--
+-- Only a regulative action reads a slot, so a constructor pattern anywhere else
+-- keeps its argument types as they are.
 argumentSlots :: Maybe (Type' Resolved) -> Type' Resolved -> [Type' Resolved] -> Check [Type' Resolved]
 argumentSlots Nothing _ argts = pure argts
 argumentSlots (Just slot) result argts = do
-  slotNow <- expandHeadNow slot
-  resultNow <- applySubst result
-  let components = shapeComponents resultNow slotNow
-  for argts \ t -> do
-    t' <- applySubst t
-    pure case t' of
-      InfVar _ _ i | Just c <- lookup i components -> c
-      _                                           -> t
+  inAction <- inActionPattern
+  if not inAction then pure argts else do
+    slotNow <- expandHeadNow slot
+    resultNow <- applySubst result
+    let components = shapeComponents resultNow slotNow
+    for argts \ t -> replaceVariables components <$> applySubst t
   where
     shapeComponents :: Type' Resolved -> Type' Resolved -> [(Int, Type' Resolved)]
     shapeComponents (InfVar _ _ i) c = [(i, c)]
     shapeComponents (TyApp _ n ts) (TyApp _ m cs)
       | getUnique n == getUnique m, length ts == length cs = concat (zipWith shapeComponents ts cs)
     shapeComponents _ _ = []
+
+    replaceVariables :: [(Int, Type' Resolved)] -> Type' Resolved -> Type' Resolved
+    replaceVariables cs = go
+      where
+        go = \ case
+          InfVar a r i  -> fromMaybe (InfVar a r i) (lookup i cs)
+          TyApp a n ts  -> TyApp a n (go <$> ts)
+          Fun a onts r  -> Fun a [MkOptionallyNamedType oa mname (go t) | MkOptionallyNamedType oa mname t <- onts] (go r)
+          Forall a ns t -> Forall a ns (go t)
+          t@Type {}     -> t
 
 -- | A type after the substitution so far, with a type synonym at its head
 -- expanded.
