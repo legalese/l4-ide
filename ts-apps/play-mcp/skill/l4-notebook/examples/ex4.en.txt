@@ -1,0 +1,1 @@
+The service fee is 2% of the transaction amount. The fee is never less than 5 and never more than 100. Transactions below 50 pay no fee.
