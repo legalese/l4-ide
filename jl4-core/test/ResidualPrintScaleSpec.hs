@@ -142,6 +142,37 @@ spec = describe "the result of many obligations" $ do
       under "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
         `shouldReturn` outer "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
 
+  -- An AND or OR after an obligation that ends in an open tail, its LEST here,
+  -- would be read as part of that LEST: the obligation is in brackets. One that
+  -- ends in a name is not.
+  describe "an AND of obligations, the first of which ends in a rule" $ do
+    let andOf first = printedResultOf (Text.unlines
+          [ "DECLARE Person IS ONE OF Alice, Bob"
+          , "DECLARE Action IS ONE OF act, pay"
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`a` MEANS PARTY Alice MUST act WITHIN 5" <> first
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`c` MEANS PARTY Bob MUST act WITHIN 9"
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`both` MEANS `a` RAND `c`"
+          , ""
+          , "#TRACE `both` AT 0 WITH"
+          , "  WAITUNTIL 1"
+          ])
+    it "brackets the first when it ends in its LEST" $ do
+      printed <- andOf " LEST (PARTY Bob MUST pay WITHIN 3)"
+      Text.words printed `shouldBe` Text.words
+        "(PARTY Alice MUST act WITHIN 4 HENCE FULFILLED LEST (PARTY Bob MUST pay WITHIN 3)) \
+        \AND PARTY Bob MUST act WITHIN 8 HENCE FULFILLED"
+    it "does not bracket the first when it ends in a name" $ do
+      printed <- andOf ""
+      Text.words printed `shouldBe` Text.words
+        "PARTY Alice MUST act WITHIN 4 HENCE FULFILLED \
+        \AND PARTY Bob MUST act WITHIN 8 HENCE FULFILLED"
+
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever
@@ -273,7 +304,9 @@ linesSpec = describe "a value with line breaks of its own" $ do
   -- it joins, wherever that operand stands: as an item of a list, as the
   -- argument of a constructor, as the field of a record.
   describe "an AND of obligations that holds a line break" $ do
-    let first = "PARTY Tenant"
+    -- The first operand ends in a BRANCH, an open tail, so it is in brackets,
+    -- and starts at its opening bracket.
+    let first = "(PARTY Tenant"
     it "stands under its first operand, in a list" $
       andColumns first (leaseModule "#EVAL LIST (EVALTRACE `both` 0 (LIST)), (EVALTRACE `repairs` 0 (LIST))")
         >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
@@ -289,12 +322,13 @@ linesSpec = describe "a value with line breaks of its own" $ do
 
   -- The same lease with the receipt as a rule under the HENCE, which prints on
   -- one line, holds no line break: the whole result is on one line, with its AND
-  -- inline and the rule under the HENCE in brackets.
+  -- inline. The rule under the HENCE is in brackets, and so is the rent, which
+  -- ends in it.
   it "puts a lease on one line, with its AND inline, when no part of it holds a line break" $ do
     printed <- printedResultOf (leaseWith "PARTY Landlord MUST `issue a receipt` WITHIN 3" "#EVAL EVALTRACE `both` 0 (LIST)")
     length (Text.lines printed) `shouldBe` 1
     Text.words printed `shouldBe` Text.words
-      "PARTY Tenant MUST `pay rent` WITHIN 7 HENCE (PARTY Landlord MUST `issue a receipt` WITHIN 3) \
+      "(PARTY Tenant MUST `pay rent` WITHIN 7 HENCE (PARTY Landlord MUST `issue a receipt` WITHIN 3)) \
       \AND PARTY Landlord MUST `repair the boiler` WITHIN 14 HENCE FULFILLED"
   where
     -- A rent whose payment is followed by a receipt, and some repairs, joined
