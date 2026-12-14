@@ -22,10 +22,11 @@
 -- compared". A NUMBER can be compared; it does not fit the slot.
 --
 -- A value whose type is only partly known is judged by the slot where its known
--- part fits it. `EXACTLY NOTHING`, `EXACTLY EMPTY` and `LIST mapped` do not fit
--- the function slot of `scale` at all, so each draws `check/type-mismatch`, not
--- "cannot be compared". A polymorphic function (`same`) is refused once, alone in
--- a function slot and in a list in a LIST OF function slot.
+-- part fits it. `LIST mapped` does not fit the function slot of `scale` at all,
+-- so it draws `check/type-mismatch`, not "cannot be compared". A polymorphic
+-- function (`same`) is refused once in a function slot. `EXACTLY NOTHING`,
+-- `EXACTLY EMPTY` and a polymorphic function in a list are in
+-- `action-argument-unsolved-type.l4`, whose messages print inference variables.
 --
 -- A constructor's field is read against the component of the slot, wherever the
 -- constructor's variable stands in the field's type: `Box later`, where a Box has
@@ -106,24 +107,12 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer MUST scale seven WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
-`nothing in a function slot` MEANS
-    PARTY Buyer MUST scale (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
-
-GIVETH A DEONTIC Actor Action
-`an empty list in a function slot` MEANS
-    PARTY Buyer MUST scale (EXACTLY EMPTY) WITHIN 30 HENCE FULFILLED LEST BREACH
-
-GIVETH A DEONTIC Actor Action
 `a list of a later lambda in a function slot` MEANS
     PARTY Buyer MUST scale (LIST mapped) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
 `a polymorphic function in a function slot` MEANS
     PARTY Buyer MUST scale same WITHIN 30 HENCE FULFILLED LEST BREACH
-
-GIVETH A DEONTIC Actor Action
-`a list of a polymorphic function` MEANS
-    PARTY Buyer MUST follow (LIST same) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
 `a box of a later list` MEANS
