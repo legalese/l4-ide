@@ -167,7 +167,7 @@ bad MEANS PARTY `the Council` MUST `give a direction` `the Committee` d WITHIN 1
   `give a direction` is performed by `the Committee`, not by `the Council`.
 ```
 
-Only a bare member of the party type in the performer field is compared.
+Only a known member of the party type in the performer field is compared: a bare constructor, or a constant defined as one.
 Where that field holds a name the obligation introduces, an input of the rule, a call, or a constructor with fields of its own, the check has nothing to compare and says nothing; section 7 lists these.
 A field after the performer is never read in its place.
 Take an action `copy to` with a `by` field and then a `to` field.
@@ -291,12 +291,11 @@ p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 > the first actor field _as declared_, whatever order you write the fields in,
 > whether the construction is a pinned constant, an event, or a parenthesised
 > action of an obligation. A rule called with named inputs, `` `copy by rule` WITH sender IS x, … ``,
-> is not: it is read by name, in the order the inputs are written, because the
-> order a rule lists its inputs in says nothing about the fields of the act it
-> builds. The one exception is a call that leaves an input out to a `TYPICALLY`
-> default, which is read in the order the rule declares its inputs (section 7).
-> Positional `OF` is the canonical form and is always
-> correct; keying the performer to a role name (e.g. always `from`) is a planned
+> is read through its body, so the performer is whichever input the rule puts in
+> its act's first actor field, whatever order the rule lists its inputs in and
+> the call writes them in; a default the call leaves to a `TYPICALLY` is that
+> input's value. Positional `OF` is the canonical form and is always correct;
+> keying the performer to a role name (e.g. always `from`) is a planned
 > refinement. See the theory note, §3.
 
 ---
@@ -332,7 +331,7 @@ GIVETH A SendMessage
 send from to MEANS SendMessage OF from, to, "hi"
 ```
 
-✅ **Works** — performer read from the call-site arguments:
+✅ **Works** — the performer is read through the rule's body, which builds the message from `from` and `to`, with the call's arguments put in for them:
 
 ```l4
 GIVETH DEONTIC Actor SendMessage
@@ -431,43 +430,37 @@ obligation slot: the party must do it personally.
 
 ## 7. What is not checked (boundaries)
 
-The check only ever _rejects_; it changes nothing about what a contract does.
-It is silent (the obligation is left to runtime) when:
+The check refuses only what it can decide when the file is checked.
+It refuses when the party and the performer are both known members of the actor type that differ, that is, two different data constructors.
+Otherwise it says nothing, and the obligation is left to runtime.
+Two different inputs of a rule may be equal when the rule runs, and an input may be the very member the other side names, so neither is refused.
 
-- **the actor is computed**, not a statically-known constructor;
-- **the action has no actor field** (flat-union / legacy actions): nothing to
-  check, so older contracts are untouched;
-- **the action is a named constant declared in another file** and brought in
-  with `IMPORT` (constant bodies are not yet threaded through imports); an
-  action written out with its fields is checked whichever file declares its
-  constructor;
-- **the party is quantified**: under `EVERY m IN …` the party is the bound member, and the check is not run;
-- **the party type takes a type parameter** (`DECLARE Party a IS ONE OF …`, a contract over `Party NUMBER`): no reading of any kind compares its members.
+**What it can see.**
 
-When the action of an obligation is written out as a constructor with its fields (see "The action can be written out in the obligation" in section 2), or an event or a parenthesised action is written as a named construction (`` `give a direction` WITH `by` IS x, … ``), it is also silent when:
+- A constructor written out: `Alice`.
+- A constant defined as a bare constructor: with `who MEANS Alice`, `who` is Alice.
+- A pinned action and a call to a rule: `eat MEANS Action OF Eater, "eat"` is performed by Eater.
+  A call to a rule is read _through_ the rule's body: when the body is a constructor applied to the rule's inputs, the call's arguments are put in for the inputs, and the performer is the one the rule builds into its act.
+  So `send Alice Bob` is performed by Alice, `swap Alice Bob` with `swap a b MEANS Msg OF b, a, "hi"` by Bob, and a call that leaves an input to its `TYPICALLY` default is performed by that default.
+  The rule must be declared earlier in the same file, and its body must be that plain application; a chain of constants longer than eight links is not followed, and nothing is said of it.
+- A named construction, an event, a parenthesised action, and a record update, on the constructor's declared fields.
 
-- **the performer field is not a bare member of the party type.**
-  A name the obligation introduces (`d`), an input of the rule, a constant, a call, and a constructor with fields of its own are all things the check cannot compare with the party.
-  It stops at the first actor field, and a field after it is never taken for the performer, so a recipient that is a member of the party type does not make the obligation fail.
-- **the party is not a bare member of the party type.**
-  An input, a constant, and a constructor with fields (`Person "Ms Ng"`) are not compared.
+**Which field is the performer** is decided by the declared types of the constructor's fields, not by the values written in them: it is the first field whose type is the actor type, and the check stops there.
+If that field holds something it cannot see, it says nothing; it never reads a later field in its place.
+So `` PARTY `the Council` MUST `copy to` x `the Committee` `` is accepted, with `x` an input, a name the obligation introduces, or a call, because `x` may be the Council.
 
-A call to a rule (`send Alice Bob`, section 5), a pinned action built from other names (`act MEANS SendMessage OF who, Bob, "hi"`, with `who MEANS Alice`), and an event whose action is written with its fields in order (`PARTY p DOES …`) are read differently, and less carefully.
-Their arguments, and the party of the event, are read by name, not by value.
-An input, or a constant defined as a member (`who`), is compared as if it were a member of its own.
-So `PARTY Alice MUST send x Bob` is rejected as "performed by `x`, not by `Alice`", although `x` may be Alice when the rule runs.
-The same holds for an event: with `` chair MEANS `the Council` ``, the event ``PARTY chair DOES `give a direction` `the Council` dismiss`` is rejected as "performed by `the Council`, not by `chair`".
-An argument that is itself a call is passed over, and the next argument of the party type is read as the performer.
-A rule called with named inputs (`` `copy by rule` WITH sender IS x, … ``) is read by name in the order its inputs are written, and not in the order the rule lists them: that order says nothing about the fields of the act it builds.
-The exception is a call that leaves an input out to a `TYPICALLY` default: the checker fills the default in, and the call is then read in the order the rule declares its inputs.
-That exception is a known limit, and it is wrong in the same way.
-Take a rule `message to` that lists `recipient` first and `sender` second, with `sender` `TYPICALLY Alice`, building a message whose first actor field is the sender, and ``a3 MEANS `message to` WITH recipient IS Bob``.
-The message is from Alice, yet `PARTY Alice MUST a3` is rejected as "performed by `Bob`", because the recipient is the first input the rule declares.
-It is not new: a build of `unstable` at commit `7c8a28c41b`, before the named-construction readings of this section, refuses it the same way.
-In an obligation, writing the action out as a constructor with its fields, with or without brackets around it, leaves an input alone.
-Wrapping it in `EXACTLY` does not: ``MUST EXACTLY (`copy to` w B1)`` is read like a call, by name, and is rejected as "performed by `w`" when `w` is an input.
-An event written with named fields is read the same careful way, on the constructor's declared fields, whatever order they are written in.
-An event written with its fields in order is not.
+**It says nothing when:**
+
+- the actor is computed, or is an input, a local, or a constant that is not defined as a bare constructor;
+- the performer field holds a call, a constructor with fields of its own, or a name the obligation introduces;
+- the action has no actor field (flat-union / legacy actions): nothing to check, so older contracts are untouched;
+- the action is a named constant, or a rule, declared in another file and brought in with `IMPORT` (definitions are not carried across an import), or a rule declared later in the same file than the obligation that calls it; an action written out with its fields is checked whichever file declares its constructor;
+- a rule's body is anything but a constructor applied to its inputs: a conditional, a `CONSIDER`, a `WHERE`;
+- the party is quantified: under `EVERY m IN …` the party is the bound member, and the check is not run.
+
+**What it still refuses, and why.**
+The canon looks at fields, not at the verb, so an action that names only the person it is done to has that person as its performer (see "An action whose first actor field is its object" in section 3).
+That is a modelling choice the check enforces, and not a limit of what it can see.
 
 It compares actors as values and not as types, so it is a complement to, not a
 replacement for, the type-level `checkPartyActionAgreement` used by

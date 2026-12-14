@@ -20,6 +20,7 @@
 > `not-ok/tc/value-actor-{agreement,duplex,procure}`.
 > An action written out in an obligation as its own constructor applied to its fields is read too, on the pattern itself.
 > Only a bare member of the party type in the performer field is compared (`ok/regulative-value-actor-constructor`, `not-ok/tc/value-actor-constructor`).
+> The check refuses only what it can decide when the file is checked, two different data constructors as party and performer (decided by Claude 2026-12-14, pending Meng), and reads a call to a rule through the rule's body.
 > User-facing guide:
 > [`doc/concepts/legal-modeling/actors-and-actions.md`](../../doc/concepts/legal-modeling/actors-and-actions.md).
 > Theory & bibliography: [`ACTOR-ACTIONS-THEORY.md`](../../doc/concepts/legal-modeling/ACTOR-ACTIONS-THEORY.md).
