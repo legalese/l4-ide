@@ -388,7 +388,7 @@ export function registerCloudHandlers(deps: {
         {
           modal: true,
           detail:
-            'Its conversation and files are deleted for good. A clone you made keeps its copy.',
+            'Its messages and files are deleted for good. A clone you made keeps its copy.',
         },
         del
       )

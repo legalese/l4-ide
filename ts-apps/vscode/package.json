@@ -272,7 +272,7 @@
           "legaleseAi.cloudSessions.enabled": {
             "type": "boolean",
             "default": false,
-            "description": "Preview: run Legalese AI conversations as cloud sessions."
+            "description": "Preview: run Legalese AI sessions in the cloud."
           },
           "legaleseAi.permissions.askUser": {
             "type": "string",

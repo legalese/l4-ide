@@ -53,7 +53,7 @@
 <div class="session-history">
   <div class="new-row">
     <button type="button" class="new-session" onclick={onNew}>
-      <!-- The prompt input's New conversation icon. -->
+      <!-- The prompt input's New session icon. -->
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
           d="M10 4V4C8.13623 4 7.20435 4 6.46927 4.30448C5.48915 4.71046 4.71046 5.48915 4.30448 6.46927C4 7.20435 4 8.13623 4 10V13.6C4 15.8402 4 16.9603 4.43597 17.816C4.81947 18.5686 5.43139 19.1805 6.18404 19.564C7.03968 20 8.15979 20 10.4 20H14C15.8638 20 16.7956 20 17.5307 19.6955C18.5108 19.2895 19.2895 18.5108 19.6955 17.5307C20 16.7956 20 15.8638 20 14V14"
@@ -108,7 +108,7 @@
   {#if open}
     {#if list.length === 0}
       <div class="empty-hint">
-        {key === 'active' ? 'No conversations yet.' : 'Nothing archived.'}
+        {key === 'active' ? 'No sessions yet.' : 'Nothing archived.'}
       </div>
     {:else}
       {#each groupHistory(list, new Date(now)) as [groupLabel, bucket] (groupLabel)}
@@ -158,9 +158,7 @@
           class="row-action"
           onclick={() => onArchive(item, !item.archived)}
           title={item.archived ? 'Unarchive' : 'Archive'}
-          aria-label={item.archived
-            ? 'Unarchive conversation'
-            : 'Archive conversation'}
+          aria-label={item.archived ? 'Unarchive session' : 'Archive session'}
         >
           <svg
             viewBox="0 0 16 16"
@@ -186,8 +184,8 @@
           onclick={() => onDelete(item)}
           title={item.kind === 'cloud'
             ? 'Delete cloud session and its files'
-            : 'Delete conversation'}
-          aria-label="Delete conversation"
+            : 'Delete session'}
+          aria-label="Delete session"
         >
           <svg
             viewBox="0 0 16 16"

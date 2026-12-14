@@ -1327,7 +1327,7 @@ export class ChatService {
 }
 
 function titleFromUserMessage(text: string): string {
-  return text.trim().slice(0, 80) || 'New conversation'
+  return text.trim().slice(0, 80) || 'New session'
 }
 
 /**

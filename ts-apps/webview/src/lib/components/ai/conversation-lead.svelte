@@ -32,7 +32,7 @@
       class="dot streaming"
       role="img"
       aria-label="Running"
-      title="A turn is still running in this conversation"
+      title="A turn is still running in this session"
     ></span>
   {/if}
 </span>

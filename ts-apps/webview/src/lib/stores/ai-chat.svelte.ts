@@ -635,7 +635,7 @@ export function createAiChatStore(
     return (
       conv.title ||
       history.find((h) => h.id === conv.id)?.title ||
-      'New conversation'
+      'New session'
     )
   }
 
@@ -709,8 +709,8 @@ export function createAiChatStore(
       notifyCloudError(
         res.error ||
           (archived
-            ? 'The conversation could not be archived.'
-            : 'The conversation could not be unarchived.')
+            ? 'The session could not be archived.'
+            : 'The session could not be unarchived.')
       )
       return
     }

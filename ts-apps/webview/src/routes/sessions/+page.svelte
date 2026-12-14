@@ -135,8 +135,8 @@
       notifyError(
         res.error ||
           (archived
-            ? 'The conversation could not be archived.'
-            : 'The conversation could not be unarchived.')
+            ? 'The session could not be archived.'
+            : 'The session could not be unarchived.')
       )
     }
   }
@@ -164,7 +164,7 @@
         local = local.filter((c) => c.id !== item.id)
       }
     } else if (!res.cancelled) {
-      notifyError(res.error || 'Deleting the conversation failed.')
+      notifyError(res.error || 'Deleting the session failed.')
     }
   }
 

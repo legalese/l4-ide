@@ -635,13 +635,13 @@ export function registerAiChatHandlers(deps: {
   messenger.onRequest(AiConversationDelete, async ({ id }) => {
     if (history.isRunning(id)) {
       void vscode.window.showWarningMessage(
-        'A turn is still running in this conversation. Stop it before deleting it.'
+        'A turn is still running in this session. Stop it before deleting it.'
       )
       return { ok: false, cancelled: true }
     }
     const del = 'Delete'
     const choice = await vscode.window.showWarningMessage(
-      'Delete this conversation?',
+      'Delete this session?',
       { modal: true, detail: "It can't be restored." },
       del
     )
@@ -658,7 +658,7 @@ export function registerAiChatHandlers(deps: {
       return {
         ok: false,
         error:
-          'A turn is still running in this conversation. Stop it before archiving it.',
+          'A turn is still running in this session. Stop it before archiving it.',
       }
     }
     try {
@@ -668,7 +668,7 @@ export function registerAiChatHandlers(deps: {
       logger.warn(
         `conversations/archive failed: ${err instanceof Error ? err.message : String(err)}`
       )
-      return { ok: false, error: 'The conversation could not be archived.' }
+      return { ok: false, error: 'The session could not be archived.' }
     }
   })
 

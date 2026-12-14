@@ -41,8 +41,8 @@
     onRename?: (title: string) => void
   } = $props()
 
-  // The ⋯ menu: Stop session (cloud), Archive / Unarchive, Delete
-  // conversation.
+  // The ⋯ menu: Stop session (cloud), Archive / Unarchive session,
+  // Delete session.
   let menuOpen = $state(false)
   function stopSession(): void {
     menuOpen = false
@@ -74,7 +74,7 @@
         cloud.progress === 'uploading' ||
         cloud.progress === 'starting')
       ? 'Cloud session starting…'
-      : title || (cloud ? 'Cloud session' : 'New conversation')
+      : title || (cloud ? 'Cloud session' : 'New session')
   )
   // The menu waits until a cloud session is known (while loading).
   const ready = $derived(!cloud || (!cloud.loading && !!cloud.sessionId))
@@ -149,7 +149,7 @@
         bind:this={input}
         bind:value={draft}
         maxlength="80"
-        aria-label="Conversation name"
+        aria-label="Session name"
         onkeydown={(e) => {
           if (e.key === 'Enter') finishRename(true)
           else if (e.key === 'Escape') {
@@ -176,7 +176,7 @@
         <button
           type="button"
           class="dots"
-          aria-label="Conversation actions"
+          aria-label="Session actions"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onclick={(e) => {
@@ -208,9 +208,7 @@
                     ? 'Back to Active chats'
                     : 'Move to Archived chats'}
                 onclick={archiveConversation}
-                >{archived
-                  ? 'Unarchive conversation'
-                  : 'Archive conversation'}</button
+                >{archived ? 'Unarchive session' : 'Archive session'}</button
               >
             {/if}
             <button
@@ -222,7 +220,7 @@
                   ? 'Stop the session before deleting it'
                   : 'Stop the turn before deleting it'
                 : undefined}
-              onclick={deleteConversation}>Delete conversation</button
+              onclick={deleteConversation}>Delete session</button
             >
           </div>
         {/if}
