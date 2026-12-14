@@ -20,6 +20,9 @@
 -- NUMBER, and so are `EXACTLY 5` and `price PLUS 1`, so each draws
 -- `check/type-mismatch` in the function slot, and none draws "cannot be
 -- compared". A NUMBER can be compared; it does not fit the slot.
+--
+-- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
+-- lambda defined below the rule is refused there too (`follow`, `step`).
 
 DECLARE Actor IS ONE OF
     Buyer
@@ -27,6 +30,7 @@ DECLARE Actor IS ONE OF
 DECLARE Action IS ONE OF
     pay   HAS amount IS A NUMBER
     scale HAS g IS A FUNCTION FROM NUMBER TO NUMBER
+    follow HAS fs IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
 
 price MEANS 5
 
@@ -50,4 +54,10 @@ GIVETH A DEONTIC Actor Action
 `pins a sum in a function slot` MEANS
     PARTY Buyer MUST scale (price PLUS 1) WITHIN 30 HENCE FULFILLED LEST BREACH
 
+GIVETH A DEONTIC Actor Action
+`a later lambda heads a list pattern` MEANS
+    PARTY Buyer MUST follow (step FOLLOWED BY rest) WITHIN 30 HENCE FULFILLED LEST BREACH
+
 bump MEANS GIVEN x YIELD x PLUS 1
+
+step MEANS GIVEN x YIELD x TIMES 2

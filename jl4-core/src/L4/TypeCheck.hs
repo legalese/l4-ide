@@ -3202,8 +3202,15 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
     <$> nlgExpr re
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkPattern ec p t = errorContext (WhileCheckingPattern p) do
-  (rp, rt, extend) <- inferPatternAt (Just t) p
+checkPattern ec p t = checkPatternAt (Just t) ec p t
+
+-- | 'checkPattern', where the slot that a pinned value is refused against (R7)
+-- may differ from the type the pattern is unified with. The tail of a
+-- @FOLLOWED BY@ is unified with the list its head makes, and its own head is
+-- refused against the element type of the slot the whole list fills.
+checkPatternAt :: Maybe (Type' Resolved) -> ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
+checkPatternAt slot ec p t = errorContext (WhileCheckingPattern p) do
+  (rp, rt, extend) <- inferPatternAt slot p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
   -- ...") is the wrong sentence: the reader needs to be told that the name
@@ -3337,10 +3344,14 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
     (ReadsAsLexicalReference, Just e)  -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
-inferPatternAt _slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
-  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
+inferPatternAt slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
+  -- When the pattern fills a slot that holds a list, the head fills a slot of
+  -- the list's element type, and R7 refuses a pinned value against that slot
+  -- as it does for an argument of its own. The tail fills the list's slot.
+  elementSlot <- maybe (pure Nothing) listElementNow slot
+  (rp1, rt1, extend1) <- descendActionPattern (inferPatternAt elementSlot p1)
   let listType = list rt1
-  (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
+  (rp2, extend2) <- descendActionPattern (checkPatternAt slot ExpectConsArgument2Context p2 listType)
 
   -- Allows us to hover over the 'FOLLOWED BY',
   -- giving us a type signature.
@@ -4787,6 +4798,21 @@ holdsFunctionNow = go synonymExpansionFuel
             Just t' -> go (fuel - 1) t'
             Nothing -> or <$> traverse (go fuel) ts
         _             -> pure False
+
+-- | The element type of a list type, as it stands now: after the substitution
+-- so far and through type synonyms.
+listElementNow :: Type' Resolved -> Check (Maybe (Type' Resolved))
+listElementNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check (Maybe (Type' Resolved))
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n [e]
+          | getUnique n == listUnique -> pure (Just e)
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure Nothing) (go (fuel - 1))
+        _ -> pure Nothing
 
 -- | A type without the quantifier of a polymorphic function, whose variables
 -- then read as the function's declaration names them.
