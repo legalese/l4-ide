@@ -51,6 +51,9 @@
       cloud?.state === 'waiting' ||
       cloud?.state === 'starting'
   )
+  // A conversation that runs can't be deleted (as in the history): stop
+  // it first.
+  const busy = $derived(live || running || waiting)
   // A new cloud session is "starting" until it runs (its title comes
   // with the start); then its name.
   const heading = $derived(
@@ -181,8 +184,16 @@
                 onclick={stopSession}>Stop session</button
               >
             {/if}
-            <button role="menuitem" class="danger" onclick={deleteConversation}
-              >Delete conversation</button
+            <button
+              role="menuitem"
+              class="danger"
+              disabled={busy}
+              title={busy
+                ? cloud
+                  ? 'Stop the session before deleting it'
+                  : 'Stop the turn before deleting it'
+                : undefined}
+              onclick={deleteConversation}>Delete conversation</button
             >
           </div>
         {/if}

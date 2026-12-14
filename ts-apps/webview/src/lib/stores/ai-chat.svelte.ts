@@ -680,6 +680,19 @@ export function createAiChatStore(
     }
   }
 
+  /** A conversation was deleted, here or from the history view: let go
+   *  of it. */
+  function onConversationRemoved(id: string): void {
+    const cloudSid = cloudSessionIdOf(id)
+    if (cloudSid) {
+      cloudHistory = cloudHistory.filter((s) => s.sessionId !== cloudSid)
+    } else {
+      history = history.filter((c) => c.id !== id)
+    }
+    delete conversations[id]
+    if (currentId === id) currentId = null
+  }
+
   async function deleteConversation(id: string): Promise<void> {
     const m = getMessenger()
     if (!m) return
@@ -2927,6 +2940,7 @@ export function createAiChatStore(
     refreshHistory,
     loadConversation,
     deleteConversation,
+    onConversationRemoved,
     renameConversation,
     get currentTitle() {
       return currentTitle()
@@ -3074,6 +3088,7 @@ export type AiChatStore = {
   refreshHistory: () => Promise<void>
   loadConversation: (id: string) => Promise<void>
   deleteConversation: (id: string) => Promise<void>
+  onConversationRemoved: (id: string) => void
   renameConversation: (id: string, title: string) => Promise<void>
   readonly currentTitle: string
   newConversation: () => void

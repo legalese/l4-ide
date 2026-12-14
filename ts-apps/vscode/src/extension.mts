@@ -60,6 +60,10 @@ import { AiLogger } from './ai/logger.js'
 import { vscodeAiEndpoint } from './ai/ai-endpoint.js'
 import { registerChatParticipant } from './chat-participant.js'
 import { registerAiChatHandlers } from './ai/register.js'
+import {
+  SESSION_HISTORY_VIEW_TYPE,
+  SessionHistoryProvider,
+} from './ai/session-history.js'
 import { commandRenameIdentifier } from './ai/rename-command.js'
 import { VsCodeMcpTools } from './ai/vscode-mcp.js'
 import { WebFetchTools } from './ai/web-fetch-tool.js'
@@ -632,10 +636,24 @@ export async function activate(context: ExtensionContext) {
     vscode.commands.registerCommand('l4.login', () => auth.login())
   )
 
+  // The session history (primary sidebar). Built before the
+  // conversation store, which tells it when a conversation changes; it
+  // opens conversations in the L4 sidebar's chat.
+  const sessionHistory = new SessionHistoryProvider(context, sidebarMessenger, {
+    frontend: sidebarWebviewFrontend,
+    open: async () => {
+      await sidebarProvider.revealSidebar()
+      await sidebarProvider.waitUntilReady()
+      sidebarProvider.switchToTab('ai-chat')
+    },
+  })
+  context.subscriptions.push(sessionHistory)
+
   const aiStore = new FileConversationStore(
     path.join(context.globalStorageUri.fsPath, 'ai', 'conversations'),
     aiLogger,
-    () => auth.getUserStorageKey()
+    () => auth.getUserStorageKey(),
+    () => sessionHistory.changed({ local: true })
   )
   // UserInteraction port for the sidebar chat. The chat service and
   // dispatcher are built before the sidebar messenger, so its outbound
@@ -770,6 +788,7 @@ export async function activate(context: ExtensionContext) {
       vsMcp: vsMcpTools,
       serviceClient,
       extensionPath: context.extensionPath,
+      history: sessionHistory,
     })
   )
 
@@ -791,6 +810,7 @@ export async function activate(context: ExtensionContext) {
         await sidebarProvider.waitUntilReady()
         sidebarProvider.switchToTab('ai-chat')
       },
+      history: sessionHistory,
     })
   )
 
@@ -798,6 +818,11 @@ export async function activate(context: ExtensionContext) {
     vscode.window.registerWebviewViewProvider(
       SIDEBAR_WEBVIEW_TYPE,
       sidebarProvider,
+      { webviewOptions: { retainContextWhenHidden: true } }
+    ),
+    vscode.window.registerWebviewViewProvider(
+      SESSION_HISTORY_VIEW_TYPE,
+      sessionHistory,
       { webviewOptions: { retainContextWhenHidden: true } }
     )
   )

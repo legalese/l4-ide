@@ -15,6 +15,7 @@ import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import {
   AiCloudCommand,
   AiCloudConfig,
+  AiCloudArchive,
   AiCloudDelete,
   AiCloudEvent,
   AiCloudGitAction,
@@ -33,6 +34,7 @@ import {
   AiCloudViewing,
   WebviewFrontendIsReadyNotification,
   cloudConversationId,
+  isLiveCloudState,
   type AiCloudEventPayload,
   type AiCloudGitStatus,
   type AiCloudResult,
@@ -44,6 +46,7 @@ import { GitSyncError } from './git-sync.js'
 import { SeedLimitError } from './seed.js'
 import { SessionsApiError } from './sessions-api.js'
 import { mergeConflictMessage } from './notification-text.js'
+import type { SessionHistoryHooks } from '../ai/session-history.js'
 import {
   CLOUD_SESSIONS_ENABLED_SETTING,
   type CloudSessions,
@@ -83,6 +86,8 @@ export function registerCloudHandlers(deps: {
   }
   /** Bring the sidebar's AI tab to the front. */
   reveal(): Promise<void>
+  /** The session history view. */
+  history: SessionHistoryHooks
 }): vscode.Disposable {
   const { messenger, frontend, cloud, logger, storage, visibility } = deps
   const { manager } = cloud
@@ -98,9 +103,24 @@ export function registerCloudHandlers(deps: {
     const key = cacheKey()
     return key ? (storage.get<AiCloudSessionSummary[]>(key) ?? []) : []
   }
+  /** Store the list; the history hears of it when it differs. */
   const cacheList = async (items: AiCloudSessionSummary[]): Promise<void> => {
     const key = cacheKey()
-    if (key) await storage.update(key, items)
+    if (!key) return
+    const same = JSON.stringify(cachedList()) === JSON.stringify(items)
+    await storage.update(key, items)
+    if (!same) deps.history.changed({ cloud: true })
+  }
+  /** A session that runs (or comes up) can't be archived or deleted
+   *  from the history. */
+  const isRunning = (sessionId: string): boolean => {
+    const state =
+      manager.stateOf(sessionId) ??
+      cachedList().find((s) => s.sessionId === sessionId)?.state
+    return (
+      (state !== undefined && isLiveCloudState(state)) ||
+      deps.history.isRunning(cloudConversationId(sessionId))
+    )
   }
 
   // Cloud-only notifications are queued while the view is hidden, like
@@ -173,6 +193,13 @@ export function registerCloudHandlers(deps: {
     post(() =>
       messenger.sendNotification(AiCloudState, frontend, { sessionId, state })
     )
+    // The history shows the state from the cache.
+    const cached = cachedList()
+    if (cached.some((s) => s.sessionId === sessionId && s.state !== state)) {
+      void cacheList(
+        cached.map((s) => (s.sessionId === sessionId ? { ...s, state } : s))
+      )
+    }
   }
   cloud.listener.gone = (sessionId) => {
     post(() =>
@@ -347,6 +374,12 @@ export function registerCloudHandlers(deps: {
 
   messenger.onRequest(AiCloudDelete, ({ sessionId }) =>
     guard('delete', async () => {
+      if (isRunning(sessionId)) {
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before deleting it.',
+        }
+      }
       // The only copy of the session's files, unless it was cloned: the
       // trash is emptied within minutes.
       const del = 'Delete'
@@ -364,6 +397,25 @@ export function registerCloudHandlers(deps: {
       await manager.delete(sessionId)
       await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
       if (viewedSession === sessionId) viewedSession = undefined
+      deps.history.removed(cloudConversationId(sessionId))
+      return { ok: true }
+    })
+  )
+
+  messenger.onRequest(AiCloudArchive, ({ sessionId, archived }) =>
+    guard('archive', async () => {
+      if (archived && isRunning(sessionId)) {
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before archiving it.',
+        }
+      }
+      await cloud.api.archiveSession(sessionId, archived)
+      await cacheList(
+        cachedList().map((s) =>
+          s.sessionId === sessionId ? { ...s, archived } : s
+        )
+      )
       return { ok: true }
     })
   )

@@ -45,6 +45,13 @@
   "activationEvents": [],
   "contributes": {
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "l4-ai-sessions",
+          "title": "Legalese AI",
+          "icon": "static/l4-ai-sessions-icon.svg"
+        }
+      ],
       "secondarySidebar": [
         {
           "id": "l4-sidebar",
@@ -54,6 +61,13 @@
       ]
     },
     "views": {
+      "l4-ai-sessions": [
+        {
+          "id": "l4.aiSessions",
+          "name": "Sessions",
+          "type": "webview"
+        }
+      ],
       "l4-sidebar": [
         {
           "id": "l4.deployView",

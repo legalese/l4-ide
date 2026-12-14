@@ -714,6 +714,9 @@ export interface AiConversation {
    *  with `deploymentId`; the chat-service appends `/v1/chat/completions`
    *  (and the reattach path) against this instead of `getAiEndpoint()`. */
   apiBaseUrl?: string
+  /** ISO time the user archived it; absent while it isn't archived. A
+   *  new prompt clears it. */
+  archivedAt?: string
 }
 
 /** Lightweight row for the history overlay — avoids shipping full
@@ -726,8 +729,10 @@ export interface AiConversationSummary {
   lastActiveAt: string
   messageCount: number
   /** Present when the conversation is bound to a deployment. The
-   *  history overlay renders it as a small subtitle under the title. */
+   *  history renders it as a small subtitle under the title. */
   deploymentId?: string
+  /** Set while it is archived. */
+  archivedAt?: string
 }
 
 /** Start (or continue) a streaming chat turn. Extension responds via
@@ -1405,6 +1410,87 @@ export const AiConversationRename: RequestType<
   { ok: boolean }
 > = {
   method: 'aiConversationRename',
+}
+
+/** Webview archives or unarchives a local conversation. Refused
+ *  (`ok: false` with an `error`) while a turn runs in it. */
+export const AiConversationArchive: RequestType<
+  { id: string; archived: boolean },
+  { ok: boolean; error?: string }
+> = {
+  method: 'aiConversationArchive',
+}
+
+// ── Session history view ──────────────────────────────────────────────
+//
+// The history is a webview of its own in the primary sidebar; the chat
+// stays in the L4 sidebar. The extension passes messages between them.
+
+/** What the chat knows about running conversations: which one is open,
+ *  which have a turn running, which wait for the user. */
+export interface AiHistoryActivity {
+  currentId: string | null
+  streamingIds: string[]
+  waitingIds: string[]
+}
+
+/** Chat → extension, and extension → history: the activity changed. */
+export const AiHistoryActivityChanged: NotificationType<AiHistoryActivity> = {
+  method: 'aiHistoryActivityChanged',
+}
+
+/** History → extension: the last activity the chat reported. */
+export const AiHistoryActivityGet: RequestType<void, AiHistoryActivity> = {
+  method: 'aiHistoryActivityGet',
+}
+
+/** Extension → history and chat: a part of the list changed (`local`:
+ *  the local conversations; `cloud`: the cached cloud list). `fresh`:
+ *  fetch the cloud list from the server, not the cache. */
+export const AiHistoryChanged: NotificationType<{
+  local: boolean
+  cloud: boolean
+  fresh?: boolean
+}> = {
+  method: 'aiHistoryChanged',
+}
+
+/** Extension → history: whether the view is on screen (it polls the
+ *  cloud list only while it is). */
+export const AiHistoryVisibility: NotificationType<{ visible: boolean }> = {
+  method: 'aiHistoryVisibility',
+}
+
+/** History → extension: open this conversation (a local id or
+ *  `cloud:<sessionId>`) in the chat. */
+export const AiHistoryOpen: NotificationType<{ id: string }> = {
+  method: 'aiHistoryOpen',
+}
+
+/** History → extension: start a new session in the chat. */
+export const AiHistoryNew: NotificationType<void> = {
+  method: 'aiHistoryNew',
+}
+
+/** Chat → extension: show the history view (the prompt's history
+ *  button). */
+export const AiHistoryShow: NotificationType<void> = {
+  method: 'aiHistoryShow',
+}
+
+/** Extension → chat: open this conversation (from the history). */
+export const AiConversationOpen: NotificationType<{ id: string }> = {
+  method: 'aiConversationOpen',
+}
+
+/** Extension → chat: start a blank conversation (from the history). */
+export const AiConversationStartNew: NotificationType<void> = {
+  method: 'aiConversationStartNew',
+}
+
+/** Extension → chat: a conversation was deleted, from whichever view. */
+export const AiConversationRemoved: NotificationType<{ id: string }> = {
+  method: 'aiConversationRemoved',
 }
 
 /** Webview asks for a fresh conversation id (drops local state; starts

@@ -131,6 +131,9 @@ class FakeApi implements SessionsApi {
   async renameSession(sid: string, title: string) {
     this.renamed.push({ sid, title })
   }
+  async archiveSession() {
+    this.log.push('archive')
+  }
   async deleteSession() {
     this.log.push('delete')
   }

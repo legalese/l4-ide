@@ -3,9 +3,12 @@ import {
   adoptTurn,
   applyCloudEvent,
   canCloneOrSync,
+  groupHistory,
+  isRunningEntry,
   mergeHistory,
   newCloudInfo,
   relativeTime,
+  type HistoryEntry,
   rollbackOffer,
   type CloudConversation,
 } from './cloud-chat'
@@ -64,6 +67,115 @@ describe('mergeHistory', () => {
       title: 'Cloud session',
       state: 'sleeping',
     })
+  })
+})
+
+describe('archived conversations', () => {
+  test('carry the mark from either list', () => {
+    const entries = mergeHistory(
+      [
+        {
+          id: 'conv-a',
+          title: 'A',
+          model: 'm',
+          createdAt: '2026-12-01T00:00:00Z',
+          lastActiveAt: '2026-12-01T00:00:00Z',
+          messageCount: 2,
+          archivedAt: '2026-12-02T00:00:00Z',
+        },
+        {
+          id: 'conv-b',
+          title: 'B',
+          model: 'm',
+          createdAt: '2026-12-01T00:00:00Z',
+          lastActiveAt: '2026-12-01T00:00:00Z',
+          messageCount: 2,
+        },
+      ],
+      [
+        {
+          sessionId: SID,
+          title: 'C',
+          created: 1,
+          lastActivity: 2,
+          state: 'sleeping',
+          archived: true,
+        },
+      ]
+    )
+    expect(Object.fromEntries(entries.map((e) => [e.id, e.archived]))).toEqual({
+      'conv-a': true,
+      'conv-b': false,
+      [`cloud:${SID}`]: true,
+    })
+  })
+})
+
+describe('isRunningEntry', () => {
+  const local: HistoryEntry = {
+    kind: 'local',
+    id: 'conv-a',
+    title: 'A',
+    lastActivity: 0,
+    archived: false,
+  }
+  const cloud = (state: Extract<HistoryEntry, { kind: 'cloud' }>['state']) =>
+    ({
+      kind: 'cloud',
+      id: `cloud:${SID}`,
+      sessionId: SID,
+      title: 'C',
+      lastActivity: 0,
+      archived: false,
+      state,
+    }) as HistoryEntry
+  const none = new Set<string>()
+
+  test('a local chat runs while a turn streams or waits for the user', () => {
+    expect(isRunningEntry(local, none, none)).toBe(false)
+    expect(isRunningEntry(local, new Set(['conv-a']), none)).toBe(true)
+    expect(isRunningEntry(local, none, new Set(['conv-a']))).toBe(true)
+  })
+
+  test('a cloud session runs while its compute is up', () => {
+    for (const state of ['starting', 'running', 'busy', 'waiting'] as const) {
+      expect(isRunningEntry(cloud(state), none, none)).toBe(true)
+    }
+    for (const state of ['sleeping', 'parked'] as const) {
+      expect(isRunningEntry(cloud(state), none, none)).toBe(false)
+    }
+  })
+})
+
+describe('groupHistory', () => {
+  test('groups by day, then month, in the order given', () => {
+    const now = new Date(2026, 11, 14, 15, 0)
+    const at = (d: Date, id: string): HistoryEntry => ({
+      kind: 'local',
+      id,
+      title: id,
+      lastActivity: d.getTime(),
+      archived: false,
+    })
+    const groups = groupHistory(
+      [
+        at(new Date(2026, 11, 14, 9, 0), 'today'),
+        at(new Date(2026, 11, 13, 22, 0), 'yesterday'),
+        at(new Date(2026, 11, 10, 9, 0), 'week'),
+        at(new Date(2026, 11, 2, 9, 0), 'month'),
+        at(new Date(2026, 9, 5, 9, 0), 'october'),
+      ],
+      now
+    )
+    expect(
+      groups.map(([label, rows]) => [label, rows.map((r) => r.id)])
+    ).toEqual([
+      ['Today', ['today']],
+      ['Yesterday', ['yesterday']],
+      ['Earlier this week', ['week']],
+      ['This month', ['month']],
+      ['October 2026', ['october']],
+    ])
   })
 })
 
