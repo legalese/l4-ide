@@ -1,0 +1,24 @@
+-- `l4 batch` re-prints the module, #TRACE included, and evaluates the printed
+-- text. A printer that leaves out the AT and WITH of a #TRACE, and runs its
+-- events together on one line, makes every module that has one fail to
+-- parse again.
+
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH DEONTIC Person Action
+`the duty` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN 5
+
+#TRACE `the duty` AT 0 WITH
+  PARTY Alice DOES pay AT 2
+  PARTY Bob DOES deliver AT 3
+
+@export A plain computation, in a module that has a #TRACE
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+doubled n MEANS n * 2
+
+#EVAL doubled 21

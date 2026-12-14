@@ -4884,6 +4884,17 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
         `shouldReturn` String "other"
 
+  -- `l4 batch` keeps a module's #TRACE when it re-prints the module, and the
+  -- printed directive has to parse again, or no export of the module runs. The
+  -- grammar needs AT and WITH, and the events on lines of their own; with the
+  -- printer as it was, `l4 batch` exited 1 on every module that has a #TRACE.
+  -- The expected results are those of the fixture's own #TRACE and #EVAL under
+  -- `l4 run`: the trace is FULFILLED, and doubled 21 is 42.
+  describe "l4 batch keeps a #TRACE" $
+    it "answers instead of refusing the printed module" $
+      batchResults bin (fixtureDir </> "batch-trace.l4") (fixtureDir </> "batch-trace.json") "doubled"
+        `shouldReturn` [String "FULFILLED", Number 42]
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
@@ -5316,6 +5327,25 @@ spec bin = do
 -- unless the row's status is @success@.
 batchAnswer :: FilePath -> FilePath -> FilePath -> String -> IO Value
 batchAnswer bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
+    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+
+-- | Like 'batchAnswer', but every result of the row, in the order of the
+-- output. A module that keeps a #TRACE gives the trace's result first and the
+-- entry's after it.
+batchResults :: FilePath -> FilePath -> FilePath -> String -> IO [Value]
+batchResults bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) -> pure [ r | o <- foldr (:) [] outs, Just r <- [objField o "result"] ]
+    other -> expectationFailure ("no output in batch row: " ++ show other) >> error "unreachable"
+
+-- | The first row of @l4 batch@ with one entry, once the run exited with
+-- success and the row's status is @success@.
+batchRow :: FilePath -> FilePath -> FilePath -> String -> IO Value
+batchRow bin file inputs entry = do
   Output code sout serr <- runL4 bin ["batch", file, "-i", inputs, "-e", entry]
   unless (code == ExitSuccess) $
     expectationFailure ("l4 batch exited " ++ show code ++ "\nstdout:\n" ++ sout ++ "\nstderr:\n" ++ serr)
@@ -5324,9 +5354,7 @@ batchAnswer bin file inputs entry = do
                       pure (eitherDecode (BSL8.pack l))
     []      -> expectationFailure "l4 batch printed no rows" >> error "unreachable"
   objField row "status" `shouldBe` Just (String "success")
-  case objField row "output" of
-    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
-    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+  pure row
 
 ----------------------------------------------------------------------------
 -- The line that names a build
