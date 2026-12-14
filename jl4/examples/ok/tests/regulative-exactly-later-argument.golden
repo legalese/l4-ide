@@ -97,7 +97,7 @@ regulative-exactly-later-argument.l4:92:60-71:
   I found a problem while checking the definition of `pays the landlord, bare`:
     In this action, `theLandlord` refers to
     
-      theLandlord (at regulative-exactly-later-argument.l4:42:1-12)
+      theLandlord (defined at regulative-exactly-later-argument.l4:42:1-12)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-exactly-later-argument.l4:94:1-95:46:
@@ -106,14 +106,14 @@ regulative-exactly-later-argument.l4:99:27-32:
   I found a problem while checking the definition of `notes the landlord, bare`:
     In this action, `alice` refers to
     
-      alice (at regulative-exactly-later-argument.l4:43:1-6)
+      alice (defined at regulative-exactly-later-argument.l4:43:1-6)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-exactly-later-argument.l4:99:33-44:
   I found a problem while checking the definition of `notes the landlord, bare`:
     In this action, `theLandlord` refers to
     
-      theLandlord (at regulative-exactly-later-argument.l4:42:1-12)
+      theLandlord (defined at regulative-exactly-later-argument.l4:42:1-12)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-exactly-later-argument.l4:101:1-102:55:

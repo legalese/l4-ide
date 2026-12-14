@@ -54,6 +54,6 @@ File: action-reference-beside-field-of-another-type.l4
   Message:
     In this action, `rate` refers to
 
-      rate (at action-reference-beside-field-of-another-type.l4:26:1-5)
+      rate (defined at action-reference-beside-field-of-another-type.l4:26:1-5)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.

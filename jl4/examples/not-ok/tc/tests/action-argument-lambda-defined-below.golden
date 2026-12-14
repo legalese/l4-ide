@@ -33,7 +33,7 @@ File: action-argument-lambda-defined-below.l4
   Message:
     In this action, `bump` refers to
 
-      bump (at action-argument-lambda-defined-below.l4:61:1-5)
+      bump (defined at action-argument-lambda-defined-below.l4:61:1-5)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 
@@ -68,7 +68,7 @@ File: action-argument-lambda-defined-below.l4
   Message:
     In this action, `price` refers to
 
-      price (at action-argument-lambda-defined-below.l4:35:1-6)
+      price (defined at action-argument-lambda-defined-below.l4:35:1-6)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 

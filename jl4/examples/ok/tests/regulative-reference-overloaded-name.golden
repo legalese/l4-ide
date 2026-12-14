@@ -5,7 +5,7 @@ regulative-reference-overloaded-name.l4:30:26-29:
   I found a problem while checking the definition of `constant first`:
     In this action, `fee` refers to
     
-      fee (at regulative-reference-overloaded-name.l4:16:1-4)
+      fee (defined at regulative-reference-overloaded-name.l4:16:1-4)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-overloaded-name.l4:32:1-33:33:
@@ -20,7 +20,7 @@ regulative-reference-overloaded-name.l4:39:26-30:
   I found a problem while checking the definition of `function first`:
     In this action, `levy` refers to
     
-      levy (at regulative-reference-overloaded-name.l4:26:1-5)
+      levy (defined at regulative-reference-overloaded-name.l4:26:1-5)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-overloaded-name.l4:41:1-42:33:
