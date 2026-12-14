@@ -313,8 +313,9 @@ So two rules in one map can both say `d` and mean different inputs, because each
 `EVERY … MUST …`, `RAND`, `ROR`, an `IF` choosing between those, or a `CONSIDER` all of whose arms
 the map can follow — for instance one that only refers to another rule by name — is not drawn, and
 the editor offers nothing above it.
-An arm the map can follow is an obligation, `FULFILLED`, `BREACH`, another regulative rule of the file, or a `RAND`, `ROR` or `CONSIDER` made of those, or an `IF` made of those that has an obligation written out in at least one of its branches.
-An `IF` over nothing but rule names is not one, and a `CONSIDER` with such an arm is not drawn.
+An arm the map can follow is an obligation, `FULFILLED`, `BREACH`, a call of another regulative rule of the file, a `RAND` or `ROR` of those, or a `CONSIDER` all of whose arms the map can follow.
+So is an `IF` all of whose branches the map can follow and at least one of which is written out as an obligation, a `RAND`, a `ROR`, a `CONSIDER` or such an `IF`.
+An `IF` whose branches are only `FULFILLED`, `BREACH` and the names of rules is not followable, and a `CONSIDER` with such an arm is not drawn.
 A `CONSIDER` with even one arm the map cannot follow — a rule from an `IMPORT`ed file, an input, a `RECORD` step — is not drawn at all, rather than drawn with a dead end in it.
 An arm that can never run is not drawn: one after an `OTHERWISE` or after an arm that is only a name, and one of a constructor that an earlier arm already matches whatever it holds (`remit to who` before `remit to Alice`, or `h FOLLOWED BY t` before `h FOLLOWED BY EMPTY`).
 An `IF` whose later `ELSE IF` can never be reached is still drawn with that arm, because the map does not work out when a condition holds.

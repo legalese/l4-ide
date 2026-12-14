@@ -1120,6 +1120,16 @@ spec = do
       fmap (map (.sgName)) (graphsFor considerCycleSrc)
         `shouldBe` Right ["x", "y", "z", "renewing"]
 
+    it "follows an IF arm made of every followable branch, one of which is a RAND, and no other IF" $ do
+      fmap (map (.sgName)) (graphsFor considerIfArmSrc)
+        `shouldBe` Right ["the payment", "the delivery", "with a RAND"]
+      withGraph (graphNamed "with a RAND" considerIfArmSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        -- the IF is drawn as the junction an IF over regulative arms gets, and
+        -- the RAND in its branch as one of its own
+        [ s.stateConstruct | s <- sg.sgStates, s.stateFan /= Linear ]
+          `shouldBe` [Just "CONSIDER", Just "IF", Just "RAND"]
+
     it "still draws rules that are regulative through one another, and a CONSIDER that renews itself" $ do
       withGraph (graphNamed "x" considerCycleSrc) \sg -> deadEnds sg `shouldBe` []
       withGraph (graphNamed "renewing" considerCycleSrc) \sg -> do
@@ -1498,6 +1508,53 @@ considerListShadowSrc =
   , "  WHEN h FOLLOWED BY EMPTY THEN BREACH"
   , "  WHEN h FOLLOWED BY t THEN FULFILLED"
   , "  OTHERWISE FULFILLED"
+  ]
+
+-- | What makes an @IF@ arm of a @CONSIDER@ followable, which STATE-GRAPH.md says
+-- in words (the third review, N7): every branch followable, and at least one
+-- branch that is itself a rule body, which a @RAND@ of rule names is and a rule
+-- name, @FULFILLED@ and @BREACH@ are not. @with a RAND@ has no obligation
+-- written out and is drawn; @with names@ and @with FULFILLED@ are not.
+considerIfArmSrc :: [Text]
+considerIfArmSrc =
+  [ "DECLARE Choice IS ONE OF"
+  , "  left"
+  , "  right"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 2"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the delivery` MEANS"
+  , "  PARTY Bob MUST deliver WITHIN 2"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with a RAND` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` RAND `the delivery` ELSE `the payment`"
+  , "  OTHERWISE `the delivery`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with names` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` ELSE `the delivery`"
+  , "  OTHERWISE `the delivery`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with FULFILLED` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` ELSE FULFILLED"
+  , "  OTHERWISE `the delivery`"
   ]
 
 -- | Patterns that bind names beyond a constructor's own fields: a list pattern,
