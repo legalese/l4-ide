@@ -338,6 +338,17 @@ try {
       const body = JSON.parse(route.request().postData() || "{}");
       if (!body.list) return route.continue();
       if (++lists === 1)
+        // An address that has used up its share of the drawing engine: 429, whichever route it came by.
+        return route.fulfill({
+          status: 429,
+          headers: { "retry-after": "60" },
+          json: {
+            error:
+              "too many requests to the drawing engine from here; try again in a few minutes",
+            rateLimited: true,
+          },
+        });
+      if (lists === 2)
         return route.fulfill({
           json: {
             available: true,
@@ -351,6 +362,14 @@ try {
       return route.fulfill({ json: { ...j, omitted: 15 } });
     });
     await page.goto(nb.link);
+    await page.waitForFunction(
+      () =>
+        /asked us to slow down/.test(
+          document.querySelector("#processes-note")?.textContent || "",
+        ),
+      null,
+      { timeout: 30000 },
+    );
     await page.waitForFunction(
       () =>
         /engine is busy; trying again/.test(
@@ -367,12 +386,16 @@ try {
     await page.waitForSelector('#processes figure.map[data-fn="sale"] svg', {
       timeout: 60000,
     });
-    assert.ok(lists >= 2, "the page asked again after the wait");
+    assert.ok(lists >= 3, "the page asked again after each wait");
     assert.match(
       await page.textContent("#processes-note"),
       /Drawn: 1 of the notebook's 16 rules/,
     );
-    assert.deepEqual(consoleErrors, [], "no errors in the page console");
+    assert.deepEqual(
+      consoleErrors.filter((m) => !/status of 429/.test(m)),
+      [],
+      "no errors in the page console but the browser's own note of the staged 429",
+    );
     await page.close();
   }
 
