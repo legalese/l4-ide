@@ -819,13 +819,18 @@ prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . v
 --   fulfilled by Bob's payment is then breached. As in 'parensIfOpenTailed',
 --   the later lines of what is bracketed stay under its first line.
 -- * An operand that is still an expression is in brackets by the rule that
---   brackets the operands of RAND and ROR in an expression ('openTailed').
+--   brackets the operands of RAND and ROR in an expression ('openTailed') when
+--   something follows it.
 -- * An @AND@ inside an @OR@, or an @OR@ inside an @AND@, on either side, is in
---   brackets, as in an expression, so that the grouping shows. An @AND@ inside
---   an @AND@, and an @OR@ inside an @OR@, are one chain.
+--   brackets wherever it stands, the last operand included, so that the
+--   grouping shows: the parser binds RAND tighter than ROR, so
+--   @c AND a OR b@ reads as @(c RAND a) ROR b@. This holds for an operand that
+--   is a value and for one that is still an expression, which an untraced
+--   result has. An @AND@ inside an @AND@, and an @OR@ inside an @OR@, are one
+--   chain.
 --
--- The last operand of the outermost operation has nothing after it, and is not
--- bracketed.
+-- The last operand of the outermost operation has nothing after it in the
+-- operation, and is not bracketed for that; in a list, a comma follows it.
 prettyResidualOp
   :: LayoutPrinter a
   => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
@@ -840,9 +845,16 @@ prettyResidualOp followed op l r = Prettyprinter.group $ align $ vsep
         | sameOp op op' -> prettyResidualOp isFollowed op' l' r'
         | otherwise -> bracketed (prettyResidualOp False op' l' r')
       Right Lazy.ValObligation{} | isFollowed -> bracketed (printWithLayout x)
-      Left e | isFollowed, openTailed (carameliseNode e) -> bracketed (printWithLayout x)
+      Left e
+        | otherKind (carameliseNode e) -> bracketed (printWithLayout x)
+        | isFollowed, openTailed (carameliseNode e) -> bracketed (printWithLayout x)
       _ -> printWithLayout x
     bracketed d = surround (align d) "(" ")"
+    otherKind = \ case
+      RAnd{} -> isOr
+      ROr{} -> not isOr
+      _ -> False
+    isOr = case op of ValROr -> True; ValRAnd -> False
     sameOp ValROr ValROr = True
     sameOp ValRAnd ValRAnd = True
     sameOp _ _ = False

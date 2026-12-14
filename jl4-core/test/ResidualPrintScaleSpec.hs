@@ -222,6 +222,35 @@ spec = describe "the result of many obligations" $ do
       residual "`b` ROR (`c` RAND `aR`)" `shouldReturn`
         Text.words ("(" <> bob <> ") OR ((" <> carol <> ") AND " <> aliceLest <> ")")
 
+  -- A result that was not traced still holds its operands as expressions. An AND
+  -- inside an OR, or an OR inside an AND, is in brackets there too, the last
+  -- operand included: the parser binds RAND tighter than ROR, so `c AND a OR b`
+  -- reads as `(c RAND a) ROR b`.
+  describe "an AND or an OR of rules that was not traced" $ do
+    let rules =
+          [ ("a", "PARTY Alice MUST act WITHIN 5")
+          , ("b", "PARTY Bob MUST pay WITHIN 9")
+          , ("c", "PARTY Carol MUST fix WITHIN 4")
+          ]
+        untraced expr = Text.words <$> untracedOf (rules <> [("x", expr)]) "x"
+    it "brackets an OR inside an AND, in the last place" $
+      untraced "`c` RAND (`a` ROR `b`)" `shouldReturn` Text.words "c AND (a ROR b)"
+    it "brackets an AND inside an OR, in the last place" $
+      untraced "`c` ROR (`a` RAND `b`)" `shouldReturn` Text.words "c OR (a RAND b)"
+    it "brackets an OR inside an AND, in the first place" $
+      untraced "(`a` ROR `b`) RAND `c`" `shouldReturn` Text.words "(a ROR b) AND c"
+    it "does not bracket an AND in an AND, which is one chain" $
+      untraced "`c` RAND (`a` RAND `b`)" `shouldReturn` Text.words "c AND a RAND b"
+    it "reads back as the contract that was meant" $ do
+      let meantExpr = "`c` RAND (`a` ROR `b`)"
+          swap w = case w of "AND" -> "RAND"; "OR" -> "ROR"; _ -> w
+      printed <- untracedOf (rules <> [("x", meantExpr)]) "x"
+      meant <- tracedOf (rules <> [("x", meantExpr)]) "x"
+      back <- tracedOf (rules <> [("x", Text.unwords (map swap (Text.words printed)))]) "x"
+      -- the meant contract is breached, and the text read back is the same contract
+      meant `shouldSatisfy` ("DEONTIC BREACHED" `Text.isPrefixOf`)
+      back `shouldBe` meant
+
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever
@@ -492,13 +521,28 @@ wordsOfResult rule = Text.words <$> printedResultOf (Text.unlines $
 -- | The printed result of `EVALTRACE` of the rule `x` at 0, in a module of the
 -- given rules (a name and a body) over three parties.
 residualOf :: [(Text, Text)] -> Text -> IO Text
-residualOf rules x = printedResultOf $ Text.unlines $
+residualOf rules x = resultOf rules ["#EVAL EVALTRACE `" <> x <> "` 0 (LIST)"]
+
+-- | The printed result of `#EVAL` of the rule `x`, which is not traced, so that
+-- its operands are still expressions, in a module of the given rules.
+untracedOf :: [(Text, Text)] -> Text -> IO Text
+untracedOf rules x = resultOf rules ["#EVAL `" <> x <> "`"]
+
+-- | The printed result of the rule `x` traced from 0, with Bob's payment at 1 and
+-- nobody else acting until 12, in a module of the given rules.
+tracedOf :: [(Text, Text)] -> Text -> IO Text
+tracedOf rules x = resultOf rules ["#TRACE `" <> x <> "` AT 0 WITH", "  PARTY Bob DOES pay AT 1", "  WAITUNTIL 12"]
+
+-- | The printed result of the one directive of a module of the given rules over
+-- three parties.
+resultOf :: [(Text, Text)] -> [Text] -> IO Text
+resultOf rules directive = printedResultOf $ Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
   , "DECLARE Action IS ONE OF act, pay, fix"
   , ""
   ]
   <> concat [ ["GIVETH A DEONTIC Person Action", "`" <> n <> "` MEANS " <> body, ""] | (n, body) <- rules ]
-  <> [ "#EVAL EVALTRACE `" <> x <> "` 0 (LIST)" ]
+  <> directive
 
 -- | The characters in the printed result of a module.
 size :: Text -> IO Int
