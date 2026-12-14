@@ -24,6 +24,13 @@
 -- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
 -- lambda defined below the rule is refused there too (`follow`, `step`).
 --
+-- The refusal reads any name with no signature that is defined below the rule,
+-- not only a lambda. `seven MEANS 7` is a NUMBER, which the slot of `scale` would
+-- reject as a type mismatch once its definition had been checked, but its type is
+-- unknown when the rule is checked, so the rule is refused as a value that cannot
+-- be compared, and the advice to "pin something that can be compared" does not
+-- fit a number.
+--
 -- A value defined below the rule that is the tail of a FOLLOWED BY pattern
 -- (`first FOLLOWED BY later`) fills a slot that holds the whole list, and is
 -- refused in the same way.
@@ -82,6 +89,10 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer MUST give (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
+`a number defined below, in a function slot` MEANS
+    PARTY Buyer MUST scale seven WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
 `a later value as the tail of a list pattern` MEANS
     PARTY Buyer MUST follow (first FOLLOWED BY later) WITHIN 30 HENCE FULFILLED LEST BREACH
 
@@ -94,3 +105,5 @@ wrapped MEANS GIVEN x YIELD x PLUS 4
 step MEANS GIVEN x YIELD x TIMES 2
 
 later MEANS LIST (GIVEN x YIELD x PLUS 5)
+
+seven MEANS 7
