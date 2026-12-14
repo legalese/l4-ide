@@ -1889,17 +1889,20 @@ Today's parser has only the infix form (`infixUnless`, precedence 1), so this is
 It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is owned by `SET-OPERATORS-SPEC.md` §18, and it is ruled there or nowhere.
 
 **The design.**
+
 - A leading `UNLESS` keeps `UNLESS`'s low precedence, so `UNLESS a AND b` is `NOT (a AND b)`: the negation of a whole group, written at the left margin.
 - `NOT` then binds tightly, so `NOT a AND b` is `(NOT a) AND b`, as most readers take it.
 - Together they give both readings a spelling with no special case for a `NOT` at the start of a line, which Meng rejected the same day as confusing and as damage to the parsing rules.
 
 **How this meets what is already recorded.**
+
 - **R-NOT-1** (`SET-OPERATORS-SPEC.md` §18.1, RULED 2026-09-05) declined a tight `NOT`, made `NOT`'s reach a layout scope, and refused the one-line `NOT a AND b`. That refusal is built on `unstable` (§18.3) and not on `main`. Its reason was that a flip would silently re-mean the group negations the corpus writes on purpose.
 - **R-NOT-2** (§18.4, PROPOSED 2026-10-07, NOT RULED) is the tight-`NOT` half of this design already, in Python's placement: tighter than `AND`, `OR`, `IMPLIES` and `UNLESS`, looser than comparisons, with "`UNLESS` stays the loose negation" in its table. It carries a parser census and four questions (placement, the `NOT "(3)" ... x` label idiom, a one-release transition warning, and the order across `main` and `unstable`), each with a recommendation.
 - So this design is R-NOT-2 plus R3. Marking R-NOT-2 is the decision it waits on; R3 does not depend on it, since a leading `UNLESS` means the same under either rule.
 - Under R-NOT-1 as it stands, a leading `UNLESS` should take `NOT`'s layout scope, so that the two prefix negations never reach differently. Under R-NOT-2 it keeps precedence 1. The two agree on every case with a single line or a deeper continuation.
 
 **Measured 2026-12-14** (text scans, not the parser; both over-count where §18.4 says a scan cannot see):
+
 - `legalese/commons` at `c3563529` now holds 10,931 `.l4` files, against 1,009 in §18.4's census.
   `etc/check-not-precedence.mjs --dir .` reports 14 one-line findings in 9 files, the sites legalese/commons#97, #106 and #109 bracket.
   A scan for a `NOT` whose operand reaches a deeper connective on a later line, outside any bracket (§18.4's silent "M" sites), finds 1 candidate, and it is a false hit: `mccpa-minor-cases.l4:329`, where the `NOT`'s operand ends at `THEN`. So R-NOT-2's "no silent change in Commons" still holds, on a corpus ten times larger.
