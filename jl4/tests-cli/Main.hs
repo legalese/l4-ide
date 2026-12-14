@@ -4874,6 +4874,16 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a number
+  -- literal has to print as the number it is. Printed through a Double, the
+  -- literal 0.1234567890123456789 comes back as 0.12345678901234568 and the rule
+  -- that matches it answers "long" with "status":"success" and no diagnostic.
+  -- The expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch prints a number literal exactly" $
+    it "keeps a decimal literal of nineteen digits" $
+      batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
+        `shouldReturn` String "other"
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
