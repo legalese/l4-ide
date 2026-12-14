@@ -968,9 +968,6 @@ if (document.body.classList.contains("nb")) {
     }
     const svgText = svgFor(mp),
       node = svgText ? sanitizeSvg(svgText) : null;
-    if (node && mp.process)
-      // Graphviz titles each node and edge with its number; they would show as tooltips ("12", "3->4").
-      for (const t of node.querySelectorAll("title")) t.remove();
     if (node) {
       if (whatIf.has(mp.function)) {
         const reset = document.createElement("button");
@@ -1157,7 +1154,14 @@ if (document.body.classList.contains("nb")) {
     procShown.clear();
   }
   /** Put the figure for `entry` in the block: replacing the one there (keeping its scroll place), or appending. */
+  // Graphviz titles each node and edge with its number, which would show as a tooltip ("12", "3->4"). They are taken out of the
+  // SVG text once, here, so that the figure in the panel and the full-window view (which draws from the same entry) agree.
+  const withoutTitles = (svg) =>
+    typeof svg === "string"
+      ? svg.replace(/<title>[\s\S]*?<\/title>/g, "")
+      : svg;
   function procPut(entry) {
+    if (entry.svg) entry = { ...entry, svg: withoutTitles(entry.svg) };
     const old = procFigs().find((f) => f.dataset.fn === entry.function),
       prev = procShown.get(entry.function);
     procShown.set(entry.function, entry);

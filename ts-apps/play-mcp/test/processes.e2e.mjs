@@ -241,6 +241,14 @@ try {
       "Scroll or pinch to zoom, drag to move.",
     );
     assert.equal(await page.isHidden("#map-view-reset"), true);
+    assert.equal(
+      await page.$$eval(
+        "#map-view-body svg g.node title, #map-view-body svg g.edge title",
+        (t) => t.length,
+      ),
+      0,
+      'the enlarged graph has no Graphviz titles either: they would show as tooltips ("0", "0->1")',
+    );
     await shot(page, `processes-${label.replace(/\W+/g, "-")}-enlarged.png`);
     await page.click("#map-view-close");
     await shot(page, `processes-${label.replace(/\W+/g, "-")}.png`);
