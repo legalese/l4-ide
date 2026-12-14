@@ -2041,9 +2041,10 @@ function renderActiveDeonticExpr(expr, args, meta, givenParams, kind) {
 // deontic 'TraceResponse'. Lays the clauses out one per line, HENCE / LEST
 // inline at the start of the cascading clause, as L4's printer laid out an
 // obligation's own clauses before it printed a result on a single line
-// (smucclaw/l4-ide#1164); a nested obligation is not aligned under its PARTY,
-// as the printer aligns it. jl4-service prints a result on one line now, so
-// this text does not match its text for the same contract.
+// (smucclaw/l4-ide#1164); a nested obligation is not aligned under its PARTY;
+// the printer brackets it, on one line when it can, else 2 columns past its
+// PARTY. jl4-service prints a result on one line now, so this text does not
+// match its text for the same contract.
 // 'deadline' override carries through if the simulator computed a
 // remaining-time number (otherwise the original WITHIN literal).
 function renderContractAsSource(c, deadlineOverride) {
