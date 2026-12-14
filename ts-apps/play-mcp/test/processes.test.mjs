@@ -12,6 +12,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer, toolsFor } from "../src/tools.mjs";
 import { openRooms } from "../src/rooms.mjs";
+import { startHttpDoor } from "../src/http-door.mjs";
 import { createEngine } from "../src/engine.mjs";
 import { createProcesses, pageEntry } from "../src/processes.mjs";
 // A namespace, so that a name a test needs that the code under it does not have yet fails that test and not the whole file.
@@ -324,6 +325,7 @@ test("list: the rules the drawing engine offers a state-graph lens for (not the 
   const a = await p.list(store("n1"), nbState(1));
   assert.deepEqual(a, {
     errors: 0,
+    omitted: 0,
     functions: [
       { function: "sale", cell: "c1" },
       { function: "`the other sale`", cell: "c2" },
@@ -356,6 +358,7 @@ test("errors in the main check: nothing is asked of the drawing engine at all", 
   assert.deepEqual(await p.list(store("n"), nbState(1)), {
     errors: 2,
     functions: [],
+    omitted: 0,
   });
   assert.equal(eng.calls.length, 0);
 });
@@ -562,12 +565,11 @@ test(
         assert.ok(pe.svg.startsWith("<svg "));
         assert.equal(pe.error, null);
       } else assert.match(pe.error, /PLAY_MCP_STATEGRAPH_DIR/);
-      // Everything at once is the same drawings.
+      // There is no form that draws every rule in one request.
       const all = await page({});
-      assert.deepEqual(
-        all.processes.map((x) => x.function),
-        ["sale"],
-      );
+      assert.equal(all.isError, true);
+      assert.match(all.error, /list.*function|function.*list/);
+      assert.equal(all.processes, undefined);
       // A name that is not a process: refused, not passed to the engine.
       assert.match(
         (await page({ function: "is adult" })).error,
@@ -627,9 +629,10 @@ test(
           },
         ],
       });
-      const broken = await page({});
+      const broken = await page({ function: "sale" });
       assert.equal(broken.errors, 1);
       assert.deepEqual(broken.processes, []);
+      assert.deepEqual((await page({ list: true })).functions, []);
       const refused = await server.tools.draw({
         notebook: nb,
         kind: "process",
@@ -781,3 +784,116 @@ test(
     }
   },
 );
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What one notebook, and one address, can ask of the one drawing engine that every notebook shares.
+test("a notebook with more rules than the limit lists the first ones and says how many were left out", async () => {
+  const names = Array.from({ length: 75 }, (_, i) => `rule${i}`);
+  const p = createProcesses({
+    drawEngine: fakeEngine({ names }),
+    errorCount: async () => 0,
+  });
+  const l = await p.list(store("n"), nbState(1));
+  assert.equal(l.functions.length, 60);
+  assert.equal(l.functions[0].function, "rule0");
+  assert.equal(l.functions[59].function, "rule59");
+  assert.equal(l.omitted, 15);
+  const few = await createProcesses({
+    drawEngine: fakeEngine(),
+    errorCount: async () => 0,
+  }).list(store("m"), nbState(1));
+  assert.equal(few.omitted, 0);
+});
+
+test("the drawing engine takes only a few outstanding calls: the rest are told it is busy at once, and not remembered", async () => {
+  const eng = fakeEngine({ delayMs: 150 });
+  const p = createProcesses({ drawEngine: eng, errorCount: async () => 0 });
+  const s = nbState(1);
+  const tries = await Promise.allSettled(
+    Array.from({ length: 10 }, (_, i) => p.draw(store("n"), s, `r${i}`)),
+  );
+  const refused = tries.filter((t) => t.status === "rejected");
+  assert.equal(tries.length - refused.length, 6, "six calls were taken");
+  assert.equal(refused.length, 4);
+  for (const r of refused) {
+    assert.equal(r.reason.busy, true);
+    assert.match(r.reason.message, /busy/);
+  }
+  assert.equal(
+    eng.calls.length,
+    6,
+    "the refused four never reached the engine",
+  );
+  // When the queue has drained, a refused rule is taken.
+  const late = tries.findIndex((t) => t.status === "rejected");
+  assert.equal((await p.draw(store("n"), s, `r${late}`)).dot, DOT);
+});
+
+test(
+  "the page's processes call has no draw-everything form: it needs list or function",
+  {
+    skip: engines,
+  },
+  async () => {
+    const { server, page } = await serverWith({}, SALE);
+    try {
+      const r = await page({});
+      assert.equal(r.isError, true);
+      assert.match(r.error, /needs list or function/);
+      assert.equal(r.processes, undefined);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test("the HTTP door counts process-drawing requests per address, from the page and from Claude's draw, and answers 429 past the limit", async () => {
+  const server = createServer({
+    rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))),
+    publicUrl: "http://x",
+    commons: false,
+  });
+  const nb = (await server.tools.new_notebook({})).notebook;
+  const port = 20000 + Math.floor(Math.random() * 3000);
+  const door = startHttpDoor({
+    server,
+    port,
+    publicUrl: `http://127.0.0.1:${port}`,
+  });
+  await new Promise((r) => door.once("listening", r));
+  try {
+    const post = (url, body) =>
+      fetch(`http://127.0.0.1:${port}${url}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const LIMIT = 300; // the limit this test expects: process-drawing requests per address per 10 minutes
+    for (let i = 0; i < LIMIT; i++) {
+      const r = await post("/api/processes", { notebook: nb, list: true });
+      assert.equal(r.status, 200, `request ${i + 1}`);
+    }
+    const over = await post("/api/processes", { notebook: nb, list: true });
+    assert.equal(over.status, 429);
+    assert.match((await over.json()).error, /process-drawing requests/);
+    const viaClaude = await post("/mcp", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "draw", arguments: { notebook: nb, kind: "process" } },
+    });
+    assert.equal(viaClaude.status, 429, "Claude's draw counts too");
+    // Everything else is untouched.
+    assert.equal((await post("/api/read", { notebook: nb })).status, 200);
+    const plain = await post("/mcp", {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "read", arguments: { notebook: nb } },
+    });
+    assert.equal(plain.status, 200);
+  } finally {
+    door.close();
+    await server.close();
+  }
+});

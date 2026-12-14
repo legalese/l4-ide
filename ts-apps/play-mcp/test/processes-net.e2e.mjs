@@ -1,6 +1,6 @@
 // The Processes block on a notebook of real size, over the network: the Singapore Legal Profession Act 1966 Part VII process
 // encoding (main slice) is opened from the real legalese/commons into a new notebook, the page's `view` is computed, then the
-// page's `processes` call lists and draws every regulative rule. Prints what it cost.
+// page's `processes` call lists the regulative rules and draws each in turn. Prints what it cost.
 // Measured 2026-12-14 on a Mac with 10 cores (unstable engine 20261214-084edcaa, commons c35635290528), two runs: 30 rules, all
 // drawn; the list in 2.1 s and 2.3 s; all 30 in 46.6 s and 50.0 s the first time and under 1 ms from the cache; `a complaint is
 // made` is 29 states, 49 transitions, 3 "HENCE of" stubs. The numbers move with the engine build and the machine, so only their
@@ -74,9 +74,22 @@ try {
     list.functions.length >= 20,
     `${list.functions.length} rules have a process graph`,
   );
+  // The page's own way: the list, then one rule per call (there is no call that draws them all).
+  const drawAll = async () => {
+    const processes = [];
+    let engine = null;
+    for (const f of list.functions) {
+      const r = await page({ function: f.function });
+      assert.ok(!r.isError, JSON.stringify(r).slice(0, 200));
+      processes.push(...r.processes);
+      engine = r.engine;
+    }
+    return { processes, engine };
+  };
+  assert.equal(list.omitted, 0, "Part VII is under the limit of rules");
   const all = await lap(
-    `processes: all ${list.functions.length} drawn, first time`,
-    () => page({}),
+    `processes: all ${list.functions.length} drawn, one call each, first time`,
+    drawAll,
   );
   assert.equal(all.processes.length, list.functions.length);
   const bad = all.processes.filter((p) => p.error || !p.svg);
@@ -85,9 +98,7 @@ try {
     [],
     "every rule with a lens is drawn",
   );
-  const again = await lap("processes: all again, from the cache", () =>
-    page({}),
-  );
+  const again = await lap("processes: all again, from the cache", drawAll);
   assert.deepEqual(
     again.processes.map((p) => p.svg),
     all.processes.map((p) => p.svg),

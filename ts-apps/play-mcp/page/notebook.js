@@ -1196,12 +1196,20 @@ if (document.body.classList.contains("nb")) {
       if (f) procBox.appendChild(f); // moves it, so the block follows the notebook's order
     }
   }
+  let procOmitted = 0; // rules the server left out because the notebook has more than it draws
   function procLimit() {
     const stubs = [...procShown.values()].some((e) => e.dead_ends > 0);
     procSay(
-      stubs
-        ? 'A box that begins "HENCE of" is where a rule takes what follows as an input: the drawing stops there, although the rule goes on.'
-        : "",
+      [
+        procOmitted > 0
+          ? `Drawn: ${procShown.size} of the notebook's ${procShown.size + procOmitted} rules (the server draws only so many for one notebook).`
+          : "",
+        stubs
+          ? 'A box that begins "HENCE of" is where a rule takes what follows as an input: the drawing stops there, although the rule goes on.'
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
   }
   function processesSoon(ms = 1200) {
@@ -1225,11 +1233,19 @@ if (document.body.classList.contains("nb")) {
         procOff = true; // this server has no drawing engine: no block, and no more asking
         return;
       }
+      procHead.hidden = procBox.hidden = false;
+      if (list.busy) {
+        // The one drawing engine every notebook shares has its hands full: wait, and ask again.
+        procSay("The drawing engine is busy; trying again shortly.");
+        retryMs = 5000;
+        procAgain = true;
+        return;
+      }
       if (list.isError)
         throw new Error(
           list.error || "the server could not list the processes",
         );
-      procHead.hidden = procBox.hidden = false;
+      procOmitted = list.omitted || 0;
       if (list.errors > 0) {
         procClear();
         procSay("Fix the problems below to see the process graphs.");
@@ -1286,6 +1302,13 @@ if (document.body.classList.contains("nb")) {
           });
           continue;
         }
+        if (r.busy) {
+          procSay("The drawing engine is busy; trying again shortly.");
+          retryMs = 5000;
+          procAgain = true;
+          done = false;
+          break;
+        }
         if (r.version !== list.version) {
           done = false;
           break;
@@ -1308,7 +1331,12 @@ if (document.body.classList.contains("nb")) {
     } catch (e) {
       if (e.status === 404)
         procOff = true; // an older server that has no such call
-      else {
+      else if (e.status === 429) {
+        procHead.hidden = procBox.hidden = false;
+        procSay("The server asked us to slow down; trying again shortly.");
+        retryMs = 10000;
+        procAgain = true;
+      } else {
         procHead.hidden = procBox.hidden = false;
         procSay(`The process graphs could not be drawn: ${e.message}`);
         retryMs = 5000;

@@ -18,6 +18,17 @@ import { parseDot, MAX_DOT_BYTES } from "./stategraph.mjs";
 export const STATE_GRAPH_LENS = "l4.stateGraph";
 const URI = "file:///notebook.l4";
 const KEEP_NOTEBOOKS = 8; // notebooks whose drawings are kept in memory; the oldest are dropped
+/**
+ * The most rules of one notebook version that are listed, and so drawn (decided by Claude 2026-12-15, pending Meng's review):
+ * 60, twice the 30 of the Part VII main slice (31 in the unstable file). The rest are counted and left out.
+ */
+export const MAX_RULES = 60;
+/**
+ * The most calls outstanding at the drawing engine, one running and the rest waiting for it (the engine is one thread that every
+ * notebook shares): a call that would be the seventh is turned away at once, with `busy`. So a call waits behind at most five
+ * others, each stopped after the engine's own 20 s: 100 s at the very worst, and about 8 s at the 1.6 s a rule costs on Part VII.
+ */
+export const MAX_PENDING = 6;
 export const LIMIT_NOTE =
   'A state whose label begins "HENCE of" is a stub: that rule takes what follows as an input, so the drawing stops there although the rule goes on.';
 
@@ -27,13 +38,33 @@ export const LIMIT_NOTE =
  *   PLAY_MCP_STATEGRAPH_DIR, and then a drawing still has its DOT and structure, and its SVG says why it is missing.
  * maxDotBytes: a graph whose DOT is longer is not drawn, and is not parsed or returned either (tests lower and raise it).
  * errorCount(store, s, text): how many errors the MAIN engine's check finds in this version (cached by the caller).
+ * maxRules, maxPending: see MAX_RULES and MAX_PENDING.
  */
 export function createProcesses({
   drawEngine,
   render = null,
   errorCount,
   maxDotBytes = MAX_DOT_BYTES,
+  maxRules = MAX_RULES,
+  maxPending = MAX_PENDING,
 }) {
+  let pending = 0;
+  /** Every call to the drawing engine goes through here, so that no more than maxPending are ever outstanding. */
+  const callEngine = async (fn, args) => {
+    if (pending >= maxPending)
+      throw Object.assign(
+        new Error(
+          `the drawing engine is busy: ${pending} calls are already waiting for it; try again in a moment`,
+        ),
+        { busy: true },
+      );
+    pending++;
+    try {
+      return await drawEngine.call(fn, args);
+    } finally {
+      pending--;
+    }
+  };
   const cache = new Map(); // store.dir -> {version, listP, drawn: Map(name -> Promise<drawing>)}
   const slot = (store, s) => {
     let c = cache.get(store.dir);
@@ -49,23 +80,30 @@ export function createProcesses({
     available: !!drawEngine,
     engineVersion: () => drawEngine?.version ?? null,
 
-    /** {errors, functions:[{function, cell}]} for this version: the rules with a process graph, in source order. */
+    /**
+     * {errors, functions:[{function, cell}], omitted} for this version: the rules with a process graph, in source order, the
+     * first maxRules of them; `omitted` is how many more there were.
+     */
     async list(store, s) {
       const c = slot(store, s);
       c.listP ??= (async () => {
         const { text, spans } = stitch(s.cells);
         const errors = await errorCount(store, s, text);
-        if (errors > 0) return { errors, functions: [] };
+        if (errors > 0) return { errors, functions: [], omitted: 0 };
         const lenses = JSON.parse(
-          await drawEngine.call("l4_code_lenses", [text, URI, s.version]),
+          await callEngine("l4_code_lenses", [text, URI, s.version]),
         );
-        const functions = lenses
+        const all = lenses
           .filter((l) => l.command?.id === STATE_GRAPH_LENS)
           .map((l) => ({
             function: l.command.arguments[1],
             cell: locate(spans, l.range?.startLineNumber ?? 1)?.cell ?? null,
           }));
-        return { errors, functions };
+        return {
+          errors,
+          functions: all.slice(0, maxRules),
+          omitted: Math.max(0, all.length - maxRules),
+        };
       })().catch((e) => {
         c.listP = null; // an engine that timed out is tried again, not remembered
         throw e;
@@ -85,7 +123,7 @@ export function createProcesses({
         p = (async () => {
           const { text } = stitch(s.cells);
           const r = JSON.parse(
-            await drawEngine.call("l4_state_graph_by_name", [text, name]),
+            await callEngine("l4_state_graph_by_name", [text, name]),
           );
           if (!r.dot)
             return {

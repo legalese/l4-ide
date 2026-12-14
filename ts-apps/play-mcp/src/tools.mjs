@@ -522,8 +522,15 @@ export function createServer({
     const { function: fn, svg } = args;
     const store = S(args);
     const s = store.read();
-    const l = await processes.list(store, s);
     const base = { version: s.version, kind: "process" };
+    let l;
+    try {
+      l = await processes.list(store, s);
+    } catch (e) {
+      if (e?.busy)
+        return { ...base, busy: true, error: e.message, isError: true };
+      throw e;
+    }
     if (l.errors > 0)
       return {
         ...base,
@@ -531,16 +538,32 @@ export function createServer({
         isError: true,
       };
     const names = l.functions.map((f) => f.function);
+    const left =
+      l.omitted > 0
+        ? ` (${l.omitted} more rules are over the limit of ${names.length} per notebook and are not drawn)`
+        : "";
     if (fn === undefined)
-      return { ...base, engine: processes.engineVersion(), functions: names };
+      return {
+        ...base,
+        engine: processes.engineVersion(),
+        functions: names,
+        ...(l.omitted > 0 ? { omitted: l.omitted, note: left.trim() } : {}),
+      };
     const want = names.find((n) => n === fn || strip(n) === strip(fn));
     if (!want)
       return {
         ...base,
-        error: `no process graph for ${JSON.stringify(fn)}; rules with one: ${names.join(", ") || "none"}`,
+        error: `no process graph for ${JSON.stringify(fn)}; rules with one: ${names.join(", ") || "none"}${left}`,
         isError: true,
       };
-    const d = await processes.draw(store, s, want, { svg: !!svg });
+    let d;
+    try {
+      d = await processes.draw(store, s, want, { svg: !!svg });
+    } catch (e) {
+      if (e?.busy)
+        return { ...base, busy: true, error: e.message, isError: true };
+      throw e;
+    }
     if (d.error)
       return { ...base, function: want, error: d.error, isError: true };
     return {
@@ -916,37 +939,51 @@ export function createServer({
      */
     processes: async (args = {}) => {
       if (!processes.available) return { available: false };
+      if (!args.list && args.function === undefined)
+        return {
+          available: true,
+          error:
+            "processes needs list or function: there is no call that draws every rule at once",
+          isError: true,
+        };
       const store = S(args);
       const s = store.read();
-      const l = await processes.list(store, s);
-      const base = {
-        available: true,
-        version: s.version,
-        engine: processes.engineVersion(),
-        errors: l.errors,
-      };
-      if (l.errors > 0) return { ...base, functions: [], processes: [] };
-      if (args.list) return { ...base, functions: l.functions };
-      const wanted =
-        args.function === undefined
-          ? l.functions
-          : l.functions.filter((f) => f.function === args.function);
-      if (args.function !== undefined && !wanted.length)
+      try {
+        const l = await processes.list(store, s);
+        const base = {
+          available: true,
+          version: s.version,
+          engine: processes.engineVersion(),
+          errors: l.errors,
+          omitted: l.omitted,
+        };
+        if (l.errors > 0) return { ...base, functions: [], processes: [] };
+        if (args.list) return { ...base, functions: l.functions };
+        const f = l.functions.find((x) => x.function === args.function);
+        if (!f)
+          return {
+            ...base,
+            functions: l.functions,
+            error: `no process graph for ${JSON.stringify(args.function)}`,
+            isError: true,
+          };
+        const d = await processes.draw(store, s, f.function, { svg: true });
         return {
           ...base,
           functions: l.functions,
-          error: `no process graph for ${JSON.stringify(args.function)}`,
-          isError: true,
+          processes: [pageEntry(f, d)],
         };
-      const out = [];
-      for (const f of wanted)
-        out.push(
-          pageEntry(
-            f,
-            await processes.draw(store, s, f.function, { svg: true }),
-          ),
-        );
-      return { ...base, functions: l.functions, processes: out };
+      } catch (e) {
+        // The drawing engine has its hands full: the page waits and asks again, and does not show this as a figure's error.
+        if (e?.busy)
+          return {
+            available: true,
+            busy: true,
+            error: e.message,
+            isError: true,
+          };
+        throw e;
+      }
     },
     probe_limits: async ({ bytes, seconds }) => {
       if (multi && (bytes > 4_000_000 || seconds > 300))

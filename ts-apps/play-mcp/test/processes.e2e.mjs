@@ -315,6 +315,59 @@ try {
     await page.close();
   }
 
+  step(
+    "a busy drawing engine and a notebook with more rules than are drawn, as the page shows them (the server's answers staged)",
+  );
+  {
+    const { srv, page, consoleErrors } = await withServer(
+      "staged",
+      { PLAY_MCP_DRAW_ENGINE_DIR: DRAW, PLAY_MCP_STATEGRAPH_DIR: VIZ },
+      null,
+    );
+    const nb = await newNotebook(srv, SALE);
+    let lists = 0;
+    await page.route("**/api/processes", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      if (!body.list) return route.continue();
+      if (++lists === 1)
+        return route.fulfill({
+          json: {
+            available: true,
+            busy: true,
+            isError: true,
+            error:
+              "the drawing engine is busy: 6 calls are already waiting for it",
+          },
+        });
+      const j = await (await route.fetch()).json();
+      return route.fulfill({ json: { ...j, omitted: 15 } });
+    });
+    await page.goto(nb.link);
+    await page.waitForFunction(
+      () =>
+        /engine is busy; trying again/.test(
+          document.querySelector("#processes-note")?.textContent || "",
+        ),
+      null,
+      { timeout: 30000 },
+    );
+    assert.equal(
+      await page.isHidden("#processes"),
+      false,
+      "the block shows the wait",
+    );
+    await page.waitForSelector('#processes figure.map[data-fn="sale"] svg', {
+      timeout: 60000,
+    });
+    assert.ok(lists >= 2, "the page asked again after the wait");
+    assert.match(
+      await page.textContent("#processes-note"),
+      /Drawn: 1 of the notebook's 16 rules/,
+    );
+    assert.deepEqual(consoleErrors, [], "no errors in the page console");
+    await page.close();
+  }
+
   step("a server without the drawing engine: no block, no kind");
   {
     const { srv, page, consoleErrors } = await withServer("none", {}, null);
