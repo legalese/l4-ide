@@ -130,7 +130,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 118:11-118:24
+  Range: 121:11-121:24
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -141,7 +141,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 129:11-129:24
+  Range: 133:11-133:24
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -152,7 +152,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 138:16-138:29
+  Range: 142:16-142:29
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -163,7 +163,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 145:16-145:29
+  Range: 149:16-149:29
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -174,7 +174,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 152:11-152:24
+  Range: 156:11-156:24
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -185,7 +185,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 163:11-163:24
+  Range: 167:11-167:24
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -196,7 +196,7 @@ File: value-actor-constructor.l4
 
 File: value-actor-constructor.l4
   Hidden: no
-  Range: 167:16-167:29
+  Range: 171:16-171:29
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/regulative-actor-mismatch
@@ -204,3 +204,25 @@ File: value-actor-constructor.l4
     An actor may only perform its own actions.
 
       `a copy from the committee` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 185:11-185:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Note` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 204:11-204:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Holder` is performed by `the Committee`, not by `the Council`.

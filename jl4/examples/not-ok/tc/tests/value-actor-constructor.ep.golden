@@ -105,25 +105,29 @@ GIVETH A DEONTIC Who Message
 `a message from the committee, text unnamed` MEANS
     PARTY `the Council` MUST Message text `the Committee` WITHIN 10
 
--- A field declared with a synonym of the party type is of the party type.
+-- A field declared with a synonym of the party type is of the party type. What
+-- that decides when the field holds a name and not a member is in
+-- ok/regulative-value-actor-constructor.l4 (`pass it to the committee`).
 DECLARE Role IS A Who
 
 DECLARE Pass HAS
     `passed by` IS A Role
     `passed to` IS A Who
 
--- (11) rejected: the performer field is a Role, the Committee is in it
+-- (11) rejected: the performer field is a Role, a Role is a Who, and the
+-- Committee written in it is a bare member, so it is the performer
 GIVETH A DEONTIC Who Pass
 `passed by the committee` MEANS
     PARTY `the Council` MUST Pass `the Committee` `the Council` WITHIN 10
 
--- A field whose type is a type variable may be the party type.
+-- A field whose type is a type variable may be the party type. What that
+-- decides when the field holds a name is in the ok fixture (`a box`).
 DECLARE Boxed a HAS
     first  IS AN a
     second IS A Who
 
 -- (12) rejected: the first field is a bare member of the party type, whatever
--- type it was declared with
+-- type it was declared with, so it is the performer
 GIVETH A DEONTIC Who (Boxed Who)
 `boxed by the committee` MEANS
     PARTY `the Council` MUST Boxed `the Committee` `the Committee` WITHIN 10
@@ -165,3 +169,36 @@ GIVETH A DEONTIC Who Step
 -- (17) rejected: the event that would record it
 #TRACE `the council is to copy` AT 0 WITH
     AT 1 PARTY `the Council` DOES `a copy from the committee`
+
+-- A field declared with a synonym of some other type is not an actor field, so a
+-- name bound in it is passed over, and the next member is the performer.
+DECLARE Memo IS A STRING
+
+DECLARE Note HAS
+    text IS A Memo
+    by   IS A Who
+
+-- (18) rejected: `text` is a Memo, which is a STRING, and the performer is the
+-- Committee
+GIVETH A DEONTIC Who Note
+`a note by the committee` MEANS
+    PARTY `the Council` MUST Note words `the Committee` WITHIN 10
+
+-- The same through a synonym of a type applied to the constructor's own type
+-- variable: `Wrap a` is a `Pair a`, which is not a Who whatever `a` is.
+DECLARE Pair a IS ONE OF
+    pair HAS
+        left  IS AN a
+        right IS AN a
+
+DECLARE Wrap a IS Pair a
+
+DECLARE Holder a HAS
+    first IS A Wrap a
+    by    IS A Who
+
+-- (19) rejected: the name bound in `first` is passed over, and the performer is
+-- the Committee
+GIVETH A DEONTIC Who (Holder Who)
+`a holder by the committee` MEANS
+    PARTY `the Council` MUST Holder something `the Committee` WITHIN 10
