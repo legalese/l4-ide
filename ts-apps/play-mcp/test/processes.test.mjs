@@ -109,10 +109,10 @@ test("parseDot reads the compiler's dialect: states with their kinds, transition
   ]);
 });
 
-test("parseDot refuses what it cannot read, loudly: not a digraph, a stray character, a cut-off graph", () => {
+test("parseDot refuses what it cannot read, loudly: not a digraph, a string that never closes, a cut-off graph", () => {
   assert.throws(() => parseDot("graph { a }"), /not a digraph/);
   assert.throws(
-    () => parseDot("digraph { 0 [label=@] }"),
+    () => parseDot('digraph { 0 [label="never closed] }'),
     /unexpected character/,
   );
   assert.throws(() => parseDot('digraph { 0 [label="a"'), /not as expected/);
@@ -897,3 +897,107 @@ test("the HTTP door counts process-drawing requests per address, from the page a
     await server.close();
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DOT identifiers: letters of any script are identifier characters in DOT (the language says any byte from 128 up is a letter),
+// and the compiler's graph library prints a one-word title unquoted.
+test("parseDot reads unquoted identifiers as DOT defines them: letters of any script, digits and underscores, numerals, and an arrow with no spaces", () => {
+  const g = parseDot(`digraph {
+    graph [label=über, labelloc=t];
+    node [fontname=Helvetica];
+    über_1 [label=מכירה, shape=ellipse, fillcolor="#e8f4fd"];
+    b2 [label=Fulfilled, shape=doublecircle, fillcolor="#d4edda"];
+    -3 [label="négatif"];
+    über_1->b2 [label=ça, style=dashed];
+    b2 -> -3;
+  }`);
+  assert.equal(g.title, "über");
+  assert.deepEqual(
+    g.states.map((s) => [s.id, s.label, s.kind]),
+    [
+      ["über_1", "מכירה", "initial"],
+      ["b2", "Fulfilled", "fulfilled"],
+      [-3, "négatif", "state"],
+    ],
+  );
+  assert.deepEqual(g.transitions, [
+    { from: "über_1", to: "b2", label: "ça", style: "dashed" },
+    { from: "b2", to: -3, label: "", style: "solid" },
+  ]);
+});
+
+test(
+  "the structure of a non-ASCII graph agrees with Graphviz's own reading of it",
+  { skip: skip(VIZ, "PLAY_MCP_STATEGRAPH_DIR is not set") },
+  async () => {
+    const dot = `digraph {
+    graph [label=über];
+    über_1 [label=מכירה];
+    b2 [label="ça va"];
+    über_1 -> b2 [label=ça];
+  }`;
+    const m = await import(pathToFileURL(path.join(VIZ, "dist/viz.js")).href);
+    const j = JSON.parse(
+      (await m.instance()).render(dot, { format: "json", engine: "dot" })
+        .output,
+    );
+    const g = parseDot(dot);
+    assert.deepEqual(
+      g.states.map((s) => [String(s.id), s.label]),
+      j.objects.map((o) => [o.name, o.label ?? o.name]),
+    );
+    assert.equal(g.title, j.label);
+    assert.deepEqual(
+      g.transitions.map((t) => [String(t.from), String(t.to), t.label]),
+      j.edges.map((e) => [
+        j.objects[e.tail].name,
+        j.objects[e.head].name,
+        e.label,
+      ]),
+    );
+  },
+);
+
+const named = (name) =>
+  `DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+    deliver
+
+\`${name}\` MEANS
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 14
+    HENCE FULFILLED
+    LEST BREACH BY Buyer BECAUSE "late"`;
+for (const name of ["über", "מכירה", "日本語の規則"]) {
+  test(
+    `a rule named ${name} is drawn: the compiler prints a one-word title unquoted, and that is valid DOT`,
+    { skip: engines },
+    async () => {
+      const { server, nb, page } = await serverWith({}, named(name));
+      try {
+        const l = await page({ list: true });
+        assert.equal(l.errors, 0);
+        assert.equal(l.functions.length, 1, JSON.stringify(l));
+        const [pe] = (await page({ function: l.functions[0].function }))
+          .processes;
+        assert.equal(pe.error, null, pe.error);
+        assert.ok(
+          VIZ ? pe.svg.includes(name) : true,
+          "the name is in the drawing",
+        );
+        assert.equal(pe.states, 3);
+        const d = await server.tools.draw({
+          notebook: nb,
+          kind: "process",
+          function: name,
+        });
+        assert.equal(d.isError, undefined, d.error);
+        assert.equal(d.structure.title, name);
+      } finally {
+        await server.close();
+      }
+    },
+  );
+}

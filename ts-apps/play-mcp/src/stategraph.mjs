@@ -59,8 +59,11 @@ export function createRenderer(
 // Statements end in ";", ids are integers, attribute values are quoted strings (escapes \n, \", \\) or bare words.
 // A later attribute of the same name wins, as in Graphviz (every node carries `fillcolor=white` and then its own colour).
 
+// A bare identifier is whatever runs up to whitespace, a quote, punctuation or an arrow. DOT defines it as letters (any byte from
+// 128 up counts as one, so letters of any script), digits and underscores, or a numeral, which is narrower than that; the
+// compiler's graph library prints a one-word title or label unquoted (`label=über`), and this reads it, as Graphviz does.
 const TOKEN =
-  /\s+|("(?:[^"\\]|\\[\s\S])*")|(->)|([{}[\];=,])|(-?[A-Za-z0-9_.#]+)/y;
+  /\s+|("(?:[^"\\]|\\[\s\S])*")|(->)|([{}[\];=,])|((?:(?!->)[^\s"{}[\];=,])+)/y;
 function tokenize(src) {
   const out = [];
   TOKEN.lastIndex = 0;
