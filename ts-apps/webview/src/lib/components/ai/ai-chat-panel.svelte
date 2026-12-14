@@ -322,13 +322,20 @@
     {#if showChat && store.current}
       {@const conv = store.current}
       {@const id = conv.id}
+      {@const entry = id
+        ? store.historyEntries.find((e) => e.id === id)
+        : undefined}
       <ConversationHeader
         cloud={conv.cloud ?? null}
         title={store.currentTitle}
         running={conv.streaming}
         waiting={!!(store.pendingApproval || store.pendingQuestion)}
         action={conv.cloud ? cloudGitButton : undefined}
+        archived={entry?.archived ?? false}
         onStop={() => void store.stopCloud()}
+        onArchive={entry
+          ? (archived) => void store.archiveConversation(entry.id, archived)
+          : undefined}
         onDelete={() =>
           id ? void store.deleteConversation(id) : store.newConversation()}
         onRename={id

@@ -8,6 +8,7 @@ import {
   AiChatPickAttachment,
   AiChatPreviewAttachment,
   AiChatStart,
+  AiConversationArchive,
   AiConversationDelete,
   AiConversationRename,
   AiConversationList,
@@ -31,6 +32,7 @@ import {
   AiPermissionsSet,
   AiUsageSubscribe,
   AiUsageUnsubscribe,
+  AiCloudArchive,
   AiCloudCommand,
   AiCloudDelete,
   AiCloudGitAction,
@@ -678,6 +680,54 @@ export function createAiChatStore(
     } catch {
       await refreshHistory()
     }
+  }
+
+  /** Archive a conversation, or bring it back to the active ones.
+   *  Archiving the open conversation puts it away: a new one shows. */
+  async function archiveConversation(
+    id: string,
+    archived: boolean
+  ): Promise<void> {
+    const m = getMessenger()
+    if (!m) return
+    const cloudSid = cloudSessionIdOf(id)
+    let res: { ok: boolean; error?: string }
+    try {
+      res = cloudSid
+        ? await m.sendRequest(AiCloudArchive, HOST_EXTENSION, {
+            sessionId: cloudSid,
+            archived,
+          })
+        : await m.sendRequest(AiConversationArchive, HOST_EXTENSION, {
+            id,
+            archived,
+          })
+    } catch (err) {
+      res = { ok: false, error: err instanceof Error ? err.message : '' }
+    }
+    if (!res.ok) {
+      notifyCloudError(
+        res.error ||
+          (archived
+            ? 'The conversation could not be archived.'
+            : 'The conversation could not be unarchived.')
+      )
+      return
+    }
+    if (cloudSid) {
+      cloudHistory = cloudHistory.map((s) =>
+        s.sessionId === cloudSid ? { ...s, archived } : s
+      )
+    } else {
+      history = history.map((c) => {
+        if (c.id !== id) return c
+        if (archived) return { ...c, archivedAt: new Date().toISOString() }
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { archivedAt, ...rest } = c
+        return rest
+      })
+    }
+    if (archived && currentId === id) newConversation()
   }
 
   /** A conversation was deleted, here or from the history view: let go
@@ -2940,6 +2990,7 @@ export function createAiChatStore(
     refreshHistory,
     loadConversation,
     deleteConversation,
+    archiveConversation,
     onConversationRemoved,
     renameConversation,
     get currentTitle() {
@@ -3088,6 +3139,7 @@ export type AiChatStore = {
   refreshHistory: () => Promise<void>
   loadConversation: (id: string) => Promise<void>
   deleteConversation: (id: string) => Promise<void>
+  archiveConversation: (id: string, archived: boolean) => Promise<void>
   onConversationRemoved: (id: string) => void
   renameConversation: (id: string, title: string) => Promise<void>
   readonly currentTitle: string

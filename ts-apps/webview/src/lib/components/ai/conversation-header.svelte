@@ -15,7 +15,9 @@
     running = false,
     waiting = false,
     action,
+    archived = false,
     onStop,
+    onArchive,
     onDelete,
     onRename,
   }: {
@@ -28,17 +30,27 @@
     waiting?: boolean
     /** To the left of the menu: a cloud session's Clone / Sync. */
     action?: Snippet
+    /** In the history's Archived chats. */
+    archived?: boolean
     onStop?: () => void
+    /** Archive (true) or bring back (false); without it, no menu item
+     *  (a conversation not saved yet). */
+    onArchive?: (archived: boolean) => void
     onDelete: () => void
     /** Rename; without it the name can't be edited. */
     onRename?: (title: string) => void
   } = $props()
 
-  // The ⋯ menu: Stop session (cloud), Delete conversation.
+  // The ⋯ menu: Stop session (cloud), Archive / Unarchive, Delete
+  // conversation.
   let menuOpen = $state(false)
   function stopSession(): void {
     menuOpen = false
     onStop?.()
+  }
+  function archiveConversation(): void {
+    menuOpen = false
+    onArchive?.(!archived)
   }
   function deleteConversation(): void {
     menuOpen = false
@@ -51,8 +63,8 @@
       cloud?.state === 'waiting' ||
       cloud?.state === 'starting'
   )
-  // A conversation that runs can't be deleted (as in the history): stop
-  // it first.
+  // A conversation that runs can't be archived or deleted (as in the
+  // history): stop it first. Unarchiving is always fine.
   const busy = $derived(live || running || waiting)
   // A new cloud session is "starting" until it runs (its title comes
   // with the start); then its name.
@@ -182,6 +194,23 @@
                   ? 'Stop the cloud compute'
                   : "The session isn't running"}
                 onclick={stopSession}>Stop session</button
+              >
+            {/if}
+            {#if onArchive}
+              <button
+                role="menuitem"
+                disabled={busy && !archived}
+                title={busy && !archived
+                  ? cloud
+                    ? 'Stop the session before archiving it'
+                    : 'Stop the turn before archiving it'
+                  : archived
+                    ? 'Back to Active chats'
+                    : 'Move to Archived chats'}
+                onclick={archiveConversation}
+                >{archived
+                  ? 'Unarchive conversation'
+                  : 'Archive conversation'}</button
               >
             {/if}
             <button
