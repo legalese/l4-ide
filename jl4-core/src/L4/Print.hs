@@ -794,6 +794,12 @@ openTailed = \ case
 -- 'Regulative' arm brackets it): the LEST after a WHERE or a BRANCH on lines of
 -- its own is read as a clause of the last rule inside it.
 --
+-- A call with arguments under a HENCE is printed bare, so as an item of a list it
+-- takes the comma after it for another argument, as on main: bracketing it would
+-- undo the example of a lambda passed as the argument of a call in a HENCE. The
+-- same limit applies to an obligation after @IS@ in a record printed with its
+-- field names ('fieldPair'), which @l4 run@ does not print: a comma follows it.
+--
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
 -- an event, the inputs of a lambda), or whose text holds a line break (a
