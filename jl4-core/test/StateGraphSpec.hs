@@ -989,6 +989,21 @@ spec = do
         map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
           `shouldSatisfy` ((Just "o IS `remit to`") `elem`)
 
+    it "does not draw an arm shadowed by an earlier arm of the same constructor over variables" $
+      withGraph (graphNamed "after" considerShadowedSrc) \sg -> do
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "o IS `remit to`", Just "NOT (o IS `remit to`)"]
+        -- the dead arm was the only way to BREACH
+        [ s.stateName | s <- sg.sgStates, s.stateType == TerminalBreach ] `shouldBe` []
+
+    it "and keeps an arm that merely narrows a LATER one: the specific arm first is not shadowed" $
+      withGraph (graphNamed "not shadowed" considerShadowedSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "o IS `remit to` Alice"
+                     , Just "NOT (o IS `remit to` Alice) AND o IS `remit to`"
+                     , Just "NOT (o IS `remit to` Alice) AND NOT (o IS `remit to`)"
+                     ]
+
     it "names the shape of a list pattern, with _ for each variable the arm introduces" $
       withGraph (graphNamed "by list" considerListSrc) \sg ->
         map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
@@ -1421,6 +1436,32 @@ considerAfterVarSrc =
   , "  WHEN uphold THEN FULFILLED"
   , "  WHEN x THEN PARTY Carol MUST notify WITHIN 7"
   , "  WHEN withdraw THEN BREACH"
+  ]
+
+-- | An arm shadowed by an earlier arm of the same constructor with only
+-- variables for arguments: @remit to someone@ matches every @remit to@, so
+-- @remit to Alice@ can never run. The second review, R4.
+considerShadowedSrc :: [Text]
+considerShadowedSrc =
+  [ "DECLARE Ruling IS ONE OF"
+  , "  uphold"
+  , "  `remit to` HAS who IS A Person"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`after` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN `remit to` someone THEN FULFILLED"
+  , "  WHEN `remit to` Alice THEN BREACH"
+  , "  OTHERWISE FULFILLED"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`not shadowed` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN `remit to` Alice THEN BREACH"
+  , "  WHEN `remit to` someone THEN FULFILLED"
+  , "  OTHERWISE FULFILLED"
   ]
 
 -- | Patterns that bind names beyond a constructor's own fields: a list pattern,

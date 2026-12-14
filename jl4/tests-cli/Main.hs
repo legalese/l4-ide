@@ -364,6 +364,10 @@ captionFixture = fixtureDir </> "state-graph-captions.l4"
 considerFixture :: FilePath
 considerFixture = fixtureDir </> "state-graph-consider.l4"
 
+-- | A CONSIDER with an arm shadowed by an earlier arm. See the fixture.
+shadowedFixture :: FilePath
+shadowedFixture = fixtureDir </> "state-graph-consider-shadowed.l4"
+
 -- | Rules named like a state graph's own start state: see the fixtures. A rule
 -- is handed over to by identity, and not because a state shares its name.
 rootInitialFixture, rootInitialOnlyFixture, rootAndLoopFixture :: FilePath
@@ -4493,6 +4497,16 @@ spec bin = do
       serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
       for_ ["`payment`", "`question`", "`reply`"] \r ->
         serr `shouldSatisfy` (r `isInfixOf`)
+
+    -- R4 of the second review. The shadowed arm was drawn, and the dominators
+    -- said every path to BREACH passes through an arm whose guard contradicts
+    -- itself, for a rule that cannot breach.
+    it "--dominators does not name an arm that can never run" $ do
+      Output code sout _ <- runL4 bin ["state-graph", "--dominators", shadowedFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("AND o IS `remit to` `the Chair`" `notInfixOf`)
+      -- the shadowed arm was the only way to BREACH, so there is none to ask about
+      sout `shouldSatisfy` ("BREACH" `notInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per

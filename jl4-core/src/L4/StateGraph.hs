@@ -959,6 +959,11 @@ guardedIfBranches = go []
 -- never run, so it is not drawn: it would be a reachable-looking branch whose
 -- guard overlaps the catch-all's, and a dominator answer would change with it
 -- (@l4 check@ already says @lint\/redundant-branch@, so the drafter is told).
+-- A constructor over nothing but variables is the catch-all of that constructor,
+-- so a later arm of the same constructor is not drawn either: it is skipped
+-- and the chain goes on, since arms of other constructors can still run. (An
+-- @IF@'s @ELSE IF@ that can never be reached is drawn all the same; whether a
+-- condition holds is not worked out.)
 --
 -- __Which earlier arms an arm still negates.__ Not all of them, though @IF@
 -- negates all of them: two arms whose patterns are applications of /different
@@ -996,6 +1001,9 @@ guardedConsiderBranches = \case
  where
   go _ _ [] = []
   go scrut seen (MkBranch _ lhs arm : rest) = case matchAtom scrut lhs of
+    -- An arm an earlier one already matches can never run, for the reason an
+    -- arm after a catch-all cannot, and is not drawn.
+    Just (pat, _) | any (shadows pat . fst) seen -> go scrut seen rest
     Just (pat, atom) ->
       ( MkBranchGuard {bgPriors = [a | (p, a) <- seen, overlaps p pat], bgOwn = Just atom}
       , arm
@@ -1041,6 +1049,14 @@ guardedConsiderBranches = \case
   isVariable = \case
     PatVar{} -> True
     _ -> False
+
+  -- An earlier arm that is a constructor over nothing but variables matches
+  -- every value built with that constructor, whatever it holds, and so
+  -- shadows every later arm of that constructor. That is the catch-all of
+  -- that constructor, and the same blind spot as the bare variable's.
+  shadows (PatApp _ later _) (PatApp _ earlier args) =
+    getUnique later == getUnique earlier && all isVariable args
+  shadows _ _ = False
 
   -- Applications of different constructors cannot both match.
   overlaps (PatApp _ a _) (PatApp _ b _) = getUnique a == getUnique b
