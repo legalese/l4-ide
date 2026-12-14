@@ -1,0 +1,4 @@
+executing contract `stage` at 0 with the following events: party `the Council` did `refer the complaint` with `the Council` at 1 party `the Committee` did `give a direction` with `the Committee` and `dismiss` at 3
+executing contract `stage` at 0 with the following events: party `the Council` did `refer the complaint` with `the Council` at 1 party `the Committee` did `give a direction` with `the Committee` and `refer back` at 3
+executing contract `leave` at 0 with the following events: party `the solicitor` did `apply for leave` with `the solicitor` at 4
+executing contract `the committee copies the council` at 0 with the following events: party `the Committee` did `copy to` where `to` is `the Council` and `by` is `the Committee` at 1

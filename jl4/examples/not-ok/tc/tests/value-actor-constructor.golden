@@ -1,0 +1,184 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 26:11-26:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `refer the complaint` is performed by `the Council`, not by `the solicitor`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 31:11-31:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `give a direction` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 36:11-36:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `give a direction` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 42:11-42:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `copy to` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 48:17-48:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `refer the complaint` is performed by `the Council`, not by `the Committee`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 53:11-53:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `give a direction` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 53:50-53:57
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+
+      `the Committee`
+
+    in place of the EXACTLY and this rule means exactly what it means now.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 62:16-62:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `give a direction` is performed by `the Council`, not by `the Committee`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 83:11-83:15
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `sign` is performed by `Beta`, not by `Acme`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 100:11-100:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Message` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 106:11-106:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Message` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 118:11-118:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Pass` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 129:11-129:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `Boxed` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 138:16-138:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `copy to` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 145:16-145:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `copy to` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 152:11-152:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `give a direction` is performed by `the Committee`, not by `the Council`.

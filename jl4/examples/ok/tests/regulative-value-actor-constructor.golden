@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-value-actor-constructor.l4:41:1-43:79:
+  FULFILLED
+regulative-value-actor-constructor.l4:45:1-47:84:
+  PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 5 HENCE FULFILLED
+regulative-value-actor-constructor.l4:56:1-57:70:
+  PARTY `the complainant` MAY `apply for leave` a WITHIN 26 HENCE FULFILLED AND FULFILLED
+regulative-value-actor-constructor.l4:188:1-191:64:
+  FULFILLED

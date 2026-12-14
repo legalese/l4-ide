@@ -17,7 +17,10 @@
 > canon). This handles single-actor, duplex, parameterised (`EXACTLY`-applied),
 > and higher-order _procurement_ actions. Suite 919/0. Fixtures:
 > `ok/regulative-value-actor`, `ok/regulative-actor-duplex`,
-> `not-ok/tc/value-actor-{agreement,duplex,procure}`. User-facing guide:
+> `not-ok/tc/value-actor-{agreement,duplex,procure}`.
+> An action written out in an obligation as its own constructor applied to its fields is read too, on the pattern itself.
+> Only a bare member of the party type in the performer field is compared (`ok/regulative-value-actor-constructor`, `not-ok/tc/value-actor-constructor`).
+> User-facing guide:
 > [`doc/concepts/legal-modeling/actors-and-actions.md`](../../doc/concepts/legal-modeling/actors-and-actions.md).
 > Theory & bibliography: [`ACTOR-ACTIONS-THEORY.md`](../../doc/concepts/legal-modeling/ACTOR-ACTIONS-THEORY.md).
 > **Origin:** synthesized from a multi-agent design workflow (5-subsystem map +

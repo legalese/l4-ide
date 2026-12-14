@@ -129,6 +129,50 @@ pingpong MEANS
   PARTY Drinker DOES drink AT 8        -- Result: FULFILLED
 ```
 
+### The action can be written out in the obligation
+
+So far the action in an obligation has been a name (`eat`) or a call to a rule (`send Alice Bob`, section 5).
+It can also be the action's own constructor, applied to its fields, written where the obligation names the act.
+The performer is the first actor field, as in section 3, and the same check applies.
+
+```l4
+DECLARE Who IS ONE OF `the Council`, `the Committee`
+DECLARE Direction IS ONE OF dismiss, `refer back`
+DECLARE Step IS ONE OF
+    `give a direction` HAS `by` IS A Who
+                           `the direction` IS A Direction
+```
+
+✅ **Works** — the Committee gives the direction.
+A field after the performer may be a name of your own, as `d` is here: it takes whichever direction was given, and the `HENCE` can branch on it.
+
+```l4
+GIVETH A DEONTIC Who Step
+direct MEANS
+    PARTY `the Committee` MUST `give a direction` `the Committee` d WITHIN 10
+    HENCE CONSIDER d
+          WHEN dismiss THEN FULFILLED
+          WHEN `refer back` THEN BREACH
+```
+
+❌ **Rejected** — the Council cannot be obligated to give a direction that is the Committee's.
+It makes no difference that `d` is a name and not a direction: the check reads the first actor field, and that field is the Committee.
+
+```l4
+GIVETH A DEONTIC Who Step
+bad MEANS PARTY `the Council` MUST `give a direction` `the Committee` d WITHIN 10
+```
+
+```
+  `give a direction` is performed by `the Committee`, not by `the Council`.
+```
+
+Only a bare member of the party type in the performer field is compared.
+Where that field holds a name the obligation introduces, an input of the rule, a call, or a constructor with fields of its own, the check has nothing to compare and says nothing; section 7 lists these.
+A field after the performer is never read in its place.
+Take an action `copy to` with a `by` field and then a `to` field.
+`` PARTY `the Council` MUST `copy to` x `the Committee` `` is accepted when `x` is a name of your own: `x` may be the Council, and the Committee is only the recipient.
+
 ---
 
 ## 3. One actor or several? (the performer canon)
@@ -215,8 +259,10 @@ p1 MEANS PARTY Alice MUST positional   WITHIN 10    -- ✓
 p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 ```
 
-> **Note (current limitation).** With named `WITH` construction the performer is
-> currently read in _source_ order. Positional `OF` is the canonical form and is
+> **Note (current limitation).** With named `WITH` construction of a pinned
+> action the performer is currently read in _source_ order (a `WITH` written in
+> an event, or in a parenthesised action of an obligation, is read on the
+> declared fields instead; see section 7). Positional `OF` is the canonical form and is
 > always correct; keying the performer to a role name (e.g. always `from`) is a
 > planned refinement. See the theory note, §3.
 
@@ -352,18 +398,37 @@ obligation slot: the party must do it personally.
 
 ## 7. What is not checked (boundaries)
 
-The check is conservative — it only ever _rejects_, and only when it can decide
-statically. It is silent (the obligation is left to runtime) when:
+The check only ever _rejects_; it changes nothing about what a contract does.
+It is silent (the obligation is left to runtime) when:
 
 - **the actor is computed**, not a statically-known constructor;
 - **the action has no actor field** (flat-union / legacy actions): nothing to
   check, so older contracts are untouched;
 - **the action reference crosses a module import** (constant bodies are not yet
-  threaded through imports).
+  threaded through imports);
+- **the party is quantified**: under `EVERY m IN …` the party is the bound member, and the check is not run.
 
-It selects the performer by _value_ and compares it to the party by _value_; it
-is a complement to, not a replacement for, the type-level
-`checkPartyActionAgreement` used by type-indexed (`Action Eater`) actions.
+When the action of an obligation is written out as a constructor with its fields (see "The action can be written out in the obligation" in section 2), or an event or a parenthesised action is written as a named construction (`` `give a direction` WITH `by` IS x, … ``), it is also silent when:
+
+- **the performer field is not a bare member of the party type.**
+  A name the obligation introduces (`d`), an input of the rule, a constant, a call, and a constructor with fields of its own are all things the check cannot compare with the party.
+  It stops at the first actor field, and a field after it is never taken for the performer, so a recipient that is a member of the party type does not make the obligation fail.
+- **the party is not a bare member of the party type.**
+  An input, a constant, and a constructor with fields (`Person "Ms Ng"`) are not compared.
+
+A call to a rule (`send Alice Bob`, section 5), a pinned action built from other names (`act MEANS SendMessage OF who, Bob, "hi"`, with `who MEANS Alice`), and an event whose action is written with its fields in order (`PARTY p DOES …`) are read differently, and less carefully.
+Their arguments, and the party of the event, are read by name, not by value.
+An input, or a constant defined as a member (`who`), is compared as if it were a member of its own.
+So `PARTY Alice MUST send x Bob` is rejected as "performed by `x`, not by `Alice`", although `x` may be Alice when the rule runs.
+The same holds for an event: with `` chair MEANS `the Council` ``, the event ``PARTY chair DOES `give a direction` `the Council` dismiss`` is rejected as "performed by `the Council`, not by `chair`".
+An argument that is itself a call is passed over, and the next argument of the party type is read as the performer.
+In an obligation, writing the action out as a constructor with its fields leaves an input alone.
+An event written with named fields is read the same careful way, on the constructor's declared fields, whatever order they are written in.
+An event written with its fields in order is not.
+
+It compares actors as values and not as types, so it is a complement to, not a
+replacement for, the type-level `checkPartyActionAgreement` used by
+type-indexed (`Action Eater`) actions.
 
 ---
 

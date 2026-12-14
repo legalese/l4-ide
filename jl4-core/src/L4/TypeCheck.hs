@@ -3934,7 +3934,7 @@ checkDeontonBody mPartyR partyT actionT action opens due joinHasDeadline hence l
   (actionR, boundByPattern) <- ownSlots $ checkAction action actionT
   checkPartyActionAgreement partyT actionT
   forM_ mPartyR \partyR ->
-    checkRegulativeActorAgreement partyT partyR (actionExprOfPattern actionR.action)
+    checkRegulativeActorAgreement partyT partyR (actionReadOfPattern actionR.action)
   let rTy = contract partyT actionT
       hasDeadline = isJust due || joinHasDeadline
       inSlot slot = local \ env -> env { enclosingObligation = Just (MkEnclosingObligation slot hasDeadline action.modal True), onJoinLine = False }
@@ -4154,19 +4154,82 @@ checkPartyActionAgreement partyT actionT = do
 --
 -- This is a /value/ comparison (both actors are constructors of the same party
 -- type), not a type equality, so it complements — rather than duplicates —
--- 'checkPartyActionAgreement' (which fires only for type-indexed actions). It
--- only bites when both the party and the performer are statically-known
--- constructors; a computed action is left to runtime, so existing contracts are
--- unaffected.
-checkRegulativeActorAgreement :: Type' Resolved -> Expr Resolved -> Maybe (Expr Resolved) -> Check ()
-checkRegulativeActorAgreement partyT partyR mActionExpr =
-  case (exprHeadConstructor partyR, mActionExpr) of
-    (Just party, Just actionExpr@(App _ actionName _)) -> do
+-- 'checkPartyActionAgreement' (which fires only for type-indexed actions).
+--
+-- It reads an action three ways, and they are not equally careful:
+--
+--   * an action that is an expression ('ActionAsExpr': a pinned name, a call to
+--     a rule, an event's action written with its fields in order) is read by
+--     'subjectOfActionExpr', which looks at the head of each argument /by name/.
+--     An argument that is a name of the party type but not a constructor (an
+--     input, a constant) is taken for a member of its own, so
+--     @PARTY Alice MUST send x Bob@ is refused when @x@ is an input, and an
+--     argument that is a call is passed over, so the next argument of the party
+--     type is read as the performer. Neither is decided statically; both are
+--     what this reading has always done, and the guide says so
+--     (actors-and-actions.md, section 7);
+--   * an action written out in an obligation as a constructor applied to its
+--     fields ('ActionAsConstructor') is read by 'subjectOfConstructorPattern',
+--     which rejects only when the party and the performer are both bare
+--     constructors of the party type and differ, and gives up at an actor field
+--     it cannot read;
+--   * a named construction, @Ctor WITH by IS x, …@ ('ActionAsNamed': an event,
+--     or a parenthesised action), is read the same way by
+--     'subjectOfNamedConstruction', on the declared fields.
+checkRegulativeActorAgreement :: Type' Resolved -> Expr Resolved -> Maybe ActionRead -> Check ()
+checkRegulativeActorAgreement partyT partyR mAction =
+  case (exprHeadConstructor partyR, mAction) of
+    (Just party, Just (ActionAsExpr actionName actionExpr)) -> do
       mPerformer <- subjectOfActionExpr partyT actionExpr
       forM_ mPerformer \ performer ->
         unless (getUnique party == getUnique performer) $
           addError (RegulativeActorMismatch party performer actionName)
+    -- An action written out in the obligation, a constructor with its fields
+    -- (@MUST \`give a direction\` \`the Committee\` d@). Both sides must be
+    -- data constructors: this reading only ever rejects a value that is
+    -- decidably a different member of the party type. A party that is an input,
+    -- a constant or a computed value is left to runtime, and so is a performer
+    -- that is one; see 'subjectOfConstructorPattern'.
+    (Just party, Just (ActionAsConstructor actionName fields)) -> do
+      partyIsConstructor <- isDataConstructor party
+      when partyIsConstructor do
+        mPerformer <- subjectOfConstructorPattern partyT actionName fields
+        forM_ mPerformer \ performer ->
+          unless (getUnique party == getUnique performer) $
+            addError (RegulativeActorMismatch party performer actionName)
+    -- A named construction: read like a constructor with fields, and for the
+    -- same reason, on the declared fields and not in the order they are written.
+    (Just party, Just (ActionAsNamed actionName nes)) -> do
+      partyIsConstructor <- isDataConstructor party
+      when partyIsConstructor do
+        mPerformer <- subjectOfNamedConstruction partyT actionName nes
+        forM_ mPerformer \ performer ->
+          unless (getUnique party == getUnique performer) $
+            addError (RegulativeActorMismatch party performer actionName)
     _ -> pure ()
+
+-- | What the performer check reads of an action: the name that the diagnostic
+-- reports, and the shape its performer is looked for in.
+data ActionRead
+  = ActionAsExpr Resolved (Expr Resolved)
+    -- ^ An action that is an expression: a bare pinned name, an applied rule
+    -- (@send Alice Bob@), the action of an event. Read by 'subjectOfActionExpr'.
+  | ActionAsConstructor Resolved [Pattern Resolved]
+    -- ^ A data constructor applied to its fields in an obligation's action
+    -- pattern. Read by 'subjectOfConstructorPattern'.
+  | ActionAsNamed Resolved [NamedExpr Resolved]
+    -- ^ A named construction, @Ctor WITH by IS x, …@, in an event or in a
+    -- parenthesised action. Read by 'subjectOfNamedConstruction', on the
+    -- declared fields of the constructor.
+
+-- | What the performer check reads of an action that is an expression: an event's
+-- action, or a parenthesised one in an obligation. A named construction is read
+-- on its own ('ActionAsNamed'); it was once passed over without a message.
+actionReadOfExpr :: Expr Resolved -> Maybe ActionRead
+actionReadOfExpr = \ case
+  e@(App _ n _)       -> Just (ActionAsExpr n e)
+  AppNamed _ n nes _  -> Just (ActionAsNamed n nes)
+  _                   -> Nothing
 
 -- | The /performer/ of an action expression, by the SVO subject-first canon:
 -- the first actor-typed thing in positional order. One rule covers both ways an
@@ -4250,15 +4313,20 @@ subjectOverUnreadBase partyT written = do
       fieldHead <- expandedTypeHead fieldT
       if partyHead == fieldHead then pure Nothing else walk rest
 
-  expandedTypeHead t = applySubst t >>= go (0 :: Int)
-   where
-    go fuel = \ case
-      TyApp _ r args
-        | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
-            Just t' -> go (fuel + 1) t'
-            Nothing -> pure (Just (getUnique r))
-      TyApp _ r _ -> pure (Just (getUnique r))
-      _           -> pure Nothing
+-- | The type constructor a type stands for, once its synonyms are expanded;
+-- 'Nothing' for a type that is not an application (an unsolved variable, a
+-- function). A field declared with a synonym of the party type is of the party
+-- type, and 'sameTypeHead' does not see it.
+expandedTypeHead :: Type' Resolved -> Check (Maybe Unique)
+expandedTypeHead t = applySubst t >>= go (0 :: Int)
+ where
+  go fuel = \ case
+    TyApp _ r args
+      | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
+          Just t' -> go (fuel + 1) t'
+          Nothing -> pure (Just (getUnique r))
+    TyApp _ r _ -> pure (Just (getUnique r))
+    _           -> pure Nothing
 
 -- | A constructor's named parameters, with their types; 'Nothing' unless every
 -- parameter has a name.
@@ -4311,14 +4379,22 @@ declaredOrderArgs nes = \ case
     map snd (sortOn fst [ (i, a) | (i, MkNamedExpr _ _ a) <- zip order nes, i >= 0 ])
   _ -> [ a | MkNamedExpr _ _ a <- nes ]
 
--- | Recover an action /expression/ from a regulative action pattern: a bare
--- pinned action name (already turned into a value reference by the pattern
--- checker) or the @EXACTLY f a b@ form used for an applied action. A pattern
--- that binds variables is left to runtime.
-actionExprOfPattern :: Pattern Resolved -> Maybe (Expr Resolved)
-actionExprOfPattern (PatExpr _ e)     = Just e
-actionExprOfPattern (PatApp ann n []) = Just (App ann n [])
-actionExprOfPattern _                 = Nothing
+-- | Recover what the performer check can read from a regulative action
+-- pattern: a bare pinned action name (already turned into a value reference by
+-- the pattern checker), the @EXACTLY f a b@ form used for an applied action, or
+-- a data constructor applied to its fields (@\`give a direction\` x d@).
+--
+-- A constructor applied to its fields was once skipped without a message, so an
+-- obligation that wrote its performer out was never compared with its party. It
+-- is read on the pattern itself, not turned into an expression: a field the
+-- pattern binds (@d@) has no expression spelling, and an expression built to
+-- stand in for it would have to invent one.
+actionReadOfPattern :: Pattern Resolved -> Maybe ActionRead
+actionReadOfPattern = \ case
+  PatExpr _ e                 -> actionReadOfExpr e
+  PatApp ann n []             -> Just (ActionAsExpr n (App ann n []))
+  PatApp _   n fields@(_ : _) -> Just (ActionAsConstructor n fields)
+  _                           -> Nothing
 
 -- | The action's /subject/ (the agent who performs it) is, by canon, the
 -- __first__ field of its record whose value is a constructor of the party type
@@ -4360,6 +4436,147 @@ constructorHasType partyT ctor = do
 sameTypeHead :: Type' Resolved -> Type' Resolved -> Bool
 sameTypeHead (TyApp _ r1 _) (TyApp _ r2 _) = getUnique r1 == getUnique r2
 sameTypeHead _              _              = False
+
+-- | The type and kind a name was registered with.
+termEntry :: Resolved -> Check (Maybe (Type' Resolved, TermKind))
+termEntry n = do
+  ei <- asks (.entityInfo)
+  pure case snd <$> Map.lookup (getUnique n) ei of
+    Just (KnownTerm ty tk) -> Just (ty, tk)
+    _                      -> Nothing
+
+-- | Whether a name is a data constructor, as against an input, a constant, a
+-- rule or a selector.
+isDataConstructor :: Resolved -> Check Bool
+isDataConstructor n = maybe False ((== Constructor) . snd) <$> termEntry n
+
+-- | What one field of a constructor applied in an action is, to the performer
+-- check.
+data ActorField
+  = FieldIsParty Resolved
+    -- ^ A data constructor of the party type, written bare: a known value.
+  | FieldNotParty
+    -- ^ A value that cannot be the party: a literal, or a constructor of some
+    -- other type.
+  | FieldUnreadable
+    -- ^ Anything the text does not settle: a fresh name the pattern binds, a
+    -- reference to an input or a constant (a bound name is a @Var@), a call, a
+    -- constructor with fields of its own, a @FOLLOWED BY@, a field left out.
+
+-- | The performer of a data constructor applied to its fields in an
+-- obligation's action pattern, by the subject-first canon of 'subjectField':
+-- the first field that is an actor. @PARTY Alice MUST send Alice Bob@ is
+-- performed by Alice whether @send@ is a rule (read by 'subjectOfActionExpr')
+-- or, as here, the action's own constructor.
+--
+-- It differs from 'subjectField' in one respect, and the difference is the
+-- reason it is a function of its own. 'subjectField' skips an argument it cannot
+-- read and takes the next actor it can, which is sound only where an argument it
+-- cannot read is not an actor. A constructor's fields are typed, so this one
+-- asks ('firstActorField'): a field of the party's type (a synonym of it counts,
+-- 'expandedTypeHead'; so does a type variable, which may be it) that the text
+-- does not settle (a name the pattern binds, an input, a call) is the performer,
+-- and the answer is given up there, never carried on to a later field.
+-- Reading on would take @\`copy to\` x \`the Committee\`@, whose @x@ is a name the
+-- pattern binds and whose second field is only the recipient, to be performed by
+-- the Committee, and reject @PARTY \`the Council\`@ for an act that the Council
+-- may well perform.
+--
+-- 'Nothing' also for a constructor whose declared fields do not match the
+-- pattern in number: the arity error has already been reported.
+subjectOfConstructorPattern :: Type' Resolved -> Resolved -> [Pattern Resolved] -> Check (Maybe Resolved)
+subjectOfConstructorPattern partyT ctor fields = do
+  partyHead <- expandedTypeHead partyT
+  declaredFields ctor >>= \ case
+    Just (quantified, slots)
+      | Just ph <- partyHead
+      , length slots == length fields ->
+          firstActorField ph quantified
+            [ (ty, patternField ph p) | ((_, ty), p) <- zip slots fields ]
+    _ -> pure Nothing
+  where
+    patternField ph = \ case
+      PatApp _ n []          -> constructorField ph n
+      PatExpr _ (App _ n []) -> constructorField ph n   -- @EXACTLY Ctor@
+      PatLit {}              -> pure FieldNotParty
+      _                      -> pure FieldUnreadable
+
+-- | The performer of a named construction, @Ctor WITH by IS x, …@: an event's
+-- action, or a parenthesised action of an obligation. Read as
+-- 'subjectOfConstructorPattern' reads a constructor with fields, and on the
+-- constructor's /declared/ fields, so the order the fields are written in does
+-- not change who the performer is. A field the construction does not give is
+-- unreadable. 'Nothing' for a callee that is not a data constructor with named
+-- fields, a rule called with named inputs for one.
+subjectOfNamedConstruction :: Type' Resolved -> Resolved -> [NamedExpr Resolved] -> Check (Maybe Resolved)
+subjectOfNamedConstruction partyT ctor nes = do
+  partyHead <- expandedTypeHead partyT
+  declaredFields ctor >>= \ case
+    Just (quantified, slots)
+      | Just ph <- partyHead
+      , Just named <- traverse (\ (mu, ty) -> fmap (\ u -> (u, ty)) mu) slots ->
+          firstActorField ph quantified
+            [ (ty, maybe (pure FieldUnreadable) (exprField ph) (lookup u (writtenFields nes)))
+            | (u, ty) <- named ]
+    _ -> pure Nothing
+  where
+    exprField ph = \ case
+      App _ n [] -> constructorField ph n
+      Var _ n    -> constructorField ph n
+      Lit {}     -> pure FieldNotParty
+      _          -> pure FieldUnreadable
+
+-- | The first field that is an actor, read as 'subjectOfConstructorPattern'
+-- says: a bare member of the party type is the performer; a field of the party's
+-- type (or of a type that may be it) that is not one ends the search with no
+-- answer; any other field is passed over. Takes the field types in declared
+-- order, each with the reading of the value that fills it.
+firstActorField :: Unique -> [Unique] -> [(Type' Resolved, Check ActorField)] -> Check (Maybe Resolved)
+firstActorField ph quantified = go
+  where
+    go [] = pure Nothing
+    go ((slotTy, readField) : rest) =
+      readField >>= \ case
+        FieldIsParty c  -> pure (Just c)
+        FieldNotParty   -> go rest
+        FieldUnreadable -> do
+          mayBeActor <- slotMayHoldParty slotTy
+          if mayBeActor then pure Nothing else go rest
+
+    -- A field whose type is not settled (an unsolved variable, a quantified
+    -- one) may be the party type, so it counts as an actor field. A quantified
+    -- variable is looked for before synonyms are expanded: it has no entry in
+    -- the environment to expand, and asking for one is an internal error.
+    slotMayHoldParty slotTy = do
+      slotTy' <- applySubst slotTy
+      case slotTy' of
+        TyApp _ r [] | getUnique r `elem` quantified -> pure True
+        _ -> maybe True (== ph) <$> expandedTypeHead slotTy'
+
+-- | A bare name filling a field: a member of the party type if it is a data
+-- constructor of it, a value that is not if it is a constructor of another type,
+-- and unreadable if it is anything else (an input, a constant).
+constructorField :: Unique -> Resolved -> Check ActorField
+constructorField ph n =
+  termEntry n >>= \ case
+    Just (ty, Constructor) -> do
+      h <- expandedTypeHead ty
+      pure (if h == Just ph then FieldIsParty n else FieldNotParty)
+    _ -> pure FieldUnreadable
+
+-- | The quantified type variables of a data constructor, and its fields, in
+-- declared order, each with its name when it has one; 'Nothing' for a name that
+-- is not a constructor.
+declaredFields :: Resolved -> Check (Maybe ([Unique], [(Maybe Unique, Type' Resolved)]))
+declaredFields c =
+  termEntry c >>= \ case
+    Just (ty, Constructor) -> pure (Just (go [] ty))
+    _                      -> pure Nothing
+  where
+    go qs = \ case
+      Forall _ ns t -> go (qs ++ map getUnique ns) t
+      Fun _ onts _  -> (qs, [ (getUnique <$> mn, t) | MkOptionallyNamedType _ mn t <- onts ])
+      _             -> (qs, [])
 
 -- | Check the action of a regulative @MUST@\/@MAY@\/@SHANT@\/@DO@ clause
 -- against the action type declared in the contract's
@@ -6130,7 +6347,7 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
   -- Rung 3: an event's acting party must own the action it performs, so a
   -- @PARTY Drinker DOES eat@ event is rejected even though the union contract
   -- type accepts it. This is what makes cross-actor /driving/ actor-correct.
-  checkRegulativeActorAgreement partyT party' (Just action')
+  checkRegulativeActorAgreement partyT party' (actionReadOfExpr action')
   -- on a dated trace's own event list, the stamp is a DATE (Time Units U4)
   dated <- asks (.datedTraceList)
   timestamp' <- if dated
