@@ -163,7 +163,10 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "`r` MEANS PARTY (Person \"Al\\nice\") MUST act WITHIN 5"
       , ""
       , "GIVETH A DEONTIC Person Action"
-      , "`r2` MEANS `r` RAND `r`"
+      , "`s` MEANS PARTY (Person \"Al\\nice\") MUST act WITHIN 5"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`r2` MEANS `r` RAND `s`"
       , ""
       , "#TRACE `r2` AT 0 WITH"
       , "  WAITUNTIL 1"
@@ -253,7 +256,10 @@ linesSpec = describe "a value with line breaks of its own" $ do
         >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
   where
     -- A rent whose payment is followed by a receipt, and some repairs, joined
-    -- by RAND; the directive is the given line.
+    -- by RAND; the directive is the given line. The receipt is the arm of a
+    -- BRANCH, which is laid out on lines of its own: a rule inside an expression
+    -- prints on one line, so without it the rent would hold no line break and
+    -- the AND would not stand on a line of its own.
     leaseModule directive = Text.unlines
       [ "DECLARE Party IS ONE OF Tenant, Landlord"
       , "DECLARE Duty IS ONE OF"
@@ -267,7 +273,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "GIVETH A DEONTIC Party Duty"
       , "`rent` MEANS"
       , "  PARTY Tenant MUST `pay rent` WITHIN 7"
-      , "  HENCE PARTY Landlord MUST `issue a receipt` WITHIN 3"
+      , "  HENCE BRANCH IF TRUE THEN PARTY Landlord MUST `issue a receipt` WITHIN 3 OTHERWISE FULFILLED"
       , ""
       , "GIVETH A DEONTIC Party Duty"
       , "`repairs` MEANS PARTY Landlord MUST `repair the boiler` WITHIN 14"
@@ -364,39 +370,54 @@ rand = joined "RAND"
 ror = joined "ROR"
 
 -- | A module whose one #TRACE leaves N copies of a rule pending: a RAND or ROR
--- of N copies, run to the instant after it started.
+-- of N copies, run to the instant after it started. Each copy is a rule of its
+-- own, `owe1` to `oweN`, written out: a residual RAND or ROR keeps one
+-- appearance of each object, so N references to one rule would print once.
 joined :: Text -> Text -> Int -> Text
 joined op rule n = Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob"
   , "DECLARE Action IS ONE OF act, pay"
   , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`owe` MEANS " <> rule
-  , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`all` MEANS"
-  , "  `owe`"
   ]
-  <> replicate (n - 1) ("  " <> op <> " `owe`")
+  <> concatMap (owing rule) [1 .. n]
+  <>
+  [ "GIVETH A DEONTIC Person Action"
+  , "`all` MEANS"
+  , "  `owe1`"
+  ]
+  <> fmap (\ i -> "  " <> op <> " " <> oweName i) [2 .. n]
   <>
   [ ""
   , "#TRACE `all` AT 0 WITH"
   , "  WAITUNTIL 1"
   ]
 
--- | A module whose one #EVAL is a LIST of N copies of a rule.
+-- | The name of the Ith copy of a rule.
+oweName :: Int -> Text
+oweName i = "`owe" <> Text.pack (show i) <> "`"
+
+-- | The definition of the Ith copy of a rule, and a blank line.
+owing :: Text -> Int -> [Text]
+owing rule i =
+  [ "GIVETH A DEONTIC Person Action"
+  , oweName i <> " MEANS " <> rule
+  , ""
+  ]
+
+-- | A module whose one #EVAL is a LIST of N copies of a rule, each a rule of
+-- its own, as for 'joined'.
 list rule n = Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob"
   , "DECLARE Action IS ONE OF act, pay"
   , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`owe` MEANS " <> rule
-  , ""
-  , "GIVETH A LIST OF DEONTIC Person Action"
+  ]
+  <> concatMap (owing rule) [1 .. n]
+  <>
+  [ "GIVETH A LIST OF DEONTIC Person Action"
   , "`all` MEANS LIST"
   ]
-  <> replicate (n - 1) "  `owe`,"
-  <> [ "  `owe`" ]
+  <> fmap (\ i -> "  " <> oweName i <> ",") [1 .. n - 1]
+  <> [ "  " <> oweName n ]
   <>
   [ ""
   , "#EVAL `all`"
