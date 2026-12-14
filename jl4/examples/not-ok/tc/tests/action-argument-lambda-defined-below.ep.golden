@@ -27,6 +27,10 @@
 -- "cannot be compared". A polymorphic function (`same`) is refused once, alone in
 -- a function slot and in a list in a LIST OF function slot.
 --
+-- A constructor's field is read against the component of the slot, wherever the
+-- constructor's variable stands in the field's type: `Box later`, where a Box has
+-- a field LIST OF a and the slot is a Box OF function, is refused.
+--
 -- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
 -- lambda defined below the rule is refused there too (`follow`, `step`).
 --
@@ -50,11 +54,14 @@
 DECLARE Actor IS ONE OF
     Buyer
 
+DECLARE Box OF a HAS items IS A LIST OF a
+
 DECLARE Action IS ONE OF
     pay   HAS amount IS A NUMBER
     scale HAS g IS A FUNCTION FROM NUMBER TO NUMBER
     follow HAS fs IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
     give HAS mf IS A MAYBE OF FUNCTION FROM NUMBER TO NUMBER
+    pack HAS b IS A Box OF FUNCTION FROM NUMBER TO NUMBER
 
 price MEANS 5
 
@@ -119,6 +126,10 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer MUST follow (LIST same) WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
+`a box of a later list` MEANS
+    PARTY Buyer MUST pack (Box boxed) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
 `a later value as the tail of a list pattern` MEANS
     PARTY Buyer MUST follow (first FOLLOWED BY later) WITHIN 30 HENCE FULFILLED LEST BREACH
 
@@ -135,6 +146,8 @@ later MEANS LIST (GIVEN x YIELD x PLUS 5)
 seven MEANS 7
 
 mapped MEANS GIVEN x YIELD x PLUS 6
+
+boxed MEANS LIST (GIVEN x YIELD x PLUS 7)
 
 GIVEN a IS A TYPE
       x IS AN a
