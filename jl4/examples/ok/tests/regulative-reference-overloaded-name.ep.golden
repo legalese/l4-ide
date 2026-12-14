@@ -1,0 +1,44 @@
+-- R5 of specs/todo/PATTERN-REFERENCE-RULE-SPEC.md: the notice names what the
+-- reference resolved to.
+--
+-- `fee` and `levy` each name a constant and a function. A function cannot be
+-- pinned in an action, so the name in the action refers to the constant, and
+-- the rule is discharged by a payment of that constant. The notice says which
+-- definition it is and where it is, whichever of the two is written first: `fee`
+-- has the constant first, `levy` the function.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+fee MEANS 500
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+fee x MEANS x PLUS 1
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+levy x MEANS x PLUS 1
+
+levy MEANS 250
+
+GIVETH A DEONTIC Actor Action
+`constant first` MEANS
+    PARTY Buyer MUST pay fee WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constant first` AT 0 WITH
+    PARTY Buyer DOES pay 1 AT 10
+#TRACE `constant first` AT 0 WITH
+    PARTY Buyer DOES pay 500 AT 10
+
+GIVETH A DEONTIC Actor Action
+`function first` MEANS
+    PARTY Buyer MUST pay levy WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `function first` AT 0 WITH
+    PARTY Buyer DOES pay 1 AT 10
+#TRACE `function first` AT 0 WITH
+    PARTY Buyer DOES pay 250 AT 10

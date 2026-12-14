@@ -30,6 +30,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Branch type mismatch](#branch-type-mismatch)
 - [Wrong number of inputs](#wrong-number-of-inputs)
 - [Input of the wrong type](#input-of-the-wrong-type)
+- [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot)
 - [Two types with the same name](#two-types-with-the-same-name)
 - [Several definitions with the same name](#several-definitions-with-the-same-name)
 
@@ -75,6 +76,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A LEST that can never be reached](#a-lest-that-can-never-be-reached)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
@@ -615,6 +619,54 @@ DECIDE greeting IS "hello" APPEND " world"
 DECIDE numbers IS append (LIST 1, 2) (LIST 3, 4)
 DECIDE `the same greeting` IS CONCAT "hello", " world"
 ```
+
+---
+
+### A name in an action that does not fit its slot
+
+**Error:**
+
+```text
+In this action, `standard deposit` names something already in scope, so it
+refers to that thing rather than introducing a new name. Read that way it
+does not fit the slot it is in, which is expected to be of type
+
+  NUMBER
+
+but is here of type
+
+  STRING
+
+There are two ways to fix this, and which one is right depends on what
+you meant. If you meant the thing `standard deposit` names, then this action's
+type is wrong here. If you meant a name that stands for anything, give
+it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `mismatch.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS "five hundred"
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What went wrong:** The error is `check/type-mismatch`, the code of [Input of the wrong type](#input-of-the-wrong-type), in the form it takes in an action.
+A name written as an input of an action refers to what it names when it names something in scope, so its type has to fit the slot it fills.
+Here the name is a `STRING` and the slot holds a `NUMBER`.
+The note that the name refers to something stands beside this error, [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope), since the name has been resolved.
+A name that names nothing is a placeholder that matches anything, and draws neither.
+
+**How to fix it:** The message gives the two ways.
+If the thing the name names was meant, correct the type of the field in the action, or the value the name stands for.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
 ---
 
@@ -1727,6 +1779,219 @@ A breach names every failure that caused it, and a breach of a `RAND` or an `ROR
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge` (defined at rent.l4:5:1-27)
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `rent.l4`:
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name written as an input of an action refers to what it names when it names something in scope (see [Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard)).
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
+An event matches the action only when its input equals what the name refers to, and two functions cannot be compared, so no event could match.
+This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error, and neither is the note that the name refers to something.
+A function that has no place in the source, such as an input that only the rule's `GIVEN` declares, is shown without one.
+
+**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
+The error is given once, and says that the type holds a function:
+
+```text
+This pins a value that cannot be compared.
+
+  `the steps` (defined at steps.l4:7:1-12)
+
+is of type
+
+  LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+which holds a function. An action written with a value in it accepts only
+events carrying that same value, which means comparing the two, and a
+function cannot be compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**A name with no signature, defined below the rule.** A name with no signature that is defined lower in the file than the rule, a lambda or a constant, has no type when the rule is checked.
+When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
+
+```text
+This pins a value that cannot be compared.
+
+  bump (defined at later.l4:10:1-5)
+
+is written where the action holds a value of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+and a value of that type cannot be compared: it is, or holds, a function.
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two, so no event could ever match
+this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST listed`, `JUST wrapped`) is refused where the slot holds a function, and so is the input of a constructor, wherever the constructor's type variable stands in the field's type (`Box boxed`, for a `Box OF` a function whose field is a `LIST OF` that variable).
+A value whose own type is fully known is judged by that type: a number written where the slot holds a function is a type mismatch, since a number can be compared.
+For a name such as `price` it is [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot), and for an expression, or a value written with `EXACTLY`, it is [Input of the wrong type](#input-of-the-wrong-type).
+A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
+
+When the slot holds a number, nothing says the name is a function until its definition is reached, which comes after the rule.
+The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as a type mismatch there: "From looking at the context, I have inferred that the type of this definition must be `NUMBER` but is here of type `FUNCTION FROM NUMBER TO NUMBER`".
+Which rule the mismatch lands on depends on the rules above it: a rule that has already used the lambda in a slot has given it a type.
+
+**Limits.**
+The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it" (`eval/unsupported-equality`).
+A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot either.
+With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b`, the actor in the last parameter, and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER), Actor)`, the rule `MUST hand bump Buyer`, for a lambda `bump` defined below the rule, checks with only the note that `bump` refers to the lambda, and the first `#TRACE` stops with the same message.
+So does a pinned input whose type is the rule's own type variable: with `GIVEN t IS A TYPE` and `x IS A t`, and `GIVETH A DEONTIC Actor (Act OF t, Actor)`, the rule `MUST hand x Buyer` checks with no diagnostic, and traced with a function for `x` it stops the same way.
+A function defined above the rule is refused, as in any slot.
+The workaround is to leave the input a placeholder, with a name that nothing else in scope uses: `MUST hand anything Buyer` checks and is fulfilled by the event `hand bump Buyer`.
+Decided by Claude 2026-12-14, ruled by Meng 2026-12-14: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+When the value's own type is not yet known, the error is the one above, which says the value is written where the action holds a value of the slot's type, and not that the value is of a type that holds a function.
+A value declared to be of type `Tag OF FUNCTION FROM NUMBER TO NUMBER`, for a `DECLARE Tag OF a HAS label IS A STRING` whose fields hold no function, is refused for the same reason.
+Where the known part of the value's type does not fit the slot, as `EXACTLY NOTHING` does not fit the function slot of an action that holds a function and not a `MAYBE`, the error is [Input of the wrong type](#input-of-the-wrong-type).
+The constructor written out without the keyword is a constructor pattern and is not read this way, and it matches the event that carries it: `NOTHING` in the `MAYBE OF` slot, `EMPTY` in the `LIST OF` slot, and `Tag "x"` in the `Tag OF` slot are not refused.
+That is the workaround.
+Giving the value a type that holds no function is not one: a value of such a type does not fit the slot, and is a type mismatch.
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote**, in a file called `lease.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** The note is information, and by itself the file checks.
+A name written as an input of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
+The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+An input of a section `GIVEN` draws it as well, as a value at the top of the file does.
+When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
+It is not given for a name that is the action itself, for a rule input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
+It can stand beside an error about the same name that comes from comparing it with its slot, such as [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot).
+It is not given beside an error about the name itself: a name that is ambiguous is [Several definitions with the same name](#several-definitions-with-the-same-name), and a name that refers to a function is [A function named in an action](#a-function-named-in-an-action).
+
+**What to do:** Nothing, if the rule says what you meant.
+If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
+[Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+This form is given only when the action's pattern checks, each input and `FOLLOWED BY` element included, and the action type it is checked against.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action's pattern, whichever element of a `FOLLOWED BY` pattern or whichever input the error is in.
+An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
+An `EXACTLY` inside an input that applies a function, `MUST pay (double (EXACTLY price))`, draws it too.
+
+The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
+Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
+In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
+In the second, rename one of the two, so that the name means one thing where it is written.
+The keyword can go after that.
+These forms are given whatever the check of the operand says: beside its error when the operand names nothing in scope (`check/unknown-identifier`), and alone when it names a constructor and a value, which check.
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 

@@ -574,25 +574,58 @@ PARTY Alice  MUST transfer (price PLUS 50) recip WITHIN 30
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
 
+A function cannot be compared, so naming one as an input of the action is an
+error: an event matches only a value equal to the one in the action, and two
+functions are never equal. `l4 check` says so
+(`check/action-pattern-not-comparable`; see
+[A function named in an action](../errors/README.md#a-function-named-in-an-action)).
+To compare with what a function gives, apply it in brackets, as in
+`MUST pay (double 5)`.
+
+The same holds for a value that holds a function, such as a list of functions,
+and for a name that is defined further down the file than the rule, when the
+input it fills holds a function: no event could match either. The error says
+which. A non-empty list of functions cannot be pinned, since comparing two lists
+compares their elements and a function cannot be compared. A few values that
+would compare are refused as well, `EXACTLY NOTHING` where the input holds a
+`MAYBE` of a function, for one. Write the constructor out without the keyword,
+`NOTHING`, and it matches the event that carries it.
+
+When a name written as an input of the action refers to a value defined at the
+top of the file, or imported, `l4 check` adds a note that says which one, and
+where it is defined. An input of a section `GIVEN` draws it as well, as a value at
+the top of the file does. There is no note for a name that is the action itself,
+for a rule input or other local value, or for an expression in brackets, such as
+`(price PLUS 50)`. The note asks for nothing. It is there so that a rule keeps
+meaning what it says if a file later defines a name that a placeholder was
+already using. If a placeholder was meant, choose a name that is not already
+taken. The note is not written beside an error about the name itself, an
+ambiguous name or a function that cannot be compared, since it would say the
+opposite.
+
 ### EXACTLY (deprecated)
 
-`EXACTLY` used to be the keyword that spelled the first branch above -- "this
-argument is a value to require," not a name to bind. It still parses and
-still works exactly as it always did, but it is no longer needed: the checker
-now takes the reference on its own. Where dropping it is safe, the checker's
-warning says exactly what to write instead -- for a name, just the name; for
-any other expression, the expression with its parentheses kept:
+`EXACTLY` before a name or an expression says to compare an event's value with
+it. `l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`)
+and says what to write instead: the name without the keyword, or the expression
+with its parentheses kept. The rule means the same with the keyword as without
+it, except in the two cases at the end of this section.
 
 ```l4
 MUST EXACTLY (send capital to borrower)   -- deprecated
 MUST (send capital to borrower)           -- means the same thing
 ```
 
-One case keeps its warning without a suggested drop: an `EXACTLY` operand
-that refers to nothing in scope (a typo, or a name not yet defined) would
-become a silent placeholder if the keyword were simply removed, so the
-checker flags it without offering that rewrite. Fix the name instead of
-dropping the keyword there.
+The advice to drop the keyword says that nothing is broken, so it is given only
+when the whole action checks: beside an error in the action, wherever in it, only
+the error is given. An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or
+`LEST` does not withhold it.
+
+The warning does not suggest dropping the keyword where that would change the
+rule. That is the case when the name refers to nothing in scope, so that without
+the keyword it would be a placeholder, and the case when the name is both a value
+and a constructor, so that without the keyword it would be the constructor. Fix
+the name there. These warnings are given whatever the check of the name says.
 
 ## RAND and ROR
 

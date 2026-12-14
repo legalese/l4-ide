@@ -368,7 +368,7 @@ data CheckError =
     -- explorer reads it as its clock. Severity 'SInfo'.
     --
     -- Arguments: the stamp, and where it is written.
-  | ActionPatternNotComparable (Expr Name) (Type' Resolved)
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
     -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
@@ -382,7 +382,26 @@ data CheckError =
     -- placeholder as a name nothing else uses — are the same two R7 already
     -- offers for a reference that does not fit its slot.
     --
-    -- Arguments: the pinned expression as written, and its type.
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
+  | ActionPatternNotComparableHolds (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose type is not a function type
+    -- but holds one among the arguments of a type application: a @LIST OF@
+    -- functions. Comparing two lists compares their elements, and no function
+    -- can be compared. The field types of a record are not read.
+    --
+    -- Arguments: the pinned expression, as checked, and its type.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -1152,6 +1171,8 @@ checkErrorCode = \ case
   ActionPatternReference {}       -> "lint/action-pattern-reference"
   FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1321,6 +1342,8 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (FractionalTraceStamp _ r)        = r
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ArmingUnavailable e)             = rangeOf e
@@ -2908,6 +2931,24 @@ speculate m = MkCheck $ \ e s ->
     , s
     )
   ]
+
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runCheck m e s)
 
 -- | Allow the subcomputation to have at most one result.
 --

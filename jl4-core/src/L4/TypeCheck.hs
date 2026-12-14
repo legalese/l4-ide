@@ -1408,15 +1408,56 @@ warnDeprecatedAssume origin ann n role mReplacement aliases carried =
 -- R2 admits a bare parenthesised expression in pattern position, and that
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
-warnDeprecatedExactly :: Anno -> Expr Name -> Check ()
-warnDeprecatedExactly ann expr = do
+--
+-- The two forms that say the keyword cannot be dropped are given here, before
+-- the check of what is pinned, which this takes as its last argument: they say
+-- nothing about whether the file checks, and stand beside the error of an
+-- operand that does not check, as the advice for it. The form that says to drop
+-- the keyword is 'warnDropExactly', given after the pattern has been checked.
+warnDeprecatedExactly :: Anno -> Expr Name -> Check a -> Check a
+warnDeprecatedExactly ann expr pinned = do
+  advice <- exactlyAdvice ann expr
+  case advice of
+    Just (kwRange, a@KeepItUnresolved) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
+    _ -> pinned
+
+-- | The form of the warning that says to drop the keyword, for every @EXACTLY@
+-- in an action pattern, an element of a @FOLLOWED BY@ or an argument of a
+-- constructor included. It also says that nothing is broken and that the rule
+-- means what it meant, so it follows the check of the whole action pattern, the
+-- action type it is checked against included, and is given only when that check
+-- found no error: not beside an operand that is ambiguous, a function that
+-- cannot be compared, or a value that does not fit its slot, wherever in the
+-- pattern the error is. Each element is read where the checker read it, at an
+-- argument position, which decides how a selector-spelled name reads.
+warnDropExactly :: Pattern Name -> Check ()
+warnDropExactly = \ case
+  PatExpr ann expr -> do
+    advice <- exactlyAdvice ann expr
+    case advice of
+      Just (kwRange, a@(DropTheKeyword _)) -> emitDeprecatedExactly kwRange a
+      _                                    -> pure ()
+  PatCons _ p1 p2 -> descendActionPattern (warnDropExactly p1 *> warnDropExactly p2)
+  PatApp _ _ ps   -> descendActionPattern (traverse_ warnDropExactly ps)
+  _               -> pure ()
+
+-- | The range of an @EXACTLY@ written in an action, and what to write instead.
+exactlyAdvice :: Anno -> Expr Name -> Check (Maybe (SrcRange, ExactlyAdvice))
+exactlyAdvice ann expr = do
   inAction <- inActionPattern
-  forM_ (guard inAction *> exactlyKeywordRange ann) \ kwRange -> do
-    advice <- exactlyReplacement expr
-    addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
-      { range = Just kwRange
-      , advice
-      }
+  case guard inAction *> exactlyKeywordRange ann of
+    Nothing      -> pure Nothing
+    Just kwRange -> do
+      advice <- exactlyReplacement expr
+      pure (Just (kwRange, advice))
+
+emitDeprecatedExactly :: SrcRange -> ExactlyAdvice -> Check ()
+emitDeprecatedExactly kwRange advice =
+  addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
+    { range = Just kwRange
+    , advice
+    }
 
 -- | What to write instead of @EXACTLY \<operand\>@. A bare name loses the
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
@@ -4668,7 +4709,9 @@ declaredFieldsOfType = go []
 -- 2026-09-16 review restored: see 'actionNameReading'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
-  enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
+  enterActionPattern $
+    checkPattern ExpectRegulativeActionContext action actionT
+      `afterIfClean` \ _ -> warnDropExactly action
 
 -- | How a bare name written in a regulative action pattern reads (R1).
 data ActionNameReading
@@ -4687,12 +4730,14 @@ data ActionNameReading
     -- ^ A lexical local — a @GIVEN@, a lambda parameter, a @WHERE@\/@LET@
     -- local, an outer action's binder, a @CONSIDER@ or @EVERY@ variable.
     -- Unambiguously a reference; draws no notice.
-  | ReadsAsOuterReference Name
+  | ReadsAsOuterReference
     -- ^ Some other in-scope term that is not a selector: a same-module
     -- top-level, a section-level binder, an @ASSUME@d term, an imported name.
     -- Also a reference — the rule is uniform, @a pattern name never silently
     -- shadows anything in scope@ — but it draws the R5 notice in argument
-    -- position. Carries the referent's defining name.
+    -- position. The notice names what the reference resolved to, which is
+    -- known only once it has: a name that has several meanings is resolved by
+    -- type.
   | ReadsAsBinder
     -- ^ Nothing in scope, or only selectors: a genuine fresh wildcard.
 
@@ -4728,9 +4773,9 @@ actionNameReading n = do
       then if null values then ReadsAsConstructor else ReadsAsConstructorShadowingTerm
       else case values of
         []            -> ReadsAsBinder
-        ((_, o) : _)
+        _ : _
           | any (\ (u, _) -> Set.member u locals) values -> ReadsAsLexicalReference
-          | otherwise                                    -> ReadsAsOuterReference o
+          | otherwise                                    -> ReadsAsOuterReference
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -7078,8 +7123,15 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
     <$> nlgExpr re
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkPattern ec p t = errorContext (WhileCheckingPattern p) do
-  (rp, rt, extend) <- inferPattern p
+checkPattern ec p t = checkPatternAt (Just t) ec p t
+
+-- | 'checkPattern', where the slot that a pinned value is refused against (R7)
+-- may differ from the type the pattern is unified with. The tail of a
+-- @FOLLOWED BY@ is unified with the list its head makes, and its own head is
+-- refused against the element type of the slot the whole list fills.
+checkPatternAt :: Maybe (Type' Resolved) -> ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
+checkPatternAt slot ec p t = errorContext (WhileCheckingPattern p) do
+  (rp, rt, extend) <- inferPatternAt slot p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
   -- ...") is the wrong sentence: the reader needs to be told that the name
@@ -7098,9 +7150,17 @@ checkPattern ec p t = errorContext (WhileCheckingPattern p) do
 -- PatApps that are not in scope with PatVar applications here in the
 -- scope and type checker.
 inferPattern :: Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPattern g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
+inferPattern = inferPatternAt Nothing
+
+-- | 'inferPattern', for a pattern that fills a slot of the given type, where
+-- the type is known. A pinned value in an argument slot of a regulative action
+-- is refused when the slot holds a function (R7), whatever the value's own type
+-- turns out to be: a name defined further down the file has no type yet when
+-- the action is checked, and the slot is what says it cannot be compared.
+inferPatternAt :: Maybe (Type' Resolved) -> Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternAt _slot g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
   inferPatternVar n
-inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
   -- R1 lives here. Outside a regulative action this is the old behaviour
   -- verbatim: try the constructor reading, else bind a fresh name. Inside
   -- one, 'actionNameReading' decides, and a name that resolves to something
@@ -7113,20 +7173,32 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
       ReadsAsLexicalReference -> asReference
-      ReadsAsOuterReference o -> do
+      ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
         -- at the head, and the head's declared type already catches a
         -- mis-capture.
-        when (pos == InActionArgument) $ addError (ActionPatternReference n o)
-        asReference
+        --
+        -- Written after the reference is checked, and only along an outcome
+        -- in which that check found no error. The notice says the name
+        -- "refers to" the thing; beside an error that says the checker could
+        -- not choose between two things of that spelling, or that the thing
+        -- cannot be compared, it would say the opposite. It names the thing
+        -- the reference resolved to, read off the checked pattern: a name
+        -- that has several meanings is resolved by type, and the first of
+        -- them is not necessarily the one the rule uses.
+        | pos == InActionArgument ->
+            asReference `afterIfClean` \ (rpat, _, _) -> case rpat of
+              PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
+              _                      -> pure ()
+        | otherwise -> asReference
   where
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
     -- Note [Hole arity of a synthesised reference].
-    asReference = inferPattern (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
-    asBinder    = inferPatternApp ann n [] `orElse` inferPatternVar n
-inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
+    asReference = inferPatternAt slot (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
+    asBinder    = inferPatternApp Nothing ann n [] `orElse` inferPatternVar n
+inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
   -- pattern at all ('resolveConstructor' would refuse it); read the whole
@@ -7156,41 +7228,100 @@ inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- Reported by the 2026-09-16 review: 3 of the 26 notices in the goldens were
   -- this class, notices with no hazard behind them.
   case (reading, patternAsExpr (PatApp ann n ps)) of
-    (ReadsAsLexicalReference, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    (ReadsAsOuterReference _, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    _                                  -> inferPatternApp ann n ps
-inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
-  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
+    (ReadsAsLexicalReference, Just e)  -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
+    (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
+    _                                  -> inferPatternApp slot ann n ps
+inferPatternAt slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
+  -- When the pattern fills a slot that holds a list, the head fills a slot of
+  -- the list's element type, and R7 refuses a pinned value against that slot
+  -- as it does for an argument of its own. The tail fills the list's slot.
+  elementSlot <- maybe (pure Nothing) listElementNow slot
+  (rp1, rt1, extend1) <- descendActionPattern (inferPatternAt elementSlot p1)
   let listType = list rt1
-  (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
+  (rp2, extend2) <- descendActionPattern (checkPatternAt slot ExpectConsArgument2Context p2 listType)
 
   -- Allows us to hover over the 'FOLLOWED BY',
   -- giving us a type signature.
   patCons <- setAnnResolvedType listType Nothing (PatCons ann rp1 rp2)
   pure (patCons, listType, extend1 <> extend2)
-inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- R3: an @EXACTLY@ written inside a deontic action is now redundant, and
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
-  warnDeprecatedExactly ann expr
-  pos <- asks (.actionPatternPos)
-  -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
-  -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
-  (rexpr, ty) <- leaveActionPattern (inferExpr expr)
-  -- R7, extended by the 2026-09-16 review: a pinned value is matched by
-  -- EQUALITY, and a function has none. Both spellings land here — the
-  -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
-  -- it once here covers both, and covers it at @l4 check@ rather than at the
-  -- first @#TRACE@, where it arrived as "trying to check equality on types
-  -- that do not support it" with nothing to say which name was at fault.
-  -- Argument position only: at the head a function-typed action already fails
-  -- the rule's declared @DEONTIC OF …@ type, and that message is the better
-  -- one.
-  when (pos == InActionArgument && isFunctionType ty) $
-    addError (ActionPatternNotComparable expr ty)
-  resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  pure (resPatExpr, ty, [])
-inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
+  --
+  -- The forms that say the keyword cannot be dropped are given before the
+  -- check of what is pinned; the form that says nothing is broken is given by
+  -- 'checkActionPattern' once the whole action has checked: see
+  -- 'warnDeprecatedExactly' and 'warnDropExactly'.
+  warnDeprecatedExactly ann expr pinned
+  where
+    pinned = do
+      pos <- asks (.actionPatternPos)
+      -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
+      -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
+      (rexpr, ty) <- leaveActionPattern (inferExpr expr)
+      -- R7, extended by the 2026-09-16 review: a pinned value is matched by
+      -- EQUALITY, and a function has none. Both spellings land here — the
+      -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
+      -- it once here covers both, and covers it at @l4 check@ rather than at the
+      -- first @#TRACE@, where it arrived as "trying to check equality on types
+      -- that do not support it" with nothing to say which name was at fault.
+      -- Argument position only: at the head a function-typed action already fails
+      -- the rule's declared @DEONTIC OF …@ type, and that message is the better
+      -- one.
+      --
+      -- The pattern then stands in the slot at a type of its own, not at the
+      -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+      -- a function in a slot that is not a function's would report a second error
+      -- for the same mistake. The annotation keeps the function's type, which is
+      -- what the name has.
+      --
+      -- Whether the type is a function's is read as it stands now, after the
+      -- substitution so far and through type synonyms: a name defined as a lambda
+      -- has a type that is an inference variable until it is solved, and
+      -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+      -- under another name.
+      tyNow <- applySubst ty
+      pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+      --
+      -- The slot's own type is read the same way, for a value whose own type
+      -- does not hold a function but still has an unsolved variable in it. A name
+      -- defined LOWER in the file than the rule, with no signature, is such a
+      -- value, and so is a list or a @MAYBE@ made of one (@LIST bump@, @JUST
+      -- bump@): its type has no function in it yet when the action is checked,
+      -- so its own type says nothing. But if the slot holds a function where the
+      -- unsolved variable stands, so would whatever fits it, and no function can
+      -- be compared.
+      --
+      -- The two types are walked together ('unsolvedStandsWhereSlotHolds'): the
+      -- refusal is for a value whose known part fits the slot. A value whose known
+      -- part does not, @NOTHING@ in a slot that holds a function, goes to
+      -- unification, which reports the type mismatch it is. A value whose type is
+      -- fully known is judged by that type: a function, or a type that holds one,
+      -- is refused as above, and any other type goes to unification.
+      --
+      -- So @NOTHING@ in a slot that is a @MAYBE@ of a function, and an empty
+      -- @LIST@ in a slot that is a @LIST@ of functions, whose element type is
+      -- unsolved, are refused, though they would compare.
+      slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
+      --
+      -- A value of a type that holds a function, a @LIST OF@ functions, is not
+      -- comparable either: comparing two lists compares their elements.
+      pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
+      -- Beside either of those the value is already refused, and once is enough.
+      slotRefuses <- if pinnedFunction || pinnedHolds
+        then pure False
+        else maybe (pure False) (unsolvedStandsWhereSlotHolds tyNow) slotType
+      let notComparable = pinnedFunction || pinnedHolds || slotRefuses
+      when (pinnedFunction || pinnedHolds) $ do
+        shown <- declaredTypeOf rexpr tyNow
+        addError $ (if pinnedFunction then ActionPatternNotComparable else ActionPatternNotComparableHolds) rexpr shown
+      forM_ (guard slotRefuses *> slotType) \ st ->
+        addError (ActionPatternNotComparableSlot rexpr st)
+      resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
+      patTy <- if notComparable then fresh (NormalName "p") else pure ty
+      pure (resPatExpr, patTy, [])
+inferPatternAt _slot g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
   pure (resPatLit, ty, [])
@@ -7206,8 +7337,8 @@ inferPatternVar n = do
         rn
   pure (patVar, rt, [makeKnown rn (KnownTerm rt Local)])
 
-inferPatternApp :: Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPatternApp ann n ps = do
+inferPatternApp :: Maybe (Type' Resolved) -> Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternApp slot ann n ps = do
   -- We are employing a similar strategy as in the App case for expressions.
   --
   -- 1.
@@ -7215,7 +7346,7 @@ inferPatternApp ann n ps = do
   t <- instantiate pt
 
   -- 2. - 5.
-  (rps, rt, extend) <- matchPatFunTy rn t ps
+  (rps, rt, extend) <- matchPatFunTy slot rn t ps
 
   ann' <- setAnnResolvedType rt (Just Constructor) ann
 
@@ -7791,10 +7922,10 @@ matchFunTy  argContext r t0 args =
 -- names, and we need to collect these. With a little bit of work, we could probably unify
 -- this with matchFunTy.
 --
-matchPatFunTy :: Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
-matchPatFunTy _r t []   =
+matchPatFunTy :: Maybe (Type' Resolved) -> Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
+matchPatFunTy _slot _r t []   =
   pure ([], t, [])
-matchPatFunTy  r t args =
+matchPatFunTy  slot r t args =
   case t of
     InfVar _ann _pre i -> do
       subst <- use #substitution
@@ -7813,14 +7944,16 @@ matchPatFunTy  r t args =
           (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args argts)
           pure (rargs, rt, concat extends)
 
-        Just t' -> matchPatFunTy r t' args
+        Just t' -> matchPatFunTy slot r t' args
     Fun _ann onts rt
       -- We know already that the type of the thing we're applying
       -- is a function, good. So we can check the number of arguments
       -- and then check the arguments against their expected result
       -- types.
       | nonts == nargs -> do
-        (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args (optionallyNamedTypeType <$> onts))
+        let argts = optionallyNamedTypeType <$> onts
+        argSlots <- argumentSlots slot rt argts
+        (rargs, extends) <- unzip <$> traverse (\ (j, e, t', s') -> descendActionPattern (checkPatternAt (Just s') (ExpectAppArgContext False r j) e t')) (List.zip4 [1 ..] args argts argSlots)
         pure (rargs, rt, concat extends)
 
       | otherwise -> do
@@ -7835,6 +7968,56 @@ matchPatFunTy  r t args =
       addError (IllegalApp r t (length args))
       (rargs, _, extends) <- unzip3 <$> traverse (descendActionPattern . inferPattern) args
       pure (rargs, t, concat extends)
+
+-- | The slot each argument of a constructor pattern fills, for R7. An argument
+-- keeps its own type as its slot, except that a variable of the constructor's
+-- that appears in its result type, wherever it stands in the argument's type, is
+-- replaced by the component of the slot it stands for, when the application
+-- fills a slot of the same type constructor. In a slot @MAYBE OF FUNCTION FROM
+-- NUMBER TO NUMBER@, the argument of @JUST@ fills a slot that holds a function;
+-- in a slot @Box OF FUNCTION FROM NUMBER TO NUMBER@, where a @Box@ has a field
+-- @LIST OF a@, the field fills a slot that is a @LIST@ of functions.
+--
+-- Only a regulative action reads a slot, so a constructor pattern anywhere else
+-- keeps its argument types as they are.
+argumentSlots :: Maybe (Type' Resolved) -> Type' Resolved -> [Type' Resolved] -> Check [Type' Resolved]
+argumentSlots Nothing _ argts = pure argts
+argumentSlots (Just slot) result argts = do
+  inAction <- inActionPattern
+  if not inAction then pure argts else do
+    slotNow <- expandHeadNow slot
+    resultNow <- applySubst result
+    let components = shapeComponents resultNow slotNow
+    for argts \ t -> replaceVariables components <$> applySubst t
+  where
+    shapeComponents :: Type' Resolved -> Type' Resolved -> [(Int, Type' Resolved)]
+    shapeComponents (InfVar _ _ i) c = [(i, c)]
+    shapeComponents (TyApp _ n ts) (TyApp _ m cs)
+      | getUnique n == getUnique m, length ts == length cs = concat (zipWith shapeComponents ts cs)
+    shapeComponents _ _ = []
+
+    replaceVariables :: [(Int, Type' Resolved)] -> Type' Resolved -> Type' Resolved
+    replaceVariables cs = go
+      where
+        go = \ case
+          InfVar a r i  -> fromMaybe (InfVar a r i) (lookup i cs)
+          TyApp a n ts  -> TyApp a n (go <$> ts)
+          Fun a onts r  -> Fun a [MkOptionallyNamedType oa mname (go t) | MkOptionallyNamedType oa mname t <- onts] (go r)
+          Forall a ns t -> Forall a ns (go t)
+          t@Type {}     -> t
+
+-- | A type after the substitution so far, with a type synonym at its head
+-- expanded.
+expandHeadNow :: Type' Resolved -> Check (Type' Resolved)
+expandHeadNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check (Type' Resolved)
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure ty') (go (fuel - 1))
+        _ -> pure ty'
 
 -- ----------------------------------------------------------------------------
 -- Forward References high level helpers
@@ -8364,6 +8547,111 @@ isFunctionType :: Type' n -> Bool
 isFunctionType (Fun _ _ _) = True
 isFunctionType (Forall _ _ t) = isFunctionType t
 isFunctionType _ = False
+
+-- | A type without the quantifier of a polymorphic function, whose variables
+-- then read as the function's declaration names them.
+withoutForall :: Type' n -> Type' n
+withoutForall = \ case
+  Forall _ _ t -> withoutForall t
+  t            -> t
+
+-- | The type to show for a pinned expression that is a name: its declared type,
+-- so that a polymorphic function reads @FUNCTION FROM LIST OF a TO NUMBER@ and
+-- not with the inference variable it was instantiated at. Any other
+-- expression, and a name with no declaration known, is shown at the type it was
+-- checked at.
+declaredTypeOf :: Expr Resolved -> Type' Resolved -> Check (Type' Resolved)
+declaredTypeOf e fallback = case e of
+  App _ r [] -> do
+    ei <- asks (.entityInfo)
+    case Map.lookup (getUnique r) ei of
+      Just (_, KnownTerm t _) -> applySubst (withoutForall t)
+      _                       -> pure fallback
+  _ -> pure fallback
+
+-- | Is this a function type as it stands now? The type is read after the
+-- substitution so far, and through type synonyms, which 'isFunctionType' does
+-- not do: an inference variable that has been solved to a function, and a
+-- name that stands for one (@DECLARE Pricer IS A FUNCTION FROM NUMBER TO
+-- NUMBER@), are function types too.
+isFunctionTypeNow :: Type' Resolved -> Check Bool
+isFunctionTypeNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts
+          | fuel > 0  -> tryExpandTypeSynonym n ts >>= maybe (pure False) (go (fuel - 1))
+        _             -> pure False
+
+-- | Is this a type whose values cannot be compared, as it stands now? It is a
+-- function type, or a type application with one among its arguments (a @LIST
+-- OF@ functions, a @MAYBE@ of one, any constructor's), read after the
+-- substitution so far and through type synonyms. The field types of a record
+-- are not read: a record with a function field is a limit of the rule (spec
+-- "Limits of this change").
+holdsFunctionNow :: Type' Resolved -> Check Bool
+holdsFunctionNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts  -> do
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t' -> go (fuel - 1) t'
+            Nothing -> or <$> traverse (go fuel) ts
+        _             -> pure False
+
+-- | Walk the type of a pinned value and the type of the slot it fills together,
+-- after the substitution so far and through type synonyms. Is there an unsolved
+-- variable in the value's type at a place where the slot holds a function, with
+-- the known part of the value's type agreeing with the slot's everywhere else?
+--
+-- The known parts agree where both are applications of the same type
+-- constructor to the same number of arguments, which are then walked in turn.
+-- An unsolved variable agrees with whatever the slot has at its place, and is
+-- the answer when that holds a function. A place where the slot is itself an
+-- unsolved variable agrees, and holds nothing. Any other pair disagrees, and the
+-- answer is no: unification reports the mismatch, which is the error the author
+-- needs, not advice to pin something that can be compared.
+unsolvedStandsWhereSlotHolds :: Type' Resolved -> Type' Resolved -> Check Bool
+unsolvedStandsWhereSlotHolds value slot = (== Just True) <$> walk value slot
+  where
+    -- Nothing: the known parts disagree. Just b: they agree, and b says whether
+    -- an unsolved variable of the value stands where the slot holds a function.
+    walk :: Type' Resolved -> Type' Resolved -> Check (Maybe Bool)
+    walk v s = do
+      v' <- expandHeadNow v
+      s' <- expandHeadNow s
+      case (v', s') of
+        (InfVar {}, _) -> Just <$> holdsFunctionNow s'
+        (_, InfVar {}) -> pure (Just False)
+        (TyApp _ n vs, TyApp _ m ss)
+          | getUnique n == getUnique m, length vs == length ss ->
+              fmap (fmap or . sequenceA) (zipWithM walk vs ss)
+        _ -> pure Nothing
+
+-- | The element type of a list type, as it stands now: after the substitution
+-- so far and through type synonyms.
+listElementNow :: Type' Resolved -> Check (Maybe (Type' Resolved))
+listElementNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check (Maybe (Type' Resolved))
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n [e]
+          | getUnique n == listUnique -> pure (Just e)
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure Nothing) (go (fuel - 1))
+        _ -> pure Nothing
 
 -- | Try to match against any of the registered patterns for this function name.
 -- Returns:
@@ -10218,7 +10506,9 @@ prettyCheckError (ActionPatternReference n referent) =
 prettyCheckError (ActionPatternNotComparable e t) =
   [ "This pins a value that cannot be compared."
   , ""
-  , "  " <> prettyLayout e
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
   , ""
   , "is of type"
   , ""
@@ -10227,6 +10517,43 @@ prettyCheckError (ActionPatternNotComparable e t) =
   , "An action written with a value in it accepts only events carrying that"
   , "same value, which means comparing the two. Two functions cannot be"
   , "compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableHolds e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "which holds a function. An action written with a value in it accepts only"
+  , "events carrying that same value, which means comparing the two, and a"
+  , "function cannot be compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableSlot e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is written where the action holds a value of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "and a value of that type cannot be compared: it is, or holds, a function."
+  , "An action written with a value in it accepts only events carrying that"
+  , "same value, which means comparing the two, so no event could ever match"
+  , "this one."
   , ""
   , "Pin something that can be compared, or -- if you meant a name that stands"
   , "for anything here -- give it a spelling nothing else is using."
@@ -11328,6 +11655,13 @@ prettyResolvedWithRange r =
   case rangeOf (getOriginal r) of
     Nothing    -> prettyLayout r <> " (predefined)"
     Just range -> prettyLayout r <> " (defined at " <> prettySrcRange range <>  ")"
+
+-- | Where something is defined, as the errors that name a definition say it:
+-- @ (defined at file:line:col)@, or nothing when it has no place in the source.
+definedAt :: Maybe SrcRange -> Text
+definedAt = \ case
+  Nothing    -> ""
+  Just range -> " (defined at " <> prettySrcRange range <> ")"
 
 -- | Show the name with its source range.
 --

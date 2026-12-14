@@ -25,23 +25,6 @@ File: action-pinned-function.l4
 
 File: action-pinned-function.l4
   Hidden: no
-  Range: 31:29-31:36
-  Source: check
-  Severity: DiagnosticSeverity_Warning
-  Code: lint/deprecated-exactly
-  Message:
-    EXACTLY is no longer needed here, and it is being retired.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    A name written in an action already refers to the thing it names, and a
-    parenthesised expression is already read as an expression. Write
-
-      g
-
-    in place of the EXACTLY and this rule means exactly what it means now.
-
-File: action-pinned-function.l4
-  Hidden: no
   Range: 31:37-31:38
   Source: check
   Severity: DiagnosticSeverity_Error
