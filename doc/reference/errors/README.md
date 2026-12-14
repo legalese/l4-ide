@@ -1101,6 +1101,11 @@ for anything here -- give it a spelling nothing else is using.
 
 The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it".
 
+A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot either.
+With `DECLARE Act OF a IS ONE OF hand HAS item IS AN a` and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER))`, `MUST hand bump` and `MUST handm (JUST step)`, for lambdas `bump` and `step` defined below the rule, check, and the first `#TRACE` stops with the same message.
+So does a pinned input whose type is the rule's own type variable, traced with a function.
+The checker reads the action before it has unified the action type with the `GIVETH` type, so the slot is still a variable there.
+
 The error is also given for some values that would compare.
 A type that mentions a function only as a type argument that no field holds is refused: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
 So is a name whose declared type is `MAYBE OF` a function and whose value is `NOTHING`.
@@ -1133,7 +1138,8 @@ for anything here -- give it a spelling nothing else is using.
 ```
 
 The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
-It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function, and so is the argument of a constructor, wherever the constructor's type variable stands in the field's type (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that variable).
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function, and so is the argument of a constructor, wherever the constructor's type variable stands in the field's type (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that variable), when the slot's type is known to the checker where the action is read.
+It is not known when the action's own type is a type variable at that point, as it is for a rule whose `GIVETH` instantiates a parameterised action type: see the paragraph below.
 A value whose own type is fully known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
 A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
 
