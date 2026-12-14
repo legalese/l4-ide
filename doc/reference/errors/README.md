@@ -1102,9 +1102,15 @@ for anything here -- give it a spelling nothing else is using.
 The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it".
 
 A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot either.
-With `DECLARE Act OF a IS ONE OF hand HAS item IS AN a` and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER))`, `MUST hand bump` and `MUST handm (JUST step)`, for lambdas `bump` and `step` defined below the rule, check, and the first `#TRACE` stops with the same message.
+With `DECLARE Act OF a IS ONE OF hand HAS item IS AN a; handm HAS mitem IS A MAYBE OF a` and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER))`, `MUST hand bump` and `MUST handm (JUST step)`, for lambdas `bump` and `step` defined below the rule, check, and the first `#TRACE` stops with the same message.
 So does a pinned input whose type is the rule's own type variable, traced with a function.
-The checker reads the action before it has unified the action type with the `GIVETH` type, so the slot is still a variable there.
+There are two reasons, one for each case.
+For an action type that the `GIVETH` instantiates, the checker reads the action before it has unified the action type with the `GIVETH` type, so the slot is still a variable there.
+For an input whose type is the rule's own type variable, the slot stays that variable after the unification, and the definition cannot refuse it short of refusing every pin of a type variable.
+Checking the action after the unification, which the spec names as the alternative, would remove only the first.
+
+In a parameterised action, an argument of the wrong type is reported against the whole definition and not at the argument: `MUST hand price`, with `price MEANS 5`, is `check/type-mismatch` on the definition, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
+It has none of the two corrections of [Argument of the wrong type](#argument-of-the-wrong-type).
 
 The error is also given for some values that would compare.
 A type that mentions a function only as a type argument that no field holds is refused: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
@@ -1139,7 +1145,7 @@ for anything here -- give it a spelling nothing else is using.
 
 The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
 It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function, and so is the argument of a constructor, wherever the constructor's type variable stands in the field's type (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that variable), when the slot's type is known to the checker where the action is read.
-It is not known when the action's own type is a type variable at that point, as it is for a rule whose `GIVETH` instantiates a parameterised action type: see the paragraph below.
+It is not known when the argument's type is a variable of the action type, which only the rule's `GIVETH` instantiates: see the paragraph above on a parameterised action type.
 A value whose own type is fully known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
 A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
 
