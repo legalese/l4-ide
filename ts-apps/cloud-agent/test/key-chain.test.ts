@@ -6,11 +6,7 @@ import {
   type ChainEnded,
 } from '../src/key-chain.js'
 import { SID, silent } from './helpers.js'
-import {
-  SESSION_KIND_HEADER,
-  SESSION_OPTIONS_HEADER,
-  purposeHeaders,
-} from '../src/session-purpose.js'
+import { SESSION_KIND_HEADER, purposeHeaders } from '../src/session-purpose.js'
 
 const KEY0 = 'sk_initial_key_000'
 const key = (n: number): string =>
@@ -100,7 +96,6 @@ describe('KeyChainAuth', () => {
     auth.stopTimer()
     assert.deepEqual(await auth.getAiAuthHeaders(), {
       [SESSION_KIND_HEADER]: 'debug',
-      [SESSION_OPTIONS_HEADER]: 'commons',
       Authorization: `Bearer ${key(1)}`,
       'X-Legalese-Session': SID,
     })
@@ -469,10 +464,9 @@ describe('purposeHeaders', () => {
     assert.deepEqual(purposeHeaders({}), {})
   })
 
-  test('only options that are on are named', () => {
-    assert.deepEqual(
-      purposeHeaders({ options: { a: false, b: true, c: 'text', d: true } }),
-      { [SESSION_OPTIONS_HEADER]: 'b,d' }
-    )
+  test('options stay with the session', () => {
+    assert.deepEqual(purposeHeaders({ kind: 'debug', options: { a: true } }), {
+      [SESSION_KIND_HEADER]: 'debug',
+    })
   })
 })
