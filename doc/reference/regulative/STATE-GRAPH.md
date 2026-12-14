@@ -305,6 +305,7 @@ tenants.
 rules, appears as text on an arrow. The map does not work out when the condition holds.
 A `CONSIDER` between regulative arms is drawn the same way, with one arrow per `WHEN` arm.
 An arm is captioned ``IF o IS `withdraw` `` for the input `o` and the value it matches, and the `OTHERWISE` arm is captioned `NOT (…)` for each arm above it.
+An arm that names a list or a nested pattern is captioned by its shape, with `_` for each name the arm introduces: `IF owed IS _ FOLLOWED BY _`.
 The input is named as the rule that holds the `CONSIDER` names it, which is that rule's own `GIVEN`, and not the argument the step before it passed.
 
 **Some rules have no map yet.** A rule whose body is not a `PARTY … MUST/MAY/SHANT …`,

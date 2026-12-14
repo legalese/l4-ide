@@ -973,6 +973,21 @@ spec = do
         map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
           `shouldSatisfy` ((Just "o IS `remit to`") `elem`)
 
+    it "names the shape of a list pattern, with _ for each variable the arm introduces" $
+      withGraph (graphNamed "by list" considerListSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "owed IS EMPTY"
+                     , Just "NOT (owed IS EMPTY) AND owed IS _ FOLLOWED BY _"
+                     ]
+
+    it "and of a constructor nested in one, bracketed as it is written" $
+      withGraph (graphNamed "by nested list" considerListSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "owed IS EMPTY"
+                     , Just "NOT (owed IS EMPTY) AND owed IS (JUST _) FOLLOWED BY _"
+                     , Just "NOT (owed IS EMPTY) AND NOT (owed IS (JUST _) FOLLOWED BY _)"
+                     ]
+
     it "guards the OTHERWISE arm with the negation of every arm above it, and no condition of its own" $
       withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
         case reverse (outOf sg sg.sgInitialState) of
@@ -1390,6 +1405,28 @@ considerAfterVarSrc =
   , "  WHEN uphold THEN FULFILLED"
   , "  WHEN x THEN PARTY Carol MUST notify WITHIN 7"
   , "  WHEN withdraw THEN BREACH"
+  ]
+
+-- | Patterns that bind names beyond a constructor's own fields: a list pattern,
+-- and a constructor nested in one. The guard says the shape and nothing the arm
+-- introduces: @_@ for each variable. Review of 2c64a4b8fe, finding N2, whose
+-- guard read @owed IS d FOLLOWED BY rest@ with @d@ and @rest@ bound by the arm.
+considerListSrc :: [Text]
+considerListSrc =
+  [ "GIVEN owed IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`by list` MEANS"
+  , "  CONSIDER owed"
+  , "  WHEN EMPTY THEN FULFILLED"
+  , "  WHEN d FOLLOWED BY rest THEN PARTY d MUST pay WITHIN 3"
+  , ""
+  , "GIVEN owed IS A LIST OF MAYBE Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`by nested list` MEANS"
+  , "  CONSIDER owed"
+  , "  WHEN EMPTY THEN FULFILLED"
+  , "  WHEN (JUST d) FOLLOWED BY rest THEN PARTY d MUST pay WITHIN 3"
+  , "  OTHERWISE FULFILLED"
   ]
 
 -- | A @CONSIDER@ as one operand of a @RAND@, once with an arm the extractor

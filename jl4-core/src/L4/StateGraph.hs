@@ -959,7 +959,9 @@ guardedIfBranches = go []
 -- of the pattern only its constructor when every argument is a variable:
 -- @\`remit to\` who@ is @o IS \`remit to\`@, because @who@ is a name the arm
 -- introduces and says nothing about @o@. A pattern with anything else in it is
--- printed whole.
+-- printed as its shape, with @_@ for each such name: @d FOLLOWED BY rest@ is
+-- @owed IS _ FOLLOWED BY _@, and the two @_@ are not the same name, only the
+-- same absence of one.
 --
 -- The scrutinee is named as the rule that holds the @CONSIDER@ names it: a
 -- rule's own @GIVEN@, not the argument the @HENCE@ into it passed. That is the
@@ -999,7 +1001,25 @@ guardedConsiderBranches = \case
 
   patternText = \case
     PatApp _ con args | all isVariable args -> prettyLayout con
-    pat -> prettyLayout pat
+    pat -> shape pat
+
+  -- The pattern as a shape: every variable it introduces is @_@, because the
+  -- name is the arm's and says nothing about the scrutinee. Compound parts are
+  -- bracketed as the source brackets them ('L4.Print' does the same for a
+  -- pattern).
+  shape = \case
+    PatVar{} -> "_"
+    PatApp _ con [] -> prettyLayout con
+    PatApp _ con args -> Text.unwords (prettyLayout con : map shapeArg args)
+    PatCons _ hd tl -> shapeArg hd <> " FOLLOWED BY " <> shapeArg tl
+    PatLit _ lit -> prettyLayout lit
+    PatExpr _ e -> "EXACTLY " <> edgeText e
+
+  shapeArg pat = case pat of
+    PatApp _ _ (_ : _) -> "(" <> shape pat <> ")"
+    PatCons{} -> "(" <> shape pat <> ")"
+    PatExpr{} -> "(" <> shape pat <> ")"
+    _ -> shape pat
 
   isVariable = \case
     PatVar{} -> True
