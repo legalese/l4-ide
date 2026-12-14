@@ -805,11 +805,13 @@ openTailed = \ case
 -- covers a call under a HENCE, and not a call under a LEST or the ones that end
 -- a BRANCH, a WHERE or a LET, which 'parensIfClause' leaves bare as well. An IF
 -- ... ELSE and a CONSIDER that end in a call are bracketed, and read back. The
--- same limit applies to an obligation after @IS@ in a record printed with its
--- field names ('fieldPair'): a comma follows it. @l4 run@ does not print that
--- record, but the editor's result panel (@LSP.L4.Inspector@), the @prettyText@
--- of the JSON API (@L4.API@) and the coverage panel
--- (@LSP.L4.Analysis.Coverage@) do, so that is where the limit can show.
+-- same limit applies to an obligation that is not the last field of a record
+-- printed with its field names ('fieldPair'): a comma follows it, and the text
+-- read back fails with a parse error at the next @IS@. @l4 run@ does not print
+-- that record, but @l4 coverage@ does, for the witness of a decision
+-- (@LSP.L4.Analysis.Coverage@, which the command runs), and so do the editor's
+-- result panel (@LSP.L4.Inspector@) and the @prettyText@ of the JSON API
+-- (@L4.API@): that is where the limit shows.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -848,7 +850,7 @@ prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . v
 --
 -- The last operand of the outermost operation has nothing after it in the
 -- operation, and is not bracketed for that; in a list, a comma follows it, which
--- an operand whose last clause ends in a call with arguments takes for another
+-- an operand that is, or ends in, a call with arguments takes for another
 -- argument, as 'prettyResidualObligation' says.
 prettyResidualOp
   :: LayoutPrinter a
