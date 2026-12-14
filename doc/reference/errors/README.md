@@ -1119,7 +1119,8 @@ So `pair label price`, with a `GIVETH` of `Act OF NUMBER`, draws both: the error
 The error is also given for some values that would compare.
 A type that mentions a function only as a type argument that no field holds is refused: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
 So is a name whose declared type is `MAYBE OF` a function and whose value is `NOTHING`.
-To pin such a value, give it a type that does not mention a function.
+To pin such a value, write the constructor out, without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+A value of a type that does not mention a function does not fit the slot, and is an [Argument of the wrong type](#argument-of-the-wrong-type).
 
 A value whose type is not yet fully known is refused when the known part of its type fits a slot that holds a function and an unknown part would stand where the slot holds one, though it would compare.
 `EXACTLY NOTHING` in a slot of type `MAYBE OF` a function, `EXACTLY (LIST)` in a `LIST OF` functions, a polymorphic value of the file in a `LIST OF` functions (`` `no items` MEANS EMPTY ``, with `GIVEN a IS A TYPE` and `GIVETH A LIST OF a`), and `EXACTLY None` of a polymorphic type `Opt OF a` in an `Opt OF` a function are each such a value.
