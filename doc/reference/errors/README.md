@@ -1830,6 +1830,72 @@ A function that has no place in the source, such as an input that only the rule'
 **How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
+**A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
+The error is given once, and says that the type holds a function:
+
+```text
+This pins a value that cannot be compared.
+
+  `the steps` (defined at steps.l4:7:1-12)
+
+is of type
+
+  LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+which holds a function. An action written with a value in it accepts only
+events carrying that same value, which means comparing the two, and a
+function cannot be compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**A name with no signature, defined below the rule.** A name with no signature that is defined lower in the file than the rule, a lambda or a constant, has no type when the rule is checked.
+When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
+
+```text
+This pins a value that cannot be compared.
+
+  bump (defined at later.l4:10:1-5)
+
+is written where the action holds a value of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+and a value of that type cannot be compared: it is, or holds, a function.
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two, so no event could ever match
+this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST listed`, `JUST wrapped`) is refused where the slot holds a function, and so is the input of a constructor, wherever the constructor's type variable stands in the field's type (`Box boxed`, for a `Box OF` a function whose field is a `LIST OF` that variable).
+A value whose own type is fully known is judged by that type: a number written where the slot holds a function is a type mismatch, since a number can be compared.
+For a name such as `price` it is [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot), and for an expression, or a value written with `EXACTLY`, it is [Input of the wrong type](#input-of-the-wrong-type).
+A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
+
+When the slot holds a number, nothing says the name is a function until its definition is reached, which comes after the rule.
+The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as a type mismatch there: "From looking at the context, I have inferred that the type of this definition must be `NUMBER` but is here of type `FUNCTION FROM NUMBER TO NUMBER`".
+Which rule the mismatch lands on depends on the rules above it: a rule that has already used the lambda in a slot has given it a type.
+
+**Limits.**
+The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it" (`eval/unsupported-equality`).
+A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot either.
+With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b`, the actor in the last parameter, and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER), Actor)`, the rule `MUST hand bump Buyer`, for a lambda `bump` defined below the rule, checks with only the note that `bump` refers to the lambda, and the first `#TRACE` stops with the same message.
+So does a pinned input whose type is the rule's own type variable: with `GIVEN t IS A TYPE` and `x IS A t`, and `GIVETH A DEONTIC Actor (Act OF t, Actor)`, the rule `MUST hand x Buyer` checks with no diagnostic, and traced with a function for `x` it stops the same way.
+A function defined above the rule is refused, as in any slot.
+The workaround is to leave the input a placeholder, with a name that nothing else in scope uses: `MUST hand anything Buyer` checks and is fulfilled by the event `hand bump Buyer`.
+Decided by Claude 2026-12-14, pending Meng's review: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+When the value's own type is not yet known, the error is the one above, which says the value is written where the action holds a value of the slot's type, and not that the value is of a type that holds a function.
+A value declared to be of type `Tag OF FUNCTION FROM NUMBER TO NUMBER`, for a `DECLARE Tag OF a HAS label IS A STRING` whose fields hold no function, is refused for the same reason.
+Where the known part of the value's type does not fit the slot, as `EXACTLY NOTHING` does not fit the function slot of an action that holds a function and not a `MAYBE`, the error is [Input of the wrong type](#input-of-the-wrong-type).
+The constructor written out without the keyword is a constructor pattern and is not read this way, and it matches the event that carries it: `NOTHING` in the `MAYBE OF` slot, `EMPTY` in the `LIST OF` slot, and `Tag "x"` in the `Tag OF` slot are not refused.
+That is the workaround.
+Giving the value a type that holds no function is not one: a value of such a type does not fit the slot, and is a type mismatch.
+
 ---
 
 <a id="lint-action-pattern-reference"></a>

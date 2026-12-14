@@ -582,6 +582,15 @@ functions are never equal. `l4 check` says so
 To compare with what a function gives, apply it in brackets, as in
 `MUST pay (double 5)`.
 
+The same holds for a value that holds a function, such as a list of functions,
+and for a name that is defined further down the file than the rule, when the
+input it fills holds a function: no event could match either. The error says
+which. A non-empty list of functions cannot be pinned, since comparing two lists
+compares their elements and a function cannot be compared. A few values that
+would compare are refused as well, `EXACTLY NOTHING` where the input holds a
+`MAYBE` of a function, for one. Write the constructor out without the keyword,
+`NOTHING`, and it matches the event that carries it.
+
 When a name written as an input of the action refers to a value defined at the
 top of the file, or imported, `l4 check` adds a note that says which one, and
 where it is defined. An input of a section `GIVEN` draws it as well, as a value at
