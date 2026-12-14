@@ -211,15 +211,32 @@ export function groupHistory(
   return [...groups.entries()]
 }
 
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
+
 /** A history row's age: "just now", "5m ago", "3h ago", "2d ago", then
- *  the date. */
+ *  the day and month ("26 Sep"). No year: the group heading above an
+ *  older row names it ("September 2026"). */
 export function relativeTime(ms: number, now: number = Date.now()): string {
   const diff = Math.floor((now - ms) / 1000)
   if (diff < 60) return 'just now'
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
   if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`
   if (diff < 604_800) return `${Math.floor(diff / 86_400)}d ago`
-  return new Date(ms).toLocaleDateString()
+  const d = new Date(ms)
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`
 }
 
 // ── Turns this webview didn't start ───────────────────────────────────
