@@ -1,0 +1,38 @@
+-- A bare UNLESS, with no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3).
+--
+-- `a UNLESS b` is `a AND NOT b`. With no left operand, AND's identity, TRUE,
+-- stands in for it: `UNLESS b` is `TRUE AND NOT b`, which is `NOT b`.
+-- Its reach is NOT's: a connective on its own line, or on a deeper line,
+-- is inside it; one at its own column or left of it is not.
+
+-- UNLESS TRUE = NOT TRUE = FALSE
+DECIDE bare_unless_true IF UNLESS TRUE
+#ASSERT NOT bare_unless_true
+
+-- UNLESS FALSE = NOT FALSE = TRUE
+DECIDE bare_unless_false IF UNLESS FALSE
+#ASSERT bare_unless_false
+
+-- One line: the whole group is negated.
+-- UNLESS TRUE AND FALSE = NOT (TRUE AND FALSE) = TRUE
+-- (a tight reading would give (NOT TRUE) AND FALSE = FALSE)
+DECIDE bare_unless_group IF UNLESS TRUE AND FALSE
+#ASSERT bare_unless_group
+
+-- A deeper continuation is inside the group too.
+-- NOT (TRUE AND FALSE) = TRUE
+DECIDE bare_unless_deeper IF
+  UNLESS TRUE
+      AND FALSE
+#ASSERT bare_unless_deeper
+
+-- A connective at UNLESS's own column ends its operand.
+-- (NOT TRUE) OR TRUE = TRUE, where NOT (TRUE OR TRUE) would be FALSE
+DECIDE bare_unless_level IF
+  UNLESS TRUE
+  OR     TRUE
+#ASSERT bare_unless_level
+
+-- The infix form is unchanged: TRUE UNLESS FALSE = TRUE AND NOT FALSE = TRUE
+DECIDE infix_unless_unchanged IF TRUE UNLESS FALSE
+#ASSERT infix_unless_unchanged

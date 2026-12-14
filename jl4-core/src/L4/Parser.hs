@@ -3007,6 +3007,7 @@ baseExpr' :: Parser (Expr Name)
 baseExpr' =
       try projection
   <|> negation
+  <|> prefixUnless
   <|> fetchExpr
   <|> envExpr
   <|> postExpr
@@ -3560,6 +3561,22 @@ negation = do
     Not emptyAnno
       <$  annoLexeme (spacedKeyword_ TKNot)
       <*  optional (annoLexeme (spacedKeyword_ TKOf))
+      <*> annoHole (indentedExpr current)
+
+-- | A bare @UNLESS b@, with no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC
+-- §12.4 R3). @a UNLESS b@ is @a AND NOT b@, and a missing left operand takes
+-- the identity of @AND@, which is @TRUE@: so @UNLESS b@ is @NOT b@. It is
+-- tried only where an expression starts; a line that begins with @UNLESS@
+-- after an operand is still the infix form ('infixUnless'). Its reach is
+-- 'negation''s, so the two prefix negations never reach differently.
+-- The node keeps its @UNLESS@ token, so exactprint gives back the source,
+-- and 'L4.Lint.NotReach' does not take it for a written @NOT@.
+prefixUnless :: Parser (Expr Name)
+prefixUnless = do
+  current <- Lexer.indentLevel
+  attachAnno $
+    Not emptyAnno
+      <$  annoLexeme (spacedKeyword_ TKUnless)
       <*> annoHole (indentedExpr current)
 
 lam :: Parser (Expr Name)
