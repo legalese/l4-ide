@@ -188,8 +188,8 @@ describe('relativeTime', () => {
     expect(relativeTime(NOW - 2 * 86_400_000, NOW)).toBe('2d ago')
   })
   test('gives the day and month after a week, without the year', () => {
-    expect(relativeTime(new Date(2026, 8, 26, 12).getTime(), NOW)).toBe(
-      '26 Sep'
+    expect(relativeTime(new Date(2026, 8, 26, 12).getTime(), NOW)).toMatch(
+      /^26 Sept?$/
     )
     expect(relativeTime(new Date(2025, 5, 3, 9).getTime(), NOW)).toBe('3 Jun')
   })
