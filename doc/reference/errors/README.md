@@ -1106,8 +1106,10 @@ A type that mentions a function only as a type argument that no field holds is r
 So is a name whose declared type is `MAYBE OF` a function and whose value is `NOTHING`.
 To pin such a value, give it a type that does not mention a function.
 
-`EXACTLY NOTHING` and `EXACTLY (LIST)` are refused in a slot whose type holds a function, since the type of an element they hold is not yet known.
-`NOTHING` written without the keyword is a constructor pattern and is not refused.
+A value whose type is not yet fully known is refused when the known part of its type fits a slot that holds a function and an unknown part would stand where the slot holds one, though it would compare.
+`EXACTLY NOTHING` in a slot of type `MAYBE OF` a function, `EXACTLY (LIST)` in a `LIST OF` functions, a polymorphic value of the file in a `LIST OF` functions (`` `no items` MEANS EMPTY ``, with `GIVEN a IS A TYPE` and `GIVETH A LIST OF a`), and `EXACTLY None` of a polymorphic type `Opt OF a` in an `Opt OF` a function are each such a value.
+Where the known part does not fit the slot, as `EXACTLY NOTHING` does not fit a slot that holds a function, the error is [Argument of the wrong type](#argument-of-the-wrong-type).
+The bare constructor, `NOTHING`, `None` or `EMPTY` written without the keyword, is a constructor pattern and is not refused.
 
 **A name with no signature, defined below the rule.** A name with no signature that is defined lower in the file than the rule, a lambda or a constant, has no type when the rule is checked.
 When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
@@ -1131,7 +1133,7 @@ for anything here -- give it a spelling nothing else is using.
 ```
 
 The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
-It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function.
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function, and so is the argument of a constructor, wherever the constructor's type variable stands in the field's type (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that variable).
 A value whose own type is fully known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
 A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
 
