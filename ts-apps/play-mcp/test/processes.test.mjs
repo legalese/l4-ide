@@ -512,15 +512,58 @@ const engines = skip(
 );
 
 test(
-  "the drawing engine's version is read from version.txt when there is no wasm-version.txt (a CI artifact has the one, a release the other)",
+  "the drawing engine's version is read from version.txt when there is no wasm-version.txt (a CI artifact has the one, a release the other), and the main engine's is not",
   {
     skip: skip(DRAW, "PLAY_MCP_DRAW_ENGINE_DIR is not set"),
+    timeout: 60000,
   },
   async () => {
-    const e = createEngine(DRAW, { timeoutMs: 60000 });
-    await e.call("l4_code_lenses", ["", "file:///x.l4", 1]);
-    assert.ok(e.version && e.version === versionOf(DRAW), `${e.version}`);
-    await e.close();
+    // The drawing build's own files, with a directory that has version.txt and no wasm-version.txt, as a CI artifact has.
+    const dir = fs.mkdtempSync(path.join(tmpRoot, "artifact-"));
+    for (const f of ["jl4-core.mjs", "jl4-core.wasm"])
+      fs.symlinkSync(path.join(DRAW, f), path.join(dir, f));
+    fs.writeFileSync(path.join(dir, "version.txt"), "20261299-test\n");
+    // As the main engine, which reported null for this directory before the fallback existed and must still.
+    const main = createEngine(dir, { timeoutMs: 60000 });
+    try {
+      await main.call("l4_code_lenses", ["", "file:///x.l4", 1]);
+      assert.equal(
+        main.version,
+        null,
+        "the main engine's version is unchanged by the fallback",
+      );
+    } finally {
+      await main.close();
+    }
+    // As the drawing engine, through the server.
+    const server = createServer({
+      rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))),
+      publicUrl: "http://x",
+      commons: false,
+      engineDir: MAIN,
+      drawEngineDir: dir,
+      engineTimeoutMs: 60000,
+    });
+    try {
+      const nb = (await server.tools.new_notebook({})).notebook;
+      await server.tools.edit({
+        notebook: nb,
+        base_version: 0,
+        ops: [{ op: "replace", cell: "c1", text: SALE }],
+      });
+      const l = (
+        await server.handlePage("processes", { notebook: nb, list: true })
+      ).body;
+      assert.equal(
+        l.engine,
+        "20261299-test",
+        "the drawing engine's version comes from version.txt",
+      );
+      const c = await server.tools.check({ notebook: nb });
+      assert.equal(c.engine, versionOf(MAIN));
+    } finally {
+      await server.close();
+    }
   },
 );
 

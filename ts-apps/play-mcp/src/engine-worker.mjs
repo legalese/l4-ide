@@ -3,8 +3,10 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { loadEngine } from "./engine.mjs";
 
-const ready = loadEngine(workerData.dir, (s) =>
-  parentPort.postMessage({ log: s }),
+const ready = loadEngine(
+  workerData.dir,
+  (s) => parentPort.postMessage({ log: s }),
+  { versionFiles: workerData.versionFiles },
 );
 ready.then(
   (E) =>

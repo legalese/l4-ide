@@ -416,7 +416,11 @@ export function createServer({
     ? createEngine(engineDir, { timeoutMs: engineTimeoutMs, log })
     : null;
   const drawEngine = drawEngineDir
-    ? createEngine(drawEngineDir, { timeoutMs: engineTimeoutMs, log })
+    ? createEngine(drawEngineDir, {
+        timeoutMs: engineTimeoutMs,
+        log,
+        versionFiles: ["wasm-version.txt", "version.txt"], // a CI artifact has the second
+      })
     : null;
   const E = (fn, args) => {
     if (!engine)

@@ -20,6 +20,7 @@ export function createEngine(
     log = () => {},
     worker: workerUrl = new URL("./engine-worker.mjs", import.meta.url),
     label = "the L4 engine",
+    versionFiles = ["wasm-version.txt"],
     timeoutMessage = (fn, s) =>
       `the L4 engine did not finish ${fn} within ${s} s (a rule may call itself forever); it was stopped and restarted`,
   } = {},
@@ -29,7 +30,7 @@ export function createEngine(
     nextId = 1;
   let queue = Promise.resolve();
   const start = () => {
-    const w = new Worker(workerUrl, { workerData: { dir } });
+    const w = new Worker(workerUrl, { workerData: { dir, versionFiles } });
     const pending = new Map();
     const readyP = new Promise((resolve, reject) => {
       w.on("message", (m) => {
@@ -122,7 +123,11 @@ export function createEngine(
   };
 }
 
-export async function loadEngine(dir, log = () => {}) {
+export async function loadEngine(
+  dir,
+  log = () => {},
+  { versionFiles = ["wasm-version.txt"] } = {},
+) {
   const t0 = performance.now();
   const jsModule = await import(pathToFileURL(`${dir}/jl4-core.mjs`).href);
   const wasmModule = await WebAssembly.compile(
@@ -190,9 +195,11 @@ export async function loadEngine(dir, log = () => {}) {
   Object.assign(exportsProxy, instance.exports);
   instance.exports._initialize();
   // The release publishes the version string as wasm-version.txt; the CI artifact of a pull request or a push to unstable
-  // carries the same string as version.txt (jl4-wasm/README.md, "Getting a Build from CI"). Neither file is required.
+  // carries the same string as version.txt (jl4-wasm/README.md, "Getting a Build from CI"). Neither file is required. Only the
+  // drawing engine, which is taken from such an artifact, is told to look for version.txt (createServer): the main engine reads
+  // wasm-version.txt alone, as it always has, so a directory of it with only version.txt still reports no version.
   let version = null;
-  for (const name of ["wasm-version.txt", "version.txt"]) {
+  for (const name of versionFiles) {
     try {
       version = fs.readFileSync(`${dir}/${name}`, "utf8").trim();
       break;
