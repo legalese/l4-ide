@@ -513,6 +513,28 @@ jobs:
           npx turbo build --filter=cloud-agent
           npm test --workspace=cloud-agent
 
+      # The agent library and the two workspace packages it needs, as npm
+      # tarballs a host outside this repository can install by URL.
+      - name: Pack the agent library
+        run: |
+          mkdir -p agent-library
+          npm pack --workspace=@repo/viz-expr --pack-destination=agent-library
+          npm pack --workspace=jl4-client-rpc --pack-destination=agent-library
+          npm pack --workspace=@repo/legalese-agent --pack-destination=agent-library
+          cd agent-library
+          mv repo-viz-expr-*.tgz viz-expr.tgz
+          mv jl4-client-rpc-*.tgz jl4-client-rpc.tgz
+          mv repo-legalese-agent-*.tgz legalese-agent.tgz
+          sha256sum *.tgz
+          ls -lh
+
+      - name: Upload agent library artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: agent-library
+          path: agent-library/*.tgz
+          retention-days: 90
+
       - name: Hash the bundle
         working-directory: ts-apps/cloud-agent/dist
         run: |
@@ -919,6 +941,9 @@ jobs:
             echo "jl4-service SHA256: $(cat release-artifacts/jl4-service-linux-x64.sha256)"
           fi
 
+          # The agent library, as npm tarballs
+          cp artifacts/agent-library/*.tgz release-artifacts/
+
           # Collect the cloud agent bundle and its language server (linux-arm64),
           # each with a SHA256.
           cp artifacts/cloud-agent/cloud-agent.cjs release-artifacts/cloud-agent.cjs
@@ -1015,6 +1040,16 @@ jobs:
             | `z3-linux-arm64` | The z3 the extension ships (`etc/z3.pin`), for Linux ARM64 |
             | `z3-linux-arm64.sha256` | SHA256 hash for binary verification |
             | `z3-LICENSE.txt` | z3's licence (MIT) |
+
+            ### Agent library (npm tarballs)
+
+            | File | Description |
+            |------|-------------|
+            | `legalese-agent.tgz` | The Legalese AI agent core and the cloud-session protocol (`@repo/legalese-agent`) |
+            | `jl4-client-rpc.tgz` | Its dependency `jl4-client-rpc` |
+            | `viz-expr.tgz` | Its dependency `@repo/viz-expr` |
+
+            Install by URL; npm records each tarball's integrity in the lockfile.
 
             ### WASM Binaries
 
