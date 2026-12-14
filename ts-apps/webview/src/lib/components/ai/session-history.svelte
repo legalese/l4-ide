@@ -231,7 +231,9 @@
       --vscode-button-secondaryBackground,
       rgba(128, 128, 128, 0.15)
     );
-    border: 1px solid var(--vscode-button-border, transparent);
+    /* Crimson, as the webview's other actions; not the theme's
+       button.border, which is blue in some (Dark 2026). */
+    border: 1px solid #c8376a;
     border-radius: 4px;
     cursor: pointer;
   }
