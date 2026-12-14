@@ -23,10 +23,12 @@
 --   - ROR  → a @OneOf@ junction: exactly one branch runs
 --   - IF/THEN/ELSE over regulative arms → a @OneOf@ junction whose branch
 --     edges carry the guard that selects them (see 'guardedIfBranches')
---   - CONSIDER … WHEN … OTHERWISE over regulative arms → a @OneOf@ junction
---     too, one branch per arm, each edge guarded by the value it selects on
---     (see 'guardedConsiderBranches'); an arm that names another rule is
---     followed into it, as a @HENCE@ is
+--   - CONSIDER … WHEN … OTHERWISE, when every arm it can reach is one this
+--     module can follow ('followableArm') → a @OneOf@ junction too, one branch
+--     per arm up to the first catch-all, each edge guarded by the value it
+--     selects on (see 'guardedConsiderBranches'); an arm that names another
+--     rule is followed into it, as a @HENCE@ is. One arm it cannot follow
+--     leaves the whole CONSIDER undrawn
 --   - a @HENCE@ \/ @LEST@ into a named rule → an edge into that rule's own
 --     entry state, drawn once per path however many arms on that path point
 --     at it (the sibling branches of a @RAND@ \/ @ROR@ each draw their own
@@ -950,8 +952,8 @@ guardedIfBranches = go []
 -- @o IS \`withdraw\`@ into @NOT (o IS \`uphold\`) AND NOT (o IS \`remit to\`) AND
 -- o IS \`withdraw\`@ on the sixth arm of a six-constructor enumeration. The
 -- pruned guard is equivalent to the full one, which is the property that
--- matters: the branch set stays exhaustive and mutually exclusive, so it is a
--- fact-driven choice and not a @ROR@. Patterns that can overlap — a
+-- matters: the branch set stays mutually exclusive (and exhaustive, when the
+-- chain ends in a catch-all), so it is a fact-driven choice and not a @ROR@. Patterns that can overlap — a
 -- constructor repeated with different arguments, a literal, a list pattern —
 -- keep the full negation.
 --
