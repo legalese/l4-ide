@@ -69,6 +69,11 @@ A `CONSIDER` whose arms continue the process is such a step.
 The command refuses, and names the rules, when there is no root (rules that hand over to each other in a loop), when there are several (unrelated rules), and when the one root's process would leave another rule out (a rule beside a separate loop).
 `--rule` then picks one.
 
+A file whose rules hand over to each other in a loop has no root.
+The commonest one is a `CONSIDER` that sends the process back to the rule that began it, with an arm such as ``WHEN `refer back` THEN `the review` ``.
+It needs `--rule`: `l4 export bpmn review.l4 --rule 'the review'`.
+Before a `CONSIDER` could be a rule of its own, such a file had one rule and exported without `--rule`; now it has two, and the command refuses rather than guess which of them is the process.
+
 `--flavor` exists because the two major engines disagree on exactly one point: whether a
 `<decisionService>` may be the target of a `<knowledgeRequirement>`. Camunda 8 rejects the entire
 file at parse time if it is, so that shape is emitted only for `kie`. Choose the flavour matching

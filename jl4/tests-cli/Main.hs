@@ -364,6 +364,10 @@ captionFixture = fixtureDir </> "state-graph-captions.l4"
 considerFixture :: FilePath
 considerFixture = fixtureDir </> "state-graph-consider.l4"
 
+-- | A decision and a CONSIDER that sends the process back to it. See the fixture.
+loopBackFixture :: FilePath
+loopBackFixture = fixtureDir </> "bpmn-loop-back.l4"
+
 -- | A CONSIDER with an arm shadowed by an earlier arm. See the fixture.
 shadowedFixture :: FilePath
 shadowedFixture = fixtureDir </> "state-graph-consider-shadowed.l4"
@@ -4510,6 +4514,24 @@ spec bin = do
       sout `shouldSatisfy` ("FOLLOWED BY EMPTY" `notInfixOf`)
       -- the shadowed arm was the only way to BREACH, so there is none to ask about
       sout `shouldSatisfy` ("BREACH" `notInfixOf`)
+
+    -- N6 of the third review. A module whose rules hand over to each other in a
+    -- loop (a CONSIDER that says `refer back`) has no root, so it needs --rule;
+    -- on the base it had one rule and exported without. Refusing beats guessing
+    -- which of the two is the process, so this pins the refusal, its message,
+    -- and that --rule gets the process back.
+    it "asks for --rule when a CONSIDER sends the process back to its start, and --rule exports it" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", loopBackFixture]
+      code `shouldNotBe` ExitSuccess
+      serr `shouldSatisfy` ("This module has 2 regulative rules" `isInfixOf`)
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      serr `shouldSatisfy` ("`the review`" `isInfixOf`)
+      serr `shouldSatisfy` ("`after the review`" `isInfixOf`)
+      Output code' sout _ <- runL4 bin ["export", "bpmn", loopBackFixture, "--rule", "the review"]
+      code' `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_review" `isInfixOf`)
+      -- the CONSIDER is inside it, as the gateway the loop goes back through
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
