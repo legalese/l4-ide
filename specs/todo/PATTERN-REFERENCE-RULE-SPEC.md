@@ -475,7 +475,7 @@ A value whose own type is fully known is judged by that type: a number in a func
 Where the known part does not fit the slot, `EXACTLY NOTHING` or `EXACTLY EMPTY` in the function slot of `scale`, it is `check/type-mismatch` too.
 Fixtures: `jl4/examples/not-ok/tc/action-argument-lambda-defined-below.l4`, `action-argument-list-of-functions.l4` and `action-argument-unsolved-type.l4`, the last kept apart because its messages print inference variables, whose numbers change when anything is added to the file.
 
-Decided by Claude 2026-12-14, pending Meng's review: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+Decided by Claude 2026-12-14, ruled by Meng 2026-12-14: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
 
 **Limits of this change, as built 2026-12-14.**
 
