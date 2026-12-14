@@ -3,14 +3,14 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 60:28-60:32
+  Range: 63:28-63:32
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      bump (defined at action-argument-lambda-defined-below.l4:110:1-5)
+      bump (defined at action-argument-lambda-defined-below.l4:125:1-5)
 
     is written where the action holds a value of type
 
@@ -26,20 +26,20 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 64:26-64:30
+  Range: 67:26-67:30
   Source: check
   Severity: DiagnosticSeverity_Information
   Code: lint/action-pattern-reference
   Message:
     In this action, `bump` refers to
 
-      bump (defined at action-argument-lambda-defined-below.l4:110:1-5)
+      bump (defined at action-argument-lambda-defined-below.l4:125:1-5)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 68:28-68:33
+  Range: 71:28-71:33
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
@@ -61,27 +61,27 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 68:28-68:33
+  Range: 71:28-71:33
   Source: check
   Severity: DiagnosticSeverity_Information
   Code: lint/action-pattern-reference
   Message:
     In this action, `price` refers to
 
-      price (defined at action-argument-lambda-defined-below.l4:56:1-6)
+      price (defined at action-argument-lambda-defined-below.l4:59:1-6)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 72:28-72:39
+  Range: 75:28-75:39
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
     The first argument of function 
 
-      scale (defined at action-argument-lambda-defined-below.l4:52:5-10)
+      scale (defined at action-argument-lambda-defined-below.l4:55:5-10)
 
     is expected to be of type
 
@@ -93,14 +93,14 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 76:28-76:42
+  Range: 79:28-79:42
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
     The first argument of function 
 
-      scale (defined at action-argument-lambda-defined-below.l4:52:5-10)
+      scale (defined at action-argument-lambda-defined-below.l4:55:5-10)
 
     is expected to be of type
 
@@ -112,14 +112,14 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 80:30-80:34
+  Range: 83:30-83:34
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      step (defined at action-argument-lambda-defined-below.l4:116:1-5)
+      step (defined at action-argument-lambda-defined-below.l4:131:1-5)
 
     is written where the action holds a value of type
 
@@ -135,7 +135,7 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 84:29-84:42
+  Range: 87:29-87:42
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
@@ -158,14 +158,14 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 88:33-88:40
+  Range: 91:33-91:40
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      wrapped (defined at action-argument-lambda-defined-below.l4:114:1-8)
+      wrapped (defined at action-argument-lambda-defined-below.l4:129:1-8)
 
     is written where the action holds a value of type
 
@@ -181,7 +181,7 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 92:36-92:43
+  Range: 95:36-95:43
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
@@ -204,14 +204,14 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 96:28-96:33
+  Range: 99:28-99:33
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      seven (defined at action-argument-lambda-defined-below.l4:120:1-6)
+      seven (defined at action-argument-lambda-defined-below.l4:135:1-6)
 
     is written where the action holds a value of type
 
@@ -227,14 +227,71 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 100:28-100:32
+  Range: 103:28-103:45
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:55:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      MAYBE OF A119
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 107:28-107:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:55:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      LIST OF A126
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 111:28-111:41
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:55:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      LIST OF FUNCTION FROM NUMBER TO NUMBER
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 115:28-115:32
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      same (defined at action-argument-lambda-defined-below.l4:125:1-7)
+      same (defined at action-argument-lambda-defined-below.l4:142:1-7)
 
     is of type
 
@@ -249,7 +306,7 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 104:29-104:40
+  Range: 119:29-119:40
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
@@ -260,7 +317,7 @@ File: action-argument-lambda-defined-below.l4
 
     is of type
 
-      LIST OF FUNCTION FROM a123 TO a123
+      LIST OF FUNCTION FROM a149 TO a149
 
     which holds a function. An action written with a value in it accepts only
     events carrying that same value, which means comparing the two, and a
@@ -271,14 +328,14 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 108:48-108:53
+  Range: 123:48-123:53
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      later (defined at action-argument-lambda-defined-below.l4:118:1-6)
+      later (defined at action-argument-lambda-defined-below.l4:133:1-6)
 
     is written where the action holds a value of type
 
@@ -294,7 +351,7 @@ File: action-argument-lambda-defined-below.l4
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
-  Range: 110:12-110:34
+  Range: 125:12-125:34
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch

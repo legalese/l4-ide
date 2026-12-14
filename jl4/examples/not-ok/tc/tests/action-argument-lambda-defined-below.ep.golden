@@ -21,8 +21,11 @@
 -- `check/type-mismatch` in the function slot, and none draws "cannot be
 -- compared". A NUMBER can be compared; it does not fit the slot.
 --
--- A polymorphic function (`same`) is refused once, alone in a function slot and
--- in a list in a LIST OF function slot.
+-- A value whose type is only partly known is judged by the slot where its known
+-- part fits it. `EXACTLY NOTHING`, `EXACTLY EMPTY` and `LIST mapped` do not fit
+-- the function slot of `scale` at all, so each draws `check/type-mismatch`, not
+-- "cannot be compared". A polymorphic function (`same`) is refused once, alone in
+-- a function slot and in a list in a LIST OF function slot.
 --
 -- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
 -- lambda defined below the rule is refused there too (`follow`, `step`).
@@ -96,6 +99,18 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer MUST scale seven WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
+`nothing in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`an empty list in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY EMPTY) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list of a later lambda in a function slot` MEANS
+    PARTY Buyer MUST scale (LIST mapped) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
 `a polymorphic function in a function slot` MEANS
     PARTY Buyer MUST scale same WITHIN 30 HENCE FULFILLED LEST BREACH
 
@@ -118,6 +133,8 @@ step MEANS GIVEN x YIELD x TIMES 2
 later MEANS LIST (GIVEN x YIELD x PLUS 5)
 
 seven MEANS 7
+
+mapped MEANS GIVEN x YIELD x PLUS 6
 
 GIVEN a IS A TYPE
       x IS AN a

@@ -3397,28 +3397,34 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       tyNow <- applySubst ty
       pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
       --
-      -- The slot's own type is read the same way, but only for a value whose
-      -- own type still contains an unsolved variable, anywhere in it. A name
+      -- The slot's own type is read the same way, for a value whose own type
+      -- does not hold a function but still has an unsolved variable in it. A name
       -- defined LOWER in the file than the rule, with no signature, is such a
       -- value, and so is a list or a @MAYBE@ made of one (@LIST bump@, @JUST
       -- bump@): its type has no function in it yet when the action is checked,
-      -- so its own type says nothing. But if the slot holds a function, so would
-      -- whatever fits it, and no function can be compared. A value whose type is
-      -- fully known is judged by that type: a function, or a type that holds
-      -- one, is refused as above, and any other type goes to unification with
-      -- the slot, which reports the mismatch.
+      -- so its own type says nothing. But if the slot holds a function where the
+      -- unsolved variable stands, so would whatever fits it, and no function can
+      -- be compared.
       --
-      -- So @NOTHING@ and an empty @LIST@, whose element type is unsolved, are
-      -- refused in a slot that holds a function, though they would compare.
+      -- The two types are walked together ('unsolvedStandsWhereSlotHolds'): the
+      -- refusal is for a value whose known part fits the slot. A value whose
+      -- known part does not, @NOTHING@ in a slot that holds a function, goes to
+      -- unification, which reports the type mismatch it is. A value whose type is
+      -- fully known is judged by that type: a function, or a type that holds one,
+      -- is refused as above, and any other type goes to unification.
+      --
+      -- So @NOTHING@ in a slot that is a @MAYBE@ of a function, and an empty
+      -- @LIST@ in a slot that is a @LIST@ of functions, whose element type is
+      -- unsolved, are refused, though they would compare.
       slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
-      slotHolds <- maybe (pure False) holdsFunctionNow slotType
-      pinnedUnknown <- hasUnsolvedNow tyNow
       --
       -- A value of a type that holds a function, a @LIST OF@ functions, is not
       -- comparable either: comparing two lists compares their elements.
       pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
       -- Beside either of those the value is already refused, and once is enough.
-      let slotRefuses = slotHolds && pinnedUnknown && not (pinnedFunction || pinnedHolds)
+      slotRefuses <- if pinnedFunction || pinnedHolds
+        then pure False
+        else maybe (pure False) (unsolvedStandsWhereSlotHolds tyNow) slotType
       let notComparable = pinnedFunction || pinnedHolds || slotRefuses
       when (pinnedFunction || pinnedHolds) $ do
         shown <- declaredTypeOf rexpr tyNow
@@ -4846,18 +4852,34 @@ holdsFunctionNow = go synonymExpansionFuel
             Nothing -> or <$> traverse (go fuel) ts
         _             -> pure False
 
--- | Does a type still contain an unsolved inference variable, anywhere in it,
--- after the substitution so far?
-hasUnsolvedNow :: Type' Resolved -> Check Bool
-hasUnsolvedNow ty = go <$> applySubst ty
+-- | Walk the type of a pinned value and the type of the slot it fills together,
+-- after the substitution so far and through type synonyms. Is there an unsolved
+-- variable in the value's type at a place where the slot holds a function, with
+-- the known part of the value's type agreeing with the slot's everywhere else?
+--
+-- The known parts agree where both are applications of the same type
+-- constructor to the same number of arguments, which are then walked in turn.
+-- An unsolved variable agrees with whatever the slot has at its place, and is
+-- the answer when that holds a function. A place where the slot is itself an
+-- unsolved variable agrees, and holds nothing. Any other pair disagrees, and the
+-- answer is no: unification reports the mismatch, which is the error the author
+-- needs, not advice to pin something that can be compared.
+unsolvedStandsWhereSlotHolds :: Type' Resolved -> Type' Resolved -> Check Bool
+unsolvedStandsWhereSlotHolds value slot = (== Just True) <$> walk value slot
   where
-    go :: Type' Resolved -> Bool
-    go = \ case
-      InfVar {}       -> True
-      TyApp _ _ ts    -> any go ts
-      Fun _ onts r    -> any (go . optionallyNamedTypeType) onts || go r
-      Forall _ _ t    -> go t
-      Type {}         -> False
+    -- Nothing: the known parts disagree. Just b: they agree, and b says whether
+    -- an unsolved variable of the value stands where the slot holds a function.
+    walk :: Type' Resolved -> Type' Resolved -> Check (Maybe Bool)
+    walk v s = do
+      v' <- expandHeadNow v
+      s' <- expandHeadNow s
+      case (v', s') of
+        (InfVar {}, _) -> Just <$> holdsFunctionNow s'
+        (_, InfVar {}) -> pure (Just False)
+        (TyApp _ n vs, TyApp _ m ss)
+          | getUnique n == getUnique m, length vs == length ss ->
+              fmap (fmap or . sequenceA) (zipWithM walk vs ss)
+        _ -> pure Nothing
 
 -- | The element type of a list type, as it stands now: after the substitution
 -- so far and through type synonyms.
