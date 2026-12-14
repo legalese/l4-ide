@@ -1101,6 +1101,11 @@ for anything here -- give it a spelling nothing else is using.
 
 The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it".
 
+The error is also given for some values that would compare.
+A type that mentions a function only as a type argument that no field holds is refused: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
+So is a name whose declared type is `MAYBE OF` a function and whose value is `NOTHING`.
+To pin such a value, give it a type that does not mention a function.
+
 **A lambda defined below the rule.** A lambda with no signature that is defined lower in the file than the rule has no type when the rule is checked.
 When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
 
@@ -1122,8 +1127,12 @@ Pin something that can be compared, or -- if you meant a name that stands
 for anything here -- give it a spelling nothing else is using.
 ```
 
+The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type.
+A value whose own type is known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
+
 When the slot holds a number, nothing says the lambda is a function until its definition is reached, which comes after the rule.
 The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as [Argument of the wrong type](#argument-of-the-wrong-type).
+Which rule the mismatch lands on depends on the rules above it: a rule that has already used the lambda in a slot has given it a type.
 
 **A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
 The field is a placeholder where it is written, so the name's only other meaning is the function.
@@ -1232,8 +1241,8 @@ GIVETH A DEONTIC Party Action
 **What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
 A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
 It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
-This form is given only when the pattern checks, the slot it fills included.
-Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given.
+This form is given only when the whole action checks, the action type it is checked against included.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action, whichever element of a `FOLLOWED BY` pattern or whichever argument the error is in.
 
 The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
 Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
