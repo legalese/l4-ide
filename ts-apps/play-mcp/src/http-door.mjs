@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODE_RE } from "./rooms.mjs";
+import { callerContext } from "./processes.mjs";
 
 const pageDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -49,14 +50,13 @@ export function startHttpDoor({
 
   // Fixed-window rate limits per client address. Generous for one person polling once a second; tight on new notebooks.
   // `commons` counts calls that fetch from GitHub on the caller's behalf (open_from_commons, read_commons).
-  // `draw` counts the calls that spend time of the drawing engine, which every notebook shares (the page's `processes`, one call
-  // for the list and one per rule, and Claude's draw with kind "process"): 300 in 10 minutes, a call every 2 s, about what one
-  // page drawing a 30-rule notebook uses (31 calls) a few times over. Decided by Claude 2026-12-15, pending Meng's review.
+  // The calls that spend time of the drawing engine, which every notebook shares, are not counted here: they are counted where
+  // the engine is called (processes.mjs, DRAW_RATE), per address, because they can be reached by /api/processes, /api/draw and
+  // /mcp, and a count by route missed one (the review of 2026-12-15 found /api/draw). The address is passed down by callerContext.
   const LIMITS = {
     any: [900, 60_000],
     new_notebook: [30, 3_600_000],
     commons: [300, 3_600_000],
-    draw: [300, 600_000],
   };
   const windows = new Map();
   function allow(ip, kind) {
@@ -217,26 +217,15 @@ export function startHttpDoor({
           error:
             "too many reads from commons from here; try again within the hour",
         });
-      if (
-        (api
-          ? api[1] === "processes"
-          : call === "draw" && msg?.params?.arguments?.kind === "process") &&
-        !allow(ip, "draw")
-      )
-        return json(
-          429,
-          {
-            error:
-              "too many process-drawing requests from here; try again in a few minutes",
-          },
-          { "retry-after": "60" },
-        );
       if (api) {
-        const r = await server.handlePage(
-          api[1],
-          msg && typeof msg === "object" ? msg : {},
+        const r = await callerContext.run({ address: ip }, () =>
+          server.handlePage(api[1], msg && typeof msg === "object" ? msg : {}),
         );
-        return json(r.status, r.body);
+        return json(
+          r.status,
+          r.body,
+          r.status === 429 ? { "retry-after": "60" } : {},
+        );
       }
       if (Array.isArray(msg))
         return json(400, {
@@ -244,7 +233,9 @@ export function startHttpDoor({
           id: null,
           error: { code: -32600, message: "batches are not supported" },
         });
-      const out = await server.handleRpc(msg, "http");
+      const out = await callerContext.run({ address: ip }, () =>
+        server.handleRpc(msg, "http"),
+      );
       if (out === null) {
         res.writeHead(202);
         return res.end();

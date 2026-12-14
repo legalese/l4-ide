@@ -390,7 +390,8 @@ const textResult = (text) => ({
  * drawEngineDir: a SECOND engine, an unstable build that exports l4_state_graph_by_name, used only to draw process graphs
  * (without it there is no Processes block, no `kind: "process"` and nothing else changes). stategraphDir: a copy of the
  * @viz-js/viz package that turns their DOT into SVG (stategraph.mjs), run in a worker thread with a time limit.
- * maxDotBytes and graphvizTimeoutMs: the limits on one graph (stategraph.mjs); tests change them.
+ * maxDotBytes and graphvizTimeoutMs: the limits on one graph (stategraph.mjs); drawRate: [calls, window in ms] per address to the
+ * drawing engine (processes.mjs); tests change them.
  * skillDirs: skill directories to serve over MCP (default: this package's l4-notebook skill; [] serves none).
  * commons: options for createCommons (tests pass {fetchFn}), or false to offer no commons tools.
  */
@@ -405,6 +406,7 @@ export function createServer({
   stategraphDir,
   maxDotBytes,
   graphvizTimeoutMs,
+  drawRate,
   skillDirs = [DEFAULT_SKILL_DIR],
   log = () => {},
   callLog = null,
@@ -460,6 +462,7 @@ export function createServer({
     render: renderer ? (dot) => renderer.render(dot) : null,
     errorCount,
     maxDotBytes,
+    rate: drawRate,
   });
   const skills = loadSkills(skillDirs);
   log(
@@ -531,8 +534,13 @@ export function createServer({
     try {
       l = await processes.list(store, s);
     } catch (e) {
-      if (e?.busy)
-        return { ...base, busy: true, error: e.message, isError: true };
+      if (e?.busy || e?.rateLimited)
+        return {
+          ...base,
+          ...(e.busy ? { busy: true } : { rateLimited: true }),
+          error: e.message,
+          isError: true,
+        };
       throw e;
     }
     if (l.errors > 0)
@@ -564,8 +572,13 @@ export function createServer({
     try {
       d = await processes.draw(store, s, want, { svg: !!svg });
     } catch (e) {
-      if (e?.busy)
-        return { ...base, busy: true, error: e.message, isError: true };
+      if (e?.busy || e?.rateLimited)
+        return {
+          ...base,
+          ...(e.busy ? { busy: true } : { rateLimited: true }),
+          error: e.message,
+          isError: true,
+        };
       throw e;
     }
     if (d.error)
@@ -979,10 +992,10 @@ export function createServer({
         };
       } catch (e) {
         // The drawing engine has its hands full: the page waits and asks again, and does not show this as a figure's error.
-        if (e?.busy)
+        if (e?.busy || e?.rateLimited)
           return {
             available: true,
-            busy: true,
+            ...(e.busy ? { busy: true } : { rateLimited: true }),
             error: e.message,
             isError: true,
           };
@@ -1179,7 +1192,11 @@ export function createServer({
       conflict: out?.conflict || undefined,
       notebook: args.notebook,
     });
-    return { status: 200, body: { ...out, isError } };
+    // An address that has used up its share of the drawing engine is answered 429, whichever route it came by.
+    return {
+      status: out?.rateLimited ? 429 : 200,
+      body: { ...out, isError },
+    };
   }
   return {
     handleRpc,

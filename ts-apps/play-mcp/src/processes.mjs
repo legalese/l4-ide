@@ -12,6 +12,7 @@
 // The cost is one engine call per rule, and each call checks the whole notebook again (about 2 s a call on a notebook of
 // 56 KB with 30 rules: see README.md). So the drawings are computed one rule at a time, cached per notebook version, and the
 // page asks for them one at a time and stops when the notebook has moved on.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { stitch, locate } from "./notebook.mjs";
 import { parseDot, MAX_DOT_BYTES } from "./stategraph.mjs";
 
@@ -29,6 +30,18 @@ export const MAX_RULES = 60;
  * others, each stopped after the engine's own 20 s: 100 s at the very worst, and about 8 s at the 1.6 s a rule costs on Part VII.
  */
 export const MAX_PENDING = 6;
+/**
+ * Who a request came from, for the limits that are per address: the HTTP door runs each request inside
+ * callerContext.run({address}, ...), and every call to the drawing engine reads it here, wherever the request entered (the page's
+ * `processes`, the page's `draw`, Claude's `draw` over /mcp), so no route goes round a limit. No context, as with the stdio door,
+ * means no per-address limit.
+ */
+export const callerContext = new AsyncLocalStorage();
+/**
+ * The most calls to the drawing engine one address may make, [calls, window in ms] (decided by Claude 2026-12-15, pending Meng's
+ * review): 300 in 10 minutes, a call every 2 s. Only calls that reach the engine count; an answer from the cache does not.
+ */
+export const DRAW_RATE = [300, 600_000];
 export const LIMIT_NOTE =
   'A state whose label begins "HENCE of" is a stub: that rule takes what follows as an input, so the drawing stops there although the rule goes on.';
 
@@ -38,7 +51,7 @@ export const LIMIT_NOTE =
  *   PLAY_MCP_STATEGRAPH_DIR, and then a drawing still has its DOT and structure, and its SVG says why it is missing.
  * maxDotBytes: a graph whose DOT is longer is not drawn, and is not parsed or returned either (tests lower and raise it).
  * errorCount(store, s, text): how many errors the MAIN engine's check finds in this version (cached by the caller).
- * maxRules, maxPending: see MAX_RULES and MAX_PENDING.
+ * maxRules, maxPending, rate: see MAX_RULES, MAX_PENDING and DRAW_RATE.
  */
 export function createProcesses({
   drawEngine,
@@ -47,10 +60,33 @@ export function createProcesses({
   maxDotBytes = MAX_DOT_BYTES,
   maxRules = MAX_RULES,
   maxPending = MAX_PENDING,
+  rate = DRAW_RATE,
 }) {
   let pending = 0;
-  /** Every call to the drawing engine goes through here, so that no more than maxPending are ever outstanding. */
+  const windows = new Map(); // address -> {start, n}: the rate limit's fixed windows
+  /**
+   * Every call to the drawing engine goes through here, so that no address makes more than `rate` of them, and no more than
+   * maxPending are ever outstanding. A call that is refused never reaches the engine and is not counted.
+   */
   const callEngine = async (fn, args) => {
+    const address = callerContext.getStore()?.address;
+    let w = null;
+    if (address !== undefined) {
+      const now = Date.now();
+      w = windows.get(address);
+      if (!w || now - w.start > rate[1]) {
+        if (windows.size > 50_000) windows.clear();
+        w = { start: now, n: 0 };
+        windows.set(address, w);
+      }
+      if (w.n >= rate[0])
+        throw Object.assign(
+          new Error(
+            "too many requests to the drawing engine from here; try again in a few minutes",
+          ),
+          { rateLimited: true },
+        );
+    }
     if (pending >= maxPending)
       throw Object.assign(
         new Error(
@@ -59,6 +95,7 @@ export function createProcesses({
         { busy: true },
       );
     pending++;
+    if (w) w.n++;
     try {
       return await drawEngine.call(fn, args);
     } finally {

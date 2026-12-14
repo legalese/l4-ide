@@ -18,6 +18,7 @@ import { createEngine } from "../src/engine.mjs";
 import { createProcesses, pageEntry } from "../src/processes.mjs";
 // A namespace, so that a name a test needs that the code under it does not have yet fails that test and not the whole file.
 import * as SG from "../src/stategraph.mjs";
+import * as PM from "../src/processes.mjs";
 const { parseDot } = SG;
 
 const tmpRoot = fs.mkdtempSync(
@@ -891,57 +892,6 @@ test(
   },
 );
 
-test("the HTTP door counts process-drawing requests per address, from the page and from Claude's draw, and answers 429 past the limit", async () => {
-  const server = createServer({
-    rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))),
-    publicUrl: "http://x",
-    commons: false,
-  });
-  const nb = (await server.tools.new_notebook({})).notebook;
-  const port = 20000 + Math.floor(Math.random() * 3000);
-  const door = startHttpDoor({
-    server,
-    port,
-    publicUrl: `http://127.0.0.1:${port}`,
-  });
-  await new Promise((r) => door.once("listening", r));
-  try {
-    const post = (url, body) =>
-      fetch(`http://127.0.0.1:${port}${url}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
-    const LIMIT = 300; // the limit this test expects: process-drawing requests per address per 10 minutes
-    for (let i = 0; i < LIMIT; i++) {
-      const r = await post("/api/processes", { notebook: nb, list: true });
-      assert.equal(r.status, 200, `request ${i + 1}`);
-    }
-    const over = await post("/api/processes", { notebook: nb, list: true });
-    assert.equal(over.status, 429);
-    assert.match((await over.json()).error, /process-drawing requests/);
-    const viaClaude = await post("/mcp", {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name: "draw", arguments: { notebook: nb, kind: "process" } },
-    });
-    assert.equal(viaClaude.status, 429, "Claude's draw counts too");
-    // Everything else is untouched.
-    assert.equal((await post("/api/read", { notebook: nb })).status, 200);
-    const plain = await post("/mcp", {
-      jsonrpc: "2.0",
-      id: 2,
-      method: "tools/call",
-      params: { name: "read", arguments: { notebook: nb } },
-    });
-    assert.equal(plain.status, 200);
-  } finally {
-    door.close();
-    await server.close();
-  }
-});
-
 // ---------------------------------------------------------------------------------------------------------------------
 // DOT identifiers: letters of any script are identifier characters in DOT (the language says any byte from 128 up is a letter),
 // and the compiler's graph library prints a one-word title unquoted.
@@ -1262,3 +1212,122 @@ test("a call for an older version, read before an edit, does not push the newer 
     "only the older version's list was asked for again",
   );
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The rate is counted where the drawing engine is called, per address, so that no route can go round it.
+const asAddress = (address, f) => PM.callerContext.run({ address }, f);
+
+test("the rate is counted at the call to the drawing engine, per address: cached drawings are free, another address is not touched", async () => {
+  const eng = fakeEngine();
+  const p = createProcesses({
+    drawEngine: eng,
+    errorCount: async () => 0,
+    rate: [5, 600000],
+  });
+  const s = nbState(1);
+  for (let i = 0; i < 5; i++)
+    await asAddress("a", () => p.draw(store("n"), s, `r${i}`));
+  const e = await asAddress("a", () => p.draw(store("n"), s, "r5")).then(
+    () => null,
+    (x) => x,
+  );
+  assert.ok(e, "the sixth engine call from one address is refused");
+  assert.equal(e.rateLimited, true);
+  assert.match(e.message, /too many/);
+  assert.equal(
+    eng.calls.length,
+    5,
+    "the refused call never reached the engine",
+  );
+  assert.ok(
+    (await asAddress("a", () => p.draw(store("n"), s, "r0"))).dot,
+    "a cached drawing costs the engine nothing, so it is not counted",
+  );
+  assert.ok((await asAddress("b", () => p.draw(store("n"), s, "r5"))).dot);
+  assert.ok(
+    (await p.draw(store("n"), s, "r6")).dot,
+    "a call with no address (the local door) is not limited",
+  );
+});
+
+test(
+  "every route to the drawing engine is counted together per address: the page's processes, the page's draw, and Claude's draw over /mcp",
+  { skip: engines, timeout: 120000 },
+  async () => {
+    const server = createServer({
+      rooms: openRooms(fs.mkdtempSync(path.join(tmpRoot, "rooms-"))),
+      publicUrl: "http://x",
+      engineDir: MAIN,
+      drawEngineDir: DRAW,
+      stategraphDir: VIZ,
+      engineTimeoutMs: 60000,
+      commons: false,
+      drawRate: [6, 600000],
+    });
+    const nb = (await server.tools.new_notebook({})).notebook;
+    const port = 20000 + Math.floor(Math.random() * 3000);
+    const door = startHttpDoor({
+      server,
+      port,
+      publicUrl: `http://127.0.0.1:${port}`,
+    });
+    await new Promise((r) => door.once("listening", r));
+    try {
+      const post = (url, body) =>
+        fetch(`http://127.0.0.1:${port}${url}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      const routes = [
+        () => post("/api/processes", { notebook: nb, list: true }),
+        () => post("/api/draw", { notebook: nb, kind: "process" }),
+        () =>
+          post("/mcp", {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: {
+              name: "draw",
+              arguments: { notebook: nb, kind: "process" },
+            },
+          }),
+      ];
+      // A new version each time, so that each request is a call to the engine and not a cache hit.
+      let n = 0;
+      const bump = async () => {
+        const r = await server.tools.read({ notebook: nb });
+        const e = await server.tools.edit({
+          notebook: nb,
+          base_version: r.version,
+          ops: [{ op: "replace", cell: "c1", text: `${SALE}\n-- ${++n}` }],
+        });
+        assert.equal(e.ok, true);
+      };
+      for (let i = 0; i < 6; i++) {
+        await bump();
+        const r = await routes[i % 3]();
+        assert.equal(r.status, 200, `request ${i + 1}`);
+        const j = await r.json();
+        assert.ok(
+          !j.rateLimited && !j.result?.isError,
+          JSON.stringify(j).slice(0, 200),
+        );
+      }
+      await bump();
+      const viaDraw = await routes[1]();
+      assert.equal(viaDraw.status, 429, "the page's draw counts");
+      assert.equal(viaDraw.headers.get("retry-after"), "60");
+      const viaProcesses = await routes[0]();
+      assert.equal(viaProcesses.status, 429);
+      const viaMcp = await (await routes[2]()).json();
+      assert.equal(viaMcp.result.isError, true, "Claude's draw is refused too");
+      assert.match(viaMcp.result.structuredContent.error, /too many/);
+      // Everything else is untouched.
+      assert.equal((await post("/api/read", { notebook: nb })).status, 200);
+    } finally {
+      door.close();
+      await server.close();
+    }
+  },
+);
