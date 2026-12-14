@@ -4904,6 +4904,16 @@ spec bin = do
       batchResults bin (fixtureDir </> "batch-trace-where.l4") (fixtureDir </> "batch-trace.json") "doubled"
         `shouldReturn` [String "FULFILLED", Number 42]
 
+  -- `l4 batch` re-prints the module and checks the printed text. A lambda
+  -- whose input has no written type, `GIVEN x YIELD x`, is given a type
+  -- variable by the checker, and a printer that wrote it out as `GIVEN x IS x5`
+  -- made the text fail the check: there is no x5. The expected answer is the
+  -- fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a lambda whose input has no written type" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-untyped-lambda.l4") (fixtureDir </> "batch-untyped-lambda.json") "passed through"
+        `shouldReturn` Number 42
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
