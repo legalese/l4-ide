@@ -4482,6 +4482,18 @@ spec bin = do
       code2 `shouldBe` ExitSuccess
       sout2 `shouldSatisfy` ("Process_initial" `isInfixOf`)
 
+    -- R2 of the second review: the default may never export a process that
+    -- leaves another rule out. A loop of rules has no root, so a file with one
+    -- unrelated rule beside a loop has exactly one root, and its process
+    -- would silently drop the loop.
+    it "does not default to a root whose process leaves another rule out" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", rootAndLoopFixture]
+      code `shouldNotBe` ExitSuccess
+      -- all three rules are named, so --rule can pick any of them
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      for_ ["`payment`", "`question`", "`reply`"] \r ->
+        serr `shouldSatisfy` (r `isInfixOf`)
+
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
     -- row, so the printer is on the correctness path here, not a cosmetic one.

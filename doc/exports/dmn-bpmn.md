@@ -63,10 +63,11 @@ them.
 | `--rule NAME`            | `bpmn` only: which regulative rule to export; see below for when it may be left out |
 | `--deadline-unit POLICY` | `bpmn` only: how to read a unitless `WITHIN` — `days` (default) or `refuse`         |
 
-With no `--rule`, `l4 export bpmn` exports the one rule that no other rule of the file hands over to, which it calls the root.
+With no `--rule`, `l4 export bpmn` exports the root: the one rule that no other rule of the file hands over to, provided every other regulative rule of the file is drawn inside its process.
 A rule that is handed over to is a step of the process of the rule that hands over to it, and is drawn inside it.
 A `CONSIDER` whose arms continue the process is such a step.
-When no rule is a root (rules that hand over to each other in a loop) or several are (unrelated rules), the command refuses and names the rules, and `--rule` picks one.
+The command refuses, and names the rules, when there is no root (rules that hand over to each other in a loop), when there are several (unrelated rules), and when the one root's process would leave another rule out (a rule beside a separate loop).
+`--rule` then picks one.
 
 `--flavor` exists because the two major engines disagree on exactly one point: whether a
 `<decisionService>` may be the target of a `<knowledgeRequirement>`. Camunda 8 rejects the entire
