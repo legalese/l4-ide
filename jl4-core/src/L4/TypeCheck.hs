@@ -3201,6 +3201,10 @@ softpruneExpr = softpruneAlike headKey
 -- not look into.
 data BodyRead
   = ReadsArgs [Expr Resolved]
+    -- | A named application: its callee, its arguments as written, and the
+    -- order the checker recorded. How it is read depends on what the callee is,
+    -- which is not known here: see 'namedArgsOf'.
+  | ReadsNamed Resolved [NamedExpr Resolved] (Maybe [Int])
   | ReadsName Resolved
     -- | A record update: its base, and the fields it writes.
   | ReadsUpdate (Expr Resolved) [(Unique, Expr Resolved)]
@@ -3209,11 +3213,7 @@ data BodyRead
 bodyRead :: Expr Resolved -> BodyRead
 bodyRead = \ case
   App _ _ args@(_ : _) -> ReadsArgs args                           -- applied / positional record
-  -- Always the declared order, so a named construction in a pinned constant is
-  -- read as the same construction is in an event ('subjectOfNamedConstruction'):
-  -- by the first actor field the constructor declares, and not by the one that
-  -- happens to be written first. See 'declaredOrderArgs'.
-  AppNamed _ _ nes mo  -> ReadsArgs (declaredOrderArgs nes mo)
+  AppNamed _ f nes mo  -> ReadsNamed f nes mo
   App _ f []           -> ReadsName f                              -- a bare name: resolve its body
   Update _ base nes _  -> ReadsUpdate base (writtenFields nes)
   _                    -> ReadsNothing
@@ -3227,6 +3227,11 @@ headKey :: Expr Resolved -> ExprHead
 headKey e = case bodyRead e of
   ReadsName f    -> HeadName (getUnique f)
   ReadsArgs args -> HeadApplied (map (fmap getUnique . exprHeadConstructor) args)
+  -- Both readings of 'namedArgsOf', one after the other: the key may not tell
+  -- apart two outcomes that one reading of the callee would tell apart.
+  ReadsNamed _ nes mo ->
+    HeadApplied (map (fmap getUnique . exprHeadConstructor)
+                     (namedArgsOf True nes mo ++ namedArgsOf False nes mo))
   ReadsUpdate base written ->
     HeadUpdated (headKey base) [ (u, getUnique <$> exprHeadConstructor v) | (u, v) <- written ]
   ReadsNothing   -> case e of
@@ -4250,6 +4255,8 @@ subjectOfActionExpr partyT = go (0 :: Int)
       | depth > 8 = pure Nothing            -- guard against pathological alias chains
       | otherwise = case bodyRead e of
           ReadsArgs args -> subjectField partyT args
+          ReadsNamed f nes mo ->
+            isDataConstructor f >>= \ isCtor -> subjectField partyT (namedArgsOf isCtor nes mo)
           ReadsName f    ->
             use #constBodies >>= \ bodies ->
               maybe (pure Nothing) (go (depth + 1)) (Map.lookup (getUnique f) bodies)
@@ -4367,7 +4374,8 @@ namedInReadingOrder nes = \ case
 -- parameters (the type checker's @order@ list), not in the order they were
 -- written or filled in.
 --
--- Used for every named application ('bodyRead'). "Positional" in
+-- Used for a named application of a data constructor, and for a rule's where the
+-- checker filled a default ('namedArgsOf'). "Positional" in
 -- 'subjectField' means the declared order, and a default the checker adds
 -- ('supplyAppNamed') comes last in the list, so reading the list as it stands
 -- made the performer the next party-typed field after the one left out: an
@@ -4389,6 +4397,23 @@ declaredOrderArgs nes = \ case
   Just order | length order == length nes ->
     map snd (sortOn fst [ (i, a) | (i, MkNamedExpr _ _ a) <- zip order nes, i >= 0 ])
   _ -> [ a | MkNamedExpr _ _ a <- nes ]
+
+-- | The arguments of a named application in the order 'subjectField' reads them,
+-- given whether the callee is a data constructor.
+--
+-- A data constructor is read on its declared fields, so that a pinned constant
+-- and an event written the same way name the same performer, by the first actor
+-- field the constructor declares and not the one written first.
+--
+-- A RULE is read as it always was: in the order written, or in the declared
+-- order of its inputs where the checker filled a default into the call (see
+-- 'declaredOrderArgs'; @not-ok/tc/typically-actor-default@ pins that). The order
+-- a rule lists its inputs in says nothing about the fields of the act it
+-- builds, so no more is read of it than was.
+namedArgsOf :: Bool -> [NamedExpr Resolved] -> Maybe [Int] -> [Expr Resolved]
+namedArgsOf isCtor nes mo
+  | isCtor || any isDefaultFill nes = declaredOrderArgs nes mo
+  | otherwise                       = [ a | MkNamedExpr _ _ a <- nes ]
 
 -- | Recover what the performer check can read from a regulative action
 -- pattern: a bare pinned action name (already turned into a value reference by

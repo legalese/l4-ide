@@ -224,3 +224,23 @@ GIVETH A DEONTIC Who Step
 
 #TRACE `the committee is to copy` AT 0 WITH
     AT 1 PARTY `the Committee` DOES `a copy from the committee`
+
+-- A rule called with named inputs, in a pinned constant, is not read in the order
+-- the rule lists its inputs, which says nothing about the fields of the act it
+-- builds: the rule lists `recipient` first, and this act is the Council's. The
+-- contract is accepted; reading the call in the rule's order would make the
+-- Committee the performer.
+GIVEN recipient IS A Who
+      sender    IS A Who
+GIVETH A Step
+`copy by rule` recipient sender MEANS `copy to` sender recipient
+
+`the council copies the committee by rule` MEANS
+    `copy by rule` WITH sender IS `the Council`, recipient IS `the Committee`
+
+GIVETH A DEONTIC Who Step
+`the council is to copy by rule` MEANS
+    PARTY `the Council` MUST `the council copies the committee by rule` WITHIN 10
+
+#TRACE `the council is to copy by rule` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `the council copies the committee by rule`

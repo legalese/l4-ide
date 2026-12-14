@@ -3,3 +3,4 @@ executing contract `stage` at 0 with the following events: party `the Council` d
 executing contract `leave` at 0 with the following events: party `the solicitor` did `apply for leave` with `the solicitor` at 4
 executing contract `the committee copies the council` at 0 with the following events: party `the Committee` did `copy to` where `to` is `the Council` and `by` is `the Committee` at 1
 executing contract `the committee is to copy` at 0 with the following events: party `the Committee` did `a copy from the committee` at 1
+executing contract `the council is to copy by rule` at 0 with the following events: party `the Council` did `the council copies the committee by rule` at 1

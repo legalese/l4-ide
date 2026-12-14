@@ -287,10 +287,13 @@ p1 MEANS PARTY Alice MUST positional   WITHIN 10    -- ✓
 p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 ```
 
-> **Note.** With named `WITH` construction the performer is
+> **Note.** With named `WITH` construction of a data constructor the performer is
 > the first actor field _as declared_, whatever order you write the fields in,
 > whether the construction is a pinned constant, an event, or a parenthesised
-> action of an obligation. Positional `OF` is the canonical form and is always
+> action of an obligation. A rule called with named inputs, `` `copy by rule` WITH sender IS x, … ``,
+> is not: it is read by name, in the order the inputs are written, because the
+> order a rule lists its inputs in says nothing about the fields of the act it
+> builds. Positional `OF` is the canonical form and is always
 > correct; keying the performer to a role name (e.g. always `from`) is a planned
 > refinement. See the theory note, §3.
 
@@ -453,6 +456,7 @@ An input, or a constant defined as a member (`who`), is compared as if it were a
 So `PARTY Alice MUST send x Bob` is rejected as "performed by `x`, not by `Alice`", although `x` may be Alice when the rule runs.
 The same holds for an event: with `` chair MEANS `the Council` ``, the event ``PARTY chair DOES `give a direction` `the Council` dismiss`` is rejected as "performed by `the Council`, not by `chair`".
 An argument that is itself a call is passed over, and the next argument of the party type is read as the performer.
+A rule called with named inputs (`` `copy by rule` WITH sender IS x, … ``) is read by name in the order its inputs are written, and not in the order the rule lists them: that order says nothing about the fields of the act it builds.
 In an obligation, writing the action out as a constructor with its fields, with or without brackets around it, leaves an input alone.
 Wrapping it in `EXACTLY` does not: ``MUST EXACTLY (`copy to` w B1)`` is read like a call, by name, and is rejected as "performed by `w`" when `w` is an input.
 An event written with named fields is read the same careful way, on the constructor's declared fields, whatever order they are written in.

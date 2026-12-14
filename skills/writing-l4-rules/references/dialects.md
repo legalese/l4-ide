@@ -32,7 +32,7 @@ A brief that says the target is `main` means this build or a later one, and this
   Of the 108 `.l4` files under `doc/` at `b932724d3`, `main` rejects 42 and the shelf build rejects none.
   The shelf build is six commits older than that tree and still rejects none, so none of the 42 is the shelf being too old: the zero is the control.
 - **The probes.**
-  `references/dialect-probes/` holds 105 small files, each the whole of one test, named by what they show:
+  `references/dialect-probes/` holds 106 small files, each the whole of one test, named by what they show:
 
   - a number, `01` to `58`: `unstable` accepts it and `main` build 98 rejects it (but see "Build 98 to build 112": seven of them now pass on `main`);
   - `alt-`: the spelling to write on `main` instead, which passes on both;
