@@ -2,10 +2,13 @@
 --
 -- The messages for the rules in this file print a type with an inference
 -- variable in it, such as `MAYBE OF A` and a number. The checker numbers its
--- inference variables, and the numbers move whenever a rule above them changes.
--- So these rules are in a file of their own, where the numbers depend on nothing
--- else, and the rules of `action-argument-lambda-defined-below.l4`, whose
--- messages do not print one, stay apart.
+-- inference variables, and the numbers change when a declaration, a definition or
+-- a rule is added to or removed from the file, anywhere in it, the end included,
+-- because the checker reads every declaration and signature of a file before it
+-- checks any rule. A `#EVAL` line does not change them. So these rules are in a
+-- file of their own, where the numbers depend only on this file, and the rules
+-- of `action-argument-lambda-defined-below.l4`, whose messages do not print one,
+-- stay apart and are not disturbed by an edit here.
 --
 -- A value is judged by the slot where its known part fits the slot. `NOTHING` is
 -- a MAYBE and `EMPTY` is a LIST, so in the function slot of `scale` neither fits
