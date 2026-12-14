@@ -105,7 +105,10 @@ GIVETH A DEONTIC Who Step
     PARTY `the Council` MUST `copy to` (`the chair named` "Ms Ng") `the Committee` WITHIN 10
 
 -- The party is a constant of the party type that is not defined as a bare
--- constructor: it is a call, so there is no value to compare.
+-- constructor: it is a call, so there is no value to compare. `the chair named`
+-- returns the Council, so this contract binds the Council to the Committee's
+-- act and is wrong when it runs. That is the lock-in: the check does not
+-- compare a call, and a call that happens to be wrong is not refused.
 `the usual party` MEANS `the chair named` "Ms Ng"
 
 GIVETH A DEONTIC Who Step

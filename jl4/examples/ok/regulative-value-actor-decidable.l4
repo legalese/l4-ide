@@ -184,3 +184,30 @@ DECLARE Witnessed HAS
 GIVETH A DEONTIC (Party NUMBER) Witnessed
 `a first party acts before a witness` MEANS
     PARTY First MUST Witnessed Second First Second WITHIN 10
+
+-- A constant, or a rule, declared after the obligation that names it is not read:
+-- the definitions are collected in the order of the file, as it is checked. These
+-- contracts are accepted though they are wrong when they run: `late` is Carol and
+-- the act is Alice's, `lateactor` is Alice and the party is Carol, and the rule
+-- that comes later builds an act Alice performs. Declared first, each is refused:
+-- see (1), (2) and (3) in not-ok/tc/value-actor-decidable.l4.
+GIVETH A DEONTIC Actor Msg
+`a party declared below` MEANS
+    PARTY late MUST send Alice Bob WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`a performer declared below` MEANS
+    PARTY Carol MUST send lateactor Bob WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`a rule declared below` MEANS
+    PARTY Bob MUST `a rule that comes later` Alice Bob WITHIN 10
+
+late MEANS Carol
+
+lateactor MEANS Alice
+
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+`a rule that comes later` a b MEANS Msg a b "x"

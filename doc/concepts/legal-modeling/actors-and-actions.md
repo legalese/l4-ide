@@ -438,7 +438,7 @@ Two different inputs of a rule may be equal when the rule runs, and an input may
 **What it can see.**
 
 - A constructor written out: `Alice`.
-- A constant defined as a bare constructor: with `who MEANS Alice`, `who` is Alice.
+- A constant defined as a bare constructor, earlier in the same file than the obligation that names it: with `who MEANS Alice`, `who` is Alice.
 - A pinned action and a call to a rule: `eat MEANS Action OF Eater, "eat"` is performed by Eater.
   A call to a rule is read _through_ the rule's body: when the body is a constructor applied to the rule's inputs, the call's arguments are put in for the inputs, and the performer is the one the rule builds into its act.
   So `send Alice Bob` is performed by Alice, `swap Alice Bob` with `swap a b MEANS Msg OF b, a, "hi"` by Bob, and a call that leaves an input to its `TYPICALLY` default is performed by that default.
@@ -456,7 +456,7 @@ So `` PARTY `the Council` MUST `copy to` x `the Committee` `` is accepted, with 
 - the actor is computed, or is an input, a local, or a constant that is not defined as a bare constructor;
 - the performer field holds a call, a constructor with fields of its own, or a name the obligation introduces;
 - the action has no actor field (flat-union / legacy actions): nothing to check, so older contracts are untouched;
-- the action is a named constant, or a rule, declared in another file and brought in with `IMPORT` (definitions are not carried across an import), or a rule declared later in the same file than the obligation that calls it; an action written out with its fields is checked whichever file declares its constructor;
+- the action is a named constant, or a rule, declared in another file and brought in with `IMPORT` (definitions are not carried across an import), or a constant or a rule declared later in the same file than the obligation that names it (definitions are collected in the order of the file, as it is checked); an action written out with its fields is checked whichever file declares its constructor;
 - a rule's body is anything but what the check can read, as above: a conditional, a `CONSIDER`, a `WHERE`; and a rule defined by clauses is not read either;
 - the party type takes a type parameter that is not settled when the obligation is checked, as the `NUMBER` of `GIVETH A DEONTIC (Party NUMBER) Act` is not: the check cannot tell a `Party NUMBER` from a `Party STRING`, so it says nothing;
 - the party is quantified: under `EVERY m IN …` the party is the bound member, and the check is not run.

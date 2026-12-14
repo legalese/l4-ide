@@ -7,9 +7,9 @@ regulative-value-actor-constructor.l4:45:1-47:84:
   PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 5 HENCE FULFILLED
 regulative-value-actor-constructor.l4:56:1-57:70:
   PARTY `the complainant` MAY `apply for leave` a WITHIN 26 HENCE FULFILLED AND FULFILLED
-regulative-value-actor-constructor.l4:189:1-192:64:
+regulative-value-actor-constructor.l4:192:1-195:64:
   FULFILLED
-regulative-value-actor-constructor.l4:226:1-227:64:
+regulative-value-actor-constructor.l4:229:1-230:64:
   FULFILLED
-regulative-value-actor-constructor.l4:246:1-247:77:
+regulative-value-actor-constructor.l4:249:1-250:77:
   FULFILLED
