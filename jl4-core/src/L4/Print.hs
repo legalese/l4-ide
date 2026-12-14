@@ -807,25 +807,44 @@ prettyResidualObligation
   => p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
 
--- | The left operand of a residual @AND@ or @OR@, in brackets when it ends in an
--- open tail: an expression that 'openTailed' says has one, an obligation whose
--- last clause (its LEST, or its HENCE when it has no LEST) is such an
--- expression, or an @AND@ or @OR@ whose right operand ends in one. A one-line
--- @... LEST (PARTY Bob MUST pay WITHIN 3) AND PARTY Carol ...@ reads with the
--- @AND@ inside that LEST, with or without the brackets of the LEST. An
--- obligation whose last clause is a name, like @HENCE FULFILLED@, is not
--- bracketed, as before. As in 'parensIfOpenTailed', the later lines of what is
--- bracketed stay under its first line.
-parensIfEndsOpen :: LayoutPrinter a => Either RExpr (Lazy.Value a) -> Doc ann
-parensIfEndsOpen x
-  | endsOpen x = surround (align (printWithLayout x)) "(" ")"
-  | otherwise = printWithLayout x
+-- | A residual @AND@ or @OR@. The operands go on one line when they can, and an
+-- operand that something follows on its line is in brackets when it would
+-- otherwise take what follows into its own text:
+--
+-- * An obligation always ends in a clause, its LEST or its HENCE, and the
+--   @AND@ or @OR@ after it is read as part of that clause's expression, a name
+--   like @HENCE FULFILLED@ included: @... HENCE FULFILLED AND PARTY Bob ...@
+--   reads as @HENCE (FULFILLED RAND (PARTY Bob ...))@, and a rule that was
+--   fulfilled by Bob's payment is then breached. As in 'parensIfOpenTailed',
+--   the later lines of what is bracketed stay under its first line.
+-- * An operand that is still an expression is in brackets by the rule that
+--   brackets the operands of RAND and ROR in an expression ('openTailed').
+-- * An @AND@ inside an @OR@, or an @OR@ inside an @AND@, on either side, is in
+--   brackets, as in an expression, so that the grouping shows. An @AND@ inside
+--   an @AND@, and an @OR@ inside an @OR@, are one chain.
+--
+-- The last operand of the outermost operation has nothing after it, and is not
+-- bracketed.
+prettyResidualOp
+  :: LayoutPrinter a
+  => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
+prettyResidualOp followed op l r = Prettyprinter.group $ align $ vsep
+  [ operand True l
+  , case op of ValROr -> "OR"; ValRAnd -> "AND"
+  , operand followed r
+  ]
   where
-    endsOpen = \ case
-      Left e -> openTailed (carameliseNode e)
-      Right (Lazy.ValObligation _env _p _a _t f l) -> openTailed (carameliseNode (fromMaybe f l))
-      Right (Lazy.ValROp _env _op _l r) -> endsOpen r
-      Right _ -> False
+    operand isFollowed x = case x of
+      Right (Lazy.ValROp _env op' l' r')
+        | sameOp op op' -> prettyResidualOp isFollowed op' l' r'
+        | otherwise -> bracketed (prettyResidualOp False op' l' r')
+      Right Lazy.ValObligation{} | isFollowed -> bracketed (printWithLayout x)
+      Left e | isFollowed, openTailed (carameliseNode e) -> bracketed (printWithLayout x)
+      _ -> printWithLayout x
+    bracketed d = surround (align d) "(" ")"
+    sameOp ValROr ValROr = True
+    sameOp ValRAnd ValRAnd = True
+    sameOp _ _ = False
 
 -- | The operand of a HENCE or LEST, in brackets as the 'Regulative' arm of the
 -- 'Expr' printer brackets it ('parensIfNeeded') when what follows it on one line
@@ -980,15 +999,9 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
     -- @AND@ or @OR@ began: that keeps the text linear in the number of operands
     -- (an operand that began where the one before ended would indent a chain
     -- further at each link), and keeps them under the item of a list or the
-    -- argument of a constructor that holds them. The layout does not show how
-    -- @AND@ and @OR@ group. An operand that ends in an open tail is in brackets
-    -- ('parensIfEndsOpen'), so that the @AND@ or @OR@ after it is not read as
-    -- part of its last clause.
-    Lazy.ValROp _env op l r -> Prettyprinter.group $ align $ vsep
-      [ parensIfEndsOpen l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , printWithLayout r
-      ]
+    -- argument of a constructor that holds them. What is in brackets, and why,
+    -- is said at 'prettyResidualOp'.
+    Lazy.ValROp _env op l r -> prettyResidualOp False op l r
   parensIfNeeded :: Lazy.Value a -> Doc ann
   parensIfNeeded v = case v of
     Lazy.ValNumber{}               -> printWithLayout v

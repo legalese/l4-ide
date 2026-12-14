@@ -167,36 +167,60 @@ spec = describe "the result of many obligations" $ do
         ]
         `shouldReturn` outerWords "(BRANCH IF TRUE THEN FULFILLED OTHERWISE PARTY Bob MUST pay WITHIN 3)"
 
-  -- An AND or OR after an obligation that ends in an open tail, its LEST here,
-  -- would be read as part of that LEST: the obligation is in brackets. One that
-  -- ends in a name is not.
-  describe "an AND of obligations, the first of which ends in a rule" $ do
-    let andOf first = printedResultOf (Text.unlines
-          [ "DECLARE Person IS ONE OF Alice, Bob"
-          , "DECLARE Action IS ONE OF act, pay"
-          , ""
-          , "GIVETH A DEONTIC Person Action"
-          , "`a` MEANS PARTY Alice MUST act WITHIN 5" <> first
-          , ""
-          , "GIVETH A DEONTIC Person Action"
-          , "`c` MEANS PARTY Bob MUST act WITHIN 9"
-          , ""
-          , "GIVETH A DEONTIC Person Action"
-          , "`both` MEANS `a` RAND `c`"
-          , ""
-          , "#TRACE `both` AT 0 WITH"
-          , "  WAITUNTIL 1"
-          ])
-    it "brackets the first when it ends in its LEST" $ do
-      printed <- andOf " LEST (PARTY Bob MUST pay WITHIN 3)"
-      Text.words printed `shouldBe` Text.words
-        "(PARTY Alice MUST act WITHIN 4 HENCE FULFILLED LEST (PARTY Bob MUST pay WITHIN 3)) \
-        \AND PARTY Bob MUST act WITHIN 8 HENCE FULFILLED"
-    it "does not bracket the first when it ends in a name" $ do
-      printed <- andOf ""
-      Text.words printed `shouldBe` Text.words
-        "PARTY Alice MUST act WITHIN 4 HENCE FULFILLED \
-        \AND PARTY Bob MUST act WITHIN 8 HENCE FULFILLED"
+  -- An AND or OR after an obligation is read as part of the obligation's last
+  -- clause, a name like FULFILLED included: `HENCE FULFILLED AND PARTY Bob ...`
+  -- reads as `HENCE (FULFILLED RAND (PARTY Bob ...))`. Every obligation that an
+  -- AND or OR follows is in brackets, and so is an AND or an OR of the other
+  -- kind, on either side.
+  describe "an AND or an OR of obligations" $ do
+    let rules =
+          [ ("pen", "PARTY Carol MUST fix WITHIN 20")
+          , ("a", "PARTY Alice MUST act WITHIN 5")
+          , ("aL", "PARTY Alice MUST act WITHIN 5 LEST `pen`")
+          , ("aB", "PARTY Alice MUST act WITHIN 5 LEST BREACH")
+          , ("aR", "PARTY Alice MUST act WITHIN 5 LEST (PARTY Carol MUST fix WITHIN 7)")
+          , ("b", "PARTY Bob MUST pay WITHIN 9")
+          , ("c", "PARTY Carol MUST fix WITHIN 4")
+          ]
+        residual expr = Text.words <$> residualOf (rules <> [("x", expr)]) "x"
+        alice = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED"
+        bob = "PARTY Bob MUST pay WITHIN 9 HENCE FULFILLED"
+        carol = "PARTY Carol MUST fix WITHIN 4 HENCE FULFILLED"
+        aliceLest = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST (PARTY Carol MUST fix WITHIN 7)"
+    it "brackets the first when it ends in a name" $
+      residual "`a` RAND `b`" `shouldReturn` Text.words ("(" <> alice <> ") AND " <> bob)
+    it "brackets the first of an OR" $
+      residual "`a` ROR `b`" `shouldReturn` Text.words ("(" <> alice <> ") OR " <> bob)
+    it "brackets the first when it ends in a LEST that is a name" $
+      residual "`aL` RAND `b`" `shouldReturn`
+        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST pen) AND " <> bob)
+    it "brackets the first when it ends in a LEST that is a BREACH" $
+      residual "`aB` RAND `b`" `shouldReturn`
+        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST BREACH) AND " <> bob)
+    it "brackets the first when it ends in a rule" $
+      residual "`aR` RAND `b`" `shouldReturn` Text.words ("(" <> aliceLest <> ") AND " <> bob)
+    it "brackets each of three in a chain, and not the last" $
+      residual "(`a` RAND `b`) RAND `c`" `shouldReturn`
+        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
+    it "brackets the same three when the chain nests on the right" $
+      residual "`a` RAND (`b` RAND `c`)" `shouldReturn`
+        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
+    -- An AND inside an OR, and an OR inside an AND, in brackets, whichever side.
+    it "brackets an OR inside an AND on the left" $
+      residual "(`b` ROR `c`) RAND `aR`" `shouldReturn`
+        Text.words ("((" <> bob <> ") OR " <> carol <> ") AND " <> aliceLest)
+    it "brackets an OR inside an AND on the right" $
+      residual "`b` RAND (`c` ROR `aR`)" `shouldReturn`
+        Text.words ("(" <> bob <> ") AND ((" <> carol <> ") OR " <> aliceLest <> ")")
+    it "brackets an OR that begins with a rule's LEST, inside an AND" $
+      residual "(`aR` ROR `b`) RAND `c`" `shouldReturn`
+        Text.words ("((" <> aliceLest <> ") OR " <> bob <> ") AND " <> carol)
+    it "brackets an AND inside an OR on the left" $
+      residual "(`b` RAND `c`) ROR `aR`" `shouldReturn`
+        Text.words ("((" <> bob <> ") AND " <> carol <> ") OR " <> aliceLest)
+    it "brackets an AND inside an OR on the right" $
+      residual "`b` ROR (`c` RAND `aR`)" `shouldReturn`
+        Text.words ("(" <> bob <> ") OR ((" <> carol <> ") AND " <> aliceLest <> ")")
 
   linesSpec
 
@@ -464,6 +488,17 @@ wordsOfResult rule = Text.words <$> printedResultOf (Text.unlines $
   , "#TRACE `owe` AT 0 WITH"
   , "  WAITUNTIL 1"
   ])
+
+-- | The printed result of `EVALTRACE` of the rule `x` at 0, in a module of the
+-- given rules (a name and a body) over three parties.
+residualOf :: [(Text, Text)] -> Text -> IO Text
+residualOf rules x = printedResultOf $ Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
+  , "DECLARE Action IS ONE OF act, pay, fix"
+  , ""
+  ]
+  <> concat [ ["GIVETH A DEONTIC Person Action", "`" <> n <> "` MEANS " <> body, ""] | (n, body) <- rules ]
+  <> [ "#EVAL EVALTRACE `" <> x <> "` 0 (LIST)" ]
 
 -- | The characters in the printed result of a module.
 size :: Text -> IO Int
