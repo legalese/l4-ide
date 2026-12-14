@@ -176,11 +176,16 @@ export async function loadEngine(dir, log = () => {}) {
   });
   Object.assign(exportsProxy, instance.exports);
   instance.exports._initialize();
+  // The release publishes the version string as wasm-version.txt; the CI artifact of a pull request or a push to unstable
+  // carries the same string as version.txt (jl4-wasm/README.md, "Getting a Build from CI"). Neither file is required.
   let version = null;
-  try {
-    version = fs.readFileSync(`${dir}/wasm-version.txt`, "utf8").trim();
-  } catch {
-    /* optional file */
+  for (const name of ["wasm-version.txt", "version.txt"]) {
+    try {
+      version = fs.readFileSync(`${dir}/${name}`, "utf8").trim();
+      break;
+    } catch {
+      /* optional file */
+    }
   }
   return {
     x: instance.exports,

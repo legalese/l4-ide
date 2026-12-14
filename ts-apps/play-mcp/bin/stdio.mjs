@@ -4,6 +4,8 @@
 //   PLAY_MCP_DIR         the notebook's directory (required)
 //   PLAY_MCP_ENGINE_DIR  a directory holding jl4-core.mjs and jl4-core.wasm of one build (required for check, run, draw)
 //   PLAY_MCP_RENDERER_DIR the ladder renderer (for draw's SVG)
+//   PLAY_MCP_DRAW_ENGINE_DIR  optional: a second, unstable engine that draws process graphs (draw kind "process")
+//   PLAY_MCP_STATEGRAPH_DIR   optional: a copy of @viz-js/viz that turns their DOT into SVG
 //   PLAY_MCP_LOCAL_PORT  optional: ALSO serve the notebook page on http://127.0.0.1:<port>/n (the local bridge), in this process
 //   PLAY_MCP_STANDALONE  optional: the built notebook-standalone.html to serve there (the page that carries the engine)
 //   PLAY_MCP_COMMONS     "off" to offer no tools that read legalese/commons (open_from_commons, read_commons)
@@ -28,6 +30,8 @@ const server = createServer({
   pageUrl,
   engineDir: process.env.PLAY_MCP_ENGINE_DIR,
   rendererDir: process.env.PLAY_MCP_RENDERER_DIR,
+  drawEngineDir: process.env.PLAY_MCP_DRAW_ENGINE_DIR,
+  stategraphDir: process.env.PLAY_MCP_STATEGRAPH_DIR,
   log,
   callLog: fileCallLog(dir),
   commons: process.env.PLAY_MCP_COMMONS === "off" ? false : {},

@@ -7,6 +7,11 @@ import { applyBatch, setSelection, stitch, locate, view } from "./notebook.mjs";
 import { createEngine } from "./engine.mjs";
 import { loadSkills, frontmatter, SKILLS_EXT } from "./skills.mjs";
 import { renderLadder } from "./render.mjs";
+import {
+  createProcesses,
+  pageEntry,
+  LIMIT_NOTE as PROCESS_LIMIT_NOTE,
+} from "./processes.mjs";
 import { createCommons, layout, LIMITS as COMMONS_LIMITS } from "./commons.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -295,17 +300,46 @@ const OPEN_MANY = {
   },
 };
 
+// A server with a drawing engine (PLAY_MCP_DRAW_ENGINE_DIR) offers `draw` a second kind; one without it does not mention it.
+const withProcessKind = (t) => ({
+  ...t,
+  description:
+    t.description +
+    ' With kind "process": the process graph of a regulative rule (PARTY ... MUST/MAY ... HENCE/LEST), as the compiler draws it. With no function it lists the rules that have one; with function it returns the Graphviz DOT, the same graph as a structure (states and transitions, each with its label), and the build of the engine that drew it. ' +
+    PROCESS_LIMIT_NOTE,
+  inputSchema: {
+    ...t.inputSchema,
+    properties: {
+      kind: {
+        type: "string",
+        enum: ["logic_map", "process"],
+        description:
+          "logic_map (the default): the ladder diagram of a decision function. process: the state graph of a regulative rule.",
+      },
+      ...t.inputSchema.properties,
+    },
+  },
+});
+
 const NO_NOTEBOOK_ARG = new Set(["get_guide", "probe_limits", "new_notebook"]);
 /** The tool list for a mode: with rooms, every notebook tool takes `notebook` (required) and new_notebook exists.
  *  probe_limits (the last of BASE_TOOLS) is offered only when asked for (PLAY_MCP_PROBE_LIMITS=1): ruled 2026-12-04,
  *  "stop offering the connection-test tool". A call to it when it is not offered is refused like any unknown tool. */
-export function toolsFor(multi, withCommons = true, probeLimits = false) {
+export function toolsFor(
+  multi,
+  withCommons = true,
+  probeLimits = false,
+  withProcesses = false,
+) {
   const commonsTools = withCommons
     ? [multi ? OPEN_MANY : OPEN_ONE, READ_COMMONS]
     : [];
   const probe = probeLimits ? [BASE_TOOLS.at(-1)] : [];
-  if (!multi) return [...BASE_TOOLS.slice(0, -1), ...commonsTools, ...probe];
-  const withNb = BASE_TOOLS.map((t) =>
+  const base = withProcesses
+    ? BASE_TOOLS.map((t) => (t.name === "draw" ? withProcessKind(t) : t))
+    : BASE_TOOLS;
+  if (!multi) return [...base.slice(0, -1), ...commonsTools, ...probe];
+  const withNb = base.map((t) =>
     NO_NOTEBOOK_ARG.has(t.name)
       ? t
       : {
@@ -352,6 +386,9 @@ const textResult = (text) => ({
 
 /**
  * store: from openStore. engineDir: dir with jl4-core.{mjs,wasm}. rendererDir: dir with the ladder renderer's core/ and svg/.
+ * drawEngineDir: a SECOND engine, an unstable build that exports l4_state_graph_by_name, used only to draw process graphs
+ * (without it there is no Processes block, no `kind: "process"` and nothing else changes). stategraphDir: a copy of the
+ * @viz-js/viz package that turns their DOT into SVG (stategraph.mjs).
  * skillDirs: skill directories to serve over MCP (default: this package's l4-notebook skill; [] serves none).
  * commons: options for createCommons (tests pass {fetchFn}), or false to offer no commons tools.
  */
@@ -362,6 +399,8 @@ export function createServer({
   pageUrl = null,
   engineDir,
   rendererDir,
+  drawEngineDir,
+  stategraphDir,
   skillDirs = [DEFAULT_SKILL_DIR],
   log = () => {},
   callLog = null,
@@ -371,6 +410,9 @@ export function createServer({
 }) {
   const engine = engineDir
     ? createEngine(engineDir, { timeoutMs: engineTimeoutMs, log })
+    : null;
+  const drawEngine = drawEngineDir
+    ? createEngine(drawEngineDir, { timeoutMs: engineTimeoutMs, log })
     : null;
   const E = (fn, args) => {
     if (!engine)
@@ -386,10 +428,22 @@ export function createServer({
   const multi = !!rooms;
   const pageLink = () => (typeof pageUrl === "function" ? pageUrl() : pageUrl);
   const commons = commonsOpts === false ? null : createCommons(commonsOpts);
-  const TOOL_LIST = toolsFor(multi, !!commons, probeLimits);
+  const TOOL_LIST = toolsFor(multi, !!commons, probeLimits, !!drawEngine);
   /** The notebook a call is about. */
   const S = (args) => (multi ? rooms.get(args.notebook) : store);
   const viewCache = new Map(); // dir -> {version, value}
+  // How many errors the main engine's check found, per notebook version: the page's `view` and the process drawings both
+  // need it, and a check of a big notebook takes seconds.
+  const errorsCache = new Map(); // dir -> {version, errors}
+  const errorCount = async (store, s, text) => {
+    const hit = errorsCache.get(store.dir);
+    if (hit && hit.version === s.version) return hit.errors;
+    const diags = JSON.parse(await E("l4_check", [text]));
+    const errors = diags.filter((d) => d.severity === 1).length;
+    errorsCache.set(store.dir, { version: s.version, errors });
+    return errors;
+  };
+  const processes = createProcesses({ drawEngine, stategraphDir, errorCount });
   const skills = loadSkills(skillDirs);
   log(
     `skills: ${skills.skills.map((s) => s.uri).join(", ") || "none"} (${skills.totalBytes} bytes)`,
@@ -441,6 +495,53 @@ export function createServer({
     }
     return out;
   };
+
+  // draw with kind "process": the state graph of a regulative rule, from the drawing engine. DOT and structure for Claude;
+  // the SVG only when asked for (the page gets its drawings from `processes`).
+  const strip = (n) => String(n).replaceAll("`", "");
+  async function drawProcess(args) {
+    if (!processes.available)
+      return {
+        error:
+          "this server has no engine for process graphs (PLAY_MCP_DRAW_ENGINE_DIR is not set)",
+        isError: true,
+      };
+    const { function: fn, svg } = args;
+    const store = S(args);
+    const s = store.read();
+    const l = await processes.list(store, s);
+    const base = { version: s.version, kind: "process" };
+    if (l.errors > 0)
+      return {
+        ...base,
+        error: `the notebook has ${l.errors} error${l.errors === 1 ? "" : "s"}, so no process graph is drawn: call check and fix them first`,
+        isError: true,
+      };
+    const names = l.functions.map((f) => f.function);
+    if (fn === undefined)
+      return { ...base, engine: processes.engineVersion(), functions: names };
+    const want = names.find((n) => n === fn || strip(n) === strip(fn));
+    if (!want)
+      return {
+        ...base,
+        error: `no process graph for ${JSON.stringify(fn)}; rules with one: ${names.join(", ") || "none"}`,
+        isError: true,
+      };
+    const d = await processes.draw(store, s, want, { svg: !!svg });
+    if (d.error)
+      return { ...base, function: want, error: d.error, isError: true };
+    return {
+      ...base,
+      function: want,
+      engine: d.engine,
+      dot: d.dot,
+      structure: d.structure,
+      ...(d.structure.states.some((x) => x.dead_end)
+        ? { limit: PROCESS_LIMIT_NOTE }
+        : {}),
+      ...(svg ? { svg: d.svg ?? null, svg_error: d.svgError } : {}),
+    };
+  }
 
   const tools = {
     get_guide: () => ({ __text: guideText() }),
@@ -526,7 +627,13 @@ export function createServer({
       };
     },
     draw: async (args = {}) => {
-      const { function: fn, svg } = args;
+      const { function: fn, svg, kind } = args;
+      if (kind !== undefined && kind !== "logic_map" && kind !== "process")
+        return {
+          error: `kind must be "logic_map" or "process", not ${JSON.stringify(kind)}`,
+          isError: true,
+        };
+      if (kind === "process") return drawProcess(args);
       const s = S(args).read();
       const { text } = stitch(s.cells);
       const uri = "file:///notebook.l4";
@@ -721,6 +828,10 @@ export function createServer({
       const { text, spans } = stitch(s.cells);
       const uri = "file:///notebook.l4";
       const diags = JSON.parse(await E("l4_check", [text]));
+      errorsCache.set(store.dir, {
+        version: s.version,
+        errors: diags.filter((d) => d.severity === 1).length,
+      });
       const diagnostics = capDiags(
         diags.map((d) => ({
           ...where(spans, d.range),
@@ -784,6 +895,45 @@ export function createServer({
       };
       viewCache.set(store.dir, { version: s.version, value });
       return value;
+    },
+    /**
+     * Page only (not offered to Claude): the Processes block. Without a drawing engine: {available:false}, and the page shows
+     * no block. {list:true} gives the rules that have a process graph; {function} draws one; neither draws them all
+     * (one engine call each). Drawn from the notebook as the server holds it, and only when the main check has no errors.
+     */
+    processes: async (args = {}) => {
+      if (!processes.available) return { available: false };
+      const store = S(args);
+      const s = store.read();
+      const l = await processes.list(store, s);
+      const base = {
+        available: true,
+        version: s.version,
+        engine: processes.engineVersion(),
+        errors: l.errors,
+      };
+      if (l.errors > 0) return { ...base, functions: [], processes: [] };
+      if (args.list) return { ...base, functions: l.functions };
+      const wanted =
+        args.function === undefined
+          ? l.functions
+          : l.functions.filter((f) => f.function === args.function);
+      if (args.function !== undefined && !wanted.length)
+        return {
+          ...base,
+          functions: l.functions,
+          error: `no process graph for ${JSON.stringify(args.function)}`,
+          isError: true,
+        };
+      const out = [];
+      for (const f of wanted)
+        out.push(
+          pageEntry(
+            f,
+            await processes.draw(store, s, f.function, { svg: true }),
+          ),
+        );
+      return { ...base, functions: l.functions, processes: out };
     },
     probe_limits: async ({ bytes, seconds }) => {
       if (multi && (bytes > 4_000_000 || seconds > 300))
@@ -947,6 +1097,7 @@ export function createServer({
     "view",
     "new_notebook",
     "draw",
+    "processes",
   ]);
   async function handlePage(name, args) {
     if (!PAGE_TOOLS.has(name))
@@ -976,7 +1127,13 @@ export function createServer({
     });
     return { status: 200, body: { ...out, isError } };
   }
-  return { handleRpc, handlePage, tools, multi, close: () => engine?.close() };
+  return {
+    handleRpc,
+    handlePage,
+    tools,
+    multi,
+    close: () => Promise.all([engine?.close(), drawEngine?.close()]),
+  };
 }
 
 /** Append-only JSON-lines call log, one line per call, beside the notebook. */
