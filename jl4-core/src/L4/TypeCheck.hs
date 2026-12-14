@@ -5777,7 +5777,7 @@ prettyCheckError (ActionPatternReference n referent) =
   -- the referent, and the one thing to do if a placeholder was meant. Nothing else.
   [ "In this action, " <> quotedName n <> " refers to"
   , ""
-  , "  " <> prettyNameWithRange referent
+  , "  " <> prettyLayout referent <> definedAt (rangeOf referent)
   , ""
   , "If you wanted a placeholder variable that matches any value, choose a name not already taken."
   ]

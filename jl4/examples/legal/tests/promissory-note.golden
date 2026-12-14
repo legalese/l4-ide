@@ -5,21 +5,21 @@ promissory-note.l4:92:27-39:
   I found a problem while checking the definition of `Payment Obligations`:
     In this action, `The Lender` refers to
     
-      The Lender (qualified at section Promissory Note.Parties) (at promissory-note.l4:46:1-13)
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 promissory-note.l4:105:35-47:
   I found a problem while checking the definition of `Payment Obligations`:
     In this action, `The Lender` refers to
     
-      The Lender (qualified at section Promissory Note.Parties) (at promissory-note.l4:46:1-13)
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 promissory-note.l4:113:43-55:
   I found a problem while checking the definition of `Payment Obligations`:
     In this action, `The Lender` refers to
     
-      The Lender (qualified at section Promissory Note.Parties) (at promissory-note.l4:46:1-13)
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 promissory-note.l4:167:1-30:

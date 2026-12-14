@@ -1173,7 +1173,7 @@ The positions are those of the prelude's own source, and change when it does.
 ```text
 In this action, `standard deposit` refers to
 
-  `standard deposit` (at lease.l4:4:1-19)
+  `standard deposit` (defined at lease.l4:4:1-19)
 
 If you wanted a placeholder variable that matches any value, choose a name not already taken.
 ```

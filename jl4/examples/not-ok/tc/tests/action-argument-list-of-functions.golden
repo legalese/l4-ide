@@ -54,6 +54,6 @@ File: action-argument-list-of-functions.l4
   Message:
     In this action, `some numbers` refers to
 
-      `some numbers` (at action-argument-list-of-functions.l4:26:1-15)
+      `some numbers` (defined at action-argument-list-of-functions.l4:26:1-15)
 
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
