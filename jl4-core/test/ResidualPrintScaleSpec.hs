@@ -14,7 +14,7 @@
 -- column an @AND@ or @OR@ stands at inside a list, a constructor or a record.
 --
 -- See 'L4.Print.prettyResidualObligation'. Not covered: a list of obligations
--- that each hold an obligation in their HENCE or LEST.
+-- that each hold a part on lines of their own (a BRANCH in the HENCE, say).
 module ResidualPrintScaleSpec (spec) where
 
 import Control.Monad (unless)
