@@ -734,37 +734,43 @@ parensIfOpenTailed e
   -- `(PARTY Buyer` then `MUST pay ...`, it did not parse.
   | openTailed (carameliseNode e) = surround (align (printWithLayout e)) "(" ")"
   | otherwise                     = printWithLayout e
-  where
-    openTailed = \ case
-      -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
-      -- connective. See the note above — bare, these re-associate silently.
-      And{}         -> True
-      Or{}          -> True
-      RAnd{}        -> True
-      ROr{}         -> True
-      Implies{}     -> True
-      App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
-      AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
-      Concat{}      -> True  -- comma list
-      List{}        -> True  -- comma list
-      Consider{}    -> True  -- open branch list
-      MultiWayIf{}  -> True  -- open arm list
-      IfThenElse{}  -> True  -- the ELSE branch keeps consuming
-      Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
-      LetIn{}       -> True  -- the IN body keeps consuming
-      Where{}       -> True  -- open local-declaration block
-      Lam{}         -> True  -- the YIELD body keeps consuming
-      Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
-      Breach{}      -> True  -- open BY/BECAUSE clauses
-      Refuse{}      -> False -- REFUSE plus a literal: no open tail
-      -- `NOT` binds LOOSER than the connectives, not tighter: measured,
-      -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
-      -- conjunct is always bracketed — inheriting the operand's tail was not
-      -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
-      Not{}         -> True
-      Post{}        -> True  -- three juxtaposed arguments
-      Event{}       -> True
-      _             -> False
+
+-- | Does the expression print with an OPEN TAIL: a comma list, a clause list, a
+-- binding group, or a grouping that a connective after it would join? See
+-- 'parensIfOpenTailed'; the caller applies `carameliseNode` first, so that the
+-- classification is of what is printed.
+openTailed :: Expr a -> Bool
+openTailed = \ case
+  -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
+  -- connective. See the note on 'parensIfOpenTailed' — bare, these re-associate
+  -- silently.
+  And{}         -> True
+  Or{}          -> True
+  RAnd{}        -> True
+  ROr{}         -> True
+  Implies{}     -> True
+  App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
+  AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
+  Concat{}      -> True  -- comma list
+  List{}        -> True  -- comma list
+  Consider{}    -> True  -- open branch list
+  MultiWayIf{}  -> True  -- open arm list
+  IfThenElse{}  -> True  -- the ELSE branch keeps consuming
+  Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
+  LetIn{}       -> True  -- the IN body keeps consuming
+  Where{}       -> True  -- open local-declaration block
+  Lam{}         -> True  -- the YIELD body keeps consuming
+  Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
+  Breach{}      -> True  -- open BY/BECAUSE clauses
+  Refuse{}      -> False -- REFUSE plus a literal: no open tail
+  -- `NOT` binds LOOSER than the connectives, not tighter: measured,
+  -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
+  -- conjunct is always bracketed — inheriting the operand's tail was not
+  -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
+  Not{}         -> True
+  Post{}        -> True  -- three juxtaposed arguments
+  Event{}       -> True
+  _             -> False
 
 -- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
 -- obligation in a constructor or a list. It prints on one line when it can.
@@ -796,6 +802,26 @@ prettyResidualObligation
   :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t, LayoutPrinterWithName n)
   => p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
+
+-- | The left operand of a residual @AND@ or @OR@, in brackets when it ends in an
+-- open tail: an expression that 'openTailed' says has one, an obligation whose
+-- last clause (its LEST, or its HENCE when it has no LEST) is such an
+-- expression, or an @AND@ or @OR@ whose right operand ends in one. A one-line
+-- @... LEST (PARTY Bob MUST pay WITHIN 3) AND PARTY Carol ...@ reads with the
+-- @AND@ inside that LEST, with or without the brackets of the LEST. An
+-- obligation whose last clause is a name, like @HENCE FULFILLED@, is not
+-- bracketed, as before. As in 'parensIfOpenTailed', the later lines of what is
+-- bracketed stay under its first line.
+parensIfEndsOpen :: LayoutPrinter a => Either RExpr (Lazy.Value a) -> Doc ann
+parensIfEndsOpen x
+  | endsOpen x = surround (align (printWithLayout x)) "(" ")"
+  | otherwise = printWithLayout x
+  where
+    endsOpen = \ case
+      Left e -> openTailed (carameliseNode e)
+      Right (Lazy.ValObligation _env _p _a _t f l) -> openTailed (carameliseNode (fromMaybe f l))
+      Right (Lazy.ValROp _env _op _l r) -> endsOpen r
+      Right _ -> False
 
 -- | The operand of a HENCE or LEST, in brackets as the 'Regulative' arm of the
 -- 'Expr' printer brackets it ('parensIfNeeded': all but a literal, a name, a
@@ -947,9 +973,11 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
     -- (an operand that began where the one before ended would indent a chain
     -- further at each link), and keeps them under the item of a list or the
     -- argument of a constructor that holds them. The layout does not show how
-    -- @AND@ and @OR@ group.
+    -- @AND@ and @OR@ group. An operand that ends in an open tail is in brackets
+    -- ('parensIfEndsOpen'), so that the @AND@ or @OR@ after it is not read as
+    -- part of its last clause.
     Lazy.ValROp _env op l r -> Prettyprinter.group $ align $ vsep
-      [ printWithLayout l
+      [ parensIfEndsOpen l
       , case op of ValROr -> "OR"; ValRAnd -> "AND"
       , printWithLayout r
       ]
