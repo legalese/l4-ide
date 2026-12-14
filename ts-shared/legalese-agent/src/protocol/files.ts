@@ -122,6 +122,14 @@ const sessionKind: Check<string | undefined> = (v) =>
   typeof v === 'string' && SESSION_KIND_RE.test(v) ? v : undefined
 
 /** The session's options, or undefined when they aren't valid. */
+function hasControlCharacter(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x20 || c === 0x7f) return true
+  }
+  return false
+}
+
 const sessionOptions: Check<SessionOptions | undefined> = (v) => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined
   const entries = Object.entries(v as Record<string, unknown>)
@@ -134,7 +142,7 @@ const sessionOptions: Check<SessionOptions | undefined> = (v) => {
     else if (
       typeof value === 'string' &&
       value.length <= SESSION_OPTION_VALUE_MAX &&
-      !/[\u0000-\u001f\u007f]/.test(value)
+      !hasControlCharacter(value)
     ) {
       out[key] = value
     } else return undefined
