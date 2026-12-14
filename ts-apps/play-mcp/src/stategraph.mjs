@@ -48,7 +48,28 @@ export function createRenderer(
       `too large to draw: Graphviz did not finish laying it out within ${secs} s, so it was stopped`,
   });
   return {
-    render: (dot) => eng.call("render", [dot]),
+    /**
+     * An error from here is either safe to show the caller (Graphviz's own words when it refuses the DOT, or "too large to draw"
+     * when it ran out of time) or it is the server's business: the renderer would not load, or its thread died. The reason of the
+     * second kind, which names the server's files, goes to the log; the caller is told only that the renderer is not working,
+     * and `retry` is true, because a renderer repaired while the server runs should be asked again.
+     */
+    async render(dot) {
+      try {
+        return await eng.call("render", [dot]);
+      } catch (e) {
+        const message = String((e && e.message) || e);
+        if (e?.timeout || message.startsWith("Graphviz could not render"))
+          throw e;
+        log(`state-graph renderer: ${message}`);
+        throw Object.assign(
+          new Error(
+            "the state-graph renderer is not working on this server (the reason is in the server's log)",
+          ),
+          { retry: true },
+        );
+      }
+    },
     close: () => eng.close(),
   };
 }

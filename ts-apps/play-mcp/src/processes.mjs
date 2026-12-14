@@ -170,7 +170,12 @@ export function createProcesses({
             )
       ).then(
         (x) => ({ svg: x }),
-        (e) => ({ svgError: String(e.message || e) }),
+        (e) => {
+          // A failure that is the same next time (Graphviz refusing this DOT, a layout that ran out of time) is remembered with
+          // the drawing; one that may not be (the renderer would not start) is asked again on the next call.
+          if (e?.retry) d.svgP = undefined;
+          return { svgError: String(e.message || e) };
+        },
       );
       return { ...d, ...(await d.svgP) };
     },

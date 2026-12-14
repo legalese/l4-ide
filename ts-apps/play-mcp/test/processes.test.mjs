@@ -181,14 +181,14 @@ test(
   },
 );
 
-test("createRenderer without a directory says which variable to set; a directory with no renderer says it did not load", async () => {
+test("createRenderer without a directory says which variable to set; a directory with no renderer says the renderer is not working", async () => {
   assert.throws(
     () => SG.createRenderer(undefined),
     /PLAY_MCP_STATEGRAPH_DIR is not set/,
   );
   const r = SG.createRenderer(tmpRoot);
   try {
-    await assert.rejects(r.render(DOT), /did not load/);
+    await assert.rejects(r.render(DOT), /renderer is not working/);
   } finally {
     await r.close();
   }
@@ -1118,6 +1118,73 @@ test(
         multi,
         "notebook stays required exactly in the many-notebook mode",
       );
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A renderer that will not start: what the caller is told, and what is remembered.
+test("a renderer that will not load tells the caller nothing about the server's filesystem, and the server's log has it", async () => {
+  const lines = [];
+  const r = SG.createRenderer(tmpRoot, { log: (l) => lines.push(String(l)) });
+  try {
+    const e = await r.render(DOT).then(
+      () => null,
+      (x) => x,
+    );
+    assert.ok(e, "it was refused");
+    assert.ok(
+      !e.message.includes(tmpRoot) && !e.message.includes(os.tmpdir()),
+      `the message names a path: ${e.message}`,
+    );
+    assert.match(e.message, /renderer/);
+    assert.equal(e.retry, true, "a later call may find it repaired");
+    assert.ok(
+      lines.some((l) => l.includes(tmpRoot)),
+      `the log has the path: ${lines.join(" | ").slice(0, 200)}`,
+    );
+  } finally {
+    await r.close();
+  }
+});
+
+test(
+  "through the server: a renderer directory that is wrong shows no path in the figure, and is asked again once it is repaired (the failure is not remembered)",
+  {
+    skip: skip(
+      MAIN && DRAW && VIZ,
+      "the engines and the renderer are not all set",
+    ),
+    timeout: 60000,
+  },
+  async () => {
+    const dir = fs.mkdtempSync(path.join(tmpRoot, "viz-"));
+    const { server, page } = await serverWith({ stategraphDir: dir }, SALE);
+    try {
+      const [bad] = (await page({ function: "sale" })).processes;
+      assert.equal(bad.svg, null);
+      assert.ok(bad.error, "the figure says why");
+      assert.ok(
+        !bad.error.includes(dir),
+        `the figure names a path: ${bad.error}`,
+      );
+      assert.ok(
+        !bad.error.includes(os.tmpdir()),
+        `the figure names a path: ${bad.error}`,
+      );
+      // Repair it while the server runs: the same rule of the same version is drawn on the next ask.
+      fs.cpSync(path.join(VIZ, "dist"), path.join(dir, "dist"), {
+        recursive: true,
+      });
+      fs.copyFileSync(
+        path.join(VIZ, "package.json"),
+        path.join(dir, "package.json"),
+      );
+      const [good] = (await page({ function: "sale" })).processes;
+      assert.equal(good.error, null, good.error);
+      assert.ok(good.svg.startsWith("<svg "));
+    } finally {
+      await server.close();
     }
   },
 );
