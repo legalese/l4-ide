@@ -733,24 +733,51 @@ extractStateGraph m = case extractStateGraphs m of
 -- regulative, in declaration order, with its drawn name and peeled body.
 --
 -- Whether a body is regulative can depend on which /other/ rules are: a
--- @CONSIDER@ whose arms only name rules ('deonticArm') is regulative exactly
--- when one of them is. So this is the least fixed point of that question,
--- found by asking it again with the answer so far until the answer stops
--- growing. It does stop: each round can only add rules, and there are only
--- as many rules as @DECIDE@s. A rule that names itself, or two that name each
--- other, and nothing else, are never regulative by that route alone, because
--- the first round has no rule to start from.
+-- @CONSIDER@ whose arms are calls of rules is regulative exactly when those
+-- rules are. So this is a fixed point, found in two stages.
+--
+-- __The least fixed point first__ ('SomeArm'): a @CONSIDER@ is a candidate as
+-- soon as ONE arm shows it is deontic — written out, @FULFILLED@, @BREACH@, or
+-- a call of a rule already found. Each round can only add rules and there are
+-- only as many rules as @DECIDE@s, so it stops. A rule that names itself, or
+-- two that name each other, and nothing else, are never candidates, because
+-- the first round has no rule to start from; and that is right, since nothing
+-- in them says what type they are (@fact n@ names itself too).
+--
+-- __Then the greatest fixed point inside it__ ('EveryArm'): a candidate stays
+-- only while EVERY arm it can reach is one the extractor can follow, with
+-- "can follow" read against the rules that stay. An arm it cannot follow — an
+-- imported rule, a DEONTIC input or pattern variable, a @RECORD@ or @COMMIT@,
+-- a call of a rule that is not regulative — would be drawn as a state with
+-- nothing after it, and a dominator answer would then be about a hole. So a
+-- @CONSIDER@ with one is no rule, exactly as on the base (review of
+-- 2c64a4b8fe, finding I2). The test has to be a greatest fixed point and not
+-- a second least one because rules are followable through one another: a
+-- @CONSIDER@ that names itself beside an obligation, as a renewal does, or two
+-- that name each other with one obligation between them, must each count on
+-- the strength of the other.
 regulativeRulesInOrder :: Section Resolved -> [(Unique, (Text, Expr Resolved))]
-regulativeRulesInOrder section = settle Set.empty
+regulativeRulesInOrder section = shrink (settle Set.empty)
   where
+    decides = decidesOf section
+
     settle known =
       let found =
             [ (u, (nm, regExpr))
-            | (u, nm, body) <- decidesOf section
-            , Just regExpr <- [findRegulativeExpr known body]
+            | (u, nm, body) <- decides
+            , Just regExpr <- [findRegulativeExpr SomeArm known body]
             ]
           known' = Set.fromList (map fst found)
        in if known' == known then found else settle known'
+
+    shrink found =
+      let known = Set.fromList (map fst found)
+          kept =
+            [ (u, (nm, regExpr))
+            | (u, (nm, body)) <- found
+            , Just regExpr <- [findRegulativeExpr EveryArm known body]
+            ]
+       in if length kept == length found then found else shrink kept
 
 -- | The @DECIDE@s of a section, subsections included, in declaration order:
 -- the 'Unique' of each, its drawn name, and its body.
@@ -762,6 +789,12 @@ decidesOf (MkSection _ _ _ _ decls) = concatMap ofDecl decls
         [(getUnique name, resolvedToText name, body)]
       Section _ sec -> decidesOf sec
       _ -> []
+
+-- | What it takes for a @CONSIDER@ to count: one arm that shows it is deontic
+-- ('SomeArm', the first stage of 'regulativeRulesInOrder'), or every arm the
+-- extractor can follow ('EveryArm', the second, and the only one that decides
+-- whether a @CONSIDER@ is DRAWN).
+data ArmTest = SomeArm | EveryArm
 
 -- | Find a regulative expression in an expression tree, given the rules
 -- already known to be regulative (see 'regulativeRulesInOrder').
@@ -780,49 +813,90 @@ decidesOf (MkSection _ _ _ _ decls) = concatMap ofDecl decls
 -- a module full of obligations. All three regulative rules in
 -- @jl4\/examples\/legal\/regcf\/regcf.l4@ were in that position.
 --
--- @CONSIDER … WHEN … OTHERWISE …@ counts on the same footing, and for the
--- same reason: a duty that depends on what an earlier act decided is written
+-- @CONSIDER … WHEN … OTHERWISE …@ counts too, and for the same reason: a duty
+-- that depends on what an earlier act decided is written
 -- @CONSIDER the decision WHEN … THEN \<the duty that follows\>@, and until
 -- 2026-12-14 a rule so written was no rule here, so a @HENCE@ into it drew a
--- dead-end stub. Its test is 'deonticArm', which is wider than the @IF@'s:
--- see there for why.
+-- dead-end stub. Its test is not the @IF@'s: see 'ArmTest'.
 --
 -- A conditional whose arms are all non-regulative is still not a regulative
 -- rule, and still yields 'Nothing': the test is on the arms, not on the shape.
-findRegulativeExpr :: Set Unique -> Expr Resolved -> Maybe (Expr Resolved)
-findRegulativeExpr known expr = case expr of
+findRegulativeExpr :: ArmTest -> Set Unique -> Expr Resolved -> Maybe (Expr Resolved)
+findRegulativeExpr test known expr = case expr of
   Regulative{} -> Just expr
   RAnd{}       -> Just expr
   ROr{}        -> Just expr
-  Where _ e _  -> findRegulativeExpr known e
-  LetIn _ _ e  -> findRegulativeExpr known e
+  Where _ e _  -> findRegulativeExpr test known e
+  LetIn _ _ e  -> findRegulativeExpr test known e
   IfThenElse{}
-    | any (isJust . findRegulativeExpr known . snd) (guardedIfBranches expr) -> Just expr
-  Consider _ _ branches
-    | any (\(MkBranch _ _ arm) -> deonticArm known arm) branches -> Just expr
+    | any (isJust . findRegulativeExpr test known . snd) (guardedIfBranches expr) -> Just expr
+  Consider{}
+    | considerCounts test known expr -> Just expr
   _            -> Nothing
 
--- | Is this a @CONSIDER@ arm that makes the @CONSIDER@ regulative?
---
--- Yes for what 'findRegulativeExpr' already accepts, and also for the three
--- things a @HENCE@ or @LEST@ can point at without being regulative on its own
--- ('classifyTarget'): @FULFILLED@, @BREACH@, and the name of a rule that is
--- regulative. The @IF@ does not accept these. Measured 2026-12-14 on an
--- encoding of a professional-discipline process, which writes the step after
--- each body's decision as a @CONSIDER@: one with the arms @FULFILLED@ and the
--- name of a rule, and one whose arms are all calls of rules. Under the
--- narrower test neither was a rule, and the map stopped at each of them.
+-- | Does a @CONSIDER@ count, by the given test? Only the arms it can reach
+-- are asked ('guardedConsiderBranches' stops at the first catch-all), and a
+-- @CONSIDER@ with none counts for nothing.
+considerCounts :: ArmTest -> Set Unique -> Expr Resolved -> Bool
+considerCounts test known expr = case map snd (guardedConsiderBranches expr) of
+  [] -> False
+  arms -> case test of
+    SomeArm  -> any (evidenceArm known) arms
+    EveryArm -> all (followableArm known) arms
+
+-- | Does this @CONSIDER@ arm show that the @CONSIDER@ is deontic? Yes for what
+-- 'findRegulativeExpr' already accepts, and also for the three things a
+-- @HENCE@ or @LEST@ can point at without being regulative on its own
+-- ('classifyTarget'): @FULFILLED@, @BREACH@, and the name of a rule already
+-- found. Measured 2026-12-14 on an encoding of a professional-discipline
+-- process, which writes the step after each body's decision as a @CONSIDER@:
+-- one with the arms @FULFILLED@ and the name of a rule, and one whose arms
+-- are all calls of rules. Under the @IF@'s test neither was a rule, and the
+-- map stopped at each of them.
 --
 -- A BOOLEAN @CONSIDER@ is not caught by this: @TRUE@, a comparison and a call
 -- of a boolean decide are none of the things above.
-deonticArm :: Set Unique -> Expr Resolved -> Bool
-deonticArm known = \case
+evidenceArm :: Set Unique -> Expr Resolved -> Bool
+evidenceArm known = \case
   App _ name [] | isFulfilled name -> True
   App _ name _ -> getUnique name `Set.member` known
   Breach{} -> True
-  Where _ e _ -> deonticArm known e
-  LetIn _ _ e -> deonticArm known e
-  e -> isJust (findRegulativeExpr known e)
+  Where _ e _ -> evidenceArm known e
+  LetIn _ _ e -> evidenceArm known e
+  e -> isJust (findRegulativeExpr SomeArm known e)
+
+-- | Can the extractor follow this @CONSIDER@ arm — would 'wireTarget' draw
+-- something with a way out of it? A written-out obligation, @FULFILLED@,
+-- @BREACH@, a call of a rule that is regulative, and the junctions made of
+-- those. Anything else ends in a state with nothing after it.
+--
+-- Deliberately not asked of what is /inside/ an obligation: its own @HENCE@
+-- and @LEST@ are the obligation's business and are drawn the same way
+-- wherever the obligation stands. A @RAND@ or @ROR@ is asked of both
+-- operands, since each operand is an arm of the junction it makes.
+--
+-- An @IF@ arm is followable only when the @IF@ is itself something
+-- 'findRegulativeExpr' accepts, which is the test 'extractIf' applies before
+-- it draws one, and when every branch of it is followable in turn. An @IF@
+-- over nothing but rule names fails the first and so is not followable: it
+-- would be drawn as a state called @one of@ with nothing after it (review of
+-- 2c64a4b8fe, finding I3). Widening the @IF@'s own test to match would change
+-- what every @IF@ draws, and this change is about the @CONSIDER@.
+followableArm :: Set Unique -> Expr Resolved -> Bool
+followableArm known = \case
+  App _ name [] | isFulfilled name -> True
+  App _ name _ -> getUnique name `Set.member` known
+  Breach{} -> True
+  Regulative{} -> True
+  RAnd _ a b -> followableArm known a && followableArm known b
+  ROr _ a b -> followableArm known a && followableArm known b
+  Where _ e _ -> followableArm known e
+  LetIn _ _ e -> followableArm known e
+  e@IfThenElse{} ->
+    isJust (findRegulativeExpr EveryArm known e)
+      && all (followableArm known . snd) (guardedIfBranches e)
+  e@Consider{} -> considerCounts EveryArm known e
+  _ -> False
 
 -- | Peel a chain of @IF c THEN a ELSE b@ into guarded branches.
 --
@@ -1098,7 +1172,7 @@ extractIf :: Maybe StateId -> Expr Resolved -> ExtractM ()
 extractIf mFromState expr = do
   known <- knownRules
   let branches = guardedIfBranches expr
-  when (any (isJust . findRegulativeExpr known . snd) branches) $
+  when (any (isJust . findRegulativeExpr EveryArm known . snd) branches) $
     extractIfFan mFromState branches
 
 -- | Extract a @CONSIDER@ whose arms are regulative as a guarded @OneOf@
@@ -1111,15 +1185,16 @@ extractIf mFromState expr = do
 -- names a rule continues into that rule, and one that is @FULFILLED@ or
 -- @BREACH@ points straight at the terminal.
 --
--- A @CONSIDER@ none of whose arms is regulative ('deonticArm') produces
+-- A @CONSIDER@ that is not drawable ('considerCounts' by 'EveryArm') produces
 -- nothing, so an ordinary @CONSIDER@ reached through a @HENCE@ target does not
--- manufacture a spurious gateway.
+-- manufacture a spurious gateway, and an arm the extractor cannot follow does
+-- not turn a @CONSIDER@ into a junction with a hole in it.
 extractConsider :: Maybe StateId -> Expr Resolved -> ExtractM ()
 extractConsider mFromState expr = do
   known <- knownRules
-  let branches = guardedConsiderBranches expr
-  when (any (deonticArm known . snd) branches) $
-    extractGuardedFan OneOf "CONSIDER" mFromState [(Just g, b) | (g, b) <- branches]
+  when (considerCounts EveryArm known expr) $
+    extractGuardedFan OneOf "CONSIDER" mFromState
+      [(Just g, b) | (g, b) <- guardedConsiderBranches expr]
 
 -- | The rules of the module that are regulative, by 'Unique'.
 knownRules :: ExtractM (Set Unique)

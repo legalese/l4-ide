@@ -418,6 +418,16 @@ junctionId sg = case [ s.stateId | s <- sg.sgStates, s.stateFan /= Linear ] of
   [j] -> j
   js  -> error ("expected one junction, got " <> show (length js))
 
+-- | The states that are neither terminal nor the start and have nothing after
+-- them: what an arm the extractor could not follow becomes.
+deadEnds :: StateGraph -> [Text]
+deadEnds sg =
+  [ s.stateName
+  | s <- sg.sgStates
+  , s.stateType == IntermediateState
+  , null (outOf sg s.stateId)
+  ]
+
 -- | Names of the branch entry states a junction leads to.
 branchNames :: StateGraph -> StateId -> [Text]
 branchNames sg sid = map (nameOf sg . (.transTo)) (outOf sg sid)
@@ -1012,10 +1022,51 @@ spec = do
       fmap (map (.sgName)) (graphsFor considerBooleanSrc) `shouldBe` Right ["an ordinary rule"]
 
     it "finds a rule that is regulative only through another, whichever is declared first" $
-      fmap (map (.sgName)) (graphsFor considerChainSrc) `shouldBe` Right ["the second", "the first"]
+      fmap (map (.sgName)) (graphsFor considerChainSrc) `shouldBe` Right ["the second", "the first", "the base"]
 
     it "does not take a rule that names only itself for a rule" $
       graphsFor considerSelfSrc `shouldBe` Right []
+
+    -- Finding I2 of the review of 2c64a4b8fe: an arm the extractor cannot
+    -- follow used to be drawn as a state with nothing after it, and a
+    -- dominator answer then named the FULFILLED arm as unavoidable. The rule
+    -- is now that every arm a CONSIDER can reach is followable, or the
+    -- CONSIDER is no rule, exactly as on the base.
+    it "is no rule when an arm is a DEONTIC input, a call of a non-regulative rule, or a RAND with one in it" $
+      fmap (map (.sgName)) (graphsFor considerDeadEndSrc) `shouldBe` Right ["the payment"]
+
+    it "draws no dead end when every arm is an obligation, a rule call, a RAND of them, an IF over them or BREACH" $
+      withGraph (graphNamed "after the direction" considerFollowableSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        let arms = map (nameOf sg . (.transTo)) (outOf sg sg.sgInitialState)
+        length arms `shouldBe` 3
+        arms `shouldSatisfy` elem "Breach"
+
+    it "draws no dead end in the CONSIDER the tests above draw" $
+      sequence_
+        [ withGraph (graphNamed nm src) (\sg -> deadEnds sg `shouldBe` [])
+        | (nm, src) <-
+            [ ("after the direction", considerSrc)
+            , ("after the ruling", considerFieldSrc)
+            , ("the review", considerInlineSrc)
+            ]
+        ]
+
+    -- Finding I3: the arm is an IF over two rule names, which the extractor
+    -- would draw as a state called "one of" with nothing after it, because the
+    -- IF's own test wants a written-out arm. So `w` is no rule; the rules
+    -- around it are still found, however they refer to one another.
+    it "does not draw a CONSIDER with an IF over rule names for an arm" $
+      fmap (map (.sgName)) (graphsFor considerCycleSrc)
+        `shouldBe` Right ["x", "y", "z", "renewing"]
+
+    it "still draws rules that are regulative through one another, and a CONSIDER that renews itself" $ do
+      withGraph (graphNamed "x" considerCycleSrc) \sg -> deadEnds sg `shouldBe` []
+      withGraph (graphNamed "renewing" considerCycleSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        -- the arm that names the rule itself is a back-edge to the start
+        [ t.transTo | t <- outOf sg sg.sgInitialState, t.transLabel.labelGuard == Just "c IS right" ]
+          `shouldBe` [sg.sgInitialState]
 
     it "draws a CONSIDER written inside the HENCE, naming the input as the act bound it" $
       withGraph (graphNamed "the review" considerInlineSrc) \sg -> do
@@ -1126,10 +1177,10 @@ considerBooleanSrc =
   ]
 
 -- | Rules that are regulative only because of one another, declared in the
--- order that needs a second look: @the second@ names @the first@ and is
--- written BEFORE it, and @the first@ is regulative only because one arm is
--- @FULFILLED@. A single pass in source order finds @the first@ and misses
--- @the second@.
+-- order that needs a third look: @the second@ names @the first@ and is
+-- written BEFORE it, @the first@ is regulative only because its arms are
+-- @FULFILLED@ and @the base@, and @the base@ is written out and declared
+-- LAST. A single pass in source order finds only @the base@.
 considerChainSrc :: [Text]
 considerChainSrc =
   [ "DECLARE Direction IS ONE OF"
@@ -1148,7 +1199,151 @@ considerChainSrc =
   , "`the first` MEANS"
   , "  CONSIDER d"
   , "  WHEN dismiss THEN FULFILLED"
-  , "  WHEN `refer back` THEN `the second` d"
+  , "  WHEN `refer back` THEN `the base`"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the base` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  ]
+
+-- | A @CONSIDER@ with an arm the extractor cannot follow is not drawn at all,
+-- so that no arm of a drawn one is a dead end (review of 2c64a4b8fe, finding
+-- I2). @duty@ is a DEONTIC input, which is no rule of this module; @alias@ is
+-- a rule that only names another, so it is not regulative on its own account.
+-- Each of the four rules below has one such arm and one FULFILLED arm, which
+-- is what used to make it a rule. The IF twin gets no graph either.
+considerDeadEndSrc :: [Text]
+considerDeadEndSrc =
+  [ "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an input` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN duty"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVEN go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an alias` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN `an alias`"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`an alias` MEANS `the payment`"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  , ""
+  , "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with a duty in a RAND` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN `the payment` RAND duty"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an IF` MEANS"
+  , "  IF go THEN duty ELSE FULFILLED"
+  ]
+
+-- | What a @CONSIDER@ whose arms are all followable looks like once the
+-- followable arms are not just obligations: a @RAND@ of two rule calls, an
+-- @IF@ with an obligation in it, a call of a rule, @BREACH@. Nothing in it is
+-- a dead end.
+considerFollowableSrc :: [Text]
+considerFollowableSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  left"
+  , "  right"
+  , "  middle"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the delivery` MEANS"
+  , "  PARTY Bob MUST deliver WITHIN 5"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN left THEN `the payment` RAND `the delivery`"
+  , "  WHEN right THEN"
+  , "    IF flag THEN PARTY Carol MUST notify WITHIN 7 ELSE `the payment`"
+  , "  WHEN middle THEN BREACH"
+  ]
+
+-- | Mutual recursion anchored by a written-out rule declared LAST, a rule that
+-- names itself beside an obligation (a renewal), and the rules that must not
+-- be rules: two that name only each other, and one whose arm is an @IF@ over
+-- rule names, which the @IF@'s own narrower test does not make followable
+-- (finding I3).
+considerCycleSrc :: [Text]
+considerCycleSrc =
+  [ "DECLARE Choice IS ONE OF"
+  , "  left"
+  , "  right"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  reopen"
+  , "  decide HAS choice IS A Choice"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`only a` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `only b` c"
+  , "  OTHERWISE `only a` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`only b` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `only a` c"
+  , "  OTHERWISE `only b` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`x` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `y` c"
+  , "  OTHERWISE `x` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`y` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `x` c"
+  , "  OTHERWISE `z`"
+  , ""
+  , "GIVETH DEONTIC Person Step"
+  , "`z` MEANS"
+  , "  PARTY Carol MUST decide ch"
+  , "  HENCE `x` ch"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Step"
+  , "`w` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `z` ELSE `x` c"
+  , "  OTHERWISE `z`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`renewing` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN PARTY Carol MUST reopen WITHIN 4"
+  , "  WHEN right THEN `renewing` c"
   ]
 
 -- | A rule that names only itself has nothing to start from, so it is no rule.
