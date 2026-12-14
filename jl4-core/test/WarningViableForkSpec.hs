@@ -240,7 +240,7 @@ spec = describe "A success that carries only a warning" $ do
       -- same size and cannot be told apart by that.
       let records n = do
             u <- newUnique
-            modify' (\ s -> s { constBodies = Map.insert u (Lit emptyAnno (NumericLit emptyAnno n)) s.constBodies })
+            modify' (\ s -> s { constBodies = Map.insert u ([], Lit emptyAnno (NumericLit emptyAnno n)) s.constBodies })
             pure (1 :: Int)
       weightsOf (softpruneAlike valueKey (choose [records 1, records 1, failed])) `shouldBe` [1, 1, 0]
       weightsOf (softpruneAlike valueKey (choose [records 1, records 2, failed])) `shouldBe` [1, 1, 0]

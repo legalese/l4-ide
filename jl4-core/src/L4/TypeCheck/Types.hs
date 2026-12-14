@@ -71,10 +71,12 @@ data CheckState =
     , scopeMap     :: !ScopeMap
     , nlgMap       :: !NlgMap
     , descMap      :: !DescMap
-    , constBodies  :: !(Map Unique (Expr Resolved))
-      -- ^ Bodies of top-level nullary @DECIDE@/@MEANS@ constants, captured as
-      -- they are checked. Used by the rung-3 value-level actor-agreement check
-      -- to recover an action constant's actor field from its definition.
+    , constBodies  :: !(Map Unique ([Resolved], Expr Resolved))
+      -- ^ Bodies of @DECIDE@/@MEANS@ definitions, with their inputs, captured as
+      -- they are checked: every nullary one (an empty list of inputs), and the
+      -- top-level rules of this file (not those of an import). Used by the
+      -- rung-3 value-level actor-agreement check to recover an action's actor
+      -- field from its definition, and to read through a call to a rule.
     , sectionPaths :: !SectionPaths
     -- ^ For each defined 'Unique', the section stack (path from the module root
     -- down to the innermost enclosing section) at the point it was registered.
@@ -3046,16 +3048,16 @@ softpruneWith merge m =
 --
 -- * The value is not only embedded in a larger expression. The body of a
 --   nullary @DECIDE@ is recorded in 'CheckState.constBodies', and
---   'L4.TypeCheck.subjectOfActionExpr' reads it back, by name, to find the
+--   'L4.TypeCheck.performerOfExpr' reads it back, by name, to find the
 --   actor of an action. A @WHERE@ local is checked while the rest of its
 --   definition, which reads it, is still part of the search, so two readings
 --   of an overloaded name that look alike must not be merged if that reader
---   would tell them apart. It reads the body through 'L4.TypeCheck.bodyRead'
---   and nothing else, and the key of a value ('L4.TypeCheck.headKey') is made
---   of what 'L4.TypeCheck.bodyRead' reads, down to the 'Unique's of a bare
---   name and of the arguments of an application. An outcome that recorded a
---   body since the check began is never merged ('stateKey'), whatever the
---   body is.
+--   would tell them apart. The key of a value ('L4.TypeCheck.headKey') is made
+--   of what that reader looks at of a body, down to the 'Unique's of a bare
+--   name and of the arguments of an application; the callee of a call is not
+--   in it, so two overloads that agree on every argument are merged. An outcome
+--   that recorded a body since the check began is never merged ('stateKey'),
+--   whatever the body is.
 --
 -- * The callers that read the head of the value call 'L4.TypeCheck.checkExprExact',
 --   which never merges.

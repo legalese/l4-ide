@@ -1,0 +1,101 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 26:11-26:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `send` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 33:11-33:15
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `send` is performed by `Alice`, not by `boss`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 44:11-44:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `swap` is performed by `Bob`, not by `Alice`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 57:11-57:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `a message to bob` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 65:16-65:19
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `message to` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 77:11-77:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `write crossed` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 81:11-81:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `write crossed` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 112:11-112:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `g4` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 127:11-127:14
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `g0` is performed by `Alice`, not by `Bob`.
