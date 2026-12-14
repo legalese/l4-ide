@@ -4318,9 +4318,18 @@ subjectOverUnreadBase partyT written = do
 -- function). A field declared with a synonym of the party type is of the party
 -- type, and 'sameTypeHead' does not see it.
 expandedTypeHead :: Type' Resolved -> Check (Maybe Unique)
-expandedTypeHead t = applySubst t >>= go (0 :: Int)
+expandedTypeHead = expandedTypeHeadExcept []
+
+-- | 'expandedTypeHead' for a type written inside a constructor's declaration,
+-- given that constructor's quantified type variables. A variable is a head to
+-- stop at: it has no entry in the environment to expand, so asking for one is
+-- an internal error, and a synonym can expand to one (@DECLARE Id a IS a@,
+-- then a field of type @Id a@), after which the walk lands on it.
+expandedTypeHeadExcept :: [Unique] -> Type' Resolved -> Check (Maybe Unique)
+expandedTypeHeadExcept variables t = applySubst t >>= go (0 :: Int)
  where
   go fuel = \ case
+    TyApp _ r _ | getUnique r `elem` variables -> pure (Just (getUnique r))
     TyApp _ r args
       | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
           Just t' -> go (fuel + 1) t'
@@ -4544,14 +4553,12 @@ firstActorField ph quantified = go
           if mayBeActor then pure Nothing else go rest
 
     -- A field whose type is not settled (an unsolved variable, a quantified
-    -- one) may be the party type, so it counts as an actor field. A quantified
-    -- variable is looked for before synonyms are expanded: it has no entry in
-    -- the environment to expand, and asking for one is an internal error.
-    slotMayHoldParty slotTy = do
-      slotTy' <- applySubst slotTy
-      case slotTy' of
-        TyApp _ r [] | getUnique r `elem` quantified -> pure True
-        _ -> maybe True (== ph) <$> expandedTypeHead slotTy'
+    -- one) may be the party type, so it counts as an actor field. The type is
+    -- expanded first and then looked at, so a synonym of a quantified variable
+    -- is one too.
+    slotMayHoldParty slotTy =
+      maybe True (\ h -> h == ph || h `elem` quantified)
+        <$> expandedTypeHeadExcept quantified slotTy
 
 -- | A bare name filling a field: a member of the party type if it is a data
 -- constructor of it, a value that is not if it is a constructor of another type,

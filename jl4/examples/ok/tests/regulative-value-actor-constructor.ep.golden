@@ -193,3 +193,21 @@ GIVETH A DEONTIC Who Step
 GIVETH A DEONTIC Who Step
 `the council directs, named` MEANS
     PARTY `the Council` MUST (`give a direction` WITH `the direction` IS dismiss, `by` IS `the Council`) WITHIN 10
+
+-- A synonym that expands to a type variable: a field of type `Id a` is a field
+-- of type `a`, which may be the party type, so a name bound in it settles
+-- nothing, and neither does an input.
+DECLARE Id a IS a
+
+DECLARE Casket a HAS
+    first IS AN Id a
+    by    IS A Who
+
+GIVETH A DEONTIC Who (Casket Who)
+`a casket` MEANS
+    PARTY `the Council` MUST Casket something `the Committee` WITHIN 10
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who (Casket Who)
+`a casket, an input` w MEANS
+    PARTY `the Council` MUST Casket w `the Committee` WITHIN 10
