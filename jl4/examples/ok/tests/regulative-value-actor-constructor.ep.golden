@@ -211,3 +211,16 @@ GIVEN w IS A Who
 GIVETH A DEONTIC Who (Casket Who)
 `a casket, an input` w MEANS
     PARTY `the Council` MUST Casket w `the Committee` WITHIN 10
+
+-- A pinned constant built with named fields is read as the same construction is
+-- in an event: on the declared fields. The performer is `by`, the first actor
+-- field the constructor declares, though `to` is written first.
+`a copy from the committee` MEANS
+    `copy to` WITH `to` IS `the Council`, `by` IS `the Committee`
+
+GIVETH A DEONTIC Who Step
+`the committee is to copy` MEANS
+    PARTY `the Committee` MUST `a copy from the committee` WITHIN 10
+
+#TRACE `the committee is to copy` AT 0 WITH
+    AT 1 PARTY `the Committee` DOES `a copy from the committee`

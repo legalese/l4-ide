@@ -3209,13 +3209,11 @@ data BodyRead
 bodyRead :: Expr Resolved -> BodyRead
 bodyRead = \ case
   App _ _ args@(_ : _) -> ReadsArgs args                           -- applied / positional record
-  -- The declared order only where the checker FILLED a default: a field left out
-  -- is added after the written ones, so the written order would skip it. A
-  -- named application with nothing filled keeps the order it was written in,
-  -- which is what it has always been read in (see 'declaredOrderArgs').
-  AppNamed _ _ nes mo
-    | any isDefaultFill nes -> ReadsArgs (declaredOrderArgs nes mo)
-    | otherwise             -> ReadsArgs [ a | MkNamedExpr _ _ a <- nes ]
+  -- Always the declared order, so a named construction in a pinned constant is
+  -- read as the same construction is in an event ('subjectOfNamedConstruction'):
+  -- by the first actor field the constructor declares, and not by the one that
+  -- happens to be written first. See 'declaredOrderArgs'.
+  AppNamed _ _ nes mo  -> ReadsArgs (declaredOrderArgs nes mo)
   App _ f []           -> ReadsName f                              -- a bare name: resolve its body
   Update _ base nes _  -> ReadsUpdate base (writtenFields nes)
   _                    -> ReadsNothing
@@ -4361,7 +4359,7 @@ writtenFields nes = [ (getUnique n, v) | MkNamedExpr _ n v <- nes ]
 -- arguments.
 namedInReadingOrder :: [NamedExpr Resolved] -> Maybe [Int] -> [(Unique, Expr Resolved)]
 namedInReadingOrder nes = \ case
-  Just order | any isDefaultFill nes, length order == length nes ->
+  Just order | length order == length nes ->
     writtenFields (map snd (sortOn fst [ (i, ne) | (i, ne) <- zip order nes, i >= 0 ]))
   _ -> writtenFields nes
 
@@ -4369,15 +4367,19 @@ namedInReadingOrder nes = \ case
 -- parameters (the type checker's @order@ list), not in the order they were
 -- written or filled in.
 --
--- Used only for an application in which the checker filled a default
--- ('bodyRead'). "Positional" in 'subjectField' means the declared order, and a
--- default the checker adds ('supplyAppNamed') comes last in the list, so
--- reading the list as it stands made the performer the next party-typed field
--- after the one left out: an action that left its subject field out to a
--- @TYPICALLY@ was performed by the recipient (review silent N1, 2026-10-03).
--- An application that fills nothing keeps the order it was written in: reading
--- THAT in the declared order as well would change an older verdict, with no
--- default involved, and is kept out of this change.
+-- Used for every named application ('bodyRead'). "Positional" in
+-- 'subjectField' means the declared order, and a default the checker adds
+-- ('supplyAppNamed') comes last in the list, so reading the list as it stands
+-- made the performer the next party-typed field after the one left out: an
+-- action that left its subject field out to a @TYPICALLY@ was performed by the
+-- recipient (review silent N1, 2026-10-03).
+--
+-- An application that fills nothing was read in the order it was written in
+-- until the change that made this read every named application in the declared
+-- order, so that a pinned constant and an event, written the same, name the
+-- same performer. That change could add a refusal where the writer had listed
+-- a later field first (decided by Claude 2026-12-14, pending Meng: the canon is
+-- the declared first actor field).
 --
 -- An entry for a section binder the site overrides (a negative index, see
 -- 'implicitSupplyIndex') is not a field of the callee and is left out. With no

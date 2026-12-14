@@ -150,3 +150,18 @@ GIVETH A DEONTIC Who Step
 GIVETH A DEONTIC Who Step
 `a direction by the committee, named` MEANS
     PARTY `the Council` MUST (`give a direction` WITH `by` IS `the Committee`, `the direction` IS dismiss) WITHIN 10
+
+-- A pinned constant built with named fields is read on the declared fields, as
+-- an event written the same way is. `to` is written first, and is the Council;
+-- `by` is declared first, and is the Committee, so it is the performer.
+`a copy from the committee` MEANS
+    `copy to` WITH `to` IS `the Council`, `by` IS `the Committee`
+
+-- (16) rejected: the obligation
+GIVETH A DEONTIC Who Step
+`the council is to copy` MEANS
+    PARTY `the Council` MUST `a copy from the committee` WITHIN 10
+
+-- (17) rejected: the event that would record it
+#TRACE `the council is to copy` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `a copy from the committee`

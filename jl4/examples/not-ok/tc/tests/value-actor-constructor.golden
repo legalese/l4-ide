@@ -182,3 +182,25 @@ File: value-actor-constructor.l4
     An actor may only perform its own actions.
 
       `give a direction` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 163:11-163:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `a copy from the committee` is performed by `the Committee`, not by `the Council`.
+
+File: value-actor-constructor.l4
+  Hidden: no
+  Range: 167:16-167:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `a copy from the committee` is performed by `the Committee`, not by `the Council`.
