@@ -302,12 +302,16 @@
     right: 2px;
   } */
   .user-bubble.has-action {
-    padding-right: 28px;
+    padding-right: 30px;
   }
+  /* Centred on a one-line bubble (8px padding, a 13px × 1.4 line, 8px
+     padding), and as far from the right edge: the icon is as far from
+     the top, right and bottom borders. Longer prompts keep it in the
+     top right corner. */
   .rollback-btn {
     position: absolute;
-    top: 5px;
-    right: 5px;
+    top: calc((16px + 13px * 1.4 - 20px) / 2);
+    right: calc((16px + 13px * 1.4 - 20px) / 2);
     display: inline-flex;
     align-items: center;
     justify-content: center;
