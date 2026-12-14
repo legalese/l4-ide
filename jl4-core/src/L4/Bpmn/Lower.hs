@@ -186,7 +186,7 @@ stateGraphToBpmn opts sg =
         { nodeId = "Split_" <> tag
         , nodeName = fanName s.stateFan
         , nodeKind = Gateway (fanGateway s.stateFan) Unspecified
-        , nodeDoc = Just (fanDoc s.stateFan)
+        , nodeDoc = Just (fanDoc s.stateConstruct s.stateFan)
         , nodeLane = Nothing
         , nodeMultiInstance = Nothing
         , nodeParent = Nothing
@@ -347,6 +347,16 @@ stateGraphToBpmn opts sg =
       Just "CONSIDER" -> "CONSIDER"
       _ -> "IF/ELSE chain"
 
+    -- Whether the arms end in a catch-all. An @IF@ always does (its @ELSE@);
+    -- a @CONSIDER@ does only with an @OTHERWISE@ or a bare-variable arm, and
+    -- then the arm has no condition of its own ('bgOwn'). Without one the
+    -- arms may not cover every case, and the note must not say the source
+    -- promises they do (@l4 check@ warns @lint\/non-exhaustive-match@).
+    exhaustive =
+      any
+        (maybe False (isNothing . (.bgOwn)) . (.transLabel.labelBranch))
+        (defaultsOf sid)
+
     opaqueNote gw guards =
       MkFidelityNote
         { code = "P-BRANCHGUARD"
@@ -357,14 +367,25 @@ stateGraphToBpmn opts sg =
             "The gateway's arms are selected by \8216"
               <> Text.intercalate "\8217, \8216" guards
               <> "\8217, written into each outgoing flow as an opaque \
-                 \conditionExpression: BPMN has no way to say that these \
-                 \exhaust the cases and cannot overlap, which is what the L4 "
-              <> source
-              <> " they came from does say."
+                 \conditionExpression: "
+              <> if exhaustive
+                then
+                  "BPMN has no way to say that these exhaust the cases and \
+                  \cannot overlap, which is what the L4 "
+                    <> source
+                    <> " they came from does say."
+                else
+                  "BPMN has no way to say that these cannot overlap, which is \
+                  \what the L4 "
+                    <> source
+                    <> " they came from does say. It has no OTHERWISE, so \
+                       \these arms may not cover every case, which the diagram \
+                       \cannot say and the source does not promise."
         , lost =
-            "exhaustiveness and mutual exclusion as properties of the \
-            \gateway — and whatever decision structure backed each condition, \
-            \for which DMN, not BPMN, is the right home"
+            (if exhaustive then "exhaustiveness and mutual exclusion" else "mutual exclusion")
+              <> " as properties of the \
+                 \gateway — and whatever decision structure backed each \
+                 \condition, for which DMN, not BPMN, is the right home"
         }
 
     -- The endgame §8.3 named, reached. Advisory, not Lossy: the arms no longer
@@ -2066,10 +2087,17 @@ fanName = \case
   OneOf -> "one of"
   Linear -> ""
 
-fanDoc :: FanKind -> Text
-fanDoc = \case
+-- | The gateway's own @\<documentation\>@. A @OneOf@ junction is a @ROR@, an
+-- @IF@ or a @CONSIDER@, and only the first is the obliged party's choice; the
+-- wording for an @IF@ is left as it was (it says @ROR@, which is wrong, and is
+-- pinned by the goldens), and a @CONSIDER@ gets its own, since this change is
+-- what puts one on the page.
+fanDoc :: Maybe Text -> FanKind -> Text
+fanDoc construct = \case
   AllOf -> "RAND: every branch is entered"
-  OneOf -> "ROR: exactly one branch is entered"
+  OneOf
+    | construct == Just "CONSIDER" -> "CONSIDER: exactly one arm applies, the one the value matches"
+    | otherwise -> "ROR: exactly one branch is entered"
   Linear -> ""
 
 modalWord :: DeonticModal -> Text

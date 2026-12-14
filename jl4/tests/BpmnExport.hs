@@ -71,6 +71,35 @@ considerSrc =
   , "  WHEN `refer back` THEN PARTY Bob MUST deliver WITHIN 5"
   ]
 
+-- | 'considerSrc' with an @OTHERWISE@ for its last arm: the arms then cover
+-- every case, which is what an @IF@'s trailing @ELSE@ always does.
+considerOtherwiseSrc :: [Text]
+considerOtherwiseSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN PARTY Alice MUST pay WITHIN 3"
+  , "  OTHERWISE PARTY Bob MUST deliver WITHIN 5"
+  ]
+
+-- | A @CONSIDER@ over numbers with no @OTHERWISE@: it covers 1 and 2 and says
+-- nothing of anything else, which @l4 check@ warns about
+-- (@lint\/non-exhaustive-match@). Review of 2c64a4b8fe, finding N1.
+considerNonExhaustiveSrc :: [Text]
+considerNonExhaustiveSrc =
+  [ "GIVEN k IS A NUMBER"
+  , "GIVETH DEONTIC Person Action"
+  , "`by code` MEANS"
+  , "  CONSIDER k"
+  , "  WHEN 1 THEN FULFILLED"
+  , "  WHEN 2 THEN PARTY Alice MUST pay WITHIN 3"
+  ]
+
 -- | A plain HENCE chain across two parties. No RAND, no ROR, so no gateway may
 -- appear anywhere in the output.
 linearSrc :: [Text]
@@ -1124,11 +1153,33 @@ spec = do
       flowConds `shouldBe` ["d IS dismiss", "d IS `refer back`"]
 
     it "reports the loss, and names the construct the reader wrote" $
-      case findingsFor "P-BRANCHGUARD" bx of
+      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc) of
         [n] -> do
           n.message `shouldSatisfy` Text.isInfixOf "the L4 CONSIDER they came from"
           n.message `shouldSatisfy` not . Text.isInfixOf "IF/ELSE"
         ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    -- An IF always ends in an ELSE, so its arms exhaust the cases; a CONSIDER
+    -- does so only with an OTHERWISE (or a catch-all variable). The note may
+    -- say what the source says and no more.
+    it "claims exhaustiveness only when the arms end in an OTHERWISE" $ do
+      let claims e = [Text.isInfixOf "exhaust the cases" n.message | n <- findingsFor "P-BRANCHGUARD" e]
+      claims (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc) `shouldBe` [True]
+      claims (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) `shouldBe` [True]
+      claims bx `shouldBe` [False]
+      claims (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc) `shouldBe` [False]
+
+    it "says the arms may not cover every case when there is no OTHERWISE, and says what is lost" $
+      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc) of
+        [n] -> do
+          n.message `shouldSatisfy` Text.isInfixOf "may not cover every case"
+          n.lost `shouldSatisfy` not . Text.isInfixOf "exhaustiveness"
+        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    -- N4: the gateway's own <documentation> said ROR for every one-of.
+    it "documents the gateway as a CONSIDER, not as a ROR" $
+      [ n.nodeDoc | n <- gateways bx ]
+        `shouldBe` [Just "CONSIDER: exactly one arm applies, the one the value matches"]
 
     it "keeps the IF's wording for an IF" $
       case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) of
