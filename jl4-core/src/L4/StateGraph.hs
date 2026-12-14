@@ -864,6 +864,11 @@ guardedIfBranches = go []
 -- is a bare variable and so matches anything, carry the negation of every
 -- earlier arm alone.
 --
+-- __The chain stops at the first of those catch-alls.__ An arm after one can
+-- never run, so it is not drawn: it would be a reachable-looking branch whose
+-- guard overlaps the catch-all's, and a dominator answer would change with it
+-- (@l4 check@ already says @lint\/redundant-branch@, so the drafter is told).
+--
 -- __Which earlier arms an arm still negates.__ Not all of them, though @IF@
 -- negates all of them: two arms whose patterns are applications of /different
 -- constructors/ cannot both match, so the second's own match already implies
@@ -903,8 +908,12 @@ guardedConsiderBranches = \case
       , arm
       )
         : go scrut (seen <> [(pat, atom)]) rest
+    -- A catch-all ends the chain. Whatever follows it can never run, and
+    -- drawing it would draw a reachable arm whose guard overlaps the
+    -- catch-all's own (@o IS withdraw@ beside @NOT (o IS uphold)@), which is
+    -- neither exclusive nor true.
     Nothing ->
-      (MkBranchGuard {bgPriors = map snd seen, bgOwn = Nothing}, arm) : go scrut seen rest
+      [(MkBranchGuard {bgPriors = map snd seen, bgOwn = Nothing}, arm)]
 
   -- The pattern an arm matches and the atom that says so, or 'Nothing' for an
   -- arm that matches whatever the earlier ones left.

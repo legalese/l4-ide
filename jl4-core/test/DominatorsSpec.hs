@@ -52,6 +52,53 @@ graphFor body =
       (sg:_) -> Right sg
       []     -> Left ["no state graph was extracted"]
 
+-- | The named graph of a whole module, declarations and all: the shared
+-- 'preamble' ends in a @GIVETH@ line, so a fixture that needs a type of its
+-- own cannot use 'withGraph'.
+withModuleGraph :: Text -> [Text] -> (StateGraph -> Expectation) -> Expectation
+withModuleGraph nm src k =
+  case checkWithImports emptyVFS (Text.unlines src) of
+    Left errs -> expectationFailure ("fixture failed to check: " <> show errs)
+    Right r   -> case [ g | g <- extractStateGraphs r.tcdModule, g.sgName == nm ] of
+      (sg:_) -> k sg
+      []     -> expectationFailure ("no state graph named " <> Text.unpack nm)
+
+-- | A CONSIDER with an arm after a catch-all, and the same module without that
+-- arm: they are one rule, so they must have one answer. The only difference
+-- is the dead arm, @WHEN withdraw THEN BREACH@, which sits after the
+-- bare-variable arm and can never run (review of 2c64a4b8fe, finding I1).
+afterCatchAllSrc :: Bool -> [Text]
+afterCatchAllSrc withDeadArm =
+  [ "DECLARE Body IS ONE OF"
+  , "  `the Chair`"
+  , "  `the Board`"
+  , ""
+  , "DECLARE `Board order` IS ONE OF"
+  , "  uphold"
+  , "  `remit to` HAS `the body` IS A Body"
+  , "  withdraw"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  `reopen the file`"
+  , "  `make an order` HAS `the order` IS A `Board order`"
+  , ""
+  , "GIVETH A DEONTIC Body Step"
+  , "`the hearing` MEANS"
+  , "  PARTY `the Board`"
+  , "  MUST `make an order` `the order`"
+  , "  HENCE `after the order` `the order`"
+  , ""
+  , "GIVEN o IS A `Board order`"
+  , "GIVETH A DEONTIC Body Step"
+  , "`after the order` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN uphold THEN FULFILLED"
+  , "  WHEN x THEN"
+  , "    PARTY `the Chair`"
+  , "    MUST `reopen the file` WITHIN 10"
+  ]
+    <> [ "  WHEN withdraw THEN BREACH" | withDeadArm ]
+
 withGraph :: [Text] -> (StateGraph -> Expectation) -> Expectation
 withGraph body k = case graphFor body of
   Left errs -> expectationFailure ("fixture failed to check: " <> show errs)
@@ -374,6 +421,18 @@ spec = do
         -- The OTHERWISE arm is FULFILLED outright, so the act in the other
         -- two arms is not on every route to it.
         acts sg (dominators sg (fulfilled sg)) `shouldBe` Just ["sign"]
+
+  describe "dominators over a CONSIDER with a catch-all" $ do
+    it "an arm after the catch-all changes no answer: the BREACH dominators are those of the module without it" $
+      withModuleGraph "after the order" (afterCatchAllSrc True) \withDead ->
+        withModuleGraph "after the order" (afterCatchAllSrc False) \without -> do
+          let breachActs sg = acts sg (dominators sg (breach sg))
+              fulfilledActs sg = acts sg (dominators sg (fulfilled sg))
+          -- the control: without the dead arm the answer is not empty, so
+          -- "equal" is not "both said nothing"
+          breachActs without `shouldSatisfy` maybe False (not . null)
+          breachActs withDead `shouldBe` breachActs without
+          fulfilledActs withDead `shouldBe` fulfilledActs without
 
   describe "fulfilmentView" $ do
     it "leaves a graph without RAND untouched" $

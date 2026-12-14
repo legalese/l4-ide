@@ -1024,6 +1024,11 @@ spec = do
         [ t.transLabel.labelGuard | t <- sg.sgTransitions, isJust t.transLabel.labelBranch ]
           `shouldBe` [Just "direction IS dismiss", Just "direction IS `refer back`"]
 
+    it "stops at the first catch-all: an arm after a bare-variable arm can never run, so it is not drawn" $
+      withGraph (graphNamed "after the ruling" considerAfterVarSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "o IS uphold", Just "NOT (o IS uphold)"]
+
     describe "in the DOT a reader looks at" $ do
       it "says CONSIDER: ONE OF on the junction, which an IF's is not" $
         withGraph (graphNamed "after the direction" considerSrc) \sg ->
@@ -1159,6 +1164,25 @@ considerSelfSrc =
   , "  CONSIDER d"
   , "  WHEN dismiss THEN `the loop` d"
   , "  WHEN `refer back` THEN `the loop` d"
+  ]
+
+-- | An arm after a catch-all: @x@ matches every ruling the first arm left, so
+-- the third arm can never run. Review of 2c64a4b8fe, finding I1: it was drawn
+-- as reachable, guarded @o IS withdraw@, which overlaps the catch-all's own
+-- guard for @o = withdraw@, and a dominator answer changed with it.
+considerAfterVarSrc :: [Text]
+considerAfterVarSrc =
+  [ "DECLARE Ruling IS ONE OF"
+  , "  uphold"
+  , "  withdraw"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the ruling` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN uphold THEN FULFILLED"
+  , "  WHEN x THEN PARTY Carol MUST notify WITHIN 7"
+  , "  WHEN withdraw THEN BREACH"
   ]
 
 -- | A @CONSIDER@ written inside the @HENCE@, over a name the act binds. The
