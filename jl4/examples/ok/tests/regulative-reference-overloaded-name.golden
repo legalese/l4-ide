@@ -9,11 +9,7 @@ regulative-reference-overloaded-name.l4:30:26-29:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-overloaded-name.l4:32:1-33:33:
-  PARTY Buyer
-  MUST pay fee
-  WITHIN 20
-  HENCE FULFILLED
-  LEST BREACH
+  PARTY Buyer MUST pay fee WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-reference-overloaded-name.l4:34:1-35:35:
   FULFILLED
 regulative-reference-overloaded-name.l4:39:26-30:
@@ -24,10 +20,6 @@ regulative-reference-overloaded-name.l4:39:26-30:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-overloaded-name.l4:41:1-42:33:
-  PARTY Buyer
-  MUST pay levy
-  WITHIN 20
-  HENCE FULFILLED
-  LEST BREACH
+  PARTY Buyer MUST pay levy WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-reference-overloaded-name.l4:43:1-44:35:
   FULFILLED
