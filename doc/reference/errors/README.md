@@ -1106,7 +1106,10 @@ A type that mentions a function only as a type argument that no field holds is r
 So is a name whose declared type is `MAYBE OF` a function and whose value is `NOTHING`.
 To pin such a value, give it a type that does not mention a function.
 
-**A lambda defined below the rule.** A lambda with no signature that is defined lower in the file than the rule has no type when the rule is checked.
+`EXACTLY NOTHING` and `EXACTLY (LIST)` are refused in a slot whose type holds a function, since the type of an element they hold is not yet known.
+`NOTHING` written without the keyword is a constructor pattern and is not refused.
+
+**A name with no signature, defined below the rule.** A name with no signature that is defined lower in the file than the rule, a lambda or a constant, has no type when the rule is checked.
 When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
 
 ```text
@@ -1127,12 +1130,15 @@ Pin something that can be compared, or -- if you meant a name that stands
 for anything here -- give it a spelling nothing else is using.
 ```
 
-The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type.
-A value whose own type is known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
+The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST bump`, `JUST bump`) is refused where the slot holds a function.
+A value whose own type is fully known is judged by that type: a number written where the slot holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
+A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
 
-When the slot holds a number, nothing says the lambda is a function until its definition is reached, which comes after the rule.
+When the slot holds a number, nothing says the name is a function until its definition is reached, which comes after the rule.
 The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as [Argument of the wrong type](#argument-of-the-wrong-type).
 Which rule the mismatch lands on depends on the rules above it: a rule that has already used the lambda in a slot has given it a type.
+When it has, the mismatch at the lambda's definition, and at a later rule that uses it in a function slot, name the type that earlier rule gave it, `NUMBER`, and not the lambda's own type.
 
 **A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
 The field is a placeholder where it is written, so the name's only other meaning is the function.
@@ -1241,8 +1247,9 @@ GIVETH A DEONTIC Party Action
 **What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
 A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
 It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
-This form is given only when the whole action checks, the action type it is checked against included.
-Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action, whichever element of a `FOLLOWED BY` pattern or whichever argument the error is in.
+This form is given only when the action's pattern checks, each argument and `FOLLOWED BY` element included, and the action type it is checked against.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action's pattern, whichever element of a `FOLLOWED BY` pattern or whichever argument the error is in.
+An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
 
 The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
 Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
