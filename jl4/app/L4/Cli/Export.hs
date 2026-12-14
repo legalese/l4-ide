@@ -96,7 +96,7 @@ import L4.Dmn.Lower
 import L4.Dmn.Markdown (emitMarkdown, markdownReport)
 import L4.Interchange.Fidelity
   (FidelityNote (..), FidelityReport (..), FidelitySeverity (..), addNote, emptyReport, renderReport)
-import L4.StateGraph (StateGraph (..), extractStateGraphs)
+import L4.StateGraph (ContractState (..), StateGraph (..), extractStateGraphs)
 import L4.Syntax
 
 import L4.Cli.Common
@@ -901,12 +901,19 @@ exportBpmn opts tcRes = do
 -- A BPMN file is one @\<definitions\>@ holding one process, and 'renderBpmn'
 -- writes its own XML prolog, so \"export them all to stdout\" — which is what
 -- @l4 state-graph@ does with DOT — would produce a document no tool can read.
--- Refusing and naming the alternatives is the honest answer.
+-- Refusing and naming the alternatives is the honest answer, with one
+-- exception: when exactly one rule is a __root__ (no other rule of the file
+-- hands over to it) the process is that rule's, and the others are its steps.
+-- Without the exception a file whose only rule gained a second, because a
+-- @CONSIDER@ it hands over to became a rule of its own, would stop exporting
+-- without @--rule@ (review of 2c64a4b8fe, finding N3). A loop of rules has no
+-- root, and several unrelated rules have several; both still refuse.
 selectGraph :: Maybe Text -> [StateGraph] -> IO StateGraph
 selectGraph mWanted graphs = case (mWanted, graphs) of
   (_, []) -> die
     "No regulative rules found in module — nothing to export as BPMN"
   (Nothing, [g]) -> pure g
+  (Nothing, _) | [g] <- roots -> pure g
   (Nothing, _) -> die $
     "This module has "
       <> Text.pack (show (length graphs))
@@ -919,6 +926,14 @@ selectGraph mWanted graphs = case (mWanted, graphs) of
       "No regulative rule named `" <> wanted <> "` in this module. Available: " <> names
  where
   names = Text.intercalate ", " ["`" <> g.sgName <> "`" | g <- graphs]
+  -- A graph draws every rule it hands over to as a state named after that
+  -- rule ('L4.StateGraph.wireTarget'), so a rule is handed over to when some
+  -- OTHER graph has a state of its name.
+  roots =
+    [ g
+    | g <- graphs
+    , not (any (\h -> h.sgName /= g.sgName && any (\s -> s.stateName == g.sgName) h.sgStates) graphs)
+    ]
   die msg = do
     hPutStrLn stderr (Text.unpack msg)
     exitFailure

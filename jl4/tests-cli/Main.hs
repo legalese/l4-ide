@@ -364,6 +364,11 @@ captionFixture = fixtureDir </> "state-graph-captions.l4"
 considerFixture :: FilePath
 considerFixture = fixtureDir </> "state-graph-consider.l4"
 
+-- | A rule that starts a process and a @CONSIDER@ rule it hands over to: two
+-- regulative rules, one of which no other rule reaches. See the fixture.
+considerRootFixture :: FilePath
+considerRootFixture = fixtureDir </> "state-graph-consider-root.l4"
+
 -- | A module whose first line is an annotation this version does not know.
 -- A CLI fixture because what is under test is the exit status and the one
 -- diagnostic the command prints.
@@ -4434,6 +4439,28 @@ spec bin = do
       sout `shouldSatisfy` ("parallelGateway" `notInfixOf`)
       sout `shouldSatisfy` (">o IS `remit to`</bpmn:conditionExpression>" `isInfixOf`)
       sout `shouldSatisfy` (">o IS withdraw</bpmn:conditionExpression>" `isInfixOf`)
+
+    -- N3 of the review of 2c64a4b8fe. Making a CONSIDER a rule gave a file that
+    -- had one regulative rule a second, and `l4 export bpmn FILE` with no
+    -- --rule then exited 1 where it had exported: a regression for a script.
+    -- The default is the one rule no other rule of the file hands over to.
+    it "exports the one rule nothing hands over to when no --rule is given" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerRootFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_process" `isInfixOf`)
+      -- it is the whole process, the CONSIDER's gateway included
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+
+    it "still asks for --rule when no rule, or several, is a root" $ do
+      -- A loop through the CONSIDER fixture's four rules: each is handed over
+      -- to by another, so none is a root.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", considerFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- Two rules that nothing hands over to.
+      Output code2 _ serr2 <- runL4 bin ["export", "bpmn", captionFixture]
+      code2 `shouldNotBe` ExitSuccess
+      serr2 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
