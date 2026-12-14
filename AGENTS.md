@@ -29,9 +29,29 @@ Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in sep
 
 ### 1.0 Publishing authoring skills
 
-Edit `skills/<name>/` here. The entries under `.claude/skills/` are symlinks. After the edit lands, regenerate the `legalese/l4-plugin` bundle from the intended source commit in the same session. Run `node etc/build-plugin-bundle.mjs <l4-plugin-clone> --l4-release latest`, review the generated diff and open a plugin PR. Use a dedicated output clone. The generator empties it except for `.git`. Omitting the release flag removes the installer. Check for `NO INSTALLER EMITTED` if the release shelf is unreachable.
+Edit `skills/<name>/` here.
+The entries under `.claude/skills/` are symlinks.
+After the edit lands, regenerate the plugin bundle from the intended source commit in the same session.
+The plugin is published from the `plugins/l4-computational-law/` directory of `legalese/legal-formalization-resources`, whose root `.claude-plugin/marketplace.json` is the marketplace.
+Meng ruled on 2026-12-14 that it is published there, after `legalese/l4-plugin`, its earlier home, was found missing (the GitHub API answered 404).
+In a clone of that repository, on a new branch, run `node etc/build-plugin-bundle.mjs <clone>/plugins/l4-computational-law --marketplace-root <clone> --l4-release latest`, review the generated diff and open a PR there.
+The generator empties its output directory except for `.git` and does not keep anything else you put there, so regenerating in place deletes your own files too: name only a directory it generated, never the clone's root.
+Before it deletes anything it refuses an output path that contains `..` or is a symbolic link, and, when `--marketplace-root` is given, one that does not lie inside the marketplace root once both paths are resolved.
+It also refuses a directory that holds files unless it is a bundle it generated, which it recognises by a `plugin.json` named `l4-computational-law` and a `README.md` that begins with the title and the "This directory is generated" notice the generator writes, all three together.
+It refuses any directory that holds `etc/build-plugin-bundle.mjs`, which only an l4-ide checkout has.
+A missing directory, an empty one and one holding only `.git` are accepted.
+It writes the marketplace files under the marketplace root and replaces only this plugin's entry in them, and it reads them first, so a file that is not valid JSON stops the run with nothing changed.
+Omitting the release flag removes the installer.
+Check for `NO INSTALLER EMITTED` if the release shelf is unreachable.
 
-The copies are identical only just after a regeneration. Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit. Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`. State which checks require the source checkout. The bundled skills omit compiler sources. The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI. Meng ruled on 2026-09-26 that it is not shipped in `legalese/l4-plugin`. The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
+The copies are identical only just after a regeneration.
+Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit.
+Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`, where `<bundle>` is the plugin's directory.
+State which checks require the source checkout.
+The bundled skills omit compiler sources.
+The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI.
+Meng ruled on 2026-09-26 that it is not shipped in the plugin, which was then published as `legalese/l4-plugin`.
+The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
 
 ### 1.1 Closing upstream issues
 

@@ -618,7 +618,8 @@ jobs:
       # rather than passing silently.
       #
       # The stakes are doubled by duplication: skills/writing-l4-rules/ is copied
-      # verbatim into legalese/l4-plugin and shipped as a marketplace bundle, so a
+      # verbatim into the plugin bundle that legalese/legal-formalization-resources
+      # publishes as a marketplace plugin, so a
       # citation that rots here rots in two repositories at once, and the bundle's
       # readers are the ones least able to notice.
       #
