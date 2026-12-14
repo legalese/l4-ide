@@ -790,15 +790,26 @@ openTailed = \ case
 --
 -- An operand of its HENCE or LEST is in brackets as 'parensIfClause' says, so
 -- that on one line the LEST that follows it is not read as its own. A HENCE
--- that a LEST follows is in brackets whatever it is ('parensIfNeeded', as the
--- 'Regulative' arm brackets it): the LEST after a WHERE or a BRANCH on lines of
--- its own is read as a clause of the last rule inside it.
+-- that a LEST follows is bracketed by 'parensIfNeeded', as the 'Regulative' arm
+-- brackets it, which leaves bare only a literal, a name (FULFILLED included), a
+-- call without arguments and a REFUSE, none of which has a tail for the LEST to
+-- join: the LEST after a WHERE or a BRANCH on lines of its own is read as a
+-- clause of the last rule inside it.
 --
--- A call with arguments under a HENCE is printed bare, so as an item of a list it
--- takes the comma after it for another argument, as on main: bracketing it would
--- undo the example of a lambda passed as the argument of a call in a HENCE. The
+-- An obligation whose last clause (its LEST, or its HENCE when it has no LEST)
+-- is a call with arguments, or ends in one (the last arm of a BRANCH, the last
+-- definition of a WHERE, the body of a LET), prints that clause bare, and as an
+-- item of a list the comma after the obligation is taken for another argument
+-- of the call, as on main. Bracketing a call under a HENCE would undo the
+-- example of a lambda passed as the argument of a call in a HENCE; that reason
+-- covers a call under a HENCE, and not a call under a LEST or the ones that end
+-- a BRANCH, a WHERE or a LET, which 'parensIfClause' leaves bare as well. An IF
+-- ... ELSE and a CONSIDER that end in a call are bracketed, and read back. The
 -- same limit applies to an obligation after @IS@ in a record printed with its
--- field names ('fieldPair'), which @l4 run@ does not print: a comma follows it.
+-- field names ('fieldPair'): a comma follows it. @l4 run@ does not print that
+-- record, but the editor's result panel (@LSP.L4.Inspector@), the @prettyText@
+-- of the JSON API (@L4.API@) and the coverage panel
+-- (@LSP.L4.Analysis.Coverage@) do, so that is where the limit can show.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -837,8 +848,8 @@ prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . v
 --
 -- The last operand of the outermost operation has nothing after it in the
 -- operation, and is not bracketed for that; in a list, a comma follows it, which
--- a last clause that is a call with arguments takes for another argument, as
--- 'prettyResidualObligation' says.
+-- an operand whose last clause ends in a call with arguments takes for another
+-- argument, as 'prettyResidualObligation' says.
 prettyResidualOp
   :: LayoutPrinter a
   => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
@@ -874,7 +885,9 @@ prettyResidualOp followed op l r = Prettyprinter.group $ align $ vsep
 -- which parses, and means something else; and a CONSIDER, whose branches take
 -- the comma after the obligation, in a list, for a separator. Any other operand
 -- is printed bare: a name, a WHERE, a BRANCH, a LET and a call, say. A HENCE
--- that a LEST follows is in brackets whatever it is ('prettyObligationWith').
+-- that a LEST follows is bracketed by 'parensIfNeeded' instead, which leaves
+-- bare only a literal, a name, a call without arguments and a REFUSE
+-- ('prettyObligationWith').
 parensIfClause :: LayoutPrinterWithName n => Expr n -> Doc ann
 parensIfClause e = case carameliseNode e of
   Regulative{} -> parensIfNeeded e
