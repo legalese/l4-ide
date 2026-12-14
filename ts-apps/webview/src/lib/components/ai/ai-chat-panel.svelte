@@ -26,6 +26,12 @@
     AiCloudReveal,
     AiCloudState,
     AiCloudViewing,
+    AiConversationOpen,
+    AiConversationRemoved,
+    AiConversationStartNew,
+    AiHistoryActivityChanged,
+    AiHistoryChanged,
+    AiHistoryShow,
     RequestOpenUrl,
     RequestSidebarLogin,
     cloudSessionIdOf,
@@ -37,7 +43,6 @@
   import MessageList from './message-list.svelte'
   import ChatInput from './chat-input.svelte'
   import EmptyState from './empty-state.svelte'
-  import ConversationHistory from './conversation-history.svelte'
   import SettingsPanel from './settings-panel.svelte'
   import DeploymentBanner from './deployment-banner.svelte'
   import CloudGitButton from './cloud-git-button.svelte'
@@ -122,7 +127,6 @@
   // AiAuthStatus on register so the correct value arrives before the
   // user has a chance to interact.
 
-  let historyOpen = $state(false)
   let settingsOpen = $state(false)
   let subscribed = false
 
@@ -153,9 +157,18 @@
     m.onNotification(AiCloudProgress, (p) => store.onCloudProgress(p))
     m.onNotification(AiCloudMcpSignInNeeded, (p) => store.onCloudMcpSignIn(p))
     m.onNotification(AiMcpServersChanged, (p) => store.onMcpServersChanged(p))
-    m.onNotification(AiCloudReveal, (p) => {
-      historyOpen = false
-      store.onCloudReveal(p)
+    m.onNotification(AiCloudReveal, (p) => store.onCloudReveal(p))
+    // From the session history view (primary sidebar).
+    m.onNotification(AiConversationOpen, ({ id }) => {
+      if (id !== store.currentId) void store.loadConversation(id)
+    })
+    m.onNotification(AiConversationStartNew, () => store.newConversation())
+    m.onNotification(AiConversationRemoved, ({ id }) =>
+      store.onConversationRemoved(id)
+    )
+    m.onNotification(AiHistoryChanged, ({ local, cloud }) => {
+      if (local) void store.refreshHistory()
+      if (cloud) void store.refreshCloudHistory(false)
     })
   }
 
@@ -200,21 +213,33 @@
     if (!visible) store.cancelDictation()
   })
 
+  // The history is a view of its own (primary sidebar): the prompt's
+  // history button opens it.
   function openHistory(): void {
-    void store.refreshHistory()
-    void store.refreshCloudHistory(true)
-    historyOpen = true
+    messenger?.sendNotification(
+      AiHistoryShow,
+      HOST_EXTENSION,
+      undefined as never
+    )
   }
 
-  // The cloud part of the history is refetched every 30 s while the
-  // history is open.
+  // The history view shows which conversation is open and which run;
+  // only the chat knows. Sent when that changes.
+  let lastActivity = ''
   $effect(() => {
-    if (!historyOpen || !visible || !store.cloudEnabled) return
-    const timer = setInterval(
-      () => void store.refreshCloudHistory(true),
-      30_000
+    const activity = {
+      currentId: store.currentId,
+      streamingIds: store.streamingConversationIds,
+      waitingIds: store.waitingConversationIds,
+    }
+    const key = JSON.stringify(activity)
+    if (!messenger || key === lastActivity) return
+    lastActivity = key
+    messenger.sendNotification(
+      AiHistoryActivityChanged,
+      HOST_EXTENSION,
+      activity
     )
-    return () => clearInterval(timer)
   })
 
   async function onSeedSelect(seed: { prompt: string }): Promise<void> {
@@ -239,16 +264,7 @@
   }
 
   async function onLoadConversation(id: string): Promise<void> {
-    const loading = store.loadConversation(id)
-    // A cloud session shows at once (its banner animates while the log
-    // is replayed); a local one is read first.
-    if (cloudSessionIdOf(id)) historyOpen = false
-    await loading
-    historyOpen = false
-  }
-
-  async function onDeleteConversation(id: string): Promise<void> {
-    await store.deleteConversation(id)
+    await store.loadConversation(id)
   }
 
   function openSettings(): void {
@@ -306,13 +322,20 @@
     {#if showChat && store.current}
       {@const conv = store.current}
       {@const id = conv.id}
+      {@const entry = id
+        ? store.historyEntries.find((e) => e.id === id)
+        : undefined}
       <ConversationHeader
         cloud={conv.cloud ?? null}
         title={store.currentTitle}
         running={conv.streaming}
         waiting={!!(store.pendingApproval || store.pendingQuestion)}
         action={conv.cloud ? cloudGitButton : undefined}
+        archived={entry?.archived ?? false}
         onStop={() => void store.stopCloud()}
+        onArchive={entry
+          ? (archived) => void store.archiveConversation(entry.id, archived)
+          : undefined}
         onDelete={() =>
           id ? void store.deleteConversation(id) : store.newConversation()}
         onRename={id
@@ -323,7 +346,7 @@
     {#if showEmptyState}
       <EmptyState
         onSeed={onSeedSelect}
-        recent={store.historyEntries.slice(0, 3)}
+        recent={store.historyEntries.filter((e) => !e.archived).slice(0, 3)}
         streamingIds={store.streamingConversationIds}
         waitingIds={store.waitingConversationIds}
         onOpen={(id) => void onLoadConversation(id)}
@@ -356,18 +379,6 @@
           ? (i) => store.rollbackOfferAt(i)
           : undefined}
         onRollback={(offer) => void store.rollbackCloudTurn(offer)}
-      />
-    {/if}
-
-    {#if historyOpen}
-      <ConversationHistory
-        items={store.historyEntries}
-        currentId={store.currentId}
-        streamingIds={store.streamingConversationIds}
-        waitingIds={store.waitingConversationIds}
-        onLoad={onLoadConversation}
-        onDelete={onDeleteConversation}
-        onClose={() => (historyOpen = false)}
       />
     {/if}
 

@@ -7,11 +7,12 @@
  * Functions mutate the conversation objects they're given; the store
  * passes its `$state` proxies, so the UI updates.
  */
-import type {
-  AiCloudEventPayload,
-  AiCloudSessionState,
-  AiCloudSessionSummary,
-  AiConversationSummary,
+import {
+  isLiveCloudState,
+  type AiCloudEventPayload,
+  type AiCloudSessionState,
+  type AiCloudSessionSummary,
+  type AiConversationSummary,
 } from 'jl4-client-rpc'
 
 /** Cloud state of a conversation shown in the chat. */
@@ -114,6 +115,7 @@ export type HistoryEntry =
       id: string
       title: string
       lastActivity: number
+      archived: boolean
       deploymentId?: string
     }
   | {
@@ -123,6 +125,7 @@ export type HistoryEntry =
       sessionId: string
       title: string
       lastActivity: number
+      archived: boolean
       state: AiCloudSessionState
     }
 
@@ -138,6 +141,7 @@ export function mergeHistory(
         id: c.id,
         title: c.title,
         lastActivity: Date.parse(c.lastActiveAt) || 0,
+        archived: !!c.archivedAt,
         ...(c.deploymentId ? { deploymentId: c.deploymentId } : {}),
       })
     ),
@@ -148,6 +152,7 @@ export function mergeHistory(
         sessionId: s.sessionId,
         title: s.title || 'Cloud session',
         lastActivity: s.lastActivity,
+        archived: !!s.archived,
         state: s.state,
       })
     ),
@@ -155,15 +160,72 @@ export function mergeHistory(
   return entries.sort((a, b) => b.lastActivity - a.lastActivity)
 }
 
+/** A conversation that runs: a turn in progress or waiting for the user,
+ *  or a cloud session whose compute is up. It can be neither archived
+ *  nor deleted from the history. */
+export function isRunningEntry(
+  item: HistoryEntry,
+  streaming: ReadonlySet<string>,
+  waiting: ReadonlySet<string>
+): boolean {
+  return (
+    streaming.has(item.id) ||
+    waiting.has(item.id) ||
+    (item.kind === 'cloud' && isLiveCloudState(item.state))
+  )
+}
+
+const monthLabel = new Intl.DateTimeFormat('en', {
+  month: 'long',
+  year: 'numeric',
+})
+
+/** Today, Yesterday, Earlier this week, This month (the calendar month),
+ *  then one group per month: "September 2026". */
+export function historyGroupLabel(ms: number, now: Date = new Date()): string {
+  const d = new Date(ms)
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const yesterday = new Date(today.getTime() - 86_400_000)
+  if (d >= today) return 'Today'
+  if (d >= yesterday) return 'Yesterday'
+  if (now.getTime() - d.getTime() < 7 * 86_400_000) return 'Earlier this week'
+  if (d >= new Date(now.getFullYear(), now.getMonth(), 1)) return 'This month'
+  return monthLabel.format(d)
+}
+
+/** Rows under their group labels, in the order given. */
+export function groupHistory(
+  items: HistoryEntry[],
+  now: Date = new Date()
+): Array<[string, HistoryEntry[]]> {
+  const groups = new Map<string, HistoryEntry[]>()
+  for (const item of items) {
+    const key = historyGroupLabel(item.lastActivity, now)
+    let bucket = groups.get(key)
+    if (!bucket) {
+      bucket = []
+      groups.set(key, bucket)
+    }
+    bucket.push(item)
+  }
+  return [...groups.entries()]
+}
+
+const dayMonth = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+})
+
 /** A history row's age: "just now", "5m ago", "3h ago", "2d ago", then
- *  the date. */
+ *  the day and month ("26 Sept"). No year: the group heading above an
+ *  older row names it ("September 2026"). */
 export function relativeTime(ms: number, now: number = Date.now()): string {
   const diff = Math.floor((now - ms) / 1000)
   if (diff < 60) return 'just now'
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
   if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`
   if (diff < 604_800) return `${Math.floor(diff / 86_400)}d ago`
-  return new Date(ms).toLocaleDateString()
+  return dayMonth.format(ms)
 }
 
 // ── Turns this webview didn't start ───────────────────────────────────

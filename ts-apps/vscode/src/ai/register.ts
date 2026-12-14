@@ -23,6 +23,7 @@ import {
   AiChatToolActivity,
   AiChatToolCall,
   AiChatTurnSpawn,
+  AiConversationArchive,
   AiConversationDelete,
   AiConversationList,
   AiConversationLoad,
@@ -66,6 +67,7 @@ import { promises as fsPromises } from 'fs'
 import {
   AiError,
   MCP_L4_RULES_PREFIX,
+  archiveChange,
   categoriesForCall,
   proposedChange,
   type AiClient,
@@ -89,6 +91,7 @@ import {
   DictationRecorder,
 } from './dictation.js'
 import type { VsCodeMcpTools } from './vscode-mcp.js'
+import type { SessionHistoryHooks } from './session-history.js'
 import type { WebviewUserInteraction } from './vscode-user-interaction.js'
 
 /**
@@ -145,6 +148,9 @@ export function registerAiChatHandlers(deps: {
   /** `ExtensionContext.extensionPath` — locates the bundled dictation
    *  recorder (worker script + native audio module). */
   extensionPath: string
+  /** The session history view: whether a conversation runs, and that
+   *  one was deleted. */
+  history: SessionHistoryHooks
 }): vscode.Disposable {
   const {
     messenger,
@@ -162,6 +168,7 @@ export function registerAiChatHandlers(deps: {
     mcp,
     vsMcp,
     serviceClient,
+    history,
   } = deps
   logger.info(
     'registerAiChatHandlers: installing handlers on sidebar messenger'
@@ -626,9 +633,15 @@ export function registerAiChatHandlers(deps: {
     }
   })
   messenger.onRequest(AiConversationDelete, async ({ id }) => {
+    if (history.isRunning(id)) {
+      void vscode.window.showWarningMessage(
+        'A turn is still running in this session. Stop it before deleting it.'
+      )
+      return { ok: false, cancelled: true }
+    }
     const del = 'Delete'
     const choice = await vscode.window.showWarningMessage(
-      'Delete this conversation?',
+      'Delete this session?',
       { modal: true, detail: "It can't be restored." },
       del
     )
@@ -636,7 +649,27 @@ export function registerAiChatHandlers(deps: {
     const localOk = await store.delete(id)
     // Server-side delete is best-effort; the UI doesn't block on it.
     void deleteServerConversation(aiClient, id, logger)
+    if (localOk) history.removed(id)
     return { ok: localOk }
+  })
+
+  messenger.onRequest(AiConversationArchive, async ({ id, archived }) => {
+    if (archived && history.isRunning(id)) {
+      return {
+        ok: false,
+        error:
+          'A turn is still running in this session. Stop it before archiving it.',
+      }
+    }
+    try {
+      await store.update(id, archiveChange(archived))
+      return { ok: true }
+    } catch (err) {
+      logger.warn(
+        `conversations/archive failed: ${err instanceof Error ? err.message : String(err)}`
+      )
+      return { ok: false, error: 'The session could not be archived.' }
+    }
   })
 
   // Draft the deployment "Intended use" text from the exported function
