@@ -30,6 +30,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Branch type mismatch](#branch-type-mismatch)
 - [Wrong number of inputs](#wrong-number-of-inputs)
 - [Input of the wrong type](#input-of-the-wrong-type)
+- [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot)
 - [Two types with the same name](#two-types-with-the-same-name)
 - [Several definitions with the same name](#several-definitions-with-the-same-name)
 
@@ -75,6 +76,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A LEST that can never be reached](#a-lest-that-can-never-be-reached)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 
 **Export**
 
@@ -615,6 +618,54 @@ DECIDE greeting IS "hello" APPEND " world"
 DECIDE numbers IS append (LIST 1, 2) (LIST 3, 4)
 DECIDE `the same greeting` IS CONCAT "hello", " world"
 ```
+
+---
+
+### A name in an action that does not fit its slot
+
+**Error:**
+
+```text
+In this action, `standard deposit` names something already in scope, so it
+refers to that thing rather than introducing a new name. Read that way it
+does not fit the slot it is in, which is expected to be of type
+
+  NUMBER
+
+but is here of type
+
+  STRING
+
+There are two ways to fix this, and which one is right depends on what
+you meant. If you meant the thing `standard deposit` names, then this action's
+type is wrong here. If you meant a name that stands for anything, give
+it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `mismatch.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS "five hundred"
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What went wrong:** The error is `check/type-mismatch`, the code of [Input of the wrong type](#input-of-the-wrong-type), in the form it takes in an action.
+A name written as an input of an action refers to what it names when it names something in scope, so its type has to fit the slot it fills.
+Here the name is a `STRING` and the slot holds a `NUMBER`.
+The note that the name refers to something stands beside this error, [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope), since the name has been resolved.
+A name that names nothing is a placeholder that matches anything, and draws neither.
+
+**How to fix it:** The message gives the two ways.
+If the thing the name names was meant, correct the type of the field in the action, or the value the name stands for.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
 ---
 
@@ -1727,6 +1778,100 @@ A breach names every failure that caused it, and a breach of a `RAND` or an `ROR
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge` (defined at rent.l4:5:1-27)
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `rent.l4`:
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name written as an input of an action refers to what it names when it names something in scope (see [Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard)).
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
+An event matches the action only when its input equals what the name refers to, and two functions cannot be compared, so no event could match.
+This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error, and neither is the note that the name refers to something.
+A function that has no place in the source, such as an input that only the rule's `GIVEN` declares, is shown without one.
+
+**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote**, in a file called `lease.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** The note is information, and by itself the file checks.
+A name written as an input of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
+The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+An input of a section `GIVEN` draws it as well, as a value at the top of the file does.
+When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
+It is not given for a name that is the action itself, for a rule input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
+It can stand beside an error about the same name that comes from comparing it with its slot, such as [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot).
+It is not given beside an error about the name itself: a name that is ambiguous is [Several definitions with the same name](#several-definitions-with-the-same-name), and a name that refers to a function is [A function named in an action](#a-function-named-in-an-action).
+
+**What to do:** Nothing, if the rule says what you meant.
+If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
+[Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
 
 ---
 

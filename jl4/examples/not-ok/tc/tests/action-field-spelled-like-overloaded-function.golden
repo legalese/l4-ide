@@ -1,0 +1,20 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-overloaded-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-overloaded-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from action-field-spelled-like-overloaded-function.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-field-spelled-like-overloaded-function.l4
+  Hidden: no
+  Range: 26:36-26:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      max
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      max (defined at action-field-spelled-like-overloaded-function.l4:22:23-26) of type FUNCTION FROM Action TO NUMBER
+      Prelude.`Numeric Comparisons`.max (defined at prelude.l4:408:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
+      Prelude.`Numeric Comparisons`.max (defined at prelude.l4:305:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER

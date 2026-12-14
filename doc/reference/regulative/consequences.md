@@ -574,6 +574,26 @@ PARTY Alice  MUST transfer (price PLUS 50) recip WITHIN 30
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
 
+A function cannot be compared, so naming one as an input of the action is an
+error: an event matches only a value equal to the one in the action, and two
+functions are never equal. `l4 check` says so
+(`check/action-pattern-not-comparable`; see
+[A function named in an action](../errors/README.md#a-function-named-in-an-action)).
+To compare with what a function gives, apply it in brackets, as in
+`MUST pay (double 5)`.
+
+When a name written as an input of the action refers to a value defined at the
+top of the file, or imported, `l4 check` adds a note that says which one, and
+where it is defined. An input of a section `GIVEN` draws it as well, as a value at
+the top of the file does. There is no note for a name that is the action itself,
+for a rule input or other local value, or for an expression in brackets, such as
+`(price PLUS 50)`. The note asks for nothing. It is there so that a rule keeps
+meaning what it says if a file later defines a name that a placeholder was
+already using. If a placeholder was meant, choose a name that is not already
+taken. The note is not written beside an error about the name itself, an
+ambiguous name or a function that cannot be compared, since it would say the
+opposite.
+
 ### EXACTLY (deprecated)
 
 `EXACTLY` used to be the keyword that spelled the first branch above -- "this

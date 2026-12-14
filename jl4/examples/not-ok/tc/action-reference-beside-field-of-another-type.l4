@@ -1,0 +1,35 @@
+-- A name in an action argument that is a field of the action and also a value
+-- of another type: the rule input is the value, and a constant of the file is
+-- ambiguous.
+--
+-- `amount` is a field of `deliver`, which holds a Thing, and the input of the
+-- rule, which is a NUMBER. A rule's own input is read ahead of a field of the
+-- same spelling, so the name refers to the input, which does not fit its slot,
+-- and the error is `check/type-mismatch`, with its two corrections. There
+-- is no note, because an input is not a definition at the top of the file.
+--
+-- `rate` is a field of `pay`, which holds a NUMBER, and a text defined at the top
+-- of the file. The checker cannot choose between the two, so the error is
+-- `check/ambiguous-identifier`, which lists the field as one of the meanings,
+-- and the note is not written beside it.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Thing IS ONE OF
+    Widget
+
+DECLARE Action IS ONE OF
+    deliver HAS amount IS A Thing
+    pay     HAS rate IS A NUMBER
+
+rate MEANS "high"
+
+GIVEN amount IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`input of another type` amount MEANS
+    PARTY Buyer MUST deliver amount WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constant of another type` MEANS
+    PARTY Buyer MUST pay rate WITHIN 30 HENCE FULFILLED LEST BREACH

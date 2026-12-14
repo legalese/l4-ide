@@ -7,7 +7,8 @@ since he gave it on 2026-09-16. R1–R7, the corpus sweep, the printer change an
 rewrite (§4 onward) are built and committed on `lang/action-binder-reference`, verified green by
 `etc/verify-branch.sh` (full, not `--quick`) at this commit — nothing below describes a plan. Every
 claim about the tree was checked against `41809c4d` (base `unstable` @ `11b7534b`) on 2026-09-16
-unless a different tree is named beside it. Appendix A's measurements were re-taken at `11b7534b` in
+unless a different tree is named beside it. The paragraphs marked "AS BUILT 2026-12-14" describe
+`unstable` after the change that added them. Appendix A's measurements were re-taken at `11b7534b` in
 Phase A and supersede the `95dcd92d` design-memo numbers this section carried before the build; A.1
 records the small delta (canon vendoring landed between the memo and this base).
 
@@ -301,6 +302,15 @@ CLAUDE.md §3.1), which is why their 26 combined notices never reached the `*.go
 section's "19" is based on: the raw, whole-corpus count and the golden-text count are measuring
 different populations, not disagreeing about the same one.
 
+**AS BUILT 2026-12-14: one diagnostic for one mistake.**
+The notice is written after the reference has been checked, and only along an outcome in which that check reported no error (`afterIfClean`, `jl4-core/src/L4/TypeCheck/Types.hs`).
+Before, it was written first, so it stood beside `check/ambiguous-identifier` (the checker cannot choose what the name refers to) and beside `check/action-pattern-not-comparable` (what it refers to cannot be compared), and said the opposite of both.
+A name that checks but does not fit its slot still draws the notice beside `check/type-mismatch`, whose message already says the name refers to what it names.
+The notice names the definition the reference resolved to, read off the checked pattern.
+A function and a constant of one spelling are told apart by type, and the first meaning the environment lists is not always the one the rule uses (`jl4/examples/ok/regulative-reference-overloaded-name.l4`).
+
+Decided by Claude 2026-12-14, pending Meng's review: the notice is withheld only when the reference check itself reports an error.
+
 ### R6. `CONSIDER` is measured first and extended only if its numbers look like the deontic ones
 
 `CONSIDER … WHEN` shares the pattern language, and R1 could be applied there by the same code.
@@ -436,6 +446,13 @@ not just described:
   expression's inferred type is a function type and the position is `InActionArgument` — covering
   both an author-written `EXACTLY g` and the reference R1 synthesises, since both produce the same
   `PatExpr`. Fixture: `jl4/examples/not-ok/tc/action-pinned-function.l4`.
+
+**AS BUILT 2026-12-14: a pinned function is refused once, and its type is read as it stands now.**
+When a pinned value is refused the pattern stands in its slot at a fresh type, so a function named where the slot holds a number draws `check/action-pattern-not-comparable` and nothing else: not the `check/type-mismatch` for the slot, and not the notice.
+Whether a type is a function's is read after the substitution so far and through type synonyms (`isFunctionTypeNow`).
+`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER` is a function type under another name, and so is the type of a lambda with no signature that is defined above the rule; each used to check and then die at the first `#TRACE` with `eval/unsupported-equality`.
+The error says where the function is defined and shows it at its declared type, so a polymorphic function reads `FUNCTION FROM LIST OF a TO NUMBER` and not with the inference variable it was instantiated at.
+Fixtures: `jl4/examples/not-ok/tc/action-argument-is-function.l4` and `action-argument-function-by-inference.l4`.
 
 Two more Phase E findings are recorded next to the rule tables they correct, rather than repeated
 here, per `CLAUDE.md`'s "a decision is recorded in its owning document": R1's selector carve-out is

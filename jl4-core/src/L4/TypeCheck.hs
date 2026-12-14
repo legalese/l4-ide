@@ -4419,12 +4419,14 @@ data ActionNameReading
     -- ^ A lexical local — a @GIVEN@, a lambda parameter, a @WHERE@\/@LET@
     -- local, an outer action's binder, a @CONSIDER@ or @EVERY@ variable.
     -- Unambiguously a reference; draws no notice.
-  | ReadsAsOuterReference Name
+  | ReadsAsOuterReference
     -- ^ Some other in-scope term that is not a selector: a same-module
     -- top-level, a section-level binder, an @ASSUME@d term, an imported name.
     -- Also a reference — the rule is uniform, @a pattern name never silently
     -- shadows anything in scope@ — but it draws the R5 notice in argument
-    -- position. Carries the referent's defining name.
+    -- position. The notice names what the reference resolved to, which is
+    -- known only once it has: a name that has several meanings is resolved by
+    -- type.
   | ReadsAsBinder
     -- ^ Nothing in scope, or only selectors: a genuine fresh wildcard.
 
@@ -4460,9 +4462,9 @@ actionNameReading n = do
       then if null values then ReadsAsConstructor else ReadsAsConstructorShadowingTerm
       else case values of
         []            -> ReadsAsBinder
-        ((_, o) : _)
+        _ : _
           | any (\ (u, _) -> Set.member u locals) values -> ReadsAsLexicalReference
-          | otherwise                                    -> ReadsAsOuterReference o
+          | otherwise                                    -> ReadsAsOuterReference
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -6845,13 +6847,25 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
       ReadsAsLexicalReference -> asReference
-      ReadsAsOuterReference o -> do
+      ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
         -- at the head, and the head's declared type already catches a
         -- mis-capture.
-        when (pos == InActionArgument) $ addError (ActionPatternReference n o)
-        asReference
+        --
+        -- Written after the reference is checked, and only along an outcome
+        -- in which that check found no error. The notice says the name
+        -- "refers to" the thing; beside an error that says the checker could
+        -- not choose between two things of that spelling, or that the thing
+        -- cannot be compared, it would say the opposite. It names the thing
+        -- the reference resolved to, read off the checked pattern: a name
+        -- that has several meanings is resolved by type, and the first of
+        -- them is not necessarily the one the rule uses.
+        | pos == InActionArgument ->
+            asReference `afterIfClean` \ (rpat, _, _) -> case rpat of
+              PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
+              _                      -> pure ()
+        | otherwise -> asReference
   where
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
@@ -6889,7 +6903,7 @@ inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- this class, notices with no hazard behind them.
   case (reading, patternAsExpr (PatApp ann n ps)) of
     (ReadsAsLexicalReference, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    (ReadsAsOuterReference _, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
+    (ReadsAsOuterReference, Just e)    -> inferPattern (PatExpr (wrapperAnno ann) e)
     _                                  -> inferPatternApp ann n ps
 inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
   (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
@@ -6918,10 +6932,26 @@ inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- Argument position only: at the head a function-typed action already fails
   -- the rule's declared @DEONTIC OF …@ type, and that message is the better
   -- one.
-  when (pos == InActionArgument && isFunctionType ty) $
-    addError (ActionPatternNotComparable expr ty)
+  --
+  -- The pattern then stands in the slot at a type of its own, not at the
+  -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+  -- a function in a slot that is not a function's would report a second error
+  -- for the same mistake. The annotation keeps the function's type, which is
+  -- what the name has.
+  --
+  -- Whether the type is a function's is read as it stands now, after the
+  -- substitution so far and through type synonyms: a name defined as a lambda
+  -- has a type that is an inference variable until it is solved, and
+  -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+  -- under another name.
+  tyNow <- applySubst ty
+  pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+  when pinnedFunction $ do
+    shown <- declaredTypeOf rexpr tyNow
+    addError (ActionPatternNotComparable rexpr shown)
   resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  pure (resPatExpr, ty, [])
+  patTy <- if pinnedFunction then fresh (NormalName "p") else pure ty
+  pure (resPatExpr, patTy, [])
 inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
@@ -8096,6 +8126,45 @@ isFunctionType :: Type' n -> Bool
 isFunctionType (Fun _ _ _) = True
 isFunctionType (Forall _ _ t) = isFunctionType t
 isFunctionType _ = False
+
+-- | A type without the quantifier of a polymorphic function, whose variables
+-- then read as the function's declaration names them.
+withoutForall :: Type' n -> Type' n
+withoutForall = \ case
+  Forall _ _ t -> withoutForall t
+  t            -> t
+
+-- | The type to show for a pinned expression that is a name: its declared type,
+-- so that a polymorphic function reads @FUNCTION FROM LIST OF a TO NUMBER@ and
+-- not with the inference variable it was instantiated at. Any other
+-- expression, and a name with no declaration known, is shown at the type it was
+-- checked at.
+declaredTypeOf :: Expr Resolved -> Type' Resolved -> Check (Type' Resolved)
+declaredTypeOf e fallback = case e of
+  App _ r [] -> do
+    ei <- asks (.entityInfo)
+    case Map.lookup (getUnique r) ei of
+      Just (_, KnownTerm t _) -> applySubst (withoutForall t)
+      _                       -> pure fallback
+  _ -> pure fallback
+
+-- | Is this a function type as it stands now? The type is read after the
+-- substitution so far, and through type synonyms, which 'isFunctionType' does
+-- not do: an inference variable that has been solved to a function, and a
+-- name that stands for one (@DECLARE Pricer IS A FUNCTION FROM NUMBER TO
+-- NUMBER@), are function types too.
+isFunctionTypeNow :: Type' Resolved -> Check Bool
+isFunctionTypeNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts
+          | fuel > 0  -> tryExpandTypeSynonym n ts >>= maybe (pure False) (go (fuel - 1))
+        _             -> pure False
 
 -- | Try to match against any of the registered patterns for this function name.
 -- Returns:
@@ -9950,7 +10019,9 @@ prettyCheckError (ActionPatternReference n referent) =
 prettyCheckError (ActionPatternNotComparable e t) =
   [ "This pins a value that cannot be compared."
   , ""
-  , "  " <> prettyLayout e
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
   , ""
   , "is of type"
   , ""
@@ -11060,6 +11131,13 @@ prettyResolvedWithRange r =
   case rangeOf (getOriginal r) of
     Nothing    -> prettyLayout r <> " (predefined)"
     Just range -> prettyLayout r <> " (defined at " <> prettySrcRange range <>  ")"
+
+-- | Where something is defined, as the errors that name a definition say it:
+-- @ (defined at file:line:col)@, or nothing when it has no place in the source.
+definedAt :: Maybe SrcRange -> Text
+definedAt = \ case
+  Nothing    -> ""
+  Just range -> " (defined at " <> prettySrcRange range <> ")"
 
 -- | Show the name with its source range.
 --
