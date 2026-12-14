@@ -1109,8 +1109,9 @@ For an action type that the `GIVETH` instantiates, the checker reads the action 
 For an input whose type is the rule's own type variable, the slot stays that variable after the unification, and the definition cannot refuse it short of refusing every pin of a type variable.
 Checking the action after the unification, which the spec names as the alternative, would remove only the first.
 
-In a parameterised action, an argument of the wrong type is reported against the whole definition and not at the argument: `MUST hand price`, with `price MEANS 5`, is `check/type-mismatch` on the definition, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
-It has none of the two corrections of [Argument of the wrong type](#argument-of-the-wrong-type).
+In a parameterised action, an argument of the wrong type in a field whose type is the action's type variable is reported against the whole definition and not at the argument: `MUST hand price`, with `price MEANS 5`, is `check/type-mismatch` on the definition, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
+It has neither of the two corrections of [Argument of the wrong type](#argument-of-the-wrong-type).
+In a field of a fixed type, such as a `NUMBER`, a value of the wrong type is still reported at the argument, with both corrections.
 
 The error is also given for some values that would compare.
 A type that mentions a function only as a type argument that no field holds is refused: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
