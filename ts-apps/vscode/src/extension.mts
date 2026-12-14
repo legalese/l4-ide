@@ -549,10 +549,20 @@ export async function activate(context: ExtensionContext) {
   // Register the extension's single URI handler. `/mcp-oauth` goes to
   // the MCP OAuth client (created further down — late-bound ref), and
   // only there: it carries a `code` the legalese.cloud login would take
-  // for its own. Everything else is the legalese.cloud login callback.
+  // for its own. `/cloud-session` is a link to a cloud session (e.g. a
+  // "clone" button on a web page), handled by the cloud handlers, also
+  // registered further down. Everything else is the legalese.cloud login
+  // callback.
   const mcpOAuthRef: {
     handleCallback: (uri: vscode.Uri) => Promise<McpOAuthCallbackResult>
   } = { handleCallback: async () => 'unknown' }
+  // A link that arrives before the cloud handlers exist waits for them.
+  const earlyCloudLinks: vscode.Uri[] = []
+  const cloudLinkRef: { open: (uri: vscode.Uri) => Promise<void> } = {
+    open: async (uri) => {
+      earlyCloudLinks.push(uri)
+    },
+  }
   context.subscriptions.push(
     vscode.window.registerUriHandler({
       handleUri: (uri: vscode.Uri) => {
@@ -564,6 +574,10 @@ export async function activate(context: ExtensionContext) {
               )
             }
           })
+          return
+        }
+        if (uri.path === '/cloud-session') {
+          void cloudLinkRef.open(uri)
           return
         }
         void auth.handleAuthCallback(uri)
@@ -773,26 +787,27 @@ export async function activate(context: ExtensionContext) {
     })
   )
 
-  context.subscriptions.push(
-    registerCloudHandlers({
-      messenger: sidebarMessenger,
-      frontend: sidebarWebviewFrontend,
-      cloud: cloudSessions,
-      logger: aiLogger,
-      storage: context.globalState,
-      account: () => {
-        const user = auth.getUserId()
-        const org = auth.getCloudOrgSlug()
-        return user && org ? `${user}:${org}` : undefined
-      },
-      visibility: sidebarProvider,
-      reveal: async () => {
-        await sidebarProvider.revealSidebar()
-        await sidebarProvider.waitUntilReady()
-        sidebarProvider.switchToTab('ai-chat')
-      },
-    })
-  )
+  const cloudHandlers = registerCloudHandlers({
+    messenger: sidebarMessenger,
+    frontend: sidebarWebviewFrontend,
+    cloud: cloudSessions,
+    logger: aiLogger,
+    storage: context.globalState,
+    account: () => {
+      const user = auth.getUserId()
+      const org = auth.getCloudOrgSlug()
+      return user && org ? `${user}:${org}` : undefined
+    },
+    visibility: sidebarProvider,
+    reveal: async () => {
+      await sidebarProvider.revealSidebar()
+      await sidebarProvider.waitUntilReady()
+      sidebarProvider.switchToTab('ai-chat')
+    },
+  })
+  context.subscriptions.push(cloudHandlers)
+  cloudLinkRef.open = (uri) => cloudHandlers.openLink(uri)
+  for (const uri of earlyCloudLinks.splice(0)) void cloudHandlers.openLink(uri)
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
