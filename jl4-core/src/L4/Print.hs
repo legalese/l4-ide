@@ -968,10 +968,50 @@ instance LayoutPrinterWithName a => LayoutPrinter (Pattern a) where
     PatVar _ n -> printWithLayout n
     PatApp _ n pats -> printWithLayout n <> hang 2 case pats of
       [] -> mempty
-      pats'@(_:_) -> space <> vsep (fmap printWithLayout pats')
-    PatCons _ patHead patTail -> printWithLayout patHead <+> "FOLLOWED BY" <+> printWithLayout patTail
+      pats'@(_:_) -> space <> vsep (patternArguments pats')
+    -- A head that is itself a @FOLLOWED BY@ or an @EXACTLY@, or a constructor
+    -- whose last argument is an @EXACTLY@, is in brackets: bare, @(a FOLLOWED BY
+    -- b) FOLLOWED BY rest@ reads back as @a FOLLOWED BY (b FOLLOWED BY rest)@,
+    -- which matches a list of two or more, @(EXACTLY 1) FOLLOWED BY rest@ as an
+    -- @EXACTLY@ of @1 FOLLOWED BY rest@, and @(Pair a (EXACTLY 1)) FOLLOWED BY
+    -- rest@ as @Pair a (EXACTLY (1 FOLLOWED BY rest))@. Another constructor at the
+    -- head needs none. Nor does the tail: @FOLLOWED BY@ groups to the right, so
+    -- an @EXACTLY@ at the end of it is last, and a tail that is a @FOLLOWED BY@
+    -- has its own head in brackets in the same way.
+    PatCons _ patHead patTail -> bracketedHead patHead <+> "FOLLOWED BY" <+> printWithLayout patTail
+      where
+        bracketedHead = \ case
+          h@PatCons {} -> surround (align (printWithLayout h)) "(" ")"
+          h@PatExpr {} -> surround (align (printWithLayout h)) "(" ")"
+          h@(PatApp _ _ args@(_:_)) | PatExpr {} <- last args -> surround (align (printWithLayout h)) "(" ")"
+          h -> printWithLayout h
     PatExpr _ expr -> "EXACTLY" <+> printWithLayout expr
     PatLit _ lit -> printWithLayout lit
+
+-- | The arguments of a constructor pattern, each in the form 'L4.Parser.patApp'
+-- reads as one argument: a literal, a name, or a pattern in brackets.
+--
+-- The arguments are joined by a soft line break, which becomes a space where a
+-- 'Prettyprinter.group' flattens it, as the one round a rule in an expression
+-- does (the 'Regulative' case of 'printWithLayout' for an 'Expr'). Printed on
+-- one line, an argument that has parts of its own reads as one with the
+-- arguments after it: @transfer (EXACTLY 100) recipient@ comes back as
+-- @transfer EXACTLY 100 recipient@, in which @EXACTLY@ takes @100 recipient@,
+-- and @pay (Cash 100) recipient@ as three arguments. So an argument that is a
+-- constructor with arguments, a @FOLLOWED BY@, or an @EXACTLY@ with another
+-- argument after it, is in brackets. An @EXACTLY@ that is the last argument
+-- needs none: the @WITHIN@, @PROVIDED@, @HENCE@ or @LEST@ that follows an
+-- action, or the @THEN@ that follows the pattern of a branch, ends it.
+patternArguments :: LayoutPrinterWithName a => [Pattern a] -> [Doc ann]
+patternArguments pats = zipWith argument [1 :: Int ..] pats
+  where
+    lastPlace = length pats
+    argument place = \ case
+      p@(PatApp _ _ (_:_)) -> bracketed p
+      p@PatCons {} -> bracketed p
+      p@PatExpr {} | place < lastPlace -> bracketed p
+      p -> printWithLayout p
+    bracketed p = surround (align (printWithLayout p)) "(" ")"
 
 instance LayoutPrinter Nlg where
   printWithLayout = \ case
