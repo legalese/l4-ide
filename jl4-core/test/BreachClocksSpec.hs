@@ -27,13 +27,15 @@
 --     breached at that instant when more events follow.
 --   * L5 — nothing is observed before it took effect.
 --   * C3 — a reported breach is final (card S2 of the Semantics Rulings
---     bench, 2026-12-15; EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a breach that an
+--     bench, 2026-12-15; its record in EVERY-EACH-QUANTIFIER-SPEC §6.1.2
+--     lands separately): a breach that an
 --     event later than its effective instant has passed keeps its instant
 --     and decisive failures on every longer trace; before that event it is
 --     provisional, and its decisive failures may only grow, at its instant.
 --     Checked over a second generator, 'generatedS2', whose leaves may also
---     be prohibitions or obligations whose guard divides by zero, and whose
---     events may share an instant. The strong form, where a later error must
+--     be prohibitions, obligations whose guard divides by zero, and leaves
+--     whose failure is a declared breach, and whose events may share an
+--     instant. The strong form, where a later error must
 --     not replace the breach, waits for the S2 build.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,
@@ -83,9 +85,11 @@ import L4.TracePolicy (TracePolicy, apiDefaultPolicy, fullTracePolicy)
 data Tree = Leaf Int Integer | LeafK LeafKind Int Integer | Node RBinOp Tree Tree
   deriving stock (Eq, Show)
 
--- | S2's leaf kinds: a prohibition (broken by its party's act before @d@),
--- and an obligation whose @PROVIDED@ divides by zero when its party acts.
-data LeafKind = Shant | MustErr
+-- | S2's leaf kinds: a prohibition (broken by its party's act before @d@);
+-- an obligation whose @PROVIDED@ divides by zero when its party acts; and an
+-- obligation and a prohibition whose failure is a declared breach
+-- (@LEST BREACH BY@ the leaf's party).
+data LeafKind = Shant | MustErr | MustDecl | ShantDecl
   deriving stock (Eq, Show)
 
 -- | One trace event: an idle tick, or leaf @i@'s party doing its action.
@@ -139,6 +143,8 @@ render = \ case
   Leaf i d -> "(PARTY P" <> tshow i <> " MUST a" <> tshow i <> " WITHIN " <> tshow d <> ")"
   LeafK Shant i d -> "(PARTY P" <> tshow i <> " SHANT a" <> tshow i <> " WITHIN " <> tshow d <> ")"
   LeafK MustErr i d -> "(PARTY P" <> tshow i <> " MUST a" <> tshow i <> " PROVIDED (1 DIVIDED BY 0) GREATER THAN 0 WITHIN " <> tshow d <> ")"
+  LeafK MustDecl i d -> "(PARTY P" <> tshow i <> " MUST a" <> tshow i <> " WITHIN " <> tshow d <> " LEST BREACH BY P" <> tshow i <> " BECAUSE \"declared\")"
+  LeafK ShantDecl i d -> "(PARTY P" <> tshow i <> " SHANT a" <> tshow i <> " WITHIN " <> tshow d <> " LEST BREACH BY P" <> tshow i <> " BECAUSE \"declared\")"
   Node op l r -> "(" <> render l <> (if op == ValRAnd then " RAND " else " ROR ") <> render r <> ")"
   where
     tshow :: Show x => x -> Text.Text
@@ -222,6 +228,9 @@ verdictOf res = case res.result of
   where
     entryKey = \ case
       MissedDeadline p _ d _ -> Just (prettyLayout p, d)
+      -- a declared breach is keyed by its party, marked, and its effective
+      -- instant (only S2's generator writes one)
+      DeclaredBreach (Just p) _ (Just t) -> Just (prettyLayout p <> " declared", t.effective)
       DeclaredBreach {}      -> Nothing
 
 fixedNow :: UTCTime
@@ -325,11 +334,13 @@ genTreeS2 g0 =
     go :: Int -> Int -> Gen -> (Tree, Gen)
     go 1 i g =
       let (d, g1) = below 8 g
-          (kind, g2) = below 3 g1
+          (kind, g2) = below 5 g1
           leaf = case kind of
             0 -> Leaf i (d + 1)
             1 -> LeafK Shant i (d + 1)
-            _ -> LeafK MustErr i (d + 1)
+            2 -> LeafK MustErr i (d + 1)
+            3 -> LeafK MustDecl i (d + 1)
+            _ -> LeafK ShantDecl i (d + 1)
       in (leaf, g2)
     go n i g =
       let (split, g1) = below (fromIntegral n - 1) g
@@ -366,17 +377,21 @@ generatedS2 n = take n (go (Gen 20261215))
                (evs, g2) = genTraceS2 t g1
            in (t, evs) : go g2
 
--- | The two cases the S2 ruling names, as trees: @pNoX RAND qy5@ on
+-- | The two cases the S2 ruling names, and a third, as trees: @pNoX RAND qy5@ on
 -- @[(P, x, 5)]@ (d04 Q), and @px RAND qyErrLate@ on
 -- @[WAITUNTIL 6, (Q, y, 7)]@ (d04 D).
 namedS2 :: [(Tree, [Ev])]
 namedS2 =
   [ (Node ValRAnd (LeafK Shant 0 10) (Leaf 1 5), [Act 0 5])
   , (Node ValRAnd (Leaf 0 5) (LeafK MustErr 1 10), [Tick 6, Act 1 7])
+  -- not named by the ruling: d04 Q with the prohibition's failure a declared
+  -- breach, the shape of a Commons breach (every Commons breach is declared)
+  , (Node ValRAnd (LeafK ShantDecl 0 10) (Leaf 1 5), [Act 0 5])
   ]
 
 -- | C3, a definite firing instant (EXORCISM's criterion; card S2 of the
--- Semantics Rulings bench, recorded in EVERY-EACH-QUANTIFIER-SPEC §6.1.2):
+-- Semantics Rulings bench, 2026-12-15, whose record in
+-- EVERY-EACH-QUANTIFIER-SPEC §6.1.2 lands separately):
 -- every prefix of a case's trace is run, and so is the whole trace followed
 -- by a tick at 100. A prefix that is breached at effective instant @e@ is
 -- SETTLED when one of its events is later than @e@ (CSL's test, the ruling's
@@ -528,7 +543,7 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       for_ (zip [0 :: Int ..] (pairs vs)) \ (n, (a, b)) ->
         (n, settled a) `shouldBe` (n, settled b)
 
-  describe "C3 (card S2, EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a reported breach is final" do
+  describe "C3 (card S2 of the Semantics Rulings bench, 2026-12-15): a reported breach is final" do
     let s2 = namedS2 <> generatedS2 200
     it "C3: a settled breach keeps its instant and decisive failures, a provisional one may only gain failures at its instant" do
       runs <- c3Runs s2
@@ -547,13 +562,22 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         [ Breached "deadline missed" (Just 5) Nothing [("P0", 5)]
         , Breached "deadline missed" (Just 5) Nothing [("P0", 5), ("P1", 5)]
         ]
-    it "(the control: the generated cases reach breached prefixes, both new leaf kinds and shared instants)" do
+    it "(the control: a provisional breach anchored on a declared breach widens at its instant, and its anchor moves to the miss)" do
+      -- the instants stay (effective and observed 5); the constructor moves
+      -- from explicit to deadline missed, because a missed deadline is
+      -- preferred as anchor ('Blame'): what a provisional breach may change
+      runs <- c3Runs (drop 2 namedS2)
+      map (.c3Verdict) runs `shouldBe`
+        [ Breached "explicit" (Just 5) (Just 5) [("P0 declared", 5)]
+        , Breached "deadline missed" (Just 5) (Just 5) [("P0 declared", 5), ("P1", 5)]
+        ]
+    it "(the control: the generated cases reach breached prefixes, every new leaf kind and shared instants)" do
       runs <- c3Runs (generatedS2 200)
       let breached = length [ () | C3Run {c3Verdict = Breached {}} <- runs ]
           errored = length [ () | C3Run {c3Verdict = Other t} <- runs, "error: " `Text.isPrefixOf` t ]
           kinds = concat [ [ k | LeafK k _ _ <- subtrees t ] | (t, _) <- generatedS2 200 ]
           shared = length [ () | (_, evs) <- generatedS2 200, let ts = map evTime evs, length ts /= length (nub ts) ]
-      (breached > 50, errored > 10, Shant `elem` kinds, MustErr `elem` kinds, shared > 10) `shouldBe` (True, True, True, True, True)
+      (breached > 50, errored > 10, all (`elem` kinds) [Shant, MustErr, MustDecl, ShantDecl], shared > 10) `shouldBe` (True, True, True, True)
     it "a provisional verdict is printed and serialised as provisional" do
       pendingWith "card S2: the provisional verdict is not built (PR 2 of the S2 build)"
 
