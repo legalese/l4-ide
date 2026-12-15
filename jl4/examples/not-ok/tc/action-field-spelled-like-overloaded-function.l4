@@ -2,27 +2,36 @@
 -- functions in scope with the same spelling are several, and the refusal is one
 -- diagnostic.
 --
--- `max` is a field of `pay maximum`, and `IMPORT prelude` brings in two
--- functions `max`, one over numbers and one over MAYBE numbers. The field is a
--- placeholder where it is written, so the name's meanings are the two functions.
--- The checker does not choose between them, and need not: no function can be
--- compared, so it reports `check/action-pattern-not-comparable` once, naming each
--- function with its type. The name is not reported as ambiguous.
+-- `largest` is a field of `pay maximum`, and this file defines two functions
+-- `largest`, one over numbers and one over text. The field is a placeholder
+-- where it is written, so the name's meanings are the two functions. The checker
+-- does not choose between them, and need not: no function can be compared, so it
+-- reports `check/action-pattern-not-comparable` once, naming each function with
+-- its type. The name is not reported as ambiguous.
 --
 -- Giving the placeholder another name makes the rule check.
 --
--- The golden for this file carries the positions of the prelude's two `max`
--- (`prelude.l4`, line:column), so an edit to the prelude that moves either
--- changes it.
-
-IMPORT prelude
+-- The overloaded functions of the standard library, `max` among them, are
+-- refused in the same way. The command-line tests check that with a rule that
+-- imports `prelude`, not this file: a golden of a file that imports a library
+-- records the checker's log of where the library was found.
 
 DECLARE Actor IS ONE OF
     Buyer
 
 DECLARE Action IS ONE OF
-    `pay maximum` HAS max IS A NUMBER
+    `pay maximum` HAS largest IS A NUMBER
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+largest a b MEANS IF a > b THEN a ELSE b
+
+GIVEN a IS A STRING
+      b IS A STRING
+GIVETH A STRING
+largest a b MEANS IF a > b THEN a ELSE b
 
 GIVETH A DEONTIC Actor Action
-`field spelled like overloaded prelude functions` MEANS
-    PARTY Buyer MUST `pay maximum` max WITHIN 30 HENCE FULFILLED LEST BREACH
+`field spelled like overloaded functions` MEANS
+    PARTY Buyer MUST `pay maximum` largest WITHIN 30 HENCE FULFILLED LEST BREACH
