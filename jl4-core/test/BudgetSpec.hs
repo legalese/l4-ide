@@ -314,6 +314,24 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
         (ticking "x MEANS (((PARTY Bob MUST never) ROR (PARTY Bob MUST NOT never WITHIN 0)) RAND (PARTY Alice MUST never WITHIN 0)) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
         `shouldReturn` [Answered]
 
+    -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): the RAND's waiting
+    -- side is itself an ROR run in step, still open
+    it "closes the waiting side of an RAND breached on its left, when that side is an ROR still waiting" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND ((PARTY Bob MUST never) ROR (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- N17's cost, measured 2026-12-15: an ROR run in step arms every
+    -- alternative, and when the alternative that re-arms the ROR is written
+    -- first, it re-arms it before the other alternative has taken the event
+    -- that loses it, so each level keeps that alternative's two obligations
+    -- open. One alternative after the other (before N17) the right side was
+    -- never armed. Pinned so that a change to it shows.
+    it "stops an ROR that re-arms itself in its first alternative, beside an RAND that the same event would lose (N17's cost)" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (PARTY Carol MUST tick WITHIN 1 LEST x) ROR ((PARTY Bob MUST never) RAND (PARTY Alice MUST never WITHIN 1))")
+        `shouldReturn` [Over "obligations" 10 (Just 4)]
+
     it "closes the members still waiting when a barrier fails and goes to its LEST" $
       runWith (limits (Just 10) Nothing)
         (tenants "r MEANS EVERY Tenant t IN pair MUST Sign t WITHIN allowed t ONCE ALL HAVE HENCE FULFILLED LEST r"

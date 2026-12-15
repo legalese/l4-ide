@@ -229,6 +229,14 @@ data EvalConfig = EvalConfig
     -- surface that never prints the ledger (jl4-service, the WASM API) says
     -- 'LedgerNotShown' and spares itself the forcing, which can be as
     -- expensive as the recorded value is deep.
+  , rorInStep :: !Bool
+    -- ^ NORM-LOG-SPEC N17: with 'operandsInStep', run an @ROR@'s
+    -- alternatives in step too, dropping one that is breached while another
+    -- is live; on by default. 'False' runs every @ROR@ one alternative after
+    -- the other, as before N17, while a @RAND@ still runs in step; it is
+    -- there only so that tests can compare a @RAND@ in step with one run one
+    -- operand after the other, where the @ROR@s around it would otherwise
+    -- differ by N17's drop.
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -268,7 +276,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger)
+  pure (EvalConfig mTime tracePolicy True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -1845,6 +1853,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   pure MkEvalState
     { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
+    , rorInStep = evalConfig.rorInStep
     , normLog = evalConfig.normLog
     , normLogMutant = evalConfig.normLogMutant
     , normLogForce = \ env e -> do

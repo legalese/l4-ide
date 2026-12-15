@@ -1378,10 +1378,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         rs <- run True k
         for_ [0, 1] \ i -> do
           let es = fatesOf i rs
-          -- the ROR was fulfilled, and the machine ran its left operand over
-          -- the whole trace, so the log holds a failure the contract never had
+          -- restated for N17 (S2 build PR 3a, 2026-12-15): the ROR runs in
+          -- step and drops Alice's alternative when Bob's settles it at 3, so
+          -- the log no longer holds the failure at 5 the contract never had
+          -- (before N17 the machine ran the left operand over the whole
+          -- trace); her norm has no fate, and a fulfilment no instant, so a
+          -- read still refuses until N18's settle record places it
           [ e.neFate | e <- es, isJoinFate e.neFate ] `shouldBe` [FateJoinedFulfilled JoinOr]
-          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldSatisfy` (not . null)
+          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` []
           for_ [11, 30] \ d -> readEither d es `shouldSatisfy` noInstant
 
       it "D2: a real miss inside the alternative that settled an ROR makes a read that matches it refuse, which is the stated cost of N17 and N18 not being built" do
@@ -1402,8 +1406,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           readEither d es `shouldSatisfy` noInstant
           readNorms d anyNorm {npAction = Just "deliver"} es `shouldSatisfy` noInstant'
           readNorms d anyNorm {npBranch = TopLevel} es `shouldSatisfy` noInstant'
-        -- a read that leaves the miss out answers (the claim of the spec's N13 note)
-        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` either (const False) (const True)
+        -- restated for N17 (S2 build PR 3a, 2026-12-15): Bob's alternative
+        -- now runs in step and is dropped with no fate when Alice's settles
+        -- the ROR, and a fulfilment carries no instant, so a read that
+        -- matches his norm refuses too, where before N17 his alternative
+        -- never ran and the read answered (the claim of the spec's N13 note);
+        -- N18's settle record is what lets it answer again
+        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` noInstant'
 
       it "S2: a failure cured through an ROR reparation is cured when the alternative that settled the choice was the failing party's" do
         let c1 = src

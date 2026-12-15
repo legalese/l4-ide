@@ -24,7 +24,8 @@
 --   7. a fork where each member's continuation runs on its own;
 --   8. a barrier whose last completion comes after the ONCE … WITHIN, and
 --      whose LEST is an explicit BREACH;
---   9. an OR whose LEFT side fulfils — the RBinOp1 short-circuit;
+--   9. an OR whose LEFT side fulfils — both sides take the event (N17), then
+--      the OR is Joined;
 --  10. an obligation still pending when the events run out — Waiting;
 --  11. a barrier with one member still pending when the events run out —
 --      the member logs Waiting, the join logs nothing;
@@ -350,8 +351,10 @@ joinDeadlineSrc = Text.unlines $ everyPrologue <>
   , "  PARTY bob   DOES Sign bob   AT 9"
   ]
 
--- 9. an OR whose LEFT side fulfils: the RBinOp1 short-circuit, the right
---    side never runs
+-- 9. an OR whose LEFT side fulfils: both alternatives take the event in
+--    step (NORM-LOG-SPEC N17), then the OR is Joined, won on the left;
+--    before N17 this was the RBinOp1 short-circuit, and the right side never
+--    ran
 orLeftSrc :: Text.Text
 orLeftSrc = Text.unlines $ prologue <>
   [ "GIVETH DEONTIC Person Action"
@@ -361,6 +364,20 @@ orLeftSrc = Text.unlines $ prologue <>
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Alice DOES deliver AT 1"
+  ]
+
+-- 9b. an OR whose left side is lost at 3 and dropped at 4, while the right
+--     is live, and whose right side is lost at 10, revealed at 11
+orBothLostSrc :: Text.Text
+orBothLostSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 3)"
+  , "  ROR (PARTY Bob MUST pay 50 WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 1 AT 4"
+  , "  PARTY Alice DOES pay 1 AT 11"
   ]
 
 -- 10. the events run out with the obligation still pending
@@ -715,12 +732,20 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       , bareBreach
       ]
 
-  it "9. an OR whose LEFT side fulfils is Joined at the RBinOp1 short-circuit; the right side never runs" $ do
+  it "9. an OR whose LEFT side fulfils: both sides take the event (N17), then it is Joined, won on the left" $ do
     rs <- runLogged orLeftSrc
     map row (stepsOf 0 rs) `shouldBe`
       [ Row (Just "Alice") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) Nothing
+      , Row (Just "Bob") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
       , Row Nothing 0 Nothing (Joined ValROr MkJoinNote {jnResult = JoinFulfilled, jnWinner = Just LeftSide, jnTieBreak = False, jnRef = Nothing, jnOrigin = Nothing, jnEnclosing = [], jnEffective = Nothing, jnObserved = Nothing}) NoEvent Nothing Nothing Nothing
       ]
+
+  -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15)
+  it "9b. an OR whose left side is lost and dropped, and whose right side is then lost too, is Joined breached, decided by the right" $ do
+    rs <- runLogged orBothLostSrc
+    [ (op, n.jnWinner, n.jnEffective)
+      | s <- stepsOf 0 rs, Joined op n <- [s.dsOutcome], JoinBreached _ <- [n.jnResult] ]
+      `shouldBe` [(ValROr, Just RightSide, Nothing)]
 
   it "10. the events run out with the obligation pending: Waiting, at the clock the last event advanced it to" $ do
     rs <- runLogged waitingSrc

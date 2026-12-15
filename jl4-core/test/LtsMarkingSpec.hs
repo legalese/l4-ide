@@ -11,7 +11,9 @@
 --   2. a breach marks Violated, with its blame;
 --   3. an obligation marks InEffect, its countdown decremented;
 --   4. an RAND of two live obligations marks both;
---   5. the ROr counterexample: a breached alternative is Lapsed, not Violated;
+--   5. the ROr counterexample: a breached alternative is Lapsed, not Violated
+--      (an ROR run one alternative after the other; run in step, 5b, N17
+--      drops it);
 --   6. an unentered operand is Created (fact 4);
 --   7. an unarmed EVERY is Created;
 --   8. a non-regulative value marks nothing;
@@ -42,7 +44,8 @@ import qualified Data.Text as Text
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.EvaluateLazy
-  ( EvalDirectiveResult (..)
+  ( EvalConfig (..)
+  , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
   , execEvalModuleWithDeonticLog
@@ -64,8 +67,18 @@ fixedNow = UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0)
 -- | Run a one-module source with the log on; return each directive's
 -- residual (when it reduced) and its context.
 runMarked :: Text.Text -> IO [(Maybe (Value NF), MarkingContext, [NormPlacement])]
-runMarked src = do
-  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+runMarked = runMarkedWith id
+
+-- | 'runMarked' with every @ROR@ run one alternative after the other, as
+-- before NORM-LOG-SPEC N17, and as an @ROR@ still runs when an alternative
+-- could write, refuse, read an unknown or hold a barrier: the run that
+-- leaves a breached alternative in a residual.
+runMarkedRorAfter :: Text.Text -> IO [(Maybe (Value NF), MarkingContext, [NormPlacement])]
+runMarkedRorAfter = runMarkedWith (\ cfg -> cfg {rorInStep = False})
+
+runMarkedWith :: (EvalConfig -> EvalConfig) -> Text.Text -> IO [(Maybe (Value NF), MarkingContext, [NormPlacement])]
+runMarkedWith change src = do
+  cfg <- change <$> resolveEvalConfig (Just fixedNow) apiDefaultPolicy
   case checkWithImports (vfsFromList []) src of
     Left errs -> do
       expectationFailure ("typecheck failed: " <> show errs)
@@ -291,11 +304,17 @@ spec = describe "LTS-VISUALISER §4.2a: markingOf" $ do
     rs <- runMarked randSrc
     map view (markingAt 1 rs) `shouldBe` [PViolated (Just "Alice") (Just 10)]
 
-  it "5. the ROr counterexample: the breached alternative is Lapsed, the live one InEffect, nothing Violated" $ do
-    rs <- runMarked rorSrc
+  it "5. the ROr counterexample: the breached alternative is Lapsed, the live one InEffect, nothing Violated (an ROR run one alternative after the other)" $ do
+    rs <- runMarkedRorAfter rorSrc
     map view (markingAt 0 rs) `shouldBe`
       [ PInEffect "Alice" DMust "deliver" (Remaining 5) "FULFILLED" Nothing
       , PLapsed (Just "Bob") (Just 2) ]
+
+  -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15)
+  it "5b. an ROR run in step drops the breached alternative: the live one is InEffect, nothing Lapsed or Violated" $ do
+    rs <- runMarked rorSrc
+    map view (markingAt 0 rs) `shouldBe`
+      [ PInEffect "Alice" DMust "deliver" (Remaining 5) "FULFILLED" Nothing ]
 
   it "F2. an ROR never holds a fulfilled operand: it reduces to FULFILLED" $ do
     rs <- runMarked rorSrc

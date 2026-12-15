@@ -1,0 +1,108 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-probes.l4:41:1-43:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-probes.l4:46:1-48:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-probes.l4:56:1-58:24:
+  FULFILLED
+ror-probes.l4:60:1-62:24:
+  The model refuses to answer:
+    not modelled
+ror-probes.l4:66:1-67:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      10
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          10
+ror-probes.l4:70:1-72:24:
+  FULFILLED
+ror-probes.l4:77:1-79:24:
+  FULFILLED
+ror-probes.l4:82:1-83:24:
+  FULFILLED
+ror-probes.l4:94:1-96:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-probes.l4:103:1-105:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      R
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          2
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          7
+ror-probes.l4:109:1-113:23:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      R
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      10
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          9
+      Q
+        who had to do obligatory action
+          MUST z
+        before their deadline, which was at
+          2
+      R
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          10
