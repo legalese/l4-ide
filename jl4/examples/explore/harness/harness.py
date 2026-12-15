@@ -1119,15 +1119,16 @@ class Harness:
                     current = None  # some other section: its lines are not ledger rows
                     continue
                 # `l4 run` prints each assignment row as RECORD (own ledger),
-                # NOTIFY (a recipient-qualified RECORD, since #868, NORM-LOG-SPEC
-                # N5) or COMMIT (official record; an ATTEST prints as COMMIT),
+                # ADVISE (a recipient-qualified RECORD; printed NOTIFY from #868,
+                # NORM-LOG-SPEC N5, until 2026-12-15) or COMMIT (official record;
+                # an ATTEST prints as COMMIT),
                 # and each norm-log row as FATE. Any other line in a ledger block
                 # (a new verb, a nested `a`'s `b` path) fails the replay by name
                 # rather than being dropped: a dropped row reads as an empty
                 # ledger and fails every replay with no word about why.
                 if current is None or not l.strip():
                     continue
-                e = re.match(r"^\s+(RECORD|NOTIFY|COMMIT) `([^`]+)` IS (.*?)\s{3}\[", l)
+                e = re.match(r"^\s+(RECORD|ADVISE|COMMIT) `([^`]+)` IS (.*?)\s{3}\[", l)
                 if e:
                     if current != "NORM LOG":
                         ledgers.setdefault(current, []).append((e.group(2), e.group(3)))
