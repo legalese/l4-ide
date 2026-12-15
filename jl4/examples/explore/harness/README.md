@@ -50,7 +50,7 @@ On 2026-12-15, with the `l4` installed from `unstable` at `9e4d6f1a1f74` and thi
 NuSMV 2.7.1's macOS archive is x86_64 only and links libraries under `/opt/local/lib`; that run used a copy whose three load paths were rewritten to system copies (`install_name_tool -change`) and re-signed ad hoc.
 Earlier the same day, before that fix, the run failed 46 of the 287 checks: `l4 run` had begun printing a recipient-qualified `RECORD` as `NOTIFY` (#868), and the parser dropped those rows.
 `l4 run` prints that row as `ADVISE` (renamed by Meng's ruling of 2026-12-15, NORM-LOG-SPEC §6.1 N5), and the harness reads `ADVISE` and no longer reads `NOTIFY`.
-An `l4` built between #868 and that rename prints `NOTIFY`, and each replay with such a row then fails with "l4 run printed a ledger line the harness does not read".
+An `l4` built between #868 and that rename prints `NOTIFY`, and each replay with such a row then fails with "l4 run printed a ledger line the harness does not read: <the row>; see <directory>/l4-run.log", and the run carries on with the others.
 
 **Exploration.**
 Each fixture of `fixtures.tsv` is explored once per fairness variant it names, with the seven properties of `properties.tsv`, `--json` and `--emit`.
