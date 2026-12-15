@@ -1297,11 +1297,22 @@ prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtr
 
 -- | A dated trace's value as 'L4.Print.prettyDatedNF' prints it, from the
 -- display copy its result carries (Time Units U4); any other value as the
--- given printer prints it.
+-- given printer prints it, except that a breach, or a residual of two parts
+-- that may hold one, is printed as 'L4.Print.prettyNFText' prints it. Both
+-- say when a declared breach took effect (@BREACH BY Tenant BECAUSE "rent
+-- unpaid" AT 30@, smucclaw/l4-ide#1167, ruled by Meng 2026-12-15: the instant
+-- goes in the text output).
+--
+-- Every text surface calls this, so @l4 run@'s text, the editor message and
+-- @l4 run@'s diagnostics on standard error agree, and so does the REPL, which
+-- makes the same two calls. @l4 run --json@'s @value@ and the state keys of
+-- @l4 explore@ do not, and keep the instant out.
 datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
 datedOr plain dated res = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
-  _ -> plain res
+  _ -> case res of
+    Reduction (Reduced v) | carriesBreach v -> prettyNFText v
+    _ -> plain res
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.

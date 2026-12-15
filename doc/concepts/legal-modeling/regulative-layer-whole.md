@@ -57,11 +57,11 @@ GIVETH A DEONTIC Actor Action
 
 Played forward (Question 3), one obligation ends in one of three ways, and this is the fixed vocabulary of the whole layer:
 
-| Outcome                       | The screen says                                             | Meaning                                                            |
-| ----------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| fulfilled                     | `FULFILLED`                                                 | it ended, and nothing more is owed                                 |
-| breached                      | `DEONTIC BREACHED:` then `BREACH`, `BY` whom, `BECAUSE` why | it ended badly, and this is who and why                            |
-| still owed (a **"residual"**) | the obligation written back out, with its `WITHIN` reduced  | it has not ended; this is where things stand, and how long is left |
+| Outcome                       | The screen says                                                        | Meaning                                                            |
+| ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| fulfilled                     | `FULFILLED`                                                            | it ended, and nothing more is owed                                 |
+| breached                      | `DEONTIC BREACHED:` then `BREACH`, `BY` whom, `BECAUSE` why, `AT` when | it ended badly, and this is who, why and when                      |
+| still owed (a **"residual"**) | the obligation written back out, with its `WITHIN` reduced             | it has not ended; this is where things stand, and how long is left |
 
 The third is the important one. It is a complete obligation in its own right — a snapshot that could be given more events tomorrow and carried on from — which is what lets a long-running lease be examined at any point in its life.
 

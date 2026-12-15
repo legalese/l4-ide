@@ -71,6 +71,7 @@ Result:
     BREACH
     BY `Ms Ng`
     BECAUSE "no receipt was issued"
+    AT 11
 ```
 
 Notice who is in breach. Alice did everything she had to. The chain moved on to Ms Ng's obligation, and that is the one that failed, so the screen names Ms Ng and prints the sentence written against her obligation, not Alice's.
@@ -102,6 +103,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 ---
@@ -180,6 +182,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent and the late fee were not paid"
+    AT 21
 ```
 
 So the two "then what" lines are symmetrical. `HENCE` names what the good outcome leads to; `LEST` names what the bad one leads to; either may be `FULFILLED`, `BREACH`, or another obligation; and a chain can go as deep as the lease does.
@@ -264,6 +267,7 @@ Result:
     BREACH
     BY `Ms Ng`
     BECAUSE "no receipt was issued"
+    AT 11
 ```
 
 And a payment of $1,000 on day 3 fails the test, so it is passed over and the clock moves on:
@@ -371,6 +375,7 @@ Result:
     BREACH
     BY `Mr Lim`
     BECAUSE "the guarantor did not pay the rent"
+    AT 21
 ```
 
 ---
@@ -436,8 +441,8 @@ And if neither pays by the seventh:
 Result:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "the rent was not paid by the seventh day"
-    BY `Mr Lim` BECAUSE "the guarantor did not pay the rent"
+    BY Alice BECAUSE "the rent was not paid by the seventh day" AT 7
+    BY `Mr Lim` BECAUSE "the guarantor did not pay the rent" AT 7
 ```
 
 Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach carries one line per side — whom, and why — so you do not have to guess whose reason you are reading. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
@@ -525,11 +530,11 @@ If the lease measures both edges from the same point — "no sooner than fourtee
 
 The three things the screen can say are the same as for one obligation, but they now say something about a chain, and it is worth being exact:
 
-| The screen says                           | For a chain, it means                                                                                                              |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `FULFILLED`                               | the whole chain reached a `FULFILLED`, by whatever route: paid on time, or paid late with the fee, or paid by the guarantor        |
-| `DEONTIC BREACHED:` and then who, and why | some link ended in `BREACH`; the `BY` and the `BECAUSE` are the ones written against that link, so they tell you which link it was |
-| an obligation, written out                | the link the chain has reached, and nothing about the links before it; its `WITHIN` is what is left of its own window              |
+| The screen says                                | For a chain, it means                                                                                                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FULFILLED`                                    | the whole chain reached a `FULFILLED`, by whatever route: paid on time, or paid late with the fee, or paid by the guarantor                                                 |
+| `DEONTIC BREACHED:` and then who, why and when | some link ended in `BREACH`; the `BY` and the `BECAUSE` are the ones written against that link, so they tell you which link it was, and the `AT` is the instant it was lost |
+| an obligation, written out                     | the link the chain has reached, and nothing about the links before it; its `WITHIN` is what is left of its own window                                                       |
 
 ---
 

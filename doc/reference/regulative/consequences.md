@@ -722,6 +722,25 @@ That is `PARTY Tenant SHANT sublet WITHIN 10` with the act `sublet` at 3.
 A prohibition that takes a `PROVIDED` condition prints it after the action.
 In a compound breach, the entries under `and at the same instant` and `and the breach names, in order` word a broken prohibition the same way.
 
+A declared breach, `BREACH BY Tenant BECAUSE "rent unpaid"` after a `WITHIN 30`, has no deadline in its words, so the text ends it with the instant it took effect, which is the deadline, even if a tick at 31 is what showed it:
+
+```text
+DEONTIC BREACHED:
+  BREACH
+  BY Tenant
+  BECAUSE "rent unpaid"
+  AT 30
+```
+
+A breach that names several parties gives each entry its own `AT`, on the line of its `BY`.
+On a dated trace the instant is a date, `AT 2026-07-01, Wednesday`.
+The text a person reads says it: `l4 run`'s output, the editor's message and the REPL.
+Only a result that is itself a breach, or a `RAND` or an `ROR` with one in it, says its instant.
+A breach inside a list, a `JUST` or a record prints without it, and so does the breach at the end of the evaluation trace under `Result:`, which prints values as `l4 run --json` does.
+`l4 run --json`'s `value` and `l4 explore`'s state keys are machine-readable output, so they print the breach without it.
+`l4 explore` tells a missed deadline, or a violated prohibition, apart from another by its instant, but it treats a declared breach the same whatever its instant, and did before the `AT` existed.
+Putting the `AT` in its state keys would split states that are one today.
+
 `l4 batch` gives the same answer as data: each object in `failures` has `effective` and `observed`, and the breach has the compound's `effective` and `observed` instants and `decisive`, the positions in `failures` of the decisive ones. `anchor` is the position of the one the scalars describe.
 
 ### A provisional breach

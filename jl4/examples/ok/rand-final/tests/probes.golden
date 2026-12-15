@@ -110,7 +110,7 @@ probes.l4:124:1-126:17:
 probes.l4:129:1-131:16:
   DEONTIC BREACHED:
     BREACH
-    BY R BECAUSE "declared"
+    BY R BECAUSE "declared" AT 0
     BY Q
       who had to do obligatory action
         MUST x

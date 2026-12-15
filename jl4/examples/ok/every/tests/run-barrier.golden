@@ -29,6 +29,7 @@ run-barrier.l4:60:1-64:35:
 run-barrier.l4:67:1-70:51:
   DEONTIC BREACHED:
     BREACH
+    AT 14
 run-barrier.l4:79:1-80:35:
   PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails` RAND PARTY Tenant OF "Carol" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
 run-barrier.l4:84:1-20:

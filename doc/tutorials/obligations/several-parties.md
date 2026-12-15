@@ -89,8 +89,8 @@ Only Alice pays, and day 8 arrives:
 Result:
   DEONTIC BREACHED:
     BREACH
-    BY Bob BECAUSE "Bob's share was not paid"
-    BY Carol BECAUSE "Carol's share was not paid"
+    BY Bob BECAUSE "Bob's share was not paid" AT 7
+    BY Carol BECAUSE "Carol's share was not paid" AT 7
 ```
 
 Bob and Carol both failed, and the screen names both, in the order the rule wrote them, each with the reason written on their own side. When several sides of a `RAND` fail, the breach carries one line per failing side — whom, and why — so nothing about one person's failure is read off another's. The same person can appear twice, if two sides of theirs both failed. [What Follows](what-follows.md) met the same thing with `ROR`.
@@ -209,9 +209,9 @@ Not the rent, so nothing is discharged, and all three alternatives stand with fo
 Result:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "the rent was not paid"
-    BY Bob BECAUSE "the rent was not paid"
-    BY Carol BECAUSE "the rent was not paid"
+    BY Alice BECAUSE "the rent was not paid" AT 7
+    BY Bob BECAUSE "the rent was not paid" AT 7
+    BY Carol BECAUSE "the rent was not paid" AT 7
 ```
 
 All three of them failed, and the screen names all three, as written, one line each. That is what the law says of a shared debt: the three are in breach together. (Before 15 September 2026 the screen named only the last of them; if you have older output, that is why.)
@@ -284,10 +284,11 @@ Result:
   DEONTIC BREACHED:
     BREACH
     BY Alice
-    BECAUSE "the rent was not paid" ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+    BECAUSE "the rent was not paid"
+    AT 7 ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
 ```
 
-Read that carefully, because it looks like a fourth kind of screen. The left-hand side has lapsed and prints as a breach, under the `DEONTIC BREACHED:` heading; the right-hand side, after the `ROR`, is still live. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`. A breach heading over a `ROR` means one side is gone, not that the matter is closed.
+Read that carefully, because it looks like a fourth kind of screen. The left-hand side has lapsed and prints as a breach, under the `DEONTIC BREACHED:` heading; the right-hand side, after the `ROR`, is still live. The `AT 7` on that line belongs to the breach above it, the day Alice's own deadline passed; the `ROR` and the repayment after it are the other side. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`. A breach heading over a `ROR` means one side is gone, not that the matter is closed.
 
 Push that to its odd conclusion. Alice, not knowing Bob has paid, pays the rent too, on day 5:
 
@@ -396,9 +397,9 @@ L4 says the rent was paid in time. It was not: two-thirds of it arrived after th
 Result:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "the rent was not paid in full"
-    BY Bob BECAUSE "the rent was not paid in full"
-    BY Carol BECAUSE "the rent was not paid in full"
+    BY Alice BECAUSE "the rent was not paid in full" AT 7
+    BY Bob BECAUSE "the rent was not paid in full" AT 7
+    BY Carol BECAUSE "the rent was not paid in full" AT 7
 ```
 
 The debt is everyone's, and the screen says so. What it still cannot say is the one deadline on the total.

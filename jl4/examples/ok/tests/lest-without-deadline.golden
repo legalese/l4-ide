@@ -92,6 +92,7 @@ lest-without-deadline.l4:109:1-110:43:
 lest-without-deadline.l4:120:1-121:22:
   DEONTIC BREACHED:
     BREACH
+    AT 30
 lest-without-deadline.l4:130:1-131:30:
   PARTY Landlord MUST refund WITHIN 10 HENCE FULFILLED
 lest-without-deadline.l4:140:1-141:32:

@@ -1416,23 +1416,79 @@ breachedHeader reason
 -- keywords that mean those instants in the source: an act AT the closing
 -- instant is in time, as one at a @BEFORE@ date is.
 prettyDatedNF :: Lazy.NF -> Text
-prettyDatedNF = docText . datedNF
+prettyDatedNF = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = renderDatedInstant, declaredAt = True }
+  , datedEdges = True
+  }
+
+-- | The result of any other trace, for the text surfaces that print a dated
+-- trace's with 'prettyDatedNF': as 'prettyLayout' prints it, except that a
+-- declared breach says when it took effect (@BREACH BY Tenant BECAUSE "rent
+-- unpaid" AT 30@).
+--
+-- The text surfaces are the ones that share 'L4.EvaluateLazy.datedOr': @l4
+-- run@'s text, the editor message, the diagnostics @l4 run@ prints on standard
+-- error, and the REPL. @l4 run --json@'s @value@ and the state keys of @l4
+-- explore@ keep 'prettyLayout', which is 'printWithLayout' of the value and
+-- says nothing of the instant. Both are machine-readable output, and the
+-- state keys have never held a declared breach's instant, so adding it would
+-- split states that are one today. (@l4 explore@ does tell a missed deadline,
+-- or a violated prohibition, apart from another by its instant, but treats a
+-- declared breach the same whatever its instant.) That the instant goes in
+-- the text output is ruled by Meng 2026-12-15 (smucclaw/l4-ide#1167); which
+-- surfaces that covers is decided by Claude 2026-12-15, pending Meng's review.
+prettyNFText :: Lazy.NF -> Text
+prettyNFText = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = prettyRatio, declaredAt = True }
+  , datedEdges = False
+  }
+
+-- | Is this a value whose text can hold a declared breach: a breach, or a
+-- residual of two parts, one of which may be one? 'L4.EvaluateLazy.datedOr'
+-- sends these, and only these, through 'prettyNFText'; anything else prints as
+-- the caller's own printer prints it, a named-field printer included, which
+-- prints these two as 'printWithLayout' does. So a breach inside a list or a
+-- constructor says no instant: sending such a value here would print a record
+-- without its field names, which only the caller's printer has.
+carriesBreach :: Lazy.NF -> Bool
+carriesBreach = \ case
+  Lazy.MkNF Lazy.ValBreached{} -> True
+  Lazy.MkNF Lazy.ValROp{}      -> True
+  _                            -> False
+
+-- | How a residual prints, beyond what 'printWithLayout' does for any value.
+data ResidualStyle = ResidualStyle
+  { breach :: BreachStyle
+  , datedEdges :: Bool
+    -- ^ an obligation's edges as the absolute instants they stand for,
+    -- which only a dated trace's display copy has
+  }
+
+-- | A result's value as 'ResidualStyle' says. A value that is neither a
+-- breach nor a residual of two parts prints as 'printWithLayout' prints it,
+-- and, on a dated trace, an obligation's edges print as dates.
+prettyResidualNF :: ResidualStyle -> Lazy.NF -> Text
+prettyResidualNF st = docText . styledNF
  where
-  datedNF = \ case
-    Lazy.MkNF v -> datedValue v
+  styledNF = \ case
+    Lazy.MkNF v | st.datedEdges || breachOrRop v -> styledValue v
     nf          -> printWithLayout nf
-  datedValue :: Lazy.Value Lazy.NF -> Doc ann
-  datedValue = \ case
+  breachOrRop = \ case
+    Lazy.ValBreached{} -> True
+    Lazy.ValROp{}      -> True
+    _                  -> False
+  styledValue :: Lazy.Value Lazy.NF -> Doc ann
+  styledValue = \ case
     Lazy.ValBreached reason -> vcat
       [ breachedHeader reason
-      , indent 2 $ printReasonForBreachWith renderDatedInstant reason
+      , indent 2 $ printBreachWith st.breach reason
       ]
-    Lazy.ValObligation _env p a o t f l ->
+    Lazy.ValObligation _env p a o t f l | st.datedEdges ->
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
     Lazy.ValROp _env op l r -> hsep
-      [ either printWithLayout datedValue l
+      [ either printWithLayout styledValue l
       , printRBinOp op
-      , either printWithLayout datedValue r
+      , either printWithLayout styledValue r
       ]
     v -> printWithLayout v
   datedWindow
@@ -2100,13 +2156,23 @@ instance LayoutPrinter BinOp where
 -- could not have passed). Under a declared anchor there is no stamp to
 -- vouch for anything: @BREACH@ followed by one @BY …@ line per entry.
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
-  printWithLayout = printReasonForBreachWith prettyRatio
+  printWithLayout = printBreachWith BreachStyle { instant = prettyRatio, declaredAt = False }
 
--- | A breach's reason, its instants printed by the given renderer:
--- 'prettyRatio' everywhere ('printWithLayout'), and the date renderer for a
--- dated trace (Time Units U4, 'prettyDatedNF').
-printReasonForBreachWith :: LayoutPrinter a => (Rational -> Text) -> ReasonForBreach a -> Doc ann
-printReasonForBreachWith inst = \ case
+-- | How a breach's instants print.
+data BreachStyle = BreachStyle
+  { instant :: Rational -> Text
+    -- ^ how an instant is written: 'prettyRatio' everywhere
+    -- ('printWithLayout'), and the date renderer for a dated trace (Time
+    -- Units U4, 'prettyDatedNF')
+  , declaredAt :: Bool
+    -- ^ whether a declared breach (@BREACH BY p BECAUSE r@) says when it took
+    -- effect, @AT 30@. Only the text surfaces do ('prettyDatedNF',
+    -- 'prettyNFText'); a missed deadline and a violation always say theirs
+  }
+
+-- | A breach's reason, its instants printed as the style says.
+printBreachWith :: LayoutPrinter a => BreachStyle -> ReasonForBreach a -> Doc ann
+printBreachWith style = \ case
     DeadlineMissed ev'party ev'action ev'time blame -> vcat $
       [ "party"
       , i2 $ printWithLayout ev'party
@@ -2119,7 +2185,7 @@ printReasonForBreachWith inst = \ case
       <> together blame
       <> case blameList blame of
         _ :| [] -> []
-        fs -> "and the breach names, in order" : map (i2 . printFailure inst "") (NE.toList fs)
+        fs -> "and the breach names, in order" : map (i2 . printFailure style "") (NE.toList fs)
       where
         i2 = indent 2
         -- the singleton's six lines for a missed deadline; an anchor that is
@@ -2151,14 +2217,20 @@ printReasonForBreachWith inst = \ case
                       , i2 $ pretty (inst t.effective) ]
                  else []
           f@DeclaredBreach {} ->
-            [ "revealed the breach of", i2 $ printFailure inst "" f ]
+            [ "revealed the breach of", i2 $ printFailure style "" f ]
     ExplicitBreach blame -> vcat $
       "BREACH" : case blameList blame of
-        DeclaredBreach mParty mReason _ :| [] ->
+        DeclaredBreach mParty mReason mTiming :| [] ->
           maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
           <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
-        fs -> map (printFailure inst "BY ") (NE.toList fs)
+          <> declaredInstant mTiming
+        fs -> map (printFailure style "BY ") (NE.toList fs)
     where
+      inst = style.instant
+      -- when a declared breach took effect, where the style asks for it and
+      -- the run gave the breach a clock to say it by
+      declaredInstant mTiming =
+        [ "AT" <+> pretty (inst t.effective) | style.declaredAt, Just t <- [mTiming] ]
       -- SEESAW (spec §6.1.2): the other entries that failed at the
       -- compound's instant — a tie, so the anchor is one of several, and
       -- no operand's position chose it. Nothing is printed for the
@@ -2166,7 +2238,7 @@ printReasonForBreachWith inst = \ case
       together blame = case blame.alsoDecisive of
         [] -> []
         is -> "and at the same instant" :
-          [ indent 2 (printFailure inst "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+          [ indent 2 (printFailure style "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
 
 -- | Is this the action of a prohibition (@SHANT@, @MUST NOT@)? A failure on
 -- one is a violation, not a missed deadline: the prohibition is lost at the
@@ -2188,8 +2260,8 @@ printProhibited MkAction {action, provided} =
 -- anchor, nothing under a missed-deadline one). A party that owed an action
 -- gets its action and deadline on the lines below; a declared breach is one
 -- line, with its @BECAUSE@ if it has one; an entry that names nobody says so.
-printFailure :: LayoutPrinter a => (Rational -> Text) -> Doc ann -> Failure a -> Doc ann
-printFailure inst prefix = \ case
+printFailure :: LayoutPrinter a => BreachStyle -> Doc ann -> Failure a -> Doc ann
+printFailure style prefix = \ case
   MissedDeadline p action deadline _ | isProhibition action -> vcat
     [ prefix <> printWithLayout p
     , indent 2 "who must not do the action"
@@ -2204,9 +2276,12 @@ printFailure inst prefix = \ case
     , indent 2 "before their deadline, which was at"
     , indent 4 $ pretty (inst deadline)
     ]
-  DeclaredBreach mParty mReason _ ->
+  DeclaredBreach mParty mReason mTiming ->
     prefix <> maybe "(nobody named)" printWithLayout mParty
       <> maybe mempty (\r -> " BECAUSE" <+> printWithLayout r) mReason
+      <> (if style.declaredAt then foldMap (\t -> " AT" <+> pretty (inst t.effective)) mTiming else mempty)
+  where
+    inst = style.instant
 
 instance LayoutPrinter Lazy.NF where
   printWithLayout = \ case
