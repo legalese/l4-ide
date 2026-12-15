@@ -446,8 +446,26 @@ resetContractMemo = do
 -- same rule reached through a second name for it, through a parameter, and from
 -- two or more rules that name each other, when the argument they pass on is
 -- a form that NOTE [Keying an expression by its shape] in 'referenceKey' reads
--- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others); an
--- argument in any other form is keyed by its reference and evaluated again.
+-- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others), and
+-- the rules that receive it have either all read it or none has. An argument
+-- in any other form is keyed by its reference and evaluated again.
+--
+-- It does not catch a value that one rule has evaluated and another has not,
+-- when that value has two keys: a value that a function returns (a date, a
+-- number, a record) and a value that @JSONDECODE@ returns are keyed by what
+-- they are once evaluated and by the call that makes them before, as
+-- 'referenceKey' says where it keys a value. Two rules that pass such a value
+-- to each other are applied twice at each window, as they were without the
+-- memo. An example is a contractor's @monthly report@ and a client's
+-- @monthly confirmation@, each @WITHIN 30@ and each continuing with
+-- @LEST (monthly report (the period after period) RAND monthly confirmation
+-- (the period after period))@, where @period@ is a record of a month and a
+-- year, @the period after@ is a function that returns the next one, and only
+-- the report checks the end of the term. The call is an argument that the
+-- report has read and the confirmation has not, and with one late report the
+-- result lists the confirmation 2,048 times at 12 months late. The same two
+-- rules with the check in both, or in neither, or with the month as a number,
+-- are caught. specs/as-built/eval-breach.md records this doubling.
 --
 -- The key ('AppliedKey') is the rule's syntax node by identity, what every
 -- name the rule uses denotes, the clock, and the events, each compared only
