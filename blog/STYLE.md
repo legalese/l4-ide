@@ -288,7 +288,9 @@ Act, the Jersey instruments — over new examples. One corpus, not two.
 
   `blog/check-post.sh` fails a post that lacks it or alters it.
 
-  For work done after the programme ended (June 2025), the last paragraph first says that the work builds on the earlier funded work, then quotes the stanza as that work's acknowledgement (Meng, 2026-12-14: it "should talk about how the current work builds on previous funded work"); the stanza stays verbatim, so `check-post.sh` still passes.
+  For work done after the programme ended (June 2025), the last paragraph first says that the work builds on the earlier funded work, then quotes the stanza, in quotation marks, as that work's acknowledgement (Meng, 2026-12-14: it "should talk about how the current work builds on previous funded work"); the stanza stays verbatim, so `check-post.sh` still passes.
+
+  The ten posts dated before 2026-12-14 end with the stanza on its own, with no sentence on the earlier funded work and no quotation marks; they are not retrofitted, and the paragraph above applies to posts dated from 2026-12-14 (Meng, 2026-12-15: "Leave the ten posts unchanged.").
 
 - **No images that carry the argument.** A ladder diagram or a table may illustrate; the text
   must stand without it (second reader: the model).
