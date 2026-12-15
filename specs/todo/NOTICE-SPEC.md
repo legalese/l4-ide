@@ -14,11 +14,11 @@
 
 The law separates the moments in a notice's life — written, dispatched, delivered, read — and lets each rule choose which of them makes the notice **effective**.
 Effectiveness is therefore a conclusion a rule draws from observations, not an observation itself.
-L4 today has one moment: `NOTIFY` v1 makes dispatch and delivery a single write, so it cannot say what the postal rule exists to say — that an acceptance posted and lost is still effective at posting.
+L4 today has one moment: `ADVISE` (first called `NOTIFY` v1) makes dispatch and delivery a single write, so it cannot say what the postal rule exists to say — that an acceptance posted and lost is still effective at posting.
 
 ## 1. What exists (measured)
 
-- **`NOTIFY` v1 is a recipient-qualified `RECORD`.** `RECORD q's <cell> IS <v>` is written by the acting party into q's own ledger, routed by `RouteNotify` (the `EventRoute` constructor, `jl4-core/src/L4/Evaluate/Ledger.hs:273`, applied in `tellEventRouted` at `jl4-core/src/L4/EvaluateLazy/Machine.hs:2274`, chosen in `runRecord` at `:5919-5925`; positions at `origin/unstable` @ `c60023747`), stamped with `source = NOTIFY`; demo `jl4/experiments/notify-v1.l4`.
+- **`ADVISE` (first called `NOTIFY` v1) is a recipient-qualified `RECORD`.** `RECORD q's <cell> IS <v>` is written by the acting party into q's own ledger, routed by `RouteNotify` (the `EventRoute` constructor, `jl4-core/src/L4/Evaluate/Ledger.hs:273`, applied in `tellEventRouted` at `jl4-core/src/L4/EvaluateLazy/Machine.hs:2274`, chosen in `runRecord` at `:5919-5925`; positions at `origin/unstable` @ `c60023747`), stamped with `source = NOTIFY` at that SHA and with `source = ADVISE` since 2026-12-15; demo `jl4/experiments/notify-v1.l4`.
   The sender writes the recipient's inbox in the same step it acts, so dispatch is delivery: no lost letter, no bounce, no refusal, no interval.
 - **Its 2026-06-22 design review left constraints this spec inherits** (PR #31):
   - `NOTIFY` must not become a reserved keyword, because corpus files already use it as an ordinary name (`jl4/experiments/misleadingPriceLists.l4`, `jl4/experiments/jerseyCharities2-annual-returns.l4`);
@@ -26,7 +26,7 @@ L4 today has one moment: `NOTIFY` v1 makes dispatch and delivery a single write,
   - party identity is keyed on the rendered party value, so two spellings of one party are two inboxes, silently.
 - **The ledger's two time stamps are the wrong axis for notice timing.** `txTime` is one wall-clock value per run and `vtFrom` is a calendar `Day` (the `txTime` and `vtFrom` fields of `Provenance`, `Ledger.hs:71` and `:78` at `origin/unstable` @ `c60023747`); neither is the contract clock.
   The right pair is the norm log's `effective` and `observed` contract instants (NORM-LOG N3, answered 2026-09-27), and black-ink entries do not carry them.
-  NORM-LOG N12 would give them to `RECORD`, `COMMIT` and `NOTIFY` entries, and `NORM-LOG-SPEC.md` §6.1 records it as answered only in part on 2026-10-26: the answered part is the key of the ledger read cache, and the instants themselves are held, to be re-posed in the PR that lands N10's goal A.
+  NORM-LOG N12 would give them to `RECORD`, `COMMIT` and `ADVISE` entries, and `NORM-LOG-SPEC.md` §6.1 records it as answered only in part on 2026-10-26: the answered part is the key of the ledger read cache, and the instants themselves are held, to be re-posed in the PR that lands N10's goal A.
   **So notices would be the first consumer of the instants N12 holds**: the postal rule is "effective at the dispatch instant, observed by the addressee later, or never".
 - `ATTEST` is a pure synonym of `COMMIT` today (`IN-RELIANCE-ON-SPEC.md` §4.2 proposes giving it a speech-act meaning).
 
@@ -70,7 +70,7 @@ The two that matter most come first.
 
 ## 4. Recommendations on `l4-pitch`'s open questions — decided by Claude 2026-10-10, pending Meng's review
 
-- **`give notice` sits above `NOTIFY`.** Giving notice writes Dispatched to the sender's own ledger; Delivered and Read are separate entries written by the addressee or a carrier, as trace events. v1's `RECORD q's` stays as what it is — a sender writing straight into the recipient's ledger — and is the receipt-on-dispatch special case, not the general mechanism. `give notice` must be library sugar, not a keyword (§1).
+- **`give notice` sits above `ADVISE`.** Giving notice writes Dispatched to the sender's own ledger; Delivered and Read are separate entries written by the addressee or a carrier, as trace events. v1's `RECORD q's` stays as what it is — a sender writing straight into the recipient's ledger — and is the receipt-on-dispatch special case, not the general mechanism. `give notice` must be library sugar, not a keyword (§1).
 - **Regimes are library data** with a module default and a per-clause override, and every selection is recorded with its provenance so a reviewer sees which rule was assumed.
 - **Effective is computed on read, not stored.** Storing observations and deriving effect keeps deeming defeasible (a later Returned entry rebuts it) and keeps machine conclusions apart from party assertions, as NORM-LOG N5 does for fates. Reads are as of the reader's contract instant, which needs the black-ink instants that N12 holds (§1; not ruled).
 - **Discrete time:** dispatch, delivery and reading may share one tick; ordering on one tick is NORM-LOG N10's tie case and inherits its answer.

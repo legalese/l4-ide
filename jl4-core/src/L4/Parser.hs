@@ -3428,8 +3428,8 @@ recordOrCommitExpr = do
     mHence <- optionalWithHole (hence (mkPos 1) <|> implicitSeq current)  -- mHence hole (field 5)
     pure (Record emptyAnno mParty cell val isOfficial mHence)
 
--- | The optional NOTIFY-v1 /recipient/ qualifier of a @RECORD@ — the symmetric
--- WRITE to 'recallPartyAtom'\'s cross-party READ. @RECORD q's <cell> IS <v>@
+-- | The optional /recipient/ qualifier of a @RECORD@ (an @ADVISE@ write) — the
+-- symmetric WRITE to 'recallPartyAtom'\'s cross-party READ. @RECORD q's <cell> IS <v>@
 -- writes into party @q@'s OWN ledger. We reuse the EXACT party atom ('partyAtom',
 -- a bare 'name' wrapped as a @Var@ / @App … []@ so it is name-resolved as a
 -- PARTY), with @try (… <* lookAhead genitive)@ so that — absent a following @'s@

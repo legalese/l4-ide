@@ -221,7 +221,7 @@ data Frame =
   | Post1 {- -} (Expr Resolved) (Expr Resolved) Environment
   | Post2 WHNF {- -} (Expr Resolved) Environment
   | Post3 WHNF WHNF {- -}
-  -- STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (+ NOTIFY-v1 recipient). When a
+  -- STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (+ the ADVISE recipient). When a
   -- @RECORD q's <cell> IS <v>@ carries a recipient qualifier, we evaluate the
   -- recipient FIRST (mirroring 'ReadCell2'): 'Record0' holds the still-unevaluated
   -- cell + value exprs, the env, isOfficial, and the M5 HENCE while the recipient
@@ -230,12 +230,12 @@ data Frame =
   --
   -- 'Record1' waits for the cell to evaluate (holds the still-unevaluated value
   -- expr, its env, isOfficial, the M5 HENCE, and the resolved recipient key —
-  -- 'Nothing' for a bare own write, @Just rk@ for a NOTIFY write); 'Record2'
+  -- 'Nothing' for a bare own write, @Just rk@ for an ADVISE write); 'Record2'
   -- waits for the value (holds the evaluated cell WHNF, isOfficial, the HENCE,
   -- the env, and the recipient key). The 'Maybe (Expr Resolved)' is the M5 HENCE:
   -- 'Nothing' is M1 expression use (the write returns its value); @Just k@ makes
   -- the write an event-free deontic step (after 'tellEvent', forward
-  -- @[time, events]@ to @k@). The 'Maybe Text' is the NOTIFY recipient key.
+  -- @[time, events]@ to @k@). The 'Maybe Text' is the ADVISE recipient key.
   | Record0 {- -} (Expr Resolved) (Expr Resolved) Environment Bool (Maybe (Expr Resolved)) (Maybe SrcRange)
   | Record1 {- -} (Expr Resolved) Environment Bool (Maybe (Expr Resolved)) (Maybe Text) (Maybe SrcRange)
   | Record2 WHNF {- -} Bool Environment (Maybe (Expr Resolved)) (Maybe Text) (Maybe SrcRange)
@@ -2503,10 +2503,11 @@ tellEventRouted route ev = do
     RouteOwn -> do
       party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
       liftIO (modifyIORef' store (storeAppendOwn party ev))
-    -- NOTIFY v1: the acting party performs the write, but the event lands in the
-    -- NAMED recipient's own ledger (keyed by 'partyKeyWHNF', the same key a
-    -- cross-party @RECALL@ reads). 'storeAppendOwn' already takes a 'Text' key —
-    -- we simply pass the recipient key instead of the acting party.
+    -- ADVISE (a recipient-qualified RECORD; first called NOTIFY v1): the acting
+    -- party performs the write, but the event lands in the NAMED recipient's
+    -- own ledger (keyed by 'partyKeyWHNF', the same key a cross-party @RECALL@
+    -- reads). 'storeAppendOwn' already takes a 'Text' key — we simply pass the
+    -- recipient key instead of the acting party.
     RouteNotify recipientKey ->
       liftIO (modifyIORef' store (storeAppendOwn recipientKey ev))
 
@@ -2624,7 +2625,7 @@ walkReachable env0 alt onExpr onVal = do
   either (goExpr env0) goVal alt
 
 -- | Every record an @ROR@ alternative the machine did not run could have
--- made: the @RECORD@s, @COMMIT@s and @NOTIFY@s in its expression or residual,
+-- made: the @RECORD@s, @COMMIT@s and @ADVISE@s in its expression or residual,
 -- and in everything reachable from it ('walkReachable'). Over-approximates,
 -- as reachability does: a record behind a branch the alternative would never
 -- take still counts.
@@ -3259,7 +3260,7 @@ noteCtxRead r = do
   liftIO (modifyIORef' accRef (<> r))
 
 -- | STATE-AS-LEDGER write-poison bit (see 'crLedgerWrite'): record that the
--- current force span APPENDED to the ledger (a RECORD\/COMMIT\/ATTEST\/NOTIFY).
+-- current force span APPENDED to the ledger (a RECORD\/COMMIT\/ATTEST\/ADVISE).
 -- A force so marked must never be cached as a 'WHNFWhen' — a re-force would
 -- replay the write (double-append) — so the @UpdateThunk@ arm of 'backward'
 -- caches it as a plain 'WHNF' (snapshot at first force: the write fires
@@ -3640,13 +3641,13 @@ forwardExpr env = \ case
     pushFrame (Post1 e2 e3 env)
     continueExpr env e1
   Record ann mParty cell val isOfficial mHence -> do
-    -- STATE-AS-LEDGER M1 (+ NOTIFY-v1): evaluate the cell to a String path, then
+    -- STATE-AS-LEDGER M1 (+ the ADVISE recipient): evaluate the cell to a String path, then
     -- the value to WHNF, append an Assign event to the ledger. M5: if a HENCE
     -- continuation is present, forward [time, events] to it (event-free deontic
     -- step); otherwise return the written value (M1 expression use). The 'env' is
     -- carried so the HENCE can be forwarded in the RECORD's lexical environment.
     --
-    -- NOTIFY v1: if a recipient qualifier is present (@RECORD q's <cell> IS v@),
+    -- ADVISE: if a recipient qualifier is present (@RECORD q's <cell> IS v@),
     -- evaluate the RECIPIENT first (push 'Record0', mirroring 'ReadCell2'); on its
     -- WHNF we key it via 'partyKeyWHNF' and route the write to that recipient's
     -- own ledger. A bare @RECORD@ (no qualifier) carries 'Nothing' and routes to
@@ -3740,7 +3741,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
   Just (Post3 val1 val2) -> do
     runPost val1 val2 val
   Just (Record0 cell valExpr env isOfficial mHence site) -> do
-    -- NOTIFY v1: the recipient party qualifier has evaluated to 'val' (a WHNF);
+    -- ADVISE: the recipient party qualifier has evaluated to 'val' (a WHNF);
     -- key it the SAME way a cross-party RECALL read does ('partyKeyWHNF'), so the
     -- write-key matches the recipient's read-key by construction. Carry that key
     -- through to 'Record1'/'Record2'/'runRecord', then proceed to evaluate the
@@ -3750,7 +3751,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     continueExpr env cell
   Just (Record1 valExpr env isOfficial mHence mRecipientKey site) -> do
     -- the cell has evaluated to 'val'; now evaluate the value expression. Carry
-    -- the env, the M5 HENCE, and the NOTIFY recipient key so 'runRecord' can
+    -- the env, the M5 HENCE, and the ADVISE recipient key so 'runRecord' can
     -- route the write and forward to the continuation.
     pushFrame (Record2 val isOfficial env mHence mRecipientKey site)
     continueExpr env valExpr
@@ -6521,12 +6522,12 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   let prov = MkProvenance
         { party    = fromMaybe "" mParty
         , source   = if isOfficial then "COMMIT"
-                     else maybe "RECORD" (const "NOTIFY") mRecipientKey
+                     else maybe "RECORD" (const "ADVISE") mRecipientKey
         , txTime   = evalNow
         , vtFrom   = mVt
         , writeCtx = ctx
         }
-      -- NOTIFY v1: a recipient-qualified RECORD routes the write to the named
+      -- ADVISE: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes
       -- to the acting party's own ledger ('RouteOwn'); COMMIT/ATTEST stays
       -- official. The recipient key was computed via 'partyKeyWHNF' (Record0), the

@@ -316,8 +316,8 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
                 other -> expectationFailure ("second directive: expected a BREACH (ValBreached), got " <> show other)
             _ -> expectationFailure ("expected exactly two directive results, got " <> show (length results))
 
-  describe "NOTIFY v1: recipient-qualified RECORD (cross-party WRITE, symmetric to cross-party RECALL)" $ do
-    -- The IRREDUCIBLE CORE of NOTIFY: @RECORD q's <cell> IS v@ — the symmetric
+  describe "ADVISE (first called NOTIFY v1): recipient-qualified RECORD (cross-party WRITE, symmetric to cross-party RECALL)" $ do
+    -- The IRREDUCIBLE CORE of ADVISE: @RECORD q's <cell> IS v@ — the symmetric
     -- WRITE to @RECALL q's <cell>@. The acting party performs the write, but the
     -- value lands in the RECIPIENT's own ledger, keyed by the SAME 'partyKeyWHNF'
     -- that a cross-party RECALL reads — so write-key ≡ read-key BY CONSTRUCTION.
@@ -329,7 +329,7 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
     let notifySrc = Text.unlines
           [ "IMPORT prelude"
           , "DECLARE Person IS ONE OF Alice, Bob"
-          , "#EVAL RECORD Bob's `k` IS TRUE"   -- WRITE into Bob's own ledger (NOTIFY)
+          , "#EVAL RECORD Bob's `k` IS TRUE"   -- WRITE into Bob's own ledger (ADVISE)
           , "#EVAL RECALL Bob's `k`"           -- recipient read: must be JUST TRUE
           , "#EVAL RECALL Alice's `k`"         -- another party: must be NOTHING (isolation)
           , "#EVAL RECALL `k`"                 -- bare/own read (acting party): must be NOTHING
@@ -342,10 +342,10 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
           case directiveExprs r.tcdModule of
             (Record _ mParty _cell _val isOfficial _mHence : _) -> do
               -- the recipient qualifier is present, and it is an OWN write (a
-              -- NOTIFY is RECORD, not COMMIT) — so isOfficial is False.
+              -- ADVISE is RECORD, not COMMIT) — so isOfficial is False.
               case mParty of
                 Just _  -> pure ()
-                Nothing -> expectationFailure "expected a recipient qualifier (mParty = Just _) on the NOTIFY RECORD"
+                Nothing -> expectationFailure "expected a recipient qualifier (mParty = Just _) on the ADVISE RECORD"
               isOfficial `shouldBe` False
             other -> expectationFailure ("expected a recipient-qualified Record first, got " <> show (length other) <> " directives")
 
@@ -382,17 +382,17 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
                   -- (iv) STRUCTURAL: exactly ONE own ledger received the write,
                   -- and it is keyed by the recipient (Bob) — NOT the anonymous
                   -- acting party "" and NOT Alice. The write's provenance records
-                  -- the acting party (anonymous "") and source = NOTIFY, proving
+                  -- the acting party (anonymous "") and source = ADVISE, proving
                   -- the acting party performed it while it landed in Bob's inbox.
                   let nonEmpty = [ (key, l) | (key, l) <- Map.toList store.ownLedgers
                                             , not (null (foldr (:) [] l)) ]
                   length nonEmpty `shouldBe` 1
                   -- the single recipient key must NOT be the anonymous acting key.
                   map fst nonEmpty `shouldNotBe` [""]
-                  -- and the routed write carries source = NOTIFY in its provenance.
+                  -- and the routed write carries source = ADVISE in its provenance.
                   case nonEmpty of
                     [(_recipientKey, recipientLedger)] ->
-                      map provSource (provenances recipientLedger) `shouldBe` ["NOTIFY"]
+                      map provSource (provenances recipientLedger) `shouldBe` ["ADVISE"]
                     _ -> expectationFailure "expected exactly one non-empty own ledger (the recipient's)"
             other -> expectationFailure ("expected write + three reads, got " <> show (length other) <> " directives")
 

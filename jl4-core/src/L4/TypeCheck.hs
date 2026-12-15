@@ -6319,9 +6319,9 @@ inferExpr' g =
       -- timing worry completely) would need a separate well-formedness pass and is
       -- deferred — see STATE-AS-LEDGER-SPEC Appendix B.5(1).
       cell' <- checkExpr ExpectRecordCellContext cell string
-      -- NOTIFY v1: an optional recipient qualifier is typechecked EXACTLY as a
+      -- ADVISE: an optional recipient qualifier is typechecked EXACTLY as a
       -- cross-party RECALL's party is (a fresh party type,
-      -- 'ExpectRegulativePartyContext'), so a NOTIFY recipient and a RECALL party
+      -- 'ExpectRegulativePartyContext'), so an ADVISE recipient and a RECALL party
       -- are the same kind of value. The recipient does not change the result type.
       mParty' <- traverse (\p -> do
                    partyT <- fresh (NormalName "party")

@@ -38,7 +38,7 @@
 --   not followed: the run-time check covers them.
 -- * Literal cell names only, matched by ledger kind: a @RECALL OFFICIAL's@
 --   against a @COMMIT@ or @ATTEST@, and a @RECALL@ or @RECALL p's@ against a
---   @RECORD@ or @RECORD p's@ (@NOTIFY@), by cell name, since the party is a
+--   @RECORD@ or @RECORD p's@ (@ADVISE@), by cell name, since the party is a
 --   run-time value.
 module L4.Lint.SiblingReads
   ( SiblingRead (..)
@@ -291,7 +291,7 @@ qualifierOf = fmap \ case
 writeVerbOf :: Bool -> Maybe (Expr Resolved) -> Text
 writeVerbOf isOfficial mParty
   | isOfficial    = "COMMIT"
-  | isJust mParty = "NOTIFY"
+  | isJust mParty = "ADVISE"
   | otherwise     = "RECORD"
 
 -- | Every write an expression makes itself, literal cell or not, for the

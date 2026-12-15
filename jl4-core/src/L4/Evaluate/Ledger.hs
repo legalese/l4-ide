@@ -78,7 +78,7 @@ type Path = [Text]
 data Provenance =
   MkProvenance
     { party  :: !Text  -- ^ the acting party that caused the write
-    , source :: !Text  -- ^ where the write originated (e.g. RECORD\/COMMIT\/NOTIFY)
+    , source :: !Text  -- ^ where the write originated (e.g. RECORD\/COMMIT\/ADVISE)
     , txTime :: !UTCTime
       -- ^ /transaction time/: when this entry was appended. Stamped from the
       -- ROOT eval clock ('getEvalTime'), which @EVAL AS OF SYSTEM TIME@
@@ -112,7 +112,7 @@ effectiveVt prov = fromMaybe (utctDay prov.txTime) prov.vtFrom
 
 -- | A single entry in the event log.
 --
--- 'Assign' is the drafter's: a @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@. The
+-- 'Assign' is the drafter's: a @RECORD@, @COMMIT@, @ATTEST@ or @ADVISE@. The
 -- type is intentionally a sum so that later milestones can add @Obliged@,
 -- @Breach@, etc. without disturbing callers; 'Fate' is the first (NORM-LOG-SPEC
 -- N5): a fate the MACHINE decided, kept apart from what a party asserted. A
@@ -295,7 +295,7 @@ anonymousParty = ""
 
 -- | M4: how a ledger write is routed. 'RouteOwn' appends to the acting party's
 -- own ledger (a bare @RECORD@); 'RouteOfficial' appends to the shared official
--- record (a @COMMIT@/@ATTEST@); 'RouteNotify' (NOTIFY v1) appends to a NAMED
+-- record (a @COMMIT@/@ATTEST@); 'RouteNotify' (an @ADVISE@, first called NOTIFY v1) appends to a NAMED
 -- /recipient/ party's own ledger — the acting party performs the write but it
 -- lands in @ownLedgers[recipientKey]@, the exact map @RECALL <party>'s@ reads.
 -- The 'Text' is the recipient key, computed via the SAME @partyKeyWHNF@ that a
