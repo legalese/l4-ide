@@ -289,7 +289,7 @@ Everything in this section is shipped and cited; nothing is proposed.
 - **Survival across breach.** Pre-breach ledger entries survive a `ValBreached` (D5,
   `STATE-AS-LEDGER-SPEC.md:153-155`) — a reliance recorded before a deal collapses remains on
   the record, which is exactly what an auditor of a failed offering needs.
-- **ADVISE** (first called NOTIFY v1). A recipient-qualified write: the acting party writes into a named recipient's own
+- **A recipient-qualified `RECORD`** (printed `ADVISE`; first called NOTIFY v1). The acting party writes into a named recipient's own
   ledger (`RouteNotify`, `Ledger.hs:262`) — the shape of an issuer's notice _to the
   intermediary_, which §5.3 needs.
 

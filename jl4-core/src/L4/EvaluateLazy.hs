@@ -1209,8 +1209,9 @@ prettyLedgerEvent (Assign path val prov) =
     -- recipient's ledger); echo it as the surface verb. Such a write printed
     -- as RECORD until NORM-LOG-SPEC N5 (#868), which showed the actor
     -- asserting a fact in its own ledger when it had written into someone
-    -- else's; #868 printed it as NOTIFY, and it prints as ADVISE since
-    -- 2026-12-15, so that NOTIFY stays free to name a notifying action.
+    -- else's; #868 printed it as NOTIFY, and Meng's ruling of 2026-12-15
+    -- (NORM-LOG-SPEC N5) renamed that label ADVISE, so that NOTIFY stays free
+    -- to name a notifying action.
     verb = case prov.source of
       "COMMIT" -> "COMMIT"
       "ADVISE" -> "ADVISE"

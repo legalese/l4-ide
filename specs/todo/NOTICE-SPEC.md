@@ -18,7 +18,7 @@ L4 today has one moment: `ADVISE` (first called `NOTIFY` v1) makes dispatch and 
 
 ## 1. What exists (measured)
 
-- **`ADVISE` (first called `NOTIFY` v1) is a recipient-qualified `RECORD`.** `RECORD q's <cell> IS <v>` is written by the acting party into q's own ledger, routed by `RouteNotify` (the `EventRoute` constructor, `jl4-core/src/L4/Evaluate/Ledger.hs:273`, applied in `tellEventRouted` at `jl4-core/src/L4/EvaluateLazy/Machine.hs:2274`, chosen in `runRecord` at `:5919-5925`; positions at `origin/unstable` @ `c60023747`), stamped with `source = NOTIFY` at that SHA and with `source = ADVISE` since 2026-12-15; demo `jl4/experiments/notify-v1.l4`.
+- **`ADVISE` (first called `NOTIFY` v1) is a recipient-qualified `RECORD`.** `RECORD q's <cell> IS <v>` is written by the acting party into q's own ledger, routed by `RouteNotify` (the `EventRoute` constructor, `jl4-core/src/L4/Evaluate/Ledger.hs:273`, applied in `tellEventRouted` at `jl4-core/src/L4/EvaluateLazy/Machine.hs:2274`, chosen in `runRecord` at `:5919-5925`; positions at `origin/unstable` @ `c60023747`), stamped with `source = NOTIFY` at that SHA (renamed `ADVISE` by Meng's ruling of 2026-12-15); demo `jl4/experiments/notify-v1.l4`.
   The sender writes the recipient's inbox in the same step it acts, so dispatch is delivery: no lost letter, no bounce, no refusal, no interval.
 - **Its 2026-06-22 design review left constraints this spec inherits** (PR #31):
   - `NOTIFY` must not become a reserved keyword, because corpus files already use it as an ordinary name (`jl4/experiments/misleadingPriceLists.l4`, `jl4/experiments/jerseyCharities2-annual-returns.l4`);
