@@ -72,10 +72,10 @@ Two have paid and one has not:
 
 ```
 Result:
-  FULFILLED AND FULFILLED AND PARTY Carol MUST Pay Carol `Ms Ng` 500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "Carol's share was not paid")
+  FULFILLED RAND FULFILLED RAND PARTY Carol MUST Pay Carol `Ms Ng` 500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "Carol's share was not paid")
 ```
 
-The "still owed" line has three slots, joined by `AND` — that is how the screen writes `RAND` — and two of them are done. Read it as a checklist: Alice, done; Bob, done; Carol, $500 within four days.
+The "still owed" line has three slots, joined by `RAND` as the rule was written, and two of them are done. Read it as a checklist: Alice, done; Bob, done; Carol, $500 within four days.
 
 Only Alice pays, and day 8 arrives:
 
@@ -106,7 +106,7 @@ And the case that shows what kind of arrangement this is. Alice, feeling generou
 
 ```
 Result:
-  FULFILLED AND PARTY Bob MUST Pay Bob `Ms Ng` 500 WITHIN 2 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob's share was not paid") AND FULFILLED
+  FULFILLED RAND PARTY Bob MUST Pay Bob `Ms Ng` 500 WITHIN 2 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob's share was not paid") RAND FULFILLED
 ```
 
 Alice's second $500 did nothing for Bob. His obligation is his own, and only a payment _from Bob_ discharges it; Ms Ng has $1,500 and Bob is still two days from breach. That is what a divided debt means, and it is exactly what the lease said. If it is not what the lease meant, the arrangement is one of the next three.
@@ -135,7 +135,7 @@ GIVETH A DEONTIC Actor Action
 
 ```
 Result:
-  FULFILLED AND PARTY Bob MUST Sign Bob WITHIN 12 HENCE FULFILLED LEST (BREACH BY Bob) AND FULFILLED
+  FULFILLED RAND PARTY Bob MUST Sign Bob WITHIN 12 HENCE FULFILLED LEST (BREACH BY Bob) RAND FULFILLED
 ```
 
 (`Sign`, and `Reimburse` in Step 4, are new acts in this file's cast; the companion declares them beside `Pay`.) With Bob's signature on day 9 the whole is `FULFILLED`. Now try to write the next sentence of the lease: _once all three have signed, the tenancy begins and the first month's rent falls due._ That is one thing, which should happen once, after the last signature — and there is nowhere to put it. `HENCE` belongs to one obligation. Written inside Alice's brackets, it fires when Alice signs, whether or not the others have; written inside all three, it fires three times. There is no `HENCE` for the group.
@@ -195,7 +195,7 @@ Everyone is discharged: one payment, by anyone, ends the whole. Bob pays $1,000 
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid") OR PARTY Bob MUST Pay Bob `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "the rent was not paid") OR PARTY Carol MUST Pay Carol `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "the rent was not paid")
+  PARTY Alice MUST Pay Alice `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid") ROR PARTY Bob MUST Pay Bob `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "the rent was not paid") ROR PARTY Carol MUST Pay Carol `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "the rent was not paid")
 ```
 
 Not the rent, so nothing is discharged, and all three alternatives stand with four days left. (The screen writes `rent` by name in the "still owed" line; it is $1,500.) And if nobody pays by the seventh:
@@ -268,10 +268,10 @@ Stop after Bob's payment, and look carefully at what is owed:
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE (PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half")) LEST (BREACH BY Alice BECAUSE "the rent was not paid") OR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE (PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half")) LEST (BREACH BY Alice BECAUSE "the rent was not paid") ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
 ```
 
-The right-hand side of the `OR` is what you expect: Alice must repay Bob $750 within thirty days. But the left-hand side is still there — Alice's own obligation to pay the rent, with four days left, and inside its brackets the repayment Bob would owe her if she did, which is not owed now — even though Ms Ng has been paid. Why? Because a `ROR` is settled only when one of its sides reaches the end of _its_ chain, and Bob's side has not: its chain runs on into the repayment. Until Alice repays, the choice is still open, and the file still regards Alice paying the rent herself as one way of closing it. Let day 7 pass with Bob paid and Alice not yet having repaid him:
+The right-hand side of the `ROR` is what you expect: Alice must repay Bob $750 within thirty days. But the left-hand side is still there — Alice's own obligation to pay the rent, with four days left, and inside its brackets the repayment Bob would owe her if she did, which is not owed now — even though Ms Ng has been paid. Why? Because a `ROR` is settled only when one of its sides reaches the end of _its_ chain, and Bob's side has not: its chain runs on into the repayment. Until Alice repays, the choice is still open, and the file still regards Alice paying the rent herself as one way of closing it. Let day 7 pass with Bob paid and Alice not yet having repaid him:
 
 ```l4
 #TRACE `one pays, the other repays` AT 0 WITH
@@ -284,10 +284,10 @@ Result:
   DEONTIC BREACHED:
     BREACH
     BY Alice
-    BECAUSE "the rent was not paid" OR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+    BECAUSE "the rent was not paid" ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
 ```
 
-Read that carefully, because it looks like a fourth kind of screen. The left-hand side has lapsed and prints as a breach, under the `DEONTIC BREACHED:` heading; the right-hand side, after the `OR`, is still live. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`. A breach heading over an `OR` means one side is gone, not that the matter is closed.
+Read that carefully, because it looks like a fourth kind of screen. The left-hand side has lapsed and prints as a breach, under the `DEONTIC BREACHED:` heading; the right-hand side, after the `ROR`, is still live. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`. A breach heading over a `ROR` means one side is gone, not that the matter is closed.
 
 Push that to its odd conclusion. Alice, not knowing Bob has paid, pays the rent too, on day 5:
 
@@ -299,7 +299,7 @@ Push that to its odd conclusion. Alice, not knowing Bob has paid, pays the rent 
 
 ```
 Result:
-  PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half") OR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 28 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+  PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half") ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 28 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
 ```
 
 Now the file says that _either_ Bob repays Alice _or_ Alice repays Bob will do — and whichever happens first closes the choice, leaving the other repayment unowed. Ms Ng has been paid twice, and the encoding has an opinion about the $750 that no lease would share.
@@ -364,7 +364,7 @@ Two unequal payments, $1,000 and $500, give the same answer. Now stop after one 
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full") OR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") OR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full") OR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") OR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
+  PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
 ```
 
 Two things to notice in that line, both consequences of what the earlier steps taught. It never says that $1,000 is still owed: the balance is written as `balance MINUS amount`, unfilled, because the screen prints the rule as written rather than the number. And it has five sides, not three: Alice's payment produced a fresh choice of three (`WITHIN 7`), while the two untouched sides of the first choice, Bob's and Carol's, are still standing on their old clocks (`WITHIN 5`) — for Step 4's reason, that a side whose chain runs on does not close the choice. Now the two defects.
@@ -426,8 +426,8 @@ Read the last column as the agenda for [What Is Coming](what-is-coming.md).
 
 ## What You Learned
 
-- **`RAND` is all of these**: every side must reach its end; the "still owed" line is a checklist joined by `AND`; one person's act discharges only that person's side.
-- **`ROR` is any of these**: the first side to reach its end settles the whole; the "still owed" line is joined by `OR`; the whole is broken only when every side is lost.
+- **`RAND` is all of these**: every side must reach its end; the "still owed" line is a checklist joined by `RAND`; one person's act discharges only that person's side.
+- **`ROR` is any of these**: the first side to reach its end settles the whole; the "still owed" line is joined by `ROR`; the whole is broken only when every side is lost.
 - **A breach from a group names everyone who failed together**, in the order written, one line each with that side's own `BECAUSE`.
 - **A follow-on belongs to one obligation, not to a group or a choice**, so "when all have done this, then that, once" cannot be written in one place today, and a repayment nested inside one side of a choice joins the race.
 - **A rule that uses itself** turns a debt into instalments — with a clock that restarts on every instalment.

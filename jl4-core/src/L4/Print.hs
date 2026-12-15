@@ -1431,7 +1431,7 @@ prettyDatedNF = docText . datedNF
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
     Lazy.ValROp _env op l r -> hsep
       [ either printWithLayout datedValue l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
+      , printRBinOp op
       , either printWithLayout datedValue r
       ]
     v -> printWithLayout v
@@ -1455,6 +1455,20 @@ prettyDatedNF = docText . datedNF
     Lazy.ValDate day       -> Just (pretty (renderDatedInstant (fromInteger (dayNumberFromDay day))))
     Lazy.ValDateTime utc _ -> Just (pretty (renderDatedInstant (serialFromUTCTime utc)))
     _                      -> Nothing
+
+-- | The connective a residual prints between its two parts, as the contract
+-- was written: @RAND@ prints as @RAND@ and @ROR@ as @ROR@. Neither is @AND@ or
+-- @OR@: those join two true-or-false conditions, and a residual's parts are
+-- contracts (smucclaw/l4-ide#1167, ruled by Meng 2026-12-15). A residual of
+-- this kind is built from a @RAND@ or @ROR@ the source wrote, or, for @RAND@,
+-- from the members of an @EVERY@ that are still waiting, which run as one
+-- ('L4.EvaluateLazy.Machine.randFoldWHNF'); either way its parts are
+-- contracts, so no reading of it is a plain @AND@ or @OR@. One definition for
+-- the value printer and for 'prettyDatedNF', so the two cannot disagree.
+printRBinOp :: RBinOp -> Doc ann
+printRBinOp = \ case
+  ValROr  -> "ROR"
+  ValRAnd -> "RAND"
 
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
@@ -1905,7 +1919,7 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       prettyObligation ("PARTY" <+> printWithLayout p) a (residualWindow o t) noJoin (Just f) l
     Lazy.ValROp _env op l r -> hsep
       [ printWithLayout l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
+      , printRBinOp op
       , printWithLayout r
       ]
     -- An armed-but-unrun EVERY prints back as the source form: it has not met

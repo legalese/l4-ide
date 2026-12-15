@@ -311,7 +311,7 @@ spec = do
     -- Cross-checked against the evaluator (Machine.hs, RBinOp2: a compound
     -- is breached only when both operands are). `l4 run` on this rule with
     -- a stray event AT 4 — Alice's deadline passed, Bob's open — reports a
-    -- residual `… OR PARTY Bob MUST deliver WITHIN 1`, not a breach; AT 6
+    -- residual `… ROR PARTY Bob MUST deliver WITHIN 1`, not a breach; AT 6
     -- it reports the breach. So every run that reaches Breach passes both
     -- deadlines.
     it "ROR: both timeouts dominate the breach sink, because every alternative must be lost" $

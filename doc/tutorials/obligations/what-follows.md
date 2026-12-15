@@ -411,7 +411,7 @@ Result:
   FULFILLED
 ```
 
-Alice paying on day 5 settles it just the same. With nothing paid yet, both obligations stand, and the screen shows them joined by `OR`:
+Alice paying on day 5 settles it just the same. With nothing paid yet, both obligations stand, and the screen shows them joined by `ROR`:
 
 ```l4
 #TRACE `rent, Alice or Mr Lim` AT 0 WITH
@@ -420,10 +420,10 @@ Alice paying on day 5 settles it just the same. With nothing paid yet, both obli
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") OR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
+  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
 ```
 
-(The screen writes `ROR` as `OR` in a "still owed" line. It is the same choice.)
+(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does.)
 
 And if neither pays by the seventh:
 
