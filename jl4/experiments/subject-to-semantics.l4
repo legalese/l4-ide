@@ -254,14 +254,15 @@ GIVEN p IS A parameters
 GIVETH A BOOLEAN
 `P` p MEANS p's x AND p's y AND p's z
 
--- Q gives 10, 10 and 20 at those three settings: a majority for 10.
+-- Q gives 20, 10 and 10 at those three settings: a majority for 10.
+-- The majority is not the first value found, so taking the first least change instead of voting would fail below.
 GIVEN p IS A parameters
 GIVETH A NUMBER
 `Q with a majority` p MEANS
     BRANCH
-        IF NOT p's x THEN 10
+        IF NOT p's x THEN 20
         IF NOT p's y THEN 10
-        IF NOT p's z THEN 20
+        IF NOT p's z THEN 10
         OTHERWISE 99
 
 -- Q gives 10, 20 and 30: no majority, so Q keeps its B1 value.
@@ -276,5 +277,7 @@ GIVETH A NUMBER
 
 #ASSERT `B3, the override value of Q` `P` `Q with a majority` (params TRUE TRUE TRUE) EQUALS 10
 #ASSERT `B3, the override value of Q` `P` `Q without a majority` (params TRUE TRUE TRUE) EQUALS 99
--- Where Pv is false, B3 does not fire.
-#ASSERT `B3, the override value of Q` `P` `Q with a majority` (params TRUE TRUE FALSE) EQUALS 20
+-- Where Pv is false, the override value is Qv.
+-- The guard is not what makes this so: from a setting where P is already false the least change is no change,
+-- so the search alone would also return Qv. That is why B3 cannot regress (spec §13.6).
+#ASSERT `B3, the override value of Q` `P` `Q with a majority` (params TRUE TRUE FALSE) EQUALS 10
