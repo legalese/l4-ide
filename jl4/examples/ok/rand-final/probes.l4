@@ -1,0 +1,185 @@
+-- Card S2 of the Semantics Rulings bench (ruled 2026-12-15, option A, not
+-- built): a RAND's breach is final once reported. This file records what l4
+-- answers today, so that each change the ruling asks for shows up as a moved
+-- golden. Comments say what today's answer is and what the ruling would make
+-- of it; the golden, not the comment, is the record.
+-- The cases come from the denotational-semantics probes d04 and d09.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A NUMBER
+boom MEANS 1 DIVIDED BY 0
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy10 MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+rz20 MEANS PARTY R MUST z WITHIN 20
+
+GIVETH A DEONTIC Party Act
+pNoX MEANS PARTY P SHANT x WITHIN 10
+
+GIVETH A DEONTIC Party Act
+qy5 MEANS PARTY Q MUST y WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qyErrLate MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
+
+GIVETH A DEONTIC Party Act
+qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
+
+GIVETH A DEONTIC Party Act
+qx10 MEANS PARTY Q MUST x WITHIN 10
+
+GIVETH A DEONTIC Party Act
+rzErr10 MEANS PARTY R MUST z PROVIDED boom GREATER THAN 0 WITHIN 10
+
+GIVETH A DEONTIC Party Act
+brR MEANS BREACH BY R BECAUSE "declared"
+
+members MEANS LIST P, Q
+
+GIVEN p IS A Party
+GIVETH A NUMBER
+dueOf p MEANS IF p EQUALS P THEN 5 ELSE 10
+
+GIVEN p IS A Party
+GIVETH A BOOLEAN
+guardOf p MEANS IF p EQUALS Q THEN boom GREATER THAN 0 ELSE TRUE
+
+-- An EVERY barrier over P (due at 5) and Q (due at 10); the ruling's third
+-- condition applies the same rule to it.
+GIVETH A DEONTIC Party Act
+barrier MEANS
+    EVERY p IN members
+        MUST   x
+        WITHIN dueOf p
+        ONCE   ALL HAVE
+        HENCE  FULFILLED
+
+-- The same, with Q's guard dividing by zero when Q acts.
+GIVETH A DEONTIC Party Act
+barrierErr MEANS
+    EVERY p IN members
+        MUST   x PROVIDED guardOf p
+        WITHIN dueOf p
+        ONCE   ALL HAVE
+        HENCE  FULFILLED
+
+-- d04 K. P misses at 5, revealed at 6; Q's duty is still open.
+-- Today: a breach naming P, and Q's duty is not shown.
+-- Ruled: the same breach, settled, with Q's duty still owed beside it.
+#TRACE px RAND qy10 AT 0 WITH
+    WAITUNTIL 6
+
+-- d04 N. K's trace extended by a tick at 11: Q's miss at 10 joins the list.
+-- Ruled: the verdict (P at 5) is unchanged; Q's miss is accrued, not decisive.
+#TRACE px RAND qy10 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+-- d04 Q, first trace, named by the ruling as a provisional case. P breaks
+-- the prohibition at 5; Q's deadline is also 5 but nothing later than 5 has
+-- happened. Today: a breach naming P alone. Ruled: a breach marked
+-- provisional, since no event is later than its effective instant.
+#TRACE pNoX RAND qy5 AT 0 WITH
+    PARTY P DOES x AT 5
+
+-- d04 Q, second trace: a tick at 6 reveals Q's miss at the same instant.
+-- Today and ruled: P and Q at 5, which is CSL's verdict.
+#TRACE pNoX RAND qy5 AT 0 WITH
+    PARTY P DOES x AT 5
+    WAITUNTIL 6
+
+-- d04 D, named by the ruling as a case of law L4. P misses at 5, revealed at
+-- 6; at 7 Q's guard divides by zero. Today: the error, in both orders.
+-- Ruled: the breach stays, and the error is reported beside it.
+#TRACE px RAND qyErrLate AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES y AT 7
+
+#TRACE qyErrLate RAND px AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES y AT 7
+
+-- d04 H, and smucclaw/l4-ide#1167's open ROR: P's alternative is lost at 5,
+-- Q's is still open at 6. Today the residual prints P's breach, then OR and
+-- Q's duty. Under N17 (ruled 2026-10-26, not built) the lost alternative is
+-- dropped and the ROR waits on Q's.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 6
+
+-- d04 U: both alternatives lost, P's at an earlier entry than Q's. Today the
+-- breach lists P as well as Q; under N17 P's alternative was dropped at 6.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+-- d09 A. A declared breach beside a duty that lapses at 1: lists R and Q.
+#TRACE brR RAND (PARTY Q MUST x WITHIN 1) AT 0 WITH
+    WAITUNTIL 0
+    WAITUNTIL 2
+
+-- d09 D, E, F. A breached RAND as an ROR alternative, the other open.
+#TRACE (px RAND qy10) ROR rz20 AT 0 WITH
+    WAITUNTIL 6
+
+#TRACE (px RAND qy10) ROR rz20 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+#TRACE (px RAND qy10) ROR rz20 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 21
+
+-- d09 H, I. The same, the other alternative a declared breach.
+#TRACE (px RAND qy10) ROR brR AT 0 WITH
+    WAITUNTIL 6
+
+#TRACE (px RAND qy10) ROR brR AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+-- d09 J. The ROR is settled by R after the RAND's breach.
+#TRACE (px RAND qy10) ROR rz20 AT 0 WITH
+    WAITUNTIL 6
+    PARTY R DOES z AT 7
+
+-- d09 K. The open duty is fulfilled after the breach: P only.
+#TRACE px RAND qy10 AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES y AT 8
+
+-- d09 M. P's act at 1 fulfils the ROR's right alternative, but the ROR runs
+-- its left over the whole trace first, and Q's act at 3 meets a guard that
+-- divides by zero: today, the error. Under N17 the right's fulfilment at 1
+-- would settle the choice before the left's error. Either way l4 pauses an
+-- ROR operand between events, where a stepped model ends it at each event.
+#TRACE FULFILLED RAND (qyErr10 ROR px) AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 3
+
+-- d09 O. The other direction: recorded today as FULFILLED, by Q at 2.
+#TRACE FULFILLED RAND (qx10 ROR rzErr10) AT 0 WITH
+    PARTY R DOES z AT 1
+    PARTY Q DOES x AT 2
+
+-- The barrier, as K: P misses at 5, revealed at 6, Q still open.
+-- Today: a breach naming P. Ruled: the same, settled, Q's duty still owed.
+#TRACE barrier AT 0 WITH
+    WAITUNTIL 6
+
+-- The barrier, as N: a tick at 11 adds Q's miss at 10 to the list.
+-- Ruled: the verdict (P at 5) is unchanged; Q's miss is accrued.
+#TRACE barrier AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+-- The barrier, as D: Q's guard divides by zero at 7, after P's miss.
+-- Today: the error. Ruled: the breach stays, the error beside it.
+#TRACE barrierErr AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES x AT 7

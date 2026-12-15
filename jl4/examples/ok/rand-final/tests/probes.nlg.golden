@@ -1,0 +1,21 @@
+executing contract `px` and `qy10` at 0 with the following events: `WAITUNTIL` with 6
+executing contract `px` and `qy10` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract `pNoX` and `qy5` at 0 with the following events: party `P` did `x` at 5
+executing contract `pNoX` and `qy5` at 0 with the following events: party `P` did `x` at 5 `WAITUNTIL` with 6
+executing contract `px` and `qyErrLate` at 0 with the following events: `WAITUNTIL` with 6 party `Q` did `y` at 7
+executing contract `qyErrLate` and `px` at 0 with the following events: `WAITUNTIL` with 6 party `Q` did `y` at 7
+executing contract `px` or `qy10` at 0 with the following events: `WAITUNTIL` with 6
+executing contract `px` or `qy10` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract `brR` and party `Q` must `x` has  within 1 at 0 with the following events: `WAITUNTIL` with 0 `WAITUNTIL` with 2
+executing contract (`px` and `qy10`) or `rz20` at 0 with the following events: `WAITUNTIL` with 6
+executing contract (`px` and `qy10`) or `rz20` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract (`px` and `qy10`) or `rz20` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 21
+executing contract (`px` and `qy10`) or `brR` at 0 with the following events: `WAITUNTIL` with 6
+executing contract (`px` and `qy10`) or `brR` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract (`px` and `qy10`) or `rz20` at 0 with the following events: `WAITUNTIL` with 6 party `R` did `z` at 7
+executing contract `px` and `qy10` at 0 with the following events: `WAITUNTIL` with 6 party `Q` did `y` at 8
+executing contract `FULFILLED` and (`qyErr10` or `px`) at 0 with the following events: party `P` did `x` at 1 party `Q` did `y` at 3
+executing contract `FULFILLED` and (`qx10` or `rzErr10`) at 0 with the following events: party `R` did `z` at 1 party `Q` did `x` at 2
+executing contract `barrier` at 0 with the following events: `WAITUNTIL` with 6
+executing contract `barrier` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract `barrierErr` at 0 with the following events: `WAITUNTIL` with 6 party `Q` did `x` at 7
