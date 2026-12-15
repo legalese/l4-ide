@@ -1,9 +1,11 @@
--- Card S2 of the Semantics Rulings bench (ruled 2026-12-15, option A, not
--- built): a RAND's breach is final once reported. This file records what l4
--- answers today, so that each change the ruling asks for shows up as a moved
--- golden. Comments say what today's answer is and what the ruling would make
--- of it; the golden, not the comment, is the record.
--- The cases come from the denotational-semantics probes d04 and d09.
+-- Card S2 of the Semantics Rulings bench (Meng, 2026-12-15, option A, not
+-- built; the ruling's record is EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a
+-- RAND's breach is final once reported. This file records what l4 answers
+-- today, so that each change the ruling asks for shows up as a moved golden.
+-- Where a comment says what today's answer is, or what the ruling would make
+-- of it, the golden, not the comment, is the record.
+-- The cases come from the denotational-semantics probes d04 and d09, and the
+-- three barrier cases at the end follow d04 K, N and D.
 DECLARE Party IS ONE OF P, Q, R
 DECLARE Act IS ONE OF x, y, z
 
@@ -28,6 +30,7 @@ qy5 MEANS PARTY Q MUST y WITHIN 5
 GIVETH A DEONTIC Party Act
 qyErrLate MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
 
+-- The same as qyErrLate, under d09's name.
 GIVETH A DEONTIC Party Act
 qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
 
@@ -76,7 +79,8 @@ barrierErr MEANS
     WAITUNTIL 6
 
 -- d04 N. K's trace extended by a tick at 11: Q's miss at 10 joins the list.
--- Ruled: the verdict (P at 5) is unchanged; Q's miss is accrued, not decisive.
+-- Today and ruled: the verdict is P at 5; the ruling labels Q's miss as
+-- accrued, not decisive.
 #TRACE px RAND qy10 AT 0 WITH
     WAITUNTIL 6
     WAITUNTIL 11
@@ -94,7 +98,8 @@ barrierErr MEANS
     PARTY P DOES x AT 5
     WAITUNTIL 6
 
--- d04 D, named by the ruling as a case of law L4. P misses at 5, revealed at
+-- d04 D, named by the ruling as a case of law L4 of BreachClocksSpec (a
+-- breach stays). P misses at 5, revealed at
 -- 6; at 7 Q's guard divides by zero. Today: the error, in both orders.
 -- Ruled: the breach stays, and the error is reported beside it.
 #TRACE px RAND qyErrLate AT 0 WITH
@@ -123,7 +128,8 @@ barrierErr MEANS
     WAITUNTIL 0
     WAITUNTIL 2
 
--- d09 D, E, F. A breached RAND as an ROR alternative, the other open.
+-- d09 D, E, F. A breached RAND as an ROR alternative, R's still open at 6;
+-- on the last trace R's is lost too, at 20.
 #TRACE (px RAND qy10) ROR rz20 AT 0 WITH
     WAITUNTIL 6
 
@@ -173,7 +179,8 @@ barrierErr MEANS
     WAITUNTIL 6
 
 -- The barrier, as N: a tick at 11 adds Q's miss at 10 to the list.
--- Ruled: the verdict (P at 5) is unchanged; Q's miss is accrued.
+-- Today and ruled: the verdict is P at 5; the ruling labels Q's miss as
+-- accrued.
 #TRACE barrier AT 0 WITH
     WAITUNTIL 6
     WAITUNTIL 11
