@@ -3,7 +3,7 @@
  * interfaces. The core never imports `vscode` (or any other host API);
  * each host supplies adapters:
  *
- *   port               VS Code adapter (ts-apps/vscode/src/ai/)     cloud adapter (ts-apps/cloud-agent)
+ *   port               VS Code adapter (ts-apps/vscode/src/ai/)     cloud session adapter
  *   AuthProvider       AuthManager (sealed session / API key)       agent key chain
  *   Workspace          VsCodeWorkspace (workspace fs + edits)       Node fs confined to repo/
  *   L4Language         VsCodeL4Language (language client)           jl4-lsp over stdio
