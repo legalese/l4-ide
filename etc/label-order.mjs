@@ -242,8 +242,8 @@ export const scanFiles = (paths, readFile) => {
 
 // CLI: `node etc/label-order.mjs FILE…` prints `labels gaps warnings` on the
 // first line and one warning per line after it, and always exits 0. The go
-// pipeline's p3-check.sh (legalese/l4-pipeline) reads exactly that, so change
-// the format there in the same breath. Its tests are that repository's
+// pipeline's p3-check.sh (a separate, private tool) reads exactly that, so
+// change the format there in the same breath. Its tests are that tool's
 // selftest.mjs, "label-order checks".
 if (
   process.argv[1] &&
