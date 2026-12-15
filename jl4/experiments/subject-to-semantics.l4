@@ -1,5 +1,5 @@
 -- The "subject to" family, desugared into today's L4.
--- Companion to specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md §13, which is PROPOSED, not ruled.
+-- Companion to specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md §13, which is PROPOSED except where its §13.8 records a ruling.
 -- Every rule below is invented for illustration; no statute is quoted.
 -- Nothing here is new syntax: each section shows the plain L4 that a future construct would elaborate to,
 -- and each #ASSERT is a claim that `l4 run` checks.

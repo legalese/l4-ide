@@ -18,8 +18,9 @@
 >   2026-09-15, A5 on 2026-09-16 — on the APPLIES bench and in chat; the marks are in §12.3.3.
 >   Nothing under §12.3 is implemented.
 > - §13 (added 2026-12-15) is a **measurement of statute text** (§13.1–13.2: 361 passages, labelled by
->   language models of one family and checked by no human) followed by proposals that are NOT RULED
->   (§13.3–13.7) and five questions for Meng (§13.8). Nothing in it is built; its companion
+>   language models of one family and checked by no human) followed by proposals (§13.3–13.7) and
+>   five questions for Meng (§13.8), of which Q1, Q4 and Q5 were ruled on 2026-12-15, Q3 was answered
+>   the same day (§12.6), and Q2 waits on one question back to Meng. Nothing in it is built; its companion
 >   `jl4/experiments/subject-to-semantics.l4` shows the proposals in today's L4.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
@@ -58,6 +59,7 @@
 **Revised:** 2026-08-28 — added §11 (defeasance by recorded act: the discretionary override — Hohfeldian power/immunity typing, the three strengths of fiat, the ledger as defeater store, the control-effect / intuitionistic reading) plus §11 references. Same-day companions: `doc/concepts/legal-modeling/residual.md` (the residual bridge) and `paper/hohfeld-higher-order/DESIGN.md` (2026-08-28 addendum).
 **Revised:** 2026-08-28 (later, same day) — §8.7's prior-art pass **run**; findings in new §11.6.2. The §11.6.1 citations are verified and five are corrected; the claim that the received view "did not go intuitionistic" is **demoted** (iALC; MIND), and the delta narrows to the control-effect join. §8.7 discharged; §11 references extended.
 **Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`. Added §12.6: output modification is undeclined (ANSWERED 2026-12-15).
+**Revised:** 2026-12-16 — §13.8 records Meng's rulings of 2026-12-15 on Q1 (option C, for a fact selector only), Q4 (option B, with C left open) and Q5 (option B, with C as the channel for solver answers), and §13's status, §13.4, §13.5 and §13.6 now say so; Q2 is marked but its record waits on one question back to Meng.
 
 ---
 
@@ -1949,8 +1951,9 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 
 ## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
 
-> **Status: PROPOSED 2026-12-15, NOT RULED; nothing here is built.**
-> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered (§12.6).
+> **Status: PROPOSED 2026-12-15; Q1, Q4 and Q5 RULED 2026-12-15 (§13.8); nothing here is built.**
+> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review, except where §13.8 records a ruling.
+> §13.8 lists the questions that are Meng's: Q1, Q4 and Q5 are ruled, Q3 is answered (§12.6), and Q2 is marked but waits on one question back to Meng.
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 17 assertions that `l4 run` checks.
 
@@ -2085,7 +2088,8 @@ Both are `local`, at different layers, and so are "notwithstanding section 3" (d
 Seen from the provision that yields, dropping it from the prevailing provision's defeaters is §2.8's `around` declining `proceed()`, which is how §13.3 files `PRIORITY` and `GLOBAL`: one edge seen from its two ends.
 Only the 50 fact passages were sorted and run as `local`; the `PRIORITY` and `GLOBAL` passages were not.
 So one construct with two parameters, a **selector** (a provision, a class of provisions, or a fact) and a **layer** (the defeaters, the facts, or time, meaning the rule version or the valid time), would cover `PRIORITY`, `GLOBAL`, the fact usages and the repeal savings.
-That is a proposal for Meng (§13.8 Q1), not a ruling.
+That was put to Meng as §13.8 Q1, and the ruling (2026-12-15) takes it for a fact selector only: one semantic core, `local` at one of the three layers, with spellings later.
+For a provision or a class selector, §2.8's `around` stays the stated semantics until a companion section shows a `PRIORITY` and a `GLOBAL` passage elaborating through `local`.
 In a closed-world encoding the defeater layer is mostly a checked property rather than a computation, because the bar it drops is usually general law that the encoding does not hold.
 
 ### 13.5 After-advice on an amount, and why stacked advice needs an order
@@ -2126,6 +2130,7 @@ Statutes also name a level by the provision they leave out, which `proceed()` ca
 In the commons deposits at `93cf0547b`, 45 lines in 20 files say "without regard to [sub]section N" and 102 lines in 29 files "apart from [sub]section N" (line counts, not classified); §13.1's five phrases did not include these idioms.
 It could instead be evaluated as a `local` over which advice is in force, as `EVAL UNDER RULES EFFECTIVE AT` is over the rule version; that would inherit the limits that pin's ruling lists (it cannot cover a closure's body, an obligation's deadline, or values past its depth), whose warnings are ruled but not built.
 The Western Australian section reads another Act, so it is §9.5's first escape and needs `HOMOICONICITY-SPEC.md` R10.
+Ruled 2026-12-15 (§13.8 Q4): derived, first-order names for a result without named modifications, produced and materialised by the compiler inside one instrument, with reads across instruments left to R10; the set of modifications in force as a value rules can pass around stays open, not ruled out.
 
 **Output modification is undeclined.**
 §12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
@@ -2141,8 +2146,9 @@ B1 is the rules and parameters that give the predicate P its value Pv, and Qv is
   Where P is already false the least change is no change, so the search alone would return Qv too; the guard is a shortcut, not a defence against regress.
 - **Over a finite space, the solver is enumeration.** The companion's §3 runs it in plain L4 over three Booleans: three least changes, Q values 20, 10 and 10, override 10 (the majority, not the first value found); with 10, 20 and 30 there is no majority and Q keeps its value.
 - **What the text leaves open, and an encoding must fix:** whether "least" counts changes or compares sets by inclusion; what one change of a `NUMBER` or `DATE` parameter is, since without a measure of distance there is no least one; which parameters may change; and whether the majority is over change sets or over distinct values.
-- **Over infinite domains, evaluation would have to call a solver.**
-  L4's `l4 prove` uses an SMT solver, but as a command run beside evaluation, not from inside it; whether evaluation may call one is §13.8 Q5.
+- **Over infinite domains, evaluation does not call a solver** (ruled 2026-12-15, §13.8 Q5).
+  The encoding states a measure of distance and bounds that make the search finite, or a solver's answer enters as recorded data with its provenance, which the evaluator checks setting by setting but cannot check to be least or complete.
+  L4's `l4 prove` uses an SMT solver, but as a command run beside evaluation, not from inside it, and it gives a verdict on an assertion, not a least change.
 
 ### 13.7 Where the verification boundary falls, proposed
 
@@ -2161,12 +2167,26 @@ That restates §2.9's design rule (materialise, then check again) and widens it 
 ### 13.8 Questions for Meng
 
 1. **Q1. One construct or several?** A `local`-shaped construct with a selector (provision, class, fact) and a layer (defeaters, facts, or time), covering `PRIORITY`, `GLOBAL`, the fact usages and repeal savings (§13.4); or a construct per usage.
+   **ANSWERED 2026-12-15:** card Q1, option C scoped to facts, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): one semantic core, `local` at one of three layers (defeaters, facts, time), for "despite" or "notwithstanding" followed by a fact, with spellings on a later card; conditions: (i) an elaboration target in the spec, not syntax; (ii) for a provision or class selector, §2.8's `around` stays the stated semantics until a companion section shows a `PRIORITY` and a `GLOBAL` passage through `local`, agreeing with the call encoding `l4 lint` reads; (iii) the encoder chooses and records the layer, and the defeater-layer check carries a non-vacuity control (the rule concludes in some case with the fact on); (iv) the valid-time layer stays provisional until a reader from another model family, or a human, settles its count (1 against 5); (v) before any spelling, the spec says how this core relates to `WITH` (R9) and to the `EVAL` pins; (vi) output modification (§12.6) and provisos stay separate, as `after` and `before` advice; Meng's note: "Some surface syntax might be useful for set-theoretic operations like “notwithstanding sections 12, 13, and 14, …”".
+   Owed under it: the companion section of (ii); the reader of (iv); the text of (v), before any spelling.
+   Condition (iii)'s control is in the companion for its one defeater-layer check (§2a).
+   Meng's note is input to the spellings card; it names a set of provisions as the selector, which condition (ii) leaves with `around` for now, so it does not widen the ruling.
 2. **Q2. Must advice on one result be ordered, or shown to commute,** as `HOMOICONICITY-SPEC.md` Q3 recommends for automatic effects (§13.5)?
+   **Marked 2026-12-15, not yet recorded as a ruling.**
+   The mark on card Q2 (same page and collection as Q1) accepts, with option B selected, while the recommendation printed on the card was option A, modified, so which of the two it takes has gone back to Meng as a question.
+   Option B as printed: warn only, defaulting to an order such as the order of the provisions; option A, modified, as printed: an order is required whenever two or more modifications target one result, stated per provision or once per result.
+   Meng's note on the card: "This is where “Lex posterior” and “Lex specialis” get realized. We count the cardinality of the non-wildcard terms of a pattern-matching: that’s specificity. Ordering gives us posterior. So does date of amendment."
+   The note maps the order onto §3.1 and §3.2, and leaves open, on either option: which of the two maxims ranks first when they disagree; what "prevails" means when both modifications apply, that is, which one is outermost; and how specificity counts a guard that reads the result beneath it, as A2's "odd" does.
 3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
    **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined.
 4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
    Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit that ruling more easily than a weave passed around as a value.
+   **ANSWERED 2026-12-15:** card Q4, option B, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): derived, first-order names for a result without named modifications, produced and materialised by the compiler inside one instrument; conditions: (i) an unnamed "otherwise" or "apart from this section" means every other provision's modification on that result, which equals `proceed()` only for the outermost provision, and the compiler flags the phrase in a provision that is not outermost; (ii) a named exclusion ("without regard to subsection 7(5)") gets one derived name per result and set of excluded provisions, spelled on a later card; (iii) B is the single-instrument elaboration of the core Q1 rules, not a second mechanism, and presupposes the declared order of Q2; (iv) reads across instruments stay with R10; Meng's note: "Let’s leave the door open to C in the future. Or do the design work now to spec B vs C and see how the red team feels about it."
+   So option C (the set of modifications in force as a value rules can pass around) stays open: nothing built for B may rule it out.
+   Owed under it: the spellings of (ii); and (iii) waits on Q2's record, since the order it presupposes is either required (option A) or defaulted (option B).
 5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
+   **ANSWERED 2026-12-15:** card Q5, option B for evaluation with C as the channel for solver answers, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): evaluation does not call a solver, consistent with DU3b, R-V5 and R-V6; conditions: (i) over finite domains a B3-like rule is enumeration in L4, as in the companion; (ii) over numbers or dates the encoding states a measure of distance and bounds that make the search finite, or a solver's answer enters as recorded data (`ATTEST` / `RECALL`, with solver, version and script hash as its provenance), which the evaluator checks setting by setting (each recorded setting makes P false), though it cannot check that the set is least or complete; (iii) a solver-computed least change is not built, and `l4 prove` does not give one; Meng's note: "As proposed: B and C."
+   Not built: anything that writes a solver's answer into a run, and §11.4's typed wrapper and its rule that a recorded answer is never silent in a trace.
 
 Next for the measurement, needing no ruling: a codebook v3 that adds after-advice on an amount, splits `FACT_NO_BAR` by layer, moves concessives out of the connectives, and fixes tie-break rules for the three boundaries on which readers split (`PRIORITY` against `CARVE_OUT`; "this section" as the target; subordinate legislation as the target); and a reader from another model family, or a human, for §13.4's sorting.
 
