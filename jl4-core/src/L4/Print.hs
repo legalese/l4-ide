@@ -1394,6 +1394,14 @@ residualWindow o t =
      Left te  -> foldMap (\ x -> [closingClause x]) te
      Right tv -> [ "WITHIN" <+> parensIfNeeded tv ])
 
+-- | A breach's first line. Card S2 of the Semantics Rulings bench
+-- (2026-12-15, condition 1): a breach whose decisive entries may still grow
+-- at its instant says so (the wording is assumed, not ruled).
+breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
+breachedHeader reason
+  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
+  | otherwise                             = "DEONTIC BREACHED:"
+
 -- | The result of a dated trace (Time Units card U4, accepted by Meng
 -- 2026-12-02), as the text printers show it: a residual's edges, and a
 -- breach's instants, as dates with their weekdays. Everything else prints
@@ -1407,14 +1415,6 @@ residualWindow o t =
 -- The closing edge prints with @BEFORE@ and the opening with @AFTER@, the
 -- keywords that mean those instants in the source: an act AT the closing
 -- instant is in time, as one at a @BEFORE@ date is.
--- | A breach's first line. Card S2 of the Semantics Rulings bench
--- (2026-12-15, condition 1): a breach whose decisive entries may still grow
--- at its instant says so (the wording is assumed, not ruled).
-breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
-breachedHeader reason
-  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
-  | otherwise                             = "DEONTIC BREACHED:"
-
 prettyDatedNF :: Lazy.NF -> Text
 prettyDatedNF = docText . datedNF
  where

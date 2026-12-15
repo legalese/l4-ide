@@ -1207,42 +1207,41 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
   WHNFWhen _ v _ _  -> Just v
   Unevaluated {}    -> Nothing
 
--- | The contract clock held in a reference, if it has been forced.
 -- | Card S2 of the Semantics Rulings bench (2026-12-15), condition 1: a
 -- compound's breach is provisional when it could still grow, that is when an
 -- operand is still open or was itself provisional (@candidate@), and no
--- event the compound was handed is later than the breach's effective
--- instant, which is CSL's test (Hvitved's thesis, Thm 2.3.8(3)). A breach
--- that came to light after it took effect was revealed by a later event, so
--- it is settled without reading the stream. The stream is read without
--- forcing anything: every operand has run to its end, so the cells and the
--- stamps an operand looked at are already evaluated; a stamp nobody looked
--- at counts as not later, so the answer errs towards provisional (assumed,
--- not ruled).
+-- event of the stream is later than the breach's effective instant, which
+-- is CSL's test for a potential verdict as the ruling's record cites it. The
+-- mark is conservative: an open operand that cannot fail at that instant
+-- still marks it. A breach that came to light after it took effect was
+-- revealed by a later event, so it is settled without reading the stream.
+-- The stream is read without forcing anything. At a compound's combination
+-- every operand has run to the end of the stream, so the cells and the
+-- stamps an operand looked at are evaluated; where a breach value meets a
+-- further stream, the cells may not be. A stamp nobody evaluated counts as
+-- not later, so the answer errs towards provisional (assumed, not ruled).
 provisionalAt :: Maybe Reference -> Bool -> ReasonForBreach Reference -> Eval (ReasonForBreach Reference)
 provisionalAt mevents candidate reason = do
   let blame = breachBlame reason
   p <- case (candidate, breachEffective blame, breachObserved blame) of
-    (True, Just e, Just o) | o <= e -> do
-      latest <- maybe (pure Nothing) peekLatestStamp mevents
-      pure (maybe True (<= e) latest)
+    (True, Just e, Just o) | o <= e -> not <$> maybe (pure False) (anyStampAfter e) mevents
     _ -> pure False
   pure (withProvisional p reason)
 
--- | The latest stamp among the evaluated events of a stream, read without
--- forcing anything; 'Nothing' if no event's stamp is evaluated.
-peekLatestStamp :: Reference -> Eval (Maybe Rational)
-peekLatestStamp = go Nothing
+-- | Does an evaluated event of a stream carry a stamp later than @e@? Read
+-- without forcing anything, and stops at the first such event.
+anyStampAfter :: Rational -> Reference -> Eval Bool
+anyStampAfter e = go
   where
-    go acc r = peekWHNF r >>= \ case
-      Just (ValCons e rest) -> do
-        t <- peekWHNF e >>= \ case
+    go r = peekWHNF r >>= \ case
+      Just (ValCons ev rest) -> do
+        later <- peekWHNF ev >>= \ case
           Just (ValEvent _ _ tr) -> peekWHNF tr >>= \ case
-            Just (ValNumber s) -> pure (Just s)
-            _                  -> pure Nothing
-          _ -> pure Nothing
-        go (max acc t) rest
-      _ -> pure acc
+            Just (ValNumber t) -> pure (t > e)
+            _                  -> pure False
+          _ -> pure False
+        if later then pure True else go rest
+      _ -> pure False
 
 -- | Is an operand's value still open: neither fulfilled nor breached?
 stillOpen :: WHNF -> Bool
@@ -1255,6 +1254,7 @@ stillOpen = \ case
 isProvisional :: ReasonForBreach a -> Bool
 isProvisional r = (breachBlame r).provisional
 
+-- | The contract clock held in a reference, if it has been forced.
 peekClock :: Reference -> Eval (Maybe Rational)
 peekClock rf = peekWHNF rf >>= \ case
   Just (ValNumber t) -> pure (Just t)
@@ -3596,7 +3596,15 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             noteHandoff Nothing
             pushFrame (ContractFrame (StampBreach StampBreachFrame {reason = r, eventsRef = evs}))
             continueRef t
-        | otherwise -> noteHandoff Nothing >> continueBackward (ValBreached r)
+        | otherwise -> do
+            noteHandoff Nothing
+            -- card S2: a provisional breach applied to a further stream is
+            -- settled once that stream holds an evaluated later event; one
+            -- nobody evaluated leaves the mark as it was
+            r' <- case rs of
+              [_, evs] | isProvisional r -> provisionalAt (Just evs) True r
+              _                          -> pure r
+            continueBackward (ValBreached r')
       -- An assumed function applied is a term (§4.2), keyed by the function
       -- and its arguments' values, read without forcing anything; an
       -- argument that cannot be read so leaves the call Stuck on the
@@ -5694,7 +5702,10 @@ barrierFinish step = case reverse step.failures of
         -- 2026-11-21: twelve members answer under an open number of 12,
         -- naming twelve failures, and stop as obligations under 11).
         noteJoin (rangeOf step.ctx.deonton) (toList blames)
-        let verdict = breachOf (combineAll blames)
+        -- card S2 (condition 3, the same rule for a barrier): with members
+        -- still waiting, the verdict is provisional until an event later
+        -- than its instant
+        verdict <- provisionalAt (Just step.ctx.events) (not (null step.pending)) (breachOf (combineAll blames))
         -- P2b: the barrier's own step, logged once the verdict is decided
         -- (every member has run). The clock is the anchoring failure's
         -- revealing stamp — in hand for a missed deadline, absent only when

@@ -266,7 +266,7 @@ data Timing a = Timing
 -- the one observed first, then the first in order. The scalars a breach
 -- prints and serialises describe it; 'alsoDecisive' holds the positions (in
 -- 'blameList') of the others. 'blameList' is @before ++ [anchor] ++ after@.
--- A single obligation's breach is @Blame [] f [] []@.
+-- A single obligation's breach is @Blame [] f [] [] False@ ('singleBlame').
 data Blame a = Blame
   { before       :: [Failure a]
   , anchor       :: Failure a
@@ -304,13 +304,13 @@ data ReasonForBreach a
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
 
--- | The blame of a breach, whichever kind it is anchored at.
 -- | The breach with its blame's provisional mark set to the given value.
 withProvisional :: Bool -> ReasonForBreach a -> ReasonForBreach a
 withProvisional p = \ case
   DeadlineMissed party act stamp b -> DeadlineMissed party act stamp b {provisional = p}
   ExplicitBreach b                 -> ExplicitBreach b {provisional = p}
 
+-- | The blame of a breach, whichever kind it is anchored at.
 breachBlame :: ReasonForBreach a -> Blame a
 breachBlame = \ case
   DeadlineMissed _ _ _ b -> b

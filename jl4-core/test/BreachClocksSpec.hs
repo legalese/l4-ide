@@ -27,8 +27,8 @@
 --     breached at that instant when more events follow.
 --   * L5 — nothing is observed before it took effect.
 --   * C3 — a reported breach is final (card S2 of the Semantics Rulings
---     bench, 2026-12-15; its record in EVERY-EACH-QUANTIFIER-SPEC §6.1.2
---     lands separately): a breach that an
+--     bench, 2026-12-15, recorded in EVERY-EACH-QUANTIFIER-SPEC §6.1.2):
+--     a breach that an
 --     event later than its effective instant has passed keeps its instant
 --     and decisive failures on every longer trace; before that event it is
 --     provisional, and its decisive failures may only grow, at its instant.
@@ -415,8 +415,8 @@ namedS2 =
   ]
 
 -- | C3, a definite firing instant (EXORCISM's criterion; card S2 of the
--- Semantics Rulings bench, 2026-12-15, whose record in
--- EVERY-EACH-QUANTIFIER-SPEC §6.1.2 lands separately):
+-- Semantics Rulings bench, 2026-12-15, recorded in
+-- EVERY-EACH-QUANTIFIER-SPEC §6.1.2):
 -- every prefix of a case's trace is run, and so is the whole trace followed
 -- by a tick at 100. A prefix that is breached at effective instant @e@ is
 -- SETTLED when one of its events is later than @e@ (CSL's test, the ruling's
@@ -496,7 +496,7 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       (n, withoutObservation a) `shouldBe` (n, withoutObservation b)
 
   it "L4: a trace breached at an instant is still breached at that instant when more events follow" do
-    let extended = [ (n, t, evs) | (n, (t, evs)) <- zip [0 :: Int ..] cs, not (null evs) ]
+    let extended = [ (n, t, evs) | (n, (t, evs)) <- zip [0 :: Int ..] (cs <> namedS2 <> generatedS2 200), not (null evs) ]
         withMore evs = evs <> [Tick 100]
     vs <- runCases (concat [ [(t, evs), (t, withMore evs)] | (_, t, evs) <- extended ])
     -- restated for card S2 (2026-12-15): a breach marked provisional may
@@ -612,6 +612,33 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       runs <- c3Runs s2
       [ (r.c3Case, r.c3Prefix) | r@C3Run {c3Verdict = Breached {vProvisional = True, vEffective = Just e}} <- runs
                                , any (\ ev -> fromInteger (evTime ev) > e) r.c3Trace ] `shouldBe` []
+    it "C3 by the mark: a breach without the provisional mark keeps its instant and decisive failures on every longer trace that answers" do
+      runs <- c3Runs s2
+      [ (a.c3Case, a.c3Prefix, b.c3Prefix)
+        | a@C3Run {c3Verdict = Breached {vProvisional = False, vEffective = ea, vDecisive = da}} <- runs
+        , b@C3Run {c3Verdict = Breached {vEffective = eb, vDecisive = db}} <- runs
+        , a.c3Case == b.c3Case, b.c3Prefix > a.c3Prefix
+        , (ea, da) /= (eb, db) ] `shouldBe` []
+    it "an EVERY barrier and an EVERY fork carry the mark as a RAND does" do
+      let src = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1"
+            , "DECLARE Action IS ONE OF x"
+            , "members MEANS LIST P0, P1"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`fork` MEANS EVERY p IN members SHANT x WITHIN 10"
+            ]
+          traces = [ ["  PARTY P0 DOES x AT 5"]
+                   , ["  PARTY P0 DOES x AT 5", "  PARTY P1 DOES x AT 5"]
+                   , ["  PARTY P0 DOES x AT 5", "  (WAITUNTIL 6)"] ]
+          directives = concat [ ["#TRACE `" <> r <> "` AT 0 WITH"] <> tr <> [""] | r <- ["barrier", "fork"], tr <- traces ]
+      vs <- map verdictOf <$> runRaw (src <> Text.unlines directives)
+      [ (v.vEffective, v.vDecisive, v.vProvisional) | v@Breached {} <- vs ] `shouldBe` concat (replicate 2
+        [ (Just 5, [("P0", 5)], True)
+        -- both broken at 5 and nothing left open: nothing can grow
+        , (Just 5, [("P0", 5), ("P1", 5)], False)
+        , (Just 5, [("P0", 5)], False) ])
     it "(the control: the generated cases reach provisional breaches)" do
       runs <- c3Runs (generatedS2 200)
       length [ () | C3Run {c3Verdict = Breached {vProvisional = True}} <- runs ] > 10 `shouldBe` True

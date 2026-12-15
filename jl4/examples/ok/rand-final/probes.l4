@@ -1,5 +1,6 @@
 -- Card S2 of the Semantics Rulings bench (Meng, 2026-12-15, option A, not
--- built; its record in EVERY-EACH-QUANTIFIER-SPEC §6.1.2 lands separately):
+-- built when this file was written; recorded in EVERY-EACH-QUANTIFIER-SPEC
+-- §6.1.2):
 -- a RAND's breach is final once reported. This file records what l4 answers
 -- today, so that each change the ruling asks for shows up as a moved golden.
 -- Where a comment says what today's answer is, or what the ruling would make
