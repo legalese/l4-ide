@@ -552,6 +552,7 @@ export class WasmLspHandler {
       fnName: string
       bindings: Record<string, boolean>
       verDocId: { uri: string; version: number }
+      route?: boolean
     }
     const uri = p.verDocId.uri
     const content = this.documentContents.get(uri)
@@ -563,7 +564,8 @@ export class WasmLspHandler {
         content,
         uri,
         p.fnName,
-        bindingsJson
+        bindingsJson,
+        { route: p.route === true }
       )) as { error?: string; kind?: string } | null
       // A rule that may refuse to answer is declined; the decline carries the
       // sentence that says why, under `error`, and is the answer.

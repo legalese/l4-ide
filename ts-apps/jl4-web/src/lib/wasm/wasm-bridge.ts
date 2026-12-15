@@ -138,6 +138,18 @@ export interface L4WasmExports {
   ): Promise<string>
 
   /**
+   * `l4_query_plan` with options, as a JSON object: `{"route": true}` adds the route (the
+   * question to ask next, and how many are left). Absent from older builds.
+   */
+  l4_query_plan_with_options?(
+    source: string,
+    uri: string,
+    functionName: string,
+    bindingsJson: string,
+    optionsJson: string
+  ): Promise<string>
+
+  /**
    * Initialize the WASI reactor (and Haskell RTS).
    * Must be called before any other exported functions.
    */
@@ -540,17 +552,27 @@ export class L4WasmBridge {
     source: string,
     uri: string,
     functionName: string,
-    bindingsJson: string
+    bindingsJson: string,
+    options: { route?: boolean } = {}
   ): Promise<unknown> {
     if (!this.exports) {
       throw new Error('WASM not initialized')
     }
-    const json = await this.exports.l4_query_plan(
-      source,
-      uri,
-      functionName,
-      bindingsJson
-    )
+    const json =
+      options.route && this.exports.l4_query_plan_with_options
+        ? await this.exports.l4_query_plan_with_options(
+            source,
+            uri,
+            functionName,
+            bindingsJson,
+            JSON.stringify(options)
+          )
+        : await this.exports.l4_query_plan(
+            source,
+            uri,
+            functionName,
+            bindingsJson
+          )
     return JSON.parse(json)
   }
 

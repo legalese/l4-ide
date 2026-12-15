@@ -390,6 +390,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
       tab,
     })
   }
+
+  /** The Deploy tab, with this exported rule's card open. */
+  showDeployPreview(exportName: string) {
+    if (!this.view) return
+    this.view.webview.postMessage({
+      type: 'l4-sidebar-show-deploy-preview',
+      name: exportName,
+    })
+  }
 }
 
 /** Shape of a function entry in the org-wide /openapi.json response. */

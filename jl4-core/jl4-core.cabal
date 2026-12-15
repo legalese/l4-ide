@@ -177,6 +177,7 @@ library
     L4.Crypto.UUID5
     L4.Viz.GuardedRows
     L4.Viz.Ladder
+    L4.Viz.Lanes
     L4.Viz.VizExpr
     L4.Import.Resolution
     L4.Instances.Serialise

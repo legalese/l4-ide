@@ -176,6 +176,7 @@ test-suite jl4-lsp-test
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    ConsiderLadderSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
     FileCheckedSpec
@@ -201,7 +202,9 @@ test-suite jl4-lsp-test
     hspec,
     jl4-core,
     jl4-lsp,
+    jl4-query-plan,
     lsp-types,
     process,
     text,
-    text-rope
+    text-rope,
+    vector

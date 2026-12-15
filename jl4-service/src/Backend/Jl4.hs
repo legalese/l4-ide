@@ -15,6 +15,7 @@ import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage,
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import L4.Refusal (PlanDecline, planDecline)
+import L4.Viz.Lanes (MissingCases, missingCasesFrom, noMissingCases)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
@@ -71,6 +72,8 @@ data CompiledModule = CompiledModule
                                                      -- worked out once, when it is compiled, from the entry module and
                                                      -- every module it imports. Only this result is kept: keeping the
                                                      -- modules would keep every import's check result alive.
+  , compiledMissingCases :: !MissingCases            -- ^ The cases the checker found missing from the module's
+                                                     -- CONSIDERs, for the rule's decision graph.
   }
   deriving (Generic)
 
@@ -96,6 +99,8 @@ data SharedModuleContext = SharedModuleContext
     -- ^ Every module the entry file imports, directly or not. Read only
     --   while each function is compiled, for 'CompiledModule.compiledDecline';
     --   the shared context is not kept after compilation.
+  , sharedMissingCases :: !MissingCases
+    -- ^ The cases the checker found missing from the module's CONSIDERs.
   }
 
 -- | Build shared context from an already-typechecked module.
@@ -125,6 +130,7 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     -- via 'buildSharedContextWithDeclares'.
     , sharedAllDeclares = moduleDeclaresOnly resolvedModule
     , sharedDependencies = dependencies
+    , sharedMissingCases = noMissingCases
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -141,6 +147,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledImportEnv = shared.sharedImportEnv
     , compiledAllDeclares = shared.sharedAllDeclares
     , compiledDecline = decline
+    , compiledMissingCases = shared.sharedMissingCases
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -346,6 +353,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     , compiledImportEnv = importEnv
     , compiledAllDeclares = moduleDeclaresOnly tcRes.module'
     , compiledDecline = decline
+    , compiledMissingCases = missingCasesFrom (tcRes.infos <> tcRes.errors)
     }
  where
   evalErrorToText :: EvaluatorError -> Text

@@ -80,6 +80,14 @@ export interface QueryPlanRequestParams {
   fnName: string
   bindings: Record<string, boolean>
   verDocId: { uri: string; version: number }
+  /** Ask for `route` too: the question to ask next, and how many are left. */
+  route?: boolean
+  /**
+   * The rule's position, as `l4.visualize` takes it. With it, the plan is for the rule at
+   * this position (or, if the file has changed, the rule named `fnName`), not for the rule
+   * the ladder drew last: Ask me sends it.
+   */
+  srcPos?: { line: number; column: number }
 }
 
 export type QueryAtom = {
@@ -117,7 +125,41 @@ export type QueryPlanResponse = {
   impact: Record<string, QueryImpact>
   impactByAtomId: Record<string, QueryImpact>
   note: string
+  /** The CONSIDERs whose answer still matters, each asked as one question. */
+  choices?: QueryChoice[]
+  /** Only when asked for, and not once the result is determined. */
+  route?: QueryRoute | null
   ladder?: unknown
+}
+
+/**
+ * A CONSIDER asked as one question. Answering it binds the atom of every
+ * lane: the chosen one's true, the others false.
+ */
+export type QueryChoice = {
+  choiceId: number
+  label: string
+  lanes: QueryLane[]
+  /** The cases the CONSIDER leaves out, as labels; one of them binds every lane false. */
+  missing?: string[]
+}
+
+export type QueryLane = {
+  unique: number
+  atomId: string
+  /** The pattern as written, or OTHERWISE. */
+  label: string
+  index: number
+}
+
+export type QueryRoute = {
+  next: { kind: 'atom'; atom: QueryAtom } | { kind: 'choice'; choiceId: number }
+  /** The fewest questions, this one included, that settle the result whatever the answers. */
+  atMost: number
+  /** The questions, this one included, on the answers that settle it soonest. */
+  atLeast: number
+  /** False when these are estimates. */
+  exact: boolean
 }
 
 /**

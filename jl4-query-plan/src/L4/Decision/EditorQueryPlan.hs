@@ -3,14 +3,12 @@
 --
 -- It bridges jl4-core's visualization pipeline with this package's query
 -- planning.
-module L4.Decision.EditorQueryPlan (l4QueryPlan) where
+module L4.Decision.EditorQueryPlan (l4QueryPlan, l4QueryPlanWithOptions) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
-import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.Lazy as LazyText
 import qualified Data.Text.Lazy.Encoding as LazyText
@@ -21,10 +19,10 @@ import L4.Refusal (planDecline)
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity (..))
 import qualified L4.Viz.Ladder as Ladder
-import qualified L4.Viz.VizExpr as VizExpr
-import qualified L4.Decision.BooleanDecisionQuery as BDQ
+import L4.Viz.Lanes (missingCasesFrom)
+import L4.Viz.VizExpr (FunDecl (..), Name (..), RenderAsLadderInfo (..))
+import L4.Decision.LadderQuery (cachedDecisionQueryWithLadderAtomIds)
 import qualified L4.Decision.QueryPlan as QP
-import L4.Decision.QueryPlan (CachedDecisionQuery(..))
 
 -- | Compute a query plan given L4 source, function name, and boolean bindings (as JSON).
 --
@@ -33,6 +31,12 @@ import L4.Decision.QueryPlan (CachedDecisionQuery(..))
 -- or a JSON error object.
 l4QueryPlan :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
 l4QueryPlan source uriText functionName bindingsJson =
+  l4QueryPlanWithOptions source uriText functionName bindingsJson "{}"
+
+-- | 'l4QueryPlan' with options, as a JSON object: @{"route": true}@ asks for
+-- the route as well. Anything it does not read is ignored.
+l4QueryPlanWithOptions :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
+l4QueryPlanWithOptions source uriText functionName bindingsJson optionsJson =
   case checkWithImports emptyVFS source of
     Left errors ->
       encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
@@ -50,22 +54,18 @@ l4QueryPlan source uriText functionName bindingsJson =
                  >>= planDecline (result.tcdModule : map (\ri -> ri.riTypeChecked.program) result.tcdResolvedImports) of
            Just declined -> encodeJson declined
            Nothing ->
-            case Ladder.visualizeByNameWithState result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
+            case Ladder.visualizeByNameWithStateAndCases (missingCasesFrom result.tcdErrors) result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
             Left _ ->
               encodeJson $ Aeson.object ["error" Aeson..= ("Function not found or not visualizable" :: Text.Text)]
             Right (ladderInfo, vizState) ->
-              let -- Build CachedDecisionQuery from viz results
-                  (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-                  compiled = BDQ.compileDecisionQuery order boolExpr
-                  deps = Ladder.getAtomDeps vizState
-                  inputRefs = Ladder.getAtomInputRefs vizState
-                  cache = QP.CachedDecisionQuery
-                    { varLabelByUnique = labels
-                    , varDepsByUnique = deps
-                    , varInputRefsByUnique =
-                        fmap (Set.map (\ref -> QP.MkInputRef ref.rootUnique ref.path)) inputRefs
-                    , compiled = compiled
-                    }
+              -- The editor draws the ladder in a call of its own
+              -- (l4_visualize_by_name) and answers it by its atomIds, so the
+              -- plan's atoms keep the ladder's.
+              let cache =
+                    cachedDecisionQueryWithLadderAtomIds
+                      ladderInfo.funDecl.body
+                      (Ladder.getAtomDeps vizState)
+                      (Ladder.getAtomInputRefs vizState)
 
                   -- Parse bindings from JSON
                   paramsByUnique = Map.fromList
@@ -81,39 +81,14 @@ l4QueryPlan source uriText functionName bindingsJson =
                       ]
                     _ -> []
 
-                  result' = QP.queryPlan functionName paramsByUnique cache flatBindings
+                  options = case Aeson.decodeStrict' (encodeUtf8 optionsJson) of
+                    Just (Aeson.Object obj)
+                      | Just (Aeson.Bool True) <- Aeson.KeyMap.lookup "route" obj ->
+                          QP.QueryPlanOptions {wantRoute = True}
+                    _ -> QP.defaultQueryPlanOptions
+
+                  result' = QP.queryPlanWith options functionName paramsByUnique cache flatBindings
               in encodeJson result'
-
-
--- | Convert a jl4-core VizExpr.IRExpr to a BoolExpr for BDD compilation.
-vizExprToBoolExpr ::
-  VizExpr.IRExpr ->
-  (BDQ.BoolExpr Int, Map.Map Int Text.Text, [Int])
-vizExprToBoolExpr expr =
-  let (e, labels, order0) = go expr
-   in (e, labels, List.nub order0)
- where
-  go :: VizExpr.IRExpr -> (BDQ.BoolExpr Int, Map.Map Int Text.Text, [Int])
-  go = \case
-    VizExpr.TrueE _ _ -> (BDQ.BTrue, mempty, [])
-    VizExpr.FalseE _ _ -> (BDQ.BFalse, mempty, [])
-    VizExpr.UBoolVar _ nm _ _ _ ->
-      let u = nm.unique
-       in (BDQ.BVar u, Map.singleton u nm.label, [u])
-    VizExpr.App _ nm _args _ ->
-      let u = nm.unique
-       in (BDQ.BVar u, Map.singleton u nm.label, [u])
-    VizExpr.Not _ x ->
-      let (ex, m, o) = go x
-       in (BDQ.BNot ex, m, o)
-    VizExpr.And _ xs ->
-      let (es, ms, os) = unzip3 (map go xs)
-       in (BDQ.BAnd es, mconcat ms, mconcat os)
-    VizExpr.Or _ xs ->
-      let (es, ms, os) = unzip3 (map go xs)
-       in (BDQ.BOr es, mconcat ms, mconcat os)
-    VizExpr.InertE _ _ VizExpr.InertAnd -> (BDQ.BTrue, mempty, [])
-    VizExpr.InertE _ _ VizExpr.InertOr -> (BDQ.BFalse, mempty, [])
 
 
 -- | Encode a value to JSON text.

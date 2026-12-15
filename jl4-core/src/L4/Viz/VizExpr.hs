@@ -9,6 +9,8 @@ module L4.Viz.VizExpr
   , VersionedDocId(..)
   , FunDecl(..)
   , IRExpr(..)
+  , ConsiderArm(..)
+  , ArmGuard(..)
   , irExceeds
   , InertContext(..)
   , Name(..)
@@ -105,7 +107,65 @@ data IRExpr
   | TrueE ID Name
   | FalseE ID Name
   | InertE ID Text InertContext            -- ^ id text context
+  | Consider ID Text [ConsiderArm] [Text]
+    -- ^ id, the scrutinee as written (empty for IF and BRANCH), the arms in
+    -- source order, and the cases no arm covers (a pattern as the checker
+    -- prints it, or OTHERWISE). The first arm that matches is the one taken.
   deriving stock (Show, Eq, Generic)
+
+-- | One arm of a 'Consider': a lane of the ladder.
+data ConsiderArm = MkConsiderArm
+  { id     :: ID
+  , name   :: Maybe Name
+    -- ^ the lane's atom, for a WHEN or OTHERWISE of a CONSIDER; 'Nothing' for
+    -- an arm of IF or BRANCH, which its condition decides
+  , atomId :: Maybe Text
+  , guard  :: ArmGuard
+  , binds  :: [Text]
+    -- ^ the names the pattern introduces
+  , covers :: [Text]
+    -- ^ for an OTHERWISE, the constructors it stands for, when the
+    -- scrutinee's type is known
+  , body   :: IRExpr
+  }
+  deriving stock (Show, Eq, Generic)
+
+-- | What selects an arm.
+data ArmGuard
+  = PatternGuard Text
+    -- ^ a WHEN, its pattern as written
+  | OtherwiseGuard Text
+    -- ^ the last arm, with its keyword as written: OTHERWISE or ELSE
+  | ConditionGuard IRExpr
+    -- ^ an IF of IF or BRANCH
+  deriving stock (Show, Eq, Generic)
+
+instance Aeson.ToJSON ArmGuard where
+  toJSON = \case
+    PatternGuard p -> Aeson.object ["$type" .= ("Pattern" :: Text), "pattern" .= p]
+    OtherwiseGuard k -> Aeson.object ["$type" .= ("Otherwise" :: Text), "keyword" .= k]
+    ConditionGuard c -> Aeson.object ["$type" .= ("Condition" :: Text), "condition" .= c]
+
+instance Aeson.FromJSON ArmGuard where
+  parseJSON = Aeson.withObject "ArmGuard" $ \o -> do
+    tag <- o .: "$type" :: Aeson.Parser Text
+    case tag of
+      "Pattern"   -> PatternGuard <$> o .: "pattern"
+      "Otherwise" -> OtherwiseGuard <$> o .: "keyword"
+      "Condition" -> ConditionGuard <$> o .: "condition"
+      _ -> fail $ "Unknown ArmGuard $type: " <> show tag
+
+instance Aeson.ToJSON ConsiderArm where
+  toJSON a = Aeson.object
+    [ "id" .= a.id, "name" .= a.name, "atomId" .= a.atomId, "guard" .= a.guard
+    , "binds" .= a.binds, "covers" .= a.covers, "body" .= a.body
+    ]
+
+instance Aeson.FromJSON ConsiderArm where
+  parseJSON = Aeson.withObject "ConsiderArm" $ \o ->
+    MkConsiderArm
+      <$> o .: "id" <*> o .: "name" <*> o .: "atomId" <*> o .: "guard"
+      <*> o .: "binds" <*> o .: "covers" <*> o .: "body"
 
 instance Aeson.ToJSON IRExpr where
   toJSON = \case
@@ -119,6 +179,8 @@ instance Aeson.ToJSON IRExpr where
     TrueE uid name -> Aeson.object ["$type" .= ("TrueE" :: Text), "id" .= uid, "name" .= name]
     FalseE uid name -> Aeson.object ["$type" .= ("FalseE" :: Text), "id" .= uid, "name" .= name]
     InertE uid txt ctx -> Aeson.object ["$type" .= ("InertE" :: Text), "id" .= uid, "text" .= txt, "context" .= ctx]
+    Consider uid scrutinee arms missing -> Aeson.object
+      ["$type" .= ("Consider" :: Text), "id" .= uid, "scrutinee" .= scrutinee, "arms" .= arms, "missing" .= missing]
 
 instance Aeson.FromJSON IRExpr where
   parseJSON = Aeson.withObject "IRExpr" $ \o -> do
@@ -132,6 +194,7 @@ instance Aeson.FromJSON IRExpr where
       "TrueE"    -> TrueE <$> o .: "id" <*> o .: "name"
       "FalseE"   -> FalseE <$> o .: "id" <*> o .: "name"
       "InertE"   -> InertE <$> o .: "id" <*> o .: "text" <*> o .: "context"
+      "Consider" -> Consider <$> o .: "id" <*> o .: "scrutinee" <*> o .: "arms" <*> o .: "missing"
       _ -> fail $ "Unknown IRExpr $type: " <> show tag
 
 -- | Expression ID for tracking in the visualizer.
@@ -160,14 +223,21 @@ instance Aeson.FromJSON UBoolValue where
     t -> fail $ "Unknown UBoolValue: " <> show t
 
 -- | Does the expression have more than this many nodes? Stops counting at the
--- budget, so it costs at most the budget however large the argument is.
+-- budget, so it costs at most the budget however large the argument is. An
+-- arm of a 'Consider' counts as a node of its own (its lane), besides its
+-- condition and its body.
 irExceeds :: Int -> IRExpr -> Bool
 irExceeds budget root = go (budget + 1) [root]
  where
   go :: Int -> [IRExpr] -> Bool
   go fuel _ | fuel <= 0 = True
   go _    []            = False
-  go fuel (e : rest)    = go (fuel - 1) (children e <> rest)
+  go fuel (e : rest)    = go (fuel - 1 - lanes e) (children e <> rest)
+
+  lanes :: IRExpr -> Int
+  lanes = \case
+    Consider _ _ arms _ -> length arms
+    _                   -> 0
 
   children :: IRExpr -> [IRExpr]
   children = \case
@@ -179,3 +249,5 @@ irExceeds budget root = go (budget + 1) [root]
     TrueE{}          -> []
     FalseE{}         -> []
     InertE{}         -> []
+    Consider _ _ arms _ ->
+      concat [ [c | ConditionGuard c <- [arm.guard]] <> [arm.body] | arm <- arms ]

@@ -304,6 +304,8 @@ instance Arbitrary QueryPlanResponse where
       <*> arbitrary
       <*> arbitrary
       <*> arbitrary
+      <*> pure []
+      <*> pure Nothing
       <*> pure Nothing
 
 instance Arbitrary StateGraphInfo where

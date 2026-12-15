@@ -55,6 +55,7 @@ import L4.EvaluateLazy.Machine (prettyEvalException)
 import L4.TracePolicy (lspDefaultPolicy)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import qualified L4.Viz.Ladder as Ladder
+import L4.Viz.Lanes (missingCasesFrom)
 import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
 
@@ -653,7 +654,7 @@ l4VisualizeByName source uriText version functionName simplify =
             ]
         else
           -- Use the URI from type checking result to ensure substitution lookup works correctly
-          case Ladder.visualizeByName result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          case Ladder.visualizeByNameWithCases (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)
@@ -676,12 +677,16 @@ l4VisualizeByName source uriText version functionName simplify =
 --     "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 },
 --     "command": {
 --       "id": "l4.visualize",
---       "title": "Visualize",
+--       "title": "Show decision graph",
 --       "arguments": [{ "uri": "...", "version": 0 }, "functionName", false]
 --     }
 --   }
 -- ]
 -- @
+--
+-- After it, on a rule exported with @\@export@ that could be deployed (the
+-- file has no type error and the export check does not refuse the rule), an
+-- "Ask me" lens, command @l4.askMe@, with the same arguments.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -692,12 +697,28 @@ l4CodeLenses source uriText version =
       -- Generate lenses even when there are type check errors/warnings
       -- (the LSP does the same — CodeLens is always shown after successful parse)
       let decides = Ladder.findAllVisualizableDecides result.tcdUri result.tcdModule result.tcdSubstitution
-          vizLenses = map (mkVizLens uriText version) decides
+          -- Deployable: no type error, and exported with nothing the export
+          -- check refuses. The browser has no deploy tab; this is the rule
+          -- its deploy would apply.
+          deployable = result.tcdSuccess && not (any ((== SError) . severity) result.tcdErrors)
+          exportedAt =
+            [ (r.start.line, r.start.column)
+            | deployable
+            , ef <- Export.withoutRefused (exportErrorsOf result) (Export.getExportedFunctions result.tcdModule)
+            , Just r <- [rangeOf ef.exportDecide]
+            ]
+          askable vd = (vd.vdStartLine, vd.vdStartCol) `elem` exportedAt
+          vizLenses = concat
+            [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
+                -- the visualize lens's arguments, and the rule's name
+                : [ mkVizLens "l4.askMe" "Ask me" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+            | vd <- decides
+            ]
           directiveLenses = collectDirectiveLenses (directiveToCodeLens uriText version) result.tcdModule
       in encodeJson (vizLenses <> directiveLenses)
   where
-    mkVizLens :: Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
-    mkVizLens uriTxt ver vd = Aeson.object
+    mkVizLens :: Text -> Text -> [Aeson.Value] -> Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
+    mkVizLens commandId title extraArgs uriTxt ver vd = Aeson.object
       [ "range" .= Aeson.object
           -- Monaco uses 1-indexed positions
           [ "startLineNumber" .= vd.vdStartLine
@@ -706,13 +727,13 @@ l4CodeLenses source uriText version =
           , "endColumn" .= vd.vdStartCol
           ]
       , "command" .= Aeson.object
-          [ "id" .= ("l4.visualize" :: Text)
-          , "title" .= ("Show decision graph" :: Text)
+          [ "id" .= commandId
+          , "title" .= title
           , "arguments" .=
-              [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
-              , Aeson.String vd.vdName
-              , Aeson.Bool False
-              ]
+              ( [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
+                , Aeson.String vd.vdName
+                , Aeson.Bool False
+                ] <> extraArgs )
           ]
       ]
 

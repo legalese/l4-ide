@@ -85,7 +85,7 @@
   </div>
 {/snippet}
 
-<div class="tool-card" class:expanded>
+<div class="tool-card" class:expanded data-export={func.name}>
   <button
     class="card-header"
     onclick={(e: MouseEvent) => {

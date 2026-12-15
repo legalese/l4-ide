@@ -51,6 +51,50 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
+/** Answers for the ladder to take over, by atomId (from Ask me's "Show on the ladder"). */
+export interface LadderAnswersMessage {
+  answers: Record<string, boolean>
+}
+
+export const ApplyLadderAnswers: RequestType<
+  LadderAnswersMessage,
+  RenderAsLadderResponse
+> = {
+  method: 'applyLadderAnswers',
+}
+
+/*************************************************************
+                     Ask me
+**************************************************************/
+
+/** The rule Ask me asks about, sent to the Ask tab when it opens and after each edit. */
+export interface AskMeInfo {
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it. */
+  srcPos: { line: number; column: number }
+  /** The rule's name as its ladder has it: what `l4/queryPlan` takes. */
+  fnName: string
+  /** The `@export` text, or the rule's name. */
+  title: string
+  /** The parameters' `@desc`. */
+  params: { name: string; desc: string }[]
+}
+
+export const ShowAskMe: RequestType<AskMeInfo, RenderAsLadderResponse> = {
+  method: 'showAskMe',
+}
+
+/** From the Ask tab: open the rule's ladder with these answers. */
+export interface AskShowOnLadderMessage {
+  verDocId: { uri: string; version: number }
+  srcPos: { line: number; column: number }
+  answers: Record<string, boolean>
+}
+
+export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
+  method: 'askShowOnLadder',
+}
+
 /*************************************************************
             Render Directive Result in Inspector Panel
                 Request and Response

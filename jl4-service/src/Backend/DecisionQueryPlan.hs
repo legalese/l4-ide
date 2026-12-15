@@ -16,11 +16,16 @@ module Backend.DecisionQueryPlan (
   QueryInput (..),
   QueryAsk (..),
   QueryPlanResponse (..),
+  QueryChoice (..),
+  QueryLane (..),
+  QueryRoute (..),
+  RouteNext (..),
   queryPlan,
+  queryPlanWith,
 ) where
 
 import Base
-import qualified L4.Decision.BooleanDecisionQuery as BDQ
+import L4.Decision.LadderQuery (cachedDecisionQueryFromLadder)
 import L4.FunctionSchema (Parameter (..), Parameters (..), parametersFromDecideWithErrors)
 import Backend.Jl4 (CompiledModule (..))
 import Data.Aeson (FromJSON, ToJSON, (.=), object)
@@ -30,7 +35,6 @@ import qualified Data.Char as Char
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Ord (Down (..))
-import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Text.Read (readMaybe)
@@ -41,12 +45,11 @@ import qualified Data.UUID.V5 as UUIDV5
 
 import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.VizExpr as VizExpr
-import LSP.L4.Viz.QueryPlan (vizExprToBoolExpr)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import Backend.Api (FnArguments (..), FnLiteral (..))
 import qualified L4.Decision.QueryPlan as QP
-import L4.Decision.QueryPlan (QueryAtom (..), QueryImpact (..), QueryInput (..), QueryOutcome (..))
+import L4.Decision.QueryPlan (QueryAtom (..), QueryChoice (..), QueryImpact (..), QueryInput (..), QueryLane (..), QueryOutcome (..), QueryRoute (..), RouteNext (..))
 
 data CachedDecisionQuery = CachedDecisionQuery
   { cacheKey :: !Text
@@ -176,7 +179,9 @@ buildDecisionQueryCacheFromCompiled funName compiled sourceText = do
       fileName = Text.unpack funName <> ".l4"
       verDocId = mkVerDocId fileName
       -- The module is already fully resolved; an empty substitution is sufficient.
-      vizCfg = LadderViz.mkVizConfig verDocId resolvedModule Map.empty True
+      vizCfg =
+        LadderViz.withMissingCases compiled.compiledMissingCases
+          (LadderViz.mkVizConfig verDocId resolvedModule Map.empty True)
 
   -- A rule that may refuse to answer gets no plan: a plan would say which
   -- inputs settle an answer the rule may not give. The decline is read from
@@ -190,25 +195,14 @@ buildDecisionQueryCacheFromCompiled funName compiled sourceText = do
     Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
     Right x -> pure x
 
-  let (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-      bddCompiled = BDQ.compileDecisionQuery order boolExpr
-      deps = LadderViz.getAtomDeps vizState
+  let deps = LadderViz.getAtomDeps vizState
       inputRefs = LadderViz.getAtomInputRefs vizState
 
   pure
     CachedDecisionQuery
       { cacheKey = decisionQueryCacheKey funName sourceText
       , ladderInfo
-      , core =
-          QP.CachedDecisionQuery
-            { varLabelByUnique = labels
-            , varDepsByUnique = deps
-            , varInputRefsByUnique =
-                fmap
-                  (Set.map (\ref -> QP.MkInputRef ref.rootUnique ref.path))
-                  inputRefs
-            , compiled = bddCompiled
-            }
+      , core = cachedDecisionQueryFromLadder ladderInfo.funDecl.body deps inputRefs
       , paramSchema = parametersFromDecideWithErrors resolvedModule decide []
       }
 
@@ -229,13 +223,21 @@ data QueryPlanResponse = QueryPlanResponse
   , impact :: !(Map Int QueryImpact)
   , impactByAtomId :: !(Map Text QueryImpact)
   , note :: !Text
+  , choices :: ![QueryChoice]
+  -- ^ the CONSIDERs whose answer still matters
+  , route :: !(Maybe QueryRoute)
+  -- ^ only when asked for (@?route=true@), and not once the result is determined
   , ladder :: !(Maybe VizExpr.RenderAsLadderInfo)
   }
   deriving stock (Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
 
 queryPlan :: Text -> CachedDecisionQuery -> FnArguments -> QueryPlanResponse
-queryPlan name cached args =
+queryPlan = queryPlanWith QP.defaultQueryPlanOptions
+
+-- | 'queryPlan', with the route when asked for.
+queryPlanWith :: QP.QueryPlanOptions -> Text -> CachedDecisionQuery -> FnArguments -> QueryPlanResponse
+queryPlanWith options name cached args =
   let
     paramsByUnique :: Map Int Text
     paramsByUnique =
@@ -264,8 +266,8 @@ queryPlan name cached args =
             Just v -> flattenBoolBindings k v
         | (k, mv) <- Map.toList args.fnArguments
         ]
-    QP.QueryPlanResponse{determined, stillNeeded, ranked, inputs, asks = asksRanked, impact, impactByAtomId, note} =
-      QP.queryPlan name paramsByUnique cached.core flattenedLabelBindings
+    QP.QueryPlanResponse{determined, stillNeeded, ranked, inputs, asks = asksRanked, impact, impactByAtomId, note, choices, route} =
+      QP.queryPlanWith options name paramsByUnique cached.core flattenedLabelBindings
 
     asksEnriched =
       [ QueryAsk
@@ -289,5 +291,7 @@ queryPlan name cached args =
       , impact
       , impactByAtomId
       , note
+      , choices
+      , route
       , ladder = Just cached.ladderInfo
       }

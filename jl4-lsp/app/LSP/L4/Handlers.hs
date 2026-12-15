@@ -458,12 +458,21 @@ handlers evalConfig slots proofs recorder =
         verTextDocId <- liftIO $ runAction "codeLens.getVersionedTextDocId" ide $
           FileStore.getVersionedTextDoc $ params ^. J.textDocument
 
-        typeCheck <- liftIO $ runAction "typecheck" ide $
-          use_ TypeCheck (toNormalizedUri verTextDocId._uri)
+        let nuri = toNormalizedUri verTextDocId._uri
+        -- As l4/getExportedFunctions: a blocking error anywhere the file
+        -- reaches turns its Deploy off, and with it the lenses that need it.
+        (typeCheck, closure) <- liftIO $ runAction "typecheck" ide $
+          (,) <$> use_ TypeCheck nuri
+              <*> BlockingErrors.importClosure nuri
+              <* use ExportCheck nuri
+        diags <- liftIO $ atomically $ getDiagnostics ide
 
         let
-          -- adds codelenses to visualize DECIDE or MEANS clauses
-          visualizeDecides :: [CodeLens] = decisionGraphCodeLenses verTextDocId typeCheck
+          blocked = not (null (BlockingErrors.blockingErrorsIn closure diags))
+          -- adds codelenses to visualize DECIDE or MEANS clauses, and to
+          -- preview and ask a rule that can be deployed
+          visualizeDecides :: [CodeLens] =
+            decideCodeLenses verTextDocId (deployableExports blocked typeCheck) typeCheck
 
           mkRenderResultCodeLens srcPos label = CodeLens
             { _command = Just Command
@@ -766,7 +775,20 @@ handlers evalConfig slots proofs recorder =
                     ]
 
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.QueryPlanMethodName)) $ \ide params ->
-        liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.QueryPlanMethodName) params ide $
+       case Aeson.fromJSON params of
+        -- "Ask me" names its rule: it is planned from the current type check,
+        -- whatever was drawn last, and nothing drawn is read or kept.
+        Aeson.Success (qpParams :: Ladder.QueryPlanRequestParams) | Just srcPos <- qpParams.srcPos -> do
+          let options = VizQueryPlan.QueryPlanOptions {wantRoute = Maybe.fromMaybe False qpParams.route}
+              failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
+          mTc <- liftIO $ runAction "l4/queryPlan" ide $ use TypeCheck (toNormalizedUri qpParams.verDocId._uri)
+          pure case mTc of
+            Nothing -> failed ("Failed to typecheck " <> getUri qpParams.verDocId._uri)
+            Just tc ->
+              either (failed . ("Could not compute query plan: " <>)) Right $
+                askedQueryPlan options qpParams.verDocId srcPos qpParams.fnName (Map.toList qpParams.bindings) tc
+        _ ->
+         liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.QueryPlanMethodName) params ide $
           \(qpParams :: Ladder.QueryPlanRequestParams) _tcRes recentViz -> do
             let vizConfig = Ladder.getVizConfig recentViz.vizState
             -- A rule that may refuse to answer gets no plan: the answer is the
@@ -779,7 +801,8 @@ handlers evalConfig slots proofs recorder =
                   let paramsByUnique =
                         VizQueryPlan.buildParamsByUnique vizProgramInfo
                       flatBindings = Map.toList qpParams.bindings
-                      result = VizQueryPlan.queryPlanFromLadder qpParams.fnName paramsByUnique vizProgramInfo vizState flatBindings
+                      options = VizQueryPlan.QueryPlanOptions {wantRoute = Maybe.fromMaybe False qpParams.route}
+                      result = VizQueryPlan.queryPlanFromLadderWith options qpParams.fnName paramsByUnique vizProgramInfo vizState flatBindings
                   in do
                     logWith recorder Debug $
                       LogHandlingCustomRequest qpParams.verDocId._uri

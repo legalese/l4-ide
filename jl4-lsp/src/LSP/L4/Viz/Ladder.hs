@@ -10,6 +10,7 @@ module LSP.L4.Viz.Ladder (
   -- * VizConfig, VizState
   VizConfig (..),
   mkVizConfig,
+  withMissingCases,
   VizState,
 
   -- * Viz State helpers
@@ -41,7 +42,9 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs)
+import L4.Viz.Lanes (MissingCases, noMissingCases)
+import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
 import L4.Syntax
 import L4.Print (prettyLayout)
@@ -49,6 +52,7 @@ import qualified L4.Transform as Transform (simplify, inlineLetsForViz, letInlin
 import LSP.L4.Viz.VizExpr
   ( ID (..), IRExpr,
     RenderAsLadderInfo (..),
+    ArmGuard (..),
   )
 import qualified LSP.L4.Viz.VizExpr as V
 import qualified LSP.L4.Viz.CustomProtocol as V (EvalAppRequestParams (..))
@@ -65,7 +69,15 @@ newtype Viz a = MkViz {getViz :: VizEnv -> VizState -> (Either VizError a, VizSt
     via ReaderT VizEnv (ExceptT VizError (State VizState))
 
 -- | A 'local' env
-newtype VizEnv = MkVizEnv { localDecls :: [LocalDecl Resolved]}
+data VizEnv = MkVizEnv
+  { localDecls :: [LocalDecl Resolved]
+  , boundTo    :: IntMap (Set InputRef)
+    -- ^ a name a CONSIDER's pattern binds, and the inputs of the scrutinee it
+    -- stands for
+  , drawLanes  :: Bool
+    -- ^ whether a BOOLEAN CONSIDER, IF or BRANCH is drawn as lanes, or as one
+    -- box
+  }
 
 mkVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> Bool -> VizConfig
 mkVizConfig lspVerDocId module' substitution shouldSimplify =
@@ -76,7 +88,14 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , verDocId = V.fromLspVerDocId lspVerDocId
     , substitution
     , shouldSimplify
+    , missingCases = noMissingCases
     }
+
+-- | The cases the checker found missing from the module's CONSIDERs
+-- ('Lanes.missingCasesFrom' of its warnings). Without them every CONSIDER is
+-- drawn as if it covered every case.
+withMissingCases :: MissingCases -> VizConfig -> VizConfig
+withMissingCases cases cfg = cfg { missingCases = cases }
 
 data VizConfig = MkVizConfig
   { moduleUri      :: !NormalizedUri
@@ -84,6 +103,7 @@ data VizConfig = MkVizConfig
   , verDocId       :: !V.VersionedDocId
   , substitution   :: !TC.Substitution
   , shouldSimplify :: !Bool
+  , missingCases   :: !MissingCases
   }
   deriving stock (Show, Generic, Eq)
 
@@ -172,6 +192,14 @@ getLocalDecls = do
 withLocalDecls :: [LocalDecl Resolved] -> Viz a -> Viz a
 withLocalDecls newLocalDecls = local (\env -> env { localDecls = newLocalDecls <> env.localDecls })
 
+-- | Read these names, bound by a CONSIDER's pattern, as the scrutinee's inputs
+-- ('rebindInputRefs').
+withBound :: [Unique] -> Set InputRef -> Viz a -> Viz a
+withBound us refs = local (\env -> env { boundTo = foldr (\u -> Map.insert u.unique refs) env.boundTo us })
+
+rebound :: Set InputRef -> Viz (Set InputRef)
+rebound refs = asks (\env -> rebindInputRefs env.boundTo refs)
+
 recordAtomDeps :: V.Unique -> IntSet -> Viz ()
 recordAtomDeps uniq deps =
   #atomDeps %= Map.insertWith (<>) uniq deps
@@ -192,10 +220,17 @@ lookupLocalDecideBody target = do
           if (getUnique n).unique == target then Just body else Nothing
         _ -> Nothing
 
+-- | The inputs a CONSIDER's scrutinee reads. 'freeInputRefs' looks inside an
+-- expression, not at the expression itself, and a scrutinee is often a bare
+-- name or a projection of one: it is read as the operand of a NOT too.
+scrutineeInputRefs :: Expr Resolved -> Viz (Set InputRef)
+scrutineeInputRefs s =
+  (<>) <$> freeInputRefsExpanded Set.empty s <*> freeInputRefsExpanded Set.empty (Not emptyAnno s)
+
 freeInputRefsExpanded :: Set Int -> Expr Resolved -> Viz (Set InputRef)
 freeInputRefsExpanded visited expr = do
   expanded <- traverse expandOne (Set.toList (freeInputRefs expr))
-  pure (Set.unions expanded)
+  rebound (Set.unions expanded)
  where
   expandOne :: InputRef -> Viz (Set InputRef)
   expandOne r =
@@ -289,7 +324,7 @@ doVisualize decide cfg =
     Left err         -> Left err
     Right ladderInfo -> Right (ladderInfo, vizState)
   where
-    initialEnv = MkVizEnv { localDecls = [] }
+    initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, drawLanes = True }
     initialVizState = mkInitialVizState cfg
 
 vizProgram :: Decide Resolved -> Viz RenderAsLadderInfo
@@ -338,7 +373,7 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
     assign #defsForInlining =<< collectDefsForInlining
     shouldSimplify <- getShouldSimplify
     vid            <- getFresh
-    vizBody        <- translateExpr shouldSimplify (carameliseExpr body)
+    vizBody        <- withinClauseBudget readsThrough (translateExpr shouldSimplify (carameliseExpr body))
     when (readsThrough && V.irExceeds Transform.clauseGroupLadderBudget vizBody) $
       throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
     pure $ V.MkFunDecl
@@ -365,11 +400,15 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
 data TranslateContext = CtxAnd | CtxOr | CtxNone
   deriving (Eq, Show)
 
+-- | Simplified, the expression is simplified first, and so is each arm of a
+-- CONSIDER, IF or BRANCH in it, which the simplifier does not look into.
+-- Mirrors 'L4.Viz.Ladder.translateExpr'.
 translateExpr :: Bool -> Expr Resolved -> Viz IRExpr
-translateExpr True  =
-  translateExpr False . Transform.simplify
-translateExpr False = go CtxNone
+translateExpr simp = go CtxNone . prep
   where
+    prep :: Expr Resolved -> Expr Resolved
+    prep = if simp then Transform.simplify else id
+
     go :: TranslateContext -> Expr Resolved -> Viz IRExpr
     go _ctx e =
       case e of
@@ -415,7 +454,7 @@ translateExpr False = go CtxNone
             then do
               vid <- getFresh
               prepEvalAppMaker vid e
-              let uniq = vid.id
+              let uniq = Lanes.syntheticUnique vid.id
                   label = prettyLayout e
                   vname = V.MkName uniq label
               refs <- freeInputRefsExpanded Set.empty e
@@ -426,8 +465,94 @@ translateExpr False = go CtxNone
             else
               leafFromExpr e
 
+        -- A CONSIDER, IF or BRANCH whose arms are BOOLEAN is drawn as lanes,
+        -- the first that matches taken. Any other is one leaf, as before.
+        Consider ann scrutinee branches -> do
+          lanes <- armsAreBoolean e [ b | MkBranch _ _ b <- branches ]
+          if lanes then translateConsider ann scrutinee branches else leafFromExpr e
+
+        IfThenElse _ c t f -> do
+          lanes <- armsAreBoolean e [t, f]
+          if lanes then translateConditions "ELSE" [(c, t)] f else leafFromExpr e
+
+        MultiWayIf _ guardeds f -> do
+          let rows = [ (c, b) | MkGuardedExpr _ c b <- guardeds ]
+          lanes <- armsAreBoolean e (f : map snd rows)
+          if lanes then translateConditions "OTHERWISE" rows f else leafFromExpr e
+
         _ -> do
           leafFromExpr e
+
+    -- Each WHEN and the OTHERWISE is a lane with an atom of its own, "the
+    -- scrutinee is the pattern", whose inputs are the scrutinee's, so that
+    -- the lanes of one CONSIDER are asked about together.
+    translateConsider :: Anno -> Expr Resolved -> [Branch Resolved] -> Viz IRExpr
+    translateConsider ann scrutinee branches = do
+      vid <- getFresh
+      let scr = prettyLayout scrutinee
+      refs <- scrutineeInputRefs scrutinee
+      functionName <- use #functionName
+      cfg <- getVizCfg
+      ctors <- maybe (Lanes.constructorsOfPatterns cfg.module' [ p | MkBranch _ (When _ p) _ <- branches ]) Just
+        <$> scrutineeConstructors scrutinee
+      arms <- for (zip [0 :: Int ..] branches) \ (i, MkBranch _ lhs body) -> do
+        armId <- getFresh
+        lane <- Lanes.syntheticUnique . (.id) <$> getFresh
+        let earlier = [ p | MkBranch _ (When _ p) _ <- take i branches ]
+            (armGuard, label, binders, binds, covers) = case lhs of
+              When _ p ->
+                let pat = Lanes.patternText p
+                in (PatternGuard pat, Lanes.laneLabel scr pat, Lanes.patternBinders p, Lanes.patternBinds p, [])
+              Otherwise _ ->
+                let cs = maybe [] (\ c -> Lanes.otherwiseCovers c earlier) ctors
+                in (OtherwiseGuard "OTHERWISE", Lanes.otherwiseLabel scr cs, [], [], cs)
+        recordAtomInputRefs lane refs
+        body' <- withBound binders refs (go CtxNone (prep body))
+        pure $ V.MkConsiderArm armId (Just (V.MkName lane label))
+          (Just (generateAtomId functionName label refs)) armGuard binds covers body'
+      pure $ V.Consider vid scr arms (Lanes.considerMissing cfg.missingCases ctors ann branches)
+
+    -- IF and BRANCH: each condition decides its lane; the ELSE or OTHERWISE
+    -- is taken when none holds.
+    translateConditions :: Text -> [(Expr Resolved, Expr Resolved)] -> Expr Resolved -> Viz IRExpr
+    translateConditions keyword rows fallback = do
+      vid <- getFresh
+      arms <- for rows \ (c, b) -> do
+        armId <- getFresh
+        c' <- go CtxNone (prep c)
+        b' <- go CtxNone (prep b)
+        pure (V.MkConsiderArm armId Nothing Nothing (ConditionGuard c') [] [] b')
+      elseId <- getFresh
+      f' <- go CtxNone (prep fallback)
+      pure $ V.Consider vid "" (arms <> [V.MkConsiderArm elseId Nothing Nothing (OtherwiseGuard keyword) [] [] f']) []
+
+-- | Is every arm BOOLEAN? An arm of a BOOLEAN expression is.
+-- | A group of clauses whose lanes would be more boxes than it may draw is
+-- drawn with each CONSIDER as one box. Mirrors 'L4.Viz.Ladder.withinClauseBudget'.
+withinClauseBudget :: Bool -> Viz V.IRExpr -> Viz V.IRExpr
+withinClauseBudget readsThrough draw = do
+  before <- get
+  drawn <- draw
+  if readsThrough && V.irExceeds Transform.clauseGroupLadderBudget drawn
+    then put before >> local (\ env -> env {drawLanes = False}) draw
+    else pure drawn
+
+armsAreBoolean :: Expr Resolved -> [Expr Resolved] -> Viz Bool
+armsAreBoolean whole arms = do
+  lanes <- asks (.drawLanes)
+  wholeIsBoolean <- hasBooleanType (getAnno whole)
+  if not lanes then pure False
+  else if wholeIsBoolean then pure True
+  else and <$> traverse (hasBooleanType . getAnno) arms
+
+-- | The constructors of the scrutinee's type, when its values are listed.
+scrutineeConstructors :: Expr Resolved -> Viz (Maybe [Lanes.Constructor])
+scrutineeConstructors s = case getAnno s of
+  Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> do
+    ty' <- getExpandedType ty
+    cfg <- getVizCfg
+    pure (Lanes.constructorsOfType cfg.module' ty')
+  _ -> pure Nothing
 
 scanAnd :: Expr Resolved -> [Expr Resolved]
 scanAnd (And _ e1 e2) =
@@ -459,7 +584,7 @@ varLeaf vid vname resolved = do
   let target = (getUnique resolved).unique
   refs <-
     lookupLocalDecideBody target >>= \case
-      Nothing -> pure (Set.singleton (MkInputRef vname.unique []))
+      Nothing -> rebound (Set.singleton (MkInputRef vname.unique []))
       Just body -> freeInputRefsExpanded (Set.singleton vname.unique) body
   recordAtomInputRefs vname.unique refs
   functionName <- use #functionName
@@ -469,8 +594,7 @@ varLeaf vid vname resolved = do
 leafFromExpr :: Expr Resolved -> Viz IRExpr
 leafFromExpr expr = do
   vid <- getFresh
-  tempUniqueTODO <- getFresh
-  let uniq = tempUniqueTODO.id
+  uniq <- Lanes.syntheticUnique . (.id) <$> getFresh
   refs <- freeInputRefsExpanded Set.empty expr
   recordAtomInputRefs uniq refs
   functionName <- use #functionName

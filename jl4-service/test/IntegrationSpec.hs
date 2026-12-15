@@ -1835,9 +1835,10 @@ spec = describe "integration" do
     -- same: the same inputs, the same questions, the same atoms. Compared
     -- whole, modulo the numbering of nodes ('withoutNodeIds'), so that a clause
     -- group drawn as one leaf that asks nothing (or one that names a generated
-    -- binding) fails. This ladder draws a CONSIDER as one box, whose atomId
-    -- hashes its printed text, so the hand-written forms below are written as
-    -- the CONSIDER the clauses read through to, nested where a table's rows are.
+    -- binding) fails. This ladder draws a BOOLEAN CONSIDER as a lane per WHEN,
+    -- each named for its input and pattern, so the hand-written forms below are
+    -- written as the CONSIDER the clauses read through to, nested where a
+    -- table's rows are.
     describe "a BOOLEAN rule written as DECIDE clauses" do
       let noArguments = Aeson.object ["arguments" Aeson..= Aeson.object []]
           sameAsHandWritten :: Text -> Text -> Text -> SpecWith ()

@@ -39,6 +39,9 @@ import qualified LSP.L4.Viz.CustomProtocol as Ladder
 import           LSP.L4.Viz.CustomProtocol (EvalAppRequestParams (..),
                                             EvalAppResult (..))
 import qualified LSP.L4.Viz.QueryPlan as VizQueryPlan
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
+import L4.Viz.Lanes (missingCasesFrom)
 
 import Language.LSP.Protocol.Message
 import Language.LSP.Protocol.Types
@@ -214,7 +217,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
           Just tcRes -> pure tcRes
       case foldTopLevelDecides (\d -> [d | decideNodeStartsAtPos srcPos d]) tcRes.module' of
         [decide] ->
-          let vizConfig = Ladder.mkVizConfig verTextDocId tcRes.module' tcRes.substitution simp
+          let vizConfig = vizConfigOf verTextDocId tcRes simp
           in pure $ Just (decide, vizConfig, drawnDecline tcRes decide)
         -- NOTE: if this becomes a problem, we should use
         -- https://hackage.haskell.org/package/lsp-types-2.3.0.1/docs/Language-LSP-Protocol-Types.html#t:VersionedTextDocumentIdentifier
@@ -255,6 +258,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
         & set #verDocId (Ladder.fromLspVerDocId verTxtDocId)
         & set #moduleUri (toNormalizedUri verTxtDocId._uri)
         & set #substitution tcRes.substitution
+        & set #missingCases (missingCasesFrom tcRes.infos)
 
     -- TODO: in the future we want to be a bit more clever wrt. which
     -- DECIDE/MEANS we snap to. We can use the type of the 'Decide' here
@@ -269,6 +273,13 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
         -- only succeed if there's exactly one match
 
       pure decide
+
+-- | The ladder's configuration for a rule of this module, with the cases the
+-- checker found missing from its CONSIDERs.
+vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
+vizConfigOf verTextDocId tcRes simp =
+  Ladder.withMissingCases (missingCasesFrom tcRes.infos)
+    (Ladder.mkVizConfig verTextDocId tcRes.module' tcRes.substitution simp)
 
 -- | the 'Monoid' 'Maybe' that returns the only occurrence of 'Just'
 newtype One a = One {getOne :: Maybe a}
@@ -290,6 +301,44 @@ decideNodeStartsAtPos :: SrcPos -> Decide Resolved -> Bool
 decideNodeStartsAtPos pos d = Just pos == do
   node <- rangeOfNode d
   pure node.start
+
+-- | The rule "Ask me" asks about, in this type check: the top-level DECIDE
+-- that starts at the position, or, when an edit has moved it, the only one of
+-- that name (as the lens gives it, with or without backticks).
+askedDecide :: SrcPos -> Text -> TypeCheckResult -> Maybe (Decide Resolved)
+askedDecide srcPos fnName tc =
+  case foldTopLevelDecides (\ d -> [d | decideNodeStartsAtPos srcPos d]) tc.module' of
+    [d] -> Just d
+    _ -> case foldTopLevelDecides (\ d -> [d | named d]) tc.module' of
+      [d] -> Just d
+      _ -> Nothing
+ where
+  named (MkDecide _ _ (MkAppForm _ n _ _) _) =
+    stripTicks fnName == rawNameToText (rawName (getActual n))
+  stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
+
+-- | "Ask me"'s query plan: of the rule 'askedDecide' finds, drawn afresh from
+-- this type check (not the decision graph drawn last), or its decline if it
+-- may refuse to answer. 'Left' says why there is none.
+askedQueryPlan
+  :: VizQueryPlan.QueryPlanOptions
+  -> VersionedTextDocumentIdentifier
+  -> SrcPos
+  -> Text
+  -> [(Text, Bool)]
+  -> TypeCheckResult
+  -> Either Text Aeson.Value
+askedQueryPlan options verDocId srcPos fnName bindings tc =
+  case askedDecide srcPos fnName tc of
+    Nothing -> Left ("No DECIDE starts at line " <> Text.textShow srcPos.line <> ", and none is called " <> fnName)
+    Just decide -> case drawnDecline tc decide of
+      Just declined -> Right (Aeson.toJSON declined)
+      Nothing -> case Ladder.doVisualize decide (vizConfigOf verDocId tc False) of
+        Left e -> Left (Ladder.prettyPrintVizError e)
+        Right (info, vizState) ->
+          Right $ Aeson.toJSON $
+            VizQueryPlan.queryPlanFromLadderWith options info.funDecl.fnName.label
+              (VizQueryPlan.buildParamsByUnique info) info vizState bindings
 
 -- | The query planner's answer for a rule whose decision graph is drawn, in
 -- place of a plan, if the rule may refuse to answer ('planDecline'): read
@@ -494,7 +543,25 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- answers with the whole message.
 decisionGraphCodeLenses :: VersionedTextDocumentIdentifier -> TypeCheckResult -> [CodeLens]
 decisionGraphCodeLenses verTextDocId typeCheck =
-  foldTopLevelDecides decideToCodeLens typeCheck.module'
+  foldTopLevelDecides (decisionGraphCodeLensesOf verTextDocId typeCheck) typeCheck.module'
+
+-- | 'decisionGraphCodeLenses' of one rule.
+decisionGraphCodeLensesOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Decide Resolved -> [CodeLens]
+decisionGraphCodeLensesOf verTextDocId typeCheck decide =
+  graphLensOf verTextDocId decide (lensDraw verTextDocId typeCheck decide)
+
+-- | A rule's decision graph as its lenses draw it: without simplification,
+-- which is a toggle inside the panel.
+lensDraw :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Decide Resolved -> Either Ladder.VizError (Ladder.RenderAsLadderInfo, Ladder.VizState)
+lensDraw verTextDocId typeCheck decide =
+  Ladder.doVisualize decide (Ladder.mkVizConfig verTextDocId typeCheck.module' typeCheck.substitution False)
+
+-- | The decision-graph lens of a rule, from how it is drawn.
+graphLensOf :: VersionedTextDocumentIdentifier -> Decide Resolved -> Either Ladder.VizError a -> [CodeLens]
+graphLensOf verTextDocId decide drawn =
+  case (rangeOfNode decide, lensTitle) of
+    (Just node, Just title) -> [mkDecisionGraphCodeLens title node.start]
+    _ -> []
   where
     mkDecisionGraphCodeLens title srcPos = CodeLens
       { _command = Just Command
@@ -506,18 +573,57 @@ decisionGraphCodeLenses verTextDocId typeCheck =
       , _data_ = Nothing
       }
 
-    -- Without simplification: simplification is a toggle inside the panel.
-    lensTitle decide =
-      let cfg = Ladder.mkVizConfig verTextDocId typeCheck.module' typeCheck.substitution False
-      in case Ladder.doVisualize decide cfg of
-           Right _ -> Just "Show decision graph"
-           Left (Ladder.ClauseGroupTooLarge budget) ->
-             Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
-           Left (Ladder.ClauseGroupTooLong _) ->
-             Just "No decision graph: these clauses are too long to draw"
-           Left _ -> Nothing
+    lensTitle = case drawn of
+      Right _ -> Just "Show decision graph"
+      Left (Ladder.ClauseGroupTooLarge budget) ->
+        Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
+      Left (Ladder.ClauseGroupTooLong _) ->
+        Just "No decision graph: these clauses are too long to draw"
+      Left _ -> Nothing
 
-    decideToCodeLens decide =
-      case (rangeOfNode decide, lensTitle decide) of
-        (Just node, Just title) -> [mkDecisionGraphCodeLens title node.start]
-        _ -> []
+-- | The rules of a module that its Deploy would publish, by the unique of
+-- their name, with the name the deploy lists them under
+-- (@l4/getExportedFunctions@). None when the file has a blocking error
+-- ("LSP.L4.BlockingErrors"), which the caller says.
+deployableExports :: Bool -> TypeCheckResult -> Map Unique Text
+deployableExports blocked tc
+  | blocked = Map.empty
+  | otherwise =
+      Map.fromList
+        [ (getUnique name, ef.exportName)
+        | ef <- Export.withoutRefused (Export.checkExports env tc.module') (Export.getExportedFunctions tc.module')
+        , let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
+        ]
+ where
+  env = Shape.shapeEnvFromDeclares (foldMap (Shape.moduleDeclares . (.module')) (tc : transitiveDependencies tc)) tc.entityInfo
+
+-- | The lenses above each top-level @DECIDE@, in this order:
+--
+-- 1. "Show deploy preview", on a rule its Deploy would publish
+--    ('deployableExports'): command @l4.showDeployPreview@, arguments the
+--    document and the name the deploy lists it under.
+-- 2. The decision-graph lens ('decisionGraphCodeLenses').
+-- 3. "Ask me", on a rule its Deploy would publish whose decision graph is
+--    drawn: command @l4.askMe@, arguments the document, the rule's position
+--    (as @l4.visualize@ has it) and the rule's name as its ladder has it.
+decideCodeLenses :: VersionedTextDocumentIdentifier -> Map Unique Text -> TypeCheckResult -> [CodeLens]
+decideCodeLenses verTextDocId deployable typeCheck =
+  foldTopLevelDecides lensesOf typeCheck.module'
+  where
+    lensesOf decide@(MkDecide _ _ (MkAppForm _ name _ _) _) = case rangeOfNode decide of
+      Nothing -> []
+      Just node ->
+        let exported = Map.lookup (getUnique name) deployable
+            srcPos = node.start
+            -- drawn once, for the graph lens and for Ask me
+            drawn = lensDraw verTextDocId typeCheck decide
+        in [ mkLens srcPos "Show deploy preview" "l4.showDeployPreview" [Aeson.toJSON verTextDocId, Aeson.toJSON n] | Just n <- [exported] ]
+           <> graphLensOf verTextDocId decide drawn
+           <> [ mkLens srcPos "Ask me" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON info.funDecl.fnName.label]
+              | Just _ <- [exported], Right (info, _) <- [drawn] ]
+
+    mkLens srcPos title command args = CodeLens
+      { _command = Just Command { _title = title, _command = command, _arguments = Just args }
+      , _range = pointRange $ srcPosToPosition srcPos
+      , _data_ = Nothing
+      }

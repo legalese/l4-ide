@@ -39,6 +39,25 @@ GIVETH A BOOLEAN
 DECIDE `simple and` IF a AND b
 |]
 
+-- | A CONSIDER that leaves out a case.
+partialConsiderL4 :: Text
+partialConsiderL4 = [i|
+DECLARE `Employment type` IS ONE OF
+  `full-time employee`
+  `part-time employee`
+  contractor
+  intern
+
+GIVEN `employment type` IS AN `Employment type`
+      `is on the payroll` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is an employee` IF
+  CONSIDER `employment type`
+    WHEN `full-time employee` THEN TRUE
+    WHEN `part-time employee` THEN `is on the payroll`
+    WHEN contractor THEN FALSE
+|]
+
 simpleOrL4 :: Text
 simpleOrL4 = [i|
 GIVEN a IS A BOOLEAN
@@ -205,6 +224,25 @@ spec = do
 
 serviceTests :: Spec
 serviceTests = do
+  describe "a CONSIDER drawn as lanes" do
+    it "lists it as a choice, draws the case it leaves out, and plans the route only when asked" do
+      c <- serviceCache "is an employee" partialConsiderL4
+      let noArgs = FnArguments {fnEvalBackend = Nothing, fnArguments = Map.empty}
+          withRoute = Service.queryPlanWith (QP.QueryPlanOptions True) "test" c noArgs
+          without = Service.queryPlan "test" c noArgs
+      -- as sent: without backticks
+      sent <- either fail pure (Aeson.eitherDecode (Aeson.encode withRoute)) :: IO Service.QueryPlanResponse
+      [ (ch.label, map (.label) ch.lanes) | ch <- sent.choices ]
+        `shouldBe` [("employment type", ["full-time employee", "part-time employee", "contractor"])]
+      fmap (\ r -> (r.atMost, r.atLeast, r.exact)) withRoute.route `shouldBe` Just (2, 1, True)
+      without.route `shouldBe` Nothing
+      [ m | VizExpr.Consider _ _ _ m <- [c.ladderInfo.funDecl.body] ] `shouldBe` [["intern"]]
+
+    it "answers FALSE for the case it leaves out" do
+      c <- serviceCache "is an employee" partialConsiderL4
+      let lanes = [ l.atomId | ch <- (svcQP c []).choices, l <- ch.lanes ]
+      (svcQP c [ (l, False) | l <- lanes ]).determined `shouldBe` Just False
+
   describe "AND" do
     it "undetermined with no bindings" do
       c <- serviceCache "simple and" simpleAndL4

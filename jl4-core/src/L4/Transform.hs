@@ -292,15 +292,13 @@ letInliningNodeBudget = 20000
 
 -- | The most boxes a ladder may have when the rule was written as DECIDE
 -- clauses and the desugarer generated something to read through
--- ('holdsGeneratedNodes'). Here a CONSIDER is drawn as one box, so a group that
--- reads through to a CONSIDER is one box, however many rows it has. A group
--- whose first clause gives an input a new name reads through to that clause's
--- result instead, and is drawn as that, so it is refused when that comes to
--- more than this many boxes: in the editor when the ladder as drawn does, and
--- in the service's query plan when the simplified ladder does (the editor's
--- does not simplify). The limit is also kept as @unstable@ has it, for when a
--- CONSIDER is drawn as rows (legalese/l4-ide#137), which is where a group of
--- many rows can draw more boxes than anyone can read.
+-- ('holdsGeneratedNodes'). A BOOLEAN CONSIDER is drawn as a lane per WHEN, so a
+-- group of many rows can draw more boxes than anyone can read; one that would
+-- is drawn with each CONSIDER as one box instead. A group whose first clause
+-- gives an input a new name reads through to that clause's result, and is
+-- drawn as that, so it is refused when that comes to more than this many
+-- boxes: in the editor when the ladder as drawn does, and in the service's
+-- query plan when the simplified ladder does (the editor's does not simplify).
 --
 -- A group whose first clause names each of its inputs as the @GIVEN@ does, or
 -- is @_@, is not limited. It has nothing to read through, so its ladder is

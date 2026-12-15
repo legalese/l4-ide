@@ -5,18 +5,17 @@ module LSP.L4.Viz.QueryPlan (
   buildParamsByUnique,
   annotateLadderWithAtomIds,
   queryPlanFromLadder,
+  queryPlanFromLadderWith,
+  QP.QueryPlanOptions (..),
   vizExprToBoolExpr,
 ) where
 
 import Base
-import Data.IntMap.Lazy (IntMap)
-import Data.IntSet (IntSet)
-import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
 import qualified Data.Text as Text
 
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
+import L4.Decision.LadderQuery (cachedDecisionQueryFromLadder, ladderBoolExpr)
 import qualified L4.Decision.QueryPlan as QP
 
 import qualified LSP.L4.Viz.Ladder as LadderViz
@@ -67,32 +66,34 @@ annotateLadderWithAtomIds ladderInfo vizState =
         VizExpr.App uid nm (map annotateExpr args) (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds)
       VizExpr.InertE uid txt ctx ->
         VizExpr.InertE uid txt ctx  -- Inert elements pass through unchanged
+      -- A lane keeps the atomId it was drawn with, which the plan's choices
+      -- carry too.
+      VizExpr.Consider uid scrutinee arms missing ->
+        VizExpr.Consider uid scrutinee (map annotateArm arms) missing
+
+    annotateArm :: VizExpr.ConsiderArm -> VizExpr.ConsiderArm
+    annotateArm arm =
+      VizExpr.MkConsiderArm arm.id arm.name arm.atomId
+        ( case arm.guard of
+            VizExpr.ConditionGuard c -> VizExpr.ConditionGuard (annotateExpr c)
+            g -> g
+        )
+        arm.binds
+        arm.covers
+        (annotateExpr arm.body)
+
+    fd = ladderInfo.funDecl
    in
     ladderInfo
-      { VizExpr.funDecl =
-          ladderInfo.funDecl
-            { VizExpr.body = annotateExpr ladderInfo.funDecl.body
-            }
+      { VizExpr.funDecl = VizExpr.MkFunDecl fd.id fd.fnName fd.params (annotateExpr fd.body)
       }
 
 buildQueryPlanCache :: VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.CachedDecisionQuery
 buildQueryPlanCache ladderInfo vizState =
-  let
-    (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-    compiled = BDQ.compileDecisionQuery order boolExpr
-    deps :: IntMap IntSet
-    deps = LadderViz.getAtomDeps vizState
-    inputRefs = LadderViz.getAtomInputRefs vizState
-   in
-    QP.CachedDecisionQuery
-      { varLabelByUnique = labels
-      , varDepsByUnique = deps
-      , varInputRefsByUnique =
-          fmap
-            (Set.map (\ref -> QP.MkInputRef ref.rootUnique ref.path))
-            inputRefs
-      , compiled
-      }
+  cachedDecisionQueryFromLadder
+    ladderInfo.funDecl.body
+    (LadderViz.getAtomDeps vizState)
+    (LadderViz.getAtomInputRefs vizState)
 
 queryPlanFromLadder ::
   Text ->
@@ -102,35 +103,23 @@ queryPlanFromLadder ::
   LadderViz.VizState ->
   [(Text, Bool)] ->
   QP.QueryPlanResponse
-queryPlanFromLadder funName paramsByUnique ladderInfo vizState flattenedLabelBindings =
-  QP.queryPlan funName paramsByUnique (buildQueryPlanCache ladderInfo vizState) flattenedLabelBindings
+queryPlanFromLadder = queryPlanFromLadderWith QP.defaultQueryPlanOptions
 
+-- | 'queryPlanFromLadder', with the route when asked for.
+queryPlanFromLadderWith ::
+  QP.QueryPlanOptions ->
+  Text ->
+  -- | Parameter labels keyed by unique.
+  Map Int Text ->
+  VizExpr.RenderAsLadderInfo ->
+  LadderViz.VizState ->
+  [(Text, Bool)] ->
+  QP.QueryPlanResponse
+queryPlanFromLadderWith options funName paramsByUnique ladderInfo vizState flattenedLabelBindings =
+  QP.queryPlanWith options funName paramsByUnique (buildQueryPlanCache ladderInfo vizState) flattenedLabelBindings
+
+-- | The ladder as a boolean formula ('ladderBoolExpr').
 vizExprToBoolExpr ::
   VizExpr.IRExpr ->
   (BDQ.BoolExpr Int, Map Int Text, [Int])
-vizExprToBoolExpr expr =
-  let (e, labels, order0) = go expr
-   in (e, labels, List.nub order0)
- where
-  go :: VizExpr.IRExpr -> (BDQ.BoolExpr Int, Map Int Text, [Int])
-  go = \case
-    VizExpr.TrueE _ _ -> (BDQ.BTrue, mempty, [])
-    VizExpr.FalseE _ _ -> (BDQ.BFalse, mempty, [])
-    VizExpr.UBoolVar _ nm _ _ _ ->
-      let u = nm.unique
-       in (BDQ.BVar u, Map.singleton u nm.label, [u])
-    VizExpr.App _ nm _args _ ->
-      let u = nm.unique
-       in (BDQ.BVar u, Map.singleton u nm.label, [u])
-    VizExpr.Not _ x ->
-      let (ex, m, o) = go x
-       in (BDQ.BNot ex, m, o)
-    VizExpr.And _ xs ->
-      let (es, ms, os) = unzip3 (map go xs)
-       in (BDQ.BAnd es, mconcat ms, mconcat os)
-    VizExpr.Or _ xs ->
-      let (es, ms, os) = unzip3 (map go xs)
-       in (BDQ.BOr es, mconcat ms, mconcat os)
-    -- Inert elements evaluate to identity for their context: AND→True, OR→False
-    VizExpr.InertE _ _ VizExpr.InertAnd -> (BDQ.BTrue, mempty, [])
-    VizExpr.InertE _ _ VizExpr.InertOr -> (BDQ.BFalse, mempty, [])
+vizExprToBoolExpr = ladderBoolExpr

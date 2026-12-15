@@ -10,7 +10,7 @@ module Schema (
 ) where
 
 import Backend.Api
-import Backend.DecisionQueryPlan (QueryPlanResponse, QueryAtom, QueryOutcome, QueryImpact, QueryInput, QueryAsk)
+import Backend.DecisionQueryPlan (QueryPlanResponse, QueryAtom, QueryOutcome, QueryImpact, QueryInput, QueryAsk, QueryChoice, QueryLane, QueryRoute, RouteNext)
 import L4.FunctionSchema (Parameters (..), Parameter (..))
 import Types
 
@@ -67,7 +67,7 @@ type DeploymentRoutesForSchema =
   :<|> "functions" :> Capture "name" Text :> Get '[JSON] Function
   :<|> "functions" :> Capture "name" Text :> "evaluation" :> Header "X-L4-Trace" Text :> QueryParam "trace" TraceLevel :> QueryParam "graphviz" Bool :> ReqBody '[JSON] FnArguments :> Post '[JSON] SimpleResponse
   :<|> "functions" :> Capture "name" Text :> "evaluation" :> "batch" :> Header "X-L4-Trace" Text :> QueryParam "trace" TraceLevel :> QueryParam "graphviz" Bool :> ReqBody '[JSON] BatchRequest :> Post '[JSON] BatchResponse
-  :<|> "functions" :> Capture "name" Text :> "query-plan" :> ReqBody '[JSON] FnArguments :> Post '[JSON] QueryPlanResponse
+  :<|> "functions" :> Capture "name" Text :> "query-plan" :> QueryParam "route" Bool :> ReqBody '[JSON] FnArguments :> Post '[JSON] QueryPlanResponse
   :<|> "functions" :> Capture "name" Text :> "state-graphs" :> Get '[JSON] StateGraphListResponse
   :<|> "functions" :> Capture "name" Text :> "state-graphs" :> Capture "graphName" Text :> Get '[PlainText] Text
   :<|> "openapi.json" :> Get '[JSON] DeploymentMetadata
@@ -158,7 +158,27 @@ instance ToSchema QueryOutcome
 instance ToSchema QueryImpact
 instance ToSchema QueryInput
 instance ToSchema QueryAsk
+instance ToSchema QueryChoice
+instance ToSchema QueryLane
+instance ToSchema QueryRoute
 instance ToSchema QueryPlanResponse
+
+-- | @{"kind": "atom", "atom": …}@ or @{"kind": "choice", "choiceId": …}@.
+instance ToSchema RouteNext where
+  declareNamedSchema _ = do
+    textRef <- declareSchemaRef (Proxy @Text)
+    intRef <- declareSchemaRef (Proxy @Int)
+    atomRef <- declareSchemaRef (Proxy @QueryAtom)
+    pure $
+      NamedSchema (Just "RouteNext") $
+        mempty
+          & type_ ?~ OpenApiObject
+          & required .~ ["kind"]
+          & properties
+            .~ [ ("kind", textRef)
+               , ("atom", atomRef)
+               , ("choiceId", intRef)
+               ]
 
 instance ToSchema Function where
   declareNamedSchema _ = do

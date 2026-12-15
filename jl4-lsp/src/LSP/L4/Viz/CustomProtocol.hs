@@ -10,7 +10,8 @@ module LSP.L4.Viz.CustomProtocol where
 import qualified Base.Text as T
 import Data.Aeson (FromJSON(..), ToJSON(..), object, (.:), (.:?), (.!=), (.=), withObject)
 import Data.Map (Map)
-import GHC.Generics (Generic)
+import GHC.Generics (Generic, Generically (..))
+import L4.Parser.SrcSpan (SrcPos)
 import Data.Proxy (Proxy(..))
 import GHC.TypeLits  (Symbol, KnownSymbol, symbolVal)
 import Language.LSP.Protocol.Types as LSP
@@ -78,9 +79,31 @@ data QueryPlanRequestParams = QueryPlanRequestParams
   { fnName   :: T.Text
   , bindings :: Map T.Text Bool
   , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , route    :: Maybe Bool
+  -- ^ Whether to plan the route to the answer. Absent means no.
+  , srcPos   :: Maybe SrcPos
+  -- ^ The rule to plan, by where it starts, as the "Ask me" lens gives it
+  -- (@{"line": …, "column": …}@). Absent means the rule drawn last.
   }
   deriving stock (Eq, Show, Generic)
-  deriving anyclass (FromJSON, ToJSON)
+
+instance FromJSON QueryPlanRequestParams where
+  parseJSON = withObject "QueryPlanRequestParams" \ o -> do
+    fnName <- o .: "fnName"
+    bindings <- o .: "bindings"
+    verDocId <- o .: "verDocId"
+    route <- o .:? "route"
+    srcPos <- fmap (\ (Generically p) -> p) <$> o .:? "srcPos"
+    pure QueryPlanRequestParams {fnName, bindings, verDocId, route, srcPos}
+
+instance ToJSON QueryPlanRequestParams where
+  toJSON p = object $
+    [ "fnName" .= p.fnName
+    , "bindings" .= p.bindings
+    , "verDocId" .= p.verDocId
+    , "route" .= p.route
+    ]
+    <> [ "srcPos" .= Generically pos | Just pos <- [p.srcPos] ]
 
 ------------------------------------------------------
 -- l4/exportDocument and l4/exportPlan Request Params
