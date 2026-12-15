@@ -1,0 +1,90 @@
+-- An ROR's alternatives and the order things happen in, before NORM-LOG-SPEC
+-- N17 (ruled 2026-10-26: every alternative steps on every event, a breached
+-- one is dropped, the first fulfilled settles the choice) and card S1 of the
+-- Semantics Rulings bench (2026-12-15: a refusal waits, an error is reported
+-- at the event where it happens, in either written order). This file records
+-- what l4 answers before they are built, so the change shows as moved
+-- goldens. The cases come from the denotational-semantics probes d04 and d09.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A NUMBER
+boom MEANS 1 DIVIDED BY 0
+
+GIVEN a IS A TYPE
+GIVETH AN a
+`not modelled` MEANS REFUSE "not modelled"
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy10 MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+qyErr MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qyRef MEANS PARTY Q MUST y PROVIDED `not modelled` WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
+
+-- d04 A. Q's guard errs at 1; P fulfils the left at 2. Before N17 the left
+-- runs over the whole trace first and is fulfilled, so the right never runs.
+-- Under N17 and S1 the right steps on the event at 1 and its error is
+-- reported there.
+#TRACE px ROR qyErr AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 B. The same, the alternatives swapped: the error at 1 in either order.
+#TRACE qyErr ROR px AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 C. A refusal at 1, a fulfilment at 2, in both orders. Before N17 the
+-- first order is FULFILLED (the right never runs) and the second refuses.
+-- Under S1 the refusal waits and the fulfilment outweighs it, in both.
+#TRACE px ROR qyRef AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+#TRACE qyRef ROR px AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 G. Both alternatives lost, both misses revealed by one tick at 11: the
+-- ROR is lost at 10 and names both.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 11
+
+-- d04 I. P's alternative lost at 5, Q's fulfilled at 8: FULFILLED.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES y AT 8
+
+-- d04 O and d09 N. P fulfils the right at 1; Q's act at 3 meets the left's
+-- guard, which divides by zero. Before N17 the left runs first: the error.
+-- Under N17 the fulfilment at 1 settles the choice before the event at 3.
+#TRACE qyErr10 ROR px AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 3
+
+-- d09 L. The same with only P's act: FULFILLED.
+#TRACE qyErr10 ROR px AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- An alternative that can write a record. P fulfils the right at 1 and
+-- records it; Q's act at 3 meets the left's guard, which divides by zero.
+-- Today it answers the error, as d04 O above does. The change that puts an
+-- ROR in step leaves an ROR whose alternatives can write running one after
+-- the other until N18 (a losing alternative's records tagged and skipped) is
+-- built, so this answer is meant to stay when d04 O's moves, and to move
+-- when N18 lands.
+GIVETH A DEONTIC Party Act
+pxRecords MEANS PARTY P MUST x WITHIN 5 HENCE RECORD `done` IS TRUE HENCE FULFILLED
+
+#TRACE qyErr10 ROR pxRecords AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 3

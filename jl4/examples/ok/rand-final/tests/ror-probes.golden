@@ -1,0 +1,48 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-probes.l4:37:1-39:24:
+  FULFILLED
+ror-probes.l4:42:1-44:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-probes.l4:49:1-51:24:
+  FULFILLED
+ror-probes.l4:53:1-55:24:
+  The model refuses to answer:
+    not modelled
+ror-probes.l4:59:1-60:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      10
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          10
+ror-probes.l4:63:1-65:24:
+  FULFILLED
+ror-probes.l4:70:1-72:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-probes.l4:75:1-76:24:
+  FULFILLED
+ror-probes.l4:88:1-90:24:
+  Division by zero in the operation:
+  DIVIDED BY
