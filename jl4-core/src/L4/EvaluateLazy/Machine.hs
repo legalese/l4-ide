@@ -417,6 +417,8 @@ data LockstepFrame = MkLockstepFrame
     -- the frame forces the event, outside every operand ('lockstepReturn')
   , lsBase    :: DynState
     -- ^ the dynamic state the compound was applied under
+  , lsEvents  :: Reference
+    -- ^ the compound's whole stream, as it was applied ('provisionalAt')
   }
   deriving stock Show
 
@@ -1206,6 +1208,53 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
   Unevaluated {}    -> Nothing
 
 -- | The contract clock held in a reference, if it has been forced.
+-- | Card S2 of the Semantics Rulings bench (2026-12-15), condition 1: a
+-- compound's breach is provisional when it could still grow, that is when an
+-- operand is still open or was itself provisional (@candidate@), and no
+-- event the compound was handed is later than the breach's effective
+-- instant, which is CSL's test (Hvitved's thesis, Thm 2.3.8(3)). A breach
+-- that came to light after it took effect was revealed by a later event, so
+-- it is settled without reading the stream. The stream is read without
+-- forcing anything: every operand has run to its end, so the cells and the
+-- stamps an operand looked at are already evaluated; a stamp nobody looked
+-- at counts as not later, so the answer errs towards provisional (assumed,
+-- not ruled).
+provisionalAt :: Maybe Reference -> Bool -> ReasonForBreach Reference -> Eval (ReasonForBreach Reference)
+provisionalAt mevents candidate reason = do
+  let blame = breachBlame reason
+  p <- case (candidate, breachEffective blame, breachObserved blame) of
+    (True, Just e, Just o) | o <= e -> do
+      latest <- maybe (pure Nothing) peekLatestStamp mevents
+      pure (maybe True (<= e) latest)
+    _ -> pure False
+  pure (withProvisional p reason)
+
+-- | The latest stamp among the evaluated events of a stream, read without
+-- forcing anything; 'Nothing' if no event's stamp is evaluated.
+peekLatestStamp :: Reference -> Eval (Maybe Rational)
+peekLatestStamp = go Nothing
+  where
+    go acc r = peekWHNF r >>= \ case
+      Just (ValCons e rest) -> do
+        t <- peekWHNF e >>= \ case
+          Just (ValEvent _ _ tr) -> peekWHNF tr >>= \ case
+            Just (ValNumber s) -> pure (Just s)
+            _                  -> pure Nothing
+          _ -> pure Nothing
+        go (max acc t) rest
+      _ -> pure acc
+
+-- | Is an operand's value still open: neither fulfilled nor breached?
+stillOpen :: WHNF -> Bool
+stillOpen = \ case
+  ValFulfilled  -> False
+  ValBreached _ -> False
+  _             -> True
+
+-- | Does a breach carry card S2's provisional mark?
+isProvisional :: ReasonForBreach a -> Bool
+isProvisional r = (breachBlame r).provisional
+
 peekClock :: Reference -> Eval (Maybe Rational)
 peekClock rf = peekWHNF rf >>= \ case
   Just (ValNumber t) -> pure (Just t)
@@ -2636,7 +2685,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock} }
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
@@ -2803,7 +2852,7 @@ lockstepNext ls = case ls.lsRound of
         continueRef ls.lsStream
     | [SlotDone v1, SlotDone v2] <- ls.lsSlots -> do
         setDyn ls.lsBase
-        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite}))
+        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite, events = Just ls.lsEvents}))
         continueBackward v2
     | otherwise -> internalException $ RuntimeTypeError
         "an in-step compound ended its round with an operand neither waiting nor finished"
@@ -4736,7 +4785,7 @@ backwardContractFrame val = \ case
       ValNil -> case reverse acc of
         []       -> userException (UserError (emptyBreachByRefusal clause))
         (p : ps) -> declareBreach $ ExplicitBreach
-          Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [] }
+          Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [], provisional = False }
       _ | null acc -> declareBreach (ExplicitBreach (singleBlame (declared partyRef)))
         | otherwise -> internalException $ RuntimeTypeError $
             "expected a LIST of parties after BREACH BY but found: " <> prettyLayout val
@@ -4837,6 +4886,9 @@ backwardContractFrame val = \ case
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
+    let events = case args of
+          [_, evs] -> Just evs
+          _        -> Nothing
     pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, ..}
     -- pass the arguments to the regulative expression
     pushFrame $ App1Operand args Nothing
@@ -4882,7 +4934,10 @@ backwardContractFrame val = \ case
           LeftDecides  -> LeftSide
           RightDecides -> RightSide
           BothDecide   -> BothSides)) False
-      continueBackward (ValBreached chosen)
+      -- card S2: the compound's breach stays provisional while an operand's
+      -- was and no event is later than its instant
+      chosen' <- provisionalAt events (any isProvisional [r1, r2]) chosen
+      continueBackward (ValBreached chosen')
 
   RBinOp2 MkRBinOp2 {..}
     | ValFulfilled <- val
@@ -4909,7 +4964,10 @@ backwardContractFrame val = \ case
         summary <- breachSummary reason
         joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just LeftSide) False
       noteDropped [val] -- Note [What the open count counts]
-      continueBackward (ValBreached reason)
+      -- card S2 (condition 1): with the right operand still open, the breach
+      -- is provisional until an event later than its instant
+      reason' <- provisionalAt events (stillOpen val || isProvisional reason) reason
+      continueBackward (ValBreached reason')
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
     , ValBreached reason <- val
@@ -4918,7 +4976,8 @@ backwardContractFrame val = \ case
         summary <- breachSummary reason
         joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just RightSide) False
       noteDropped [rval1] -- Note [What the open count counts]
-      continueBackward (ValBreached reason)
+      reason' <- provisionalAt events (stillOpen rval1 || isProvisional reason) reason
+      continueBackward (ValBreached reason')
 
   -- OR
   RBinOp2 MkRBinOp2 {..}

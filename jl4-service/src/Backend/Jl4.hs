@@ -2320,11 +2320,13 @@ serializeBreachReason ei = \case
     blameLits partiesKey blame = do
       partyLits <- traverse (nfToFnLiteral ei) (Eval.blameParties blame)
       failureLits <- traverse failureLit (toList (Eval.blameList blame))
-      pure
+      pure $
         [ (partiesKey, FnArray partyLits)
         , ("failures", FnArray failureLits)
         , ("anchor", FnLitInt (fromIntegral (Eval.anchorIndex blame)))
         ]
+        -- card S2 (condition 1): only a provisional breach carries the key
+        <> [ ("provisional", FnLitBool True) | blame.provisional ]
     failureLit = \case
       Eval.MissedDeadline party action deadline _ -> do
         partyLit <- nfToFnLiteral ei party

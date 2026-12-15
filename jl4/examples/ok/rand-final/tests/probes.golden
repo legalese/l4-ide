@@ -41,7 +41,7 @@ probes.l4:84:1-86:17:
         before their deadline, which was at
           10
 probes.l4:92:1-93:24:
-  DEONTIC BREACHED:
+  DEONTIC BREACHED, PROVISIONALLY:
     party
       P
     who did action

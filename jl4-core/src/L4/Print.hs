@@ -1407,6 +1407,14 @@ residualWindow o t =
 -- The closing edge prints with @BEFORE@ and the opening with @AFTER@, the
 -- keywords that mean those instants in the source: an act AT the closing
 -- instant is in time, as one at a @BEFORE@ date is.
+-- | A breach's first line. Card S2 of the Semantics Rulings bench
+-- (2026-12-15, condition 1): a breach whose decisive entries may still grow
+-- at its instant says so (the wording is assumed, not ruled).
+breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
+breachedHeader reason
+  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
+  | otherwise                             = "DEONTIC BREACHED:"
+
 prettyDatedNF :: Lazy.NF -> Text
 prettyDatedNF = docText . datedNF
  where
@@ -1416,7 +1424,7 @@ prettyDatedNF = docText . datedNF
   datedValue :: Lazy.Value Lazy.NF -> Doc ann
   datedValue = \ case
     Lazy.ValBreached reason -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printReasonForBreachWith renderDatedInstant reason
       ]
     Lazy.ValObligation _env p a o t f l ->
@@ -1888,7 +1896,7 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
     Lazy.ValBreached reason        -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a o t f l ->

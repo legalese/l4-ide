@@ -272,6 +272,14 @@ data Blame a = Blame
   , anchor       :: Failure a
   , after        :: [Failure a]
   , alsoDecisive :: [Int]
+  , provisional  :: Bool
+    -- ^ card S2 of the Semantics Rulings bench (2026-12-15, condition 1):
+    -- the breach was reported by a compound with an operand still open, and
+    -- no event of its stream is later than its effective instant, so its
+    -- decisive entries may still grow at that instant, as CSL's potential
+    -- verdict may. Set where a compound combines its operands
+    -- ('L4.EvaluateLazy.Machine', the 'RBinOp2' arms); a blame built
+    -- anywhere else is final.
   }
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
@@ -297,6 +305,12 @@ data ReasonForBreach a
   deriving anyclass NFData
 
 -- | The blame of a breach, whichever kind it is anchored at.
+-- | The breach with its blame's provisional mark set to the given value.
+withProvisional :: Bool -> ReasonForBreach a -> ReasonForBreach a
+withProvisional p = \ case
+  DeadlineMissed party act stamp b -> DeadlineMissed party act stamp b {provisional = p}
+  ExplicitBreach b                 -> ExplicitBreach b {provisional = p}
+
 breachBlame :: ReasonForBreach a -> Blame a
 breachBlame = \ case
   DeadlineMissed _ _ _ b -> b
@@ -312,7 +326,7 @@ breachOf b = case b.anchor of
 
 -- | A single failure, its own anchor.
 singleBlame :: Failure a -> Blame a
-singleBlame f = Blame [] f [] []
+singleBlame f = Blame [] f [] [] False
 
 -- | Every failure, in order: @before ++ [anchor] ++ after@.
 blameList :: Blame a -> NonEmpty (Failure a)
@@ -447,9 +461,9 @@ representative entries decisive = case sortOn key [ (i, f) | (i, f) <- zip [0 ..
 -- @i@ be out of range), with the other decisive positions recorded beside it.
 reanchor :: Int -> [Int] -> [Failure a] -> Blame a
 reanchor i decisive entries = case splitAt i entries of
-  (pre, f : post) -> Blame pre f post others
+  (pre, f : post) -> Blame pre f post others False
   _ -> case entries of
-    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive)))
+    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive))) False
     []       -> error "reanchor: a blame names at least one failure"
   where
     others = filter (/= i) (nubOrd (sort decisive))
