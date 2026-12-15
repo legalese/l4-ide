@@ -1925,7 +1925,10 @@ It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is
 
 ### 12.6 Output modification is undeclined. ANSWERED 2026-12-15.
 
-Meng, in chat on 2026-12-15 at 14:31 UTC, after reading the draft of §13.5: "If we need to revise the spec to undecline "output modification", I'm all for it."
+Meng, in chat on 2026-12-15 at 14:31 UTC, while §13 was being drafted: "If we need to revise the spec to undecline "output modification", I'm all for it."
+
+Meng's words are conditional ("if we need to").
+They respond to the question §13.8 Q3 asks, whether the passages of §13.5 reopen the construct; that those passages meet the condition is decided by Claude 2026-12-15, pending Meng's review.
 
 **What is ruled.**
 §12.1's decline of output modification (§2.4, written `QUALIFIED BY` in §6.5), taken on 2026-09-05, is withdrawn.
@@ -1935,7 +1938,7 @@ Output modification is again a construct to be designed, and the disposition col
 Its spelling: `QUALIFIED BY` stays a placeholder.
 Whether it is built as syntax or first as a check over existing code, as §12.1 chose for priority.
 The order of several pieces of advice that modify one result, which is §13.8 Q2.
-Meng's note at the head of §12.1, that this work is temporary and that he expects keywords in the long run, applies here too.
+Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related work, this decline included, as temporary until keywords come; it is read here as covering this ruling too.
 
 **Evidence.**
 §13.5: four statute passages, found by a text search over the 361 of §13.1, in which one provision takes another provision's amount and changes it; the pilot's readers had no label for that and filed them under `PRIORITY` or `GLOBAL`.
@@ -1972,6 +1975,9 @@ This section measures the write side on statute text, sorts what it finds into �
   - `DEFEASIBLE`: a conclusion holds by default and a later finding can displace it.
   - `DYNAMIC_PRIORITY`: which provision prevails is decided by comparing them on the facts.
   - `FACT_NO_BAR`: a stated fact, event or pending step does not stop the rule from operating, and no competing provision is named.
+  - `CONDITION_PRECEDENT`, `SCOPE_RESTRICTION`: §2.3 and §2.6.
+  - `QUALIFIES_REACH`: the cited provisions change what a right or duty reaches in a class of case, without removing it.
+  - `OTHER`: none of these; the adjudicator then names and defines a new category.
 - **Adjudication.** Fable 5.2 read every passage on which the three readers were not unanimous, every one any reader called `OTHER`, and a random tenth of the unanimous ones as a control; it changed none of the controls (0 of 18 in Stage B).
 - **Agreement, Stage B.** The two Sonnet readers: Cohen's kappa 0.965; each against the Haiku reader: 0.643 and 0.641.
   All three agreed on 183 passages, exactly two on 75, none on 1.
@@ -2003,11 +2009,11 @@ What the counts say, read with the passages:
 - **"Without prejudice to" did one job:** `SAVINGS` in all 44 passages (13 in Stage A, 31 in Stage B).
 - **The other four words each did several.** "Notwithstanding" split three ways almost evenly, so a construct cannot be chosen from the word.
 - **Nothing here contradicts §4.5's equivalence of "despite" and "notwithstanding":** in Stage B both take the same three main labels, though similar labels do not show the same meaning.
-  What §1.2's table does not list is that both words also take a **fact** as their object, not a provision: "despite the death of the holder", "notwithstanding that an appeal is pending" (§13.4).
+  What §1.2's table does not list is that both words also take a **fact** as their object, not a provision: "notwithstanding the person’s death", "notwithstanding that the further appeal is pending" (§13.4).
 - **`PRIORITY` is not a clean class.**
   At least three of its passages, and one `GLOBAL`, are after-advice on an amount, for which the codebook had no label (§13.5).
 - **`STATUS` is not a connective** ("goods subject to duty"), so it needs no override construct.
-  `l4 lint` says nothing about "goods subject to duty"; where a `STATUS` phrase does name another Act's section, it lists the mention as `external-instrument`, which is not a finding.
+  `l4 lint` says nothing about "goods subject to duty"; where a `STATUS` phrase does name another Act's section, it lists the mention as `external-instrument` under `--all` and counts it in its summary, which is not a finding.
 
 ### 13.3 Every label against the advice model
 
@@ -2052,9 +2058,12 @@ Of the six disagreements, the second reader put four in valid time (two the firs
 Witnesses, quoted from the deposits:
 
 - **Defeaters.** Value Added Tax Act 1994 s 85B(1) (`subjects/uk/value-added-tax-act-1994/registers/source-bundle/ukpga-1994-23.txt`): "Where a party makes a further appeal, notwithstanding that the further appeal is pending, value added tax … shall be payable or repayable in accordance with the determination of the tribunal or court against which the further appeal is made."
-  The suspension it denies is general law, not anything in subsection (1), so an encoding of subsection (1) has no defeater to drop.
-  The rest of the section does hold one: under subsections (3) to (7), on an application by HMRC, the tribunal or court may disapply subsection (1) while the further appeal is pending.
-  So what the clause says is checkable, with that named exception set aside: **turning the fact on never turns the conclusion off.**
+  The suspension it denies is not stated in subsection (1), so an encoding of subsection (1) alone has no defeater to drop.
+  The rest of the section does hold exceptions while the further appeal is pending.
+  Under subsection (3), on an application by HMRC, the tribunal or court may disapply subsection (1) to protect the revenue.
+  Under subsections (4) to (6), on the original appellant's application, HMRC or the tribunal or court may limit or stay what is paid where financial extremity might result.
+  Subsection (7) ends all of these when the further appeal is determined.
+  So the clause's claim is checkable with those named exceptions set aside: **turning the fact on never turns the conclusion off.**
   The companion file's §2a checks exactly that over every case, and the same check fails on a second encoding that writes the suspension in, which is its positive control.
 - **The body may still read the fact.** Social Security (Contributions) (Jersey) Order 1975 (`subjects/je/social-security-contributions-order-1975/registers/source-bundle/ro_6108.txt`): contributions "may be paid notwithstanding the person’s death".
   The death is the rule's own antecedent, so masking the fact would break the rule; only the defeaters keyed on it may go.
@@ -2111,7 +2120,7 @@ The Western Australian section reads another Act, so it is §9.5's first escape 
 
 **Output modification is undeclined.**
 §12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
-On the four passages above, which are statute text and not encodings, Meng undeclined it on 2026-12-15 (§12.6).
+Asked whether the four passages above reopen it, Meng answered on 2026-12-15 that if the spec needs revising to undecline it he is "all for it"; §12.6 records that, and that the passages are taken to meet his condition.
 
 ### 13.6 An override computed by search
 
@@ -2144,11 +2153,13 @@ That restates §2.9's design rule (materialise, then check again) and widens it 
 
 1. **Q1. One construct or several?** A `local`-shaped construct with a selector (provision, class, fact) and a layer (defeaters, facts, or time), covering `PRIORITY`, `GLOBAL`, the fact usages and repeal savings (§13.4); or a construct per usage.
 2. **Q2. Must advice on one result be ordered, or shown to commute,** as `HOMOICONICITY-SPEC.md` Q3 recommends for automatic effects (§13.5)?
-3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)? **ANSWERED 2026-12-15, see §12.6:** yes, it is undeclined.
-4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees? Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit it, and a weave passed around as a value would not.
+3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
+   **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined, on Meng's conditional answer and the reading of it recorded there.
+4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
+   Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit that ruling more easily than a weave passed around as a value.
 5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
 
-Next for the measurement, needing no ruling: a codebook v3 that adds after-advice on an amount, splits `FACT_NO_BAR` by layer, moves concessives out of the connectives, and fixes tie-break rules for the three boundaries on which readers split (`PRIORITY` against `CARVE_OUT`; "this section" as the target; subordinate legislation as the target); and a second, blind sorting of §13.4's 50 passages.
+Next for the measurement, needing no ruling: a codebook v3 that adds after-advice on an amount, splits `FACT_NO_BAR` by layer, moves concessives out of the connectives, and fixes tie-break rules for the three boundaries on which readers split (`PRIORITY` against `CARVE_OUT`; "this section" as the target; subordinate legislation as the target); and a reader from another model family, or a human, for §13.4's sorting.
 
 ---
 
