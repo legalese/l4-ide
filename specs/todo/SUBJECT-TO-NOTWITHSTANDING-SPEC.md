@@ -9,7 +9,8 @@
 >   provisional** — Meng's own note, quoted verbatim at the head of §12.1, says the decision and its
 >   related work are temporary and that he expects actual keywords in the long run. What was ruled
 >   is that the **first build is a derivation lint over the existing call graph, not syntax**; five
->   of §6.1's eight constructs are declined on measurement; and §10.8 S3 is narrowed by §12.2. The
+>   of §6.1's eight constructs are declined on measurement (output modification, one of the five, was
+>   undeclined on 2026-12-15, §12.6); and §10.8 S3 is narrowed by §12.2. The
 >   lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785) and is on `unstable`: legalese/l4-ide#931
 >   carried it there and was merged on 2026-12-03, and #785 was closed unmerged on 2026-12-04 (see the status line at §12.1).
 > - §12.3 (posed 2026-09-11 as a §11 on a branch, landed here after `unstable` grew its own §11 and §12)
@@ -55,7 +56,7 @@
 **Revised:** 2026-08-28 — added §10, the corpus survey (559 sites across `legalese/canon` and `legalese/l4-ide`): `appl*` is four verbs of which only half are applicability; encoders already hand-roll §9.5's projections; a Boolean `applies` was measured insufficient (a six-member verdict, arrived at by adversarial review); four Acts encode "cannot be applied on this evidence" four incompatible ways; all three R10 escapes have witnesses. Discharges "Next Steps" item 1 for the read side, answers §7.1 and §9.9.1 (which had cited a §8.1 that never existed), and re-verifies the drifted `Lexer.hs` line references.
 **Branch:** mengwong/applies-corpus-survey (§10); docs/residual-sidebar (§11, PR #318); mengwong/spec-notwithstanding (original)
 **Revised:** 2026-08-28 — added §11 (defeasance by recorded act: the discretionary override — Hohfeldian power/immunity typing, the three strengths of fiat, the ledger as defeater store, the control-effect / intuitionistic reading) plus §11 references. Same-day companions: `doc/concepts/legal-modeling/residual.md` (the residual bridge) and `paper/hohfeld-higher-order/DESIGN.md` (2026-08-28 addendum).
-**Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`.
+**Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`. Added §12.6: output modification is undeclined (ANSWERED 2026-12-15).
 **Revised:** 2026-08-28 (later, same day) — §8.7's prior-art pass **run**; findings in new §11.6.2. The §11.6.1 citations are verified and five are corrected; the claim that the received view "did not go intuitionistic" is **demoted** (iALC; MIND), and the delta narrows to the control-effect join. §8.7 discharged; §11 references extended.
 
 ---
@@ -494,22 +495,25 @@ The deeper lesson for `SUBJECT TO`: legal negation/override is **never neutral**
 
 The seven semantic functions identified suggest L4 needs multiple distinct constructs, not a single overloaded keyword:
 
-| Function               | Suggested L4 Construct                                | Disposition (2026-09-05, §12.1) |
-| ---------------------- | ----------------------------------------------------- | ------------------------------- |
-| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**     |
-| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**     |
-| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**     |
-| Output modification    | `QUALIFIED BY` or modifier syntax                     | **declined on measurement**     |
-| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**     |
-| Domain restriction     | Input type constraints                                | **declined on measurement**     |
-| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**  |
-| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken      |
+| Function               | Suggested L4 Construct                                | Disposition (2026-09-05, §12.1)  |
+| ---------------------- | ----------------------------------------------------- | -------------------------------- |
+| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**      |
+| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**      |
+| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**      |
+| Output modification    | `QUALIFIED BY` or modifier syntax                     | **undeclined 2026-12-15, §12.6** |
+| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**      |
+| Domain restriction     | Input type constraints                                | **declined on measurement**      |
+| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**   |
+| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken       |
 
 > **Amended 2026-09-05 — see §12.1.** The sentence above ("L4 needs multiple distinct constructs")
 > is not what was ruled. **Five of the eight are declined on measurement, none of the remaining
 > three is being built as syntax, and the first build is a derivation lint over the call graph that
 > adds no construct at all.** The disposition column is the record; read it before quoting the row
 > beside it. Meng's note scoping the whole ruling as provisional is at the head of §12.1.
+
+> **Amended 2026-12-15 — see §12.6.** Output modification is undeclined, so four of the five
+> declined on 2026-09-05 remain declined.
 
 ### 6.2 Reader-Friendliness
 
@@ -1596,16 +1600,16 @@ taken 2026-09-05:
 and §6.1's table is marked in the same change so that it does not go on listing eight while §12
 rules fewer:
 
-| §6.1 function        | construct                        | disposition                         |
-| -------------------- | -------------------------------- | ----------------------------------- |
-| Condition precedent  | `REQUIRES` / `GIVEN THAT`        | **declined 2026-09-05**             |
-| Output modification  | `QUALIFIED BY`                   | **declined 2026-09-05**             |
-| Domain restriction   | input type constraints           | **declined 2026-09-05**             |
-| Exception carve-out  | `EXCEPT WHEN`                    | **declined 2026-09-05**             |
-| Preservation         | `WITHOUT AFFECTING`              | **declined 2026-09-05**             |
-| Defeasibility        | `UNLESS` with defeaters          | **declined 2026-12-14, §12.4**      |
-| Applicability        | `APPLIES` (§9)                   | separate ruling, not taken here     |
-| Priority declaration | `SUBJECT TO` / `NOTWITHSTANDING` | **not ready to be spelled** (below) |
+| §6.1 function        | construct                        | disposition                                           |
+| -------------------- | -------------------------------- | ----------------------------------------------------- |
+| Condition precedent  | `REQUIRES` / `GIVEN THAT`        | **declined 2026-09-05**                               |
+| Output modification  | `QUALIFIED BY`                   | declined 2026-09-05; **undeclined 2026-12-15, §12.6** |
+| Domain restriction   | input type constraints           | **declined 2026-09-05**                               |
+| Exception carve-out  | `EXCEPT WHEN`                    | **declined 2026-09-05**                               |
+| Preservation         | `WITHOUT AFFECTING`              | **declined 2026-09-05**                               |
+| Defeasibility        | `UNLESS` with defeaters          | **declined 2026-12-14, §12.4**                        |
+| Applicability        | `APPLIES` (§9)                   | separate ruling, not taken here                       |
+| Priority declaration | `SUBJECT TO` / `NOTWITHSTANDING` | **not ready to be spelled** (below)                   |
 
 **The priority declaration is NOT ready to be spelled**, which is where this ruling departs from
 the analysis it was taken from. That analysis proposed spelling it now; its case did not survive
@@ -1919,10 +1923,30 @@ It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is
 
 ---
 
+### 12.6 Output modification is undeclined. ANSWERED 2026-12-15.
+
+Meng, in chat on 2026-12-15 at 14:31 UTC, after reading the draft of §13.5: "If we need to revise the spec to undecline "output modification", I'm all for it."
+
+**What is ruled.**
+§12.1's decline of output modification (§2.4, written `QUALIFIED BY` in §6.5), taken on 2026-09-05, is withdrawn.
+Output modification is again a construct to be designed, and the disposition columns of §6.1 and §12.1 say so.
+
+**What is not ruled.**
+Its spelling: `QUALIFIED BY` stays a placeholder.
+Whether it is built as syntax or first as a check over existing code, as §12.1 chose for priority.
+The order of several pieces of advice that modify one result, which is §13.8 Q2.
+Meng's note at the head of §12.1, that this work is temporary and that he expects keywords in the long run, applies here too.
+
+**Evidence.**
+§13.5: four statute passages, found by a text search over the 361 of §13.1, in which one provision takes another provision's amount and changes it; the pilot's readers had no label for that and filed them under `PRIORITY` or `GLOBAL`.
+§12.1 says the five constructs it declined "were already the prior analysis's recommendation"; that analysis's measurement for output modification is not recorded in this spec, so no recorded measurement is overturned here.
+
+---
+
 ## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
 
 > **Status: PROPOSED 2026-12-15, NOT RULED; nothing here is built.**
-> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's.
+> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered (§12.6).
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 16 assertions that `l4 run` checks.
 
@@ -2067,9 +2091,9 @@ Inside one instrument the compiler can produce "this result with every advice ex
 It could instead be evaluated as a `local` over which advice is in force, as `EVAL UNDER RULES EFFECTIVE AT` is over the rule version; that would inherit the limits that pin's ruling lists (it cannot cover a closure's body, an obligation's deadline, or values past its depth).
 The Western Australian section reads another Act, so it is §9.5's first escape and needs `HOMOICONICITY-SPEC.md` R10.
 
-**Bearing on §12.1.**
+**Output modification is undeclined.**
 §12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
-The four passages above are statute text, not encodings; whether they reopen the construct is Meng's question (§13.8 Q3).
+On the four passages above, which are statute text and not encodings, Meng undeclined it on 2026-12-15 (§12.6).
 
 ### 13.6 An override computed by search
 
@@ -2099,7 +2123,7 @@ So the boundary that matters is between what the compiler can resolve and what o
 
 1. **Q1. One construct or several?** A `local`-shaped construct with a selector (provision, class, fact) and a layer (defeaters, facts, or time), covering `PRIORITY`, `GLOBAL`, the fact usages and repeal savings (§13.4); or a construct per usage.
 2. **Q2. Must advice on one result be ordered, or shown to commute?** That is, adopt `HOMOICONICITY-SPEC.md` Q3's recommendation here (§13.5).
-3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
+3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)? **ANSWERED 2026-12-15, see §12.6:** yes, it is undeclined.
 4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
 5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
 
