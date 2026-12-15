@@ -122,7 +122,7 @@ What a name in the action means depends on what the name already stands for:
 
 - a value, such as `pay 1000` or `deliver "goods"`, matches only that value;
 - a name that already means something in scope refers to it, and matches only an event that carries that value. That covers an input of the rule, a local value, a value defined elsewhere in the file, and one that is imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
-- a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE` and `LEST`.
+- a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE`.
 
 A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
 A name that is only a field, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
