@@ -1528,6 +1528,22 @@ afterIfClean m k =
           else [(w, s')])
       (runCheck m e s)
 
+-- | Run the computation, then, along each outcome of it that reports a
+-- diagnostic the predicate picks out, replace that outcome's result with what
+-- the follow-up makes of it. The diagnostics stay: the follow-up changes what
+-- the outcome says to the code that reads it, never whether it reports them.
+--
+-- Like 'afterIfClean', the test sees what the computation itself reports.
+afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
+afterIfReported picks m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it

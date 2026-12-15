@@ -1,0 +1,69 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-field-spelled-like-function-used-again.l4
+  Hidden: no
+  Range: 43:35-43:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      count (defined at action-field-spelled-like-function-used-again.l4:26:1-6)
+
+    is of type
+
+      FUNCTION FROM LIST OF NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-field-spelled-like-function-used-again.l4
+  Hidden: no
+  Range: 47:35-47:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      count (defined at action-field-spelled-like-function-used-again.l4:26:1-6)
+
+    is of type
+
+      FUNCTION FROM LIST OF NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-field-spelled-like-function-used-again.l4
+  Hidden: no
+  Range: 53:36-53:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      largest
+
+    names each of these functions, and no function can be compared:
+
+      largest (defined at action-field-spelled-like-function-used-again.l4:39:1-8) of type FUNCTION FROM STRING AND STRING TO STRING
+      largest (defined at action-field-spelled-like-function-used-again.l4:34:1-8) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.

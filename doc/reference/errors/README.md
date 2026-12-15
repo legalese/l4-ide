@@ -1187,6 +1187,13 @@ Give the placeholder a name that nothing else in scope uses.
 [A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
 The positions are those of the prelude's own source, and change when it does.
 
+Where the field's type is settled and holds no function, which is a number, a text, a date, a list or a `MAYBE` of such a type, or a record, whose fields are not looked into, a use of the refused name later in the same rule, in its `PROVIDED` or after `HENCE`, is a use of the placeholder, and draws no error of its own.
+This holds for any name refused here, whatever the function is: one the file defines, a rule's input, a `WHERE` local, or an imported one.
+A later use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST` or the argument of a function that takes a value of any type, finds both and draws `check/ambiguous-identifier`.
+So does the same name in a later action under `HENCE` whose field holds a function: it is refused, and it finds the placeholder as well as the function.
+Where the field holds a function or a `LIST OF` functions, or its type is a type parameter of the action's type that no earlier argument of the same action has settled, the name is left as it was written, and a later use of it is the function, as it is anywhere else.
+The rule's `GIVETH` does not settle the type parameter for this, because the action is read before it: with `GIVETH A DEONTIC Actor (Act OF NUMBER)` and a function `count`, `MUST hand count` is not bound, and neither is `pair count 5`, while `pair 5 count` is.
+
 ---
 
 <a id="lint-action-pattern-reference"></a>

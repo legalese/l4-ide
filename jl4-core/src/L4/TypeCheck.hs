@@ -3251,7 +3251,7 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
-      ReadsAsLexicalReference -> unlessOverloadedFunctions pos (asReference pos)
+      ReadsAsLexicalReference -> keepAsPlaceholder pos (unlessOverloadedFunctions pos (asReference pos))
       ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
@@ -3267,12 +3267,55 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
         -- that has several meanings is resolved by type, and the first of
         -- them is not necessarily the one the rule uses.
         | pos == InActionArgument ->
-            unlessOverloadedFunctions pos $
-              asReference pos `afterIfClean` \ (rpat, _, _) -> case rpat of
-                PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
-                _                      -> pure ()
+            keepAsPlaceholder pos $
+              unlessOverloadedFunctions pos $
+                asReference pos `afterIfClean` \ (rpat, _, _) -> case rpat of
+                  PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
+                  _                      -> pure ()
         | otherwise -> asReference pos
   where
+    -- An argument that names a function, or another value that cannot be
+    -- compared, is refused, and the rule is wrong however its later parts read.
+    -- Where the place the argument fills holds a value that can be compared, a
+    -- number say, the author's name is still a name for that value, as it is
+    -- when nothing is refused: a use of it in the @PROVIDED@ or after @HENCE@ is
+    -- that value. Without the binding the name would find what it was refused
+    -- as, and whatever else has its spelling, and report a choice between them,
+    -- and the operator it is compared by would be reported as a choice of its
+    -- own: the refusal is the one error.
+    --
+    -- The name is bound whatever it is refused as and whatever has its spelling
+    -- (a field of a record, a function of the file, a rule's input or a @WHERE@
+    -- local, an imported function), but only where the type of the place is
+    -- settled and holds no function. Where it holds a function, a list of
+    -- functions, or a type that is still a variable, the name the author
+    -- wrote is as likely the function itself, and a binding at the place's type
+    -- would be a second candidate of the function's own type: the name would be
+    -- reported as a choice between the two wherever it is used again, and a
+    -- later argument that repeats it would be refused against the binding. The
+    -- name is left as it was refused.
+    --
+    -- This changes what the rest of the rule reports, and not whether this
+    -- pattern is refused: the binding is added only to an outcome that already
+    -- carries the refusal.
+    keepAsPlaceholder pos m
+      | pos == InActionArgument =
+          afterIfReported isRefusedAsNotComparable m \ (rpat, patTy, extends) -> do
+            comparable <- maybe (pure False) settledAndComparableNow slot
+            if not comparable
+              then pure (rpat, patTy, extends)
+              else do
+                rn <- def n
+                pure (rpat, patTy, extends <> [makeKnown rn (KnownTerm patTy Local)])
+      | otherwise = m
+
+    isRefusedAsNotComparable = \ case
+      ActionPatternNotComparable {}      -> True
+      ActionPatternNotComparableNames {} -> True
+      ActionPatternNotComparableSlot {}  -> True
+      ActionPatternNotComparableHolds {} -> True
+      _                                  -> False
+
     -- In an argument slot, a name that has more than one meaning other than a
     -- field selector, and only functions among them (the prelude's two @max@),
     -- is refused as a function: no function can be compared, so which of them
@@ -4864,6 +4907,27 @@ holdsFunctionNow = go synonymExpansionFuel
             Just t' -> go (fuel - 1) t'
             Nothing -> or <$> traverse (go fuel) ts
         _             -> pure False
+
+-- | Is this type settled, and without a function in it? It is read after the
+-- substitution so far and through type synonyms, as 'holdsFunctionNow' reads
+-- one, and is no when it is or holds a function, and no when any part of it is
+-- an unsolved variable. The field types of a record are not read.
+settledAndComparableNow :: Type' Resolved -> Check Bool
+settledAndComparableNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure False
+        InfVar {}     -> pure False
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts  -> do
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t' -> go (fuel - 1) t'
+            Nothing -> and <$> traverse (go fuel) ts
+        _             -> pure True
 
 -- | Walk the type of a pinned value and the type of the slot it fills together,
 -- after the substitution so far and through type synonyms. Is there an unsolved

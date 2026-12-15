@@ -1058,20 +1058,22 @@ spec bin = do
   -- file that imports a library records the checker's log of where the library
   -- was found, which differs from one machine to the next.
   describe "an action field spelled like a function of prelude" $ do
+    -- A use of the name after the pattern is the placeholder's, so it draws no
+    -- error of its own, and neither does the operator it is compared by.
     it "is refused once for each rule, as a function that cannot be compared" $ do
       let fixture = fixtureDir </> "action-field-spelled-like-library-function.l4"
           occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
       Output code _ serr <- runL4 bin ["check", fixture]
       code `shouldBe` ExitFailure 1
       let err = filter (/= '\r') serr
-      occurrences "Code:     check/action-pattern-not-comparable" err `shouldBe` 3
-      occurrences "Code:" err `shouldBe` 3
+      occurrences "Code:     check/action-pattern-not-comparable" err `shouldBe` 6
+      occurrences "Code:" err `shouldBe` 6
       err `shouldSatisfy` isInfixOf "sum (defined at prelude.l4:"
       err `shouldSatisfy` isInfixOf "FUNCTION FROM LIST OF NUMBER TO NUMBER"
       err `shouldSatisfy` isInfixOf "count (defined at prelude.l4:"
       err `shouldSatisfy` isInfixOf "names each of these functions"
       -- Both functions called max, each with its type: two lines, in the one error.
-      occurrences "max (defined at prelude.l4:" err `shouldBe` 2
+      occurrences "max (defined at prelude.l4:" err `shouldBe` 4
       err `shouldSatisfy` isInfixOf
         "FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER"
       err `shouldSatisfy` isInfixOf "FUNCTION FROM NUMBER AND NUMBER TO NUMBER"
