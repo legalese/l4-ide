@@ -1394,6 +1394,14 @@ residualWindow o t =
      Left te  -> foldMap (\ x -> [closingClause x]) te
      Right tv -> [ "WITHIN" <+> parensIfNeeded tv ])
 
+-- | A breach's first line. Card S2 of the Semantics Rulings bench
+-- (2026-12-15, condition 1): a breach whose decisive entries may still grow
+-- at its instant says so (the wording is assumed, not ruled).
+breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
+breachedHeader reason
+  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
+  | otherwise                             = "DEONTIC BREACHED:"
+
 -- | The result of a dated trace (Time Units card U4, accepted by Meng
 -- 2026-12-02), as the text printers show it: a residual's edges, and a
 -- breach's instants, as dates with their weekdays. Everything else prints
@@ -1416,7 +1424,7 @@ prettyDatedNF = docText . datedNF
   datedValue :: Lazy.Value Lazy.NF -> Doc ann
   datedValue = \ case
     Lazy.ValBreached reason -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printReasonForBreachWith renderDatedInstant reason
       ]
     Lazy.ValObligation _env p a o t f l ->
@@ -1888,7 +1896,7 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
     Lazy.ValBreached reason        -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a o t f l ->

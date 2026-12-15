@@ -27,15 +27,16 @@
 --     breached at that instant when more events follow.
 --   * L5 — nothing is observed before it took effect.
 --   * C3 — a reported breach is final (card S2 of the Semantics Rulings
---     bench, 2026-12-15; its record in EVERY-EACH-QUANTIFIER-SPEC §6.1.2
---     lands separately): a breach that an
+--     bench, 2026-12-15, recorded in EVERY-EACH-QUANTIFIER-SPEC §6.1.2):
+--     a breach that an
 --     event later than its effective instant has passed keeps its instant
 --     and decisive failures on every longer trace; before that event it is
 --     provisional, and its decisive failures may only grow, at its instant.
 --     Checked over a second generator, 'generatedS2', whose leaves may also
 --     be prohibitions, obligations whose guard divides by zero, and leaves
 --     whose failure is a declared breach, and whose events may share an
---     instant. The strong form, where a later error must
+--     instant. The breach carries the mark ('Blame''s @provisional@), and
+--     the mark is CSL's test. The strong form, where a later error must
 --     not replace the breach, waits for the S2 build.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,
@@ -67,7 +68,10 @@ module BreachClocksSpec (spec) where
 import Data.Foldable (for_)
 import Data.List (nub, sort, sortOn)
 import Data.Maybe (mapMaybe)
+import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
+import qualified Data.Text.Lazy as LText
+import qualified Data.Text.Lazy.Encoding as LText
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.Hspec
 
@@ -202,6 +206,7 @@ data Verdict
       , vEffective :: Maybe Rational
       , vObserved  :: Maybe Rational
       , vDecisive  :: [(Text.Text, Rational)] -- ^ the decisive failures, as (party, deadline), sorted
+      , vProvisional :: Bool                  -- ^ card S2's provisional mark
       }
   | Fulfilled
   | Other Text.Text                        -- ^ a residual, or anything else, printed
@@ -220,6 +225,7 @@ verdictOf res = case res.result of
       , vEffective = breachEffective b
       , vObserved  = breachObserved b
       , vDecisive  = sort (mapMaybe entryKey dec)
+      , vProvisional = b.provisional
       }
   Reduction (Reduced (MkNF ValFulfilled)) -> Fulfilled
   Reduction (Reduced nf) -> Other (prettyLayout nf)
@@ -241,6 +247,25 @@ runCases = runModule . moduleFor
 
 runLedgerCases :: [(Tree, [Ev])] -> IO [Verdict]
 runLedgerCases = runModule . moduleForLedger
+
+-- | The raw results of a module's directives, for the tests that read what is
+-- printed and serialised.
+runRaw :: Text.Text -> IO [EvalDirectiveResult]
+runRaw src = do
+  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+  case checkWithImports (vfsFromList []) src of
+    Left errs -> [] <$ expectationFailure ("typecheck failed: " <> show errs)
+    Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+
+-- | Whether a breach result prints its provisional mark, and whether its JSON
+-- carries the key; 'Nothing' for any other result.
+printed, serialised :: EvalDirectiveResult -> Maybe Bool
+printed res = case res.result of
+  Reduction (Reduced nf@(MkNF (ValBreached _))) -> Just ("DEONTIC BREACHED, PROVISIONALLY:" `Text.isPrefixOf` prettyLayout nf)
+  _ -> Nothing
+serialised res = case res.result of
+  Reduction (Reduced (MkNF (ValBreached r))) -> Just ("\"provisional\":true" `LText.isInfixOf` LText.decodeUtf8 (Aeson.encode r))
+  _ -> Nothing
 
 runModule :: Text.Text -> IO [Verdict]
 runModule = runModuleWith True apiDefaultPolicy
@@ -390,8 +415,8 @@ namedS2 =
   ]
 
 -- | C3, a definite firing instant (EXORCISM's criterion; card S2 of the
--- Semantics Rulings bench, 2026-12-15, whose record in
--- EVERY-EACH-QUANTIFIER-SPEC §6.1.2 lands separately):
+-- Semantics Rulings bench, 2026-12-15, recorded in
+-- EVERY-EACH-QUANTIFIER-SPEC §6.1.2):
 -- every prefix of a case's trace is run, and so is the whole trace followed
 -- by a tick at 100. A prefix that is breached at effective instant @e@ is
 -- SETTLED when one of its events is later than @e@ (CSL's test, the ruling's
@@ -471,12 +496,17 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       (n, withoutObservation a) `shouldBe` (n, withoutObservation b)
 
   it "L4: a trace breached at an instant is still breached at that instant when more events follow" do
-    let extended = [ (n, t, evs) | (n, (t, evs)) <- zip [0 :: Int ..] cs, not (null evs) ]
+    let extended = [ (n, t, evs) | (n, (t, evs)) <- zip [0 :: Int ..] (cs <> namedS2 <> generatedS2 200), not (null evs) ]
         withMore evs = evs <> [Tick 100]
     vs <- runCases (concat [ [(t, evs), (t, withMore evs)] | (_, t, evs) <- extended ])
-    for_ (zip extended (pairs vs)) \ ((n, _, _), (a, b)) -> case a of
-      Breached {} -> (n, withoutObservation b) `shouldBe` (n, withoutObservation a)
-      _           -> pure ()
+    -- restated for card S2 (2026-12-15): a breach marked provisional may
+    -- still gain decisive failures at its instant, and the tick at 100
+    -- settles it
+    for_ (zip extended (pairs vs)) \ ((n, _, _), (a, b)) -> case (a, b) of
+      (Breached {vProvisional = True, vEffective = ea, vDecisive = da}, Breached {vProvisional = pb, vEffective = eb, vDecisive = db}) ->
+        (n, ea, all (`elem` db) da, pb) `shouldBe` (n, eb, True, False)
+      (Breached {}, _) -> (n, withoutObservation b) `shouldBe` (n, withoutObservation a)
+      _                -> pure ()
 
   describe "C1: leaves that use the ledger but do not read each other's records (smucclaw/l4-ide#1069)" do
     it "report exactly what the same trees without the ledger report, and none is refused" do
@@ -559,8 +589,8 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
     it "(the control: the ruling's provisional case widens at its instant, and C3 allows it)" do
       runs <- c3Runs (take 1 namedS2)
       map (unobserved . (.c3Verdict)) runs `shouldBe`
-        [ Breached "deadline missed" (Just 5) Nothing [("P0", 5)]
-        , Breached "deadline missed" (Just 5) Nothing [("P0", 5), ("P1", 5)]
+        [ Breached "deadline missed" (Just 5) Nothing [("P0", 5)] True
+        , Breached "deadline missed" (Just 5) Nothing [("P0", 5), ("P1", 5)] False
         ]
     it "(the control: a provisional breach anchored on a declared breach widens at its instant, and its anchor moves to the miss)" do
       -- the instants stay (effective and observed 5); the constructor moves
@@ -568,8 +598,8 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       -- preferred as anchor ('Blame'): what a provisional breach may change
       runs <- c3Runs (drop 2 namedS2)
       map (.c3Verdict) runs `shouldBe`
-        [ Breached "explicit" (Just 5) (Just 5) [("P0 declared", 5)]
-        , Breached "deadline missed" (Just 5) (Just 5) [("P0 declared", 5), ("P1", 5)]
+        [ Breached "explicit" (Just 5) (Just 5) [("P0 declared", 5)] True
+        , Breached "deadline missed" (Just 5) (Just 5) [("P0 declared", 5), ("P1", 5)] False
         ]
     it "(the control: the generated cases reach breached prefixes, every new leaf kind and shared instants)" do
       runs <- c3Runs (generatedS2 200)
@@ -578,8 +608,44 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
           kinds = concat [ [ k | LeafK k _ _ <- subtrees t ] | (t, _) <- generatedS2 200 ]
           shared = length [ () | (_, evs) <- generatedS2 200, let ts = map evTime evs, length ts /= length (nub ts) ]
       (breached > 50, errored > 10, all (`elem` kinds) [Shant, MustErr, MustDecl, ShantDecl], shared > 10) `shouldBe` (True, True, True, True)
+    it "the provisional mark is CSL's test: never on a breach an event later than its instant has passed" do
+      runs <- c3Runs s2
+      [ (r.c3Case, r.c3Prefix) | r@C3Run {c3Verdict = Breached {vProvisional = True, vEffective = Just e}} <- runs
+                               , any (\ ev -> fromInteger (evTime ev) > e) r.c3Trace ] `shouldBe` []
+    it "C3 by the mark: a breach without the provisional mark keeps its instant and decisive failures on every longer trace that answers" do
+      runs <- c3Runs s2
+      [ (a.c3Case, a.c3Prefix, b.c3Prefix)
+        | a@C3Run {c3Verdict = Breached {vProvisional = False, vEffective = ea, vDecisive = da}} <- runs
+        , b@C3Run {c3Verdict = Breached {vEffective = eb, vDecisive = db}} <- runs
+        , a.c3Case == b.c3Case, b.c3Prefix > a.c3Prefix
+        , (ea, da) /= (eb, db) ] `shouldBe` []
+    it "an EVERY barrier and an EVERY fork carry the mark as a RAND does" do
+      let src = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1"
+            , "DECLARE Action IS ONE OF x"
+            , "members MEANS LIST P0, P1"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`fork` MEANS EVERY p IN members SHANT x WITHIN 10"
+            ]
+          traces = [ ["  PARTY P0 DOES x AT 5"]
+                   , ["  PARTY P0 DOES x AT 5", "  PARTY P1 DOES x AT 5"]
+                   , ["  PARTY P0 DOES x AT 5", "  (WAITUNTIL 6)"] ]
+          directives = concat [ ["#TRACE `" <> r <> "` AT 0 WITH"] <> tr <> [""] | r <- ["barrier", "fork"], tr <- traces ]
+      vs <- map verdictOf <$> runRaw (src <> Text.unlines directives)
+      [ (v.vEffective, v.vDecisive, v.vProvisional) | v@Breached {} <- vs ] `shouldBe` concat (replicate 2
+        [ (Just 5, [("P0", 5)], True)
+        -- both broken at 5 and nothing left open: nothing can grow
+        , (Just 5, [("P0", 5), ("P1", 5)], False)
+        , (Just 5, [("P0", 5)], False) ])
+    it "(the control: the generated cases reach provisional breaches)" do
+      runs <- c3Runs (generatedS2 200)
+      length [ () | C3Run {c3Verdict = Breached {vProvisional = True}} <- runs ] > 10 `shouldBe` True
     it "a provisional verdict is printed and serialised as provisional" do
-      pendingWith "card S2: the provisional verdict is not built (PR 2 of the S2 build)"
+      [r1, r2] <- runRaw (moduleFor [ (t, tr) | (t, evs) <- take 1 namedS2, tr <- [evs, evs <> [Tick 100]] ])
+      (printed r1, printed r2) `shouldBe` (Just True, Just False)
+      (serialised r1, serialised r2) `shouldBe` (Just True, Just False)
 
   it "L5: nothing is observed before it took effect" do
     vs <- runCases cs

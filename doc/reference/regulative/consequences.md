@@ -690,6 +690,27 @@ That is `(PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)` with one even
 
 `l4 batch` gives the same answer as data: each object in `failures` has `effective` and `observed`, and the breach has the compound's `effective` and `observed` instants and `decisive`, the positions in `failures` of the decisive ones. `anchor` is the position of the one the scalars describe.
 
+### A provisional breach
+
+A `RAND`, or an `EVERY` whose members are still waiting, can be breached while another of its parts is still open, at an instant the trace has not yet gone past.
+Then another failure at that same instant may still come to light, and join the decisive ones.
+With `(PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 5)` and P acting at 5, the trace shows P's breach at 5, but nothing yet shows whether Q missed the same instant; a tick at 6 shows it, and the breach then names P and, at the same instant, Q.
+So such a breach, reported before any event later than its instant, is **provisional**, and `l4 run` says so on its first line:
+
+```text
+DEONTIC BREACHED, PROVISIONALLY:
+```
+
+`l4 batch` and the decision service add `"provisional": true` to such a breach; a breach without the key is settled.
+The mark is cautious: a part that is still open marks the breach even when it could not fail at that instant.
+A provisional breach keeps its instant: only its decisive failures may grow, and only at that instant; with them, which failure the breach is reported under may change, as a missed deadline is preferred over a `BREACH` written in a `LEST` or `HENCE`.
+Once an event later than its instant has passed, a breach is settled, and its instant and decisive failures stay as they are on any longer trace that gives an answer.
+An error later in the trace still replaces the breach: the same ruling says the error should be reported beside it, which is not built yet.
+An `ROR` whose alternatives are both breached reports a provisional breach if one of them was, and is otherwise unchanged.
+`l4 lts list` and the norm log do not carry the mark.
+This is CSL's distinction between a potential and a settled verdict, ruled for L4 by card S2 of the Semantics Rulings bench on 2026-12-15.
+The wording `PROVISIONALLY` and the key's name are not ruled.
+
 What this does **not** promise:
 
 - **An answer for every rule whose operands read each other's records.**
@@ -717,7 +738,7 @@ What this does **not** promise:
   Write the `RECALL` where the record is needed, and pass what it reads to the rule as an input, as `` `the ledger is open` (RECALL ALL OFFICIAL's `dinner status record`) `` does in the [explorer's example](explore.md).
 - **That an `ROR`'s operands both run.** Once one alternative is fulfilled, the other is not run further, so a `RECORD` it would have made is not made.
   A read inside the rule that could have seen such a record stops evaluation (above), but what reads the ledger after the rule has run does not: `l4 run`'s listing and an `l4 explore` property see no such record, although with the alternatives written the other way round they might.
-- **The decision service's answer.** `jl4-service` reports the same breach without the new `effective`, `observed` and `decisive` fields: `l4 batch` carries them, and `l4 run` prints the decisive failures.
+- **The decision service's answer.** `jl4-service` reports the same breach without the new `effective`, `observed` and `decisive` fields: `l4 batch` carries them, and `l4 run` prints the decisive failures. It does carry `provisional`.
 
 ## Related pages
 

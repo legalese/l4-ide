@@ -417,6 +417,8 @@ data LockstepFrame = MkLockstepFrame
     -- the frame forces the event, outside every operand ('lockstepReturn')
   , lsBase    :: DynState
     -- ^ the dynamic state the compound was applied under
+  , lsEvents  :: Reference
+    -- ^ the compound's whole stream, as it was applied ('provisionalAt')
   }
   deriving stock Show
 
@@ -1204,6 +1206,53 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
   WHNF v            -> Just v
   WHNFWhen _ v _ _  -> Just v
   Unevaluated {}    -> Nothing
+
+-- | Card S2 of the Semantics Rulings bench (2026-12-15), condition 1: a
+-- compound's breach is provisional when it could still grow, that is when an
+-- operand is still open or was itself provisional (@candidate@), and no
+-- event of the stream is later than the breach's effective instant, which
+-- is CSL's test for a potential verdict as the ruling's record cites it. The
+-- mark is conservative: an open operand that cannot fail at that instant
+-- still marks it. A breach that came to light after it took effect was
+-- revealed by a later event, so it is settled without reading the stream.
+-- The stream is read without forcing anything. At a compound's combination
+-- every operand has run to the end of the stream, so the cells and the
+-- stamps an operand looked at are evaluated; where a breach value meets a
+-- further stream, the cells may not be. A stamp nobody evaluated counts as
+-- not later, so the answer errs towards provisional (assumed, not ruled).
+provisionalAt :: Maybe Reference -> Bool -> ReasonForBreach Reference -> Eval (ReasonForBreach Reference)
+provisionalAt mevents candidate reason = do
+  let blame = breachBlame reason
+  p <- case (candidate, breachEffective blame, breachObserved blame) of
+    (True, Just e, Just o) | o <= e -> not <$> maybe (pure False) (anyStampAfter e) mevents
+    _ -> pure False
+  pure (withProvisional p reason)
+
+-- | Does an evaluated event of a stream carry a stamp later than @e@? Read
+-- without forcing anything, and stops at the first such event.
+anyStampAfter :: Rational -> Reference -> Eval Bool
+anyStampAfter e = go
+  where
+    go r = peekWHNF r >>= \ case
+      Just (ValCons ev rest) -> do
+        later <- peekWHNF ev >>= \ case
+          Just (ValEvent _ _ tr) -> peekWHNF tr >>= \ case
+            Just (ValNumber t) -> pure (t > e)
+            _                  -> pure False
+          _ -> pure False
+        if later then pure True else go rest
+      _ -> pure False
+
+-- | Is an operand's value still open: neither fulfilled nor breached?
+stillOpen :: WHNF -> Bool
+stillOpen = \ case
+  ValFulfilled  -> False
+  ValBreached _ -> False
+  _             -> True
+
+-- | Does a breach carry card S2's provisional mark?
+isProvisional :: ReasonForBreach a -> Bool
+isProvisional r = (breachBlame r).provisional
 
 -- | The contract clock held in a reference, if it has been forced.
 peekClock :: Reference -> Eval (Maybe Rational)
@@ -2636,7 +2685,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock} }
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
@@ -2803,7 +2852,7 @@ lockstepNext ls = case ls.lsRound of
         continueRef ls.lsStream
     | [SlotDone v1, SlotDone v2] <- ls.lsSlots -> do
         setDyn ls.lsBase
-        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite}))
+        pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite, events = Just ls.lsEvents}))
         continueBackward v2
     | otherwise -> internalException $ RuntimeTypeError
         "an in-step compound ended its round with an operand neither waiting nor finished"
@@ -3547,7 +3596,15 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             noteHandoff Nothing
             pushFrame (ContractFrame (StampBreach StampBreachFrame {reason = r, eventsRef = evs}))
             continueRef t
-        | otherwise -> noteHandoff Nothing >> continueBackward (ValBreached r)
+        | otherwise -> do
+            noteHandoff Nothing
+            -- card S2: a provisional breach applied to a further stream is
+            -- settled once that stream holds an evaluated later event; one
+            -- nobody evaluated leaves the mark as it was
+            r' <- case rs of
+              [_, evs] | isProvisional r -> provisionalAt (Just evs) True r
+              _                          -> pure r
+            continueBackward (ValBreached r')
       -- An assumed function applied is a term (§4.2), keyed by the function
       -- and its arguments' values, read without forcing anything; an
       -- argument that cannot be read so leaves the call Stuck on the
@@ -4736,7 +4793,7 @@ backwardContractFrame val = \ case
       ValNil -> case reverse acc of
         []       -> userException (UserError (emptyBreachByRefusal clause))
         (p : ps) -> declareBreach $ ExplicitBreach
-          Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [] }
+          Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [], provisional = False }
       _ | null acc -> declareBreach (ExplicitBreach (singleBlame (declared partyRef)))
         | otherwise -> internalException $ RuntimeTypeError $
             "expected a LIST of parties after BREACH BY but found: " <> prettyLayout val
@@ -4837,6 +4894,9 @@ backwardContractFrame val = \ case
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
+    let events = case args of
+          [_, evs] -> Just evs
+          _        -> Nothing
     pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, ..}
     -- pass the arguments to the regulative expression
     pushFrame $ App1Operand args Nothing
@@ -4882,7 +4942,10 @@ backwardContractFrame val = \ case
           LeftDecides  -> LeftSide
           RightDecides -> RightSide
           BothDecide   -> BothSides)) False
-      continueBackward (ValBreached chosen)
+      -- card S2: the compound's breach stays provisional while an operand's
+      -- was and no event is later than its instant
+      chosen' <- provisionalAt events (any isProvisional [r1, r2]) chosen
+      continueBackward (ValBreached chosen')
 
   RBinOp2 MkRBinOp2 {..}
     | ValFulfilled <- val
@@ -4909,7 +4972,10 @@ backwardContractFrame val = \ case
         summary <- breachSummary reason
         joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just LeftSide) False
       noteDropped [val] -- Note [What the open count counts]
-      continueBackward (ValBreached reason)
+      -- card S2 (condition 1): with the right operand still open, the breach
+      -- is provisional until an event later than its instant
+      reason' <- provisionalAt events (stillOpen val || isProvisional reason) reason
+      continueBackward (ValBreached reason')
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
     , ValBreached reason <- val
@@ -4918,7 +4984,8 @@ backwardContractFrame val = \ case
         summary <- breachSummary reason
         joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just RightSide) False
       noteDropped [rval1] -- Note [What the open count counts]
-      continueBackward (ValBreached reason)
+      reason' <- provisionalAt events (stillOpen rval1 || isProvisional reason) reason
+      continueBackward (ValBreached reason')
 
   -- OR
   RBinOp2 MkRBinOp2 {..}
@@ -5635,7 +5702,10 @@ barrierFinish step = case reverse step.failures of
         -- 2026-11-21: twelve members answer under an open number of 12,
         -- naming twelve failures, and stop as obligations under 11).
         noteJoin (rangeOf step.ctx.deonton) (toList blames)
-        let verdict = breachOf (combineAll blames)
+        -- card S2 (condition 3, the same rule for a barrier): with members
+        -- still waiting, the verdict is provisional until an event later
+        -- than its instant
+        verdict <- provisionalAt (Just step.ctx.events) (not (null step.pending)) (breachOf (combineAll blames))
         -- P2b: the barrier's own step, logged once the verdict is decided
         -- (every member has run). The clock is the anchoring failure's
         -- revealing stamp — in hand for a missed deadline, absent only when

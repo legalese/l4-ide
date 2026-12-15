@@ -1,5 +1,6 @@
 -- Card S2 of the Semantics Rulings bench (Meng, 2026-12-15, option A, not
--- built; its record in EVERY-EACH-QUANTIFIER-SPEC §6.1.2 lands separately):
+-- built when this file was written; recorded in EVERY-EACH-QUANTIFIER-SPEC
+-- §6.1.2):
 -- a RAND's breach is final once reported. This file records what l4 answers
 -- today, so that each change the ruling asks for shows up as a moved golden.
 -- Where a comment says what today's answer is, or what the ruling would make
@@ -87,8 +88,8 @@ barrierErr MEANS
 
 -- d04 Q, first trace, named by the ruling as a provisional case. P breaks
 -- the prohibition at 5; Q's deadline is also 5 but nothing later than 5 has
--- happened. Today: a breach naming P alone. Ruled: a breach marked
--- provisional, since no event is later than its effective instant.
+-- happened. A breach naming P alone, marked provisional (card S2's first
+-- condition), since no event is later than its effective instant.
 #TRACE pNoX RAND qy5 AT 0 WITH
     PARTY P DOES x AT 5
 
