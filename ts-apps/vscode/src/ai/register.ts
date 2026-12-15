@@ -66,9 +66,11 @@ import * as os from 'os'
 import { promises as fsPromises } from 'fs'
 import {
   AiError,
+  DOCX_MEDIA_TYPE,
   MCP_L4_RULES_PREFIX,
   archiveChange,
   categoriesForCall,
+  docxToText,
   proposedChange,
   type AiClient,
   type AppliedEditSnapshot,
@@ -1351,19 +1353,24 @@ export class ChatEventBuffer {
  *   - PDFs: hard cap 10 MB (providers accept up to 32 MB / 100 pages,
  *     but at ~1500–3000 tokens per page a 100-page PDF fills or blows through a 200k context).
  *     A soft warning fires past 2 MB to nudge the user toward
- *     splitting. */
+ *     splitting.
+ *   - Word files: the model reads their text, so they're sized by it
+ *     (about 4 characters a token): a soft warning past ~50k tokens,
+ *     refused past ~250k. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_PDF_BYTES = 10 * 1024 * 1024
 const SOFT_PDF_WARN_BYTES = 2 * 1024 * 1024
+const MAX_DOCX_CHARS = 1_000_000
+const SOFT_DOCX_WARN_CHARS = 200_000
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
-// Office formats the providers can't read directly. We still let the
-// user *pick* one (so they don't get stuck wondering why their file is
-// greyed out in the dialog) but we reject it after-the-fact with a note
-// nudging them to export to PDF first. The seed picker passes through
-// here when the user clicks the spreadsheet seed.
-const OFFICE_EXTENSIONS = ['xlsx', 'xls', 'docx', 'doc', 'pptx', 'ppt']
+// Office formats Legalese AI can't read (Word .docx it can). We still
+// let the user *pick* one (so they don't get stuck wondering why their
+// file is greyed out in the dialog) but we reject it after-the-fact
+// with a note nudging them to export to PDF first. The seed picker
+// passes through here when the user clicks the spreadsheet seed.
+const OFFICE_EXTENSIONS = ['xlsx', 'xls', 'doc', 'pptx', 'ppt']
 
 function mediaTypeForExtension(ext: string): string | null {
   switch (ext.toLowerCase()) {
@@ -1378,6 +1385,10 @@ function mediaTypeForExtension(ext: string): string | null {
       return 'image/gif'
     case 'pdf':
       return 'application/pdf'
+    // Word: sent to the model as its text, paragraph numbers included
+    // (chat-service converts it).
+    case 'docx':
+      return DOCX_MEDIA_TYPE
     // Text-inlineable formats. The `text-or-pdf` picker advertises
     // these as valid choices for the Get Started seed flows (policy
     // doc, BRS, contract, …). chat-service.assembleMessages inlines
@@ -1459,11 +1470,12 @@ async function handlePickAttachment(
   ]
   const filters: Record<string, string[]> =
     accept === 'text-or-pdf'
-      ? { 'Text or PDF': ['pdf', ...TEXT_LIKE_EXTENSIONS] }
+      ? { 'Text, PDF or Word': ['pdf', 'docx', ...TEXT_LIKE_EXTENSIONS] }
       : accept === 'spreadsheet'
         ? {
             'Document or PDF': [
               'pdf',
+              'docx',
               ...TEXT_LIKE_EXTENSIONS,
               ...OFFICE_EXTENSIONS,
             ],
@@ -1476,7 +1488,12 @@ async function handlePickAttachment(
             // couldn't attach their .l4 / .txt files through the
             // paperclip even though chat-service's inline-text path
             // already knew how to ship them.
-            Attachable: [...IMAGE_EXTENSIONS, 'pdf', ...TEXT_LIKE_EXTENSIONS],
+            Attachable: [
+              ...IMAGE_EXTENSIONS,
+              'pdf',
+              'docx',
+              ...TEXT_LIKE_EXTENSIONS,
+            ],
           }
 
   const uris = await vscode.window.showOpenDialog({
@@ -1493,7 +1510,7 @@ async function handlePickAttachment(
   if (OFFICE_EXTENSIONS.includes(ext)) {
     return {
       attachment: null,
-      note: 'Neither Legalese AI nor its providers can read Excel, Word or PowerPoint files directly. Export to PDF first, then attach the PDF.',
+      note: 'Legalese AI can’t read Excel, PowerPoint or old .doc Word files. Export to PDF (or save Word files as .docx) first, then attach that.',
     }
   }
   const mediaType = mediaTypeForExtension(ext)
@@ -1535,7 +1552,29 @@ async function handlePickAttachment(
   // Soft warning: big PDF still fits the hard cap but will chew up a
   // meaningful slice of the context budget. Warn once; user can ignore.
   let softNote: string | undefined
-  if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
+  if (mediaType === DOCX_MEDIA_TYPE) {
+    // The model gets the text, so check now that the file reads, and
+    // size it by that text rather than by its bytes.
+    let chars: number
+    try {
+      chars = docxToText(buf).length
+    } catch (err) {
+      return {
+        attachment: null,
+        note: `Could not read ${name}: ${err instanceof Error ? err.message : String(err)}.`,
+      }
+    }
+    const tokens = `about ${Math.max(1, Math.round(chars / 4000))}k tokens`
+    if (chars > MAX_DOCX_CHARS) {
+      return {
+        attachment: null,
+        note: `${name} is ${tokens} of text — more than fits in the model's context window. Attach a copy with only the part you need.`,
+      }
+    }
+    if (chars > SOFT_DOCX_WARN_CHARS) {
+      softNote = `${name} is ${tokens} of text — a large slice of the model's context window. Consider attaching only the part you need if the assistant starts missing detail.`
+    }
+  } else if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
     softNote = `${name} is ${sizeMb} MB — at ~1.5–3k tokens per PDF page this can eat a large slice of the model's context window. Consider splitting the document if the assistant starts missing detail.`
   }
   return {
@@ -1554,7 +1593,7 @@ async function handlePickAttachment(
  *  native image viewer). PDFs try `vscode.open` too — it succeeds when
  *  a PDF custom editor like `tomoki1207.pdf` is installed — and fall
  *  back to `env.openExternal` so the user at least gets Preview /
- *  Acrobat when it isn't. */
+ *  Acrobat when it isn't. Word files go to the OS default app. */
 async function previewAttachment(
   att: { name: string; mediaType: string; dataBase64: string },
   logger: AiLogger
@@ -1569,6 +1608,12 @@ async function previewAttachment(
   const uri = vscode.Uri.file(target)
   const isPdf = att.mediaType === 'application/pdf'
   const hasPdfEditor = !!vscode.extensions.getExtension('tomoki1207.pdf')
+  if (att.mediaType === DOCX_MEDIA_TYPE) {
+    // VS Code has no Word viewer; open it in the OS default app.
+    await vscode.env.openExternal(uri)
+    logger.info(`attachment/preview: opened ${att.name} externally`)
+    return
+  }
   if (isPdf && !hasPdfEditor) {
     // No inline PDF editor — open externally. vscode.open on a raw PDF
     // URI without a registered custom editor shows the "binary file"

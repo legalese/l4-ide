@@ -7,11 +7,13 @@ import {
   AiClient,
   BuiltinTools,
   ChatService,
+  DOCX_MEDIA_TYPE,
   FileConversationStore,
   ToolDispatcher,
   fixedPermissionPolicy,
   type AuthProvider,
 } from '../src/index.js'
+import { docx, p } from './docx-fixture.js'
 import {
   FakeL4Language,
   MemoryWorkspace,
@@ -466,6 +468,58 @@ describe('ChatService with fake ports', () => {
     ])
 
     assert.equal(await store.load('conv1'), null)
+  })
+
+  test('sends an attached Word file to the model as its text', async () => {
+    responses.push([
+      `event: metadata\ndata: ${JSON.stringify({ conversationId: 'conv1', model: 'm1' })}`,
+      chunk({ content: 'Read it.' }),
+      chunk({}, 'stop'),
+    ])
+    const { service } = build({})
+    const draft = docx({ body: p('The Supplier shall act with due care.') })
+    await service.start({
+      turnId: 'turn1',
+      text: 'Check this draft.',
+      mentions: [],
+      attachments: [
+        {
+          kind: 'pdf',
+          name: 'draft.docx',
+          mediaType: DOCX_MEDIA_TYPE,
+          dataBase64: Buffer.from(draft).toString('base64'),
+        },
+        {
+          // Known by its name, and not a Word file after all.
+          kind: 'pdf',
+          name: 'broken.docx',
+          mediaType: 'application/octet-stream',
+          dataBase64: Buffer.from('not a zip').toString('base64'),
+        },
+      ],
+    })
+
+    const chat = requests.find((r) => r.body.model !== 'legalese-summize-4')
+    const messages = chat!.body.messages as Array<{
+      role: string
+      content: unknown
+    }>
+    const user = messages[messages.length - 1]!
+    assert.equal(user.role, 'user')
+    const parts = (user.content as Array<{ text: string }>).filter(
+      (part) => !part.text.startsWith('<current-time>')
+    )
+    assert.deepEqual(parts, [
+      { type: 'text', text: 'Check this draft.' },
+      {
+        type: 'text',
+        text: `<attached-file name="draft.docx" mediaType="${DOCX_MEDIA_TYPE}">\n[Word document as text.]\n\nThe Supplier shall act with due care.\n</attached-file>`,
+      },
+      {
+        type: 'text',
+        text: `<attached-file name="broken.docx" mediaType="${DOCX_MEDIA_TYPE}">\n[This Word file could not be read: it is not a Word file.]\n</attached-file>`,
+      },
+    ])
   })
 
   test('surfaces AI service errors as error events', async () => {

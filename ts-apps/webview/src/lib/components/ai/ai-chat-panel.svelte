@@ -246,11 +246,11 @@
     // Every seed is document-driven: pop the file picker first, and
     // only once a file is attached pre-fill the prompt. Cancelling the
     // picker abandons the seed and leaves the input as it was. The
-    // picker accepts text + PDF — the two formats the providers can
-    // read natively. Use `seedDraft` (not `setDraft`) so the
-    // chat-input's sync effect picks the change up; plain `setDraft`
-    // is reserved for the textarea's oninput so keystrokes don't
-    // re-trigger the sync and race with a stale getDraft read.
+    // picker accepts text, PDF and Word files. Use `seedDraft` (not
+    // `setDraft`) so the chat-input's sync effect picks the change up;
+    // plain `setDraft` is reserved for the textarea's oninput so
+    // keystrokes don't re-trigger the sync and race with a stale
+    // getDraft read.
     const res = await store.pickAttachment('text-or-pdf')
     if (!res.ok) return
     store.seedDraft(seed.prompt)

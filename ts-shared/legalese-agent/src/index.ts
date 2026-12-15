@@ -39,3 +39,4 @@ export * from './conversation-store.js'
 
 // Utilities
 export * from './text-positions.js'
+export * from './docx/docx-text.js'

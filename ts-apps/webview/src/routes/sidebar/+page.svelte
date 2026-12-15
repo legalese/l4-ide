@@ -393,7 +393,7 @@
     }
   })
 
-  // Pick a drafting-policy document (text or PDF) via the extension's
+  // Pick a drafting-policy document (text, PDF or Word) via the extension's
   // native file picker, reusing the AI chat attachment flow.
   async function pickDraftingPolicy() {
     if (!messenger) return
