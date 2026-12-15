@@ -1,0 +1,51 @@
+-- A prohibition that is broken is reported as a violation at the instant of the
+-- act that broke it (smucclaw/l4-ide#1167). It used to be reported as a missed
+-- deadline of an "obligatory action MUST NOT ...", which is the wording for a
+-- MUST that nobody carried out. A missed MUST keeps that wording.
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF
+    sublet
+    pay
+    repair
+    gamble HAS amount IS A NUMBER
+
+-- SHANT, broken by the act at 3
+GIVETH A DEONTIC Party Act
+strict MEANS PARTY Tenant SHANT sublet WITHIN 10
+
+#TRACE strict AT 0 WITH
+    PARTY Tenant DOES sublet AT 3
+
+-- MUST NOT is the same prohibition, written the other way
+GIVETH A DEONTIC Party Act
+`no subletting` MEANS PARTY Tenant MUST NOT sublet WITHIN 10
+
+#TRACE `no subletting` AT 0 WITH
+    PARTY Tenant DOES sublet AT 10
+
+-- a prohibition with a PROVIDED: the condition is part of what was prohibited
+GIVETH A DEONTIC Party Act
+`limited gambling` MEANS
+    PARTY Tenant SHANT gamble amt PROVIDED amt GREATER THAN 100 WITHIN 30
+
+#TRACE `limited gambling` AT 0 WITH
+    PARTY Tenant DOES gamble 150 AT 12
+
+-- control: a MUST that nobody carried out is still a missed deadline
+GIVETH A DEONTIC Party Act
+`must repair` MEANS PARTY Landlord MUST repair WITHIN 5
+
+#TRACE `must repair` AT 0 WITH
+    WAITUNTIL 6
+
+-- a RAND whose parts both failed at 5, one by breaking a prohibition and one by
+-- missing a deadline: the list of failures says which is which
+GIVETH A DEONTIC Party Act
+`tenant must pay` MEANS PARTY Tenant MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`landlord must not sublet` MEANS PARTY Landlord SHANT sublet WITHIN 10
+
+#TRACE `landlord must not sublet` RAND `tenant must pay` AT 0 WITH
+    PARTY Landlord DOES sublet AT 5
+    WAITUNTIL 6

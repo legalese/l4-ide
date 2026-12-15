@@ -700,6 +700,28 @@ DEONTIC BREACHED:
 
 That is `(PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)` with one event at 10. Written the other way round, it reports the same instant and the same two decisive failures; only the order of the lists follows the rule, and the first line names Q. The `at` is when the breach came to light; `NEVERMATCHESPARTY` and `NEVERMATCHESACT` are how a `WAITUNTIL` event prints.
 
+A broken prohibition (`SHANT`, `MUST NOT`) is reported as a violation at the instant of the act that broke it, and not as a deadline that was missed:
+
+```text
+DEONTIC BREACHED:
+  party
+    Tenant
+  who did action
+    sublet
+  at
+    3
+  violated the prohibition binding party
+    Tenant
+  who must not do the action
+    sublet
+  the violation was at
+    3
+```
+
+That is `PARTY Tenant SHANT sublet WITHIN 10` with the act `sublet` at 3.
+A prohibition that takes a `PROVIDED` condition prints it after the action.
+In a compound breach, the entries under `and at the same instant` and `and the breach names, in order` word a broken prohibition the same way.
+
 `l4 batch` gives the same answer as data: each object in `failures` has `effective` and `observed`, and the breach has the compound's `effective` and `observed` instants and `decisive`, the positions in `failures` of the decisive ones. `anchor` is the position of the one the scalars describe.
 
 ### A provisional breach

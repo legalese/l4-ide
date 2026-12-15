@@ -582,11 +582,11 @@ run-after.l4:576:1-577:36:
       Smoke OF (Customer OF "Alice")
     at
       5
-    surpassed the deadline of party
+    violated the prohibition binding party
       Customer OF "Alice"
-    who had to do obligatory action
-      MUST NOT Smoke buyer
-    before their deadline, which was at
+    who must not do the action
+      Smoke buyer
+    the violation was at
       5
 run-after.l4:579:1-581:37:
   FULFILLED

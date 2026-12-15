@@ -117,11 +117,11 @@ deontic-breach-semantics.l4:204:1-205:31:
       smoke
     at
       30
-    surpassed the deadline of party
+    violated the prohibition binding party
       Alice
-    who had to do obligatory action
-      MUST NOT smoke
-    before their deadline, which was at
+    who must not do the action
+      smoke
+    the violation was at
       30
 deontic-breach-semantics.l4:208:1-209:17:
   FULFILLED

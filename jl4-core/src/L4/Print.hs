@@ -2091,8 +2091,8 @@ instance LayoutPrinter BinOp where
 -- @BECAUSE@, so a reader can see the two ways.
 --
 -- Under a missed-deadline anchor the revealing event's three lines vouch for
--- the ANCHOR only — the event at that stamp surpassed that one deadline —
--- so the anchor prints first in the singleton's own words, and the full
+-- the ANCHOR only — the event at that stamp surpassed that one deadline, or
+-- broke that one prohibition — so the anchor prints first in the singleton's own words, and the full
 -- list follows under @and the breach names, in order@, a header that claims
 -- nothing about when each entry was revealed (a barrier's later failures
 -- are revealed by later events; the pass of 2026-09-15, round 2, found the
@@ -2126,6 +2126,16 @@ printReasonForBreachWith inst = \ case
         -- a declared breach under a missed-deadline stamp is not built by any
         -- constructor site (spec §6.1.1) but prints rather than crashes
         anchorLines = \ case
+          -- a broken prohibition is a violation at the instant of the act
+          -- that broke it, not a deadline that nobody met
+          MissedDeadline p action deadline _ | isProhibition action ->
+            [ "violated the prohibition binding party"
+            , i2 $ printWithLayout p
+            , "who must not do the action"
+            , i2 $ printProhibited action
+            , "the violation was at"
+            , i2 $ pretty (inst deadline)
+            ]
           MissedDeadline p action deadline t ->
             [ "surpassed the deadline of party"
             , i2 $ printWithLayout p
@@ -2158,12 +2168,35 @@ printReasonForBreachWith inst = \ case
         is -> "and at the same instant" :
           [ indent 2 (printFailure inst "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
 
+-- | Is this the action of a prohibition (@SHANT@, @MUST NOT@)? A failure on
+-- one is a violation, not a missed deadline: the prohibition is lost at the
+-- instant of the act that broke it ('L4.Evaluate.ValueLazy.Failure'). A
+-- broken prohibition is worded as a violation at its instant (smucclaw/
+-- l4-ide#1167, ruled by Meng 2026-12-15); the words themselves are decided
+-- by Claude 2026-12-15, pending Meng's review. A missed @MUST@ keeps its
+-- wording.
+isProhibition :: RAction Resolved -> Bool
+isProhibition a = a.modal == DMustNot
+
+-- | The action a prohibition forbids, without its @MUST NOT@, which the
+-- words around it already say: @gamble amt PROVIDED (amt GREATER THAN 100)@.
+printProhibited :: RAction Resolved -> Doc ann
+printProhibited MkAction {action, provided} =
+  hsep $ printActionPattern action : mprint "PROVIDED" provided
+
 -- | One failure of a compound breach, under a prefix (@BY @ under a declared
 -- anchor, nothing under a missed-deadline one). A party that owed an action
 -- gets its action and deadline on the lines below; a declared breach is one
 -- line, with its @BECAUSE@ if it has one; an entry that names nobody says so.
 printFailure :: LayoutPrinter a => (Rational -> Text) -> Doc ann -> Failure a -> Doc ann
 printFailure inst prefix = \ case
+  MissedDeadline p action deadline _ | isProhibition action -> vcat
+    [ prefix <> printWithLayout p
+    , indent 2 "who must not do the action"
+    , indent 4 $ printProhibited action
+    , indent 2 "the violation was at"
+    , indent 4 $ pretty (inst deadline)
+    ]
   MissedDeadline p action deadline _ -> vcat
     [ prefix <> printWithLayout p
     , indent 2 "who had to do obligatory action"
