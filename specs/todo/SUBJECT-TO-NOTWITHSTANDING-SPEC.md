@@ -1928,9 +1928,9 @@ It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is
 Meng, in chat on 2026-12-15 at 14:31 UTC, while §13 was being drafted: "If we need to revise the spec to undecline "output modification", I'm all for it."
 
 Meng's words are conditional ("if we need to").
-They respond to the question §13.8 Q3 asks, whether the passages of §13.5 reopen the construct; that those passages meet the condition is decided by Claude 2026-12-15, pending Meng's review.
+That they answer §13.8 Q3 (do the passages of §13.5 reopen the construct?), and that those passages meet the condition, are both decided by Claude 2026-12-15, pending Meng's review.
 
-**What is ruled.**
+**What is ruled, on that reading.**
 §12.1's decline of output modification (§2.4, written `QUALIFIED BY` in §6.5), taken on 2026-09-05, is withdrawn.
 Output modification is again a construct to be designed, and the disposition columns of §6.1 and §12.1 say so.
 
@@ -1938,7 +1938,7 @@ Output modification is again a construct to be designed, and the disposition col
 Its spelling: `QUALIFIED BY` stays a placeholder.
 Whether it is built as syntax or first as a check over existing code, as §12.1 chose for priority.
 The order of several pieces of advice that modify one result, which is §13.8 Q2.
-Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related work, this decline included, as temporary until keywords come; it is read here as covering this ruling too.
+Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related work, this decline included, as temporary and subject to modification once this spec is built out, with keywords expected in the long run; it is read here as covering this ruling too.
 
 **Evidence.**
 §13.5: four statute passages, found by a text search over the 361 of §13.1, in which one provision takes another provision's amount and changes it; the pilot's readers had no label for that and filed them under `PRIORITY` or `GLOBAL`.
@@ -1949,7 +1949,7 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 ## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
 
 > **Status: PROPOSED 2026-12-15, NOT RULED; nothing here is built.**
-> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered (§12.6).
+> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered, on the reading §12.6 records.
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 16 assertions that `l4 run` checks.
 
@@ -2060,8 +2060,8 @@ Witnesses, quoted from the deposits:
 - **Defeaters.** Value Added Tax Act 1994 s 85B(1) (`subjects/uk/value-added-tax-act-1994/registers/source-bundle/ukpga-1994-23.txt`): "Where a party makes a further appeal, notwithstanding that the further appeal is pending, value added tax … shall be payable or repayable in accordance with the determination of the tribunal or court against which the further appeal is made."
   The suspension it denies is not stated in subsection (1), so an encoding of subsection (1) alone has no defeater to drop.
   The rest of the section does hold exceptions while the further appeal is pending.
-  Under subsection (3), on an application by HMRC, the tribunal or court may disapply subsection (1) to protect the revenue.
-  Under subsections (4) to (6), on the original appellant's application, HMRC or the tribunal or court may limit or stay what is paid where financial extremity might result.
+  Under subsection (3), subsection (1) shall not apply where, on an application by HMRC, the tribunal or court considers it necessary for the protection of the revenue.
+  Under subsections (4) to (6), on the original appellant's application and where financial extremity might result, HMRC or the tribunal or court may decide how much is paid or repaid, require security, or stay the requirement to pay or repay.
   Subsection (7) ends all of these when the further appeal is determined.
   So the clause's claim is checkable with those named exceptions set aside: **turning the fact on never turns the conclusion off.**
   The companion file's §2a checks exactly that over every case, and the same check fails on a second encoding that writes the suspension in, which is its positive control.
@@ -2120,7 +2120,7 @@ The Western Australian section reads another Act, so it is §9.5's first escape 
 
 **Output modification is undeclined.**
 §12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
-Asked whether the four passages above reopen it, Meng answered on 2026-12-15 that if the spec needs revising to undecline it he is "all for it"; §12.6 records that, and that the passages are taken to meet his condition.
+Meng wrote on 2026-12-15 that if the spec needs revising to undecline it he is "all for it"; §12.6 records that, and Claude's reading that the four passages above meet his condition.
 
 ### 13.6 An override computed by search
 
