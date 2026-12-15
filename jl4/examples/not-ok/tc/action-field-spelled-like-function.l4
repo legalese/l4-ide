@@ -1,8 +1,7 @@
 -- A field name written as a placeholder in an action is refused when a
 -- function in scope has the same spelling, and the refusal is one diagnostic.
 --
--- `sum` is a field of `pay invoice`, and `IMPORT prelude` brings in a function
--- `sum`. `surcharge` is a field of `pay levy`, and this file defines a function
+-- `surcharge` is a field of `pay levy`, and this file defines a function
 -- `surcharge`. `amount due` is a field of `pay balance`, and this file defines a
 -- function `amount due` of a record. A field of any record is a placeholder
 -- where it is written in an argument, so the name has no other meaning than the
@@ -12,19 +11,17 @@
 -- the placeholder a name nothing else in scope has. The name is not reported as
 -- ambiguous, and the error is not repeated as a type mismatch or a note.
 --
--- Giving the placeholder another name makes all three rules check.
+-- Giving the placeholder another name makes both rules check.
 --
--- The golden for this file carries the position of the prelude's `sum`
--- (`prelude.l4`, line:column), so an edit to the prelude that moves `sum`
--- changes it.
-
-IMPORT prelude
+-- A function of the standard library with the same spelling as a field is
+-- refused in the same way. The command-line tests check that with a rule that
+-- imports `prelude`, not this file: a golden of a file that imports a library
+-- records the checker's log of where the library was found.
 
 DECLARE Actor IS ONE OF
     Buyer
 
 DECLARE Action IS ONE OF
-    `pay invoice` HAS sum IS A NUMBER
     `pay levy`    HAS surcharge IS A NUMBER
     `pay balance` HAS `amount due` IS A NUMBER
 
@@ -36,10 +33,6 @@ surcharge x MEANS x PLUS 1
 GIVEN inv IS AN Invoice
 GIVETH A NUMBER
 `amount due` inv MEANS inv's net TIMES 2
-
-GIVETH A DEONTIC Actor Action
-`field spelled like a prelude function` MEANS
-    PARTY Buyer MUST `pay invoice` sum WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
 `field spelled like a function of this file` MEANS
