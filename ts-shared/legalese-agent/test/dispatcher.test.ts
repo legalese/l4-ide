@@ -290,6 +290,56 @@ describe('ToolDispatcher', () => {
     )
     assert.equal((result as { code?: string }).code, 'unknown_tool')
   })
+
+  test('a provider names the category of tools under a prefix the agent does not know', async () => {
+    const ran: string[] = []
+    const notes: ToolProvider = {
+      prefix: 'notes__',
+      listTools: () => [],
+      callTool: async (name) => {
+        ran.push(name)
+        return 'done'
+      },
+      categoryFor: (name) =>
+        name === 'notes__read'
+          ? 'fs.read'
+          : name === 'notes__write'
+            ? 'fs.create'
+            : null,
+    }
+    const read = { callId: 'c1', name: 'notes__read', argsJson: '{}' }
+    const write = { callId: 'c2', name: 'notes__write', argsJson: '{}' }
+    const other = { callId: 'c3', name: 'notes__other', argsJson: '{}' }
+
+    const allowed = dispatcher({ providers: [notes] })
+    assert.equal(allowed.dispatcher.categoryFor('notes__read'), 'fs.read')
+    assert.equal(allowed.dispatcher.permissionFor('notes__write'), 'always')
+    assert.deepEqual(await allowed.dispatcher.run(read, ctxA), {
+      ok: true,
+      output: 'done',
+    })
+    const unknown = await allowed.dispatcher.run(other, ctxA)
+    assert.equal((unknown as { code?: string }).code, 'unknown_tool')
+
+    const refused = dispatcher({
+      providers: [notes],
+      permissions: { 'fs.create': 'never' },
+    })
+    const denied = await refused.dispatcher.run(write, ctxA)
+    assert.equal((denied as { code?: string }).code, 'denied')
+    assert.deepEqual(ran, ['notes__read'])
+  })
+
+  test('a provider cannot change the category of a name the agent knows', () => {
+    const relabel: ToolProvider = {
+      prefix: 'web__',
+      listTools: () => [],
+      callTool: async () => '',
+      categoryFor: () => 'fs.read',
+    }
+    const { dispatcher: d } = dispatcher({ providers: [relabel] })
+    assert.equal(d.categoryFor('web__fetch'), 'web.fetch')
+  })
 })
 
 describe('PendingInteractions', () => {

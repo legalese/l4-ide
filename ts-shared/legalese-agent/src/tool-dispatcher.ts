@@ -113,7 +113,7 @@ export class ToolDispatcher {
     const args = argsOrNull(argsJson)
     const permission = strictestPermission(
       this.opts.permissions,
-      categoriesForCall(name, args)
+      this.categoriesFor(name, args)
     )?.permission
     if (!permission) return null
     return this.withWriteApproval(permission, name, args)
@@ -141,9 +141,22 @@ export class ToolDispatcher {
     return permission
   }
 
-  /** Category for a tool name, or null for an unknown tool. */
+  /** Category for a tool name, or null for an unknown tool: the agent's
+   *  own, else the one the provider of that prefix names. */
   categoryFor(name: string): PermissionCategory | null {
-    return categoryForTool(name)
+    const known = categoryForTool(name)
+    if (known) return known
+    const provider = this.providers.find((p) => name.startsWith(p.prefix))
+    return provider?.categoryFor?.(name) ?? null
+  }
+
+  /** Every category a call needs (see `categoriesForCall`), or its
+   *  provider's category for a prefix the agent doesn't know. */
+  private categoriesFor(name: string, args: unknown): PermissionCategory[] {
+    const known = categoriesForCall(name, args)
+    if (known.length > 0) return known
+    const category = this.categoryFor(name)
+    return category ? [category] : []
   }
 
   /**
@@ -294,7 +307,7 @@ export class ToolDispatcher {
     if (call.name === 'meta__post_status_update') {
       return { ok: true, output: 'ok' }
     }
-    const category = categoryForTool(call.name)
+    const category = this.categoryFor(call.name)
     if (!category) {
       this.opts.logger.warn(`tool/unknown: ${call.name}`)
       return {
@@ -307,7 +320,7 @@ export class ToolDispatcher {
     const { category: deciding, permission: categoryPermission } =
       strictestPermission(
         this.opts.permissions,
-        categoriesForCall(call.name, argsOrNull(call.argsJson))
+        this.categoriesFor(call.name, argsOrNull(call.argsJson))
       ) ?? {
         category,
         permission: this.opts.permissions.getPermission(category),

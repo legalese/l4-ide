@@ -406,4 +406,9 @@ export interface ToolProvider {
   /** Text for the first turn that tells the model what this provider can
    *  reach when it doesn't advertise everything as a tool. */
   promptIndex?(): Promise<string | null>
+  /** The permission category of one of its tools, for a prefix the agent
+   *  doesn't know (`categoryForTool` returns null for it). Without it, or
+   *  when it returns null, the dispatcher refuses the tool as unknown. A
+   *  name the agent knows keeps its own category. */
+  categoryFor?(name: string): PermissionCategory | null
 }
