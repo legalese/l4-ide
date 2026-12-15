@@ -2,8 +2,11 @@
 -- spelling of a function the file imports. Each rule below is refused with one
 -- error, because no function can be compared.
 --
--- `sum` and `count` are each one function of `prelude`, and `max` is two. The
--- last rule gives its placeholder a name nothing else in scope has, and checks.
+-- `sum` and `count` are each one function of `prelude`, and `max` is two. Two
+-- rules use the name again, in their `PROVIDED`, and are refused once all the
+-- same. So is a rule whose `count` is no field of the action, which names the
+-- function of `prelude` and uses it again. The last rule gives its placeholder
+-- a name nothing else in scope has, and checks.
 
 IMPORT prelude
 
@@ -14,6 +17,7 @@ DECLARE Action IS ONE OF
     `pay invoice`  HAS sum IS A NUMBER
     `ship units`   HAS count IS A NUMBER
     `pay maximum`  HAS max IS A NUMBER
+    `ship boxes`   HAS quantity IS A NUMBER
     `pay in full`  HAS `amount paid` IS A NUMBER
 
 GIVETH A DEONTIC Actor Action
@@ -27,6 +31,18 @@ GIVETH A DEONTIC Actor Action
 GIVETH A DEONTIC Actor Action
 `field spelled like two functions of prelude` MEANS
     PARTY Buyer MUST `pay maximum` max WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of prelude, used again` MEANS
+    PARTY Buyer MUST `ship units` count PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like two functions of prelude, used again` MEANS
+    PARTY Buyer MUST `pay maximum` max PROVIDED max > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`name of a function of prelude that is no field, used again` MEANS
+    PARTY Buyer MUST `ship boxes` count PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
 
 GIVETH A DEONTIC Actor Action
 `field with a name nothing else has` MEANS

@@ -1,0 +1,103 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-refused-name-used-again-where-either-fits.l4
+  Hidden: no
+  Range: 32:26-32:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      double (defined at action-refused-name-used-again-where-either-fits.l4:23:1-7)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-refused-name-used-again-where-either-fits.l4
+  Hidden: no
+  Range: 32:53-32:59
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      double
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      double (defined at action-refused-name-used-again-where-either-fits.l4:32:26-32) of type NUMBER
+      double (defined at action-refused-name-used-again-where-either-fits.l4:23:1-7) of type FUNCTION FROM NUMBER TO NUMBER
+
+File: action-refused-name-used-again-where-either-fits.l4
+  Hidden: no
+  Range: 37:14-37:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      double (defined at action-refused-name-used-again-where-either-fits.l4:23:1-7)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-refused-name-used-again-where-either-fits.l4
+  Hidden: no
+  Range: 41:20-41:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      double (defined at action-refused-name-used-again-where-either-fits.l4:41:20-26)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-refused-name-used-again-where-either-fits.l4
+  Hidden: no
+  Range: 41:20-41:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      double
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      double (defined at action-refused-name-used-again-where-either-fits.l4:37:14-20) of type NUMBER
+      double (defined at action-refused-name-used-again-where-either-fits.l4:23:1-7) of type FUNCTION FROM NUMBER TO NUMBER
