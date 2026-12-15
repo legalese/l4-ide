@@ -274,6 +274,72 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     Text.count "MUST confirm" out `shouldBe` 1
     Text.count "MUST report" out `shouldBe` 0
 
+  -- The same contract, whose argument is a record that a function works out
+  -- and which only the report reads, to stop at the end of the term. The
+  -- report's check read the argument before the memo keyed the report, and
+  -- the confirmation, which reads nothing, was keyed by the call that makes
+  -- it, so the two were keyed apart at each window: a report 12 months late
+  -- left the client's confirmation 2,048 times, and 16 and 20 months late ran
+  -- for seconds and for minutes. The arguments of an operand's call are keyed
+  -- when the call is made ('L4.EvaluateLazy.Machine.keyOperandArguments').
+  describe "a monthly report that reads its argument and a confirmation that does not" $ do
+    it "leaves one confirmation after a report 12 months late, the argument a record a function returns" $ do
+      out <- evalBounded (periodContract ["PARTY Contractor DOES report AT 390"])
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 1
+      Text.count "MUST report" out `shouldBe` 0
+
+    it "is fulfilled by a late confirmation and a late report, 16 months late" $ do
+      out <- evalBounded (periodContract ["PARTY Client DOES confirm AT 510", "PARTY Contractor DOES report AT 510"])
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      out `shouldSatisfy` Text.isInfixOf "FULFILLED"
+      Text.count "MUST" out `shouldBe` 0
+
+    for_ guardedArguments \ (label, imports, declarations, parameterType, guard, next, first) ->
+      it ("walks them with " <> label <> " in place of the record, 12 months late") $ do
+        out <- evalBounded (readerAndNonReaderPair imports declarations parameterType guard next first 12)
+        out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+        Text.count "MUST confirm" out `shouldBe` 1
+        Text.count "MUST report" out `shouldBe` 0
+
+    -- The operands written as names that a WHERE declares: each operand is
+    -- evaluated through the name's thunk, not as the rule's own call.
+    it "leaves one confirmation after a report 12 months late, the operands named in a WHERE" $ do
+      out <- evalBounded (periodContractNamed False ["PARTY Contractor DOES report AT 390"])
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 1
+      Text.count "MUST report" out `shouldBe` 0
+
+    -- the same, with the names declared by a LET in front of the compound
+    it "leaves one confirmation after a report 12 months late, the operands named in a LET" $ do
+      out <- evalBounded (periodContractNamed True ["PARTY Contractor DOES report AT 390"])
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 1
+      Text.count "MUST report" out `shouldBe` 0
+
+  -- The arguments of an operand's call are keyed twice: by what they are before
+  -- the rule's body reads them, and by what they are after. Two rules that pass
+  -- the same value written in two ways, or an argument that is too deep to be
+  -- read as a shape, are joined by the second key when both rules read it, as
+  -- they were before the first was taken.
+  describe "two rules that each read an argument they are passed written differently" $ do
+    it "joins a record worked out by one helper and by another, 12 months late" $ do
+      out <- evalBounded twoPeriodHelpers
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 1
+      Text.count "MUST report" out `shouldBe` 0
+
+    it "joins a number passed as a call of a function and as a sum, 12 windows" $ do
+      out <- evalBounded bumpAndSum
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST act" out `shouldBe` 2
+
+    it "joins a nested argument that both read, 12 windows" $ do
+      out <- evalBounded $ guardedPair [] [] "NUMBER" "n GREATER THAN 100000"
+        (Text.intercalate " + " ("n" : replicate 30 "0" <> ["1"])) "1" 12
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST act" out `shouldBe` 2
+
   -- Rules that pass the next window an argument they compute, of each kind a
   -- contract passes: a date and a number of days, a field of a record, a
   -- record built from the previous one, a call, an IF, a CONSIDER. Each
@@ -800,6 +866,185 @@ monthlyPair imports declarations parameterType next first months = Text.unlines 
   , ""
   , "#TRACE `monthly report` (" <> first <> ") AT 0 WITH"
   , "  PARTY Contractor DOES report AT " <> Text.pack (show (30 * months))
+  ]
+
+-- | A contractor's monthly report and a client's monthly confirmation, as in
+-- 'monthlyPair', where the argument is a record of a month and a year, the next
+-- one is worked out by a function, and only the report checks the end of the
+-- term. The events are the trace's.
+periodContract :: [Text] -> Text
+periodContract events = Text.unlines $
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , "DECLARE Period HAS month IS A NUMBER, year IS A NUMBER"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`the period after` period MEANS"
+  , "  IF period's month EQUALS 12"
+  , "  THEN Period WITH month IS 1, year IS period's year + 1"
+  , "  ELSE Period WITH month IS period's month + 1, year IS period's year"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` period MEANS"
+  , "  IF period's year GREATER THAN 2035 THEN FULFILLED ELSE ("
+  , "  PARTY Contractor MUST report WITHIN 30"
+  , "  LEST (`monthly report` (`the period after` period)"
+  , "        RAND `monthly confirmation` (`the period after` period)))"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` period MEANS"
+  , "  PARTY Client MUST confirm WITHIN 30"
+  , "  LEST (`monthly report` (`the period after` period)"
+  , "        RAND `monthly confirmation` (`the period after` period))"
+  , ""
+  , "#TRACE `monthly report` (Period WITH month IS 1, year IS 2026) AT 0 WITH"
+  ] <> map ("  " <>) events
+
+-- | 'periodContract' with the operands of each rule's @LEST@ named in a @WHERE@,
+-- or, when the flag is set, in a @LET@ in front of the compound.
+periodContractNamed :: Bool -> [Text] -> Text
+periodContractNamed useLet events = Text.unlines $
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , "DECLARE Period HAS month IS A NUMBER, year IS A NUMBER"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`the period after` period MEANS"
+  , "  IF period's month EQUALS 12"
+  , "  THEN Period WITH month IS 1, year IS period's year + 1"
+  , "  ELSE Period WITH month IS period's month + 1, year IS period's year"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` period MEANS"
+  , "  IF period's year GREATER THAN 2035 THEN FULFILLED ELSE ("
+  , "  PARTY Contractor MUST report WITHIN 30"
+  ] <> named <>
+  [ ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` period MEANS"
+  , "  (PARTY Client MUST confirm WITHIN 30"
+  ] <> named <>
+  [ ""
+  , "#TRACE `monthly report` (Period WITH month IS 1, year IS 2026) AT 0 WITH"
+  ] <> map ("  " <>) events
+  where
+    named
+      | useLet =
+          [ "  LEST (LET r MEANS `monthly report` (`the period after` period) IN LET c MEANS `monthly confirmation` (`the period after` period) IN (r RAND c)))" ]
+      | otherwise =
+          [ "  LEST (r RAND c))"
+          , "  WHERE"
+          , "    r MEANS `monthly report` (`the period after` period)"
+          , "    c MEANS `monthly confirmation` (`the period after` period)"
+          ]
+
+-- | The monthly report and confirmation, each checking the end of the term, the
+-- report working out the next period with one function and the confirmation
+-- with another that means the same, one report 12 months late.
+twoPeriodHelpers :: Text
+twoPeriodHelpers = Text.unlines
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , "DECLARE Period HAS month IS A NUMBER, year IS A NUMBER"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`the period after` period MEANS"
+  , "  IF period's month EQUALS 12"
+  , "  THEN Period WITH month IS 1, year IS period's year + 1"
+  , "  ELSE Period WITH month IS period's month + 1, year IS period's year"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`the next period` period MEANS"
+  , "  IF period's month LESS THAN 12"
+  , "  THEN Period WITH month IS period's month + 1, year IS period's year"
+  , "  ELSE Period WITH month IS 1, year IS period's year + 1"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` period MEANS"
+  , "  IF period's year * 12 + period's month GREATER THAN 30000 THEN FULFILLED ELSE ("
+  , "  PARTY Contractor MUST report WITHIN 30"
+  , "  LEST (`monthly report` (`the period after` period)"
+  , "        RAND `monthly confirmation` (`the period after` period)))"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` period MEANS"
+  , "  IF period's year * 12 + period's month GREATER THAN 30000 THEN FULFILLED ELSE ("
+  , "  PARTY Client MUST confirm WITHIN 30"
+  , "  LEST (`monthly report` (`the next period` period)"
+  , "        RAND `monthly confirmation` (`the next period` period)))"
+  , ""
+  , "#TRACE `monthly report` (Period WITH month IS 1, year IS 2026) AT 0 WITH"
+  , "  PARTY Contractor DOES report AT 390"
+  ]
+
+-- | A pair of rules that each check their argument, one passing the next window
+-- @bump n@ and the other @n + 1@.
+bumpAndSum :: Text
+bumpAndSum = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  , "GIVEN k IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "bump k MEANS k + 1"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`x` n MEANS"
+  , "  IF n GREATER THAN 100000 THEN FULFILLED ELSE ("
+  , "  PARTY Alice MUST act WITHIN 1"
+  , "  LEST (`x` (bump n)"
+  , "        RAND `y` (bump n)))"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`y` n MEANS"
+  , "  IF n GREATER THAN 100000 THEN FULFILLED ELSE ("
+  , "  PARTY Bob MUST act WITHIN 1"
+  , "  LEST (`x` (n + 1)"
+  , "        RAND `y` (n + 1)))"
+  , ""
+  , "#TRACE `x` (1) AT 0 WITH"
+  , "  WAITUNTIL 12"
+  ]
+
+-- | 'monthlyPair' with the report reading its argument first, as an end-of-term
+-- guard does, and the confirmation not reading it.
+readerAndNonReaderPair :: [Text] -> [Text] -> Text -> Text -> Text -> Text -> Int -> Text
+readerAndNonReaderPair imports declarations parameterType guard next first months = Text.unlines $
+  imports <>
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , ""
+  ] <> declarations <>
+  [ ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` n MEANS"
+  , "  IF " <> guard <> " THEN FULFILLED ELSE ("
+  , "  PARTY Contractor MUST report WITHIN 30"
+  , "  LEST (`monthly report` (" <> next <> ")"
+  , "        RAND `monthly confirmation` (" <> next <> ")))"
+  , ""
+  , "GIVEN n IS A " <> parameterType
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` n MEANS"
+  , "  PARTY Client MUST confirm WITHIN 30"
+  , "  LEST (`monthly report` (" <> next <> ")"
+  , "        RAND `monthly confirmation` (" <> next <> "))"
+  , ""
+  , "#TRACE `monthly report` (" <> first <> ") AT 0 WITH"
+  , "  PARTY Contractor DOES report AT " <> Text.pack (show (30 * (months + 1)))
   ]
 
 -- | Arguments that a rule passes on and names but never reads: what they are

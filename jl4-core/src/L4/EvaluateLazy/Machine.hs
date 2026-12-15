@@ -408,6 +408,15 @@ data ContractMemo = MkContractMemo
     -- that has the same
   , eventsKeys :: !(Map Address EventsKey)
     -- ^ the key each list of events was first given ('eventListKey')
+  , primedArgs :: ![Reference]
+    -- ^ the arguments of the call that 'keyOperandArguments' keyed last, which
+    -- the operand that call returns is applied with ('memoKey', which takes
+    -- them). They stay set when that operand is not an obligation, as when the
+    -- call returns a @RAND@ or an @ROR@, and the next 'memoKey' then reads them.
+    -- That is harmless: they only decide which names get a second key, which is
+    -- the key of the value the name denotes, and equal keys of values mean equal
+    -- values, so a name has at worst one key too few, as when it was not keyed
+    -- before the rule read it, or one too many, which is also a key of its value.
   , shapes :: !(Map ShapeNode Int)
     -- ^ the number each shape of an expression was given ('KShape')
   , shapeCount :: !Int
@@ -417,7 +426,7 @@ data ContractMemo = MkContractMemo
   }
 
 emptyContractMemo :: ContractMemo
-emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty Map.empty 0
+emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty [] Map.empty 0
 
 -- | The memo with everything dropped but the count of shapes numbered so far.
 clearedMemo :: ContractMemo -> ContractMemo
@@ -446,26 +455,26 @@ resetContractMemo = do
 -- same rule reached through a second name for it, through a parameter, and from
 -- two or more rules that name each other, when the argument they pass on is
 -- a form that NOTE [Keying an expression by its shape] in 'referenceKey' reads
--- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others), and
--- the rules that receive it have either all read it or none has. An argument
--- in any other form is keyed by its reference and evaluated again.
+-- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others). An
+-- argument in any other form, or nested more than 'maximumShapeDepth' levels or
+-- made of more than 'maximumShapeNodes' nodes, is keyed by its reference and
+-- evaluated again, unless every rule that is passed it has evaluated it and it
+-- is a number, a text or data: NOTE [Keying an operand's arguments before its
+-- rule reads them].
 --
--- It does not catch a value that one rule has evaluated and another has not,
--- when that value has two keys: a value that a function returns (a date, a
--- number, a record) and a value that @JSONDECODE@ returns are keyed by what
--- they are once evaluated and by the call that makes them before, as
--- 'referenceKey' says where it keys a value. Two rules that pass such a value
--- to each other are applied twice at each window, as they were without the
--- memo. An example is a contractor's @monthly report@ and a client's
--- @monthly confirmation@, each @WITHIN 30@ and each continuing with
+-- A rule that reads its argument first, as an end-of-term guard does, and a rule
+-- that does not are joined, when they write the argument they pass on the same
+-- way in both, by keying the arguments of the call that applies them twice:
+-- NOTE [Keying an operand's arguments before its rule reads them]. A contractor's @monthly report@ and a
+-- client's @monthly confirmation@, each @WITHIN 30@ and each continuing with
 -- @LEST (monthly report (the period after period) RAND monthly confirmation
--- (the period after period))@, where @period@ is a record of a month and a
--- year, @the period after@ is a function that returns the next one, and only
--- the report checks the end of the term. The call is an argument that the
--- report has read and the confirmation has not, and with one late report the
--- result lists the confirmation 2,048 times at 12 months late. The same two
--- rules with the check in both, or in neither, or with the month as a number,
--- are caught. specs/as-built/eval-breach.md records this doubling.
+-- (the period after period))@, where @period@ is a record of a month and a year,
+-- @the period after@ is a function that returns the next one, and only the
+-- report checks the end of the term, are applied once at each window. Keyed
+-- only once the report had read it, the report's argument was a record and the
+-- confirmation's the call that makes it, and one late report left the
+-- confirmation listed 2,048 times at 12 months late. The cases that this does not
+-- join, and the numbers, are in specs/as-built/eval-breach.md.
 --
 -- The key ('AppliedKey') is the rule's syntax node by identity, what every
 -- name the rule uses denotes, the clock, and the events, each compared only
@@ -484,7 +493,7 @@ resetContractMemo = do
 -- returns the very value the first one did. What it does change: a trace
 -- (#EVALTRACE) shows that operand returning at once, without the steps the
 -- first application took.
-memoKey :: WHNF -> [Reference] -> Eval (Maybe AppliedKey)
+memoKey :: WHNF -> [Reference] -> Eval [AppliedKey]
 memoKey (ValObligation env (Left party) act (Left due) followup lest) [time, events] = do
   memoR <- asks (.contractMemo)
   reofferedR <- asks (.reofferedEvents)
@@ -513,11 +522,54 @@ memoKey (ValObligation env (Left party) act (Left due) followup lest) [time, eve
         _ -> (m { ruleNameKeys = IntMap.insert h [(syn, nameKeys0)] m.ruleNameKeys }, nameKeys0)
     clockKey <- referenceKey memoR time
     eventsKey <- eventListKey memoR reofferedR events
-    pure (Just (MkAppliedKey syn nameKeys clockKey eventsKey))
+    let byName = MkAppliedKey syn nameKeys clockKey eventsKey
+    case memo.primedArgs of
+      [] -> pure [byName]
+      primed -> do
+        atomicModifyIORef' memoR \ m -> (m { primedArgs = [] }, ())
+        -- the second key differs from the first only for an argument the rule
+        -- has evaluated, so a walk whose rules never read theirs works out none
+        let anyEvaluated = \ case
+              [] -> pure False
+              p : ps -> readIORef p.pointer >>= \ case
+                WHNF _ -> pure True
+                _ -> anyEvaluated ps
+        evaluated <- anyEvaluated primed
+        if not evaluated then pure [byName] else do
+          let named = [ (u, rf) | u <- names, Just rf <- [Map.lookup u env] ]
+          nowKeys <- nowArgumentKeys memoR primed (zip named nameKeys0)
+          pure $ byName : [ MkAppliedKey syn nowKeys clockKey eventsKey | nowKeys /= nameKeys0 ]
   where
     stableName :: a -> IO (StableName a)
     stableName x = Control.Exception.evaluate x >>= makeStableName
-memoKey _ _ = pure Nothing
+memoKey _ _ = pure []
+
+-- | The keys of a rule's names with each argument of the call that has been
+-- evaluated, and is a number, a text or data, keyed by what it is now
+-- ('evaluatedKey') in place of the key it was given before the rule read it,
+-- which 'referenceKey' keeps. Any other name keeps its key. See NOTE [Keying an
+-- operand's arguments before its rule reads them].
+nowArgumentKeys :: IORef ContractMemo -> [Reference] -> [((Unique, Reference), (Unique, ValueKey))] -> IO [(Unique, ValueKey)]
+nowArgumentKeys memoR primed = traverse \ ((u, rf), (_, before)) ->
+  if any (\ p -> p.address == rf.address) primed
+    then readIORef rf.pointer >>= \ case
+      WHNF (ValNumber n) -> pure (u, KNumber n)
+      WHNF (ValString t) -> pure (u, KString t)
+      WHNF v | dataValue v -> (u,) <$> evaluatedKey memoR rf
+      _ -> pure (u, before)
+    else pure (u, before)
+  where
+    -- the values that 'referenceKey' keys by what they are made of
+    dataValue = \ case
+      ValNil -> True
+      ValConstructor {} -> True
+      ValUnappliedConstructor {} -> True
+      ValCons {} -> True
+      ValDate {} -> True
+      ValTime {} -> True
+      ValDateTime {} -> True
+      _ -> False
+{-# NOINLINE nowArgumentKeys #-}
 
 ruleSyntaxHash :: RuleSyntax -> Int
 ruleSyntaxHash (MkRuleSyntax a b _ d _) = hashStableName a * 7919 + hashStableName b * 31 + hashStableName d
@@ -570,7 +622,10 @@ hashEventsKey = \ case
 -- function returns, which evaluated is that number and unevaluated is the
 -- call; a value that @JSONDECODE@ returns. Two rules applied to the same such
 -- value, one that has read it and one that has not, are then two entries
--- where one would do (a date: 2 obligations where 1 would do).
+-- where one would do (a date: 2 obligations where 1 would do), unless the
+-- reading is the rule's own, in the call that makes it an operand: an
+-- application has the key from before the rule reads its arguments and the key
+-- after (NOTE [Keying an operand's arguments before its rule reads them]).
 --
 -- The key of an expression is why a rule that passes @n + 1@, a record built
 -- from the previous one, a call or an @IF@ to the next rule is applied once
@@ -625,7 +680,9 @@ hashEventsKey = \ case
 -- argument, a declaration that assumes a name, is keyed by its reference, as is
 -- an expression nested more than 'maximumShapeDepth' deep or made of more than
 -- 'maximumShapeNodes' nodes: for those the application is evaluated again, as
--- when there was no memo. A name that neither the environment nor the
+-- when there was no memo, unless every rule that is passed it has evaluated it
+-- and it is a number, a text or data (NOTE [Keying an operand's arguments
+-- before its rule reads them]). A name that neither the environment nor the
 -- expression binds cannot be evaluated (the evaluator raises a scope error
 -- for it), and the shape tells such names apart by their unique.
 --
@@ -719,14 +776,41 @@ hashEventsKey = \ case
 -- is not a value. So two expressions with the same shape in the same
 -- environment come to the same value, or both raise an error.
 referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
-referenceKey memoR rf0 = do
-  walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef maximumBodyNodes <*> newIORef [] <*> newIORef Map.empty <*> newIORef maxBound
-  go walk (8 :: Int) rf0
+referenceKey memoR rf0 = referenceKeyWith False memoR rf0
+
+-- | The key of a reference by what it is now, when it has been evaluated to a
+-- number, a string or a value made of data: not the key that 'referenceKey'
+-- kept for it from before it was evaluated, and not the key of another
+-- reference to the same value object. Any other reference, one not yet
+-- evaluated or a function, has the key 'referenceKey' gives it.
+-- NOTE [Keying an operand's arguments before its rule reads them] says why an
+-- application has both.
+evaluatedKey :: IORef ContractMemo -> Reference -> IO ValueKey
+evaluatedKey memoR rf0 = referenceKeyWith True memoR rf0
+
+referenceKeyWith :: Bool -> IORef ContractMemo -> Reference -> IO ValueKey
+referenceKeyWith byValue memoR rf0 = do
+  memo0 <- readIORef memoR
+  thunk0 <- readIORef rf0.pointer
+  case if byValue && evaluatedData thunk0 then Nothing else Map.lookup rf0.address memo0.referenceKeys of
+    Just k -> do
+      case thunk0 of
+        WHNF v | not (atomic v) -> void (objectKey v k)
+        _ -> pure ()
+      pure k
+    Nothing -> case thunk0 of
+      WHNF (ValNumber n) -> pure (KNumber n)
+      WHNF (ValString t) -> pure (KString t)
+      _ -> do
+        walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef maximumBodyNodes <*> newIORef [] <*> newIORef Map.empty <*> newIORef maxBound <*> pure byValue
+        go walk top rf0
   where
+    top = 8 :: Int
     go walk d rf = do
       memo <- readIORef memoR
       thunk <- readIORef rf.pointer
-      case Map.lookup rf.address memo.referenceKeys of
+      let byWhatItIs = walk.byValue && d == top && evaluatedData thunk
+      case if byWhatItIs then Nothing else Map.lookup rf.address memo.referenceKeys of
         Just k -> do
           -- once evaluated, let a second reference to the same value find it
           case thunk of
@@ -786,7 +870,7 @@ referenceKey memoR rf0 = do
                           unless closed $ remember walk rf running k pointed
                           keepIf closed rf v k
           WHNF v -> do
-            known <- knownObject v
+            known <- if walk.byValue && d == top then pure Nothing else knownObject v
             case known of
               Just k -> pure k
               Nothing -> do
@@ -797,7 +881,9 @@ referenceKey memoR rf0 = do
                   -- deep, however many windows it has been passed through
                   Just k -> do
                     unless closed $ remember walk rf running k pointed
-                    keepIf closed rf v k
+                    -- by what it is now, the key is not kept, and is not that
+                    -- recorded for the object by an earlier key of it
+                    if walk.byValue && d == top then pure k else keepIf closed rf v k
                   Nothing -> objectKey v (KAddress rf.address)
           Unevaluated tids e env -> do
             (k, pointed, closed) <- closedSince walk $ if Set.null tids && d > 0
@@ -830,6 +916,10 @@ referenceKey memoR rf0 = do
     atomic = \ case
       ValNumber _ -> True
       ValString _ -> True
+      _ -> False
+    evaluatedData = \ case
+      WHNF ValClosure {} -> False
+      WHNF _ -> True
       _ -> False
     -- A value already evaluated, by what it is made of: a constructor by its
     -- unique and the keys of its fields, and a list by its cells, as the
@@ -1212,6 +1302,11 @@ data Walk = MkWalk
     -- ^ the place, counted from the outermost function being read, of the
     -- outermost function that a way back has pointed at since it was last
     -- reset ('closedSince')
+  , byValue :: !Bool
+    -- ^ whether the key asked for is that of the reference by what it is now
+    -- ('evaluatedKey'), and not the one it was first given ('referenceKey'); it
+    -- is a field here and not an argument so that the many local functions of
+    -- 'referenceKeyWith' do not each take one more
   }
 
 -- | Run a step of working out a key, and say whether the key it works out is
@@ -1714,6 +1809,7 @@ backward val = withPoppedFrame $ \ case
   Just f@(App1 rs mTy) -> do
     case val of
       ValClosure givens e env' -> do
+        keyOperandArguments rs
         env'' <- matchGivens givens f rs
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
@@ -1727,7 +1823,7 @@ backward val = withPoppedFrame $ \ case
         continueRef events
       ValROp env op rexpr1 rexpr2 -> do
         -- make sure to reassemble the operation after returning
-        pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, record1 = Nothing, ..}
+        pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, record1 = [], ..}
         -- apply the arguments of the left hand expression to the
         -- expression, once it is a rule (see 'applyOperand')
         pushFrame (ContractFrame (ROperand rs))
@@ -2205,7 +2301,7 @@ backwardContractFrame val = \ case
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
-    pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, record2 = Nothing, ..}
+    pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, record2 = [], ..}
     -- pass the arguments to the regulative expression (see 'applyOperand')
     pushCFrame (ROperand args)
     maybeEvaluate env rexpr2
@@ -2317,20 +2413,27 @@ backwardContractFrame val = \ case
 applyOperand :: WHNF -> [Reference] -> Machine Config
 applyOperand rule args = do
   useMemo <- asks (.memoOperands)
-  mkey <- if useMemo then memoKey rule args else pure Nothing
-  case mkey of
-    Nothing -> apply
-    Just key -> do
+  keys <- if useMemo then memoKey rule args else pure []
+  case keys of
+    [] -> apply
+    _ -> do
       memoR <- asks (.contractMemo)
       memo <- liftIO (readIORef memoR)
-      case lookup key =<< IntMap.lookup (appliedHash key) memo.applied of
-        Just result -> continueBackward result
-        Nothing -> do
+      let looked = [ (key, lookup key =<< IntMap.lookup (appliedHash key) memo.applied) | key <- keys ]
+      case [ result | (_, Just result) <- looked ] of
+        result : _ -> do
+          -- one application has every key it was given, so the ones that did
+          -- not find it are recorded too
+          case [ key | (key, Nothing) <- looked ] of
+            [] -> pure ()
+            missing -> liftIO (insertApplied memoR missing result)
+          continueBackward result
+        [] -> do
           -- the compound's own frame, just below, records the result when
           -- the operand returns to it
           withPoppedFrame \ case
-            Just (ContractFrame (RBinOp1 f)) -> pushFrame (ContractFrame (RBinOp1 f {record1 = Just key}))
-            Just (ContractFrame (RBinOp2 f)) -> pushFrame (ContractFrame (RBinOp2 f {record2 = Just key}))
+            Just (ContractFrame (RBinOp1 f)) -> pushFrame (ContractFrame (RBinOp1 f {record1 = keys}))
+            Just (ContractFrame (RBinOp2 f)) -> pushFrame (ContractFrame (RBinOp2 f {record2 = keys}))
             Just f -> pushFrame f
             Nothing -> pure ()
           apply
@@ -2339,18 +2442,82 @@ applyOperand rule args = do
       pushFrame (App1 args Nothing)
       continueBackward rule
 
+-- | NOTE [Keying an operand's arguments before its rule reads them]
+--
+-- An operand is applied through the memo once it has been evaluated to a rule
+-- ('applyOperand'), and evaluating a rule that opens with a guard on its
+-- argument, @IF period's year GREATER THAN 2035 THEN FULFILLED ELSE (PARTY ...)@,
+-- reads the argument on the way. A value that a function returns, which
+-- includes a record that a call builds, has one key before it is evaluated (the
+-- call) and another after (what it is made of): see 'referenceKey'. So a rule
+-- that guards was keyed by the record, and a rule that does not, applied to the
+-- same value, by the call, and the two were applied twice at each window.
+--
+-- 'keyOperandArguments' keys each argument of the call that makes a rule an
+-- operand before the rule can read it, and 'referenceKey' keeps that first key.
+-- Both rules are then keyed by the call, and joined, when they pass the
+-- argument written the same way. Two rules that pass it written differently
+-- (two functions that work out the same record, a call @bump n@ and a sum
+-- @n + 1@) have different first keys, and an argument that the shape cannot
+-- read, one nested past 'maximumShapeDepth' or made of more than
+-- 'maximumShapeNodes' nodes, is keyed by its reference, which differs at every
+-- application. What these have in common is what they are once a rule has
+-- evaluated them. So an application of a rule from such a call has two keys:
+-- the arguments as they were first keyed, and the arguments that have been
+-- evaluated as what they are now ('nowArgumentKeys', with 'evaluatedKey'),
+-- when that is not the same. It is joined to an earlier application that has
+-- either, and remembered under both ('insertApplied'). Two expressions with the
+-- same shape in the same environment come to the same value, and two values
+-- with the same key are equal, so a join by either key is as safe as each.
+--
+-- The call whose arguments are keyed is the one under 'ROperand', whether the
+-- operand is the call itself, a call in tail position of a function that the
+-- operand is, or a name that a @WHERE@ or @LET@ declares, whose thunk's
+-- 'UpdateThunk' frame is looked through. A call that has other frames above
+-- 'ROperand' is not keyed first: its arguments have the key they have when the
+-- operand is applied, which is by what they are if the rule has evaluated
+-- them, and by the call if it has not. Two rules that pass an argument written
+-- differently are joined only when both have evaluated it: otherwise their
+-- first keys differ, and only an application that has evaluated the argument
+-- has a second.
+-- Working a key out reads thunks and environments and evaluates nothing, so
+-- keying an argument early cannot raise an error that the argument would raise
+-- or run a call that never ends.
+keyOperandArguments :: [Reference] -> Eval ()
+keyOperandArguments rs = do
+  useMemo <- asks (.memoOperands)
+  when useMemo do
+    stackRef <- asks (.stack)
+    s <- liftIO (readIORef stackRef)
+    case dropWhile isUpdateThunk s.frames of
+      ContractFrame (ROperand _) : _ -> do
+        memoR <- asks (.contractMemo)
+        unless (null rs) $ liftIO do
+          traverse_ (referenceKey memoR) rs
+          atomicModifyIORef' memoR \ m -> (m { primedArgs = rs }, ())
+      _ -> pure ()
+  where
+    isUpdateThunk = \ case
+      UpdateThunk _ -> True
+      _ -> False
+
 -- | Record an operand's result in the memo under its key, if it has one, and
 -- return the result evaluated, so that an application answered from the memo
 -- returns the very object this one does.
-recordOperand :: Maybe AppliedKey -> WHNF -> Eval WHNF
-recordOperand Nothing val = pure val
-recordOperand (Just key) val = do
+recordOperand :: [AppliedKey] -> WHNF -> Eval WHNF
+recordOperand [] val = pure val
+recordOperand keys val = do
   memoR <- asks (.contractMemo)
   liftIO do
     result <- Control.Exception.evaluate val
-    atomicModifyIORef' memoR \ m ->
-      (m { applied = IntMap.insertWith (<>) (appliedHash key) [(key, result)] m.applied }, ())
+    insertApplied memoR keys result
     pure result
+
+-- | Remember an application's result under each of its keys.
+insertApplied :: IORef ContractMemo -> [AppliedKey] -> WHNF -> IO ()
+insertApplied memoR keys result =
+  atomicModifyIORef' memoR \ m ->
+    (foldl' (\ m' key -> m' { applied = IntMap.insertWith (<>) (appliedHash key) [(key, result)] m'.applied }) m keys, ())
 
 maybeEvaluate :: Environment -> MaybeEvaluated -> Machine Config
 maybeEvaluate env = either (continueExpr env) continueBackward

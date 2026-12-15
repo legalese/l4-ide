@@ -269,12 +269,6 @@ GIVETH A DEONTIC Party Action
   WAITUNTIL 6
 ```
 
-A duty can also be listed several times when a rule hands the next period a date.
-Take a monthly report and a monthly confirmation that each continue with the next month's two rules and pass them `period PLUS 30`, where `period` is a date, and suppose only the report rule reads the date, to stop at the end of the term.
-L4 then does not see that the two rules pass the same date, and a trace that ends with one report late lists the confirmation once for each month that went by: 12 times for a report 12 months late and 60 times for one 60 months late.
-The copies are one duty, and a trace that goes on to perform it gives `FULFILLED` as it would without them.
-To see it listed once, let both rules read the date (the end-of-term check in both), or pass the month as a number, which L4 recognises whether or not a rule reads it.
-
 ## Related pages
 
 - [Regulative rules](README.md): the parts of a rule and `#TRACE`
