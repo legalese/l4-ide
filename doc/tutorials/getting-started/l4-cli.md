@@ -447,7 +447,7 @@ A record is written the same way, `{"Pair": {"left": 5, "right": 6}}`, while a r
 An `EITHER` is `{"RIGHT": [value]}` or `{"LEFT": [value]}`, a `MAYBE` is its value or `null`, and a choice that carries nothing is its name.
 
 A `#TRACE` left in the file runs for each line too, and its result appears in `output` beside the function's.
-Some files that `l4 run` runs give a type error here on every case: among them, any that uses `GIVEN … YIELD`, and any rule whose action puts `EXACTLY` on an argument before its last.
+Some files that `l4 run` runs give a type error here on every case: among them, any that uses `GIVEN … YIELD`.
 If a `#TRACE` ends in a breach for a missed deadline, the result is `{"breached": {"type": "deadline_missed", ...}}`: `eventParty`, `eventAction` and `timestamp` describe the event that showed the deadline had passed, and `obligatedParty`, `obligationAction` and `deadline` describe the duty that was missed.
 When that event is a `WAITUNTIL`, `eventParty` and `eventAction` read `NEVERMATCHESPARTY` and `NEVERMATCHESACT`, since a `WAITUNTIL` only moves the clock.
 `obligationAction` is the action as the rule writes it, so an input of the rule shows by its name: `MUST pay n`, not the amount.

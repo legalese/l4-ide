@@ -88,7 +88,12 @@ The differences kept are those two: one breach against every failure named, and 
 
 `l4 batch` against `l4 run`: each file with a `#TRACE` in that corpus, with an `@export` added.
 241 files give `#TRACE` results under `l4 run`; `main` reads back 0 of the 24 in this repository's `ok/`, `legal/` and `doc/` (measured), and 230 of the 241 read back now, with 1,290 `#TRACE` results and no verdict different (fulfilled, breached or open).
-Of the 11 that do not, 3 are in this repository: `legal/promissory-note.l4` and `doc/courses/advanced/module-a3-contracts-examples.l4` (`check/wrong-argument-count`), and `doc/courses/foundation/module-7-examples.l4` (`check/unknown-identifier`).
+Of the 11 that did not, 3 are in this repository: `legal/promissory-note.l4` and `doc/courses/advanced/module-a3-contracts-examples.l4` (`check/wrong-argument-count`), and `doc/courses/foundation/module-7-examples.l4` (`check/unknown-identifier`).
+The first two failed because an argument of an action that has parts of its own, `(EXACTLY ...)`, printed without its brackets and read back as part of the arguments after it (`Print.hs`, `patternArguments`).
+They read back since the printer brackets it, with an `@export` added to each (measured on 2026-12-15 on these two files only; the other nine were not run again, and the 230 above is the count before the change).
+The head of a `FOLLOWED BY` is bracketed when it is a `FOLLOWED BY` or an `EXACTLY` too: written bare, `(a FOLLOWED BY b) FOLLOWED BY rest` reads back as `a FOLLOWED BY (b FOLLOWED BY rest)`, which matches a list of two or more, and `(EXACTLY 1) FOLLOWED BY rest` as an `EXACTLY` of `1 FOLLOWED BY rest`.
+So is a constructor at the head whose last argument is an `EXACTLY`: bare, `(Pair a (EXACTLY 1)) FOLLOWED BY rest` reads back as `Pair a (EXACTLY (1 FOLLOWED BY rest))`, which does not check.
+`batch-action-args.l4` has all three, the last at the head and in the tail of a `FOLLOWED BY`; the first answers a different verdict if it is not bracketed (measured on 2026-12-15).
 `CLAUDE.md` section 3.2.1's differential needs a harness `main` does not have, so this comparison stands in for it.
 
 ## Tests that pin it

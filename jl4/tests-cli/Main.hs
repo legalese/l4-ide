@@ -486,6 +486,10 @@ evalTraceLineBreakFixture = fixtureDir </> "evaltrace-line-break.l4"
 batchRuleOperandsFixture :: FilePath
 batchRuleOperandsFixture = fixtureDir </> "batch-rule-operands.l4"
 
+batchActionArgsFixture, batchActionArgsInputs :: FilePath
+batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
+batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
+
 breachTraceFixture, breachInputsFixture :: FilePath
 breachTraceFixture  = fixtureDir </> "breach-trace.l4"
 breachInputsFixture = fixtureDir </> "breach-inputs.json"
@@ -724,6 +728,7 @@ main = do
   -- Sanity check fixtures exist (test suite must be run from repo root).
   for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
        , breachTraceFixture, breachInputsFixture, batchRuleOperandsFixture
+       , batchActionArgsFixture, batchActionArgsInputs
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
        , langEnHintFixture, langEnThenHeFixture, langTagCaseFixture
@@ -4153,6 +4158,37 @@ spec bin = do
       code `shouldBe` ExitSuccess
       unless ("\"status\":\"success\"" `isInfixOf` sout) $
         expectationFailure (sout ++ "\n--- stderr ---\n" ++ serr)
+
+    -- A rule prints on one line, where an argument of its action that has parts
+    -- of its own reads as one with the arguments after it: `transfer (EXACTLY
+    -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
+    -- takes `100 recipient`. Every row then failed, whatever the exported
+    -- function was, though the file runs under `l4 run`.
+    it "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last" $ do
+      Output code sout serr <- runL4 bin ["batch", batchActionArgsFixture, "--inputs", batchActionArgsInputs]
+      let said = sout ++ "\n--- stderr ---\n" ++ serr
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ said)
+      objField row "status" `shouldBe` Just (String "success")
+      -- the exported function's answer is the last of the row's results
+      let results = case objField row "output" of
+            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
+            _ -> []
+      (take 1 (reverse results) :: [Value]) `shouldBe` [Number 4]
+      -- and each #TRACE comes back as it does under `l4 run`
+      runEnv <- jsonEnvelope bin ["run", batchActionArgsFixture, "--json"]
+      let runResults = case objField runEnv "results" of
+            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "value"] ]
+            _ -> []
+      length runResults `shouldBe` 12
+      let verdict = \ case
+            String "FULFILLED" -> "fulfilled" :: String
+            _ -> "open"
+      -- one of them, a payment of 99 where 100 is due, is still open
+      map verdict (take 12 results) `shouldBe` map verdict runResults
+      map verdict runResults `shouldBe` "fulfilled" : "open" : replicate 10 "fulfilled"
 
     -- Batch prints a module and parses it again per row, so this is a round trip
     -- of every #TRACE in that file: rules under HENCE and LEST, in brackets, and
