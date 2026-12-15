@@ -76,11 +76,6 @@ breach-clocks.l4:44:1-47:17:
     before their deadline, which was at
       5
     and the breach names, in order
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          1
       Q
         who had to do obligatory action
           MUST y
@@ -116,11 +111,6 @@ breach-clocks.l4:49:1-52:17:
           MUST y
         before their deadline, which was at
           10
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          1
 breach-clocks.l4:63:1-64:17:
   DEONTIC BREACHED:
     party

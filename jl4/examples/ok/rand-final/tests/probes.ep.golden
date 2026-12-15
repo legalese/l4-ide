@@ -112,14 +112,15 @@ barrierErr MEANS
     PARTY Q DOES y AT 7
 
 -- d04 H, and smucclaw/l4-ide#1167's open ROR: P's alternative is lost at 5,
--- Q's is still open at 6. Today the residual prints P's breach, then OR and
--- Q's duty. Under N17 (ruled 2026-10-26, not built) the lost alternative is
--- dropped and the ROR waits on Q's.
+-- Q's is still open at 6. Before N17 the residual printed P's breach, then
+-- OR and Q's duty. Under N17 (ruled 2026-10-26, built in the S2 build's
+-- PR 3a) the lost alternative is dropped and the ROR waits on Q's.
 #TRACE px ROR qy10 AT 0 WITH
     WAITUNTIL 6
 
--- d04 U: both alternatives lost, P's at an earlier entry than Q's. Today the
--- breach lists P as well as Q; under N17 P's alternative was dropped at 6.
+-- d04 U: both alternatives lost, P's at an earlier entry than Q's. Before
+-- N17 the breach listed P as well as Q; under N17 P's alternative is dropped
+-- at 6, and the breach names Q alone.
 #TRACE px ROR qy10 AT 0 WITH
     WAITUNTIL 6
     WAITUNTIL 11
@@ -160,16 +161,19 @@ barrierErr MEANS
     WAITUNTIL 6
     PARTY Q DOES y AT 8
 
--- d09 M. P's act at 1 fulfils the ROR's right alternative, but the ROR runs
--- its left over the whole trace first, and Q's act at 3 meets a guard that
--- divides by zero: today, the error. Under N17 the right's fulfilment at 1
--- would settle the choice before the left's error. Either way l4 pauses an
--- ROR operand between events, where a stepped model ends it at each event.
+-- d09 M. P's act at 1 fulfils the ROR's right alternative. Before N17 the
+-- ROR ran its left over the whole trace first, and Q's act at 3 met a guard
+-- that divides by zero: the error. Under N17 the right's fulfilment at 1
+-- settles the choice before the left's error: FULFILLED. Either way l4
+-- pauses an ROR operand between events, where a stepped model ends it at
+-- each event.
 #TRACE FULFILLED RAND (qyErr10 ROR px) AT 0 WITH
     PARTY P DOES x AT 1
     PARTY Q DOES y AT 3
 
--- d09 O. The other direction: recorded today as FULFILLED, by Q at 2.
+-- d09 O. The other direction: FULFILLED by Q at 2 before N17. Under N17 R's
+-- act at 1 reaches the right's guard, which divides by zero, before Q's act
+-- at 2 settles the choice: the error.
 #TRACE FULFILLED RAND (qx10 ROR rzErr10) AT 0 WITH
     PARTY R DOES z AT 1
     PARTY Q DOES x AT 2

@@ -49,6 +49,9 @@ GIVETH A DEONTIC Person Action
 GIVETH A DEONTIC Person Action
 `del and refuse` MEANS `plain del` RAND `refuse leg`
 
+-- Since NORM-LOG-SPEC N17 (S2 build PR 3a) this ROR runs in step: FULFILLED
+-- settles it before the event that reaches the left's division, so it
+-- answers FULFILLED and no longer shows an exception in a trace.
 GIVETH A DEONTIC Person Action
 `div then fulfilled` MEANS `div leg` ROR FULFILLED
 

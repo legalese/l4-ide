@@ -1,10 +1,14 @@
--- An ROR's alternatives and the order things happen in, before NORM-LOG-SPEC
+-- An ROR's alternatives and the order things happen in, under NORM-LOG-SPEC
 -- N17 (ruled 2026-10-26: every alternative steps on every event, a breached
 -- one is dropped, the first fulfilled settles the choice) and card S1 of the
 -- Semantics Rulings bench (2026-12-15: a refusal waits, an error is reported
--- at the event where it happens, in either written order). This file records
--- what l4 answers before they are built, so the change shows as moved
--- goldens. The cases come from the denotational-semantics probes d04 and d09.
+-- at the event where it happens, in either written order). The file's first
+-- commit recorded what l4 answered before N17 was built, so the S2 build's
+-- PR 3a shows as moved goldens. N17 is built there, except for an ROR whose
+-- alternative could write a record, refuse, read an unknown input or hold a
+-- barrier, which still runs one alternative after the other; S1's held
+-- refusal is not built. The cases come from the denotational-semantics
+-- probes d04 and d09.
 DECLARE Party IS ONE OF P, Q, R
 DECLARE Act IS ONE OF x, y, z
 
@@ -31,7 +35,7 @@ GIVETH A DEONTIC Party Act
 qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
 
 -- d04 A. Q's guard errs at 1; P fulfils the left at 2. Before N17 the left
--- runs over the whole trace first and is fulfilled, so the right never runs.
+-- ran over the whole trace first and was fulfilled, so the right never ran.
 -- Under N17 and S1 the right steps on the event at 1 and its error is
 -- reported there.
 #TRACE px ROR qyErr AT 0 WITH
@@ -43,9 +47,12 @@ qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
     PARTY Q DOES y AT 1
     PARTY P DOES x AT 2
 
--- d04 C. A refusal at 1, a fulfilment at 2, in both orders. Before N17 the
--- first order is FULFILLED (the right never runs) and the second refuses.
--- Under S1 the refusal waits and the fulfilment outweighs it, in both.
+-- d04 C. A refusal at 1, a fulfilment at 2, in both orders. One alternative
+-- after the other, the first order is FULFILLED (the right never runs) and
+-- the second refuses. Under S1 the refusal waits and the fulfilment
+-- outweighs it, in both; that is not built, so an ROR whose alternative can
+-- refuse still runs one alternative after the other, and these answer as
+-- they did before N17.
 #TRACE px ROR qyRef AT 0 WITH
     PARTY Q DOES y AT 1
     PARTY P DOES x AT 2
@@ -65,7 +72,7 @@ qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
     PARTY Q DOES y AT 8
 
 -- d04 O and d09 N. P fulfils the right at 1; Q's act at 3 meets the left's
--- guard, which divides by zero. Before N17 the left runs first: the error.
+-- guard, which divides by zero. Before N17 the left ran first: the error.
 -- Under N17 the fulfilment at 1 settles the choice before the event at 3.
 #TRACE qyErr10 ROR px AT 0 WITH
     PARTY P DOES x AT 1
@@ -77,14 +84,30 @@ qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
 
 -- An alternative that can write a record. P fulfils the right at 1 and
 -- records it; Q's act at 3 meets the left's guard, which divides by zero.
--- Today it answers the error, as d04 O above does. The change that puts an
--- ROR in step leaves an ROR whose alternatives can write running one after
--- the other until N18 (a losing alternative's records tagged and skipped) is
--- built, so this answer is meant to stay when d04 O's moves, and to move
--- when N18 lands.
+-- It answers the error, as d04 O above did before N17: an ROR whose
+-- alternatives can write still runs one after the other until N18 (a losing
+-- alternative's records tagged and skipped) is built, so this answer stayed
+-- when d04 O's moved, and is meant to move when N18 lands.
 GIVETH A DEONTIC Party Act
 pxRecords MEANS PARTY P MUST x WITHIN 5 HENCE RECORD `done` IS TRUE HENCE FULFILLED
 
 #TRACE qyErr10 ROR pxRecords AT 0 WITH
     PARTY P DOES x AT 1
     PARTY Q DOES y AT 3
+
+-- Two shapes from BreachClocksSpec's generator (cases 80 and 37 of
+-- `generated 240`), where an alternative is lost before the ROR can know it:
+-- its breach waits inside an RAND whose other operand is still open. SEESAW
+-- dates an ROR's loss at the LATER of its alternatives' instants, so P's
+-- miss at 5 decides here, not R's at 2 behind it, nor Q's at 7.
+#TRACE (PARTY P MUST x WITHIN 5) ROR (((PARTY R MUST y WITHIN 2) RAND (PARTY Q MUST z WITHIN 9)) RAND (PARTY Q MUST y WITHIN 7)) AT 0 WITH
+  (WAITUNTIL 2)
+  (WAITUNTIL 8)
+
+-- And with the lost RAND nested one level deeper, beside an ROR: R's miss
+-- at 10 decides, not Q's at 2 inside the RAND.
+#TRACE ((PARTY P MUST x WITHIN 9) ROR (((PARTY Q MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 12)) RAND (PARTY Q MUST z WITHIN 2))) ROR (PARTY R MUST x WITHIN 10) AT 0 WITH
+  (WAITUNTIL 12)
+  PARTY P DOES x AT 16
+  (WAITUNTIL 17)
+  PARTY Q DOES z AT 20

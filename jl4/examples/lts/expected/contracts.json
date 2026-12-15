@@ -473,19 +473,6 @@
     "steps": [
       {
         "clock": null,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "B"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": null,
         "outcome": {
           "operator": "or",
           "result": "fulfilled",
@@ -686,6 +673,24 @@
         "scrutiny": "consumed"
       },
       {
+        "clock": 4,
+        "event": {
+          "action": "delivery",
+          "at": 4,
+          "kind": "act",
+          "party": "S"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "B"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
         "clock": null,
         "outcome": {
           "operator": "or",
@@ -737,6 +742,24 @@
           "what": "matched"
         },
         "scrutiny": "consumed"
+      },
+      {
+        "clock": 4,
+        "event": {
+          "action": "delivery",
+          "at": 4,
+          "kind": "act",
+          "party": "S"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "B"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,

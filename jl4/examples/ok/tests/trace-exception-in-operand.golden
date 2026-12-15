@@ -7,7 +7,7 @@ trace-exception-in-operand.l4:29:5-31:26:
     
       OTHERWISE
     
-trace-exception-in-operand.l4:64:1-74:
+trace-exception-in-operand.l4:67:1-74:
   The model refuses to answer:
     not modelled
   
@@ -18,7 +18,7 @@ trace-exception-in-operand.l4:64:1-74:
   │└ `refuse leg` OR FULFILLED
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
-trace-exception-in-operand.l4:65:1-74:
+trace-exception-in-operand.l4:68:1-74:
   FULFILLED
   ─────
   ┌ EVALTRACE OF `fulfilled then refuse`, 0, (LIST (EVENT OF Bob, deliver, 9))
@@ -26,7 +26,7 @@ trace-exception-in-operand.l4:65:1-74:
   │┌ a
   │└ FULFILLED OR `refuse leg`
   └ FULFILLED
-trace-exception-in-operand.l4:66:1-67:
+trace-exception-in-operand.l4:69:1-67:
   The model refuses to answer:
     not modelled
   
@@ -37,7 +37,7 @@ trace-exception-in-operand.l4:66:1-67:
   │└ `refuse leg` AND `plain del`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
-trace-exception-in-operand.l4:67:1-67:
+trace-exception-in-operand.l4:70:1-67:
   The model refuses to answer:
     not modelled
   
@@ -48,23 +48,15 @@ trace-exception-in-operand.l4:67:1-67:
   │└ `plain del` AND `refuse leg`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
-trace-exception-in-operand.l4:68:1-71:
-  Division by zero in the operation:
-  DIVIDED BY
-  
+trace-exception-in-operand.l4:71:1-71:
+  FULFILLED
   ─────
   ┌ EVALTRACE OF `div then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
-  │┌ LIST (EVENT OF Bob, deliver, 9)
-  │├ (EVENT OF Bob, deliver, 9) FOLLOWED BY (LIST )
-  ││┌ EVENT OF Bob, deliver, 9
-  ││└ EVENT OF (...), (...), 9
-  │└ LIST EVENT OF (...), (...), 9, ...
   ├ a OF b, c
   │┌ a
   │└ `div leg` OR FULFILLED
-  │• ↯ division by zero
-  └ ↯ division by zero
-trace-exception-in-operand.l4:69:1-73:
+  └ FULFILLED
+trace-exception-in-operand.l4:72:1-73:
   The value
     3
   reached a CONSIDER that has no branch for it.
@@ -78,7 +70,7 @@ trace-exception-in-operand.l4:69:1-73:
   │└ `nonex leg` OF 3 OR FULFILLED
   │• ↯ non-exhaustive patterns
   └ ↯ non-exhaustive patterns
-trace-exception-in-operand.l4:70:1-73:
+trace-exception-in-operand.l4:73:1-73:
   I could not continue evaluating, because I needed to know the value of
     gate
   but it is an assumed term.
@@ -95,7 +87,7 @@ trace-exception-in-operand.l4:70:1-73:
   │└ `stuck leg` OF gate OR FULFILLED
   │• ↯ stuck
   └ ↯ stuck
-trace-exception-in-operand.l4:71:1-59:
+trace-exception-in-operand.l4:74:1-59:
   The model refuses to answer:
     not modelled
   

@@ -63,13 +63,6 @@ section-given-import-contract-call.l4:130:1-132:15:
       MUST deliver
     before their deadline, which was at
       10
-    and the breach names, in order
-      Alice BECAUSE "late"
-      Bob
-        who had to do obligatory action
-          MUST deliver
-        before their deadline, which was at
-          10
 section-given-import-contract-call.l4:134:1-136:15:
   FULFILLED
 section-given-import-contract-call.l4:138:1-140:15:
@@ -86,13 +79,6 @@ section-given-import-contract-call.l4:138:1-140:15:
       MUST deliver
     before their deadline, which was at
       10
-    and the breach names, in order
-      Bob
-        who had to do obligatory action
-          MUST deliver
-        before their deadline, which was at
-          10
-      Alice BECAUSE "late"
 section-given-import-contract-call.l4:142:1-144:15:
   FULFILLED
 section-given-import-contract-call.l4:146:1-148:15:
@@ -185,7 +171,6 @@ section-given-import-contract-call.l4:170:1-172:15:
           MUST deliver
         before their deadline, which was at
           10
-      Alice BECAUSE "late"
 section-given-import-contract-call.l4:174:1-176:15:
   DEONTIC BREACHED:
     party

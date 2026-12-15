@@ -212,6 +212,12 @@ data Verdict
   | Other Text.Text                        -- ^ a residual, or anything else, printed
   deriving stock (Eq, Show)
 
+-- | A residual, and not an error ('verdictOf' prints both as 'Other').
+isResidual :: Verdict -> Bool
+isResidual = \ case
+  Other t -> not ("error: " `Text.isPrefixOf` t)
+  _       -> False
+
 verdictOf :: EvalDirectiveResult -> Verdict
 verdictOf res = case res.result of
   Reduction (Reduced (MkNF (ValBreached r))) ->
@@ -275,9 +281,19 @@ runModule = runModuleWith True apiDefaultPolicy
 -- smucclaw/l4-ide#1069's option A (Note [Operands in step] in
 -- "L4.EvaluateLazy.Machine"): that is C1's baseline.
 runModuleWith :: Bool -> TracePolicy -> Text.Text -> IO [Verdict]
-runModuleWith inStep policy src = do
+runModuleWith inStep = runModuleCfg (\ cfg -> cfg {operandsInStep = inStep})
+
+-- | 'runModule' with a @RAND@'s operands in step but every @ROR@ run one
+-- alternative after the other, as before NORM-LOG-SPEC N17: C1's
+-- comparison of the two orders for a @RAND@, which N17's drop would
+-- otherwise mix in wherever an @ROR@ is open at the end of the stream.
+runModuleRandInStep :: Text.Text -> IO [Verdict]
+runModuleRandInStep = runModuleCfg (\ cfg -> cfg {rorInStep = False}) apiDefaultPolicy
+
+runModuleCfg :: (EvalConfig -> EvalConfig) -> TracePolicy -> Text.Text -> IO [Verdict]
+runModuleCfg change policy src = do
   cfg0 <- resolveEvalConfig (Just fixedNow) policy
-  let cfg = cfg0 {operandsInStep = inStep}
+  let cfg = change cfg0
   case checkWithImports (vfsFromList []) src of
     Left errs -> do
       expectationFailure ("typecheck failed: " <> show errs)
@@ -517,13 +533,26 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         (n, refused b) `shouldBe` (n, False)
         (n, settled b) `shouldBe` (n, settled a)
 
-    it "report the same, residuals included, run in step as run one operand after the other, with the ledger and without" do
+    -- restated for NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): an
+    -- ROR in step drops a lost alternative from the residual it leaves, so
+    -- the residuals are compared with the ROR run one alternative after the
+    -- other, and the next case compares the ROR in step on its verdicts
+    it "report the same, residuals included, run in step as run one operand after the other, with the ledger and without (every ROR run one alternative after the other)" do
       for_ [("with the ledger" :: Text.Text, moduleForLedger cs), ("without", moduleFor cs)] \ (label, src) -> do
-        inStep <- runModule src
+        inStep <- runModuleRandInStep src
         oneAfterOther <- runModuleWith False apiDefaultPolicy src
         (label, length inStep, length oneAfterOther) `shouldBe` (label, length cs, length cs)
         for_ (zip3 [0 :: Int ..] inStep oneAfterOther) \ (n, a, b) ->
           (label, n, a) `shouldBe` (label, n, b)
+
+    it "report the same verdicts with every ROR in step too, and leave a residual where one operand after the other leaves one" do
+      for_ [("with the ledger" :: Text.Text, moduleForLedger cs), ("without", moduleFor cs)] \ (label, src) -> do
+        inStep <- runModule src
+        oneAfterOther <- runModuleWith False apiDefaultPolicy src
+        (label, length inStep, length oneAfterOther) `shouldBe` (label, length cs, length cs)
+        for_ (zip3 [0 :: Int ..] inStep oneAfterOther) \ (n, a, b) -> case b of
+          Other _ -> (label, n, isResidual a) `shouldBe` (label, n, True)
+          _       -> (label, n, a) `shouldBe` (label, n, b)
 
     it "report the same traced as untraced (every directive traced, as the REPL traces them)" do
       for_ [("with the ledger" :: Text.Text, moduleForLedger cs), ("without", moduleFor cs)] \ (label, src) -> do
