@@ -243,8 +243,8 @@ data RBinOp1 = MkRBinOp1
   , rexpr2 :: MaybeEvaluated
   , args :: [Reference] -- ^ the arguments to the remaining contract expr
   , env :: Environment
-  , record1 :: Maybe AppliedKey
-    -- ^ the key the left operand's result is recorded under in the memo when
+  , record1 :: [AppliedKey]
+    -- ^ the keys the left operand's result is recorded under in the memo when
     -- it returns here, if it was keyed and not answered from the memo. Kept
     -- in this frame rather than in one of its own, so that a chain of RANDs,
     -- one per window, holds no more frames than it did without the memo.
@@ -255,7 +255,7 @@ data RBinOp2 = MkRBinOp2
   { op :: RBinOp
   , rval1 :: WHNF
   , env :: Environment
-  , record2 :: Maybe AppliedKey
+  , record2 :: [AppliedKey]
     -- ^ the same, for the right operand
   }
   deriving stock Show
