@@ -1928,9 +1928,10 @@ It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is
 Meng, in chat on 2026-12-15 at 14:31 UTC, while §13 was being drafted: "If we need to revise the spec to undecline "output modification", I'm all for it."
 
 Meng's words are conditional ("if we need to").
-That they answer §13.8 Q3 (do the passages of §13.5 reopen the construct?), and that those passages meet the condition, are both decided by Claude 2026-12-15, pending Meng's review.
+Asked whether this record should stay ANSWERED or become a proposal, he confirmed it, in chat at 16:14 UTC the same day: "12.6 can stay ANSWERED."
+So his words answer §13.8 Q3 (do the passages of §13.5 reopen the construct?), and the condition is taken as met.
 
-**What is ruled, on that reading.**
+**What is ruled.**
 §12.1's decline of output modification (§2.4, written `QUALIFIED BY` in §6.5), taken on 2026-09-05, is withdrawn.
 Output modification is again a construct to be designed, and the disposition columns of §6.1 and §12.1 say so.
 
@@ -1949,7 +1950,7 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 ## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
 
 > **Status: PROPOSED 2026-12-15, NOT RULED; nothing here is built.**
-> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered, on the reading §12.6 records.
+> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered (§12.6).
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 16 assertions that `l4 run` checks.
 
@@ -2120,7 +2121,7 @@ The Western Australian section reads another Act, so it is §9.5's first escape 
 
 **Output modification is undeclined.**
 §12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
-Meng wrote on 2026-12-15 that if the spec needs revising to undecline it he is "all for it"; §12.6 records that, and Claude's reading that the four passages above meet his condition.
+Meng wrote on 2026-12-15 that if the spec needs revising to undecline it he is "all for it", and confirmed the same day that the record of that, §12.6, stays ANSWERED.
 
 ### 13.6 An override computed by search
 
@@ -2154,7 +2155,7 @@ That restates §2.9's design rule (materialise, then check again) and widens it 
 1. **Q1. One construct or several?** A `local`-shaped construct with a selector (provision, class, fact) and a layer (defeaters, facts, or time), covering `PRIORITY`, `GLOBAL`, the fact usages and repeal savings (§13.4); or a construct per usage.
 2. **Q2. Must advice on one result be ordered, or shown to commute,** as `HOMOICONICITY-SPEC.md` Q3 recommends for automatic effects (§13.5)?
 3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
-   **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined, on Meng's conditional answer and the reading of it recorded there.
+   **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined.
 4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
    Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit that ruling more easily than a weave passed around as a value.
 5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
