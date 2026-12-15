@@ -21,8 +21,9 @@
 > An action written out in an obligation as its own constructor applied to its fields is read too, on the pattern itself.
 > Only a bare member of the party type in the performer field is compared (`ok/regulative-value-actor-constructor`, `not-ok/tc/value-actor-constructor`).
 > The check refuses only what it can decide when the file is checked, two different data constructors as party and performer (decided by Claude 2026-12-14, pending Meng), and reads a call to a rule through the rule's body.
-> **Ruled (Meng, 2026-12-14):** a `MUST` or `MAY` whose action is a constructor with arguments, and whose first actor field is its object (`hire Alice`), is refused, as the same action in an event written with positional fields already was ([#1033](https://github.com/legalese/l4-ide/pull/1033), which also checks named-field events).
+> **Ruled (Meng, 2026-12-14):** an obligation whose action is a constructor with arguments, and whose first actor field is its object (`hire Alice`), is refused, as the check already refuses the events with such actions ([#1033](https://github.com/legalese/l4-ide/pull/1033)).
 > Condition: a rule file that checked before can now fail; the workaround is to write the performer first.
+> Not part of the ruling: on 2026-12-14 `l4 check` refused `PARTY Employer MAY hire Alice WITHIN 10` the same way.
 > User-facing guide:
 > [`doc/concepts/legal-modeling/actors-and-actions.md`](../../doc/concepts/legal-modeling/actors-and-actions.md).
 > Theory & bibliography: [`ACTOR-ACTIONS-THEORY.md`](../../doc/concepts/legal-modeling/ACTOR-ACTIONS-THEORY.md).
