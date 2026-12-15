@@ -1952,7 +1952,7 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 > **Status: PROPOSED 2026-12-15, NOT RULED; nothing here is built.**
 > §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review; §13.8 lists the questions that are Meng's, of which Q3 is answered (§12.6).
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
-> The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 16 assertions that `l4 run` checks.
+> The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 17 assertions that `l4 run` checks.
 
 §8 item 1 asked for real examples of each pattern, and §10 measured the read side only.
 This section measures the write side on statute text, sorts what it finds into §2's taxonomy, §9 and §11, and proposes semantics for what does not fit.
@@ -2066,6 +2066,7 @@ Witnesses, quoted from the deposits:
   Subsection (7) ends all of these when the further appeal is determined.
   So the clause's claim is checkable with those named exceptions set aside: **turning the fact on never turns the conclusion off.**
   The companion file's §2a checks exactly that over every case, and the same check fails on a second encoding that writes the suspension in, which is its positive control.
+  The check is one-sided: a rule that never concludes passes it, so §2a also asserts that the rule concludes in a case where the fact holds; and a rule that bars by its own condition (the Newfoundland and Labrador definition below) passes it too, so choosing the layer stays with the encoder.
 - **The body may still read the fact.** Social Security (Contributions) (Jersey) Order 1975 (`subjects/je/social-security-contributions-order-1975/registers/source-bundle/ro_6108.txt`): contributions "may be paid notwithstanding the person’s death".
   The death is the rule's own antecedent, so masking the fact would break the rule; only the defeaters keyed on it may go.
   The second reader put this passage in valid time (the entitlement is fixed as it stood immediately before the death); on either reading the death stays in the antecedent.
@@ -2081,6 +2082,8 @@ Witnesses, quoted from the deposits:
 **What follows, proposed.**
 Neither "mask the fact" nor "drop the defeaters" covers all the passages alone: masking breaks the Jersey order, and dropping defeaters misses the Newfoundland definition.
 Both are `local`, at different layers, and so are "notwithstanding section 3" (drop a named defeater) and "notwithstanding any other law" (drop a class).
+Seen from the provision that yields, dropping it from the prevailing provision's defeaters is §2.8's `around` declining `proceed()`, which is how §13.3 files `PRIORITY` and `GLOBAL`: one edge seen from its two ends.
+Only the 50 fact passages were sorted and run as `local`; the `PRIORITY` and `GLOBAL` passages were not.
 So one construct with two parameters, a **selector** (a provision, a class of provisions, or a fact) and a **layer** (the defeaters, the facts, or time, meaning the rule version or the valid time), would cover `PRIORITY`, `GLOBAL`, the fact usages and the repeal savings.
 That is a proposal for Meng (§13.8 Q1), not a ruling.
 In a closed-world encoding the defeater layer is mostly a checked property rather than a computation, because the bar it drops is usually general law that the encoding does not hold.
@@ -2101,22 +2104,27 @@ A search finds only the wordings it looks for, so four is a floor, not a count.
 Meng's example (2026-12-15): A1, "Parking fees are $2 an hour on weekdays and $3 an hour on weekends, subject to rule A2"; A2, "If, on a public holiday, the usual hourly parking fee would be an odd number, then increase it by one dollar."
 "The usual hourly parking fee" is A2's name for what §2.8 calls `proceed()`, the result beneath A2, and the woven rule is A2 applied to A1 (companion §1).
 
-**Two pieces of advice on one result need an order the text seldom gives.**
+**Two pieces of advice on one result need an order, which the text may or may not state.**
 Add A3, "A senior pays half the hourly parking fee."
 With A2 outermost a senior pays 1.5 on a weekend holiday, and with A3 outermost 2; the two weavings disagree in 2 of the 8 cases, and the companion asserts all of it.
 The order also decides whether A2 is defined at all: "odd number" presupposes a whole number, the prelude's `odd 1.5` is an evaluation error rather than `FALSE`, and with A3 beneath A2 the fee A2 reads can be 1.5.
 Proposed: adopt here the recommendation of `HOMOICONICITY-SPEC.md` Q3 ("Effect Ordering", written for automatic effects on obligations, in a spec that is itself OPEN), so that the two specs would say one thing: require confluence where possible, declare an order where not, and have the compiler warn about advice on one result that is neither ordered nor shown to commute.
-Over finite inputs, commuting is checked by enumeration, as the companion does; over `NUMBER` it would be a question for `l4 prove`, which this section has not tried.
+Over finite inputs, commuting is checked by enumeration, as the companion does; over `NUMBER`, `l4 prove` decides it: in a probe it refuted commuting for a surcharge and a halving (fee 3, holiday, senior) and proved that a 0.92 discount and a halving commute for every number, and it refuses `DATE`.
+Some statutes state the order themselves: the California Welfare and Institutions Code stacks reductions on one amount and gives each its base, "… as reduced by subdivisions (a) and (b) of Section 11450.01, shall be reduced by 2.7 percent …" (`subjects/us/ca/welfare-and-institutions-code-division-9-part-3-chapter-2/registers/source-bundle/ca-wic-div9-part3-ch2-arts5-6-foster-care-computation-payment-of-aid-2026-10.lines.txt`).
+How often the order is left unstated was not measured.
 
-**"Otherwise" marks `proceed()`.**
-Drafters write the result beneath the present provision as "would otherwise", "not otherwise" or "apart from this section":
+**"Otherwise" reads the result without this provision.**
+Drafters write the result without the present provision as "would otherwise", "not otherwise" or "apart from this section":
 
 - State Development Act 2025 (WA) (`subjects/au/wa/state-development-act-2025/registers/source-bundle/mrdoc_49491.txt`): "Subsection (1) applies despite any provision of the designated Act that would otherwise limit the matters to which regard may be had in making the designated decision."
 - Maryland Code, Tax–General title 10, subtitle 8 (`subjects/us/md/annotated-code-of-maryland-tax-general-article-title-10-income/registers/source-bundle/tax-general-title-10-subtitle-8-returns.txt`): "a nonresident individual who is not otherwise required to file a return shall file a return if …".
 - Protection from Eviction Act 1977 s 4(3) (`subjects/uk/protection-from-eviction-act-1977/registers/source-bundle/ukpga-1977-43.txt`): "Without prejudice to any power of the court apart from this section to postpone the operation or suspend the execution of an order for possession, …".
 
-Inside one instrument a compiler could produce "this result with every advice except this provision's" as an ordinary named function, under the materialising design rule §2.9 sets for amendments (a rule, not a build); with an order declared, that is `proceed()`.
-It could instead be evaluated as a `local` over which advice is in force, as `EVAL UNDER RULES EFFECTIVE AT` is over the rule version; that would inherit the limits that pin's ruling lists (it cannot cover a closure's body, an obligation's deadline, or values past its depth).
+Inside one instrument a compiler could produce "this result with every advice except this provision's" as an ordinary named function, under the materialising design rule §2.9 sets for amendments (a rule, not a build).
+With an order declared, that equals `proceed()` only when this provision is outermost on the result: with A3 outermost, A2's `proceed()` is A1 alone, while every advice except A2's is A3 over A1.
+Statutes also name a level by the provision they leave out, which `proceed()` cannot say: the Old Age Security Act (Canada) reads the amount of a full monthly pension "calculated without regard to subsection 7(5)", and IRC s 56(a)(5) reads "the deduction allowable under section 169 (without regard to section 291)".
+In the commons deposits at `93cf0547b`, 45 lines in 20 files say "without regard to [sub]section N" and 102 lines in 29 files "apart from [sub]section N" (line counts, not classified); §13.1's five phrases did not include these idioms.
+It could instead be evaluated as a `local` over which advice is in force, as `EVAL UNDER RULES EFFECTIVE AT` is over the rule version; that would inherit the limits that pin's ruling lists (it cannot cover a closure's body, an obligation's deadline, or values past its depth), whose warnings are ruled but not built.
 The Western Australian section reads another Act, so it is §9.5's first escape and needs `HOMOICONICITY-SPEC.md` R10.
 
 **Output modification is undeclined.**

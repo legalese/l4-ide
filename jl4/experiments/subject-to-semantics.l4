@@ -146,6 +146,9 @@ GIVETH A BOOLEAN
 
 #ASSERT `a pending appeal is no bar to` `R1, the sum is payable`
 #ASSERT NOT `a pending appeal is no bar to` `R1 as a careless encoding`
+-- The check above is one-sided: a rule that never concludes would pass it too.
+-- So also assert that R1 does conclude in a case where the appeal is pending.
+#ASSERT `R1, the sum is payable` (order TRUE FALSE TRUE)
 
 §§ `2b. The fact is deemed away: the rule runs with the fact set otherwise`
 
