@@ -46,6 +46,9 @@ A tool named by its variable that is not there, or is not what it says, is a fai
 ## What it checks
 
 On 2026-10-26, with the `l4` built from the explore branch (`mengwong/lowering-explore`), mCRL2 202607.0, TLC 2.19 on Java 21 and NuSMV 2.7.0, the run made 287 checks and passed all of them, in 40 to 50 seconds with `JOBS=4`, under Python 3.9 and 3.14.
+On 2026-12-15, with the `l4` installed from `unstable` at `9e4d6f1a1f74` and this harness at the commit that reads `NOTIFY` rows, mCRL2 202607.0 (arm64), TLC from the `tla2tools.jar` of the tlaplus `v1.8.0` release (it reports `TLC2 Version 2026.12.15.015602`, rev `5e4bb0c`) on Java 14.0.1 and NuSMV 2.7.1, the run made 287 checks and passed all of them, with and without `RELEASE=1`, in about 40 seconds with `JOBS=4`.
+NuSMV 2.7.1's macOS archive is x86_64 only and links libraries under `/opt/local/lib`; that run used a copy whose three load paths were rewritten to system copies (`install_name_tool -change`) and re-signed ad hoc.
+Earlier the same day, before that fix, the run failed 46 of the 287 checks: `l4 run` had begun printing a recipient-qualified `RECORD` as `NOTIFY` (#868), and the parser dropped those rows.
 
 **Exploration.**
 Each fixture of `fixtures.tsv` is explored once per fairness variant it names, with the seven properties of `properties.tsv`, `--json` and `--emit`.
