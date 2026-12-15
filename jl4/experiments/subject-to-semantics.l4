@@ -1,0 +1,280 @@
+-- The "subject to" family, desugared into today's L4.
+-- Companion to specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md §13, which is PROPOSED, not ruled.
+-- Every rule below is invented for illustration; no statute is quoted.
+-- Nothing here is new syntax: each section shows the plain L4 that a future construct would elaborate to,
+-- and each #ASSERT is a claim that `l4 run` checks.
+
+IMPORT prelude
+IMPORT daydate
+
+TIMEZONE IS "Etc/UTC"
+
+§ `1. After-advice on an amount, and why two of them need an order`
+
+-- A1. Parking fees are $2 an hour on weekdays and $3 an hour on weekends, subject to rule A2.
+-- A2. If, on a public holiday, the usual hourly parking fee would be an odd number, then increase it by one dollar.
+-- A3. A senior pays half the hourly parking fee. (Added here to give A1 a second piece of advice.)
+
+DECLARE `kind of day` IS ONE OF weekday, weekend
+
+DECLARE `parking facts`
+    HAS `the kind of day` IS A `kind of day`
+        `it is a public holiday` IS A BOOLEAN
+        `the driver is a senior` IS A BOOLEAN
+
+GIVEN f IS A `parking facts`
+GIVETH A NUMBER
+`A1, the fee beneath all advice` f MEANS
+    CONSIDER f's `the kind of day`
+    WHEN weekday THEN 2
+    WHEN weekend THEN 3
+
+-- "An odd number" presupposes a whole number: the prelude's `odd 1.5` is an evaluation error, not FALSE.
+-- Under A1 alone the fee is always whole; once A3 can halve it beneath A2, it is not.
+-- This encoding reads "odd" as "odd whole number", so a fee of 1.5 is not odd.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is an odd whole number` n MEANS FLOOR n EQUALS n AND odd n
+
+-- A2 is a function of the fee beneath it.
+-- "The usual hourly parking fee" is A2's name for that input: in the advice model it is what proceed() returns.
+GIVEN f IS A `parking facts`
+      `the usual hourly parking fee` IS A NUMBER
+GIVETH A NUMBER
+`A2, the holiday adjustment` f `the usual hourly parking fee` MEANS
+    IF f's `it is a public holiday` AND `is an odd whole number` `the usual hourly parking fee`
+    THEN `the usual hourly parking fee` PLUS 1
+    ELSE `the usual hourly parking fee`
+
+GIVEN f IS A `parking facts`
+      fee IS A NUMBER
+GIVETH A NUMBER
+`A3, the senior's half` f fee MEANS
+    IF f's `the driver is a senior`
+    THEN fee DIVIDED BY 2
+    ELSE fee
+
+-- With A1 and A2 alone there is one weaving, and "the usual fee" is unambiguous.
+GIVEN f IS A `parking facts`
+GIVETH A NUMBER
+`A1 subject to A2` f MEANS `A2, the holiday adjustment` f (`A1, the fee beneath all advice` f)
+
+-- With A3 as well, "the usual fee" could mean A1 alone, or A1 with A3 applied; the text does not say.
+-- The two orders of weaving are two different laws.
+GIVEN f IS A `parking facts`
+GIVETH A NUMBER
+`the fee, A2 outermost` f MEANS
+    `A2, the holiday adjustment` f (`A3, the senior's half` f (`A1, the fee beneath all advice` f))
+
+GIVEN f IS A `parking facts`
+GIVETH A NUMBER
+`the fee, A3 outermost` f MEANS
+    `A3, the senior's half` f (`A2, the holiday adjustment` f (`A1, the fee beneath all advice` f))
+
+GIVEN d IS A `kind of day`, h IS A BOOLEAN, s IS A BOOLEAN
+GIVETH A `parking facts`
+facts d h s MEANS
+    `parking facts` WITH
+        `the kind of day` IS d
+        `it is a public holiday` IS h
+        `the driver is a senior` IS s
+
+`every parking case` MEANS
+    LIST facts weekday FALSE FALSE, facts weekday FALSE TRUE, facts weekday TRUE FALSE, facts weekday TRUE TRUE,
+         facts weekend FALSE FALSE, facts weekend FALSE TRUE, facts weekend TRUE FALSE, facts weekend TRUE TRUE
+
+#ASSERT `A1 subject to A2` (facts weekend TRUE FALSE) EQUALS 4
+#ASSERT `A1 subject to A2` (facts weekday TRUE FALSE) EQUALS 2
+
+-- A weekend holiday, a senior: 1.5 one way, 2 the other.
+#ASSERT `the fee, A2 outermost` (facts weekend TRUE TRUE) EQUALS 1.5
+#ASSERT `the fee, A3 outermost` (facts weekend TRUE TRUE) EQUALS 2
+-- A weekday holiday, a senior: 2 one way, 1 the other.
+#ASSERT `the fee, A2 outermost` (facts weekday TRUE TRUE) EQUALS 2
+#ASSERT `the fee, A3 outermost` (facts weekday TRUE TRUE) EQUALS 1
+
+-- The confluence check, by enumeration: the two weavings disagree in exactly these 2 of the 8 cases.
+#ASSERT count (filter (GIVEN f YIELD NOT (`the fee, A2 outermost` f EQUALS `the fee, A3 outermost` f)) `every parking case`) EQUALS 2
+
+§ `2. "Despite a fact": one idea, three layers of the environment`
+
+§§ `2a. The fact is no bar: a defeater keyed on the fact is dropped`
+
+-- R1. Despite a pending appeal, a sum ordered to be paid is payable unless the order has been set aside.
+-- The bar R1 denies (suspension pending appeal) is general law and is not encoded anywhere in this file.
+-- So in a closed-world encoding, "despite" adds no conjunct; it is a claim about the rule that can be checked:
+-- turning the fact on never turns the conclusion off.
+
+DECLARE `order facts`
+    HAS `a sum has been ordered` IS A BOOLEAN
+        `the order has been set aside` IS A BOOLEAN
+        `an appeal is pending` IS A BOOLEAN
+
+GIVEN o IS A `order facts`
+GIVETH A BOOLEAN
+`R1, the sum is payable` o MEANS
+        o's `a sum has been ordered`
+    AND NOT o's `the order has been set aside`
+
+-- A second encoding that writes in the very suspension R1 denies: the positive control for the check below.
+GIVEN o IS A `order facts`
+GIVETH A BOOLEAN
+`R1 as a careless encoding` o MEANS
+        o's `a sum has been ordered`
+    AND NOT o's `the order has been set aside`
+    AND NOT o's `an appeal is pending`
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+GIVETH A `order facts`
+order a b c MEANS
+    `order facts` WITH
+        `a sum has been ordered` IS a
+        `the order has been set aside` IS b
+        `an appeal is pending` IS c
+
+`every order case, without the appeal` MEANS
+    LIST order FALSE FALSE FALSE, order FALSE TRUE FALSE, order TRUE FALSE FALSE, order TRUE TRUE FALSE
+
+GIVEN o IS A `order facts`
+GIVETH A `order facts`
+`with an appeal pending` o MEANS order (o's `a sum has been ordered`) (o's `the order has been set aside`) TRUE
+
+GIVEN rule IS A FUNCTION FROM `order facts` TO BOOLEAN
+GIVETH A BOOLEAN
+`a pending appeal is no bar to` rule MEANS
+    all (GIVEN o YIELD rule o IMPLIES rule (`with an appeal pending` o)) `every order case, without the appeal`
+
+#ASSERT `a pending appeal is no bar to` `R1, the sum is payable`
+#ASSERT NOT `a pending appeal is no bar to` `R1 as a careless encoding`
+
+§§ `2b. The fact is deemed away: the rule runs with the fact set otherwise`
+
+-- R2. A person lives in the province if physically present in it.
+-- R3. Despite a temporary absence for a prescribed purpose, a person is still considered to live in the province.
+-- The bar here is R2's own condition, not a separate defeater, so dropping defeaters would not reach it.
+-- What R3 does is run R2 with the fact set the other way: Reader's `local`, on the facts.
+
+DECLARE `residence facts`
+    HAS `is physically present` IS A BOOLEAN
+        `is temporarily absent for a prescribed purpose` IS A BOOLEAN
+
+GIVEN p IS A `residence facts`
+GIVETH A BOOLEAN
+`R2, lives in the province` p MEANS p's `is physically present`
+
+GIVEN p IS A `residence facts`
+GIVETH A `residence facts`
+`as if present` p MEANS
+    `residence facts` WITH
+        `is physically present` IS TRUE
+        `is temporarily absent for a prescribed purpose` IS p's `is temporarily absent for a prescribed purpose`
+
+GIVEN p IS A `residence facts`
+GIVETH A BOOLEAN
+`R2 as deemed by R3` p MEANS
+    IF p's `is temporarily absent for a prescribed purpose`
+    THEN `R2, lives in the province` (`as if present` p)
+    ELSE `R2, lives in the province` p
+
+#ASSERT `R2 as deemed by R3` (`residence facts` WITH `is physically present` IS FALSE, `is temporarily absent for a prescribed purpose` IS TRUE)
+#ASSERT NOT `R2 as deemed by R3` (`residence facts` WITH `is physically present` IS FALSE, `is temporarily absent for a prescribed purpose` IS FALSE)
+
+§§ `2c. The fact is a repeal: the rule runs under the rules in force before it`
+
+-- R4. The Widgets Act may be cited as "the Widgets Act" (section 9). Section 9 was repealed on 1 January 2000.
+-- R5. An Act may continue to be cited by the short title authorised by any enactment, despite the repeal of that enactment.
+-- R5 is a `local` on the rule-version axis, and L4 already ships that `local`: EVAL UNDER RULES EFFECTIVE AT.
+
+`the repeal of section 9` MEANS Date 1 1 2000
+
+`R4, the short title section 9 authorises` MEANS
+    IF (DATE_SERIAL `RULES EFFECTIVE DATE`) AT LEAST (DATE_SERIAL `the repeal of section 9`)
+    THEN NOTHING
+    ELSE JUST "the Widgets Act"
+
+`R5, the title the Act may be cited by` MEANS
+    `EVAL UNDER RULES EFFECTIVE AT` (Date 31 12 1999) `R4, the short title section 9 authorises`
+
+#ASSERT `EVAL UNDER RULES EFFECTIVE AT` (Date 1 6 2026) (`R4, the short title section 9 authorises` EQUALS NOTHING)
+#ASSERT `EVAL UNDER RULES EFFECTIVE AT` (Date 1 6 2026) (`R5, the title the Act may be cited by` EQUALS JUST "the Widgets Act")
+
+§ `3. An override computed by search: the least change that makes P false`
+
+-- B1. Some rules and parameters give predicate P the value Pv.
+-- B2. Predicate Q has value Qv under the same parameters.
+-- B3. Should Pv be true, the override value of Q is Q under the least set of changes to the parameters
+--     that makes P false; if several least sets exist, the majority of their Q values; if no majority, Qv.
+-- Over a finite parameter space the solver B3 asks for is enumeration, and plain L4 can do it.
+-- Over NUMBER or DATE parameters "the least change" has no finite answer unless the rule names a measure of distance.
+
+DECLARE parameters
+    HAS x IS A BOOLEAN
+        y IS A BOOLEAN
+        z IS A BOOLEAN
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+GIVETH A parameters
+params a b c MEANS parameters WITH x IS a, y IS b, z IS c
+
+`every parameter setting` MEANS
+    LIST params FALSE FALSE FALSE, params FALSE FALSE TRUE, params FALSE TRUE FALSE, params FALSE TRUE TRUE,
+         params TRUE FALSE FALSE, params TRUE FALSE TRUE, params TRUE TRUE FALSE, params TRUE TRUE TRUE
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+GIVETH A NUMBER
+`differs` a b MEANS IF a EQUALS b THEN 0 ELSE 1
+
+GIVEN p IS A parameters, q IS A parameters
+GIVETH A NUMBER
+`changes between` p q MEANS `differs` (p's x) (q's x) PLUS `differs` (p's y) (q's y) PLUS `differs` (p's z) (q's z)
+
+GIVEN values IS A LIST OF NUMBER
+GIVETH A LIST OF NUMBER
+`majority values in` values MEANS
+    filter (GIVEN v YIELD count (filter (GIVEN w YIELD w EQUALS v) values) TIMES 2 GREATER THAN count values) values
+
+GIVEN `the predicate P` IS A FUNCTION FROM parameters TO BOOLEAN
+      `the value Q` IS A FUNCTION FROM parameters TO NUMBER
+      `the B1 parameters` IS A parameters
+GIVETH A NUMBER
+`B3, the override value of Q` `the predicate P` `the value Q` `the B1 parameters` MEANS
+    IF NOT `the predicate P` `the B1 parameters`
+    THEN `the value Q` `the B1 parameters`
+    ELSE CONSIDER `majority values in` (map `the value Q` `the least changes`)
+         WHEN EMPTY THEN `the value Q` `the B1 parameters`
+         WHEN v FOLLOWED BY rest THEN v
+    WHERE
+        `the settings where P is false` MEANS filter (GIVEN p YIELD NOT `the predicate P` p) `every parameter setting`
+        `the distance` MEANS GIVEN p YIELD `changes between` `the B1 parameters` p
+        `the least distance` MEANS minimum (map `the distance` `the settings where P is false`)
+        `the least changes` MEANS filter (GIVEN p YIELD `the distance` p EQUALS `the least distance`) `the settings where P is false`
+
+-- P holds only when all three hold, so from (TRUE, TRUE, TRUE) there are three least changes: flip x, flip y or flip z.
+GIVEN p IS A parameters
+GIVETH A BOOLEAN
+`P` p MEANS p's x AND p's y AND p's z
+
+-- Q gives 10, 10 and 20 at those three settings: a majority for 10.
+GIVEN p IS A parameters
+GIVETH A NUMBER
+`Q with a majority` p MEANS
+    BRANCH
+        IF NOT p's x THEN 10
+        IF NOT p's y THEN 10
+        IF NOT p's z THEN 20
+        OTHERWISE 99
+
+-- Q gives 10, 20 and 30: no majority, so Q keeps its B1 value.
+GIVEN p IS A parameters
+GIVETH A NUMBER
+`Q without a majority` p MEANS
+    BRANCH
+        IF NOT p's x THEN 10
+        IF NOT p's y THEN 20
+        IF NOT p's z THEN 30
+        OTHERWISE 99
+
+#ASSERT `B3, the override value of Q` `P` `Q with a majority` (params TRUE TRUE TRUE) EQUALS 10
+#ASSERT `B3, the override value of Q` `P` `Q without a majority` (params TRUE TRUE TRUE) EQUALS 99
+-- Where Pv is false, B3 does not fire.
+#ASSERT `B3, the override value of Q` `P` `Q with a majority` (params TRUE TRUE FALSE) EQUALS 20
