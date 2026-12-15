@@ -91,7 +91,9 @@ GIVETH A STRING
 - `` `_` ``, an underscore in backquotes, matches anything without naming it. A bare `_` is a syntax error.
 - `EXACTLY expression` matches a value equal to the expression, for example ``WHEN EXACTLY `the limit` THEN …``.
 - An expression in brackets matches a value equal to the value of the expression, for example ``WHEN (`the limit` PLUS 1) THEN …``.
-- A name alone in brackets, ``WHEN (`the limit`) THEN …``, is a new name, like a name without brackets, and matches anything. The branches after it are never reached, and `l4 check` warns that they are redundant. To compare with a name, write `EXACTLY` before it.
+- A name alone in brackets, ``WHEN (`the limit`) THEN …``, is a new name, like a name without brackets, and matches anything. No branch after it is ever reached. To compare with a name, write `EXACTLY` before it.
+  `l4 check` warns about a later `OTHERWISE`, or a later branch for a number, a piece of text, a name or a constructor, but not about a later branch that compares with a value, whether it is written with `EXACTLY` or with an expression in brackets.
+  So ``WHEN (`the limit`)`` followed by ``WHEN EXACTLY `the limit` `` gives no warning when there is no `OTHERWISE`, and that second branch is never taken either.
 
 ```l4
 `the limit` MEANS 5
