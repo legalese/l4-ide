@@ -59,7 +59,7 @@
 **Revised:** 2026-08-28 — added §11 (defeasance by recorded act: the discretionary override — Hohfeldian power/immunity typing, the three strengths of fiat, the ledger as defeater store, the control-effect / intuitionistic reading) plus §11 references. Same-day companions: `doc/concepts/legal-modeling/residual.md` (the residual bridge) and `paper/hohfeld-higher-order/DESIGN.md` (2026-08-28 addendum).
 **Revised:** 2026-08-28 (later, same day) — §8.7's prior-art pass **run**; findings in new §11.6.2. The §11.6.1 citations are verified and five are corrected; the claim that the received view "did not go intuitionistic" is **demoted** (iALC; MIND), and the delta narrows to the control-effect join. §8.7 discharged; §11 references extended.
 **Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`. Added §12.6: output modification is undeclined (ANSWERED 2026-12-15).
-**Revised:** 2026-12-16 — §13.8 records Meng's rulings of 2026-12-15 on Q1 (option C, for a fact selector only), Q4 (option B, with C left open) and Q5 (option B, with C as the channel for solver answers), and §13's status, §13.4, §13.5 and §13.6 now say so; Q2 is marked but its record waits on one question back to Meng.
+**Revised:** 2026-12-16 — §13.8 records Meng's rulings of 2026-12-15 on Q1 (option C, for a fact selector only), Q4 (option B, with C left open) and Q5 (option B, with C as the channel for solver answers), and §13's status, §13.4, §13.5 and §13.6 now say so; Q2 is marked but its record waits on one question back to Meng. Added §13.9, Q4's option B specified with option C beside it, proposed.
 
 ---
 
@@ -1954,6 +1954,7 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 > **Status: PROPOSED 2026-12-15; Q1, Q4 and Q5 RULED 2026-12-15 (§13.8); nothing here is built.**
 > §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review, except where §13.8 records a ruling.
 > §13.8 lists the questions that are Meng's: Q1, Q4 and Q5 are ruled, Q3 is answered (§12.6), and Q2 is marked but waits on one question back to Meng.
+> §13.9, added 2026-12-16, specifies Q4's option B with option C beside it, as Meng's note on Q4 asked; it is a proposal.
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 17 assertions that `l4 run` checks.
 
@@ -2189,6 +2190,76 @@ That restates §2.9's design rule (materialise, then check again) and widens it 
    Not built: anything that writes a solver's answer into a run, and §11.4's typed wrapper and its rule that a recorded answer is never silent in a trace.
 
 Next for the measurement, needing no ruling: a codebook v3 that adds after-advice on an amount, splits `FACT_NO_BAR` by layer, moves concessives out of the connectives, and fixes tie-break rules for the three boundaries on which readers split (`PRIORITY` against `CARVE_OUT`; "this section" as the target; subordinate legislation as the target); and a reader from another model family, or a human, for §13.4's sorting.
+
+### 13.9 Naming a level of the weave: option B specified, with option C beside it
+
+> **Status: PROPOSED 2026-12-16, decided by Claude, pending Meng's review; nothing here is built.**
+> Q4 is ruled option B, with option C left open (§13.8); Meng's note on the ruling asked for B and C to be specified side by side and put to a red team, and this section is that specification.
+> Its statute quotations are from deposits in `legalese/commons` at `93cf0547b`; its counts are line counts by regular expression, not classified passages.
+
+**The reads to serve.**
+Take a result R with a base provision and modifications M1 … Mn on it, in an order (declared or defaulted, §13.8 Q2).
+Statutes read R at five kinds of level:
+
+1. **The result beneath this provision**: `proceed()`, which A2 calls "the usual hourly parking fee" (§13.5).
+2. **The result with every modification but this one**: "apart from this section", "would otherwise" (§13.5; condition (i) of Q4).
+3. **The result without a named set of provisions.**
+   Old Age Security Act (Canada), "calculated without regard to subsection 7(5)"; IRC s 56(a)(5), "(without regard to section 291)" (§13.5).
+   The set can be written with ranges and gaps, which is the set-theoretic syntax Meng's note on Q1 asks about.
+   Taxation (Cross-border Trade) Act 2018 s 9(2) (`subjects/uk/taxation-cross-border-trade-act-2018/registers/source-bundle/ukpga-2018-22.txt`): "The reference here to the customs tariff in its standard form is to the tariff as it has effect without regard to any provision made under any of sections 10 to 15 or section 19(4)."
+   Section 10(5) of that Act excludes "any of section 9, sections 11 to 15 or section 19(4)", and s 12(4) "any of sections 9 to 11, sections 13 to 15 or section 19(4)": each of the three excludes every power in the list but its own, which is read 2 lifted from provisions to the regulations made under them.
+4. **The result without the provisions that have some effect.**
+   Canada Pension Plan s 58(5) (`subjects/ca/canada-pension-plan/registers/source-bundle/R.S.C.-1985-c.-C-8.txt`): the pension "shall be calculated without regard to any provision of the provincial pension plan referred to in that subsection that reduces the pensions of contributors who have reached sixty-five years of age …".
+   The set is chosen by what its members do, and its members are in another instrument.
+5. **The result without one amendment.**
+   42 U.S.C. 402(i) (Social Security Act s 202(i); `subjects/us/social-security-act/registers/source-bundle/usc42-ch7-schII.txt`): "such individual’s primary insurance amount (as determined without regard to the amendments made by section 2201 of the Omnibus Budget Reconciliation Act of 1981, relating to the repeal of the minimum benefit provisions)".
+   On its face this removes one set of amendments and keeps every other, so it differs from `EVAL UNDER RULES EFFECTIVE AT` a date before them wherever a later amendment changes the same computation.
+
+Crude counts over the deposits' source texts: "without regard to any (other) provision" 11 lines in 7 files; "without regard to the amendment(s) made by" 6 lines in 4 files; "as if the amendment (or section, provision, subsection) had not been made (or enacted, or in force)" 68 lines in 45 files, of which 11 of the first 12 read are transitional provisions keeping the earlier text for earlier cases, like a pin to the day before the amendment.
+Some of the first two are about contract terms or a company's rules, not law.
+
+**Option B, as specified here.**
+
+- **Universe.** Inside one compilation the compiler holds, for each result, its base and its modifications in order, one list per result.
+- **Derivation on demand.** For each read a provision cites, the compiler derives one function, `R without S`: the modifications on R that are not in S, composed in the same order over the base.
+  Only cited names are derived; a result with n modifications has 2ⁿ possible ones.
+  Read 1 is R without this provision and every one outside it, and read 2 is R without this provision, so `proceed()` and the "otherwise" read come from the same list by the same rule.
+- **Materialised.** Each derived function is emitted as ordinary L4, typechecked again, shown in traces and listed, under §2.9's rule.
+- **Sets are spelled, not computed.** Ranges, unions and "every one in this list but this provision" are a spelling over labels the compiler knows, resolved at compile time; the spelling is the later card's, and Meng's note on Q1 is its input.
+- **Checks**, each a lint finding or an error, decided when it is built as for Q2:
+  - (a) a member of S that is not a modification on R is flagged, since excluding it changes nothing and suggests a misread;
+  - (b) a modification that reads `R without S` while not itself in S reads a result that contains itself, and is refused, by adding these value edges to the graph §9.6 already requires to be stratified;
+  - (c) an unnamed "otherwise" in a provision that is not outermost on its result is flagged (Q4 condition (i));
+  - (d) each derived function is concrete, so a presupposition it can break, like A2's "odd" over a halved fee, can be checked for it alone: by enumeration over finite inputs, or by `l4 prove` over `NUMBER`.
+- **Read 4** can be derived only by reading "that reduces" case by case (apply each member, and skip it wherever it lowers the amount), which is one reading of the text; reading it as a kind of provision needs the provisions marked with what they do.
+- **Read 5** needs the amendment and the text before it in the compilation, since an amendment is a rewrite materialised under §2.9, not advice; an encoding of the consolidated text holds neither.
+- **What B cannot do.**
+  It cannot write one rule over several excluded sets: the three standard-form definitions of the Taxation (Cross-border Trade) Act are three derived names, not one function applied to three sets.
+  It cannot exclude members it does not know at compile time: provisions of another instrument, and regulations made later, are R10's (Q4 condition (iv)).
+  A known member switched off at run time, such as one suspended by a recorded act, is not this case: that is Q1's core at the defeater layer, a guard on a known node.
+
+**Option C, as specified here.**
+
+- **Two new kinds of value**: a set of provisions, and a weave, the ordered modifications in force on a result.
+- **Operations**: the weave in force on R; `without` and `only` a set; apply a weave to inputs; union, difference and ranges over sets; membership; and filtering members by a predicate, which serves read 4 directly.
+- **Types.** Every member of a weave on R has the type of a modification on R; C must also decide whether removing a provision that is not on R is an error or does nothing.
+- **Evaluation.** A weave is a list of function values, and applying it is a fold; a trace lists its members.
+- **What C adds over B inside one compilation**: abstraction over the excluded set (the three standard-form definitions become one function), and sets computed from the inputs.
+- **What C costs.**
+  A4 rejected the forms that take a provision as a value (§12.3.3); C makes provisions and weaves values, so it crosses that line for these reads, and a label used as a value needs a spelling distinct from the label used as the read A4 ruled.
+  Which weave a rule reads can depend on its inputs, so check (b) becomes a run-time check or a conservative over-approximation, and the call graph `l4 lint` builds no longer sees these edges.
+  Nothing is materialised per combination, so check (d) runs only on the combinations the inputs pick, at run time.
+  Across instruments C still needs R10: a weave value does not make another Act's provisions known.
+
+**So, as proposed:** inside one compilation, C buys abstraction over the excluded set, and sets computed from data, more than reads B cannot make; across instruments neither works without R10.
+A middle course for the red team to test: B with compile-time set arguments, a function that takes a set of provisions as a static argument and is elaborated once per call site, which would give the one standard-form function and keep every derived name first-order and materialised.
+
+**Keeping the door to C open while building B**, proposed:
+
+1. Name each derived function by its result and its excluded set, so that a later C can read `R without S` as the weave of R less S, unchanged.
+2. Spell S with set expressions over labels, so that the same spelling can later denote a value.
+3. Keep one list per result of its modifications in order, the thing C would make a value, and derive every name, `proceed()` included, from it.
+4. Give a derived function the trace a weave value would have: the members applied, in order.
 
 ---
 
