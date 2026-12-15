@@ -18,7 +18,7 @@ Everything platform-specific goes through the interfaces in `src/ports.ts`:
 | Port                | Used for                                                                                                            | VS Code adapter (`ts-apps/vscode/src/ai/`)                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `AuthProvider`      | AI service auth headers; the deployment URL in `<session-context>`                                                  | `AuthManager` (`../auth.ts`)                                    |
-| `Workspace`         | path resolution and confinement, reads, creates, multi-file edits, deletes                                          | `VsCodeWorkspace` (`vscode-workspace.ts`)                       |
+| `Workspace`         | path resolution and confinement, reads (text or bytes), creates, multi-file edits, deletes                          | `VsCodeWorkspace` (`vscode-workspace.ts`)                       |
 | `L4Language`        | open document, diagnostics, directive results, references, semantic tokens, exported functions, analyses (optional) | `VsCodeL4Language` (`vscode-l4-language.ts`)                    |
 | `UserInteraction`   | chat events, tool approvals, `meta__ask_user`, tool status — all with a `ToolCallContext`                           | `WebviewUserInteraction` (`vscode-user-interaction.ts`)         |
 | `PermissionPolicy`  | `never` / `ask` / `always` per category                                                                             | `SettingsPermissionPolicy` (`vscode-permissions.ts`)            |
@@ -92,6 +92,27 @@ here.
 conversation (the dispatcher passes `ToolCallContext.conversationId`) and by
 file, so each conversation's model gets diffs relative to what it was last
 told. Calls without a conversation use the instance's own stores.
+
+## Word files
+
+`docx__read` and `docx__review` work on `.docx` files in the workspace
+(`tools/docx.ts`, `docx/`). A review is written into a new file beside the
+original, as tracked changes and comments by Legalese AI; nothing is changed in
+place, and a taken name gets the first free `-N`. Each call writes a complete
+review, so a call holds every finding.
+
+- **Reading.** Paragraph ids and text come from folio (`@stll/folio-core`,
+  which also writes the review), the numbers Word shows from
+  `docx/numbering.ts`, paired by text. A draft read once is kept, by its bytes'
+  hash, for the review that follows.
+- **Checks.** Before a copy is written, `docx/check.ts` compares it with the
+  original using none of the writer's code: only the parts a review changes
+  differ, only the paragraphs findings name change, rejecting every change gives
+  the original's text, accepting every change gives the text the findings ask
+  for, and every author is Legalese AI or was in the file already.
+- **Hosts** implement `Workspace.readBytes` and `createBinaryFile`.
+  `fs__read_file` sends a `.docx` to `docx__read`. Attached `.docx` files go to
+  the model as text (`docx/docx-text.ts`).
 
 ## Cloud-session protocol (`@repo/legalese-agent/protocol`)
 

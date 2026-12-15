@@ -165,6 +165,16 @@ export class VsCodeWorkspace implements Workspace {
     return fs.readFile(fsPath, 'utf-8')
   }
 
+  async readBytes(fsPath: string): Promise<Uint8Array> {
+    return new Uint8Array(await fs.readFile(fsPath))
+  }
+
+  async createBinaryFile(target: ResolvedPath, bytes: Uint8Array) {
+    await fs.mkdir(path.dirname(target.fsPath), { recursive: true })
+    // `wx`: fail when anything is there, a link included.
+    await fs.writeFile(target.fsPath, bytes, { flag: 'wx' })
+  }
+
   async readDocument(
     uri: string
   ): Promise<{ text: string; eol: '\n' | '\r\n' }> {

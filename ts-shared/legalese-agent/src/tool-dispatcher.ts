@@ -22,6 +22,11 @@ import {
 import { BUILTIN_TOOLS } from './tool-registry.js'
 import { metaAskUser } from './tools/ask-user.js'
 import type { BuiltinTools, ToolSessionContext } from './tools/builtin-tools.js'
+import {
+  reviewOutputPath,
+  type DocxReadArgs,
+  type DocxReviewArgs,
+} from './tools/docx.js'
 import type { FsCopyArgs, FsCreateArgs, FsEditArgs } from './tools/fs.js'
 import { l4FileState } from './tools/lsp.js'
 import type { L4AnalyseArgs } from './tools/l4-analyse.js'
@@ -82,6 +87,8 @@ export class ToolDispatcher {
    *  values, turnover is low. Used by the register layer to resolve
    *  cmd+click on a tool row into a "before/after" diff. */
   private readonly edits = new Map<string, AppliedEditSnapshot>()
+  /** The copy each `docx__review` call wrote, by callId. */
+  private readonly reviews = new Map<string, string>()
   private readonly providers: ToolProvider[]
 
   constructor(private readonly opts: ToolDispatcherOptions) {
@@ -95,6 +102,10 @@ export class ToolDispatcher {
     if (call.name === 'fs__create_file') {
       const uri = this.edits.get(call.callId)?.uri
       if (uri) return uri
+    }
+    // A review's file is the copy it wrote, once it has.
+    if (call.name === 'docx__review') {
+      return this.reviews.get(call.callId) ?? null
     }
     try {
       const p = targetPath(call.name, JSON.parse(call.argsJson || '{}'))
@@ -415,6 +426,13 @@ export class ToolDispatcher {
         return tools.deleteFile(args as { path: string })
       case 'fs__copy_file':
         return this.copyFile(args as FsCopyArgs, ctx)
+      case 'docx__read':
+        return tools.readDocx(args as DocxReadArgs)
+      case 'docx__review': {
+        const result = await tools.reviewDocx(args as DocxReviewArgs)
+        this.reviews.set(callId, result.uri)
+        return result.output
+      }
       case 'l4__evaluate':
         return tools.evaluate(
           args as {
@@ -557,6 +575,8 @@ function writtenPaths(name: string, args: unknown): string[] {
   } else if (name === 'fs__copy_file') {
     paths.push(a.to)
     if (a.deleteSource) paths.push(a.from)
+  } else if (name === 'docx__review') {
+    paths.push(reviewOutputPath(args))
   }
   return paths.filter((p): p is string => typeof p === 'string' && p !== '')
 }

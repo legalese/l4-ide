@@ -30,6 +30,8 @@ interface Entry {
 export class ZipPackage {
   private readonly buf: Buffer
   private readonly entries = new Map<string, Entry>()
+  /** Every entry's name as the zip spells it, in the zip's order. */
+  readonly names: string[] = []
   private total = 0
 
   constructor(bytes: Uint8Array) {
@@ -103,6 +105,7 @@ export class ZipPackage {
       }
       const nameLength = b.readUInt16LE(p + 28)
       const name = b.toString('utf8', p + 46, p + 46 + nameLength)
+      this.names.push(name)
       this.entries.set(name.toLowerCase(), {
         flags: b.readUInt16LE(p + 8),
         method: b.readUInt16LE(p + 10),

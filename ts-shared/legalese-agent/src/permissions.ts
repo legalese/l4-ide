@@ -104,6 +104,9 @@ export function categoryForTool(toolName: string): PermissionCategory | null {
   // Its main category; what a call needs depends on its arguments, see
   // categoriesForCall.
   if (toolName === 'fs__copy_file') return 'fs.edit'
+  if (toolName === 'docx__read') return 'fs.read'
+  // Writes a new file beside the one reviewed; never changes one.
+  if (toolName === 'docx__review') return 'fs.create'
   if (toolName === 'l4__evaluate') return 'l4.evaluate'
   // Reads and computes, like evaluate; writes nothing.
   if (toolName === 'l4__analyse') return 'l4.evaluate'

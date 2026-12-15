@@ -155,6 +155,104 @@ export const BUILTIN_TOOLS: AiTool[] = [
   {
     type: 'function',
     function: {
+      name: 'docx__read',
+      description:
+        'Read a Word (.docx) file: its paragraphs, each as `[id]` and the number Word shows on it, with tracked changes accepted; or its footnotes; or its comments, each as `[id]`.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', description: 'Workspace path.' },
+          show: {
+            type: 'string',
+            enum: ['text', 'footnotes', 'comments'],
+            description: 'What to read. Default text.',
+          },
+          from: {
+            type: 'number',
+            description: 'The paragraph (or note) to start at, from 1.',
+          },
+          search: {
+            type: 'string',
+            description: 'Only the paragraphs that contain this text.',
+          },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'docx__review',
+      description:
+        "Write changes and comments into a copy of a Word (.docx) file, as tracked changes and Word comments by Legalese AI, and save it as a new file. The file itself is never changed. Each call writes a whole new copy of the file, so send every finding in one call. A finding names a paragraph by its id from docx__read: `quote` picks words in it; `comment` comments on them; `replace` gives new wording for them; `insertAfter` adds new paragraphs after the paragraph. `comments` replies to or resolves the file's own comments.",
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', description: 'The Word file.' },
+          output: {
+            type: 'string',
+            description:
+              'Path of the copy. Default: `<name>-reviewed.docx` beside the file. A taken name gets the first free `-N`.',
+          },
+          findings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                paragraph: {
+                  type: 'string',
+                  description: 'The paragraph id from docx__read.',
+                },
+                quote: {
+                  type: 'string',
+                  description:
+                    'Exact words of the paragraph. Required with replace.',
+                },
+                comment: {
+                  type: 'string',
+                  description: 'The Word comment.',
+                },
+                replace: {
+                  type: 'string',
+                  description: 'New wording for the quoted words.',
+                },
+                insertAfter: {
+                  type: 'string',
+                  description:
+                    'New paragraphs, one per line, formatted like this one.',
+                },
+              },
+              required: ['paragraph'],
+            },
+          },
+          comments: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: {
+                  type: 'string',
+                  description: 'A comment id from docx__read.',
+                },
+                reply: { type: 'string' },
+                resolved: { type: 'boolean' },
+              },
+              required: ['id'],
+            },
+          },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'l4__refactor',
       description:
         "Apply a structured L4 refactor. The `action` discriminator selects the operation; more actions will be added over time. Today: `rename` substitutes an identifier across the file AND every file that IMPORTs it (driven by the LSP's references provider, so the file must currently type-check — use l4__evaluate first if unsure). Preserves backtick quoting per-occurrence: a source `\\`old name\\`` becomes `\\`new name\\``; if the new name contains spaces or punctuation it's wrapped in backticks everywhere automatically. Pass identifier names WITHOUT surrounding backticks. Prefer this tool over hand-rolling cross-file find/replace via fs__edit_file.",

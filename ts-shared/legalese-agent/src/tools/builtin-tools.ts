@@ -4,6 +4,14 @@ import {
   type DirectiveSnapshotStore,
 } from './directive-snapshot.js'
 import {
+  docxRead,
+  docxReview,
+  DraftCache,
+  type DocxReadArgs,
+  type DocxReviewArgs,
+  type DocxReviewResult,
+} from './docx.js'
+import {
   fsCopyFile,
   fsCopyFileDetailed,
   fsCreateFile,
@@ -70,6 +78,8 @@ export class BuiltinTools {
   readonly evaluateStore: DirectiveSnapshotStore
   readonly editStore: DirectiveSnapshotStore
   private readonly byConversation = new Map<string, DirectiveSnapshotStores>()
+  /** Word files read lately, for `docx__read` and `docx__review`. */
+  private readonly drafts = new DraftCache()
 
   constructor(
     readonly workspace: Workspace,
@@ -153,6 +163,16 @@ export class BuiltinTools {
     ctx?: ToolSessionContext
   ): Promise<FsCreateResult> {
     return fsCopyFileDetailed(this.withStores(ctx), args)
+  }
+
+  /** `docx__read`. */
+  readDocx(args: DocxReadArgs): Promise<string> {
+    return docxRead({ workspace: this.workspace, drafts: this.drafts }, args)
+  }
+
+  /** `docx__review`; the result names the copy it wrote. */
+  reviewDocx(args: DocxReviewArgs): Promise<DocxReviewResult> {
+    return docxReview({ workspace: this.workspace, drafts: this.drafts }, args)
   }
 
   evaluate(args: L4EvaluateArgs, ctx?: ToolSessionContext): Promise<string> {

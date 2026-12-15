@@ -194,12 +194,14 @@
     }
     type Touch = { path: string; kind: 'created' | 'edited' | 'deleted' }
     /** The files a finished call changed: one `path` for create / edit
-     *  / delete; a copy's `to`, and for a move also its `from`. */
+     *  / delete; a copy's `to`, and for a move also its `from`; the copy
+     *  a Word review wrote. */
     function touches(name: string, argsJson: string): Touch[] {
       let a: {
         path?: string
         from?: string
         to?: string
+        output?: string
         overwrite?: boolean
         deleteSource?: boolean
       }
@@ -213,6 +215,14 @@
       if (name === 'fs__edit_file') return one('edited')
       if (name === 'fs__create_file') return one('created')
       if (name === 'fs__delete_file') return one('deleted')
+      if (name === 'docx__review') {
+        // The name it asked for; a taken one gets a `-N`, and the row
+        // opens what was really written.
+        const out =
+          a.output ??
+          a.path?.replace(/(\.docx)?$/i, (ext) => `-reviewed${ext || '.docx'}`)
+        return out ? [{ path: out, kind: 'created' }] : []
+      }
       if (name !== 'fs__copy_file' || !a.to) return []
       const out: Touch[] = [
         { path: a.to, kind: a.overwrite ? 'edited' : 'created' },

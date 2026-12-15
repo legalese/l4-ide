@@ -102,6 +102,9 @@ export interface Workspace {
   readDirectory(fsPath: string): Promise<WorkspaceDirEntry[]>
   /** Read a file from disk as UTF-8. Throws when it doesn't exist. */
   readFile(fsPath: string): Promise<string>
+  /** Read a file from disk as bytes (a Word file). Throws when it
+   *  doesn't exist. */
+  readBytes(fsPath: string): Promise<Uint8Array>
   /**
    * Current text of a document as the editor sees it (may include
    * unsaved changes), with its line-ending style. Offsets in
@@ -116,6 +119,12 @@ export interface Workspace {
    * tab, or the HTML preview for `.html`); headless hosts just write.
    */
   createFile(target: ResolvedPath, content: string): Promise<void>
+  /**
+   * Create a new file holding `bytes` (a Word file), creating parent
+   * directories. Must fail when the file exists. Nothing is opened: an
+   * editor can't show it.
+   */
+  createBinaryFile(target: ResolvedPath, bytes: Uint8Array): Promise<void>
   /**
    * Apply text replacements (possibly across several files) as one
    * change and persist them to disk. Throws when the host refuses.

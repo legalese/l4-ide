@@ -238,6 +238,11 @@ export async function fsReadFile(
   }
 
   const isDir = stat.isDirectory
+  if (!isDir && /\.docx$/i.test(r.fsPath)) {
+    throw new Error(
+      `${r.relative} is a Word file: read it with docx__read, and write changes and comments into a copy of it with docx__review.`
+    )
+  }
   const hasKeywords =
     typeof args.search_keywords === 'string' &&
     args.search_keywords.trim().length > 0
@@ -717,7 +722,7 @@ export function isHtmlPath(fsPath: string): boolean {
 /** `foo.l4` as `foo-3.l4`. The counter always goes on the requested name
  *  and never bumps a number already in it: `section-33.l4` becoming
  *  `section-34.l4` would read as a different section. */
-function numberedPath(fsPath: string, n: number): string {
+export function numberedPath(fsPath: string, n: number): string {
   const ext = path.extname(fsPath)
   const stem = path.basename(fsPath, ext)
   return path.join(path.dirname(fsPath), `${stem}-${n}${ext}`)

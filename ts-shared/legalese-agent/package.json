@@ -42,6 +42,8 @@
     "typescript-eslint": "^8.16.0"
   },
   "dependencies": {
+    "@stll/folio-agents": "0.20.0",
+    "@stll/folio-core": "0.94.4",
     "jl4-client-rpc": "*"
   }
 }

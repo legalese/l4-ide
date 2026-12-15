@@ -534,9 +534,9 @@ export function registerAiChatHandlers(deps: {
     }
   })
 
-  // Plain open — for fs__read_file and fs__create_file. Shows the
-  // current on-disk file in the editor, or for a write that hasn't run
-  // yet, what it would write.
+  // Plain open — for fs__read_file, fs__create_file and the docx tools.
+  // Shows the current on-disk file in the editor, or for a write that
+  // hasn't run yet, what it would write.
   messenger.onNotification(AiFileOpen, async ({ callId }) => {
     const meta = callArgs.get(callId)
     // A cloud session's paths name files in the cloud, not here (the
@@ -563,6 +563,11 @@ export function registerAiChatHandlers(deps: {
       })
       if (!uri) return
       const target = vscode.Uri.parse(uri)
+      // A Word file opens in Word (or whatever opens it here).
+      if (/\.docx$/i.test(target.fsPath)) {
+        await vscode.env.openExternal(target)
+        return
+      }
       // A folder read or search has no editor to open.
       const stat = await vscode.workspace.fs.stat(target)
       const opens =
