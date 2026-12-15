@@ -4,8 +4,9 @@ The Legalese AI agent core, with no `vscode` import: the chat loop
 (`ChatService`), the AI service client, the tool dispatcher and registry, the
 built-in fs / L4 tools, the permission categories, and a file-backed
 conversation store. The VS Code extension runs it in the extension host; the
-cloud harness (`ts-apps/cloud-agent`) runs the same
-code headless.
+cloud harness runs the same code headless, installed from the npm tarballs each
+l4-ide release attaches (`legalese-agent.tgz`, with its dependencies
+`jl4-client-rpc.tgz` and `viz-expr.tgz`).
 
 ESM, built with `tsc` to `dist/`. Tests: `npm test` (plain `node --test`,
 fake ports in `test/fakes.ts`).
