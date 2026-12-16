@@ -393,6 +393,12 @@ async function runBuiltin(
           args as Parameters<BuiltinTools['reviewDocx']>[0]
         )
       ).output
+    case 'docx__create':
+      return (
+        await tools.createDocx(
+          args as Parameters<BuiltinTools['createDocx']>[0]
+        )
+      ).output
     case 'l4__evaluate':
       return tools.evaluate(args as Parameters<BuiltinTools['evaluate']>[0])
     case 'l4__refactor':

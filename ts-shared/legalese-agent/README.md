@@ -95,10 +95,10 @@ told. Calls without a conversation use the instance's own stores.
 
 ## Word files
 
-`docx__read` and `docx__review` work on `.docx` files in the workspace
-(`tools/docx.ts`, `docx/`). A review is written into a new file beside the
-original, as tracked changes and comments by Legalese AI; nothing is changed in
-place, and a taken name gets the first free `-N`. Each call writes a complete
+`docx__read`, `docx__review` and `docx__create` work on `.docx` files in the
+workspace (`tools/docx.ts`, `docx/`). A review is written into a new file beside
+the original, as tracked changes and comments by Legalese AI; nothing is changed
+in place, and a taken name gets the first free `-N`. Each call writes a complete
 review, so a call holds every finding.
 
 - **Reading.** Paragraph ids and text come from folio (`@stll/folio-core`,
@@ -110,6 +110,12 @@ review, so a call holds every finding.
   differ, only the paragraphs findings name change, rejecting every change gives
   the original's text, accepting every change gives the text the findings ask
   for, and every author is Legalese AI or was in the file already.
+- **Creating.** `docx__create` writes a new file from Markdown
+  (`docx/create.ts`), without folio: headings, paragraphs, numbered and bulleted
+  lists, tables, links and page breaks, with Word styles and Word list numbering
+  (1. → 1.1 → (a) → (i)). Each numbered list has a list definition of its own
+  that starts at its first item's number. Paragraphs get Word paragraph ids, so
+  the review tools can name them.
 - **Engine.** The tools reach folio only through a `DocxEngine`, so loading
   the core library doesn't load folio. `inProcessDocxEngine`, from
   `@repo/legalese-agent/docx-engine`, runs it in place; `WorkerDocxEngine` runs
@@ -120,7 +126,8 @@ review, so a call holds every finding.
   a document type declaration. A file folio still refuses gets a plain reason.
 - **Hosts** implement `Workspace.readBytes` and `createBinaryFile`, and pass
   `BuiltinTools` an engine (`{ docx }`); without one the Word tools say Word
-  files can't be opened. `fs__read_file` sends a `.docx` to `docx__read`.
+  files can't be opened. `fs__read_file` sends a `.docx` to `docx__read`, and
+  `fs__create_file` sends one to `docx__create`.
   Attached `.docx` files go to the model as text (`docx/docx-text.ts`).
 
 ## Cloud-session protocol (`@repo/legalese-agent/protocol`)

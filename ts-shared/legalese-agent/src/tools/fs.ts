@@ -757,6 +757,11 @@ export async function fsCreateFileDetailed(
   args: FsCreateArgs
 ): Promise<FsCreateResult> {
   const r = ctx.workspace.resolvePath(args.path)
+  if (/\.docx$/i.test(r.fsPath)) {
+    throw new Error(
+      `${r.relative} is a Word file: write it with docx__create, from Markdown.`
+    )
+  }
   if (args.content === undefined) {
     if (await ctx.workspace.stat(r.fsPath)) {
       throw new Error(`File already exists: ${r.relative}`)

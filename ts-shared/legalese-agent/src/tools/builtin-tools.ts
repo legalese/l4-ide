@@ -4,9 +4,11 @@ import {
   type DirectiveSnapshotStore,
 } from './directive-snapshot.js'
 import {
+  docxCreate,
   docxRead,
   docxReview,
   DraftCache,
+  type DocxCreateArgs,
   type DocxReadArgs,
   type DocxReviewArgs,
   type DocxReviewResult,
@@ -177,6 +179,11 @@ export class BuiltinTools {
   /** `docx__read`. */
   readDocx(args: DocxReadArgs): Promise<string> {
     return docxRead({ workspace: this.workspace, drafts: this.drafts }, args)
+  }
+
+  /** `docx__create`; the result names the file it wrote. */
+  createDocx(args: DocxCreateArgs): Promise<DocxReviewResult> {
+    return docxCreate({ workspace: this.workspace }, args)
   }
 
   /** `docx__review`; the result names the copy it wrote. */

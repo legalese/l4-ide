@@ -184,6 +184,29 @@ export const BUILTIN_TOOLS: AiTool[] = [
   {
     type: 'function',
     function: {
+      name: 'docx__create',
+      description:
+        "Create a new Word (.docx) file from Markdown, with Word styles and Word list numbering. `#` is the title, `##` and `###` headings; a blank line between paragraphs. `1.` items are numbered by Word, nested by indenting them under an item: 1. → 1.1 → (a) → (i); a list starts at the number its first item has. `-` items are bullets. A paragraph indented under an item belongs to it. `**bold**`, `*italic*`, `[text](https://…)`, `>` for an indented quote. `| a | b |` rows make a table, ruled when a `|---|---|` line follows the first row (leave it out for signature blocks). A line `---` starts a new page. Don't type numbers such as 1.1 or (a) into the text: Word adds them. No file is replaced: a taken name gets the first free `-N`.",
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Workspace path of the new file, ending in .docx.',
+          },
+          content: {
+            type: 'string',
+            description: 'The document, in Markdown.',
+          },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'docx__review',
       description:
         "Write changes and comments into a copy of a Word (.docx) file, as tracked changes and Word comments by Legalese AI, and save it as a new file. The file itself is never changed. Each call writes a whole new copy of the file, so send every finding in one call. A finding names a paragraph by its id from docx__read: `quote` picks words in it; `comment` comments on them; `replace` gives new wording for them; `insertAfter` adds new paragraphs after the paragraph. `comments` replies to or resolves the file's own comments.",

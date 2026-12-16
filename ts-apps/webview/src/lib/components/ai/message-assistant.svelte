@@ -219,13 +219,19 @@
       if (name === 'fs__edit_file') return one('edited')
       if (name === 'fs__create_file') return one('created')
       if (name === 'fs__delete_file') return one('deleted')
-      if (name === 'docx__review') {
-        // The copy its result says it wrote: a taken name gets a `-N`.
+      if (name === 'docx__review' || name === 'docx__create') {
+        // The file its result says it wrote: a taken name gets a `-N`.
         // Without a result, the name it asked for.
+        const wrote = /^Wrote (.+?\.docx): /im.exec(result ?? '')?.[1]
         const out =
-          /^Wrote (.+?\.docx): /im.exec(result ?? '')?.[1] ??
-          a.output ??
-          a.path?.replace(/(\.docx)?$/i, (ext) => `-reviewed${ext || '.docx'}`)
+          name === 'docx__create'
+            ? (wrote ?? a.path)
+            : (wrote ??
+              a.output ??
+              a.path?.replace(
+                /(\.docx)?$/i,
+                (ext) => `-reviewed${ext || '.docx'}`
+              ))
         return out ? [{ path: out, kind: 'created' }] : []
       }
       if (name !== 'fs__copy_file' || !a.to) return []
