@@ -1,7 +1,8 @@
 <!--
-  The Ask tab: one question at a time, in the order that needs the fewest, until the rule is
-  decided. The answers so far are listed, each with Change. Y and N answer a yes-or-no
-  question; 1 to 9 pick a case.
+  The Ask tab: the rule's inputs, one at a time, in the order that settles the rule soonest,
+  until it is decided. Each is asked by its type. The answers so far are listed, each with
+  Change. Y and N answer a yes-or-no question; 1 to 9 pick a case, and the number after the
+  cases is "None".
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte'
@@ -11,8 +12,11 @@
     answerText,
     choiceOptions,
     type AskAnswer,
+    type AskQuestion,
+    type AskType,
   } from './ask-model.js'
   import { followAsk } from './follow.svelte.js'
+  import ValueEditor from './value-editor.svelte'
 
   interface Props {
     model: AskModel
@@ -36,7 +40,7 @@
   async function focusCard() {
     await tick()
     card
-      ?.querySelector<HTMLButtonElement>('button')
+      ?.querySelector<HTMLElement>('input, select, textarea, button')
       ?.focus({ preventScroll: true })
   }
 
@@ -45,20 +49,57 @@
     void focusCard()
   }
 
+  /** The value typed into a question's fields, while it is asked. */
+  let draft: unknown = $state(undefined)
+
+  /** An input of this type is answered with buttons: yes or no, or its cases, and None for a
+   *  MAYBE. Any other is typed in. */
+  function picks(
+    t: AskType
+  ): { text: string; value: unknown; key?: string }[] | undefined {
+    const inner = t.kind === 'maybe' ? t.of : t
+    const none =
+      t.kind === 'maybe' ? [{ text: 'None', value: null as unknown }] : []
+    if (inner.kind === 'boolean')
+      return [
+        { text: 'Yes', value: true, key: 'y' },
+        { text: 'No', value: false, key: 'n' },
+        ...none,
+      ]
+    if (inner.kind === 'enum')
+      return [...inner.cases.map((c) => ({ text: c, value: c })), ...none]
+    return undefined
+  }
+
+  /** The answers a question is given with buttons, in order, with their keys. */
+  function buttons(
+    q: AskQuestion
+  ): { text: string; value: unknown; key?: string }[] | undefined {
+    if (q.kind === 'box')
+      return [
+        { text: 'Yes', value: true, key: 'y' },
+        { text: 'No', value: false, key: 'n' },
+      ]
+    if (q.kind === 'choice')
+      return choiceOptions(q).map((text, i) => ({ text, value: i }))
+    const ps = picks(q.type)
+    if (!ps) return undefined
+    let n = 0
+    return ps.map((p) => ({
+      ...p,
+      key: p.key ?? (n < 9 ? String(++n) : undefined),
+    }))
+  }
+
   function onkeydown(e: KeyboardEvent) {
     if (s.kind !== 'asking' || e.metaKey || e.ctrlKey || e.altKey) return
-    if ((e.target as HTMLElement).closest('.answered')) return
+    const target = e.target as HTMLElement
+    if (target.closest('.answered, input, select, textarea')) return
     const k = e.key.toLowerCase()
-    const q = s.question
-    if (q.kind === 'atom' && (k === 'y' || k === 'n')) {
+    const hit = buttons(s.question)?.find((b) => b.key === k)
+    if (hit) {
       e.preventDefault()
-      void give(k === 'y')
-    } else if (q.kind === 'choice' && /^[1-9]$/.test(k)) {
-      const i = Number(k) - 1
-      if (i < choiceOptions(q).length) {
-        e.preventDefault()
-        void give(i)
-      }
+      void give(hit.value)
     }
   }
 
@@ -89,12 +130,6 @@
           No answer
         {:else}
           Not decided
-          {#if s.kind === 'asking' && s.count}
-            <small
-              >{s.count.exact ? 'at most' : 'about'}
-              {plural(s.count.atMost, 'question', 'questions')} left</small
-            >
-          {/if}
         {/if}
       </span>
     </header>
@@ -103,49 +138,63 @@
       <p class="quiet">Working out the first question…</p>
     {:else if s.kind === 'asking'}
       {@const q = s.question}
+      {@const bs = buttons(q)}
       <section class="card" bind:this={card} aria-label="Question {s.number}">
-        <p class="number">
-          Question {s.number}{#if s.count}
-            {' '}of {s.count.exact ? 'at most' : 'about'}
-            {steps.length + s.count.atMost}{/if}
-        </p>
+        <p class="number">Question {s.number}</p>
         <p class="question">{q.label}</p>
-        <div class="row">
-          {#if q.kind === 'atom'}
-            <button type="button" onclick={() => give(true)}
-              >Yes <kbd>Y</kbd></button
-            >
-            <button type="button" onclick={() => give(false)}
-              >No <kbd>N</kbd></button
-            >
-          {:else}
-            {#each choiceOptions(q) as option, i (i)}
-              <button type="button" onclick={() => give(i)}
-                >{option}{#if i < 9}
-                  <kbd>{i + 1}</kbd>{/if}</button
+        {#key q.key}
+          {#if bs}
+            <div class="row">
+              {#each bs as b, i (i)}
+                <button type="button" onclick={() => give(b.value)}
+                  >{b.text}{#if b.key}
+                    <kbd>{b.key.toUpperCase()}</kbd>{/if}</button
+                >
+              {/each}
+              <button type="button" class="link" onclick={() => model.skip()}
+                >Skip for now</button
               >
-            {/each}
+            </div>
+          {:else if q.kind === 'input'}
+            {@const t = q.type}
+            <form
+              class="row"
+              onsubmit={(e) => {
+                e.preventDefault()
+                if (draft !== undefined) void give(draft)
+              }}
+            >
+              <ValueEditor
+                type={t.kind === 'maybe' ? t.of : t}
+                label={q.label}
+                autofocus
+                onvalue={(v) => (draft = v)}
+              />
+              <button
+                type="submit"
+                class="primary"
+                disabled={draft === undefined}>Answer</button
+              >
+              {#if t.kind === 'maybe'}
+                <button type="button" onclick={() => give(null)}>None</button>
+              {/if}
+              <button type="button" class="link" onclick={() => model.skip()}
+                >Skip for now</button
+              >
+            </form>
           {/if}
-          <button type="button" class="link" onclick={() => model.skip()}
-            >Skip for now</button
-          >
-        </div>
+        {/key}
         <p class="why">
           {#if s.wasSkipped}
             You skipped this earlier; nothing else is left to ask.
-          {:else if s.count}
-            {#if s.count.atMost === 1}
-              Any answer settles it.
-            {:else}
-              {s.count.canEndHere
-                ? 'One answer here settles the rule. '
-                : ''}Whatever the answer, {s.count.exact ? 'at most' : 'about'}
-              {plural(
-                s.count.atMost - 1,
-                'more question follows',
-                'more questions follow'
-              )}.
-            {/if}
+          {:else if s.others === 0}
+            Nothing else is left to ask.
+          {:else}
+            {plural(
+              s.others,
+              'other question still matters',
+              'other questions still matter'
+            )}.
           {/if}
         </p>
       </section>
@@ -185,8 +234,8 @@
       <section class="card">
         <p class="question">Not decided</p>
         <p class="why">
-          What is left does not come down to yes or no. Show it on the ladder to
-          see which parts are still open.
+          What is left cannot be asked here. Show it on the ladder to see which
+          parts are still open.
         </p>
         {#if onshowladder}
           <div class="row">
@@ -286,10 +335,6 @@
     font-weight: 600;
     background: color-mix(in srgb, var(--ask-ink) 8%, var(--ask-bg));
   }
-  .pill small {
-    font-weight: 400;
-    opacity: 0.85;
-  }
   .pill.yes {
     color: var(--ask-yes);
     background: color-mix(in srgb, var(--ask-yes) 14%, var(--ask-bg));
@@ -385,6 +430,13 @@
     border: 1px solid var(--ask-line);
     border-radius: 6px;
     padding: 6px 10px;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  form.row {
+    align-items: flex-start;
   }
   .answered button {
     min-height: 26px;

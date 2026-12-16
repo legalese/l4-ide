@@ -1,8 +1,9 @@
-{-# LANGUAGE OverloadedRecordDot, PatternSynonyms, TupleSections #-}
+{-# LANGUAGE LambdaCase, OverloadedRecordDot, PatternSynonyms, TupleSections #-}
 -- | A BOOLEAN CONSIDER, IF … ELSE and BRANCH drawn as lanes, the first that
 -- matches taken: the same in the editor's ladder and the core one, planned as
--- one question per CONSIDER, with a route to the answer, and the lenses that
--- open the plan.
+-- one question per CONSIDER, with a route to the answer; Ask me, which
+-- follows the route, alike in the editor and the browser; and the lenses that
+-- open them.
 module ConsiderLadderSpec (spec) where
 
 import Control.Monad (forM, unless)
@@ -11,7 +12,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (for_)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import qualified Data.Text.IO as T
@@ -28,26 +29,26 @@ import Language.LSP.Protocol.Types
   , toNormalizedUri
   )
 
-import L4.Annotation (rangeOfNode)
 import L4.API (l4CodeLenses, l4VisualizeByName)
-import L4.Decision.EditorQueryPlan (l4QueryPlanWithOptions)
+import L4.Decision.EditorQueryPlan (l4Ask, l4QueryPlan)
 import qualified L4.Decision.QueryPlan as QP
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
-import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
+import L4.Parser.SrcSpan (SrcPos (..))
 import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..), TopDecl (..), getActual, rawName, rawNameToText)
 import L4.TracePolicy (lspDefaultPolicy)
 import qualified L4.Viz.Ladder as Core
 import L4.Viz.Lanes (missingCasesFrom)
 import qualified L4.Viz.VizExpr as V
 import qualified LSP.Core.Shake as Shake
-import LSP.L4.Actions (askedQueryPlan, decideCodeLenses, deployableExports, vizConfigOf)
+import LSP.L4.Actions (askedInputs, decideCodeLenses, deployableExports, vizConfigOf)
 import LSP.L4.BlockingErrors (blockingErrorsIn, importClosure)
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnostics)
 import LSP.L4.Rules (ExportCheck (..), TypeCheckResult (..), pattern TypeCheck)
 import qualified LSP.L4.Viz.Ladder as Ladder
+import qualified LSP.L4.Viz.QueryPlan as VizQueryPlan
 
-import CheckSource (checkSource)
+import CheckSource (checkSource, checkSourceEvaluated)
 
 import Test.Hspec
 
@@ -228,7 +229,7 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       -- the browser's plan writes "missing" with every choice, without backticks
       let missingIn src rule =
             [ KeyMap.lookup "missing" c
-            | Just (Aeson.Object o) <- [Aeson.decodeStrict (T.encodeUtf8 (l4QueryPlanWithOptions src "file:///consider.l4" rule "{}" "{}")) :: Maybe Aeson.Value]
+            | Just (Aeson.Object o) <- [Aeson.decodeStrict (T.encodeUtf8 (l4QueryPlan src "file:///consider.l4" rule "{}")) :: Maybe Aeson.Value]
             , Just (Aeson.Array cs) <- [KeyMap.lookup "choices" o]
             , Aeson.Object c <- Vector.toList cs
             ]
@@ -241,7 +242,7 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       let rule = "`may claim`"
           uri = "file:///call.l4"
           plan bindings =
-            either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 (l4QueryPlanWithOptions withCall uri rule (bindingsJson bindings) "{\"route\":true}")))
+            either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 (l4QueryPlan withCall uri rule (bindingsJson bindings))))
               :: IO QP.QueryPlanResponse
       ladder <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 (l4VisualizeByName withCall uri 1 rule False))) :: IO V.RenderAsLadderInfo
       let drawn = drawnAtoms ladder.funDecl.body
@@ -255,7 +256,6 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       List.sort (map (.atomId) first.ranked) `shouldBe` drawnIds
       List.sort (Map.keys first.impactByAtomId) `shouldBe` drawnIds
       [ a.atomId | x <- first.asks, a <- x.atoms ] `shouldSatisfy` all (`elem` drawnIds)
-      fmap (\ r -> case r.next of QP.NextAtom a -> a.atomId `elem` drawnIds; QP.NextChoice _ -> False) first.route `shouldBe` Just True
       -- answering a box by the ladder's atomId binds it, the call as a whole too
       callFails <- plan [(call, False)]
       callFails.determined `shouldBe` Just False
@@ -275,22 +275,23 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
         maximum (map fst paths) `shouldSatisfy` (<= route.atMost)
         minimum (map fst paths) `shouldBe` route.atLeast
 
-    it "routes through the editor's query plan in the browser as in the editor" $ do
-      let ask opts = Aeson.eitherDecodeStrict (T.encodeUtf8 (l4QueryPlanWithOptions sample "file:///consider.l4" sickLeave "{}" opts))
-      withRoute <- either fail pure (ask "{\"route\":true}") :: IO QP.QueryPlanResponse
-      without <- either fail pure (ask "{}") :: IO QP.QueryPlanResponse
-      fmap (.exact) withRoute.route `shouldBe` Just True
-      without.route `shouldBe` Nothing
-      map (.label) withRoute.choices `shouldBe` ["worker's employment type", "worker's certificate"]
+    it "asks in the browser as in the editor" $ do
+      (_, tc, cfg, env) <- checkSourceEvaluated [] "consider-sample" sample
+      let nextOf = \case
+            Aeson.Object o -> KeyMap.lookup "next" o
+            _ -> Nothing
+      editor <- askedInputs cfg env (MkSrcPos 0 0) sickLeave mempty Map.empty tc
+      browser <- l4Ask sample "file:///consider.l4" sickLeave "{}" "{}"
+      next <- either (fail . T.unpack) (pure . nextOf) editor
+      next `shouldSatisfy` isJust
+      nextOf <$> Aeson.decodeStrict (T.encodeUtf8 browser) `shouldBe` Just next
 
-    it "plans the rule at the position, or the only one of its name once an edit has moved it" $ do
-      (ver, tc) <- checkSource "consider-sample" sample
-      let asked pos = askedQueryPlan (QP.QueryPlanOptions False) ver pos sickLeave [] tc
-          at = MkSrcPos 25 1
-      fmap (const ()) (asked at) `shouldBe` Right ()
-      fmap (const ()) (asked (MkSrcPos 2 1)) `shouldBe` Right ()
-      either id (const "planned") (askedQueryPlan (QP.QueryPlanOptions False) ver (MkSrcPos 2 1) "`no such rule`" [] tc)
-        `shouldSatisfy` ("No DECIDE" `T.isPrefixOf`)
+    it "asks about the rule at the position, or the only one of its name once an edit has moved it" $ do
+      (_, tc, cfg, env) <- checkSourceEvaluated [] "consider-sample" sample
+      let asked pos rule = either id (const "asked") <$> askedInputs cfg env pos rule mempty Map.empty tc
+      asked (MkSrcPos 25 1) sickLeave `shouldReturn` "asked"
+      asked (MkSrcPos 2 1) sickLeave `shouldReturn` "asked"
+      asked (MkSrcPos 2 1) "`no such rule`" >>= (`shouldSatisfy` ("No DECIDE" `T.isPrefixOf`))
 
   describe "the lenses above a DECIDE" $ do
     it "gives a rule that is not exported only the decision-graph lens" $ do
@@ -529,13 +530,16 @@ atomsOf = \ case
 -- Query plans
 -- ----------------------------------------------------------------------------
 
--- | "Ask me"'s plan for a rule, as the editor answers it.
+-- | The query plan for a rule as the editor draws it, with the route Ask me
+-- follows when asked for.
 askPlan :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> Bool -> Map.Map T.Text Bool -> IO QP.QueryPlanResponse
 askPlan ver tc rule route bindings = do
   d <- maybe (fail ("no rule " <> T.unpack rule)) pure (ruleNamed tc rule)
-  pos <- maybe (fail "no position") pure ((.start) <$> rangeOfNode d)
-  v <- either (fail . T.unpack) pure (askedQueryPlan (QP.QueryPlanOptions route) ver pos rule (Map.toList bindings) tc)
-  case Aeson.fromJSON v of
+  (info, st) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize d (vizConfigOf ver tc False))
+  -- as the editor reads it: through its JSON
+  let plan = QP.queryPlanWith (QP.QueryPlanOptions route) info.funDecl.fnName.label
+        (VizQueryPlan.buildParamsByUnique info) (VizQueryPlan.buildQueryPlanCache info st) (Map.toList bindings)
+  case Aeson.fromJSON (Aeson.toJSON plan) of
     Aeson.Success r -> pure r
     Aeson.Error e -> fail e
 

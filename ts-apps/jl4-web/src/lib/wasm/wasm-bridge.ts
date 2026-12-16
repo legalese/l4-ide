@@ -138,15 +138,17 @@ export interface L4WasmExports {
   ): Promise<string>
 
   /**
-   * `l4_query_plan` with options, as a JSON object: `{"route": true}` adds the route (the
-   * question to ask next, and how many are left). Absent from older builds.
+   * Ask me: the next question for a rule, given the values of its inputs (a JSON object by
+   * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, the
+   * decline for a rule that may refuse to answer, or an error object. Absent from older
+   * builds.
    */
-  l4_query_plan_with_options?(
+  l4_ask?(
     source: string,
     uri: string,
     functionName: string,
-    bindingsJson: string,
-    optionsJson: string
+    valuesJson: string,
+    answersJson: string
   ): Promise<string>
 
   /**
@@ -552,27 +554,45 @@ export class L4WasmBridge {
     source: string,
     uri: string,
     functionName: string,
-    bindingsJson: string,
-    options: { route?: boolean } = {}
+    bindingsJson: string
   ): Promise<unknown> {
     if (!this.exports) {
       throw new Error('WASM not initialized')
     }
-    const json =
-      options.route && this.exports.l4_query_plan_with_options
-        ? await this.exports.l4_query_plan_with_options(
-            source,
-            uri,
-            functionName,
-            bindingsJson,
-            JSON.stringify(options)
-          )
-        : await this.exports.l4_query_plan(
-            source,
-            uri,
-            functionName,
-            bindingsJson
-          )
+    const json = await this.exports.l4_query_plan(
+      source,
+      uri,
+      functionName,
+      bindingsJson
+    )
+    return JSON.parse(json)
+  }
+
+  /**
+   * Ask me's next question for a rule (`l4_ask`).
+   * @returns parsed AskReply, the decline for a rule that may refuse to answer
+   *   (QueryPlanDecline), or an error object
+   */
+  async ask(
+    source: string,
+    uri: string,
+    functionName: string,
+    values: Record<string, unknown>,
+    answers: Record<string, boolean>
+  ): Promise<unknown> {
+    if (!this.exports) {
+      throw new Error('WASM not initialized')
+    }
+    if (!this.exports.l4_ask) {
+      return { error: 'This build cannot ask questions.' }
+    }
+    const json = await this.exports.l4_ask(
+      source,
+      uri,
+      functionName,
+      JSON.stringify(values),
+      JSON.stringify(answers)
+    )
     return JSON.parse(json)
   }
 

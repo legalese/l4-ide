@@ -9,6 +9,7 @@ module LSP.L4.Viz.CustomProtocol where
 
 import qualified Base.Text as T
 import Data.Aeson (FromJSON(..), ToJSON(..), object, (.:), (.:?), (.!=), (.=), withObject)
+import qualified Data.Aeson as Aeson
 import Data.Map (Map)
 import GHC.Generics (Generic, Generically (..))
 import L4.Parser.SrcSpan (SrcPos)
@@ -79,31 +80,34 @@ data QueryPlanRequestParams = QueryPlanRequestParams
   { fnName   :: T.Text
   , bindings :: Map T.Text Bool
   , verDocId :: LSP.VersionedTextDocumentIdentifier
-  , route    :: Maybe Bool
-  -- ^ Whether to plan the route to the answer. Absent means no.
-  , srcPos   :: Maybe SrcPos
-  -- ^ The rule to plan, by where it starts, as the "Ask me" lens gives it
-  -- (@{"line": …, "column": …}@). Absent means the rule drawn last.
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON, ToJSON)
+
+------------------------------------------------------
+-- l4/ask Request Params
+------------------------------------------------------
+
+-- | "Ask me" by a rule's inputs: the rule (where it starts, and its name), the
+-- values given so far (by input name, a record's fields by name) and the
+-- answers to the boxes asked as they are drawn (by atomId).
+data AskRequestParams = AskRequestParams
+  { fnName   :: T.Text
+  , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , srcPos   :: SrcPos
+  , values   :: Aeson.Object
+  , answers  :: Map T.Text Bool
   }
   deriving stock (Eq, Show, Generic)
 
-instance FromJSON QueryPlanRequestParams where
-  parseJSON = withObject "QueryPlanRequestParams" \ o -> do
+instance FromJSON AskRequestParams where
+  parseJSON = withObject "AskRequestParams" \ o -> do
     fnName <- o .: "fnName"
-    bindings <- o .: "bindings"
     verDocId <- o .: "verDocId"
-    route <- o .:? "route"
-    srcPos <- fmap (\ (Generically p) -> p) <$> o .:? "srcPos"
-    pure QueryPlanRequestParams {fnName, bindings, verDocId, route, srcPos}
-
-instance ToJSON QueryPlanRequestParams where
-  toJSON p = object $
-    [ "fnName" .= p.fnName
-    , "bindings" .= p.bindings
-    , "verDocId" .= p.verDocId
-    , "route" .= p.route
-    ]
-    <> [ "srcPos" .= Generically pos | Just pos <- [p.srcPos] ]
+    Generically srcPos <- o .: "srcPos"
+    values <- o .:? "values" .!= mempty
+    answers <- o .:? "answers" .!= mempty
+    pure AskRequestParams {fnName, verDocId, srcPos, values, answers}
 
 ------------------------------------------------------
 -- l4/exportDocument and l4/exportPlan Request Params
@@ -173,6 +177,9 @@ type InlineExprsMethodName = "l4/inlineExprs"
 type QueryPlanMethodName :: Symbol
 type QueryPlanMethodName = "l4/queryPlan"
 
+type AskMethodName :: Symbol
+type AskMethodName = "l4/ask"
+
 type ExportDocumentMethodName :: Symbol
 type ExportDocumentMethodName = "l4/exportDocument"
 
@@ -190,6 +197,7 @@ class KnownSymbol a => CustomMethod (a :: Symbol) where
 instance CustomMethod EvalAppMethodName
 instance CustomMethod InlineExprsMethodName
 instance CustomMethod QueryPlanMethodName
+instance CustomMethod AskMethodName
 instance CustomMethod ExportDocumentMethodName
 instance CustomMethod ExportPlanMethodName
 

@@ -3,7 +3,7 @@
 --
 -- It bridges jl4-core's visualization pipeline with this package's query
 -- planning.
-module L4.Decision.EditorQueryPlan (l4QueryPlan, l4QueryPlanWithOptions) where
+module L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -15,7 +15,11 @@ import qualified Data.Text.Lazy.Encoding as LazyText
 import Data.Text.Encoding (encodeUtf8)
 
 import L4.API.VirtualFS (checkWithImports, emptyVFS, ResolvedImport(..), TypeCheckWithDepsResult(..))
-import L4.API (editorImports)
+import L4.API (editorImports, evaluateImports)
+import qualified L4.Decision.Ask as Ask
+import qualified L4.EvaluateLazy as EL
+import L4.Export.ModuleInfo (moduleDeclaresOnly)
+import L4.TracePolicy (cliDefaultPolicy)
 import L4.Refusal (planDecline)
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity (..))
@@ -32,12 +36,6 @@ import qualified L4.Decision.QueryPlan as QP
 -- or a JSON error object.
 l4QueryPlan :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
 l4QueryPlan source uriText functionName bindingsJson =
-  l4QueryPlanWithOptions source uriText functionName bindingsJson "{}"
-
--- | 'l4QueryPlan' with options, as a JSON object: @{"route": true}@ asks for
--- the route as well. Anything it does not read is ignored.
-l4QueryPlanWithOptions :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
-l4QueryPlanWithOptions source uriText functionName bindingsJson optionsJson =
   case checkWithImports emptyVFS source of
     Left errors ->
       encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
@@ -83,15 +81,52 @@ l4QueryPlanWithOptions source uriText functionName bindingsJson optionsJson =
                       ]
                     _ -> []
 
-                  options = case Aeson.decodeStrict' (encodeUtf8 optionsJson) of
-                    Just (Aeson.Object obj)
-                      | Just (Aeson.Bool True) <- Aeson.KeyMap.lookup "route" obj ->
-                          QP.QueryPlanOptions {wantRoute = True}
-                    _ -> QP.defaultQueryPlanOptions
-
-                  result' = QP.queryPlanWith options functionName paramsByUnique cache flatBindings
+                  result' = QP.queryPlan functionName paramsByUnique cache flatBindings
               in encodeJson result'
 
+
+-- | Ask me in the browser: the next question for a rule, given the values
+-- of its inputs (a JSON object by name) and the answers to the boxes asked as
+-- they are drawn (a JSON object by atomId), as the language server's @l4/ask@
+-- gives it ('Ask.askRule'). For a rule that may refuse to answer, the
+-- decline; or a JSON error object.
+l4Ask :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> IO Text.Text
+l4Ask source _uriText functionName valuesJson answersJson =
+  case checkWithImports emptyVFS source of
+    Left errors ->
+      pure $ encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
+    Right result
+      | any ((== SError) . severity) result.tcdErrors ->
+          pure $ encodeJson $ Aeson.object ["error" Aeson..= ("Type check error" :: Text.Text)]
+      | Just declined <- Ladder.findDecideByName result.tcdModule functionName
+          >>= planDecline (result.tcdModule : modulesOf result) ->
+          pure (encodeJson declined)
+      | otherwise -> do
+          -- Ask works the boxes out unasked: never over the network, with
+          -- no trace.
+          evalConfig <- EL.resolveEvalConfigWithSafeMode Nothing cliDefaultPolicy True
+          importEnv <- evaluateImports evalConfig result.tcdResolvedImports
+          let src = Ask.MkAskSource
+                { module' = result.tcdModule
+                , uri = result.tcdUri
+                , substitution = result.tcdSubstitution
+                , missingCases = missingCasesFrom result.tcdErrors
+                , imports = editorImports result
+                , declares = concatMap moduleDeclaresOnly (result.tcdModule : modulesOf result)
+                , evaluate = Ask.evaluateBooleans evalConfig result.tcdEntityInfo importEnv result.tcdModule
+                  -- the web editor's decision graph ('L4.API.l4VisualizeByName')
+                , atomIds = Ask.DrawnAtomIds
+                }
+              values = case Aeson.decodeStrict' (encodeUtf8 valuesJson) of
+                Just (Aeson.Object o) -> o
+                _ -> mempty
+              answers = case Aeson.decodeStrict' (encodeUtf8 answersJson) of
+                Just (Aeson.Object o) -> Map.fromList [ (Aeson.Key.toText k, b) | (k, Aeson.Bool b) <- Aeson.KeyMap.toList o ]
+                _ -> Map.empty
+          either (\ err -> encodeJson (Aeson.object ["error" Aeson..= err])) encodeJson
+            <$> Ask.askRule src functionName values answers
+  where
+    modulesOf result = map (\ ri -> ri.riTypeChecked.program) result.tcdResolvedImports
 
 -- | Encode a value to JSON text.
 encodeJson :: Aeson.ToJSON a => a -> Text.Text

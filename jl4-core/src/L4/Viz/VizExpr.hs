@@ -13,6 +13,9 @@ module L4.Viz.VizExpr
   , ArmGuard(..)
   , irExceeds
   , withExpansion
+  , expansionOfLeaf
+  , leafUnique
+  , boxUniques
   , InertContext(..)
   , Name(..)
   , ID(..)
@@ -233,6 +236,38 @@ withExpansion x = \case
   UBoolVar uid name value canInline atomId _ -> UBoolVar uid name value canInline atomId x
   App uid fnName args atomId _ -> App uid fnName args atomId x
   e -> e
+
+-- | A call's expansion, if it is drawn open.
+expansionOfLeaf :: IRExpr -> Maybe IRExpr
+expansionOfLeaf = \case
+  UBoolVar _ _ _ _ _ x -> x
+  App _ _ _ _ x -> x
+  _ -> Nothing
+
+-- | A box's unique.
+leafUnique :: IRExpr -> Maybe Unique
+leafUnique = \case
+  UBoolVar _ name _ _ _ _ -> Just name.unique
+  App _ name _ _ _ -> Just name.unique
+  _ -> Nothing
+
+-- | The uniques of the boxes and lanes drawn, calls drawn open read through
+-- to what they are drawn as.
+boxUniques :: IRExpr -> [Unique]
+boxUniques = \case
+  And _ es -> concatMap boxUniques es
+  Or _ es -> concatMap boxUniques es
+  Not _ e -> boxUniques e
+  UBoolVar _ name _ _ _ x -> maybe [name.unique] boxUniques x
+  App _ name args _ x -> maybe (name.unique : concatMap boxUniques args) boxUniques x
+  TrueE {} -> []
+  FalseE {} -> []
+  InertE {} -> []
+  Consider _ _ arms _ -> concat
+    [ maybe [] (\ n -> [n.unique]) arm.name
+      <> (case arm.guard of ConditionGuard c -> boxUniques c; _ -> [])
+      <> boxUniques arm.body
+    | arm <- arms ]
 
 -- | Expression ID for tracking in the visualizer.
 newtype ID = MkID { id :: Int }

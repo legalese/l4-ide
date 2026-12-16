@@ -1,162 +1,123 @@
 /**
- * AskModel against a small planner written for the test: the sick-leave rule, its worlds
- * enumerated, and the fewest-questions route worked out by brute force. The model must
- * follow the route, send a CONSIDER's answer as bindings for every case, bring a skipped
- * question back last, ask a changed question again, and keep to the count it was promised.
+ * AskModel against a small `l4/ask` written for the test: whether a loan of a rare book is
+ * allowed, asked by the loan's fields. The model must send the values given by path (a
+ * record's fields one at a time), follow the backend's next question, bring a skipped
+ * question back last, ask a changed question again, send the answers to boxes and cases by
+ * atomId, and never ask a question it has an answer to.
  */
 import { describe, expect, it } from 'vitest'
 import type {
-  QueryAtom,
+  AskQuestion as WireQuestion,
+  AskReply,
+  AskType,
   QueryPlanDecline,
-  QueryPlanResponse,
 } from 'jl4-client-rpc'
 import {
   AskModel,
   answerText,
   choiceOptions,
+  valueText,
   type AskBackend,
   type AskQuestion,
 } from '../lib/ask/ask-model.js'
 
-const ATOMS = {
-  served: 'atom-10',
-  two: 'atom-11',
-  cert: 'atom-12',
-  short: 'atom-13',
-} as const
-const LANES = ['atom-20', 'atom-21', 'atom-22'] as const // full-time, part-time, OTHERWISE
-type World = {
-  served: boolean
-  two: boolean
-  cert: boolean
-  short: boolean
-  lane: number
-}
-type Q = keyof typeof ATOMS | 'case'
-const QS: Q[] = ['served', 'case', 'two', 'cert', 'short']
+type Input = Extract<WireQuestion, { kind: 'input' }>
 
-const rule = (w: World) =>
-  w.served &&
-  (w.lane === 0 ? true : w.lane === 1 ? w.two : false) &&
-  (w.cert || w.short)
-
-function worlds(): World[] {
-  const out: World[] = []
-  for (const served of [true, false])
-    for (const two of [true, false])
-      for (const cert of [true, false])
-        for (const short of [true, false])
-          for (const lane of [0, 1, 2])
-            out.push({ served, two, cert, short, lane })
-  return out
+const membership: AskType = {
+  kind: 'enum',
+  cases: ['student', 'staff', 'visitor'],
 }
 
-type Known = Partial<Record<Q, boolean | number>>
-
-function fromBindings(b: Record<string, boolean>): Known {
-  const p: Known = {}
-  for (const [k, a] of Object.entries(ATOMS)) if (a in b) p[k as Q] = b[a]
-  const picked = LANES.findIndex((l) => b[l] === true)
-  if (picked >= 0) p.case = picked
-  return p
+const rare: Input = {
+  kind: 'input',
+  path: ['loan', 'the book is rare'],
+  label: "loan's `the book is rare`",
+  type: { kind: 'boolean' },
+}
+const kind: Input = {
+  kind: 'input',
+  path: ['loan', 'the borrower', 'membership'],
+  label: "loan's `the borrower`'s membership",
+  type: membership,
+}
+const years: Input = {
+  kind: 'input',
+  path: ['loan', 'the borrower', 'years of membership'],
+  label: "loan's `the borrower`'s `years of membership`",
+  type: { kind: 'number' },
+}
+const pass: Input = {
+  kind: 'input',
+  path: ['loan', 'the borrower', 'holds a guest pass'],
+  label: "loan's `the borrower`'s `holds a guest pass`",
+  type: { kind: 'boolean' },
 }
 
-const fits = (w: World, p: Known) =>
-  Object.entries(p).every(([k, v]) =>
-    k === 'case' ? w.lane === v : w[k as keyof World] === v
-  )
+type Values = Record<string, unknown>
 
-function determined(p: Known): boolean | null {
-  const vs = new Set(
-    worlds()
-      .filter((w) => fits(w, p))
-      .map(rule)
-  )
-  return vs.size === 1 ? [...vs][0] : null
-}
-
-const answersOf = (q: Q) => (q === 'case' ? [0, 1, 2] : [true, false])
-
-const memo = new Map<string, { worst: number; best: number }>()
-function cost(p: Known): { worst: number; best: number } {
-  if (determined(p) !== null) return { worst: 0, best: 0 }
-  const k = JSON.stringify(Object.entries(p).sort())
-  const hit = memo.get(k)
-  if (hit) return hit
-  let worst = Infinity
-  let best = Infinity
-  for (const q of QS.filter((q) => !(q in p))) {
-    const cs = answersOf(q).map((a) => cost({ ...p, [q]: a }))
-    worst = Math.min(worst, 1 + Math.max(...cs.map((c) => c.worst)))
-    best = Math.min(best, 1 + Math.min(...cs.map((c) => c.best)))
+function at(v: Values, path: string[]): unknown {
+  let x: unknown = v
+  for (const k of path) {
+    if (!x || typeof x !== 'object') return undefined
+    x = (x as Values)[k]
   }
-  const r = { worst, best }
-  memo.set(k, r)
-  return r
+  return x
 }
 
-const atom = (q: keyof typeof ATOMS): QueryAtom => ({
-  unique: 0,
-  atomId: ATOMS[q],
-  label: q,
-})
-const CHOICE = {
-  choiceId: 4,
-  label: 'employment type',
-  lanes: LANES.map((atomId, index) => ({
-    unique: 20 + index,
-    atomId,
-    label: ['full-time', 'part-time', 'OTHERWISE'][index],
-    index,
-  })),
-}
-
-function plan(bindings: Record<string, boolean>): QueryPlanResponse {
-  const p = fromBindings(bindings)
-  const d = determined(p)
-  const qs = d === null ? QS.filter((q) => !(q in p)) : []
-  let next: Q | undefined
-  let pick = { worst: Infinity, best: Infinity }
-  for (const q of qs) {
-    const cs = answersOf(q).map((a) => cost({ ...p, [q]: a }))
-    const w = 1 + Math.max(...cs.map((c) => c.worst))
-    const b = 1 + Math.min(...cs.map((c) => c.best))
-    if (w < pick.worst || (w === pick.worst && b < pick.best)) {
-      next = q
-      pick = { worst: w, best: b }
-    }
+/** The loan is allowed if the book is not rare, or the borrower is staff, a student of five
+ *  years, or a visitor with a guest pass. The next question is the first that still
+ *  matters, in the order the rule reads them. */
+function loan(values: Values): AskReply {
+  const r = at(values, rare.path) as boolean | undefined
+  const k = at(values, kind.path) as string | undefined
+  const y = at(values, years.path) as number | undefined
+  const p = at(values, pass.path) as boolean | undefined
+  const settled: Record<string, boolean> = {}
+  if (r !== undefined) settled['atom-rare'] = r
+  const reply = (
+    determined: boolean | null,
+    open: WireQuestion[]
+  ): AskReply => ({
+    determined,
+    value: determined,
+    next: determined === null ? (open[0] ?? null) : null,
+    open: determined === null ? open : [],
+    settled,
+  })
+  if (r === false) return reply(true, [])
+  const rest: WireQuestion[] = []
+  if (k === undefined) rest.push(kind)
+  if (k === undefined || k === 'student') {
+    if (y === undefined) rest.push(years)
   }
-  const ranked: QueryAtom[] = qs.flatMap((q) =>
-    q === 'case'
-      ? LANES.map((atomId) => ({ unique: 0, atomId, label: atomId }))
-      : [atom(q)]
-  )
-  return {
-    determined: d,
-    stillNeeded: ranked,
-    ranked,
-    inputs: [],
-    asks: [],
-    impact: {},
-    impactByAtomId: {},
-    note: '',
-    choices: qs.includes('case') ? [CHOICE] : [],
-    route:
-      next === undefined
-        ? null
-        : {
-            next:
-              next === 'case'
-                ? { kind: 'choice', choiceId: 4 }
-                : { kind: 'atom', atom: atom(next) },
-            atMost: pick.worst,
-            atLeast: pick.best,
-            exact: true,
-          },
+  if (k === undefined || k === 'visitor') {
+    if (p === undefined) rest.push(pass)
   }
+  const fromBorrower =
+    k === 'staff'
+      ? true
+      : k === 'student' && y !== undefined
+        ? y >= 5
+        : k === 'visitor' && p !== undefined
+          ? p
+          : null
+  if (r === true && fromBorrower !== null) return reply(fromBorrower, [])
+  return reply(null, r === undefined ? [rare, ...rest] : rest)
 }
 
-const backend: AskBackend = { plan: async (b) => plan(b) }
+function backendOf(f: (v: Values, a: Record<string, boolean>) => AskReply) {
+  const calls: { values: Values; answers: Record<string, boolean> }[] = []
+  const backend: AskBackend = {
+    ask: async (values, answers) => {
+      calls.push({
+        values: structuredClone(values),
+        answers: { ...answers },
+      })
+      return f(values, answers)
+    },
+  }
+  return { calls, backend }
+}
 
 function asked(m: AskModel): AskQuestion {
   const s = m.state
@@ -165,236 +126,210 @@ function asked(m: AskModel): AskQuestion {
 }
 
 describe('AskModel', () => {
-  it("asks the route's question, and a CONSIDER as one question with its cases", async () => {
+  it('asks the inputs the backend says, and sends them back by path', async () => {
+    const { calls, backend } = backendOf(loan)
     const m = new AskModel(backend)
     await m.refresh()
-    const s = m.state
-    expect(s.kind).toBe('asking')
-    if (s.kind !== 'asking') return
-    expect(s.number).toBe(1)
-    expect(s.count?.exact).toBe(true)
-    const q = s.question
-    const expected = plan({}).route!.next
-    if (expected.kind === 'choice') {
-      expect(q.kind).toBe('choice')
-      if (q.kind === 'choice')
-        expect(q.lanes.map((l) => l.label)).toEqual([
-          'full-time',
-          'part-time',
-          'OTHERWISE',
-        ])
-    } else expect(q.key).toBe(expected.atom.atomId)
-  })
-
-  it('answering a CONSIDER binds every case', async () => {
-    const m = new AskModel({
-      plan: async (b) => {
-        const r = plan(b)
-        // ask the CONSIDER first
-        if (!Object.keys(b).length)
-          r.route = { ...r.route!, next: { kind: 'choice', choiceId: 4 } }
-        return r
+    expect(asked(m).label).toBe("loan's the book is rare")
+    expect(asked(m).kind).toBe('input')
+    await m.answer(true)
+    expect(asked(m).label).toBe("loan's the borrower's membership")
+    await m.answer('student')
+    expect(asked(m).label).toBe("loan's the borrower's years of membership")
+    expect(calls.at(-1)!.values).toEqual({
+      loan: {
+        'the book is rare': true,
+        'the borrower': { membership: 'student' },
       },
     })
-    await m.refresh()
-    expect(asked(m).kind).toBe('choice')
-    await m.answer(1)
-    expect(m.bindings()).toEqual({
-      'atom-20': false,
-      'atom-21': true,
-      'atom-22': false,
-    })
-    expect(m.answersForLadder().get('atom-21')).toBe('TrueV')
-    expect(m.answersForLadder().get('atom-20')).toBe('FalseV')
+    await m.answer(7)
+    expect(m.state).toEqual({ kind: 'decided', holds: true })
+    expect(m.steps.map(answerText)).toEqual(['Yes', 'student', '7'])
   })
 
-  it('never needs more questions than it promised, whatever the answers', async () => {
-    const first = new AskModel(backend)
-    await first.refresh()
-    const s0 = first.state
-    if (s0.kind !== 'asking') throw new Error('expected a question')
-    const promised = s0.count!.atMost
-    for (const w of worlds()) {
-      const m = new AskModel(backend)
-      await m.refresh()
-      let n = 0
-      while (m.state.kind === 'asking') {
-        const q = asked(m)
-        const name =
-          q.kind === 'choice'
-            ? 'case'
-            : (Object.keys(ATOMS) as Q[]).find(
-                (k) => ATOMS[k as keyof typeof ATOMS] === q.key
-              )!
-        await m.answer(
-          name === 'case' ? w.lane : (w[name as keyof World] as boolean)
-        )
-        n++
-        expect(n).toBeLessThanOrEqual(promised)
-      }
-      expect(m.state).toEqual({ kind: 'decided', holds: rule(w) })
-      expect(m.steps.length).toBe(n)
-    }
-  })
-
-  it('a skipped question comes back once nothing else is left', async () => {
+  it('stops as soon as an answer settles the rule', async () => {
+    const { backend } = backendOf(loan)
     const m = new AskModel(backend)
     await m.refresh()
-    const skipped = asked(m).key
-    m.skip()
-    expect(asked(m).key).not.toBe(skipped)
-    // answer everything else "yes" / the first case until only the skipped one is left
-    for (
-      let i = 0;
-      i < 10 && m.state.kind === 'asking' && asked(m).key !== skipped;
-      i++
-    )
-      await m.answer(asked(m).kind === 'choice' ? 1 : true)
-    if (m.state.kind === 'asking') {
-      expect(asked(m).key).toBe(skipped)
-      const s = m.state
-      expect(s.wasSkipped).toBe(true)
-    }
-  })
-
-  it('Change asks that question again', async () => {
-    const m = new AskModel(backend)
-    await m.refresh()
-    const q1 = asked(m)
-    await m.answer(q1.kind === 'choice' ? 0 : true)
-    expect(asked(m).key).not.toBe(q1.key)
-    await m.change(q1.key)
-    expect(asked(m).key).toBe(q1.key)
-    expect(m.steps.length).toBe(0)
-    const s = m.state
-    expect(s.kind === 'asking' && s.count).toBeFalsy()
-  })
-
-  it('an answer that settles the rule ends it', async () => {
-    const m = new AskModel({
-      plan: async (b) => {
-        const r = plan(b)
-        if (!Object.keys(b).length)
-          r.route = {
-            ...r.route!,
-            next: { kind: 'atom', atom: atom('served') },
-          }
-        return r
-      },
-    })
-    await m.refresh()
-    expect(asked(m).key).toBe(ATOMS.served)
     await m.answer(false)
-    expect(m.state).toEqual({ kind: 'decided', holds: false })
-    await m.restart()
-    expect(m.steps.length).toBe(0)
-    expect(m.state.kind).toBe('asking')
+    expect(m.state).toEqual({ kind: 'decided', holds: true })
+    expect(m.steps).toHaveLength(1)
   })
 
-  it('says when the rule is declined', async () => {
+  it('counts the other questions that still matter', async () => {
+    const { backend } = backendOf(loan)
+    const m = new AskModel(backend)
+    await m.refresh()
+    const s = m.state
+    expect(s.kind === 'asking' && s.others).toBe(3)
+    await m.answer(true)
+    await m.answer('staff')
+    expect(m.state).toEqual({ kind: 'decided', holds: true })
+  })
+
+  it('brings a skipped question back once nothing else is left', async () => {
+    const { backend } = backendOf(loan)
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer(true)
+    m.skip() // membership
+    expect(asked(m).label).toBe("loan's the borrower's years of membership")
+    await m.answer(2)
+    expect(asked(m).label).toBe("loan's the borrower's holds a guest pass")
+    await m.answer(false)
+    const s = m.state
+    expect(s.kind === 'asking' && s.wasSkipped).toBe(true)
+    expect(asked(m).label).toBe("loan's the borrower's membership")
+    await m.answer('visitor')
+    expect(m.state).toEqual({ kind: 'decided', holds: false })
+  })
+
+  it('asks a changed answer again next, without its value', async () => {
+    const { calls, backend } = backendOf(loan)
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer(true)
+    await m.answer('student')
+    await m.change(m.steps[0].question.key)
+    expect(asked(m).label).toBe("loan's the book is rare")
+    expect(calls.at(-1)!.values).toEqual({
+      loan: { 'the borrower': { membership: 'student' } },
+    })
+    await m.answer(false)
+    expect(m.state).toEqual({ kind: 'decided', holds: true })
+  })
+
+  it('starts again with nothing given', async () => {
+    const { calls, backend } = backendOf(loan)
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer(false)
+    await m.restart()
+    expect(m.steps).toHaveLength(0)
+    expect(calls.at(-1)!.values).toEqual({})
+    expect(asked(m).label).toBe("loan's the book is rare")
+  })
+
+  it('sends the answers to a box and to a CONSIDER by atomId', async () => {
+    const box: WireQuestion = {
+      kind: 'box',
+      atomId: 'atom-open',
+      label: '`the reading room is open`',
+    }
+    const choice: WireQuestion = {
+      kind: 'choice',
+      choice: {
+        choiceId: 1,
+        label: '`the weather`',
+        lanes: [
+          { unique: 2, atomId: 'lane-b', label: 'rain', index: 1 },
+          { unique: 1, atomId: 'lane-a', label: 'sun', index: 0 },
+        ],
+        missing: ['snow'],
+      },
+    }
+    const { calls, backend } = backendOf((_, answers) => {
+      const open = [
+        ...('atom-open' in answers ? [] : [box]),
+        ...('lane-a' in answers ? [] : [choice]),
+      ]
+      return {
+        determined: open.length ? null : answers['lane-a'] === true,
+        value: null,
+        next: open[0] ?? null,
+        open,
+        settled: { 'atom-x': true },
+      }
+    })
+    const m = new AskModel(backend)
+    await m.refresh()
+    expect(asked(m)).toMatchObject({
+      kind: 'box',
+      label: 'the reading room is open',
+    })
+    await m.answer(true)
+    const q = asked(m)
+    expect(q.kind).toBe('choice')
+    if (q.kind !== 'choice') return
+    expect(choiceOptions(q)).toEqual(['sun', 'rain', 'snow'])
+    await m.answer(2) // snow: every lane false
+    expect(calls.at(-1)!.answers).toEqual({
+      'atom-open': true,
+      'lane-a': false,
+      'lane-b': false,
+    })
+    expect(m.state).toEqual({ kind: 'decided', holds: false })
+    expect(Object.fromEntries(m.answersForLadder())).toEqual({
+      'atom-x': 'TrueV',
+      'atom-open': 'TrueV',
+      'lane-a': 'FalseV',
+      'lane-b': 'FalseV',
+    })
+  })
+
+  it('does not ask again what it has an answer to, whatever the backend says', async () => {
+    const { backend } = backendOf(() => ({
+      determined: null,
+      value: null,
+      next: rare,
+      open: [rare],
+      settled: {},
+    }))
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer(true)
+    expect(m.state).toEqual({ kind: 'stuck' })
+  })
+
+  it('shows a decline, and an error', async () => {
     const decline: QueryPlanDecline = {
       kind: 'declined',
-      error: 'The rule may refuse to answer.',
+      error: 'It may refuse to answer.',
       rule: 'r',
       reasons: [],
     }
-    const m = new AskModel({ plan: async () => decline })
-    await m.refresh()
-    expect(m.state).toEqual({
+    const declined = new AskModel({ ask: async () => decline })
+    await declined.refresh()
+    expect(declined.state).toEqual({
       kind: 'declined',
-      sentence: 'The rule may refuse to answer.',
+      sentence: 'It may refuse to answer.',
     })
-  })
-
-  it('reports a failed plan, and tries again', async () => {
-    let fail = true
-    const m = new AskModel({
-      plan: async (b) => {
-        if (fail) throw new Error('no server')
-        return plan(b)
+    const failing = new AskModel({
+      ask: async () => {
+        throw new Error('no server')
       },
     })
-    await m.refresh()
-    expect(m.state).toEqual({ kind: 'error', message: 'no server' })
-    fail = false
-    await m.refresh()
-    expect(m.state.kind).toBe('asking')
+    await failing.refresh()
+    expect(failing.state).toEqual({ kind: 'error', message: 'no server' })
   })
 
-  it('a slow, older plan does not overwrite a newer one', async () => {
-    const releases: (() => void)[] = []
-    const m = new AskModel({
-      plan: (b) =>
-        new Promise((resolve) => releases.push(() => resolve(plan(b)))),
+  it('a new backend keeps the answers', async () => {
+    const first = backendOf(loan)
+    const m = new AskModel(first.backend)
+    await m.refresh()
+    await m.answer(true)
+    const second = backendOf(loan)
+    await m.setBackend(second.backend)
+    expect(second.calls[0].values).toEqual({
+      loan: { 'the book is rare': true },
     })
-    const first = m.refresh()
-    const second = m.refresh()
-    releases[1]()
-    await second
-    const after = m.state
-    releases[0]()
-    await first
-    expect(m.state).toBe(after)
+    expect(asked(m).label).toBe("loan's the borrower's membership")
   })
+})
 
-  it('tells the view when it changes', async () => {
-    const m = new AskModel(backend)
-    let calls = 0
-    const off = m.subscribe(() => calls++)
-    await m.refresh()
-    expect(calls).toBe(2) // loading, then the question
-    off()
-    await m.refresh()
-    expect(calls).toBe(2)
-  })
-
-  it("offers a CONSIDER's missing cases, and one of them rules every lane out", async () => {
-    // The same rule, but the CONSIDER leaves out `intern`.
-    const partial: AskBackend = {
-      plan: async (b) => {
-        const r = plan(b)
-        return {
-          ...r,
-          choices: (r.choices ?? []).map((c) => ({
-            ...c,
-            missing: ['`intern`'],
-          })),
-        }
-      },
-    }
-    const m = new AskModel(partial)
-    await m.refresh()
-    let q = asked(m)
-    while (q.kind !== 'choice') {
-      await m.answer(true)
-      q = asked(m)
-    }
-    expect(choiceOptions(q)).toEqual([
-      'full-time',
-      'part-time',
-      'OTHERWISE',
-      'intern',
-    ])
-    await m.answer(3)
-    const b = m.bindings()
-    expect(LANES.map((l) => b[l])).toEqual([false, false, false])
-    expect(answerText(m.steps.at(-1)!)).toBe('intern')
-  })
-
-  it('never asks an answered question again, though the plan still asks for it', async () => {
-    // A plan that has not taken the answer in: the same route every time.
-    const deaf: AskBackend = { plan: async () => plan({}) }
-    const m = new AskModel(deaf)
-    await m.refresh()
-    const asked: string[] = []
-    for (let i = 0; i < 12 && m.state.kind === 'asking'; i++) {
-      const q = m.state.question
-      expect(asked).not.toContain(q.key)
-      asked.push(q.key)
-      await m.answer(q.kind === 'choice' ? 0 : true)
-    }
-    // every question once, then nothing left to ask
-    expect(asked).toHaveLength(QS.length)
-    expect(m.state.kind).toBe('stuck')
+describe('valueText', () => {
+  it('says each kind of value plainly', () => {
+    expect(valueText(true)).toBe('Yes')
+    expect(valueText(false)).toBe('No')
+    expect(valueText(null)).toBe('None')
+    expect(valueText('2026-01-12')).toBe('2026-01-12')
+    expect(valueText(12.5)).toBe('12.5')
+    expect(valueText([1, 2])).toBe('1, 2')
+    expect(valueText({ membership: 'staff', 'holds a guest pass': true })).toBe(
+      'membership: staff, holds a guest pass: Yes'
+    )
+    expect(valueText({ 'ACTUS Other': { isoCode: 'NZD' } })).toBe(
+      'ACTUS Other: isoCode: NZD'
+    )
   })
 })

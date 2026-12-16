@@ -35,6 +35,7 @@
   import InspectorPanel from '$lib/components/inspector-panel.svelte'
   import { loadSavedProgram, saveProgram } from '$lib/saved-program'
   import {
+    AskRequestType,
     EvalDirectiveResultRequestType,
     QueryPlanRequestType,
     type DirectiveResult,
@@ -45,6 +46,7 @@
     AskModel,
     AskView,
     LadderModel,
+    type AskBackend,
     LadderView,
     L4Connection,
     type UBoolValue,
@@ -220,17 +222,18 @@
     }
   }
 
-  function askBackend(rule: AskRule) {
+  function askBackend(rule: AskRule): AskBackend {
     return {
-      plan: async (bindings: Record<string, boolean>) => {
-        const r = await monacoL4LangClient?.sendRequest(QueryPlanRequestType, {
+      ask: async (values, answers) => {
+        const r = await monacoL4LangClient?.sendRequest(AskRequestType, {
           fnName: rule.fnName,
-          bindings,
+          values,
+          answers,
           verDocId: rule.verDocId,
-          ...(rule.srcPos ? { srcPos: rule.srcPos } : {}),
-          route: true,
+          srcPos: rule.srcPos ?? { line: 0, column: 0 },
         })
-        if (!r) throw new Error('No plan for this rule: does the file check?')
+        if (!r)
+          throw new Error('No question for this rule: does the file check?')
         return r
       },
     }

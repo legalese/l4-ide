@@ -775,20 +775,7 @@ handlers evalConfig slots proofs recorder =
                     ]
 
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.QueryPlanMethodName)) $ \ide params ->
-       case Aeson.fromJSON params of
-        -- "Ask me" names its rule: it is planned from the current type check,
-        -- whatever was drawn last, and nothing drawn is read or kept.
-        Aeson.Success (qpParams :: Ladder.QueryPlanRequestParams) | Just srcPos <- qpParams.srcPos -> do
-          let options = VizQueryPlan.QueryPlanOptions {wantRoute = Maybe.fromMaybe False qpParams.route}
-              failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
-          mTc <- liftIO $ runAction "l4/queryPlan" ide $ use TypeCheck (toNormalizedUri qpParams.verDocId._uri)
-          pure case mTc of
-            Nothing -> failed ("Failed to typecheck " <> getUri qpParams.verDocId._uri)
-            Just tc ->
-              either (failed . ("Could not compute query plan: " <>)) Right $
-                askedQueryPlan options qpParams.verDocId srcPos qpParams.fnName (Map.toList qpParams.bindings) tc
-        _ ->
-         liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.QueryPlanMethodName) params ide $
+        liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.QueryPlanMethodName) params ide $
           \(qpParams :: Ladder.QueryPlanRequestParams) _tcRes recentViz -> do
             let vizConfig = Ladder.getVizConfig recentViz.vizState
             -- A rule that may refuse to answer gets no plan: the answer is the
@@ -801,8 +788,7 @@ handlers evalConfig slots proofs recorder =
                   let paramsByUnique =
                         VizQueryPlan.buildParamsByUnique vizProgramInfo
                       flatBindings = Map.toList qpParams.bindings
-                      options = VizQueryPlan.QueryPlanOptions {wantRoute = Maybe.fromMaybe False qpParams.route}
-                      result = VizQueryPlan.queryPlanFromLadderWith options qpParams.fnName paramsByUnique vizProgramInfo vizState flatBindings
+                      result = VizQueryPlan.queryPlanFromLadder qpParams.fnName paramsByUnique vizProgramInfo vizState flatBindings
                   in do
                     logWith recorder Debug $
                       LogHandlingCustomRequest qpParams.verDocId._uri
@@ -813,6 +799,22 @@ handlers evalConfig slots proofs recorder =
                     [ "Could not compute query plan:"
                     , Ladder.prettyPrintVizError vizError
                     ]
+
+    -- "Ask me": the next questions for a rule, from the inputs given so far.
+    -- Planned from the current type check; nothing drawn is read or kept.
+    , requestHandler (SMethod_CustomMethod (Proxy @Ladder.AskMethodName)) $ \ide params -> do
+        let failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
+        case Aeson.fromJSON params of
+          Aeson.Error err -> pure (failed ("Failed to parse l4/ask params: " <> Text.pack err))
+          Aeson.Success (askParams :: Ladder.AskRequestParams) -> do
+            let nuri = toNormalizedUri askParams.verDocId._uri
+            (mTc, mDeps) <- liftIO $ runAction "l4/ask" ide $
+              (,) <$> use TypeCheck nuri <*> use (AttachCallStack [nuri] GetLazyEvaluationDependencies) nuri
+            case (mTc, mDeps) of
+              (Just tc, Just (evalEnv, _)) ->
+                liftIO $ either (failed . ("Could not ask: " <>)) Right <$>
+                  askedInputs evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
+              _ -> pure (failed ("Failed to typecheck " <> getUri askParams.verDocId._uri))
 
     , requestHandler (SMethod_CustomMethod (Proxy @Inspector.EvalDirectiveResultMethodName)) $ \ide params -> do
         let parseParams :: Aeson.Value -> Maybe Inspector.EvalDirectiveResultParams

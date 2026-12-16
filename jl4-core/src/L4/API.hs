@@ -23,6 +23,7 @@ module L4.API
   , editorImports
   , l4CodeLenses
   , l4EvalDirective
+  , evaluateImports
   , l4Definition
   , l4References
   ) where

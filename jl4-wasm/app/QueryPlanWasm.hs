@@ -1,9 +1,10 @@
 {-# LANGUAGE CPP #-}
 -- | Query plan computation for WASM: the JavaScript export of the web
--- editor's query planner, 'L4.Decision.EditorQueryPlan.l4QueryPlan'.
-module QueryPlanWasm (l4QueryPlan, l4QueryPlanWithOptions) where
+-- editor's query planner, 'L4.Decision.EditorQueryPlan.l4QueryPlan', and of
+-- its Ask me, 'L4.Decision.EditorQueryPlan.l4Ask'.
+module QueryPlanWasm (l4QueryPlan, l4Ask) where
 
-import L4.Decision.EditorQueryPlan (l4QueryPlan, l4QueryPlanWithOptions)
+import L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask)
 
 #if defined(wasm32_HOST_ARCH)
 import qualified Data.Text as Text
@@ -28,19 +29,19 @@ js_l4_query_plan source uri functionName bindingsJson =
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString bindingsJson)
 
--- | 'l4_query_plan' with a fifth argument, a JSON object of options:
--- @{"route": true}@ adds the route to the answer.
-foreign export javascript "l4_query_plan_with_options"
-  js_l4_query_plan_with_options :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
+-- | Ask me: the next question for a rule, given the values of its inputs (a
+-- JSON object by name) and the answers to boxes (a JSON object by atomId).
+foreign export javascript "l4_ask"
+  js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
 
-js_l4_query_plan_with_options :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
-js_l4_query_plan_with_options source uri functionName bindingsJson optionsJson =
-  pure $ toJSString $ Text.unpack $
-    l4QueryPlanWithOptions
+js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
+js_l4_ask source uri functionName valuesJson answersJson =
+  toJSString . Text.unpack <$>
+    l4Ask
       (Text.pack $ fromJSString source)
       (Text.pack $ fromJSString uri)
       (Text.pack $ fromJSString functionName)
-      (Text.pack $ fromJSString bindingsJson)
-      (Text.pack $ fromJSString optionsJson)
+      (Text.pack $ fromJSString valuesJson)
+      (Text.pack $ fromJSString answersJson)
 
 #endif

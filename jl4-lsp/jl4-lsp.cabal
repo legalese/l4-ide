@@ -171,6 +171,7 @@ test-suite jl4-lsp-test
   other-modules:
     AnalysisProtocolSpec
     AnalysisRequestsSpec
+    AskSpec
     BlockingErrorsSpec
     BuildInfoSpec
     CheckSource

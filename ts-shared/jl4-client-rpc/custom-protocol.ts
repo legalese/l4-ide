@@ -80,14 +80,6 @@ export interface QueryPlanRequestParams {
   fnName: string
   bindings: Record<string, boolean>
   verDocId: { uri: string; version: number }
-  /** Ask for `route` too: the question to ask next, and how many are left. */
-  route?: boolean
-  /**
-   * The rule's position, as `l4.visualize` takes it. With it, the plan is for the rule at
-   * this position (or, if the file has changed, the rule named `fnName`), not for the rule
-   * the ladder drew last: Ask me sends it.
-   */
-  srcPos?: { line: number; column: number }
 }
 
 export type QueryAtom = {
@@ -127,8 +119,6 @@ export type QueryPlanResponse = {
   note: string
   /** The CONSIDERs whose answer still matters, each asked as one question. */
   choices?: QueryChoice[]
-  /** Only when asked for, and not once the result is determined. */
-  route?: QueryRoute | null
   ladder?: unknown
 }
 
@@ -150,16 +140,6 @@ export type QueryLane = {
   /** The pattern as written, or OTHERWISE. */
   label: string
   index: number
-}
-
-export type QueryRoute = {
-  next: { kind: 'atom'; atom: QueryAtom } | { kind: 'choice'; choiceId: number }
-  /** The fewest questions, this one included, that settle the result whatever the answers. */
-  atMost: number
-  /** The questions, this one included, on the answers that settle it soonest. */
-  atLeast: number
-  /** False when these are estimates. */
-  exact: boolean
 }
 
 /**
@@ -184,6 +164,79 @@ export const QueryPlanRequestType = makeL4RpcRequestType<
   QueryPlanRequestParams,
   QueryPlanResponse | QueryPlanDecline
 >('l4/queryPlan')
+
+/****************************************
+    Ask me protocol extension
+*****************************************/
+
+/** What an input's value is, as Ask asks it and its value is written in JSON. */
+export type AskType =
+  | { kind: 'boolean' }
+  | { kind: 'number' }
+  | { kind: 'text' }
+  /** `"2026-12-16"` */
+  | { kind: 'date' }
+  /** `"10:30:00"` */
+  | { kind: 'time' }
+  /** `"2026-12-16T10:30:00Z"` */
+  | { kind: 'datetime' }
+  /** The case's name. */
+  | { kind: 'enum'; cases: string[] }
+  /** A case and its fields: the case's name for a case without fields, or
+   *  `{"Case": {its fields}}`. */
+  | {
+      kind: 'variant'
+      cases: { name: string; fields: { name: string; type: AskType }[] }[]
+    }
+  /** `null` for none, or the value. */
+  | { kind: 'maybe'; of: AskType }
+  | { kind: 'list'; of: AskType }
+  /** An object of the fields, by name. */
+  | { kind: 'record'; name: string; fields: { name: string; type: AskType }[] }
+  /** Any other type, as L4 prints it: its value as JSON. */
+  | { kind: 'other'; type: string }
+
+export type AskQuestion =
+  /** An input: its path (the input's name, then the fields read), how it reads, its type. */
+  | { kind: 'input'; path: string[]; label: string; type: AskType }
+  /** A box asked as it is drawn: yes or no. Its inputs are given, but it reads more. */
+  | { kind: 'box'; atomId: string; label: string }
+  /** A CONSIDER of something no input gives, asked by its cases. */
+  | { kind: 'choice'; choice: QueryChoice }
+
+export interface AskRequestParams {
+  fnName: string
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it; if the file has changed, the rule
+   *  named `fnName`. */
+  srcPos: { line: number; column: number }
+  /** The inputs given, by name; a record's fields one at a time, by name. */
+  values?: Record<string, unknown>
+  /** The answers to boxes and cases asked as they are drawn, by atomId. */
+  answers?: Record<string, boolean>
+}
+
+export type AskReply = {
+  /** The rule's answer, once what is given settles it. */
+  determined: boolean | null
+  /** The rule worked out from what is given, when that needs nothing that is not. */
+  value: boolean | null
+  /** The question to ask next: the query planner's. */
+  next: AskQuestion | null
+  /** Every question whose answer still matters, `next` first. */
+  open: AskQuestion[]
+  /** The boxes what is given settles, by atomId: for the decision graph. */
+  settled: Record<string, boolean>
+}
+
+/**
+ * Ask me: the next question for a rule, from the inputs given so far. A rule that may refuse
+ * to answer is declined.
+ */
+export const AskRequestType = makeL4RpcRequestType<
+  AskRequestParams,
+  AskReply | QueryPlanDecline
+>('l4/ask')
 
 /****************************************
     Inspector protocol extensions

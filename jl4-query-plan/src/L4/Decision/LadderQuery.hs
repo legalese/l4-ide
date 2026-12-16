@@ -6,6 +6,7 @@ module L4.Decision.LadderQuery (
   ladderBoolExpr,
   ladderChoiceGroups,
   ladderAtomIds,
+  plannedAtomIds,
   cachedDecisionQueryFromLadder,
   cachedDecisionQueryWithLadderAtomIds,
 ) where
@@ -189,6 +190,17 @@ cachedDecisionQueryFromLadder body deps inputRefs =
 cachedDecisionQueryWithLadderAtomIds :: IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> CachedDecisionQuery
 cachedDecisionQueryWithLadderAtomIds body deps inputRefs =
   (cachedDecisionQueryFromLadder body deps inputRefs) {drawnAtomIds = ladderAtomIds body}
+
+-- | The atomId of each atom of the ladder, by its unique, as the language
+-- server's decision graph names it ('LSP.L4.Viz.QueryPlan.annotateLadderWithAtomIds'):
+-- a lane by the atomId it is drawn with, any other atom by the query plan's
+-- own ('QP.atomIdByUnique'), which reads the atom's label and inputs, not its
+-- unique, and so stays the same across edits of the file.
+plannedAtomIds :: Text -> Map Int Text -> IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> Map Int Text
+plannedAtomIds fnName paramsByUnique body deps inputRefs =
+  Map.union
+    (Map.fromList [(l.unique, l.atomId) | g <- ladderChoiceGroups body, l <- g.lanes])
+    (QP.atomIdByUnique fnName paramsByUnique (cachedDecisionQueryFromLadder body deps inputRefs))
 
 -- | The atomId of each atom of the ladder, by its unique: leaves, calls and
 -- lanes.

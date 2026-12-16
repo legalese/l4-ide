@@ -42,6 +42,12 @@ import qualified LSP.L4.Viz.QueryPlan as VizQueryPlan
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import L4.Viz.Lanes (missingCasesFrom)
+import qualified L4.Viz.Ladder as CoreLadder
+import qualified L4.Decision.Ask as Ask
+import L4.Export.ModuleInfo (moduleDeclaresOnly)
+import L4.TracePolicy (cliDefaultPolicy)
+import qualified L4.EvaluateLazy as Config (EvalConfig (..))
+import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Message
 import Language.LSP.Protocol.Types
@@ -332,28 +338,48 @@ askedDecide srcPos fnName tc =
     stripTicks fnName == rawNameToText (rawName (getActual n))
   stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
 
--- | "Ask me"'s query plan: of the rule 'askedDecide' finds, drawn afresh from
--- this type check (not the decision graph drawn last), or its decline if it
--- may refuse to answer. 'Left' says why there is none.
-askedQueryPlan
-  :: VizQueryPlan.QueryPlanOptions
-  -> VersionedTextDocumentIdentifier
+-- | "Ask me" by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
+-- finds, or its decline if it may refuse to answer. The boxes are worked out
+-- with the inputs given in the module's own evaluation environment.
+askedInputs
+  :: EL.EvalConfig
+  -> EL.Environment
   -> SrcPos
   -> Text
-  -> [(Text, Bool)]
+  -> Aeson.Object
+  -> Map Text Bool
   -> TypeCheckResult
-  -> Either Text Aeson.Value
-askedQueryPlan options verDocId srcPos fnName bindings tc =
+  -> IO (Either Text Aeson.Value)
+askedInputs evalConfig evalEnv srcPos fnName values answers tc =
   case askedDecide srcPos fnName tc of
-    Nothing -> Left ("No DECIDE starts at line " <> Text.textShow srcPos.line <> ", and none is called " <> fnName)
-    Just decide -> case drawnDecline tc decide of
-      Just declined -> Right (Aeson.toJSON declined)
-      Nothing -> case Ladder.doVisualize decide (vizConfigOf verDocId tc False) of
-        Left e -> Left (Ladder.prettyPrintVizError e)
-        Right (info, vizState) ->
-          Right $ Aeson.toJSON $
-            VizQueryPlan.queryPlanFromLadderWith options info.funDecl.fnName.label
-              (VizQueryPlan.buildParamsByUnique info) info vizState bindings
+    Nothing -> pure (Left ("No DECIDE starts at line " <> Text.textShow srcPos.line <> ", and none is called " <> fnName))
+    Just decide@(MkDecide _ _ (MkAppForm _ n _ _) _) -> case drawnDecline tc decide of
+      Just declined -> pure (Right (Aeson.toJSON declined))
+      Nothing -> fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
+
+-- | How long Ask works out the boxes of one question for: past it, none is
+-- worked out, and each is asked as it is drawn.
+askEvaluationMicroseconds :: Int
+askEvaluationMicroseconds = 3000000
+
+-- | What "Ask me" reads a rule of this type check with ('Ask.AskSource').
+askSourceOf :: EL.EvalConfig -> EL.Environment -> TypeCheckResult -> Ask.AskSource
+askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
+  { module' = tc.module'
+  , uri = let MkModule _ u _ = tc.module' in u
+  , substitution = tc.substitution
+  , missingCases = missingCasesFrom tc.infos
+  , imports = CoreLadder.importedCallees (importsOf tc)
+  , declares = concatMap moduleDeclaresOnly (tc.module' : map (.module') (transitiveDependencies tc))
+  , evaluate = \ exprs -> fromMaybe (map (const Nothing) exprs) <$>
+      timeout askEvaluationMicroseconds (Ask.evaluateBooleans quiet tc.entityInfo evalEnv tc.module' exprs)
+    -- as 'visualise' names them in the decision graph it sends
+  , atomIds = Ask.PlannedAtomIds
+  }
+  where
+    -- Ask works the boxes out unasked, on every question: never over the
+    -- network (FETCH, POST), with no trace, and not for long.
+    quiet = evalConfig {Config.safeMode = True, Config.tracePolicy = cliDefaultPolicy}
 
 -- | The query planner's answer for a rule whose decision graph is drawn, in
 -- place of a plan, if the rule may refuse to answer ('planDecline'): read

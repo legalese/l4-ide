@@ -5,46 +5,36 @@
  */
 import { flushSync } from 'svelte'
 import { describe, expect, it } from 'vitest'
-import type { QueryAtom, QueryPlanResponse } from 'jl4-client-rpc'
+import type { AskQuestion, AskReply } from 'jl4-client-rpc'
 import { AskModel, type AskBackend } from '../lib/ask/ask-model.js'
 import { followAsk } from '../lib/ask/follow.svelte.js'
 
-const served: QueryAtom = {
-  unique: 1,
-  atomId: 'atom-1',
-  label: 'has served at least 3 months',
+const served: AskQuestion = {
+  kind: 'input',
+  path: ['employee', 'has served at least 3 months'],
+  label: "employee's `has served at least 3 months`",
+  type: { kind: 'boolean' },
 }
 
 /** One question; its answer decides the rule. */
-function plan(bindings: Record<string, boolean>): QueryPlanResponse {
-  const known = served.atomId in bindings
+function reply(values: Record<string, unknown>): AskReply {
+  const employee = values.employee as Record<string, boolean> | undefined
+  const known = employee?.['has served at least 3 months']
   return {
-    determined: known ? bindings[served.atomId] : null,
-    stillNeeded: known ? [] : [served],
-    ranked: known ? [] : [served],
-    inputs: [],
-    asks: [],
-    impact: {},
-    impactByAtomId: {},
-    note: '',
-    choices: [],
-    route: known
-      ? null
-      : {
-          next: { kind: 'atom', atom: served },
-          atMost: 1,
-          atLeast: 1,
-          exact: true,
-        },
+    determined: known ?? null,
+    value: known ?? null,
+    next: known === undefined ? served : null,
+    open: known === undefined ? [served] : [],
+    settled: {},
   }
 }
 
 function counting() {
-  const calls: Record<string, boolean>[] = []
+  const calls: Record<string, unknown>[] = []
   const backend: AskBackend = {
-    plan: async (b) => {
-      calls.push(b)
-      return plan(b)
+    ask: async (values) => {
+      calls.push(values)
+      return reply(values)
     },
   }
   return { calls, backend }

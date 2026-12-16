@@ -132,6 +132,7 @@ library
     L4.ExactPrint
     L4.Export
     L4.Export.Document
+    L4.Export.ModuleInfo
     L4.Export.Render
     L4.Export.Shape
     L4.FunctionSchema

@@ -5,8 +5,6 @@ module LSP.L4.Viz.QueryPlan (
   buildParamsByUnique,
   annotateLadderWithAtomIds,
   queryPlanFromLadder,
-  queryPlanFromLadderWith,
-  QP.QueryPlanOptions (..),
   vizExprToBoolExpr,
 ) where
 
@@ -129,20 +127,8 @@ queryPlanFromLadder ::
   LadderViz.VizState ->
   [(Text, Bool)] ->
   QP.QueryPlanResponse
-queryPlanFromLadder = queryPlanFromLadderWith QP.defaultQueryPlanOptions
-
--- | 'queryPlanFromLadder', with the route when asked for.
-queryPlanFromLadderWith ::
-  QP.QueryPlanOptions ->
-  Text ->
-  -- | Parameter labels keyed by unique.
-  Map Int Text ->
-  VizExpr.RenderAsLadderInfo ->
-  LadderViz.VizState ->
-  [(Text, Bool)] ->
-  QP.QueryPlanResponse
-queryPlanFromLadderWith options funName paramsByUnique ladderInfo vizState flattenedLabelBindings =
-  QP.queryPlanWith options funName paramsByUnique (buildQueryPlanCache ladderInfo vizState) flattenedLabelBindings
+queryPlanFromLadder funName paramsByUnique ladderInfo vizState flattenedLabelBindings =
+  QP.queryPlan funName paramsByUnique (buildQueryPlanCache ladderInfo vizState) flattenedLabelBindings
 
 -- | The ladder as a boolean formula ('ladderBoolExpr').
 vizExprToBoolExpr ::

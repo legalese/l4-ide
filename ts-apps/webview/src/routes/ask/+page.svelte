@@ -1,13 +1,13 @@
 <!--
   The Ask tab in VS Code ("Ask · rule"), opened by the "Ask me" code lens. The extension sends
-  the rule (ShowAskMe) when the tab opens and after every edit; the query plan comes back
-  through the extension's language client.
+  the rule (ShowAskMe) when the tab opens and after every edit; the next question (`l4/ask`)
+  comes back through the extension's language client.
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
   import {
+    AskRequestType,
     AskShowOnLadder,
-    QueryPlanRequestType,
     ShowAskMe,
     WebviewFrontendIsReadyNotification,
     makeLspRelayRequestType,
@@ -25,24 +25,24 @@
 
   function backendFor(i: AskMeInfo): AskBackend {
     return {
-      plan: async (bindings) => {
+      ask: async (values, answers) => {
         const r = await messenger!.sendRequest(
           makeLspRelayRequestType<object, unknown>(),
           HOST_EXTENSION,
           {
-            requestType: QueryPlanRequestType,
+            requestType: AskRequestType,
             params: {
               fnName: i.fnName,
-              bindings,
+              values,
+              answers,
               verDocId: i.verDocId,
               srcPos: i.srcPos,
-              route: true,
             },
           }
         )
         if (!r)
-          throw new Error('The language server gave no plan for this rule.')
-        return r as Awaited<ReturnType<AskBackend['plan']>>
+          throw new Error('The language server gave no question for this rule.')
+        return r as Awaited<ReturnType<AskBackend['ask']>>
       },
     }
   }

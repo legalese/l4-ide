@@ -24,6 +24,8 @@ module L4.Viz.Ladder
   , InputRef(..)
   , getAtomDeps
   , getAtomInputRefs
+  , getAtomExprs
+  , getAtomAskRefs
     -- * Utilities (shared with LSP)
   , generateAtomId
   , rebindInputRefs
@@ -121,6 +123,8 @@ data VizEnv = MkVizEnv
   , boundTo    :: IntMap (Set InputRef)
     -- ^ a name a CONSIDER's pattern binds, and the inputs of the scrutinee it
     -- stands for
+  , askBoundTo :: IntMap (Set InputRef)
+    -- ^ the same, to the field, as Ask reads them ('deepInputRefs')
   , drawLanes  :: Bool
     -- ^ whether a BOOLEAN CONSIDER, IF or BRANCH is drawn as lanes, or as one
     -- box
@@ -133,11 +137,15 @@ data VizEnv = MkVizEnv
   , counted    :: Bool
     -- ^ inside a call drawn open, where each box counts against
     -- 'expansionRoom'
+  , context    :: Expr Resolved -> Expr Resolved
+    -- ^ what a box drawn here is read inside: the WHEREs around it and the
+    -- arms of the CONSIDERs it is in, whose patterns bind names it may read
+    -- ('atomExprs')
   }
 
 -- | The env a rule's drawing starts in.
 initialEnv :: VizEnv
-initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, drawLanes = True, expanding = Set.empty, opening = True, counted = False }
+initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, askBoundTo = Map.empty, drawLanes = True, expanding = Set.empty, opening = True, counted = False, context = id }
 
 data VizState = MkVizState
   { moduleUri      :: !NormalizedUri
@@ -149,6 +157,15 @@ data VizState = MkVizState
   , defsForInlining :: IntMap (Expr Resolved)
   , atomDeps       :: IntMap IntSet
   , atomInputRefs  :: IntMap (Set InputRef)
+  , atomExprs      :: IntMap (Expr Resolved)
+    -- ^ each box, as an expression of the rule's inputs: what it asks, inside
+    -- what it is read in ('context'). A lane's is whether its arm is the one
+    -- taken. Ask works a box out from the inputs given with it.
+  , atomAskRefs    :: IntMap (Set InputRef)
+    -- ^ each box's inputs, to the field, as Ask asks for them: every input
+    -- the box reads ('deepInputRefs'), and of a call drawn open, the inputs
+    -- of the boxes it is drawn as. 'atomInputRefs' (which the atomIds are
+    -- made of) reads only the box's own operands.
   , missingCases   :: MissingCases
   , openCalls      :: !Bool
     -- ^ the editor's drawing: a call of a boolean rule of the module is drawn
@@ -179,6 +196,8 @@ mkInitialState cases uri mod' subst simp = MkVizState
   , defsForInlining = Map.empty
   , atomDeps = Map.empty
   , atomInputRefs = Map.empty
+  , atomExprs = Map.empty
+  , atomAskRefs = Map.empty
   , missingCases = cases
   , openCalls = False
   , callees = StrictMap.empty
@@ -216,8 +235,11 @@ withLocalDecls :: [LocalDecl Resolved] -> Viz a -> Viz a
 withLocalDecls newDecls = local (\env -> env { localDecls = newDecls <> env.localDecls })
 
 -- | Read these names, bound by a CONSIDER's pattern, as the scrutinee's inputs.
-withBound :: [L4.Syntax.Unique] -> Set InputRef -> Viz a -> Viz a
-withBound us refs = local (\env -> env { boundTo = foldr (\u -> Map.insert u.unique refs) env.boundTo us })
+withBound :: [L4.Syntax.Unique] -> Set InputRef -> Set InputRef -> Viz a -> Viz a
+withBound us refs askRefs = local \ env -> env
+  { boundTo = foldr (\u -> Map.insert u.unique refs) env.boundTo us
+  , askBoundTo = foldr (\u -> Map.insert u.unique askRefs) env.askBoundTo us
+  }
 
 -- | An atom that reads a name a pattern bound reads the scrutinee's inputs
 -- instead: @c's x@ under @WHEN JUST c@ of @CONSIDER worker's certificate@ is
@@ -244,6 +266,29 @@ recordAtomInputRefs :: Int -> Set InputRef -> Viz ()
 recordAtomInputRefs uniq refs = do
   #atomDeps %= Map.insertWith (<>) uniq (IntSet.fromList (map (.rootUnique) (Set.toList refs)))
   #atomInputRefs %= Map.insertWith (<>) uniq refs
+
+-- | What the box asks, read where it is drawn ('context'). An atom drawn more
+-- than once keeps its first.
+recordAtomExpr :: Int -> Expr Resolved -> Viz ()
+recordAtomExpr uniq e = do
+  ctx <- asks (.context)
+  #atomExprs %= Map.insertWith (\ _new old -> old) uniq (ctx e)
+  refs <- deepInputRefs Set.empty e
+  #atomAskRefs %= Map.insertWith (\ _new old -> old) uniq refs
+
+-- | A call drawn open is asked as the boxes it is drawn as: its inputs are
+-- theirs ('atomAskRefs').
+askThroughCall :: Int -> Maybe IRExpr -> Viz ()
+askThroughCall uniq = \case
+  Nothing -> pure ()
+  Just drawn -> do
+    asked <- use #atomAskRefs
+    let inner = Set.unions [ Map.findWithDefault Set.empty u asked | u <- VizExpr.boxUniques drawn ]
+    #atomAskRefs %= Map.insert uniq inner
+
+-- | Read what is drawn inside as inside this.
+within :: (Expr Resolved -> Expr Resolved) -> Viz a -> Viz a
+within wrap = local (\ env -> env {context = env.context . wrap})
 
 lookupLocalDecideBody :: Int -> Viz (Maybe (Expr Resolved))
 lookupLocalDecideBody target = do
@@ -346,6 +391,14 @@ getAtomDeps = (.atomDeps)
 -- | Get atom input references from VizState.
 getAtomInputRefs :: VizState -> IntMap (Set InputRef)
 getAtomInputRefs = (.atomInputRefs)
+
+-- | Each box as an expression of the rule's inputs ('atomExprs').
+getAtomExprs :: VizState -> IntMap (Expr Resolved)
+getAtomExprs = (.atomExprs)
+
+-- | Each box's inputs as Ask asks for them ('atomAskRefs').
+getAtomAskRefs :: VizState -> IntMap (Set InputRef)
+getAtomAskRefs = (.atomAskRefs)
 
 -- | Find all DECIDE rules that can be visualized.
 -- Rather than just checking types, we try to visualize each DECIDE
@@ -814,8 +867,8 @@ translateExpr simp = go . prep
         vid <- getFresh
         VizExpr.Or vid <$> traverse go (scanOr e)
 
-      Where _ e' ds ->
-        withLocalDecls ds $ go e'
+      Where a e' ds ->
+        withLocalDecls ds $ within (\ x -> Where a x ds) $ go e'
 
       Inert _ txt coreCtx -> do
         vid <- getFresh
@@ -831,7 +884,11 @@ translateExpr simp = go . prep
         case getUnique resolved of
           u | u == TC.trueUnique  -> pure $ VizExpr.TrueE vid vname
             | u == TC.falseUnique -> pure $ VizExpr.FalseE vid vname
-          _ -> openCall e =<< varLeaf vid vname resolved
+          _ -> do
+            recordAtomExpr vname.unique e
+            leaf <- openCall e =<< varLeaf vid vname resolved
+            askThroughCall vname.unique (VizExpr.expansionOfLeaf leaf)
+            pure leaf
 
       App appAnno _fnResolved args -> do
         fnOfAppIsFnFromBooleansToBoolean <- and <$> traverse hasBooleanType (appAnno : map getAnno args)
@@ -843,18 +900,22 @@ translateExpr simp = go . prep
                 vname = VizExpr.MkName uniq label
             refs <- freeInputRefsExpanded Set.empty e
             recordAtomInputRefs uniq refs
+            recordAtomExpr uniq e
             functionName <- use #functionName
             let atomId = generateAtomId functionName (prettyLayout e) refs
             -- A call drawn open shows its rule's body, its arguments in
             -- place. One that is not is one box: its arguments are
             -- evaluated, not drawn, so no call in them is drawn open.
             expansion <- expansionOf e
+            askThroughCall uniq expansion
             args' <- case expansion of
               Just _ -> pure []
               Nothing -> local (\env -> env {opening = False}) (traverse go args)
             pure (VizExpr.App vid vname args' atomId expansion)
-          else
-            openCall e =<< leafWithLabel (callLabel e) e
+          else do
+            leaf <- openCall e =<< leafWithLabel (callLabel e) e
+            for_ (VizExpr.leafUnique leaf) \ u -> askThroughCall u (VizExpr.expansionOfLeaf leaf)
+            pure leaf
 
       -- A CONSIDER, IF or BRANCH whose arms are BOOLEAN is drawn as lanes,
       -- the first that matches taken. Any other is one leaf, as before. In
@@ -959,10 +1020,21 @@ translateExpr simp = go . prep
                 let cs = maybe [] (\ c -> Lanes.otherwiseCovers c earlier) ctors
                 in (OtherwiseGuard "OTHERWISE", Lanes.otherwiseLabel scr cs, [], [], cs)
         recordAtomInputRefs lane refs
-        body' <- withBound binders refs (go (prep body))
+        recordAtomExpr lane (Consider ann scrutinee (laneTaken i))
+        scrutineeReads <- deepInputRefs Set.empty scrutinee
+        body' <- withBound binders refs scrutineeReads $
+          within (\ x -> Consider (getAnno x) scrutinee [MkBranch emptyAnno lhs x]) $
+            go (prep body)
         pure $ VizExpr.MkConsiderArm armId (Just (VizExpr.MkName lane label))
           (Just (generateAtomId functionName label refs)) armGuard binds covers body'
       pure $ VizExpr.Consider vid scr arms (Lanes.considerMissing cases ctors ann branches)
+      where
+        -- The CONSIDER with each arm saying whether it is the one taken.
+        laneTaken i =
+          [ MkBranch ba lhs (if j == i then trueExpr else falseExpr)
+          | (j, MkBranch ba lhs _) <- zip [0 :: Int ..] branches ]
+        trueExpr = App ann TC.trueRef []
+        falseExpr = App ann TC.falseRef []
 
     -- IF and BRANCH: each condition decides its lane; the ELSE or OTHERWISE
     -- is taken when none holds.
@@ -1045,6 +1117,7 @@ leafWithLabel shown expr = do
   uniq <- Lanes.syntheticUnique . (.id) <$> getFresh
   refs <- freeInputRefsExpanded Set.empty expr
   recordAtomInputRefs uniq refs
+  recordAtomExpr uniq expr
   functionName <- use #functionName
   label <- shown
   let atomId = generateAtomId functionName (prettyLayout expr) refs
@@ -1116,20 +1189,47 @@ freeInputRefs expr =
             Just r -> Set.singleton r
         _ -> Set.empty
 
-    projChain :: [Text] -> Expr Resolved -> Maybe InputRef
-    projChain acc = \case
-      Proj _ base fieldResolved ->
-        projChain (projectionSegments fieldResolved <> acc) base
-      App _ (Ref _ uniq _) [] ->
-        Just (MkInputRef uniq.unique acc)
-      _ -> Nothing
-
+-- | The input a name or a chain of projections of one reads.
+projChain :: [Text] -> Expr Resolved -> Maybe InputRef
+projChain acc = \case
+  Proj _ base fieldResolved ->
+    projChain (projectionSegments fieldResolved <> acc) base
+  App _ (Ref _ uniq _) [] ->
+    Just (MkInputRef uniq.unique acc)
+  _ -> Nothing
+  where
     projectionSegments :: Resolved -> [Text]
     projectionSegments resolved =
       case rawName (getActual resolved) of
         QualifiedName qs n -> NE.toList qs <> [n]
         NormalName n -> [n]
         PreDef n -> [n]
+
+-- | Every input the expression reads, to the field, wherever in it: the
+-- names and chains of projections in it, a local value or function it reads
+-- through to what that reads, a name a pattern binds through to what the
+-- pattern matches. 'freeInputRefs' reads the expression's operands only.
+deepInputRefs :: Set Int -> Expr Resolved -> Viz (Set InputRef)
+deepInputRefs visited expr = do
+  expanded <- traverse expandOne (Set.toList (readsOf expr))
+  asks (\ env -> rebindInputRefs env.askBoundTo (Set.unions expanded))
+  where
+    readsOf e = case projChain [] e of
+      Just r -> Set.singleton r
+      Nothing -> callee e <> foldMapOf (Optics.gplate @(Expr Resolved)) readsOf e
+    -- a function called is read through when it is local
+    callee = \case
+      App _ (Ref _ u _) (_ : _) -> Set.singleton (MkInputRef u.unique [])
+      _ -> Set.empty
+    expandOne r
+      | Set.member r.rootUnique visited = pure (Set.singleton r)
+      | otherwise = lookupLocalDecideBody r.rootUnique >>= \case
+          Nothing -> pure (Set.singleton r)
+          Just body -> do
+            inner <- deepInputRefs (Set.insert r.rootUnique visited) body
+            pure case Set.toList inner of
+              [s] -> Set.singleton (MkInputRef s.rootUnique (s.path <> r.path))
+              _ -> inner
 
 ------------------------------------------------------
 -- AtomId generation

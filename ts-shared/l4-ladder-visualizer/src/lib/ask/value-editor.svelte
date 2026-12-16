@@ -1,0 +1,279 @@
+<!--
+  An input's value, by its type: a field for a number, a text, a date or a time, a pick for
+  yes or no and for a case, "none" for a MAYBE, a field for each of a record's fields, JSON
+  for a list or any other type, a case and then its fields for a type whose cases have
+  fields. It reports the value as JSON whenever it changes, or undefined while it is not
+  complete.
+-->
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import type { AskType } from './ask-model.js'
+  import ValueEditor from './value-editor.svelte'
+
+  interface Props {
+    type: AskType
+    onvalue: (v: unknown) => void
+    /** The field's name, for a screen reader. */
+    label: string
+    autofocus?: boolean
+  }
+  let { type, onvalue, label, autofocus = false }: Props = $props()
+
+  let raw = $state('')
+  let none = $state(false)
+  let inner: unknown = undefined
+  const fields: Record<string, unknown> = {}
+  let el: HTMLElement | undefined = $state()
+
+  onMount(() => {
+    report()
+    if (autofocus) el?.focus({ preventScroll: true })
+  })
+
+  function time(t: string): string | undefined {
+    if (/^\d\d:\d\d$/.test(t)) return t + ':00'
+    return /^\d\d:\d\d:\d\d/.test(t) ? t : undefined
+  }
+
+  function read(): unknown {
+    const t = type
+    switch (t.kind) {
+      case 'boolean':
+        return raw === '' ? undefined : raw === 'yes'
+      case 'enum':
+        return raw === '' ? undefined : raw
+      case 'number': {
+        const n = Number(raw)
+        return raw.trim() === '' || Number.isNaN(n) ? undefined : n
+      }
+      case 'text':
+        return raw
+      case 'date':
+        return raw === '' ? undefined : raw
+      case 'time':
+        return time(raw)
+      case 'datetime': {
+        const [d, tm] = raw.split('T')
+        const hms = tm ? time(tm) : undefined
+        return d && hms ? `${d}T${hms}Z` : undefined
+      }
+      case 'maybe':
+        return none ? null : inner
+      case 'variant': {
+        const c = t.cases.find((x) => x.name === raw)
+        if (!c) return undefined
+        if (c.fields.length === 0) return c.name
+        return inner === undefined ? undefined : { [c.name]: inner }
+      }
+      case 'record': {
+        const out: Record<string, unknown> = {}
+        for (const f of t.fields) {
+          if (fields[f.name] === undefined) return undefined
+          out[f.name] = fields[f.name]
+        }
+        return out
+      }
+      case 'list':
+      case 'other':
+        try {
+          return raw.trim() === '' ? undefined : JSON.parse(raw)
+        } catch {
+          return undefined
+        }
+    }
+  }
+
+  function report() {
+    onvalue(read())
+  }
+
+  /** What a field holds, as its text: a bound number field would give a number. */
+  function take(e: Event) {
+    raw = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value
+    report()
+  }
+</script>
+
+{#if type.kind === 'boolean'}
+  <select bind:this={el} value={raw} onchange={take} aria-label={label}>
+    <option value="">—</option>
+    <option value="yes">Yes</option>
+    <option value="no">No</option>
+  </select>
+{:else if type.kind === 'enum'}
+  <select bind:this={el} value={raw} onchange={take} aria-label={label}>
+    <option value="">—</option>
+    {#each type.cases as c (c)}
+      <option value={c}>{c}</option>
+    {/each}
+  </select>
+{:else if type.kind === 'number'}
+  <input
+    bind:this={el}
+    type="number"
+    step="any"
+    value={raw}
+    oninput={take}
+    aria-label={label}
+  />
+{:else if type.kind === 'text'}
+  <input
+    bind:this={el}
+    type="text"
+    value={raw}
+    oninput={take}
+    aria-label={label}
+  />
+{:else if type.kind === 'date'}
+  <input
+    bind:this={el}
+    type="date"
+    value={raw}
+    oninput={take}
+    aria-label={label}
+  />
+{:else if type.kind === 'time'}
+  <input
+    bind:this={el}
+    type="time"
+    step="1"
+    value={raw}
+    oninput={take}
+    aria-label={label}
+  />
+{:else if type.kind === 'datetime'}
+  <input
+    bind:this={el}
+    type="datetime-local"
+    step="1"
+    value={raw}
+    oninput={take}
+    aria-label={label}
+  />
+{:else if type.kind === 'maybe'}
+  <span class="maybe">
+    {#if !none}
+      <ValueEditor
+        type={type.of}
+        {label}
+        {autofocus}
+        onvalue={(v) => {
+          inner = v
+          report()
+        }}
+      />
+    {/if}
+    <label class="none">
+      <input type="checkbox" bind:checked={none} onchange={report} />
+      None
+    </label>
+  </span>
+{:else if type.kind === 'variant'}
+  {@const picked = type.cases.find((c) => c.name === raw)}
+  <span class="record">
+    <select
+      bind:this={el}
+      value={raw}
+      onchange={(e) => {
+        inner = undefined
+        take(e)
+      }}
+      aria-label={label}
+    >
+      <option value="">—</option>
+      {#each type.cases as c (c.name)}
+        <option value={c.name}>{c.name}</option>
+      {/each}
+    </select>
+    {#if picked && picked.fields.length}
+      {#key picked.name}
+        <ValueEditor
+          type={{ kind: 'record', name: picked.name, fields: picked.fields }}
+          label={picked.name}
+          onvalue={(v) => {
+            inner = v
+            report()
+          }}
+        />
+      {/key}
+    {/if}
+  </span>
+{:else if type.kind === 'record'}
+  <span class="record">
+    {#each type.fields as f, i (f.name)}
+      <label class="field">
+        <span class="name">{f.name}</span>
+        <ValueEditor
+          type={f.type}
+          label={f.name}
+          autofocus={autofocus && i === 0}
+          onvalue={(v) => {
+            fields[f.name] = v
+            report()
+          }}
+        />
+      </label>
+    {/each}
+  </span>
+{:else}
+  <textarea
+    bind:this={el}
+    value={raw}
+    oninput={take}
+    rows="3"
+    spellcheck="false"
+    aria-label={label}
+    placeholder={type.kind === 'list'
+      ? '[ … ] as JSON'
+      : `${type.type} as JSON`}
+  ></textarea>
+{/if}
+
+<style>
+  select,
+  input:not([type='checkbox']),
+  textarea {
+    font: inherit;
+    color: var(--vscode-input-foreground, inherit);
+    background: var(--vscode-input-background, transparent);
+    border: 1px solid
+      var(--vscode-input-border, var(--vscode-dropdown-border, currentColor));
+    border-radius: 2px;
+    min-height: 26px;
+    padding: 2px 6px;
+    box-sizing: border-box;
+  }
+  select:focus,
+  input:focus,
+  textarea:focus {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+    outline-offset: -1px;
+  }
+  textarea {
+    width: 100%;
+    font-family: var(--vscode-editor-font-family, monospace);
+  }
+  .maybe {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+  }
+  .none {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .record {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+  }
+  .field {
+    display: grid;
+    gap: 3px;
+  }
+  .name {
+    color: var(--vscode-descriptionForeground, inherit);
+  }
+</style>
