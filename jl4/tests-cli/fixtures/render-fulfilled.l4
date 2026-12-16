@@ -210,6 +210,79 @@ GIVETH A DEONTIC Role Act
   THEN FULFILLED ROR FULFILLED
   ELSE FULFILLED
 
+-- An arm that owes nothing just before a last arm that owes nothing goes with it:
+-- kept, it would name the one case in which nothing is owed and pass over the rest.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`an arm before an otherwise` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a case before an otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  WHEN Beta THEN FULFILLED
+  OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`every arm but the first` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    IF `the file is sensitive` THEN (IF `the sender is a party` THEN FULFILLED ELSE FULFILLED)
+    OTHERWISE FULFILLED
+
+-- Only the arms next to the last one go: a later duty keeps the arm before it.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`an arm in the middle` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    IF `the file is sensitive` THEN PARTY Beta MUST `send the notice`
+    OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a last arm that owes something` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    OTHERWISE PARTY Beta MUST `send the notice`
+
+-- Left out, the last arm would leave the open CONSIDER as the last thing said.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`an open consider before the last arm` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE IF `the sender is a party`
+       THEN CONSIDER `the role`
+            WHEN Alpha THEN FULFILLED
+            WHEN Beta THEN FULFILLED
+       ELSE FULFILLED
+
+GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
+`an earlier case inside an expression` MEANS
+  GIVEN who YIELD
+    CONSIDER who
+    WHEN Beta THEN FULFILLED
+    WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+    OTHERWISE FULFILLED
+
+-- With no OTHERWISE there is no last arm to drop, so nothing beside it is.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`cases with no otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  WHEN Beta THEN FULFILLED
+
 -- l4 nlg reads the same places the text leaves out.
 #EVAL IF TRUE THEN PARTY Alpha MUST `keep the file` ELSE FULFILLED
 #EVAL PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
@@ -231,3 +304,27 @@ GIVETH A DEONTIC Role Act
            WHEN Alpha THEN FULFILLED
            WHEN Beta THEN FULFILLED
       ELSE FULFILLED
+#EVAL BRANCH
+        IF FALSE THEN PARTY Alpha MUST `send the notice`
+        IF FALSE THEN FULFILLED
+        IF FALSE THEN (IF TRUE THEN FULFILLED ELSE FULFILLED)
+        OTHERWISE FULFILLED
+#EVAL CONSIDER Gamma
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        WHEN Beta THEN FULFILLED
+        OTHERWISE FULFILLED
+#EVAL BRANCH
+        IF FALSE THEN PARTY Alpha MUST `keep the file`
+        IF FALSE THEN FULFILLED
+        IF FALSE THEN PARTY Beta MUST `send the notice`
+        OTHERWISE FULFILLED
+#EVAL IF FALSE
+      THEN PARTY Beta MUST `send the notice`
+      ELSE IF FALSE
+           THEN CONSIDER Beta
+                WHEN Alpha THEN FULFILLED
+                WHEN Beta THEN FULFILLED
+           ELSE FULFILLED
+#EVAL CONSIDER Beta
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        WHEN Beta THEN FULFILLED

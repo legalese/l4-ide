@@ -40,6 +40,8 @@ module L4.Nlg (
   normalizeWs,
   oxford,
   isFulfilledExpr,
+  owesNothingExpr,
+  trimLadder,
   -- * The mark of a default the checker added
   byDefaultPhrase,
 ) where
@@ -221,25 +223,40 @@ ifNotFulfilled e ws
   | owesNothingExpr e = []
   | otherwise         = ws
 
--- | Whether the last @ELSE@ or @OTHERWISE@ of a ladder goes unsaid: it owes
--- nothing, and some other result owes something. Where every other result is the
--- keyword too and the ladder is still read out, it is said.
-dropsLast :: [Expr Resolved] -> Expr Resolved -> Bool
-dropsLast others lastArm =
-  owesNothingExpr lastArm && not (all writesOnlyFulfilledExpr others)
+-- | The arms that are left when a ladder's last @ELSE@ or @OTHERWISE@ goes
+-- unsaid, or 'Nothing' when it is to be said. It goes unsaid when it owes
+-- nothing, and the arms just before it that owe nothing go with it: a ladder is
+-- decided in order, so whatever reaches them owes nothing either way. It is said,
+-- and they stay, where the arm that would then be last writes only the keyword all
+-- the same (a @CONSIDER@ with no @OTHERWISE@ is in it): without it the ladder
+-- would end on a condition over a result that owes nothing (that guard is
+-- assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+--
+-- The document of @l4 render@ and the sentences of the linearizer both cut their
+-- ladders with this, so they cut alike.
+trimLadder
+  :: (r -> Bool) -- ^ whether a result owes nothing
+  -> (r -> Bool) -- ^ whether every result it writes is the keyword
+  -> (a -> r)    -- ^ the result of an arm
+  -> [a]         -- ^ the arms before the last
+  -> r           -- ^ the last result
+  -> Maybe [a]
+trimLadder owes onlyKeyword result arms lastArm
+  | owes lastArm
+  , kept@(final : _) <- dropWhile (owes . result) (reverse arms)
+  , not (onlyKeyword (result final)) = Just (reverse kept)
+  | otherwise = Nothing
 
--- | The words of a last @ELSE@ or @OTHERWISE@, when it is to be said ('dropsLast').
-lastArmWords :: [Expr Resolved] -> Expr Resolved -> [LinTree] -> [LinTree]
-lastArmWords others e ws
-  | dropsLast others e = []
-  | otherwise          = ws
+-- | 'trimLadder' over expressions.
+trimExprLadder :: (a -> Expr Resolved) -> [a] -> Expr Resolved -> Maybe [a]
+trimExprLadder = trimLadder owesNothingExpr writesOnlyFulfilledExpr
 
--- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that goes unsaid
--- ('dropsLast').
+-- | The cases of a @CONSIDER@ without what a last @OTHERWISE@ takes with it when
+-- it goes unsaid ('trimLadder').
 withoutFulfilledOtherwise :: [Branch Resolved] -> [Branch Resolved]
 withoutFulfilledOtherwise br = case reverse br of
-  MkBranch _ (Otherwise _) e : rest@(_ : _)
-    | dropsLast [ f | MkBranch _ _ f <- rest ] e -> reverse rest
+  MkBranch _ (Otherwise _) e : rest
+    | Just kept <- trimExprLadder (\ (MkBranch _ _ f) -> f) (reverse rest) e -> kept
   _ -> br
 
 -- | The words of a @LEST@. One that owes nothing is left out after @MAY@, where
@@ -992,18 +1009,21 @@ instance Linearize (Expr Resolved) where
       ]
     -- A result of FULFILLED that ends the sentence has no word of its own, as in
     -- @l4 render@ (smucclaw/l4-ide#1165): nothing further is owed, so nothing
-    -- is said. It is read as before where a result is needed: after @then@, and
-    -- as an operand of a contract.
+    -- is said, nor of the arms just before it that owe nothing ('trimLadder'). It
+    -- is read as before where a result is needed: after @then@ in an arm that
+    -- stays, and as an operand of a contract.
     IfThenElse _ cond then' else' -> hcat $
       [ frame "if"
       , lin cond
       , frame "then"
       , lin then'
       ]
-      <> lastArmWords [then'] else' [ frame "else", lin else' ]
-    MultiWayIf _ conds o -> hcat $
-      foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) conds
-      <> lastArmWords [ f | MkGuardedExpr _ _ f <- conds ] o ["otherwise", lin o ]
+      <> maybe [ frame "else", lin else' ] (const []) (trimExprLadder id [then'] else')
+    MultiWayIf _ conds o ->
+      let (said, lastWords) = case trimExprLadder (\(MkGuardedExpr _ _ f) -> f) conds o of
+            Just kept -> (kept, [])
+            Nothing   -> (conds, ["otherwise", lin o])
+      in hcat $ foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) said <> lastWords
     Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline mjoin mfollowup mlest) -> hcat $
       linSubject subj
       <> [ frame (deonticModalText modal)

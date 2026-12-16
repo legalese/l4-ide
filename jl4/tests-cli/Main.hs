@@ -7878,6 +7878,56 @@ spec bin = do
       Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
       lines (filter (/= '\r') nout) `shouldSatisfy` ("if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`" `elem`)
 
+    -- Kept, an arm that owes nothing just before the dropped one would name the one
+    -- case in which nothing is owed and pass over the rest.
+    it "leaves out, with a last arm that owes nothing, the arms just before it that do" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "27. An arm before an otherwise is: if the file is sensitive, Alpha must keep the file."
+        , ""
+        , "28. A case before an otherwise depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file."
+        , ""
+        , "29. Every arm but the first is: if the file is sensitive, Alpha must keep the file."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let nlg = lines (filter (/= '\r') nout)
+      nlg `shouldSatisfy` ("if `FALSE` then party `Alpha` must `send the notice` has " `elem`)
+      nlg `shouldSatisfy` ("consider the case distinctions of `Gamma` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
+
+    it "keeps such an arm where a later one owes something, or where the arm left last would owe nothing" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "30. An arm in the middle is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: nothing further is owed;"
+        , "    (c) Otherwise, if the file is sensitive: Beta must send the notice."
+        , ""
+        , "31. A last arm that owes something is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: nothing further is owed;"
+        , "    (c) Otherwise: Beta must send the notice."
+        , ""
+        , "32. An open consider before the last arm is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (c) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let nlg = lines (filter (/= '\r') nout)
+      nlg `shouldSatisfy` ("if `FALSE` then party `Alpha` must `keep the file` has  if `FALSE` then `FULFILLED` if `FALSE` then party `Beta` must `send the notice` has " `elem`)
+      -- With no OTHERWISE nothing is dropped, so no case is.
+      out `shouldSatisfy` (unlines
+        [ "34. Cases with no otherwise depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file;"
+        , "    (b) If the role is Beta: nothing further is owed."
+        ] `isInfixOf`)
+      nlg `shouldSatisfy` ("consider the case distinctions of `Beta` :  when `Alpha` has  then party `Alpha` must `keep the file` has . when `Beta` has  then `FULFILLED`" `elem`)
+
     it "leaves out a last arm that owes nothing at any depth" $ do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout
@@ -7887,7 +7937,8 @@ spec bin = do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout
       out `shouldSatisfy` (unlines ["20. Results that owe nothing inside an expression means given due then if due is greater than 1 then nothing further is owed else party Alpha must keep the file has within due lest nothing further is owed and nothing further is owed."] `isInfixOf`)
-      out `shouldSatisfy` (unlines ["21. A case inside an expression means given who then consider the case distinctions of who: when Alpha has then party Alpha must keep the file has. when Beta has then nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["21. A case inside an expression means given who then consider the case distinctions of who: when Alpha has then party Alpha must keep the file has."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["33. An earlier case inside an expression means given who then consider the case distinctions of who: when Beta has then nothing further is owed. when Alpha has then party Alpha must keep the file has."] `isInfixOf`)
       out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
 
     -- "nothing further is owed" has to reach the phrasebook as one phrase; read a
@@ -7976,7 +8027,10 @@ spec bin = do
       -- The one else that stays is beside a CONSIDER with no OTHERWISE, asserted
       -- where that is.
       filter (\l -> any (`isInfixOf` l) ["else", "hence", "other case"]) out
-        `shouldBe` ["if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"]
+        `shouldBe`
+          [ "if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"
+          , "if `FALSE` then party `Beta` must `send the notice` has  else if `FALSE` then consider the case distinctions of `Beta` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"
+          ]
 
     it "keeps the lest of a MUST or a SHANT that is FULFILLED in l4 nlg, in the words of l4 render" $ do
       Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
