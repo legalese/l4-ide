@@ -4,6 +4,9 @@
  * its boxes; a CONSIDER has one lane per case, the case a chip at its start; and the line
  * ends in a circle that says the verdict. The current is drawn green as far as it gets.
  *
+ * A call of another rule of the file is drawn open, in a frame named for the call as written;
+ * folded, it is one box.
+ *
  * Pure: it takes the drawn tree, every node's value, the boxes that no longer matter and a
  * way to measure text, and returns places and sizes. The pane makes the boxes and chips
  * Svelte Flow nodes, and draws the rest as one SVG behind them.
@@ -30,6 +33,7 @@ export type Font =
   | 'bind' // the names a case binds: 12px
   | 'small' // "and", notes, the cases OTHERWISE covers: 11px
   | 'tab' // a panel's heading: 600 11px
+  | 'code' // a call's name, as written: the editor's font, 12px
   | 'subj' // what a CONSIDER depends on: 600 12px
 
 export type Measure = (text: string, font: Font) => number
@@ -63,6 +67,9 @@ export const LOOK = {
 
 const NOTE_MISSING = 'no branch: evaluation would stop here'
 
+/** Room after a call's name for the mark that folds it. */
+export const FOLD_MARK = 18
+
 /* ------------------------------------------------------------------ output */
 
 export type LookBox = {
@@ -79,6 +86,8 @@ export type LookBox = {
   readonly label: string
   readonly value: UBoolValue
   readonly moot: boolean
+  /** A call folded to one box: a click opens it. */
+  readonly folded?: boolean
 }
 
 export type LookChip = {
@@ -120,6 +129,10 @@ export interface LookPanel {
   /** For a CONSIDER, what it depends on, in bold after the heading. */
   readonly subj?: string
   readonly moot: boolean
+  /** A call drawn open: the heading is the call as written, and a click on it folds it. */
+  readonly call?: boolean
+  /** For a call, where the mark that folds it goes: the centre's x. */
+  readonly foldX?: number
 }
 
 export interface LookWire {
@@ -175,6 +188,10 @@ export interface LookInput {
   readonly values: ReadonlyMap<NodeId, UBoolValue>
   /** The boxes whose answer no longer matters. */
   readonly moot: ReadonlySet<NodeId>
+  /** The calls folded to one box. */
+  readonly folded?: ReadonlySet<NodeId>
+  /** The calls drawn open, each as written (the frame's name); else the call's label. */
+  readonly callNames?: ReadonlyMap<NodeId, string>
   readonly measure: Measure
   /** What the circle at the end says. */
   readonly lamp: {
@@ -199,12 +216,21 @@ interface Placed {
 }
 type Lay = Base &
   (
-    | { k: 'leaf'; e: Leaf; pre?: string; lines: string[] }
+    | { k: 'leaf'; e: Leaf; pre?: string; lines: string[]; folded?: boolean }
     | { k: 'pill'; e: IRExpr; text: string; tone: LookPill['tone'] }
     | { k: 'inert'; e: Inert; text: string }
     | { k: 'series'; e: IRExpr; kids: Placed[]; ops: string[] }
     | { k: 'any'; e: Or; kids: Placed[]; rails: number[]; tab: string }
-    | { k: 'frame'; e: IRExpr; kid: Placed; tab: string; invert: boolean }
+    | {
+        k: 'frame'
+        e: IRExpr
+        kid: Placed
+        tab: string
+        invert: boolean
+        call?: boolean
+        /** A call's name's width, in the code face. */
+        nameW?: number
+      }
     | {
         k: 'con'
         e: Or
@@ -260,6 +286,7 @@ export function splitBinds(c: ChipCase): { pattern: string; binds: string } {
 
 export function look(input: LookInput): LookScene {
   const { fn, values, moot, measure: tw } = input
+  const folded = input.folded ?? new Set<NodeId>()
   const val = (e: IRExpr): UBoolValue => values.get(e.id) ?? 'UnknownV'
   const {
     LINE_WIDTH,
@@ -328,24 +355,20 @@ export function look(input: LookInput): LookScene {
       case 'FalseE':
         return pill(e, 'never', 'no')
       case 'UBoolVar':
-      case 'App': {
-        const { pre, text } = splitOwner(e.label)
-        const lines = wrap(text)
-        const wid = Math.max(
-          ...lines.map((l) => tw(l, 'text')),
-          pre ? tw(pre, 'pre') : 0
-        )
-        const w = Math.max(MIN_BOX, Math.ceil(wid) + PAD * 2 + BADGE)
-        const h = PAD * 2 + (pre ? PRE : 0) + lines.length * LINE
-        return { k: 'leaf', e, ...(pre ? { pre } : {}), lines, w, h, cy: h / 2 }
-      }
+      case 'App':
+        return box(e)
       case 'InertE': {
         const w = Math.ceil(tw(e.text, 'small')) + 12
         return { k: 'inert', e, text: e.text, w, h: 22, cy: 15 }
       }
       case 'And':
-        if (e.call && e.args[0])
-          return frame(e, lay(e.args[0]), e.label ?? '', false)
+        if (e.call && e.args[0]) {
+          // folded, one box with the call's label; open, its body in a frame named for it
+          if (folded.has(e.id))
+            return box({ $type: 'App', id: e.id, label: e.label ?? '' }, true)
+          const name = input.callNames?.get(e.id) ?? e.label ?? ''
+          return frame(e, lay(e.args[0]), name, false, true)
+        }
         return series(e, e.args, 'and')
       case 'Not':
         return frame(e, lay(e.negand), 'not', true)
@@ -372,14 +395,44 @@ export function look(input: LookInput): LookScene {
     }
   }
 
-  function frame(e: IRExpr, L: Lay, tab: string, invert: boolean): Lay {
+  function box(e: Leaf, isFolded = false): Lay {
+    const { pre, text } = splitOwner(e.label)
+    const lines = wrap(text)
+    const wid = Math.max(
+      ...lines.map((l) => tw(l, 'text')),
+      pre ? tw(pre, 'pre') : 0
+    )
+    const w = Math.max(MIN_BOX, Math.ceil(wid) + PAD * 2 + BADGE)
+    const h = PAD * 2 + (pre ? PRE : 0) + lines.length * LINE
+    return {
+      k: 'leaf',
+      e,
+      ...(pre ? { pre } : {}),
+      lines,
+      ...(isFolded ? { folded: true } : {}),
+      w,
+      h,
+      cy: h / 2,
+    }
+  }
+
+  function frame(
+    e: IRExpr,
+    L: Lay,
+    tab: string,
+    invert: boolean,
+    call = false
+  ): Lay {
     const extra = invert ? 18 : 0
-    const tabW = Math.ceil(tw(tab, 'tab')) + 24
+    // a call's name is code, with a fold mark after it
+    const nameW = call ? Math.ceil(tw(tab, 'code')) : 0
+    const tabW = call ? nameW + 24 + FOLD_MARK : Math.ceil(tw(tab, 'tab')) + 24
     return {
       k: 'frame',
       e,
       tab,
       invert,
+      ...(call ? { call, nameW } : {}),
       kid: { x: FRAME, y: TAB, L },
       w: Math.max(L.w + FRAME * 2 + extra, tabW),
       h: TAB + L.h + 10,
@@ -551,6 +604,7 @@ export function look(input: LookInput): LookScene {
           label: L.e.label,
           value: val(L.e),
           moot: moot.has(L.e.id),
+          ...(L.folded ? { folded: true } : {}),
         })
         return on(pin, L.e)
       }
@@ -637,6 +691,12 @@ export function look(input: LookInput): LookScene {
           h: L.h,
           tab: L.tab,
           moot: moot.has(L.e.id),
+          ...(L.call
+            ? {
+                call: true,
+                foldX: r1(ox + 10 + (L.nameW ?? 0) + FOLD_MARK / 2 + 4),
+              }
+            : {}),
         })
         wire(`M${r1(ox)} ${r1(y)}H${r1(cx0)}`, pin)
         const inner = draw(k.L, cx0, oy + k.y, pin)

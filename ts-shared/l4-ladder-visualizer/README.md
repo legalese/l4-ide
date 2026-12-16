@@ -16,17 +16,21 @@ use it. It also holds _Ask me_, which asks a rule's questions one at a time.
 | A group headed _depends on …_         | `CONSIDER`: one lane per case, each starting with a chip   |
 | A group headed _the first that holds_ | `IF … THEN … ELSE` or `BRANCH`                             |
 | A group headed _if_ … _then_          | `IMPLIES`                                                  |
+| A dashed frame headed by code         | A call of another rule in the file, drawn open             |
 | The circle at the end                 | The answer so far: _holds_, _does not hold_, _not decided_ |
 
-The header bar shows the rule's name with its arguments, as written.
+The header bar shows the rule's head as written, as code, in the editor's colours.
 
 ## Using it
 
 - Click a box (or press Enter on it) to answer Yes, No or Not sure. A green wire runs as far
   as the answers carry; boxes that no longer matter fade.
 - Click a case chip to pick it. The other cases fold away.
+- Click a frame's name to fold the call to one box. Folded, it is answered as a whole, as
+  _Ask me_ asks it; `+` on it opens it again.
 - `+` on a box unfolds its definition.
-- Undo and Reset are in the header bar. Arrow keys move between boxes.
+- Cmd/Ctrl-click the header to go to the rule in its file.
+- Reset, Undo and the zoom buttons are in the header bar. Arrow keys move between boxes.
 - _Simplified_ appears only when simplifying would change the drawing.
 
 ## How it fits together

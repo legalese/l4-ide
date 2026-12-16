@@ -4,10 +4,16 @@
   the NOT circles, and the circle at the end that says the verdict.
 -->
 <script lang="ts">
+  import { tokenize, type L4Piece } from '@repo/l4-highlight'
   import type { LookScene } from './look.js'
+  import { ladderActions } from './ladder-context.js'
 
   let { scene, declined }: { scene: LookScene; declined?: string } = $props()
   const lamp = $derived(scene.lamp)
+  const actions = ladderActions()
+
+  /** A call's name, as the editor colours it. */
+  const pieces = (text: string): L4Piece[] => tokenize(text)
 </script>
 
 <svg
@@ -20,6 +26,7 @@
   {#each scene.panels as p, i (i)}
     <rect
       class="grp {p.kind}"
+      class:call={p.call}
       class:moot={p.moot}
       x={p.x}
       y={p.y}
@@ -27,12 +34,31 @@
       height={p.h}
       rx="10"
     />
-    <text
-      class="tab"
-      x={p.x + (p.kind === 'con' ? 12 : 10)}
-      y={p.y + (p.kind === 'con' ? 17 : 16)}
-      >{p.tab}{#if p.subj}{' '}<tspan class="subj">{p.subj}</tspan>{/if}</text
-    >
+    {#if p.call}
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <g class="calltab" role="presentation" onclick={() => actions.fold(p.id)}>
+        <title>Fold to one box</title>
+        <rect class="hit" x={p.x} y={p.y} width={p.w} height={22} />
+        <text class="code" x={p.x + 10} y={p.y + 16}
+          >{#each pieces(p.tab) as t, j (j)}<tspan class="tok {t.type ?? ''}"
+              >{t.text}</tspan
+            >{/each}</text
+        >
+        {#if p.foldX !== undefined}
+          <g class="mark" transform="translate({p.foldX} {p.y + 12})">
+            <circle r="6" />
+            <path d="M-3 0h6" />
+          </g>
+        {/if}
+      </g>
+    {:else}
+      <text
+        class="tab"
+        x={p.x + (p.kind === 'con' ? 12 : 10)}
+        y={p.y + (p.kind === 'con' ? 17 : 16)}
+        >{p.tab}{#if p.subj}{' '}<tspan class="subj">{p.subj}</tspan>{/if}</text
+      >
+    {/if}
   {/each}
   {#each scene.wires as w, i (i)}
     <path class="w" class:on={w.on} class:off={w.off} d={w.d} />
@@ -124,8 +150,60 @@
     stroke: var(--case);
     stroke-dasharray: 5 4;
   }
+  .grp.frame.call {
+    stroke: var(--boxl);
+    stroke-opacity: 0.6;
+    stroke-dasharray: 6 3;
+  }
   .grp.moot {
     opacity: 0.5;
+  }
+  /* A call's name is code: the editor's font, and its colours for L4. */
+  .calltab {
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .calltab .hit {
+    fill: transparent;
+  }
+  .code {
+    font-family: var(--ladder-code-font);
+    font-size: 12px;
+    fill: var(--eink);
+    white-space: pre;
+  }
+  .tok.keyword,
+  .tok.directive {
+    fill: var(--l4-tok-keyword, var(--eink));
+  }
+  .tok.variable,
+  .tok.identifier {
+    fill: var(--l4-tok-variable, var(--eink));
+  }
+  .tok.string {
+    fill: var(--l4-tok-string, var(--eink));
+  }
+  .tok.number {
+    fill: var(--l4-tok-number, var(--eink));
+  }
+  .tok.operator {
+    fill: var(--l4-tok-operator, var(--eink));
+  }
+  .tok.comment {
+    fill: var(--l4-tok-comment, var(--emut));
+  }
+  .mark circle {
+    fill: var(--ed);
+    stroke: var(--boxl);
+    stroke-width: 1.2;
+  }
+  .mark path {
+    stroke: var(--eink);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+  }
+  .calltab:hover .mark circle {
+    stroke: var(--eink);
   }
   .w {
     fill: none;

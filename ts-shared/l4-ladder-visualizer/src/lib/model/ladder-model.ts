@@ -13,6 +13,11 @@
  * Svelte view holds one and calls `recompute()` after a change. That keeps the logic testable
  * without a browser. A CONSIDER's case chips are answered as one question: picking a case
  * rules the others out (`answer`).
+ *
+ * A call of a rule of the same file arrives drawn open (`App.expansion`): the rule's body
+ * with the call's arguments in place. It is drawn in a frame named for the call, which the
+ * reader can fold to one box (`toggleFold`); either way its value is its body's, and its
+ * boxes are answered one by one.
  */
 import { considerChildren } from '@repo/viz-expr'
 import type {
@@ -113,16 +118,102 @@ function forDisplay(fn: FunDecl): FunDecl {
   return { ...fn, name: displayLabel(fn.name), body: go(fn.body) }
 }
 
+/** Spaces and line breaks run together: a head written over several lines is shown on one. */
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+
 /**
- * The rule's head as the bar shows it: as written, its arguments in place
- * (`a is before b`), or from its name and inputs when the server does not send it.
+ * The rule's head as the bar shows it: as written, backticks and all, its arguments in place
+ * (`` a `is before` b ``), or from its name and inputs when the server does not send it.
  */
 function headOf(fn: VizFunDecl): string {
-  if (fn.head) return displayLabel(fn.head)
-  const name = displayLabel(fn.name.label)
+  if (fn.head) return oneLine(fn.head)
+  const name = oneLine(fn.name.label)
   return fn.params.length
-    ? `${name} OF ${fn.params.map((p) => displayLabel(p.label)).join(', ')}`
+    ? `${name} OF ${fn.params.map((p) => oneLine(p.label)).join(', ')}`
     : name
+}
+
+/**
+ * The wire body as the evaluator reads it: a call drawn open is its body, under the call's
+ * own id (an AND of one), so the frame, and the box it folds to, show the body's value. A
+ * call in `whole` (folded, and answered as a whole) is one call box, which the evaluator
+ * gives the answer.
+ */
+function opened(e: VizExpr, whole?: ReadonlySet<NodeId>): VizExpr {
+  const go = (x: VizExpr) => opened(x, whole)
+  switch (e.$type) {
+    case 'UBoolVar':
+    case 'App':
+      if (e.expansion && whole?.has(e.id.id))
+        return {
+          $type: 'App',
+          id: e.id,
+          fnName: e.$type === 'App' ? e.fnName : e.name,
+          args: [],
+          atomId: e.atomId,
+        }
+      if (e.expansion)
+        return { $type: 'And', id: e.id, args: [go(e.expansion)] }
+      return e.$type === 'App' ? { ...e, args: e.args.map(go) } : e
+    case 'And':
+    case 'Or':
+      return { ...e, args: e.args.map(go) }
+    case 'Not':
+      return { ...e, negand: go(e.negand) }
+    case 'Implies':
+      return { ...e, scope: go(e.scope), requirement: go(e.requirement) }
+    case 'Consider':
+      return {
+        ...e,
+        arms: e.arms.map((arm) => ({
+          ...arm,
+          guard:
+            arm.guard.$type === 'Condition'
+              ? { ...arm.guard, condition: go(arm.guard.condition) }
+              : arm.guard,
+          body: go(arm.body),
+        })),
+      }
+    default:
+      return e
+  }
+}
+
+/** Each call drawn open, by node: the call as written (backticks and all), and its atomId. */
+function openCalls(
+  e: VizExpr,
+  out = new Map<NodeId, { name: string; atomId: string }>()
+) {
+  switch (e.$type) {
+    case 'UBoolVar':
+    case 'App':
+      if (e.expansion) {
+        out.set(e.id.id, {
+          name: (e.$type === 'App' ? e.fnName : e.name).label
+            .replace(/\s+/g, ' ')
+            .trim(),
+          atomId: e.atomId,
+        })
+        openCalls(e.expansion, out)
+      }
+      if (e.$type === 'App') for (const a of e.args) openCalls(a, out)
+      break
+    case 'And':
+    case 'Or':
+      for (const a of e.args) openCalls(a, out)
+      break
+    case 'Not':
+      openCalls(e.negand, out)
+      break
+    case 'Implies':
+      openCalls(e.scope, out)
+      openCalls(e.requirement, out)
+      break
+    case 'Consider':
+      for (const c of considerChildren(e)) openCalls(c, out)
+      break
+  }
+  return out
 }
 
 interface Snapshot {
@@ -139,9 +230,10 @@ export interface LadderModelDeps {
 export class LadderModel {
   /** The decoded ladder tree + identity index + lifted valuation/provenance (Step 1). */
   readonly decoded: DecodedViz
-  /** The RAW wire body, as the evaluator's `Expr` — seam intact, never `expandImplies`d. */
-  readonly #evalExpr: Expr
-  readonly #analyzer: PartialEvalAnalyzer
+  /** The RAW wire body — seam intact, never `expandImplies`d. */
+  readonly #wireBody: VizExpr
+  /** The evaluator's `Expr` and the analyzer, for the calls answered as a whole (`key`). */
+  #built: { key: string; expr: Expr; analyzer: PartialEvalAnalyzer } | undefined
   readonly #deps: LadderModelDeps
 
   #assignment: Assignment
@@ -152,7 +244,8 @@ export class LadderModel {
   #labelByUnique: Map<Unique, string> | null = null
   /** The tree the editor lays out: `decoded.fn` with labels as shown (`displayLabel`). */
   readonly drawn: FunDecl
-  /** The rule's head, its arguments in place, as the bar shows it. */
+  /** The rule's head as written, backticks and all, its arguments in place: the bar shows
+   *  it as code. */
   readonly head: string
   /** Each case chip's unique, mapped to its CONSIDER, so a CONSIDER counts as one question. */
   readonly #considerByUnique = new Map<Unique, NodeId>()
@@ -162,16 +255,27 @@ export class LadderModel {
   readonly #wireVars: VizVar[]
   /** The call boxes (`App`), by node, with their atomIds: answered as a whole. */
   readonly #callAtomByNode = new Map<NodeId, string>()
+  /** The calls drawn open, by node, each as written: the frame's name. */
+  readonly calls: ReadonlyMap<NodeId, string>
+  /** The calls drawn open, by node, with their atomIds: folded, one is answered as a whole,
+   *  as the query planner asks it. */
+  readonly #openedAtomByNode = new Map<NodeId, string>()
 
   constructor(funDecl: VizFunDecl, deps: LadderModelDeps) {
-    this.decoded = fromVizFunDecl(funDecl)
+    this.decoded = fromVizFunDecl(funDecl, { calls: 'expand' })
     this.drawn = forDisplay(this.decoded.fn)
     this.head = headOf(funDecl)
-    this.#evalExpr = veExprToEvExpr(funDecl.body)
-    this.#analyzer = new PartialEvalAnalyzer(funDecl.body)
+    const calls = new Map<NodeId, string>()
+    for (const [id, call] of openCalls(funDecl.body)) {
+      calls.set(id, call.name)
+      this.#openedAtomByNode.set(id, call.atomId)
+    }
+    this.calls = calls
+    this.#wireBody = funDecl.body
+    const body = opened(funDecl.body)
     this.#deps = deps
-    this.#wireVars = [...varsOf(funDecl.body)]
-    for (const call of callsOf(funDecl.body))
+    this.#wireVars = [...varsOf(body)]
+    for (const call of callsOf(body))
       this.#callAtomByNode.set(call.id.id, call.atomId)
     this.#assignment = this.#seedAssignment()
     for (const [c, chips] of this.decoded.chipsByConsider)
@@ -196,19 +300,28 @@ export class LadderModel {
   }
 
   /** Can the reader answer this box? (A case with no branch cannot be answered here.) A call
-   *  is answered as a whole, as the query planner asks it. */
+   *  box, or a call drawn open and folded, is answered as a whole, as the query planner asks
+   *  it; a call drawn open is answered through its body. */
   canAnswer(nodeId: NodeId): boolean {
+    if (this.#openedAtomByNode.has(nodeId)) return this.#foldSet.has(nodeId)
     return (
       this.#uniquesOfProposition(nodeId).length > 0 ||
       this.#callAtomByNode.has(nodeId)
     )
   }
 
+  /** The atomId a call is answered as a whole by, if `nodeId` is a call. */
+  #callAtom(nodeId: NodeId): string | undefined {
+    return (
+      this.#callAtomByNode.get(nodeId) ?? this.#openedAtomByNode.get(nodeId)
+    )
+  }
+
   /** The value the reader has given this box, or `UnknownV`. */
   answerOf(nodeId: NodeId): UBoolValue {
     const u = this.#uniquesOfProposition(nodeId)[0]
-    if (u === undefined) {
-      const call = this.#callAtomByNode.get(nodeId)
+    if (u === undefined || this.#openedAtomByNode.has(nodeId)) {
+      const call = this.#callAtom(nodeId)
       const given =
         call === undefined ? undefined : this.#assignment.getCall(call)
       return given ? toVEBoolValue(given) : 'UnknownV'
@@ -265,11 +378,15 @@ export class LadderModel {
     return out
   }
 
-  /** Take over answers by atomId; atoms this rule does not have are ignored. */
+  /** Take over answers by atomId; atoms this rule does not have are ignored. A call drawn
+   *  open that is answered as a whole (as Ask asks it) is folded to one box. */
   applyAnswers(answers: ReadonlyMap<string, UBoolValue>): void {
     for (const [atomId, v] of answers)
-      for (const node of this.decoded.nodesByAtomId.get(atomId) ?? [])
+      for (const node of this.decoded.nodesByAtomId.get(atomId) ?? []) {
+        if (v !== 'UnknownV' && this.#openedAtomByNode.has(node))
+          this.#foldSet.add(node)
         this.setValue(node, v)
+      }
   }
 
   /** The sentence the query planner gave for declining the rule (it may refuse to answer),
@@ -410,12 +527,13 @@ export class LadderModel {
    *  position that Unique has (R2). */
   setValue(nodeId: NodeId, value: UBoolValue): boolean {
     const uniques = this.#uniquesOfProposition(nodeId)
-    if (uniques.length === 0) {
-      const call = this.#callAtomByNode.get(nodeId)
-      if (call === undefined) return false
+    const call = this.#callAtom(nodeId)
+    if (
+      call !== undefined &&
+      (uniques.length === 0 || this.#openedAtomByNode.has(nodeId))
+    )
       this.#assignment.setCall(call, toUBoolVal(value))
-      return true
-    }
+    else if (uniques.length === 0) return false
     for (const u of uniques) this.#assignment.set(u, toUBoolVal(value))
     return true
   }
@@ -480,14 +598,42 @@ export class LadderModel {
     return this.#labelByUnique.get(unique) ?? `#${unique}`
   }
 
+  /** Fold a call drawn open to one box, or open it again: opened, it is answered through
+   *  its body, so an answer to it as a whole goes. Undo takes it back. */
   toggleFold(nodeId: NodeId): void {
     this.#remember()
-    if (this.#foldSet.has(nodeId)) this.#foldSet.delete(nodeId)
-    else this.#foldSet.add(nodeId)
+    if (this.#foldSet.has(nodeId)) {
+      this.#foldSet.delete(nodeId)
+      const atom = this.#openedAtomByNode.get(nodeId)
+      if (atom !== undefined)
+        this.#assignment.setCall(atom, toUBoolVal('UnknownV'))
+    } else this.#foldSet.add(nodeId)
   }
 
   isFolded(nodeId: NodeId): boolean {
     return this.#foldSet.has(nodeId)
+  }
+
+  /** The calls folded to one box. */
+  get folded(): ReadonlySet<NodeId> {
+    return this.#foldSet
+  }
+
+  /** The calls folded to one box, as written: a new model of the same rule, after an edit,
+   *  folds the same ones (`applyFolds`). */
+  foldedCalls(): Set<string> {
+    const out = new Set<string>()
+    for (const id of this.#foldSet) {
+      const name = this.calls.get(id)
+      if (name !== undefined) out.add(name)
+    }
+    return out
+  }
+
+  /** Fold every call of these, as written; not something to undo. */
+  applyFolds(names: ReadonlySet<string>): void {
+    for (const [id, name] of this.calls)
+      if (names.has(name)) this.#foldSet.add(id)
   }
 
   resetBindings(): void {
@@ -500,13 +646,33 @@ export class LadderModel {
   /** Run the evaluator + partial-eval over the current assignment. Async because `App` leaves
    *  round-trip to the backend; a pure-boolean tree resolves without touching it. */
   async recompute(): Promise<void> {
+    const { expr, analyzer } = this.#machinery()
     this.#evalResult = await Evaluator.eval(
       this.#deps.l4Connection,
       this.#deps.verDocId,
-      this.#evalExpr,
+      expr,
       this.#assignment
     )
-    this.#analysis = this.#analyzer.analyze(this.#assignment, this.#evalResult)
+    this.#analysis = analyzer.analyze(this.#assignment, this.#evalResult)
+  }
+
+  /** The evaluator's tree and the analyzer for the calls answered as a whole now (folded,
+   *  with an answer): built again only when those change. */
+  #machinery(): { expr: Expr; analyzer: PartialEvalAnalyzer } {
+    const whole = new Set<NodeId>()
+    for (const [node, atom] of this.#openedAtomByNode)
+      if (this.#foldSet.has(node) && this.#assignment.getCall(atom))
+        whole.add(node)
+    const key = [...whole].join(',')
+    if (this.#built?.key !== key) {
+      const body = opened(this.#wireBody, whole)
+      this.#built = {
+        key,
+        expr: veExprToEvExpr(body),
+        analyzer: new PartialEvalAnalyzer(body),
+      }
+    }
+    return this.#built
   }
 
   /* ------------------------------------------------------------------ readouts */

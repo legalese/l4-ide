@@ -12,6 +12,7 @@ module LSP.L4.Viz.Ladder (
   VizConfig (..),
   mkVizConfig,
   withMissingCases,
+  withOpenCalls,
   VizState,
 
   -- * Viz State helpers
@@ -36,6 +37,7 @@ import qualified Data.IntMap.Lazy as Map
 import Data.IntSet (IntSet)
 import qualified Data.IntSet as IntSet
 import qualified Data.Set as Set
+import qualified Data.Map.Strict as StrictMap
 import qualified Data.List.NonEmpty as NE
 import Optics.State.Operators ((<%=), (%=))
 import Optics
@@ -43,7 +45,7 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, calleeBody, callAsWritten, callExpansionBudget)
 import L4.Viz.Lanes (MissingCases, noMissingCases)
 import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
@@ -78,6 +80,15 @@ data VizEnv = MkVizEnv
   , drawLanes  :: Bool
     -- ^ whether a BOOLEAN CONSIDER, IF or BRANCH is drawn as lanes, or as one
     -- box
+  , expanding  :: Set Unique
+    -- ^ the rules whose calls are being drawn open here: a call of one of
+    -- them is drawn as one box
+  , opening    :: Bool
+    -- ^ whether a call may be drawn open here: not in a call's arguments,
+    -- which are evaluated, not drawn
+  , counted    :: Bool
+    -- ^ inside a call drawn open, where each box counts against
+    -- 'expansionRoom'
   }
 
 mkVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> Bool -> VizConfig
@@ -91,7 +102,13 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , shouldSimplify
     , missingCases = noMissingCases
     , simplifiedBudget = Nothing
+    , openCalls = False
     }
+
+-- | The editor's drawing: a call of a boolean rule of this module is drawn
+-- open, and a call is labelled as written ('openCalls').
+withOpenCalls :: VizConfig -> VizConfig
+withOpenCalls cfg = cfg { openCalls = True }
 
 -- | The cases the checker found missing from the module's CONSIDERs
 -- ('Lanes.missingCasesFrom' of its warnings). Without them every CONSIDER is
@@ -110,6 +127,11 @@ data VizConfig = MkVizConfig
     -- ^ the most boxes a simplified drawing may have ('Transform.simplifiedSize'):
     -- set by the editor, which would rather say so than wait. The service
     -- plans from the simplified rule however large it grows.
+  , openCalls :: !Bool
+    -- ^ the editor's drawing: a call of a boolean rule of this module carries
+    -- the rule's body with its arguments in place ('V.withExpansion'), which
+    -- the editor draws open, and a call is labelled as written
+    -- ('callAsWritten'). The service's query plan is drawn without.
   }
   deriving stock (Show, Generic, Eq)
 
@@ -124,6 +146,9 @@ data VizState = MkVizState
   , defsForInlining :: IntMap (Expr Resolved)
   , atomDeps       :: IntMap IntSet
   , atomInputRefs  :: IntMap (Set InputRef)
+  , callees        :: StrictMap.Map Unique Callee
+  , expansionRoom  :: !Int
+    -- ^ how many more boxes the calls drawn open may add
   }
   deriving stock (Generic)
 
@@ -147,6 +172,8 @@ mkInitialVizState cfg =
     , defsForInlining = Map.empty
     , atomDeps = Map.empty
     , atomInputRefs = Map.empty
+    , callees = StrictMap.empty
+    , expansionRoom = callExpansionBudget
     }
 
 ------------------------------------------------------
@@ -167,8 +194,14 @@ getExpandedType ty = do
   cfg <- getVizCfg
   pure $ TC.applyFinalSubstitution cfg.substitution cfg.moduleUri ty
 
+-- | A new node. Inside a call drawn open it counts against 'expansionRoom',
+-- and when that runs out the call stops being drawn ('expansionOf').
 getFresh :: Viz ID
 getFresh = do
+  counted <- asks (.counted)
+  when counted do
+    room <- #expansionRoom <%= subtract 1
+    when (room < 0) $ throwError (CallsTooLarge callExpansionBudget)
   #maxId <%= \(MkID n) -> MkID (n + 1)
 
 getShouldSimplify :: Viz Bool
@@ -306,6 +339,10 @@ data VizError
   | SimplifiedTooLarge Int
     -- ^ a rule that, simplified, would draw more boxes than this
     -- ('L4.Transform.simplifiedSize')
+  | CallsTooLarge Int
+    -- ^ the calls drawn open would add more boxes than this
+    -- ('callExpansionBudget'); the call being drawn open stays one box, so
+    -- this never leaves the drawing
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
@@ -322,6 +359,8 @@ prettyPrintVizError = \ case
     "These clauses are too long to draw: written out as the CONSIDER they stand for, they come to more than " <> Text.pack (show budget) <> " parts. Split the rule into smaller groups of clauses, or into named sub-rules."
   SimplifiedTooLarge budget ->
     "Simplified, this rule would draw more than " <> Text.pack (show budget) <> " boxes, too many to show. Turn Simplified off to see it as written."
+  CallsTooLarge budget ->
+    "The calls of other rules would add more than " <> Text.pack (show budget) <> " boxes to this drawing."
 
 ------------------------------------------------------
 -- Entrypoint: Visualise
@@ -335,7 +374,7 @@ doVisualize decide cfg =
     Left err         -> Left err
     Right ladderInfo -> Right (ladderInfo, vizState)
   where
-    initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, drawLanes = True }
+    initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, drawLanes = True, expanding = Set.empty, opening = True, counted = False }
     initialVizState = mkInitialVizState cfg
 
 -- | The editor's drawing: 'doVisualize' within the editor's budget for a
@@ -396,9 +435,13 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppFor
     let funName = mkPrettyVizName funResolved
     assign #functionName funName.label
     assign #defsForInlining =<< collectDefsForInlining
+    assign #callees . calleesOf . (.module') =<< getVizCfg
     shouldSimplify <- getShouldSimplify
     vid            <- getFresh
-    vizBody        <- withinClauseBudget readsThrough (translateExpr shouldSimplify (carameliseExpr body))
+    -- A call of the rule itself, in its own body, is a box: the rule is
+    -- already drawn.
+    vizBody        <- local (\env -> env {expanding = Set.insert (getUnique funResolved) env.expanding}) $
+      withinClauseBudget readsThrough (translateExpr shouldSimplify (carameliseExpr body))
     when (readsThrough && V.irExceeds Transform.clauseGroupLadderBudget vizBody) $
       throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
     pure $ V.MkFunDecl
@@ -408,6 +451,7 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppFor
       (paramNamesFromGivens givenSig appArgs)
       vizBody
       (decideHead appForm)
+      (decideLine asWritten)
       where
         paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [V.Name]
         paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =
@@ -478,7 +522,7 @@ translateExpr simp = go CtxNone <=< prep
           case getUnique resolved of
             u | u == TC.trueUnique  -> pure $ V.TrueE vid vname
               | u == TC.falseUnique -> pure $ V.FalseE vid vname
-            _ -> varLeaf vid vname resolved
+            _ -> openCall e =<< varLeaf vid vname resolved
             -- TODO: Check how exactly a function of no args, as opposed to a var, would be represented?
             -- There was some discussion of this at a meeting, but can't remember exactly what was said
 
@@ -489,16 +533,23 @@ translateExpr simp = go CtxNone <=< prep
             then do
               vid <- getFresh
               prepEvalAppMaker vid e
+              label <- callLabel e
               let uniq = Lanes.syntheticUnique vid.id
-                  label = prettyLayout e
                   vname = V.MkName uniq label
               refs <- freeInputRefsExpanded Set.empty e
               recordAtomInputRefs uniq refs
               functionName <- use #functionName
-              let atomId = generateAtomId functionName label refs
-              V.App vid vname <$> traverse (go CtxNone) args <*> pure atomId
+              let atomId = generateAtomId functionName (prettyLayout e) refs
+              -- A call drawn open shows its rule's body, its arguments in
+              -- place. One that is not is one box: its arguments are
+              -- evaluated, not drawn, so no call in them is drawn open.
+              expansion <- expansionOf e
+              args' <- case expansion of
+                Just _ -> pure []
+                Nothing -> local (\env -> env {opening = False}) (traverse (go CtxNone) args)
+              pure (V.App vid vname args' atomId expansion)
             else
-              leafFromExpr e
+              openCall e =<< leafWithLabel (callLabel e) e
 
         -- A CONSIDER, IF or BRANCH whose arms are BOOLEAN is drawn as lanes,
         -- the first that matches taken. Any other is one leaf, as before.
@@ -517,6 +568,42 @@ translateExpr simp = go CtxNone <=< prep
 
         _ -> do
           leafFromExpr e
+
+    -- | A call drawn open: 'expansionOf' on a leaf.
+    openCall :: Expr Resolved -> IRExpr -> Viz IRExpr
+    openCall e leaf = (`V.withExpansion` leaf) <$> expansionOf e
+
+    -- | In the editor's drawing ('openCalls'), a call of a boolean rule of the
+    -- module carries the rule's body with the call's arguments in place,
+    -- drawn here, in the caller's drawing: the editor draws the call open.
+    -- Mirrors 'L4.Viz.Ladder': a call of a rule it is already inside is not
+    -- drawn open, nor one in a call's arguments, nor one that, simplified,
+    -- would grow past 'Transform.simplifiedLadderBudget'. Every box drawn
+    -- inside a call counts, and once the calls of one drawing come to
+    -- 'callExpansionBudget' boxes, the call being drawn is dropped and the
+    -- rest are one box each.
+    expansionOf :: Expr Resolved -> Viz (Maybe IRExpr)
+    expansionOf e = do
+      cfg <- getVizCfg
+      callees <- use #callees
+      room <- use #expansionRoom
+      env <- ask
+      case e of
+        App _ (Ref _ u _) args
+          | cfg.openCalls
+          , env.opening
+          , room > 0
+          , not (Set.member u env.expanding)
+          , Just callee <- StrictMap.lookup u callees
+          , Just body <- calleeBody callee args
+          , not (simp && Transform.simplifiedSize body > toInteger Transform.simplifiedLadderBudget) -> do
+              boolean <- hasBooleanType (getAnno callee.body)
+              if not boolean then pure Nothing else do
+                before <- get
+                let inside env' = env' {expanding = Set.insert u env'.expanding, counted = True}
+                (Just <$> local inside (go CtxNone =<< prep body))
+                  `catchError` \_ -> Nothing <$ put before
+        _ -> pure Nothing
 
     -- Each WHEN and the OTHERWISE is a lane with an atom of its own, "the
     -- scrutinee is the pattern", whose inputs are the scrutinee's, so that
@@ -624,17 +711,22 @@ varLeaf vid vname resolved = do
   recordAtomInputRefs vname.unique refs
   functionName <- use #functionName
   let atomId = generateAtomId functionName vname.label refs
-  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId
+  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId Nothing
 
 leafFromExpr :: Expr Resolved -> Viz IRExpr
-leafFromExpr expr = do
+leafFromExpr expr = leafWithLabel (pure (prettyLayout expr)) expr
+
+-- | A leaf for the expression, shown with this label; its atomId is the
+-- printed expression's either way. Mirrors 'L4.Viz.Ladder.leafWithLabel'.
+leafWithLabel :: Viz Text -> Expr Resolved -> Viz IRExpr
+leafWithLabel shown expr = do
   vid <- getFresh
   uniq <- Lanes.syntheticUnique . (.id) <$> getFresh
   refs <- freeInputRefsExpanded Set.empty expr
   recordAtomInputRefs uniq refs
   functionName <- use #functionName
-  let label = prettyLayout expr
-      atomId = generateAtomId functionName label refs
+  label <- shown
+  let atomId = generateAtomId functionName (prettyLayout expr) refs
   pure $
     V.UBoolVar
       vid
@@ -642,6 +734,15 @@ leafFromExpr expr = do
       defaultUBoolVarValue
       defaultUBoolVarCanInline
       atomId
+      Nothing
+
+-- | A call's label: as written in the editor's drawing ('callAsWritten'),
+-- printed otherwise.
+callLabel :: Expr Resolved -> Viz Text
+callLabel e = do
+  cfg <- getVizCfg
+  callees <- use #callees
+  pure (if cfg.openCalls then callAsWritten callees e else prettyLayout e)
 
 ------------------------------------------------------
 -- Name helpers

@@ -653,8 +653,9 @@ l4VisualizeByName source uriText version functionName simplify =
             [ "error" .= ("Type check error" :: Text)
             ]
         else
-          -- Use the URI from type checking result to ensure substitution lookup works correctly
-          case Ladder.visualizeByNameWithCases (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          -- Use the URI from type checking result to ensure substitution lookup works correctly.
+          -- The editor's drawing: calls of the module's rules drawn open.
+          case fst <$> Ladder.editorLadderByName (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)

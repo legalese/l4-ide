@@ -8,6 +8,8 @@
     model: LadderModel
     onunfold?: (unique: number) => void
     simplified?: { on: boolean; available?: boolean; toggle: () => void }
+    /** Show the rule in its file: a Cmd/Ctrl-click on the head. */
+    onreveal?: () => void
   }
   let props: Props = $props()
 </script>

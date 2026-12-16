@@ -140,15 +140,15 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       (info, st) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize d (vizConfigOf ver tc False))
       let bodies = laneBodies info.funDecl.body
       -- l4/evalApp evaluates the call it is given by its node
-      [ (n.label, maybe False (const True) (Ladder.lookupAppExprMaker st vid)) | V.App vid n _ _ <- bodies ]
-        `shouldBe` [("`either holds` OF x, y", True)]
+      [ (n.label, maybe False (const True) (Ladder.lookupAppExprMaker st vid)) | V.App vid n _ _ _ <- bodies ]
+        `shouldBe` [("`either holds` x y", True)]
       -- l4/inlineExprs draws the rule again with the definition's body in its place
-      inlinable <- case [ n.unique | V.UBoolVar _ n _ True _ <- bodies ] of
+      inlinable <- case [ n.unique | V.UBoolVar _ n _ True _ _ <- bodies ] of
         [u] -> pure u
         other -> fail ("inlinable: " <> show other)
       let inlined = Ladder.inlineExprs st d [inlinable]
       (info', _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize inlined (vizConfigOf ver tc False))
-      [ n.label | V.UBoolVar _ n _ True _ <- laneBodies info'.funDecl.body ] `shouldBe` []
+      [ n.label | V.UBoolVar _ n _ True _ _ <- laneBodies info'.funDecl.body ] `shouldBe` []
       [ map (.label) (atomsOf b) | b@(V.And {}) <- laneBodies info'.funDecl.body ] `shouldBe` [["x", "y"]]
       map (.scrutinee) (considers info'.funDecl.body) `shouldBe` ["c"]
 
@@ -385,8 +385,8 @@ drawnAtoms = \ case
   V.And _ xs -> concatMap drawnAtoms xs
   V.Or _ xs -> concatMap drawnAtoms xs
   V.Not _ x -> drawnAtoms x
-  V.UBoolVar _ _ _ _ aid -> [("leaf", aid)]
-  V.App _ _ _ aid -> [("call", aid)]
+  V.UBoolVar _ _ _ _ aid _ -> [("leaf", aid)]
+  V.App _ _ _ aid _ -> [("call", aid)]
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> drawnAtoms c; _ -> []) <> drawnAtoms a.body | a <- arms ]
   _ -> []
 
@@ -480,7 +480,7 @@ considers = \ case
   V.And _ xs -> concatMap considers xs
   V.Or _ xs -> concatMap considers xs
   V.Not _ x -> considers x
-  V.App _ _ xs _ -> concatMap considers xs
+  V.App _ _ xs _ _ -> concatMap considers xs
   V.Consider _ s arms m ->
     Shape s [ Lane (fmap (.label) a.name) (guardOf a.guard) a.binds a.covers | a <- arms ] m
       : concatMap (\ a -> condition a.guard <> considers a.body) arms
@@ -500,7 +500,7 @@ laneAtomIds = \ case
   V.And _ xs -> concatMap laneAtomIds xs
   V.Or _ xs -> concatMap laneAtomIds xs
   V.Not _ x -> laneAtomIds x
-  V.App _ _ xs _ -> concatMap laneAtomIds xs
+  V.App _ _ xs _ _ -> concatMap laneAtomIds xs
   V.Consider _ _ arms _ -> concat [ maybe [] pure a.atomId <> laneAtomIds a.body | a <- arms ]
   _ -> []
 
@@ -510,7 +510,7 @@ laneUniques = \ case
   V.And _ xs -> concatMap laneUniques xs
   V.Or _ xs -> concatMap laneUniques xs
   V.Not _ x -> laneUniques x
-  V.App _ _ xs _ -> concatMap laneUniques xs
+  V.App _ _ xs _ _ -> concatMap laneUniques xs
   V.Consider _ _ arms _ -> concat [ maybe [] (pure . (.unique)) a.name <> laneUniques a.body | a <- arms ]
   _ -> []
 
@@ -520,8 +520,8 @@ atomsOf = \ case
   V.And _ xs -> concatMap atomsOf xs
   V.Or _ xs -> concatMap atomsOf xs
   V.Not _ x -> atomsOf x
-  V.UBoolVar _ n _ _ _ -> [n]
-  V.App _ n xs _ -> n : concatMap atomsOf xs
+  V.UBoolVar _ n _ _ _ _ -> [n]
+  V.App _ n xs _ _ -> n : concatMap atomsOf xs
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> atomsOf c; _ -> []) <> atomsOf a.body | a <- arms ]
   _ -> []
 

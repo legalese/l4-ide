@@ -1,7 +1,8 @@
 <!--
   A box: whose it is on a small line, then what it says. Green with a tick when it holds,
   red with a cross when it does not, plain while unknown; faded when its answer no longer
-  matters. Its size comes from the layout, which measured the same type faces.
+  matters. Its size comes from the layout, which measured the same type faces. A call folded
+  to one box is drawn as a stack, with a + that opens it again.
 -->
 <script lang="ts" module>
   import type { LookBox } from './look.js'
@@ -29,7 +30,8 @@
 <div
   class="leaf {tone}"
   class:moot={data.moot && data.answer === 'UnknownV'}
-  class:fixed={!data.canAnswer}
+  class:fixed={!data.canAnswer && !data.folded}
+  class:folded={data.folded}
   title={data.label}
   onclick={() => actions.activate(data.id)}
   role="presentation"
@@ -51,8 +53,8 @@
       type="button"
       class="unfold"
       tabindex="-1"
-      title="Unfold its definition"
-      aria-label="Unfold its definition"
+      title={data.folded ? 'Open it' : 'Unfold its definition'}
+      aria-label={data.folded ? 'Open it' : 'Unfold its definition'}
       onclick={(e) => {
         e.stopPropagation()
         actions.unfold(data.id)
@@ -143,6 +145,12 @@
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  /* a call folded to one box: its rule's boxes are behind it */
+  .folded {
+    box-shadow:
+      3px 3px 0 -1.5px var(--ed),
+      3px 3px 0 0 var(--boxl);
   }
   .unfold {
     all: unset;

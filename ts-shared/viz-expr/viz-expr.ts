@@ -121,6 +121,9 @@ export interface FunDecl extends IRNode {
    *  on one line; an input only the GIVEN names follows as `OF input`. Absent from older
    *  servers. */
   readonly head?: string
+  /** The line the DECIDE starts on (its GIVEN, when it has one), from 1. Absent from older
+   *  servers. */
+  readonly line?: number
 }
 
 /** The Ladder graph visualizer focuses on boolean formulas. */
@@ -201,8 +204,9 @@ export interface App extends IRNode {
   readonly atomId: string
   /** The called rule's body with this call's actual arguments substituted (beta reduction).
    *
-   *  jl4-lsp sends the field only when the client asks: `l4.visualize`'s fourth argument
-   *  `{"expandCalls": true}` (`decodeVisualiseArgs`, jl4-lsp/src/LSP/L4/Actions.hs).
+   *  The editor's drawing has it: jl4-lsp's `l4.visualize` and the WASM build's
+   *  `l4_visualize_by_name` send it for every call of a boolean rule of the module
+   *  (`openCalls` in jl4-lsp/src/LSP/L4/Viz/Ladder.hs); the service's query plan does not.
    *  This is the CONTRACT the server meets: it must translate the expansion in the
    *  CALLER's context, so its atomIds are in the caller's namespace and a leaf that IS one
    *  of the caller's own leaves carries that leaf's atomId; it must give every node an id fresh across the whole FunDecl (ladder-core's
@@ -334,6 +338,7 @@ export const FunDecl = Schema.Struct({
   params: Schema.Array(Name),
   body: IRExpr,
   head: Schema.optional(Schema.String),
+  line: Schema.optional(Schema.Number),
 }).annotations({ identifier: 'FunDecl' })
 
 export const And = Schema.Struct({

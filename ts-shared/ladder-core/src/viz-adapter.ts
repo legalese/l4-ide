@@ -36,8 +36,7 @@
  * CALLS. A call leaf (a `UBoolVar` with `canInline`, or an `App` of a rule of the module)
  * may carry `expansion`: the callee's body with the actual arguments substituted, which the
  * server must send in the caller's atomId namespace (the contract in `viz-expr`'s
- * `UBoolVar.expansion`). jl4-lsp sends it only when a client asks: `l4.visualize`'s
- * fourth argument `{"expandCalls": true}`; the tests read a capture made that way
+ * `App.expansion`). The editor's drawing has it; the tests read a capture of one
  * (`test/fixtures/call-expansions.json`). `opts.calls` chooses what to do with it:
  *  - `"leaf"` (the default) ignores it, so the output is exactly what it was before the
  *    field existed — every figure, golden and test that predates call panels is unchanged;

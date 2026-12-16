@@ -13,6 +13,7 @@
     QueryPlanRequestType,
     makeRenderAsLadderSuccessResponse,
     WebviewFrontendIsReadyNotification,
+    RequestRevealLocation,
     type WebviewFrontendIsReadyMessage,
     type LadderBackendApi,
   } from 'jl4-client-rpc'
@@ -44,11 +45,13 @@
       info.verDocId.uri === next.verDocId.uri &&
       info.funDecl.name.label === next.funDecl.name.label
     const carried = answers ?? (sameRule ? model?.answers() : undefined)
+    const folds = sameRule ? model?.foldedCalls() : undefined
     const m = new LadderModel(next.funDecl, {
       l4Connection: new L4Connection(backendApi!),
       verDocId: next.verDocId,
     })
     if (carried) m.applyAnswers(carried)
+    if (folds) m.applyFolds(folds)
     m.setDeclined(await declineOf(next))
     info = next
     simplifies = next.simplifies
@@ -72,6 +75,16 @@
     }
   }
 
+  /** Show the rule in its file (a Cmd/Ctrl-click on the head). */
+  function reveal() {
+    const line = info?.funDecl.line
+    if (!info || line === undefined) return
+    messenger?.sendNotification(RequestRevealLocation, HOST_EXTENSION, {
+      uri: info.verDocId.uri,
+      line,
+    })
+  }
+
   function toggleSimplify() {
     simplified = !simplified
     messenger?.sendNotification(ToggleSimplify, HOST_EXTENSION, {
@@ -92,6 +105,15 @@
   onMount(() => {
     // eslint-disable-next-line no-undef
     const vsCodeApi = acquireVsCodeApi()
+    // The editor's colours for L4, when the theme or the user's own colours change
+    window.addEventListener('message', (event) => {
+      const msg = event.data
+      if (msg?.type === 'l4-token-colors' && msg.colors)
+        for (const [key, value] of Object.entries(
+          msg.colors as Record<string, string>
+        ))
+          document.documentElement.style.setProperty(`--l4-tok-${key}`, value)
+    })
     messenger = new Messenger(vsCodeApi, { debugLog: true })
     backendApi = new LadderApiForWebview(messenger, (next) => show(next))
 
@@ -122,6 +144,7 @@
     <LadderView
       {model}
       onunfold={unfold}
+      onreveal={reveal}
       simplified={{
         on: simplified,
         available: simplifies,

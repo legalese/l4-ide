@@ -6,6 +6,9 @@
   zooms; the panels, wires and the circle are one SVG behind them. A click on a box answers it
   (a popover with Yes, No and Not sure), a click on a case picks it. Arrow keys move between
   boxes, Y / N / U answer, Enter picks or opens, and ⌘Z / Ctrl+Z takes the last answer back.
+  A call of another rule of the file is drawn open: a click on its name folds it to one box,
+  a click on that box opens it again. The head is the rule as written, coloured as the editor
+  colours it; a Cmd/Ctrl-click on it shows the rule in its file.
 -->
 <script lang="ts">
   import {
@@ -21,6 +24,7 @@
   } from '@xyflow/svelte'
   import { onMount, untrack } from 'svelte'
   import { nodeValues, type NodeId, type UBoolValue } from '@repo/ladder-core'
+  import { tokenize } from '@repo/l4-highlight'
   import type { LadderModel } from '../model/ladder-model.js'
   import { look, type Font, type LookScene, type Measure } from './look.js'
   import LeafNode from './leaf-node.svelte'
@@ -38,8 +42,10 @@
      *  change the picture. */
     /** The Simplified switch; `available: false` hides it while it is off. */
     simplified?: { on: boolean; available?: boolean; toggle: () => void }
+    /** Show the rule in its file: a Cmd/Ctrl-click on the head. */
+    onreveal?: () => void
   }
-  let { model, onunfold, simplified }: Props = $props()
+  let { model, onunfold, simplified, onreveal }: Props = $props()
 
   const flow = useSvelteFlow()
   const nodeTypes = { leaf: LeafNode, chip: ChipNode }
@@ -57,7 +63,7 @@
   const nodeId = (id: NodeId) => `n${id}`
 
   /** Text widths in the type faces the stylesheet uses, in the ladder's own font. */
-  function canvasMeasure(family: string): Measure {
+  function canvasMeasure(family: string, code: string): Measure {
     const ctx = document.createElement('canvas').getContext('2d')!
     const faces: Record<Font, string> = {
       text: `13px ${family}`,
@@ -67,6 +73,7 @@
       small: `11px ${family}`,
       tab: `600 11px ${family}`,
       subj: `600 12px ${family}`,
+      code: `12px ${code}`,
     }
     const cache = new Map<string, number>()
     return (text, font) => {
@@ -82,11 +89,14 @@
   }
 
   onMount(() => {
-    const family = getComputedStyle(root!).fontFamily || 'sans-serif'
-    measure = canvasMeasure(family)
+    const style = getComputedStyle(root!)
+    const family = style.fontFamily || 'sans-serif'
+    const code =
+      style.getPropertyValue('--ladder-code-font').trim() || 'monospace'
+    measure = canvasMeasure(family, code)
     // A web font that arrives late changes every width: measure again once fonts are in.
     void document.fonts?.ready.then(() => {
-      measure = canvasMeasure(family)
+      measure = canvasMeasure(family, code)
     })
     const ro = new ResizeObserver(() => {
       if (!moved) fit()
@@ -120,6 +130,8 @@
       fn: model.drawn,
       values: nodeValues(model.drawn.body, model.valuation),
       moot: model.moot,
+      folded: model.folded,
+      callNames: model.calls,
       measure,
       lamp,
     })
@@ -154,8 +166,12 @@
     return w && h ? { w, h } : undefined
   }
 
+  /** The boxes with a + : a call folded to one box, and, when the host can draw a
+   *  definition in place, a name whose definition it can draw. */
   const canUnfoldIds = $derived.by(() => {
+    void version
     const out = new Set<NodeId>()
+    for (const id of model.folded) if (model.calls.has(id)) out.add(id)
     if (!onunfold) return out
     const walk = (e: (typeof model.drawn)['body']): void => {
       if (e.$type === 'And' || e.$type === 'Or') e.args.forEach(walk)
@@ -216,6 +232,15 @@
     void change(() => model.answer(id, value))
   }
 
+  /** Fold a call drawn open to one box, or open it again: then worked out again, since
+   *  opening a call drops an answer to it as a whole. */
+  function refold(id: NodeId) {
+    open = null
+    model.toggleFold(id)
+    version++
+    void change(() => true)
+  }
+
   function activate(id: NodeId) {
     if (
       model.isChip(id) &&
@@ -233,12 +258,22 @@
   }
 
   function unfold(id: NodeId) {
+    if (model.calls.has(id)) {
+      if (model.isFolded(id)) refold(id)
+      return
+    }
     const unique = model.decoded.uniqueByNode.get(id)
     open = null
     if (unique !== undefined) onunfold?.(unique)
   }
 
-  setLadderActions({ activate, unfold })
+  function fold(id: NodeId) {
+    if (model.calls.has(id) && !model.isFolded(id)) refold(id)
+  }
+
+  setLadderActions({ activate, unfold, fold })
+
+  const headPieces = $derived(tokenize(model.head))
 
   const openNode = $derived(
     open === null ? undefined : scene?.nodes.find((n) => n.id === open)
@@ -353,7 +388,19 @@
   {ondblclick}
 >
   <div class="bar">
-    <span class="head" title={model.head}>{model.head}</span>
+    <!-- A Cmd/Ctrl-click shows the rule in its file, as on the Deploy tab's cards. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <span
+      class="head"
+      title={model.head}
+      role="presentation"
+      onclick={(e) => {
+        if ((e.metaKey || e.ctrlKey) && onreveal) onreveal()
+      }}
+      >{#each headPieces as t, i (i)}<span class="tok {t.type ?? ''}"
+          >{t.text}</span
+        >{/each}</span
+    >
     {#if model.declined}
       <span class="declined" title={model.declined}>· no answer</span>
     {/if}
@@ -365,20 +412,76 @@
           checked={simplified.on}
           onchange={() => simplified.toggle()}
         />
+        <span class="check" aria-hidden="true"
+          >{#if simplified.on}<svg viewBox="0 0 16 16"
+              ><path d="M3.5 8.5l3 3 6-7" /></svg
+            >{/if}</span
+        >
         Simplified
       </label>
     {/if}
     <button
       type="button"
-      disabled={!model.canUndo}
-      onclick={() => void change(() => model.undo())}
-      title="Undo (⌘Z / Ctrl+Z)">Undo</button
-    >
-    <button
-      type="button"
+      class="text"
       onclick={() => void change(() => (model.resetBindings(), true))}
       >Reset</button
     >
+    <div class="tools" role="toolbar" aria-label="Decision graph">
+      <button
+        type="button"
+        class="icon"
+        disabled={!model.canUndo}
+        onclick={() => void change(() => model.undo())}
+        title="Undo (⌘Z / Ctrl+Z)"
+        aria-label="Undo"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><path d="M5.5 3.5 3 6l2.5 2.5" /><path
+            d="M3.5 6H10a3 3 0 0 1 0 6H7.5"
+          /></svg
+        >
+      </button>
+      <span class="sep"></span>
+      <button
+        type="button"
+        class="icon"
+        title="Zoom out"
+        aria-label="Zoom out"
+        onclick={() => void flow.zoomOut({ duration: 150 })}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><circle cx="7" cy="7" r="4.5" /><path
+            d="M10.3 10.3 13.5 13.5M5 7h4"
+          /></svg
+        >
+      </button>
+      <button
+        type="button"
+        class="icon"
+        title="Fit the whole graph"
+        aria-label="Fit"
+        onclick={() => fit(200)}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><path
+            d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"
+          /></svg
+        >
+      </button>
+      <button
+        type="button"
+        class="icon"
+        title="Zoom in"
+        aria-label="Zoom in"
+        onclick={() => void flow.zoomIn({ duration: 150 })}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><circle cx="7" cy="7" r="4.5" /><path
+            d="M10.3 10.3 13.5 13.5M5 7h4M7 5v4"
+          /></svg
+        >
+      </button>
+    </div>
   </div>
   <div class="canvas">
     <span class="sr-only" role="status" aria-live="polite"
@@ -466,7 +569,9 @@
                   type="button"
                   class="link"
                   onclick={() => unfold(openNode.id)}
-                  >Unfold its definition</button
+                  >{model.calls.has(openNode.id)
+                    ? 'Open it'
+                    : 'Unfold its definition'}</button
                 >
               {/if}
             </div>
@@ -477,19 +582,6 @@
         {/if}
       </SvelteFlow>
     {/if}
-    <div class="zoom">
-      <button
-        type="button"
-        aria-label="Zoom out"
-        onclick={() => void flow.zoomOut({ duration: 150 })}>−</button
-      >
-      <button type="button" onclick={() => fit(200)}>Fit</button>
-      <button
-        type="button"
-        aria-label="Zoom in"
-        onclick={() => void flow.zoomIn({ duration: 150 })}>+</button
-      >
-    </div>
   </div>
 </div>
 
@@ -500,6 +592,14 @@
        colours, so a theme change recolours without a re-render. */
     color-scheme: light;
     --ladder-font: var(--vscode-font-family, Inter, system-ui, sans-serif);
+    --ladder-code-font: var(
+      --vscode-editor-font-family,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Consolas,
+      monospace
+    );
     --ed: var(--vscode-editor-background, light-dark(#fff, #1e1e1e));
     --eink: var(--vscode-editor-foreground, light-dark(#1f2328, #d6d6d6));
     --emut: var(--vscode-descriptionForeground, light-dark(#646d76, #9ba2a9));
@@ -539,17 +639,37 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 6px 8px 6px 12px;
     border-bottom: 1px solid var(--vscode-panel-border, var(--eline));
     font-size: 13px;
   }
+  /* The head as written, as code: the editor's font, and the colours it gives L4, which
+     the host passes in as --l4-tok-* (from the theme and the user's own settings). */
   .head {
-    font-weight: 600;
-    font-size: 14px;
+    font-family: var(--ladder-code-font);
+    font-size: var(--vscode-editor-font-size, 13px);
+    color: var(--eink);
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: pre;
     min-width: 0;
+  }
+  .head .keyword,
+  .head .directive {
+    color: var(--l4-tok-keyword, inherit);
+  }
+  .head .variable,
+  .head .identifier {
+    color: var(--l4-tok-variable, inherit);
+  }
+  .head .string {
+    color: var(--l4-tok-string, inherit);
+  }
+  .head .number {
+    color: var(--l4-tok-number, inherit);
+  }
+  .head .operator {
+    color: var(--l4-tok-operator, inherit);
   }
   .declined {
     color: var(--emut);
@@ -580,29 +700,116 @@
     opacity: 0.45;
     cursor: default;
   }
-  .toggle {
-    display: inline-flex;
-    gap: 4px;
+  /* The bar's controls, as VS Code draws its own: a secondary button, icon buttons in a
+     toolbar, a checkbox. */
+  .bar .text {
+    font-size: 13px;
+    line-height: 18px;
+    padding: 1px 9px;
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 2px;
+    color: var(--vscode-button-secondaryForeground, var(--eink));
+    background: var(
+      --vscode-button-secondaryBackground,
+      color-mix(in srgb, currentColor 10%, transparent)
+    );
+  }
+  .bar .text:hover {
+    background: var(
+      --vscode-button-secondaryHoverBackground,
+      color-mix(in srgb, currentColor 16%, transparent)
+    );
+  }
+  .tools {
+    display: flex;
     align-items: center;
-    color: var(--emut);
+    gap: 2px;
+  }
+  .sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--vscode-panel-border, var(--eline));
+  }
+  .bar .icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    color: var(--vscode-icon-foreground, var(--eink));
+    background: transparent;
+  }
+  .bar .icon:hover:not(:disabled) {
+    background: var(
+      --vscode-toolbar-hoverBackground,
+      color-mix(in srgb, currentColor 14%, transparent)
+    );
+  }
+  .bar .icon:disabled {
+    opacity: 0.4;
+  }
+  .bar button:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder, var(--case));
+    outline-offset: -1px;
+  }
+  .icon svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .toggle {
+    position: relative;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--vscode-foreground, var(--eink));
     cursor: pointer;
+    user-select: none;
+  }
+  .toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    box-sizing: border-box;
+    border: 1px solid var(--vscode-checkbox-border, var(--boxl));
+    border-radius: 3px;
+    background: var(--vscode-checkbox-background, var(--ed));
+    color: var(--vscode-checkbox-foreground, var(--eink));
+  }
+  .check svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .toggle input:focus-visible + .check {
+    outline: 1px solid var(--vscode-focusBorder, var(--case));
+    outline-offset: 1px;
   }
   .canvas {
     position: relative;
     flex: 1;
     min-height: 0;
-  }
-  .zoom {
-    position: absolute;
-    right: 10px;
-    top: 10px;
-    z-index: 5;
-    display: flex;
-    gap: 4px;
-  }
-  .zoom button {
-    min-width: 30px;
-    padding: 3px 8px;
   }
   .sr-only {
     position: absolute;

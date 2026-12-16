@@ -47,8 +47,8 @@ ladderBoolExpr expr =
   go = \case
     TrueE _ _ -> (BDQ.BTrue, mempty, [])
     FalseE _ _ -> (BDQ.BFalse, mempty, [])
-    UBoolVar _ nm _ _ _ -> var nm.unique nm.label
-    App _ nm _args _ -> var nm.unique nm.label
+    UBoolVar _ nm _ _ _ _ -> var nm.unique nm.label
+    App _ nm _args _ _ -> var nm.unique nm.label
     Not _ x ->
       let (ex, m, o) = go x
        in (BDQ.BNot ex, m, o)
@@ -134,7 +134,7 @@ ladderChoiceGroups = \case
   FalseE {} -> []
   UBoolVar {} -> []
   InertE {} -> []
-  App _ _ args _ -> concatMap ladderChoiceGroups args
+  App _ _ args _ _ -> concatMap ladderChoiceGroups args
   Not _ x -> ladderChoiceGroups x
   And _ xs -> concatMap ladderChoiceGroups xs
   Or _ xs -> concatMap ladderChoiceGroups xs
@@ -197,8 +197,8 @@ ladderAtomIds = \case
   TrueE {} -> mempty
   FalseE {} -> mempty
   InertE {} -> mempty
-  UBoolVar _ nm _ _ aid -> Map.singleton nm.unique aid
-  App _ nm args aid -> Map.insert nm.unique aid (foldMap ladderAtomIds args)
+  UBoolVar _ nm _ _ aid _ -> Map.singleton nm.unique aid
+  App _ nm args aid _ -> Map.insert nm.unique aid (foldMap ladderAtomIds args)
   Not _ x -> ladderAtomIds x
   And _ xs -> foldMap ladderAtomIds xs
   Or _ xs -> foldMap ladderAtomIds xs

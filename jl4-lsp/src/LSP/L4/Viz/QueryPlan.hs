@@ -45,8 +45,34 @@ annotateLadderWithAtomIds ladderInfo vizState =
         | p <- ladderInfo.funDecl.params
         ]
 
-    cache = buildQueryPlanCache ladderInfo vizState
+    -- The leaves of a call drawn open are not the plan's atoms (it asks the
+    -- call as a whole), but they are named as its atoms are, so that one
+    -- proposition drawn in the rule and in a call, or in two calls, is one.
+    cache0 = buildQueryPlanCache ladderInfo vizState
+    cache = cache0 {QP.varLabelByUnique = cache0.varLabelByUnique <> opened ladderInfo.funDecl.body}
     atomIds = QP.atomIdByUnique funName paramsByUnique cache
+
+    -- The leaves inside the calls drawn open, by unique.
+    opened :: VizExpr.IRExpr -> Map Int Text
+    opened = \case
+      VizExpr.UBoolVar _ _ _ _ _ x -> foldMap leaves x
+      VizExpr.App _ _ args _ x -> foldMap opened args <> foldMap leaves x
+      e -> foldMap opened (children e)
+      where
+        leaves e = case e of
+          VizExpr.UBoolVar _ nm _ _ _ x -> Map.singleton nm.unique nm.label <> foldMap leaves x
+          VizExpr.App _ nm args _ x -> Map.singleton nm.unique nm.label <> foldMap leaves args <> foldMap leaves x
+          _ -> foldMap leaves (children e)
+
+    children :: VizExpr.IRExpr -> [VizExpr.IRExpr]
+    children = \case
+      VizExpr.And _ xs -> xs
+      VizExpr.Or _ xs -> xs
+      VizExpr.Not _ x -> [x]
+      VizExpr.App _ _ xs _ _ -> xs
+      VizExpr.Consider _ _ arms _ ->
+        concat [[c | VizExpr.ConditionGuard c <- [arm.guard]] <> [arm.body] | arm <- arms]
+      _ -> []
 
     annotateExpr :: VizExpr.IRExpr -> VizExpr.IRExpr
     annotateExpr = \case
@@ -60,10 +86,10 @@ annotateLadderWithAtomIds ladderInfo vizState =
         VizExpr.TrueE uid nm
       VizExpr.FalseE uid nm ->
         VizExpr.FalseE uid nm
-      VizExpr.UBoolVar uid nm val canInline _oldAtomId ->
-        VizExpr.UBoolVar uid nm val canInline (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds)
-      VizExpr.App uid nm args _oldAtomId ->
-        VizExpr.App uid nm (map annotateExpr args) (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds)
+      VizExpr.UBoolVar uid nm val canInline _oldAtomId x ->
+        VizExpr.UBoolVar uid nm val canInline (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds) (annotateExpr <$> x)
+      VizExpr.App uid nm args _oldAtomId x ->
+        VizExpr.App uid nm (map annotateExpr args) (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds) (annotateExpr <$> x)
       VizExpr.InertE uid txt ctx ->
         VizExpr.InertE uid txt ctx  -- Inert elements pass through unchanged
       -- A lane keeps the atomId it was drawn with, which the plan's choices
@@ -85,7 +111,7 @@ annotateLadderWithAtomIds ladderInfo vizState =
     fd = ladderInfo.funDecl
    in
     ladderInfo
-      { VizExpr.funDecl = VizExpr.MkFunDecl fd.id fd.fnName fd.params (annotateExpr fd.body) fd.fnHead
+      { VizExpr.funDecl = VizExpr.MkFunDecl fd.id fd.fnName fd.params (annotateExpr fd.body) fd.fnHead fd.fnLine
       }
 
 buildQueryPlanCache :: VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.CachedDecisionQuery

@@ -274,11 +274,13 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
 
       pure decide
 
--- | The ladder's configuration for a rule of this module, with the cases the
--- checker found missing from its CONSIDERs.
+-- | The editor's configuration for a rule of this module: with the cases the
+-- checker found missing from its CONSIDERs, and calls of the module's rules
+-- drawn open ('Ladder.withOpenCalls'), for the decision graph and for "Ask
+-- me", whose questions then read as the graph's boxes do.
 vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
 vizConfigOf verTextDocId tcRes simp =
-  Ladder.withMissingCases (missingCasesFrom tcRes.infos)
+  Ladder.withOpenCalls $ Ladder.withMissingCases (missingCasesFrom tcRes.infos)
     (Ladder.mkVizConfig verTextDocId tcRes.module' tcRes.substitution simp)
 
 -- | the 'Monoid' 'Maybe' that returns the only occurrence of 'Just'

@@ -26,6 +26,7 @@ import {
   RenderAsLadder,
   ApplyLadderAnswers,
   WebviewFrontendIsReadyNotification,
+  RequestRevealLocation,
   AddInspectorResult,
   SyncInspectorResults,
   ToggleSimplify,
@@ -80,6 +81,8 @@ import { VsCodeEditorContext } from './ai/editor-context.js'
 import { SettingsPermissionPolicy } from './ai/vscode-permissions.js'
 import { WebviewUserInteraction } from './ai/vscode-user-interaction.js'
 import { createCloudSessions } from './cloud/vscode-cloud.js'
+import { colorSettings } from './theme-colors.js'
+import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
 
 /***********************************************
@@ -131,6 +134,11 @@ function initializeWebviewMessenger(
     panelManager.markFrontendAsReady()
     outputChannel.appendLine(`Ext: got frontend is ready notification!`)
   })
+
+  // -- A Cmd/Ctrl-click on the decision graph's head: show the rule in its file
+  webviewMessenger.onNotification(RequestRevealLocation, (params) =>
+    revealLocation(params.uri, params.line)
+  )
 
   // -- Listen for LSP client relay requests from webview
   // This generic relay handles all custom LSP requests from the webview,
@@ -568,10 +576,15 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh token colors in webviews when the user changes their color theme
+  // Refresh token colors in webviews when the user changes their color theme,
+  // or their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s)))
+        panelManager.refreshTokenColors()
     })
   )
 
@@ -1012,10 +1025,15 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh sidebar token colors on theme change (alongside panels)
+  // Refresh sidebar token colors on theme change (alongside panels), and when
+  // the user changes their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       sidebarProvider.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s)))
+        sidebarProvider.refreshTokenColors()
     })
   )
 

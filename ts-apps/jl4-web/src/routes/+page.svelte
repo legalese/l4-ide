@@ -61,6 +61,21 @@
   // `persistSession` does not need to be reactive
   let persistSession: undefined | (() => Promise<string | undefined>) =
     undefined
+  /** The editor's colours for L4: its Monaco theme's, and the decision graph's for the
+   *  code it shows (as the --l4-tok-* the graph reads), from this one table. */
+  const L4_COLORS = {
+    keyword: '0000ff',
+    directive: 'be37e8',
+    variable: '001080', // names: backticked, and as the language server colours them
+    identifier: '267f99', // uppercase non-keywords
+    string: 'a31515',
+    number: '098658',
+    operator: '888888',
+    comment: '008000',
+  } as const
+  const l4ColorVars = Object.entries(L4_COLORS)
+    .map(([k, v]) => `--l4-tok-${k}: #${v}`)
+    .join('; ')
   const sessionUrl = import.meta.env.VITE_SESSION_URL
   const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
 
@@ -385,15 +400,24 @@
         base: 'vs',
         inherit: true,
         rules: [
-          { token: 'directive', foreground: 'be37e8', fontStyle: 'bold' }, // #EVAL, #ASSERT etc.
+          {
+            token: 'directive',
+            foreground: L4_COLORS.directive,
+            fontStyle: 'bold',
+          }, // #EVAL, #ASSERT etc.
           { token: 'annotation', foreground: 'ffbd33' }, // @nlg, @ref etc.
-          { token: 'keyword', foreground: '0000ff' }, // L4 keywords
-          { token: 'type.identifier', foreground: '267f99' }, // uppercase non-keywords
-          { token: 'variable.name', foreground: '001080' }, // backtick identifiers
-          { token: 'string', foreground: 'a31515' },
-          { token: 'number', foreground: '098658' },
-          { token: 'operator', foreground: '888888' }, // operators
-          { token: 'comment', foreground: '008000', fontStyle: 'italic' },
+          { token: 'keyword', foreground: L4_COLORS.keyword }, // L4 keywords
+          { token: 'type.identifier', foreground: L4_COLORS.identifier }, // uppercase non-keywords
+          { token: 'variable.name', foreground: L4_COLORS.variable }, // backtick identifiers
+          { token: 'variable', foreground: L4_COLORS.variable }, // names, as the language server colours them
+          { token: 'string', foreground: L4_COLORS.string },
+          { token: 'number', foreground: L4_COLORS.number },
+          { token: 'operator', foreground: L4_COLORS.operator }, // operators
+          {
+            token: 'comment',
+            foreground: L4_COLORS.comment,
+            fontStyle: 'italic',
+          },
         ],
         encodedTokensColors: [],
         colors: {
@@ -651,12 +675,14 @@
         ladderInfo.funDecl.name.label === next.funDecl.name.label
       const carried =
         pendingAnswers ?? (sameRule ? ladderModel?.answers() : undefined)
+      const folds = sameRule ? ladderModel?.foldedCalls() : undefined
       pendingAnswers = undefined
       const m = new LadderModel(next.funDecl, {
         l4Connection: new L4Connection(backendApi),
         verDocId: next.verDocId,
       })
       if (carried) m.applyAnswers(carried)
+      if (folds) m.applyFolds(folds)
       m.setDeclined(await declineOf(next))
       ladderInfo = next
       ladderModel = m
@@ -1448,9 +1474,20 @@
               id="jl4-webview"
               class="pane-body"
               class:hidden-pane={rightPaneView !== 'ladder'}
+              style={l4ColorVars}
             >
               {#if ladderModel}
-                <LadderView model={ladderModel} onunfold={unfold} />
+                <LadderView
+                  model={ladderModel}
+                  onunfold={unfold}
+                  onreveal={() => {
+                    const line = ladderInfo?.funDecl.line
+                    if (!editor || line === undefined) return
+                    editor.revealLineInCenter(line)
+                    editor.setPosition({ lineNumber: line, column: 1 })
+                    editor.focus()
+                  }}
+                />
               {:else if ladderError}
                 <p class="p-2">Error loading Ladder Diagram: {ladderError}</p>
               {/if}

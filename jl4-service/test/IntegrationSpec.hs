@@ -5104,13 +5104,14 @@ testOptions = Options
 -- | A JSON answer without the numbers the visualizer gave its nodes: the
 -- @id@ and @unique@ fields, the per-node @impact@ table keyed by them, and the
 -- document version; and without the ladder's @head@, the rule's head as written,
--- which clauses and the CONSIDER they stand for write differently. What is
--- left is the shape of the answer and its atom ids.
+-- which clauses and the CONSIDER they stand for write differently, and its
+-- @line@, where the rule starts. What is left is the shape of the answer and
+-- its atom ids.
 withoutNodeIds :: Aeson.Value -> Aeson.Value
 withoutNodeIds = \case
   Aeson.Object o ->
     Aeson.Object (Aeson.KeyMap.map withoutNodeIds
-      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head"]) o))
+      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head", "line"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
 

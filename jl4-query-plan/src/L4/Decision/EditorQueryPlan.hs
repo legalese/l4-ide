@@ -54,7 +54,8 @@ l4QueryPlanWithOptions source uriText functionName bindingsJson optionsJson =
                  >>= planDecline (result.tcdModule : map (\ri -> ri.riTypeChecked.program) result.tcdResolvedImports) of
            Just declined -> encodeJson declined
            Nothing ->
-            case Ladder.visualizeByNameWithStateAndCases (missingCasesFrom result.tcdErrors) result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
+            -- Drawn as the editor draws it, so the questions read as its boxes do.
+            case Ladder.editorLadderByName (missingCasesFrom result.tcdErrors) result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
             Left _ ->
               encodeJson $ Aeson.object ["error" Aeson..= ("Function not found or not visualizable" :: Text.Text)]
             Right (ladderInfo, vizState) ->
