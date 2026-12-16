@@ -1157,6 +1157,14 @@ renderHoleAndClause = fixtureDir </> "render-hole-and-clause.l4"
 renderLedgerWriteOperand :: FilePath
 renderLedgerWriteOperand = fixtureDir </> "render-ledger-write-operand.l4"
 
+-- A rule's @nlg that ends in a comma or a colon, a lead-in (smucclaw/l4-ide#1144).
+renderLeadInFixture :: FilePath
+renderLeadInFixture = fixtureDir </> "render-lead-in.l4"
+
+-- The same rules, imported.
+renderLeadInImporterFixture :: FilePath
+renderLeadInImporterFixture = fixtureDir </> "render-lead-in-importer.l4"
+
 -- Which rule a HENCE or LEST belongs to (smucclaw/l4-ide#1068).
 lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest :: FilePath
 lestLayoutRepro = fixtureDir </> "lest-layout-1068.l4"
@@ -1398,6 +1406,7 @@ coreFixtures =
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
   , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
   , slotScope, slotScopeSentence, renderHoleAndClause, renderLedgerWriteOperand
+  , renderLeadInFixture
   , clauseLayoutOutside
   , lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest
   , clauseLayoutHeadline, clauseLayoutRecord
@@ -8388,6 +8397,132 @@ spec bin = do
       Output code sout _ <- runL4 bin ["nlg", renderUnstableConstructsFixture]
       code `shouldBe` ExitSuccess
       lines (filter (/= '\r') sout) `shouldSatisfy` (("the following must refuse: `the fee in year` with 1999" `elem`))
+
+  -- A rule's @nlg that ends in a comma or a colon leads the clauses of its rule: the
+  -- renderer does not take it for a subject and add "provides that" (smucclaw/l4-ide#1144).
+  describe "a rule's @nlg that is a lead-in" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderLeadInFixture]
+
+    it "leads the list of a rule as written, with no connector" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "1. When the loan ends,"
+        , "    (a) Lender must return the deposit; and"
+        , "    (b) Lender may keep a copy." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("When the loan ends, provides that" `isInfixOf`))
+
+    it "needs no further colon after one that ends it" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["2. At the end of the loan:", "    (a) Borrower must return the deposit; and"] `isInfixOf`)
+
+    it "runs a lead-in straight into one obligation" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["4. When the loan ends, Lender must return the deposit within 14:"] `isInfixOf`)
+
+    it "reads an @nlg that ends any other way as a sentence, as before" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["3. The lender's duties at the end of the loan provides that:"] `isInfixOf`)
+
+    it "leaves the connector of a lead-in empty in the JSON form, and keeps the sentence" $ do
+      Output _ sout _ <- renderOf "json"
+      sout `shouldSatisfy` ("\"connector\":\"\",\"heading\":\"the duties\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"sentence\":\"When the loan ends,\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"connector\":\"provides that\",\"heading\":\"the duties as a sentence\"" `isInfixOf`)
+
+    it "reads the same in Akoma Ntoso" $ do
+      Output _ sout _ <- renderOf "akn"
+      sout `shouldSatisfy` ("<heading>When the loan ends,</heading><content><blockList>" `isInfixOf`)
+
+    it "still renders a document whose language is Hebrew" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderLeadInFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("1. When the loan ends,\n" `isInfixOf`) . filter (/= '\r')
+
+    it "prints the lead-in with the clauses it leads in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("When the loan ends, party `Lender` must `return the deposit`" `isInfixOf`)
+      sout `shouldSatisfy` (" and party `Lender` may `keep a copy`" `isInfixOf`)
+
+    -- A call is a part of a sentence, and the lead-in is the words that lead the
+    -- clauses of its own rule, so a call reads as the name of the rule it calls.
+    it "reads a call to a lead-in rule as the rule's name, in a clause of another rule" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "5. The whole agreement provides that:"
+        , "    (a) the duties; and"
+        , "    (b) Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "6. Under this agreement:"
+        , "    (a) the duties; and"
+        , "    (b) Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("loan ends,;" `isInfixOf`))
+
+    it "reads a call to a lead-in rule as the rule's name in the JSON form and in Akoma Ntoso" $ do
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"clauses\":[{\"$type\":\"leaf\",\"text\":\"`the duties`\"}" `isInfixOf`)
+      jout `shouldSatisfy` (not . ("\"text\":\"When the loan ends,\"" `isInfixOf`))
+      Output _ aout _ <- renderOf "akn"
+      aout `shouldSatisfy` ("<item><p>the duties; and</p></item>" `isInfixOf`)
+
+    it "reads a call that is a part of a larger expression as the rule's name in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` ("`the duties` and party `Borrower` must `pay the fee` has " `elem`)
+      out `shouldSatisfy` ("Under this agreement: `the duties` and party `Borrower` must `pay the fee` has " `elem`)
+
+    -- A rule that gives a DEONTIC is a contract to its author whatever the shape of
+    -- its body, and the lead-in leads the branches as they are.
+    it "leads an IF, or a CONSIDER, over a rule that gives a DEONTIC" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      -- Only that the IF is led: how its arm that owes nothing is read is another
+      -- change's business (smucclaw/l4-ide#1165).
+      out `shouldSatisfy` ("7. When the loan ends," `isInfixOf`)
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"connector\":\"\",\"heading\":\"the conditional duties\"" `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "8. When the loan ends, depending on the party:"
+        , "    (a) If the party is Lender: Lender must return the deposit;"
+        , "    (b) If the party is Borrower: Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("When the loan ends, is" `isInfixOf`))
+
+    it "reads a call to a lead-in rule that has an input as its name and the input" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("    (a) the duties of a payer for Borrower; and\n" `isInfixOf`)
+      out `shouldSatisfy` (not . ("payer defaults, with" `isInfixOf`))
+
+    it "reads a lead-in rule that calls itself from its clauses, and the call as its name" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("9. Every month, Borrower must pay the fee within 30. Once that is done, the repeating duty.\n" `isInfixOf`)
+
+    it "reads a lead-in rule that is imported as it reads in its own module" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--include-imports", renderLeadInImporterFixture]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("    (a) the duties; and\n" `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "1. When the loan ends,"
+        , "    (a) Lender must return the deposit; and"
+        , "    (b) Lender may keep a copy." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("loan ends,." `isInfixOf`))
+
+    it "prints a lead-in over an IF with its clauses in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      sout `shouldSatisfy` ("When the loan is late, if The loan is overdue, then party `Borrower`" `isInfixOf`)
+
+    it "leaves the words of a rule that is not a contract to a call, comma or not" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(a) If The loan is overdue,: Borrower must pay the fee;" `isInfixOf`)
 
   -- An action that is an input of the rule is whatever action is passed in.
   -- Read as a noun after "must" it is not a sentence ("the party must the

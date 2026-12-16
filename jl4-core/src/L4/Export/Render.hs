@@ -239,6 +239,7 @@ blockTitle cfg b = capitalize (maybe (displayName b.blockHeading) (displayVars .
 -- | The space between a block's title and what follows it.
 titleGap :: Flow -> Text
 titleGap f = case f.flowLead of
+  []         -> ""
   Glue _ : _ -> ""
   _          -> " "
 
@@ -247,6 +248,14 @@ titleGap f = case f.flowLead of
 -- frame is fitted to what follows, so that a rule never reads "holds if as
 -- follows" or "is determined by, depending on".
 ruleFlow :: Text -> Clause -> Flow
+-- A rule with no connector is led by its own sentence, which ends in a comma or a
+-- colon ('L4.Nlg.isLeadIn'): its clauses follow it as they are, with no word of
+-- ours between (smucclaw/l4-ide#1144).
+ruleFlow "" clause = case clause of
+  CWhere body defs -> (ruleFlow "" body) { flowWhere = map whereDef defs }
+  CAll _           -> (clauseFlow clause) { flowLead = [] }
+  CAny _           -> (clauseFlow clause) { flowLead = [] }
+  _                -> clauseFlow clause
 ruleFlow conn clause = case clause of
   CLeaf "" -> said [Word conn]
   CLeaf t

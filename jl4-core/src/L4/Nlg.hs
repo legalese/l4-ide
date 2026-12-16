@@ -21,8 +21,10 @@ module L4.Nlg (
   Linearize (..),
   lin,
   unescapeNlgText,
+  isLeadIn,
+  leadsItsBody,
   -- * Splicing a call's arguments into its herald
-  NlgFnInfo,
+  NlgFnInfo (..),
   nlgFnInfo,
   substituteNlgCalls,
   substituteNlgCall,
@@ -560,7 +562,8 @@ unslot = \ case
 -- Order matters: 'promoteHeadInputNlg' moves a herald and its other-language
 -- renderings together, and 'selectLanguage' then picks from where they now are.
 --
--- Then the splice: a heralded call in a directive reads as its sentence with
+-- Then the splice (a rule that is led by its own words aside, 'nlgLeadIns'): a
+-- heralded call in a directive reads as its sentence with
 -- the arguments in the @%slots%@ ('substituteNlgDirective'). The table is built
 -- over the dependencies too — prepared the same way, since a rule a directive
 -- calls can live in an imported module and its sentence is read from there.
@@ -578,13 +581,81 @@ linearizeDirectives mlang mod'' deps'' = fst (linearizeDirectivesIn mlang mod'' 
 -- are all in every phrasebook, so the two sets of misses are equal.
 linearizeDirectivesIn :: Maybe LangTag -> Module Resolved -> [Module Resolved] -> ([Text], Set.Set Text)
 linearizeDirectivesIn mlang mod'' deps'' =
-  ( fmap (fst . simpleLinearizerIn mlang . substituteNlgDirectiveIn mlang heralds) directives
+  ( fmap (fst . simpleLinearizerIn mlang . substituteNlgDirectiveIn mlang heralds . spliceLeadIns mlang heralds leadIns) directives
   , foldMap (snd . simpleLinearizerIn mlang) directives
   )
  where
   (mod', deps') = prepareModules mlang mod'' deps''
   heralds       = nlgFnInfo (mod' : deps')
+  leadIns       = leadInRules (mod' : deps')
   directives    = toListOf (gplate @(Directive Resolved)) mod'
+
+-- | Whether the text of a rule's @\@nlg@ is a lead-in and not a sentence: it ends
+-- in a comma or a colon, spaces after it not counting (smucclaw/l4-ide#1144).
+-- "When the loan ends," leads the clauses that follow it; it does not take a
+-- connector such as "provides that". A text that ends any other way is a
+-- sentence, as it was.
+isLeadIn :: Text -> Bool
+isLeadIn t = case Text.unsnoc (Text.dropWhileEnd (== ' ') (stripFrameMarks t)) of
+  Just (_, c) -> c == ',' || c == ':'
+  Nothing     -> False
+
+-- | Whether a rule's body is one a lead-in can lead: an obligation, a @RAND@ or
+-- @ROR@, or, in a rule that says it gives a @DEONTIC@, an @IF@, a @BRANCH@ or a
+-- @CONSIDER@. A @WHERE@ or a @LET@ around it is not part of the question. This is
+-- what decides, with 'isLeadIn', that a rule is led by its own words, in
+-- @l4 render@ and in @l4 nlg@ alike.
+leadsItsBody :: TypeSig Resolved -> Expr Resolved -> Bool
+leadsItsBody (MkTypeSig _ _ mGiveth) = go . carameliseNode
+ where
+  go = \case
+    Where _ e _  -> go e
+    LetIn _ _ e  -> go e
+    Regulative{} -> True
+    RAnd{}       -> True
+    ROr{}        -> True
+    IfThenElse{} -> deontic
+    MultiWayIf{} -> deontic
+    Consider{}   -> deontic
+    _            -> False
+  deontic = case mGiveth of
+    Just (MkGivethSig _ (TyApp _ n _)) -> nameToText (getActual n) == "DEONTIC"
+    _                                  -> False
+
+-- | The rules with no inputs that are led by their own words ('isLeadIn',
+-- 'leadsItsBody'), with those words and the clauses they lead. Keyed by each
+-- spelling of the head, as 'NlgFnInfo' is.
+leadInRules :: [Module Resolved] -> Map.Map Unique (Nlg, Expr Resolved)
+leadInRules mods = Map.fromList
+  [ (getUnique name, (nlg, body))
+  | m <- mods
+  , d@(MkDecide _ tysig appForm@(MkAppForm _ _ [] _) body) <- foldTopLevelDecides (: []) m
+  , Just nlg <- [ decideNlg Nothing d ]
+  , isLeadIn (renderNlgWith Map.empty nlg)
+  , leadsItsBody tysig body
+  , name <- appFormHeads appForm
+  ]
+
+-- | A call to such a rule that is the whole of an expression a directive carries
+-- reads as its lead-in followed by the clauses it leads, and not as the lead-in
+-- alone (smucclaw/l4-ide#1144). The clauses read as the linearizer reads any
+-- contract. A call that is a part of a larger expression is not expanded, since
+-- the lead-in would then lead the clauses around the call as well, and reads as
+-- the rule's name ('splicingCall'), as does a call inside the lead-in's own
+-- clauses. A rule with inputs is not expanded: a call to one reads as the rule's
+-- name with its inputs, wherever it is.
+spliceLeadIns :: Maybe LangTag -> NlgFnInfo -> Map.Map Unique (Nlg, Expr Resolved) -> Directive Resolved -> Directive Resolved
+spliceLeadIns mlang info leadIns
+  | Map.null leadIns = id
+  | otherwise        = over (gplate @(Expr Resolved)) step
+ where
+  step = \case
+    App ann n []
+      | Just (nlg, body) <- Map.lookup (getUnique n) leadIns ->
+          let lead    = renderNlgWithIn mlang Map.empty nlg
+              clauses = fst (simpleLinearizerIn mlang (substituteNlgCallsIn mlang info body))
+          in Inert ann (lead <> " " <> clauses) InertCtxNone
+    e -> e
 
 -- | A module and its dependencies, ready to have their heralds read: a herald
 -- written after a rule's last input moved onto the rule ('promoteHeadInputNlg'),
@@ -1356,21 +1427,40 @@ spaced p = text " " <> p <> text " "
 -- top-level rules are, as before. The inner @%param%@ substitution is
 -- 'Unique'-based as well: those refs are self-consistent within the defining
 -- module.
-type NlgFnInfo = Map.Map Unique (Nlg, [Unique])
+data NlgFnInfo = NlgFnInfo
+  { nlgSentences :: !(Map.Map Unique (Nlg, [Unique]))
+    -- ^ The rules that have a sentence for a call, with their inputs.
+  , nlgLeadIns :: !(Set.Set Unique)
+    -- ^ The rules that are led by their own words ('isLeadIn', 'leadsItsBody').
+    -- "When the loan ends," leads the clauses of its rule; put into another
+    -- sentence it would lead the clauses around it, or none. So a call to such a
+    -- rule reads as the rule's name, with its arguments, except where the call is
+    -- the whole of a directive ('spliceLeadIns'). Assumed, not ruled (decided by
+    -- Claude 2026-12-16, pending Meng's review).
+  }
 
 nlgFnInfo :: [Module Resolved] -> NlgFnInfo
-nlgFnInfo mods = Map.fromList
-  [ (getUnique name, (nlg, [ getUnique a | a <- appArgs ]))
-    -- Value parameters are the appform arguments, not the GIVEN names: a
-    -- polymorphic function (@GIVEN a IS A TYPE@) lists its type parameter in
-    -- GIVEN but never in the appform, so counting GIVEN names would not match
-    -- the call's positional argument count.
-  | m <- mods
-  , d@(MkDecide _ _ appForm@(MkAppForm _ _ appArgs _) _) <- foldTopLevelDecides (: []) m
-  , Just nlg <- [ decideNlg Nothing d ]
-    -- Every spelling of the head: a call through an @AKA@ name is the same rule.
-  , name <- appFormHeads appForm
-  ]
+nlgFnInfo mods = NlgFnInfo
+  { nlgSentences = Map.fromList
+      [ (getUnique name, (nlg, inputs))
+      | (name, nlg, inputs, False) <- heralded
+      ]
+  , nlgLeadIns = Set.fromList [ getUnique name | (name, _, _, True) <- heralded ]
+  }
+ where
+  heralded =
+    [ (name, nlg, [ getUnique a | a <- appArgs ], leadIn)
+      -- Value parameters are the appform arguments, not the GIVEN names: a
+      -- polymorphic function (@GIVEN a IS A TYPE@) lists its type parameter in
+      -- GIVEN but never in the appform, so counting GIVEN names would not match
+      -- the call's positional argument count.
+    | m <- mods
+    , d@(MkDecide _ tysig appForm@(MkAppForm _ _ appArgs _) body) <- foldTopLevelDecides (: []) m
+    , Just nlg <- [ decideNlg Nothing d ]
+    , let leadIn = isLeadIn (renderNlgWith Map.empty nlg) && leadsItsBody tysig body
+      -- Every spelling of the head: a call through an @AKA@ name is the same rule.
+    , name <- appFormHeads appForm
+    ]
 
 -- | Replace a call to an @\@nlg@-annotated function with its authored sentence,
 -- splicing the call's arguments into the @%parameter%@ slots. Bottom-up, so
@@ -1417,7 +1507,7 @@ substituteNlgCallsIn mlang info = go
     -- "it is shown that p or (q and r) is shown" is also how
     -- @`tail` (p OR (`shown` (q AND r)))@ reads.
     (App _ _ oargs, App ann n args)
-      | Just (nlg, params) <- Map.lookup (getUnique n) info
+      | Just (nlg, params) <- Map.lookup (getUnique n) info.nlgSentences
       , length params == length args, length oargs == length args
       , isNothing (daydateLiteral n args) ->
           let followed = refsFollowedByWords nlg
@@ -1440,7 +1530,7 @@ substituteNlgCallsIn mlang info = go
     n | endsInClause n -> True
     App _ m es@(_ : _)
       | isJust (daydateLiteral m es) -> False
-      | Just (nlg, params) <- Map.lookup (getUnique m) info, length params == length es ->
+      | Just (nlg, params) <- Map.lookup (getUnique m) info.nlgSentences, length params == length es ->
           let bound = zip params es
           in case [ x | (p, x) <- bound, p `notElem` nlgRefs nlg ] of
                []       -> or [ endsOpen x | (p, x) <- bound, not (p `Set.member` refsFollowedByWords nlg) ]
@@ -1450,7 +1540,7 @@ substituteNlgCallsIn mlang info = go
   -- A rule with no inputs has a phrase, not a sentence with slots, and is left.
   heralded = \ case
     App _ n args@(_ : _)
-      | Just (_, params) <- Map.lookup (getUnique n) info
+      | Just (_, params) <- Map.lookup (getUnique n) info.nlgSentences
       , length params == length args
       , isNothing (daydateLiteral n args) -> True
     _ -> False
@@ -1469,8 +1559,14 @@ substituteNlgCallMarked = splicingCall Nothing markFrame
 
 splicingCall :: Maybe LangTag -> (Text -> Text) -> NlgFnInfo -> Expr Resolved -> Expr Resolved
 splicingCall mlang word info = \case
+  -- A call to a rule that is led by its own words reads as the rule's name
+  -- ('nlgLeadIns').
+  App ann n args | leads n -> App ann (plainName n) args
+  AppNamed ann n es order | leads n -> AppNamed ann (plainName n) es order
+  Var ann n | leads n -> Var ann (plainName n)
+  Proj ann e sel | leads sel -> Proj ann e (plainName sel)
   App ann n args
-    | Just (nlg, params) <- Map.lookup (getUnique n) info
+    | Just (nlg, params) <- Map.lookup (getUnique n) info.nlgSentences
     , length params == length args
       -- A date given as literals reads as the date, whatever its rule's sentence.
     , isNothing (daydateLiteral n args) ->
@@ -1496,7 +1592,7 @@ splicingCall mlang word info = \case
   -- expanded in the heading too it printed twice (row 13 of
   -- @jl4\/examples\/ok\/nlg-head-placement.l4@).
   AppNamed ann n es order
-    | Just (nlg, params) <- Map.lookup (getUnique n) info
+    | Just (nlg, params) <- Map.lookup (getUnique n) info.nlgSentences
     , length params == length es
     , not (carriesNlg (getActual n) || carriesNlg (getOriginal n)) ->
         AppNamed ann (overBothNames (annoOf % annNlg .~ Just (unslot nlg)) n) es order
@@ -1509,14 +1605,15 @@ splicingCall mlang word info = \case
   -- and one written above the head always was. A rule with NO inputs has no slots
   -- and keeps its herald: it is a phrase, not a sentence for a call.
   Var ann n
-    | Just (_, _ : _) <- Map.lookup (getUnique n) info -> Var ann (plainName n)
+    | Just (_, _ : _) <- Map.lookup (getUnique n) info.nlgSentences -> Var ann (plainName n)
   -- A projection's selector is such a reference too: @startDate's day@ is a
   -- call of @day@ on @startDate@, written the other way round, and reads as
   -- written, not as "startDate's the day of date".
   Proj ann e sel
-    | Just (_, _ : _) <- Map.lookup (getUnique sel) info -> Proj ann e (plainName sel)
+    | Just (_, _ : _) <- Map.lookup (getUnique sel) info.nlgSentences -> Proj ann e (plainName sel)
   e -> e
  where
+  leads name = getUnique name `Set.member` info.nlgLeadIns
   -- A maqaf-final rendering is written against the next word.
   prefix w | Text.takeEnd 1 w == Text.singleton maqaf = w
            | otherwise                                = w <> " "

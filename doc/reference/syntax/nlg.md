@@ -98,6 +98,7 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | A rule                                       | The sentence heads the rule and the body follows. Every call reads as the sentence. |
 | A rule that calls itself, or an imported one | The sentence stands in for the body.                                                |
+| A contract whose wording ends in `,` or `:`  | The wording leads its clauses: [A lead-in](#a-lead-in).                             |
 | An input                                     | Its label in a `WITH` call: `… where the amount is x`.                              |
 | A field                                      | After its owner: `@nlg date of birth` reads "the employee's date of birth".         |
 | A `BOOLEAN` field                            | On its own, with no owner, so write a whole statement.                              |
@@ -108,6 +109,58 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.
 - **`l4 nlg` writes literal dates as dates:** `YMD 2025 7 16` and `Date 16 7 2025` read `16 July 2025`. A date that does not exist, such as `Date 31 2 2025`, stays a call.
+
+## A lead-in
+
+An `@nlg` on a contract that ends in a comma or a colon is a lead-in, not a sentence.
+It belongs before the clauses of its rule, and `l4 render` does not follow it with a connector such as "provides that".
+Spaces after the comma or the colon do not count.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF `return the deposit`, `keep a copy`
+
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the duties` MEANS
+      PARTY Lender MUST `return the deposit`
+  RAND PARTY Lender MAY `keep a copy`
+```
+
+`l4 render --format text` reads:
+
+```text
+1. When the loan ends,
+    (a) Lender must return the deposit; and
+    (b) Lender may keep a copy.
+```
+
+- **A colon needs no further colon.**
+  `@nlg At the end of the loan:` leads the same list.
+- **A lead-in over one obligation runs straight into it:** "When the loan ends, Lender must return the deposit within 14:", and then its `HENCE` and `LEST` as a list.
+- **In `l4 render --format json`,** `sentence` is the lead-in and `connector` is the empty string.
+  An `@nlg` that ends any other way keeps `"provides that"`.
+- **A rule is led when its body is an obligation, or a `RAND` or `ROR` of them, or, in a rule that says it `GIVETH A DEONTIC`, an `IF`, a `BRANCH` or a `CONSIDER`.**
+  The branches follow the lead-in as they are, as a list and not a decision table: "When the loan ends, if the loan is secured, all of the following:".
+  A rule whose body is anything else keeps the connector it had, and a call to it reads its words as before, whatever they end in.
+- **An imported rule, or one that calls itself, is led too,** and is read from its clauses under the lead-in, since its words are not a sentence that can stand in for it.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **In `l4 nlg`,** a call to the rule that is the whole of an `#EVAL` reads as the lead-in and then the clauses, as the linearizer reads any contract.
+  This is for a rule with no inputs.
+- **A call to a lead-in rule from inside another sentence reads as the rule's name,** with its inputs if it has any, in the text, JSON and Akoma Ntoso forms of `l4 render` and in `l4 nlg`: "(a) the duties; and (b) Borrower must pay the fee."
+  The lead-in leads the clauses of its own rule, and put into another sentence it would seem to lead the clauses around it as well.
+  The rule's own block is titled by the lead-in and not by the name, so choose a name a reader can match to it.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **`l4 run` still prints only the formula.**
+
+``#EVAL `the duties` `` in `l4 nlg` prints this line, with the linearizer's own "has" after each action:
+
+```text
+When the loan ends, party `Lender` must `return the deposit` has  and party `Lender` may `keep a copy` has
+```
 
 ## When a slot gets brackets
 
