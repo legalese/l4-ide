@@ -129,6 +129,9 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("failing that,",      "אם לא נעשה כן,")
     , ("if that is done,",   "אם נעשה כן,")
     , ("if that is not done,", "אם לא נעשה כן,")
+    -- what a result of FULFILLED reads as where a sentence cannot do without one
+    -- (a draft that no Hebrew-speaking lawyer has reviewed)
+    , ("nothing further is owed", "אין חובה נוספת")
     , ("condition",          "תנאי")
     , ("result",             "תוצאה")
     , ("source",             "מקור")

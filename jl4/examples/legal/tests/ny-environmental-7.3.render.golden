@@ -56,20 +56,18 @@ Definitions:
 
 Provisions:
 
-1. Filing of draft copy of EIS and causing notice of hearing to be published is:
-    (a) If the commission is the action's Lead agency and the action Has hearing required by statute: the commission must File draft copy of EIS and cause notice of hearing to be published (Hearing Notice, Notice of EIS Completion, and Prepared draft copy of EIS) within the day number of the Monday of the ISO week after the one containing 2 March 2028:
-        (i) Provided that all of the following:
-            (1) Hearing Notice's Scheduled date is at least Hearing Notice's Publish date + 14;
-            (2) Hearing Notice's Scheduled date is at most Hearing Notice's Publish date + 60;
-            (3) depending on Prepared draft copy of EIS:
-                (A) If Prepared draft copy of EIS is absent: false;
-                (B) If Prepared draft copy of EIS is present, with the value EIS: all of the following:
-                    (a) Hearing Notice's Scheduled date is at least EIS's Draft filing date + 15; and
-                    (b) Hearing Notice's Scheduled date is at most EIS's Draft filing date + 60;
-            (4) Hearing Notice's Publishing medium's General circulation area is the action's Potential effect area;
-            (5) Hearing Notice Is in accordance with the requirements of 6 NYCRR 617.10; and
-            (6) Notice of EIS Completion Is in accordance with the requirements of 6 NYCRR 617.10.
-    (b) Otherwise: FULFILLED.
+1. Filing of draft copy of EIS and causing notice of hearing to be published is: if the commission is the action's Lead agency and the action Has hearing required by statute, the commission must File draft copy of EIS and cause notice of hearing to be published (Hearing Notice, Notice of EIS Completion, and Prepared draft copy of EIS) within the day number of the Monday of the ISO week after the one containing 2 March 2028:
+    (a) Provided that all of the following:
+        (i) Hearing Notice's Scheduled date is at least Hearing Notice's Publish date + 14;
+        (ii) Hearing Notice's Scheduled date is at most Hearing Notice's Publish date + 60;
+        (iii) depending on Prepared draft copy of EIS:
+            (1) If Prepared draft copy of EIS is absent: false;
+            (2) If Prepared draft copy of EIS is present, with the value EIS: all of the following:
+                (A) Hearing Notice's Scheduled date is at least EIS's Draft filing date + 15; and
+                (B) Hearing Notice's Scheduled date is at most EIS's Draft filing date + 60;
+        (iv) Hearing Notice's Publishing medium's General circulation area is the action's Potential effect area;
+        (v) Hearing Notice Is in accordance with the requirements of 6 NYCRR 617.10; and
+        (vi) Notice of EIS Completion Is in accordance with the requirements of 6 NYCRR 617.10.
 
 2. Example Newspaper is a Newspaper with:
     - Name — New York Times
@@ -149,9 +147,9 @@ Definitions:
 Provisions:
 
 1. Rendering of the decision on whether or not to approve action proposed by applicant is:
-    (a) If Good cause to delay: FULFILLED;
+    (a) If Good cause to delay: nothing further is owed;
     (b) Otherwise: depending on the action's EIS's Final filing date:
-        (i) If the action's EIS's Final filing date is absent: FULFILLED;
+        (i) If the action's EIS's Final filing date is absent: nothing further is owed;
         (ii) If the action's EIS's Final filing date is present, with the value date: Commission must Render decision on whether or not to approve action (the action) within (the day number of date) + 30.
 
 2. Never means -1.

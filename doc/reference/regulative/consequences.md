@@ -479,6 +479,46 @@ LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 
 `FULFILLED` is also the natural result for a case where no duty arises: ``IF NOT `conditions are met` THEN FULFILLED ELSE PARTY …``.
 
+### How `l4 render` reads FULFILLED
+
+`FULFILLED` is a word of the language and not of the contract, so `l4 render` and `l4 nlg` do not print it where it ends a sentence.
+`FULFILLED` means nothing more is owed, so a sentence that ends in it ends there.
+
+| You write                                                             | `l4 render --format text` reads                                                     |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ``PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED``        | Alpha must keep the file within 30.                                                 |
+| ``PARTY Alpha MAY `keep the file` WITHIN 30 LEST FULFILLED``          | Alpha may keep the file within 30.                                                  |
+| ``PARTY Alpha MUST `keep the file` WITHIN 30 LEST FULFILLED``         | Alpha must keep the file within 30. Failing that, nothing further is owed.          |
+| ``PARTY Alpha SHANT `send the notice` WITHIN 30 LEST FULFILLED``      | Alpha must not send the notice within 30. If that is done, nothing further is owed. |
+| ``IF `the file is sensitive` THEN PARTY Alpha MUST … ELSE FULFILLED`` | A conditional duty is: if the file is sensitive, Alpha must keep the file.          |
+| A `BRANCH` whose last arm is `OTHERWISE FULFILLED`                    | the other arms, as a list or a table, with no "Otherwise" arm                       |
+| A `CONSIDER` whose last case is `OTHERWISE FULFILLED`                 | the other cases, as a list or a table, with no "Otherwise" case                     |
+
+A `HENCE FULFILLED` is the default after every modal, and a `LEST FULFILLED` is the default after `MAY` only (the table under [HENCE and LEST](#hence-and-lest)), so the text says nothing of them.
+**After `MUST`, `SHANT` and `DO` the default of a `LEST` is `BREACH`, so a `LEST FULFILLED` there says that missing the deadline is harmless, and the text keeps it**: "Failing that, nothing further is owed." after `MUST` and `DO`, and "If that is done, nothing further is owed." after `SHANT`.
+Otherwise two rules, one with `LEST FULFILLED` and one with none, would read alike although a breach follows one and not the other.
+`l4 nlg` does the same: it leaves out a `lest` that is `FULFILLED` after `MAY` and prints it after `MUST`, `SHANT` and `DO`.
+Reading a `LEST FULFILLED` after `MUST`, `SHANT` and `DO` as "nothing further is owed", and not as nothing, is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+
+When an `ELSE` or `OTHERWISE` that is `FULFILLED` leaves one branch, the branch reads as a sentence and not as a list of one.
+A result of `FULFILLED` that something follows reads "nothing further is owed", because the sentence needs a result: a `THEN FULFILLED` with an `ELSE` after it, a `WHEN` case of a `CONSIDER`, a row of a decision table that is not the last, and a member of a `RAND` or a `ROR`.
+Only a last `ELSE` or `OTHERWISE` says nothing.
+A ladder whose every result is `FULFILLED`, such as ``IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED``, reads "means nothing further is owed", since no condition changes it.
+
+```text
+1. A duty that is waived first is:
+    (a) If the file is sensitive: nothing further is owed;
+    (b) Otherwise: Alpha must keep the file.
+```
+
+The words "nothing further is owed" are assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review), and `--lang he` has a draft Hebrew for them that no Hebrew-speaking lawyer has reviewed.
+In `l4 render --format json` the structure is unchanged, and a `FULFILLED` arm is still a leaf that says `FULFILLED`.
+One kind of leaf does change: a contract written inside another expression, as an argument to a rule or after `GIVEN … YIELD`, is written out as one sentence, and that sentence is the leaf.
+Since the text is that leaf, it leaves out there what `l4 nlg` leaves out: a `hence`, an `else` or an `otherwise` that is `FULFILLED`, and a `lest` that is `FULFILLED` after `MAY`.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+In `l4 nlg`, an `else`, an `otherwise` arm of a `BRANCH` or a `CONSIDER`, a `hence` and a `lest` after `MAY` that are `FULFILLED` are left out in the same way.
+A `FULFILLED` after `then`, or as an operand of a contract, is printed in `l4 nlg` as it was.
+
 ## PROVIDED
 
 `PROVIDED` adds a condition to the action. An event first has to match the action; then the condition is evaluated, with the names the action bound. If it is FALSE, the event does not count and the next one is tried.

@@ -249,15 +249,24 @@ titleGap f = case f.flowLead of
 ruleFlow :: Text -> Clause -> Flow
 ruleFlow conn clause = case clause of
   CLeaf "" -> said [Word conn]
-  CLeaf t  -> said [Word conn, Phrase t]
+  CLeaf t
+    | isFulfilledClause clause -> said [Word conn, Word nothingOwed]
+    | otherwise                -> said [Word conn, Phrase t]
   CDeontic{} -> prefixed [Word conn] inner
   CChain lead _ -> inner { flowLead = [Word conn, Word lead] }
+  -- Every result owes nothing, so there is nothing to say of the condition.
+  CIf chain els
+    | allFulfilled chain els -> said [Word conn, Word nothingOwed]
   CIf chain (Just els)
-    | Just rows <- ladderRows chain els ->
+    | Just rows <- ladderRows chain (notFulfilled els) ->
         opened [Word ifFrame] (Grid ["Condition", "Result"] rows)
+  -- A ladder with one branch left reads as the sentence that branch is.
+  CIf chain els
+    | Just (cond, then_) <- soleBranch chain els ->
+        prefixed [Word ifFrame, Glue ":"] (ifSentence cond then_)
   CIf{} -> inner { flowLead = [Word ifFrame] }
   CCases s brs
-    | Just rows <- caseRows brs ->
+    | Just rows <- caseRows (trimOtherwise brs) ->
         opened (casesLead s) (Grid [s, "Result"] rows)
   CCases s _ -> inner { flowLead = casesLead s }
   CLed lead _ -> inner { flowLead = [Word conn, Phrase lead] }
@@ -281,14 +290,14 @@ ruleFlow conn clause = case clause of
 -- is a layout and nothing else, so it reads exactly as the branches do, in their
 -- order: a ladder is decided from the top, so each row after the first keeps its
 -- "otherwise".
-ladderRows :: [(Text, Clause)] -> Clause -> Maybe [[Flow]]
+ladderRows :: [(Text, Clause)] -> Maybe Clause -> Maybe [[Flow]]
 ladderRows chain els = do
   guard (length chain >= 2)
   results <- traverse (shortResult . snd) chain
-  other   <- shortResult els
+  other   <- traverse shortResult els
   let conditions = zipWith condition [0 :: Int ..] (map fst chain)
       condition i c = if i == 0 then c else markFrame "otherwise, if" <> " " <> c
-  pure (zipWith decisionRow (conditions <> [markFrame "otherwise"]) (results <> [other]))
+  pure (zipWith decisionRow (conditions <> [markFrame "otherwise" | isJust other]) (results <> maybeToList other))
 
 -- | The same for cases that name a value of their subject.
 caseRows :: [(Text, Clause)] -> Maybe [[Flow]]
@@ -315,6 +324,7 @@ decisionRow c r = [said [Phrase c], said [Phrase r]]
 
 shortResult :: Clause -> Maybe Text
 shortResult = \case
+  c | isFulfilledClause c -> Just (markFrame nothingOwed)
   CLeaf t | Text.length (stripBackticks t) <= 40 -> Just t
   _ -> Nothing
 
@@ -324,16 +334,24 @@ whereDef (h, c, cl) = (h, finish "." (ruleFlow c cl))
 -- | A clause inside a rule, where no connector leads into it.
 clauseFlow :: Clause -> Flow
 clauseFlow = \case
-  CLeaf t    -> said [Phrase t]
+  c@(CLeaf t)
+    | isFulfilledClause c -> said [Word nothingOwed]
+    | otherwise           -> said [Phrase t]
   CFields fs -> opened [] (Fields fs)
   CAll cs    -> opened [Word "all of the following"] (Items (Joined "and") (map clauseFlow cs))
   CAny cs    -> opened [Word "any of the following"] (Items (Joined "or") (map clauseFlow cs))
-  CIf chain els -> opened []
-    (Items (Joined "") (zipWith branch [0 ..] chain <> maybe [] (pure . otherwiseFlow) els))
-  CCases s brs -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) brs))
+  CIf chain els
+    | allFulfilled chain els -> said [Word nothingOwed]
+    | Just (cond, then_) <- soleBranch chain els -> ifSentence cond then_
+    | otherwise -> opened []
+        (Items (Joined "") (zipWith branch [0 ..] chain <> maybe [] (pure . otherwiseFlow) (notFulfilled =<< els)))
+  CCases s brs -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) (trimOtherwise brs)))
   CChain lead items ->
     opened [Word lead] (Items (Joined (chainWord lead)) (map (said . pure . Phrase) items))
-  CDeontic p m a due prov h l -> deonticFlow p m a due prov h l
+  CDeontic p m a due prov h l ->
+    -- @LEST FULFILLED@ is the default after @MAY@ only; after @MUST@, @SHANT@ and
+    -- @DO@ the default is @BREACH@, so the text keeps it ('consequenceWords').
+    deonticFlow p m a due prov (notFulfilled =<< h) (if m == "may" then notFulfilled =<< l else l)
   CTable cols rows -> opened [] (Grid cols (map (map clauseFlow) rows))
   CWhere inner defs -> (clauseFlow inner) { flowWhere = map whereDef defs }
   CLed lead inner -> (clauseFlow inner) { flowLead = [Phrase lead] }
@@ -354,6 +372,54 @@ clauseFlow = \case
   chainWord lead
     | any (`Text.isPrefixOf` lead) ["the sum", "the product", "a list"] = "and"
     | otherwise = ""
+
+-- | Whether a clause is the keyword @FULFILLED@: the result that says nothing
+-- further is owed. The document keeps it, as a leaf of this text, so that the JSON
+-- form still says an arm is fulfilled; the writers of text do not print it.
+isFulfilledClause :: Clause -> Bool
+isFulfilledClause = \case
+  CLeaf t -> t == "`FULFILLED`"
+  _       -> False
+
+-- | What the keyword @FULFILLED@ reads as where a sentence needs a result and
+-- cannot do without one: a branch that is not the last of a ladder, a member of a
+-- @RAND@ or @ROR@, a rule that is nothing else, and a @LEST@ after @MUST@, @SHANT@
+-- or @DO@, whose default is @BREACH@ (assumed, not ruled, decided by Claude
+-- 2026-12-16, pending Meng's review). The last result of a ladder, a @HENCE@, and
+-- a @LEST@ after @MAY@ say nothing instead, since that is what happens anyway
+-- ('notFulfilled', 'soleBranch', 'trimOtherwise').
+nothingOwed :: Text
+nothingOwed = "nothing further is owed"
+
+-- | A result that is not the keyword @FULFILLED@: the one that ends a sentence
+-- with no word of its own is 'Nothing'.
+notFulfilled :: Clause -> Maybe Clause
+notFulfilled c
+  | isFulfilledClause c = Nothing
+  | otherwise           = Just c
+
+-- | The one branch a ladder is left with when its last result says nothing: it
+-- reads as a sentence and not as a list of one.
+soleBranch :: [(Text, Clause)] -> Maybe Clause -> Maybe (Text, Clause)
+soleBranch [b] els | maybe True isFulfilledClause els = Just b
+soleBranch _ _ = Nothing
+
+-- | A ladder whose every result, the @ELSE@ included, is the keyword @FULFILLED@:
+-- whichever branch is taken, nothing further is owed, and a sentence that names
+-- one condition would suggest that something is owed when it does not hold.
+allFulfilled :: [(Text, Clause)] -> Maybe Clause -> Bool
+allFulfilled chain (Just els) = all (isFulfilledClause . snd) chain && isFulfilledClause els
+allFulfilled _ Nothing = False
+
+-- | A branch as a sentence: "if the file is sensitive, Alpha must keep the file".
+ifSentence :: Text -> Clause -> Flow
+ifSentence cond then_ = prefixed [Key "if", Condition cond, Glue ","] (clauseFlow then_)
+
+-- | The cases of a @CONSIDER@ without a last case that owes nothing.
+trimOtherwise :: [(Text, Clause)] -> [(Text, Clause)]
+trimOtherwise brs = case reverse brs of
+  (pat, cl) : rest@(_ : _) | pat == "otherwise", isFulfilledClause cl -> reverse rest
+  _ -> brs
 
 -- | An obligation, with what follows it. What @HENCE@ and @LEST@ mean depends on
 -- the modal ('consequenceWords').

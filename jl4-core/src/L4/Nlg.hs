@@ -37,6 +37,7 @@ module L4.Nlg (
   renderNlgWithIn,
   normalizeWs,
   oxford,
+  isFulfilledExpr,
   -- * The mark of a default the checker added
   byDefaultPhrase,
 ) where
@@ -142,6 +143,33 @@ possessiveOf t
  where
   s = fromMaybe t (Text.stripSuffix "`" t)
   lastWord = Text.takeWhileEnd (/= ' ') s
+
+-- | Whether an expression is the keyword @FULFILLED@, the result that says
+-- nothing further is owed.
+isFulfilledExpr :: Expr Resolved -> Bool
+isFulfilledExpr = \case
+  App _ n [] -> nameToText (getActual n) == "FULFILLED"
+  _          -> False
+
+-- | The words of a result, left out when the result is @FULFILLED@.
+ifNotFulfilled :: Expr Resolved -> [LinTree] -> [LinTree]
+ifNotFulfilled e ws
+  | isFulfilledExpr e = []
+  | otherwise         = ws
+
+-- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that is @FULFILLED@, which
+-- says nothing, as a @BRANCH@'s last @OTHERWISE@ says nothing ('isFulfilledExpr').
+withoutFulfilledOtherwise :: [Branch Resolved] -> [Branch Resolved]
+withoutFulfilledOtherwise br = case reverse br of
+  MkBranch _ (Otherwise _) e : rest@(_ : _) | isFulfilledExpr e -> reverse rest
+  _ -> br
+
+-- | The words of a @LEST@, left out when it is @FULFILLED@ and the modal is @MAY@,
+-- where @FULFILLED@ is the default. After @MUST@, @SHANT@ and @DO@ the default is
+-- @BREACH@, so a @LEST FULFILLED@ says something and is kept.
+lestWords :: DeonticModal -> Expr Resolved -> [LinTree] -> [LinTree]
+lestWords DMay lest ws = ifNotFulfilled lest ws
+lestWords _    _    ws = ws
 
 -- | Mark words as the renderer's own. Unicode noncharacters, which are set aside
 -- for a program's internal use, so they cannot occur in an author's text.
@@ -810,17 +838,20 @@ instance Linearize (Expr Resolved) where
       , text "with"
       , enumerate (punctuate ",") (spaced $ text "and") (fmap lin es)
       ]
-    IfThenElse _ cond then' else' -> hcat
+    -- A result of FULFILLED that ends the sentence has no word of its own, as in
+    -- @l4 render@ (smucclaw/l4-ide#1165): nothing further is owed, so nothing
+    -- is said. It is read as before where a result is needed: after @then@, and
+    -- as an operand of a contract.
+    IfThenElse _ cond then' else' -> hcat $
       [ frame "if"
       , lin cond
       , frame "then"
       , lin then'
-      , frame "else"
-      , lin else'
       ]
+      <> ifNotFulfilled else' [ frame "else", lin else' ]
     MultiWayIf _ conds o -> hcat $
       foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) conds
-      <> ["otherwise", lin o ]
+      <> ifNotFulfilled o ["otherwise", lin o ]
     Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline mjoin mfollowup mlest) -> hcat $
       linSubject subj
       <> [ frame (deonticModalText modal)
@@ -830,8 +861,8 @@ instance Linearize (Expr Resolved) where
       <> maybe [] linOpening mopens
       <> maybe [] (linClosing (isJust mopens)) mdeadline
       <> maybe [] linJoin mjoin
-      <> maybe [] (\ followup -> [ frame "hence",  lin followup ]) mfollowup
-      <> maybe [] (\ lest -> [ frame "lest",  lin lest ]) mlest
+      <> maybe [] (\ followup -> ifNotFulfilled followup [ frame "hence",  lin followup ]) mfollowup
+      <> maybe [] (\ lest -> lestWords modal lest [ frame "lest",  lin lest ]) mlest
       where
         linJoin j = case j of
           -- follows 'L4.Print' (uponEachWords); R-Q1 RULED 2026-09-07
@@ -882,7 +913,7 @@ instance Linearize (Expr Resolved) where
       , frame "of"
       , lin e
       , punctuate ":"
-      , enumerate (punctuate ".") (punctuate ".") (fmap lin br)
+      , enumerate (punctuate ".") (punctuate ".") (fmap lin (withoutFulfilledOtherwise br))
       ]
     Lit _ l -> lin l
     -- Glued, not punctuated: 'punctuate' carries a trailing space and 'hcat'

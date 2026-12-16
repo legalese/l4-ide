@@ -1092,6 +1092,10 @@ renderSectionGivenBlanksFixture = fixtureDir </> "render-section-given-blanks.l4
 renderInputTypesFixture :: FilePath
 renderInputTypesFixture = fixtureDir </> "render-input-types.l4"
 
+-- FULFILLED as a result that ends a sentence (smucclaw/l4-ide#1165).
+renderFulfilledFixture :: FilePath
+renderFulfilledFixture = fixtureDir </> "render-fulfilled.l4"
+
 -- An obligation whose action is an input.
 regulativeActionParamSource :: FilePath
 regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
@@ -1385,6 +1389,7 @@ coreFixtures =
   , sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid
   , sectionGivenImportContractChain, sectionGivenImportContractUnset
   , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
+  , renderFulfilledFixture
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
@@ -7773,6 +7778,116 @@ spec bin = do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("\1500\1492\1500\1503 \1492\1504\1514\1493\1504\1497\1501 \1492\1504\1502\1505\1512\1497\1501 \1489\1499\1500 \1502\1511\1512\1492 \1493\1502\1511\1512\1492:" `isInfixOf`)
       sout `shouldSatisfy` ("(\1512\1513\1497\1502\1492 \1513\1500 \1496\1511\1505\1496)" `isInfixOf`)
+
+  -- FULFILLED is a keyword of the language. A result of it ends the sentence with no
+  -- word of its own, so the text does not print the keyword, and the JSON form still
+  -- says the arm is fulfilled (smucclaw/l4-ide#1165).
+  describe "a result of FULFILLED in the text of a rule" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderFulfilledFixture]
+
+    it "reads an ELSE FULFILLED as no arm, so one branch left is a sentence" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["1. A conditional duty is: if the file is sensitive, Alpha must keep the file."] `isInfixOf`)
+
+    it "drops an OTHERWISE FULFILLED arm and keeps the other arms listed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "2. Several branches is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: Beta must send the notice." ] `isInfixOf`)
+
+    -- A HENCE FULFILLED is the default after every modal, and so is a LEST FULFILLED
+    -- after MAY, so the text says nothing of them. After MUST, SHANT and DO the
+    -- default of a LEST is BREACH, so a LEST FULFILLED there changes what happens
+    -- when the deadline passes, and the text says that nothing further is owed.
+    it "reads a HENCE FULFILLED as nothing, and a LEST FULFILLED after MAY" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["10. A permission that lapses provides that Alpha may keep the file within 30."] `isInfixOf`)
+
+    it "keeps a LEST FULFILLED after MUST, SHANT and DO, as nothing further is owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["3. A duty that ends either way provides that Alpha must keep the file within 30. Failing that, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["11. A prohibition that is waived provides that Alpha must not send the notice within 30. If that is done, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["12. A bare action that is waived provides that Alpha shall keep the file within 30. Failing that, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    it "keeps a LEST BREACH, which is the default, as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["13. A duty with its breach written out provides that Alpha must keep the file within 30. Failing that, the obligation is breached."] `isInfixOf`)
+
+    it "reads a condition whose every result is FULFILLED as nothing further owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["14. A condition that decides nothing means nothing further is owed."] `isInfixOf`)
+
+    it "leaves the row for FULFILLED out of a decision table, and keeps the other rows" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "7. A table of branches is:"
+        , "    | Condition                           | Result          |"
+        , "    |-------------------------------------|-----------------|"
+        , "    | the file is sensitive               | the first duty  |"
+        , "    | otherwise, if the sender is a party | the second duty |"
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "8. A table of cases depends on the role:"
+        , "    | the role | Result          |"
+        , "    |----------|-----------------|"
+        , "    | Alpha    | the first duty  |"
+        , "    | Beta     | the second duty |"
+        , "    | Gamma    | the first duty  |"
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "9. A short consider depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file."
+        ] `isInfixOf`)
+
+    it "says nothing further is owed where the sentence needs a result" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "4. A duty that is waived first is:"
+        , "    (a) If the file is sensitive: nothing further is owed;"
+        , "    (b) Otherwise: Alpha must keep the file." ] `isInfixOf`)
+
+    it "keeps FULFILLED in the JSON form, as it was" $ do
+      Output code sout _ <- renderOf "json"
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"text\":\"`FULFILLED`\"" `isInfixOf`)
+
+    -- A contract inside another expression is one sentence, which is the leaf of
+    -- the JSON form as well as the text, so the two leave out the same words.
+    it "leaves out a HENCE FULFILLED in the sentence of a contract inside an expression, in the text and in its JSON leaf" $ do
+      Output _ sout _ <- renderOf "text"
+      sout `shouldSatisfy` ("within due lest breach." `isInfixOf`)
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("within `due` lest breach\"" `isInfixOf`)
+
+    it "reads the same in Akoma Ntoso" $ do
+      Output _ sout _ <- renderOf "akn"
+      sout `shouldSatisfy` ("<p>is: if the file is sensitive, Alpha must keep the file.</p>" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    it "leaves out an else, a hence, an other case and a MAY's lest that are FULFILLED in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      code `shouldBe` ExitSuccess
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` any ("if `TRUE` then party `Alpha` must `keep the file`" `isInfixOf`)
+      out `shouldSatisfy` ("party `Alpha` may `keep the file` has  within 30" `elem`)
+      out `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
+      out `shouldSatisfy` all (\l -> not ("else" `isInfixOf` l) && not ("hence" `isInfixOf` l) && not ("other case" `isInfixOf` l))
+
+    it "keeps the lest of a MUST that is FULFILLED in l4 nlg, which is not the default" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest `FULFILLED`" `elem`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]

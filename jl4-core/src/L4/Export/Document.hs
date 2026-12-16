@@ -1970,7 +1970,7 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
     AnchorArming _   -> fw "the arming"
     AnchorAt _ e     -> inlineProse e
   henceClause h
-    | isFulfilled h = Nothing
+    | Nlg.isFulfilledExpr h = Nothing
     | otherwise     = Just (consequence h)
   -- Who is in breach is part of the rule, so a BREACH BY says so. Without a BY
   -- this names nobody. When the rule runs, a plain LEST BREACH on one party's
@@ -2010,11 +2010,6 @@ isZeroLit :: Expr Resolved -> Bool
 isZeroLit = \case
   Lit _ (NumericLit _ r) -> r == 0
   _                      -> False
-
-isFulfilled :: Expr Resolved -> Bool
-isFulfilled = \case
-  App _ n [] -> nameToText (getActual n) == "FULFILLED"
-  _          -> False
 
 -- | A non-structured leaf value: a formula if it is pure arithmetic, otherwise
 -- prose.

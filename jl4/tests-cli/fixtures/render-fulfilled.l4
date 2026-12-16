@@ -1,0 +1,118 @@
+-- smucclaw/l4-ide#1165: FULFILLED is a keyword of the language, not a word of the text.
+-- A result of FULFILLED ends the sentence with no word of its own: an ELSE or
+-- OTHERWISE arm that owes nothing prints no arm, and so does a HENCE that owes
+-- nothing, or a LEST after MAY, where FULFILLED is the default. After MUST, SHANT
+-- and DO the default of a LEST is BREACH, so a LEST FULFILLED there says that
+-- missing the deadline is harmless, and the text says it. The JSON form still says
+-- which arm is fulfilled.
+IMPORT prelude
+
+DECLARE Role IS ONE OF Alpha, Beta, Gamma
+DECLARE Act IS ONE OF `keep the file`, `send the notice`
+
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a conditional duty` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`several branches` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN PARTY Beta MUST `send the notice`
+    OTHERWISE FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a duty that ends either way` MEANS
+  PARTY Alpha MUST `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+-- A result of FULFILLED that is not the last of its ladder stays, in words.
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a duty that is waived first` MEANS
+  IF `the file is sensitive`
+  THEN FULFILLED
+  ELSE PARTY Alpha MUST `keep the file`
+
+-- A ladder or a CONSIDER whose results are all short reads as a table; one that
+-- ends in FULFILLED has no row for it.
+GIVETH A DEONTIC Role Act
+`the first duty` MEANS PARTY Alpha MUST `keep the file`
+
+GIVETH A DEONTIC Role Act
+`the second duty` MEANS PARTY Beta MUST `send the notice`
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a table of branches` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN `the first duty`
+    IF `the sender is a party` THEN `the second duty`
+    OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a table of cases` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN `the first duty`
+  WHEN Beta THEN `the second duty`
+  WHEN Gamma THEN `the first duty`
+  OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a short consider` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  OTHERWISE FULFILLED
+
+-- A LEST FULFILLED after MAY is the default, so it reads as no LEST; after SHANT
+-- and DO it is not, and it reads as what it says.
+GIVETH A DEONTIC Role Act
+`a permission that lapses` MEANS
+  PARTY Alpha MAY `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a prohibition that is waived` MEANS
+  PARTY Alpha SHANT `send the notice` WITHIN 30
+  LEST FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a bare action that is waived` MEANS
+  PARTY Alpha DO `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+-- A LEST that is written out as BREACH is the default, and changes nothing.
+GIVETH A DEONTIC Role Act
+`a duty with its breach written out` MEANS
+  PARTY Alpha MUST `keep the file` WITHIN 30
+  LEST BREACH
+
+-- Whichever way the condition goes, nothing further is owed.
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a condition that decides nothing` MEANS
+  IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED
+
+-- A contract inside another expression is written out as one sentence, which is also
+-- its leaf in the JSON form, and it loses its HENCE FULFILLED in both.
+GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
+`a contract inside an expression` MEANS
+  GIVEN due YIELD
+    PARTY Alpha MUST `keep the file` WITHIN due HENCE FULFILLED LEST BREACH
+
+-- l4 nlg reads the same places the text leaves out.
+#EVAL IF TRUE THEN PARTY Alpha MUST `keep the file` ELSE FULFILLED
+#EVAL PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
+#EVAL PARTY Alpha MAY `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
+#EVAL CONSIDER Alpha
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        OTHERWISE FULFILLED
