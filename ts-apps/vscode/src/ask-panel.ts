@@ -69,7 +69,7 @@ export class AskMePanel {
         await this.showOnLadder(msg.verDocId, msg.srcPos, msg.answers)
       } catch (e) {
         this.outputChannel.appendLine(
-          `[ask] Show on the ladder failed: ${e instanceof Error ? e.message : String(e)}`
+          `[wizard] Show on the ladder failed: ${e instanceof Error ? e.message : String(e)}`
         )
       }
     })
@@ -103,7 +103,7 @@ export class AskMePanel {
       this.#pending = undefined
       void this.#follow(verDocId).catch((e: unknown) =>
         this.outputChannel.appendLine(
-          `[ask] Following the edit failed: ${e instanceof Error ? e.message : String(e)}`
+          `[wizard] Following the edit failed: ${e instanceof Error ? e.message : String(e)}`
         )
       )
     }, 400)

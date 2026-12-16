@@ -362,7 +362,7 @@ export async function activate(context: ExtensionContext) {
           await askMePanel.open(verDocId, srcPos, fnName)
         } catch (e) {
           outputChannel.appendLine(
-            `[ask] Could not open Ask me: ${e instanceof Error ? e.message : String(e)}`
+            `[wizard] Could not open the Wizard: ${e instanceof Error ? e.message : String(e)}`
           )
         }
       }
@@ -405,7 +405,7 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        // From a webview (Ask me's "Show on the ladder") no text editor is active: the
+        // From a webview (the Wizard's "Show on the ladder") no text editor is active: the
         // document is the one the arguments name.
         const docUri = editor?.document.uri ?? docUriOfArgs(args)
         if (docUri) {
