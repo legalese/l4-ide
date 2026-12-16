@@ -3,12 +3,12 @@
  * ladder-core's local `IRExpr` (DESIGN §11 "Keep" — consume the existing protocol
  * as-is; TODO §A1). The two IRs are deliberately near-identical (P0 kept a local
  * mirror), so this is a mechanical, positional-identity-preserving map plus a
- * side-channel that lifts each leaf's `value` into a `ViewSpec.valuation` map.
+ * side-channel that lifts each leaf's `value` into a `valuation` map.
  *
  * It also lifts each `UBoolVar`'s TYPICALLY default into a second side-channel,
- * `ViewSpec.provenance` (TODO §B): a leaf whose wire `typically` is a CONCRETE
+ * `provenance` (TODO §B): a leaf whose wire `typically` is a CONCRETE
  * boolean (true OR false) rides a rebuttable presumption and is marked `default`;
- * `null`/absent leaves the node unset (ViewSpec treats absent as `given`). The
+ * `null`/absent leaves the node unset (absent reads as `given`). The
  * wire schema is `optional(NullOr(Boolean))`, so a non-presumed atom arrives as
  * `null` — we must not read that as a default. A concrete boolean, not mere
  * presence, decides provenance; the raw boolean payload is reserved for the v2
@@ -92,9 +92,7 @@ export interface DecodedIdentity {
 }
 
 /** The result of decoding a wire `FunDecl`: the ladder tree, the valuation/provenance
- *  side-channels lifted from inline leaf fields, and the identity index (§E1/S1). Feed
- *  `valuation` straight into `defaultViewSpec({ valuation })` (or merge with live eval
- *  results, A3). */
+ *  side-channels lifted from inline leaf fields, and the identity index (§E1/S1). */
 export interface DecodedViz extends DecodedIdentity {
   readonly fn: FunDecl;
   /** Positional (keyed by node id) T/F/U lifted from `UBoolVar.value`. */
@@ -102,8 +100,8 @@ export interface DecodedViz extends DecodedIdentity {
   /** Positional (keyed by node id) provenance lifted from `UBoolVar.typically`;
    *  a node is present here as `"default"` iff its wire `typically` key was present. */
   readonly provenance: Map<NodeId, Provenance>;
-  /** Positional VALUES of those presumptions — §22's `Left`. Feed straight to
-   *  `ViewSpec.defaults`, which lays them under `valuation` without overwriting it. */
+  /** Positional VALUES of those presumptions — §22's `Left`. A reader lays them under
+   *  `valuation` without overwriting it. */
   readonly defaults: Map<NodeId, UBoolValue>;
 }
 
@@ -412,10 +410,8 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         provenance.set(e.id.id, "default");
         // …and lift the PAYLOAD too, into `defaults` — the `Left` half of §22's
         // `Either (Maybe Bool) (Maybe Bool)`. Provenance alone says a presumption was
-        // DECLARED here; only the value says what it presumes, and without it a viewer
-        // switching defaults off has nothing to withdraw and `layout` has nothing to lay
-        // under an unanswered leaf. The boolean was already on the wire and was being
-        // dropped on the floor.
+        // DECLARED here; only the value says what it presumes, and without it a reader
+        // has nothing to lay under an unanswered leaf.
         sink.defaults.set(e.id.id, e.typically ? "TrueV" : "FalseV");
       }
       // §E1/S1: carry the semantic identity the evaluator keys on. `unique` and the

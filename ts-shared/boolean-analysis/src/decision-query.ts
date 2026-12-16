@@ -300,7 +300,7 @@ export function compileDecisionQuery(
   })
 
   /**
-   * Read the verdict off the seam's two sides — the same two lamps `lampsFor` lights in
+   * Read the verdict off the seam's two sides — the same table `verdictFor` reads in
    * `ladder-core`, and deliberately so: if the wizard and the picture disagreed about a
    * case, one of them would be lying to the same user.
    */

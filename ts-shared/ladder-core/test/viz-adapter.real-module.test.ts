@@ -47,7 +47,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { FunDecl as VizFunDecl } from "@repo/viz-expr";
 import { fromVizFunDecl } from "../src/viz-adapter.js";
-import { layout, estimateMetrics, defaultViewSpec } from "../src/index.js";
+import { verdictFor } from "../src/index.js";
 
 const mayPurchaseAlcohol = JSON.parse(
   readFileSync(
@@ -81,14 +81,8 @@ test("real LSP golden: provenance marks exactly the GIVEN/ASSUME boolean TYPICAL
   );
 });
 
-test("real LSP golden: no valuation yet, and the tree flows through layout()", () => {
-  const { fn, valuation, provenance } = fromVizFunDecl(mayPurchaseAlcohol);
+test("real LSP golden: no valuation yet, so nothing is decided", () => {
+  const { fn, valuation } = fromVizFunDecl(mayPurchaseAlcohol);
   assert.equal(valuation.size, 0, "all UnknownV => no valuation entries");
-  const scene = layout(
-    fn,
-    defaultViewSpec({ valuation, provenance }),
-    estimateMetrics,
-  );
-  assert.ok(scene.prims.length > 0, "renders");
-  assert.ok(scene.size.w > 0 && scene.size.h > 0, "has extent");
+  assert.equal(verdictFor(fn, valuation), "Undetermined");
 });

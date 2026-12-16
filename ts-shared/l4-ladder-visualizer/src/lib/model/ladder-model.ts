@@ -5,11 +5,11 @@
  * already flattened, so the IMPLIES seam was gone before evaluation and the header could only
  * ever say "evaluates to TRUE" (the §25f category error). This model feeds the raw wire
  * `FunDecl` to the same `Evaluator` and `PartialEvalAnalyzer` (both carry `Implies` and
- * `Consider` arms), so the seam survives to the verdict, and it lays out through
- * `@repo/ladder-core` instead of Dagre.
+ * `Consider` arms), so the seam survives to the verdict, and `look` lays it out instead of
+ * Dagre.
  *
  * It is framework-free: no runes. It owns the answers, the folds and their undo history, and
- * derives what the view draws (`drawSpec`, `moot`, `shownVerdict`, `questionsLeft`); the
+ * derives what the view draws (`moot`, `shownVerdict`, `questionsLeft`); the
  * Svelte view holds one and calls `recompute()` after a change. That keeps the logic testable
  * without a browser. A CONSIDER's case chips are answered as one question: picking a case
  * rules the others out (`answer`).
@@ -27,18 +27,14 @@ import type {
   Unique,
   VersionedDocId,
 } from '@repo/viz-expr'
-import { fromVizFunDecl, verdictFor, defaultViewSpec } from '@repo/ladder-core'
+import { fromVizFunDecl, verdictFor } from '@repo/ladder-core'
 import type {
   DecodedViz,
   FunDecl,
   IRExpr,
-  LeafWrap,
   NodeId,
-  Orient,
   UBoolValue,
   Verdict,
-  ViewSpec,
-  State,
 } from '@repo/ladder-core'
 import { Assignment } from '../eval/assignment.js'
 import { Evaluator } from '../eval/eval.js'
@@ -56,12 +52,6 @@ import type { L4Connection } from '../l4-connection.js'
 
 /** Which elicitation cue a box should wear (DESIGN §19; the ink half of Step 6). */
 export type ElicitationMark = 'next' | 'needed'
-
-/** How the editor draws: wrapped labels, and which way the circuit runs. */
-export interface DrawOptions {
-  readonly leafWrap?: LeafWrap
-  readonly orient?: Orient
-}
 
 /** A label as the editor shows it: the backticks that quote L4 names go, and a label written
  *  over several lines is shown on one. */
@@ -439,20 +429,6 @@ export class LadderModel {
     return this.#declined === undefined ? this.verdict : undefined
   }
 
-  /** The `ViewSpec` the editor draws with: no ghost states (faded boxes are `moot`, drawn
-   *  by the renderer, so answering never moves a box), current shown, labels as given. */
-  drawSpec(opts: DrawOptions = {}): ViewSpec {
-    return defaultViewSpec({
-      valuation: this.valuation,
-      provenance: this.decoded.provenance,
-      defaults: this.decoded.defaults,
-      foldSet: new Set(this.#foldSet),
-      showCurrent: true,
-      ...(opts.leafWrap ? { leafWrap: opts.leafWrap } : {}),
-      ...(opts.orient ? { orient: opts.orient } : {}),
-    })
-  }
-
   /** Seed the per-Unique assignment from the inline per-node values (Step 1's `valuation`).
    *  The assignment must be DENSE — every atom present, defaulting to `UnknownV` — because the
    *  evaluator reads `assignment.get(unique)` unconditionally and a hole would surface downstream
@@ -702,23 +678,6 @@ export class LadderModel {
    */
   get verdict(): Verdict {
     return verdictFor(this.decoded.fn, this.valuation)
-  }
-
-  /** The `ViewSpec` to hand `layout()`. `eliminable` nodes come from the partial-eval's
-   *  irrelevant roots (DESIGN §15); provenance is Step 1's lifted TYPICALLY — the first time
-   *  it reaches this component at all. */
-  get viewSpec(): ViewSpec {
-    const states = new Map<NodeId, State>()
-    if (this.#analysis)
-      for (const irId of this.#analysis.irrelevantRootIds)
-        states.set(irId.id, 'eliminable') // IRId {id} -> ladder NodeId
-    return defaultViewSpec({
-      valuation: this.valuation,
-      provenance: this.decoded.provenance,
-      states,
-      foldSet: new Set(this.#foldSet),
-      showCurrent: true,
-    })
   }
 
   /** Which boxes to mark for elicitation, mapped from the analysis's Unique-space answer to

@@ -50,7 +50,8 @@ jl4-lsp (l4.visualize)  →  FunDecl (@repo/viz-expr)
   (`leaf-node.svelte`, `chip-node.svelte`) and draws groups and wires in
   `look-layer.svelte`.
 - `ask/` is _Ask me_: the server's query plan picks the next question.
-- Tree types and the boolean layout helpers come from `@repo/ladder-core`.
+- The tree, its decoding from the wire and its three-valued reading come from
+  `@repo/ladder-core`.
 
 ## Commands
 

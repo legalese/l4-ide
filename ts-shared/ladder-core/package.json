@@ -2,7 +2,7 @@
   "name": "@repo/ladder-core",
   "version": "0.0.0",
   "private": true,
-  "description": "Pure, substrate-independent ladder-diagram layout: IRExpr -> BBE -> Scene IR (no DOM, no rendering backend). SVG lives in @repo/ladder-svg. See specs/todo/ladder-diagrams-2026/DESIGN.md.",
+  "description": "The ladder tree the editor draws, built from the wire IR (@repo/viz-expr), and its three-valued reading. No DOM.",
   "type": "module",
   "exports": {
     ".": "./dist/index.js"
@@ -14,7 +14,6 @@
     "clean": "git clean -fdx dist || echo 'git not available'",
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "check": "tsc --noEmit",
-    "demo": "tsx demo/ascii.ts",
     "test": "tsx --test test/*.test.ts"
   },
   "packageManager": "npm@11.0.0",

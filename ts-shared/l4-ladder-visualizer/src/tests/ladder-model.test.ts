@@ -134,25 +134,11 @@ describe('LadderModel — projection and elicitation', () => {
     expect(m.cycleValue(4)).toBe(true) // a UBoolVar does
   })
 
-  it('the viewSpec projects valuation, and eliminable states mirror the analysis 1:1', async () => {
+  it('an answer reaches the valuation of the group it decides', async () => {
     const m = mk()
     m.setValue(4, 'FalseV') // scope false ⇒ the function short-circuits
     await m.recompute()
-    const vs = m.viewSpec
-    expect(vs.valuation.get(SCOPE)).toBe('FalseV')
-
-    // This is LadderModel's own contract: whatever the analysis calls irrelevant shows up as
-    // `eliminable`, keyed by NodeId (IRId.id) — nothing more, nothing less. We assert the
-    // PROJECTION is faithful, not what the analyzer chooses to mark (that is its own suite).
-    const expected = new Set(
-      [...(m.analysis?.irrelevantRootIds ?? [])].map((ir) => ir.id)
-    )
-    const eliminable = new Set(
-      [...vs.states.entries()]
-        .filter(([, s]) => s === 'eliminable')
-        .map(([id]) => id)
-    )
-    expect(eliminable).toEqual(expected)
+    expect(m.valuation.get(SCOPE)).toBe('FalseV')
   })
 })
 
@@ -234,9 +220,8 @@ describe('LadderModel — Unique-space bindings and labels (the sidebar surface)
  * Unique is per occurrence (WHERE-INLINING-SPEC §9.6), so keying a click by Unique alone
  * answered one copy and left its twin unknown.
  *
- * The fixture is the shape this branch's jl4-lsp sends for `may lend jointly` in
- * `ts-shared/ladder-svg/standalone/examples/joint-loan.l4` with no expansions asked for
- * (captured 2026-10-06): labels, Uniques and the shared atomId are as captured, and
+ * The fixture is the shape jl4-lsp sent for a joint-loan example's `may lend jointly`
+ * with no expansions asked for (captured 2026-10-06): labels, Uniques and the shared atomId are as captured, and
  * `` `is creditworthy` OF a `` is drawn twice, as Uniques 157 and 166 with one atomId.
  */
 describe('LadderModel — a click binds every copy of the proposition (atomId)', () => {

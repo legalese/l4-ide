@@ -1,10 +1,9 @@
 /**
  * A1 adapter tests — decode a wire-IR `FunDecl` (the `@repo/viz-expr` shape the LSP
- * emits) into ladder-core's IR + valuation side-channel, then prove the result
- * flows through `layout()` unchanged. Run: `npm test` (tsx --test) in ladder-core.
+ * emits) into ladder-core's IR + valuation side-channel. Run: `npm test` (tsx --test)
+ * in ladder-core.
  *
- * The fixture mirrors the s415 second-limb shape (demo/s415.ts) but in the WIRE
- * form: ids are `{id:number}`, names are `{unique,label}`, leaves carry inline
+ * The fixture is in the WIRE form: ids are `{id:number}`, names are `{unique,label}`, leaves carry inline
  * `value`. The fixture weaves in one of every wire node kind — And, Or, InertE,
  * UBoolVar (TrueV/FalseV/UnknownV), App, Not, TrueE, FalseE — plus non-empty
  * `params`, so all eight branches of `convert` are exercised.
@@ -13,7 +12,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FunDecl as VizFunDecl } from "@repo/viz-expr";
 import { fromVizFunDecl, fromVizExpr } from "../src/viz-adapter.js";
-import { layout, estimateMetrics, defaultViewSpec } from "../src/index.js";
 import type { And, Or, Not, Leaf, Inert } from "../src/index.js";
 
 const nm = (label: string, unique: number) => ({ unique, label });
@@ -132,7 +130,7 @@ test("provenance lifts TYPICALLY presence to default (payload-agnostic)", () => 
     "default",
     "a FALSE default is still a default (presence decides)",
   );
-  // leaves with null/absent typically stay unset (=> given per ViewSpec).
+  // leaves with null/absent typically stay unset (=> given).
   assert.equal(
     provenance.has(6),
     false,
@@ -178,20 +176,6 @@ test("every node kind maps to its ladder counterpart", () => {
 test("And/Or carry no synthesized label (wire has no NamedExpr yet)", () => {
   const { fn } = fromVizFunDecl(wire);
   assert.equal((fn.body as And).label, undefined);
-});
-
-test("decoded tree + valuation + provenance flow through layout() without error", () => {
-  const { fn, valuation, provenance } = fromVizFunDecl(wire);
-  const scene = layout(
-    fn,
-    defaultViewSpec({ valuation, provenance }),
-    estimateMetrics,
-  );
-  assert.ok(scene.prims.length > 0, "produces primitives");
-  assert.ok(scene.size.w > 0 && scene.size.h > 0, "has positive extent");
-  // the two TRUE leaves + FALSE leaves should be drawn as boxes
-  const boxes = scene.prims.filter((p) => p.kind === "box");
-  assert.ok(boxes.length >= 4, "operative leaves render as boxes");
 });
 
 test("fromVizExpr decodes a bare sub-expression", () => {

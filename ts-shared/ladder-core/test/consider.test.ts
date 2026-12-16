@@ -1,18 +1,16 @@
 /**
  * CONSIDER drawn as a switch: the rule (`considerOutcome`), the wire adapter's lanes, and
- * what the layout makes of them (values, the verdict, current, ruled-out lanes).
+ * what the three-valued reading makes of them (lane values, the verdict).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   considerOutcome,
-  defaultViewSpec,
-  estimateMetrics,
   fromVizFunDecl,
-  layout,
+  nodeValues,
   verdictFor,
 } from "../src/index.js";
-import type { And, NodeId, Or, Scene, UBoolValue } from "../src/index.js";
+import type { And, NodeId, Or, UBoolValue } from "../src/index.js";
 import type {
   Consider as VizConsider,
   ConsiderArm,
@@ -233,34 +231,26 @@ test("adapter: cases with no branch get a lane each, FALSE and unpickable", () =
   );
 });
 
-/* ------------------------------------------------------------ the layout */
+/* ------------------------------------------------------------ the values */
 
-const sceneOf = (vals: Array<[NodeId, UBoolValue]>): Scene =>
-  layout(
-    decoded.fn,
-    defaultViewSpec({ valuation: new Map(vals), showCurrent: true }),
-    estimateMetrics,
-  );
-const boxIds = (s: Scene) =>
-  s.prims.flatMap((p) => (p.kind === "box" ? [p.id] : []));
 const pick = (i: number): Array<[NodeId, UBoolValue]> =>
   chipIds.map((c, j) => [c, j === i ? T : F]);
 
-test("layout: chips are drawn as chips, and every lane is open before a case is picked", () => {
-  const s = sceneOf([]);
-  const chips = s.prims.filter((p) => p.kind === "box" && p.role === "chip");
-  assert.equal(chips.length, 4);
-  assert.ok(boxIds(s).includes(worksHours.id.id));
-  assert.ok(boxIds(s).includes(isPaid.id.id));
+test("values: before a case is picked a lane is open unless its result is FALSE, and nothing is decided", () => {
+  const v = nodeValues(decoded.fn.body, new Map());
+  assert.deepEqual(
+    lanes.map((l) => v.get(l.id)),
+    [U, U, F, U],
+  );
   assert.equal(verdictFor(decoded.fn, new Map()), "Undetermined");
 });
 
-test("layout: picking a case folds the other lanes to their chips", () => {
-  const s = sceneOf(pick(1));
-  const ids = boxIds(s);
-  assert.ok(ids.includes(worksHours.id.id), "the picked lane is open");
-  assert.ok(!ids.includes(isPaid.id.id), "OTHERWISE folds to its chip");
-  for (const c of chipIds) assert.ok(ids.includes(c), "every chip stays");
+test("values: picking a case rules out the other lanes, and its lane decides", () => {
+  const v = nodeValues(decoded.fn.body, new Map(pick(1)));
+  assert.deepEqual(
+    lanes.map((l) => v.get(l.id)),
+    [F, U, F, F],
+  );
   assert.equal(verdictFor(decoded.fn, new Map(pick(1))), "Undetermined");
   assert.equal(
     verdictFor(decoded.fn, new Map([...pick(1), [worksHours.id.id, T]])),
@@ -270,14 +260,7 @@ test("layout: picking a case folds the other lanes to their chips", () => {
   assert.equal(verdictFor(decoded.fn, new Map(pick(0))), "Holds");
 });
 
-test("layout: current runs through the picked lane only", () => {
-  const s = sceneOf([...pick(0)]);
-  assert.equal(s.complete, true);
-  const s2 = sceneOf([...pick(1), [worksHours.id.id, F]]);
-  assert.equal(s2.complete, false);
-});
-
-test("layout: in an IF chain a later TRUE condition does not carry current", () => {
+test("values: in an IF chain a later TRUE condition does not count", () => {
   const c1 = atom("first");
   const c2 = atom("second");
   const r1 = atom("r1");
@@ -329,14 +312,9 @@ test("layout: in an IF chain a later TRUE condition does not carry current", () 
     [r2.id.id, T],
   ]);
   assert.equal(verdictFor(d.fn, vals), "Fails");
-  const s = layout(
-    d.fn,
-    defaultViewSpec({ valuation: vals, showCurrent: true }),
-    estimateMetrics,
-  );
-  assert.equal(s.complete, false);
-  // the second lane is ruled out by the first, so it folds to its condition
-  assert.ok(!boxIds(s).includes(r2.id.id));
+  // the second lane is ruled out by the first, though its condition and result hold
+  const chainLanes = o.args.filter((a): a is And => a.$type === "And");
+  assert.equal(nodeValues(d.fn.body, vals).get(chainLanes[1]!.id), F);
   // with the first condition FALSE the second lane is the one taken
   vals.set(c1.id.id, F);
   assert.equal(verdictFor(d.fn, vals), "Holds");

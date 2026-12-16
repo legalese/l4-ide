@@ -1,8 +1,8 @@
 /**
  * The CONSIDER rule: which lane of a switch is taken, and what the switch is worth.
  *
- * One function, used by everything that evaluates a CONSIDER three-valued: the layout's
- * `nodeValue` (so the picture), `verdictFor` (so the header) and the IDE's evaluator. The
+ * One function, used by everything that evaluates a CONSIDER three-valued: `nodeValues`
+ * (so the picture), `verdictFor` (so the header) and the IDE's evaluator. The
  * decision diagram in `@repo/boolean-analysis` reads the same switch as a first-match chain,
  * which gives the same answers on every complete assignment.
  *
