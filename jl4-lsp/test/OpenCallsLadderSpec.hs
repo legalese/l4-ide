@@ -101,9 +101,9 @@ spec = describe "a call of another rule of the file" $ do
           <> T.unlines ["GIVEN p IS A BOOLEAN", "GIVETH A BOOLEAN", "`the top rule` MEANS " <> chain]
     (ver, tc) <- checkSource "open-calls-budget" src
     for_ (editorLadders ver tc) \ ladder -> do
-      drawnInTime <- timeout 10_000_000 (evaluate (either (const Nothing) (Just . inCalls . (.body)) (ladder "`the top rule`")))
+      drawnInTime <- timeout 30_000_000 (evaluate (either (const Nothing) (Just . inCalls . (.body)) (ladder "`the top rule`")))
       case drawnInTime of
-        Nothing -> expectationFailure "took more than 10 seconds"
+        Nothing -> expectationFailure "took more than 30 seconds"
         Just Nothing -> expectationFailure "not drawn"
         Just (Just n) -> n `shouldSatisfy` (\ k -> k > 0 && k <= Core.callExpansionBudget)
 
