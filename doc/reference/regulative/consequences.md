@@ -220,7 +220,7 @@ A combination can follow `HENCE` or `LEST`, so one event can start several dutie
 ### What an open combination lists
 
 When a `#TRACE` ends before a `RAND` or `ROR` is decided, the result lists the duties still waiting, joined by `AND` for a `RAND` and by `OR` for an `ROR`.
-A rule that one `RAND`, or one `ROR`, names more than once, by the same name or through rules that name each other, is listed once among the duties that operator joins, if it takes no input, or if each place passes it an input that L4 can compare, written the same way, as `` `x` (n + 1) `` and `` `y` (n + 1) `` do.
+If a combination joined only by `RAND`s, or only by `ROR`s, names the same rule twice, the result lists its duty once (for rules that take an input, see [Rules that take an input](#rules-that-take-an-input)).
 Which of its places is the one listed depends on the operator: a `RAND` lists it where you first wrote it, so its duties come in the order you wrote them, and an `ROR` lists it where you last wrote it, so a duty you name again further on moves toward the end.
 The duties in the list are the same either way; only their order differs from the order of the rule.
 Here Alice, Bob and Carol each owe one duty, and `a` is named twice:
@@ -251,6 +251,7 @@ GIVETH A DEONTIC Party Action
 With `RAND` in place of every `ROR`, the same rule lists Alice, then Bob, then Carol.
 
 A combination that mixes `RAND` and `ROR` can list a duty more than once, because each operator lists a duty once for itself: with the same `a`, `b` and `c`, ``((`a` RAND `b`) ROR (`a` ROR `c`))`` lists Alice twice.
+Rules that name each other can mix them too, and then a duty can be listed many times, the number doubling with each window the `#TRACE` waits: see [Rules that take an input](#rules-that-take-an-input).
 
 L4 treats two duties as one only when they are the same rule.
 A duty that is written out in full twice is two duties, and so is a rule that a `LEST` or a `HENCE` starts directly and a `RAND` or an `ROR` starts again, and each is listed.
@@ -281,10 +282,38 @@ GIVETH A DEONTIC Party Action
 (PARTY Alice MUST act WITHIN 9 HENCE FULFILLED LEST BREACH) AND PARTY Alice MUST act WITHIN 9 HENCE FULFILLED LEST BREACH
 ```
 
-L4 can compare two inputs only when they are written the same way and are not too long.
-A rule that is passed the same input written two ways, as `bump n` in one rule and `n + 1` in the other, is listed many times when neither rule reads the input, and the number doubles with each window.
-So is a rule passed an input written the same way that is too long to compare, nested more than 24 levels deep or made of more than 512 nodes, when neither rule reads it.
-Here Alice's duty and Bob's are listed twice each with `WAITUNTIL 3` and 16 times each with `WAITUNTIL 6`:
+### Rules that take an input
+
+A rule can take an input and pass it on, as a monthly duty passes the next month to the rules that follow.
+Write the input the same way in every rule that passes it on.
+If working the input out takes more than a short calculation, for example a `GIVEN … YIELD`, declare a function for it once, at the top of the file, and use that function in every rule that passes the input on, with its inputs in the same order.
+These help, but they do not stop every case, and the cases measured to still list a duty many times are listed at the end of this section.
+Here `x` and `y` each pass the next number to both rules, and both write it as `n + 1`:
+
+```l4
+DECLARE Party IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF act
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Party Action
+`x` n MEANS PARTY Alice MUST act WITHIN 1 LEST (`x` (n + 1) RAND `y` (n + 1))
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Party Action
+`y` n MEANS PARTY Bob MUST act WITHIN 1 LEST (`x` (n + 1) RAND `y` (n + 1))
+
+#TRACE `x` 1 AT 0 WITH
+  WAITUNTIL 12
+```
+
+`l4 run` lists Alice's duty once and Bob's once:
+
+```text
+(PARTY Alice MUST act WITHIN 0 HENCE FULFILLED LEST ((x OF (n PLUS 1)) RAND (y OF (n PLUS 1)))) AND PARTY Bob MUST act WITHIN 0 HENCE FULFILLED LEST ((x OF (n PLUS 1)) RAND (y OF (n PLUS 1)))
+```
+
+If the rules write the same value in different ways, L4 may not see that the duties are the same, and a duty can be listed many times.
+Here `x` passes `bump n`, a use of a function that adds 1, and `y` passes `n + 1`:
 
 ```l4
 DECLARE Party IS ONE OF Alice, Bob
@@ -308,6 +337,21 @@ GIVETH A DEONTIC Party Action
 #TRACE `x` 1 AT 0 WITH
   WAITUNTIL 6
 ```
+
+Alice's duty and Bob's are each listed twice with `WAITUNTIL 3` and 16 times with `WAITUNTIL 6`.
+With `WAITUNTIL 12` each is listed 1,024 times, a result too long to print here.
+The number doubles with each window the `#TRACE` waits, so a longer wait makes the run slow.
+Checking the input first in one of the rules does not prevent this: if `x` first checks `n`, as an end-of-term check does, `WAITUNTIL 12` still lists Alice's duty once and Bob's 11 times.
+
+Writing the input the same way does not always prevent it either.
+With the `WITHIN 1` of the examples above, each of these was measured to list Alice's duty and Bob's 1,024 times with `WAITUNTIL 12`:
+
+- `x` continues with a `RAND` of the two rules and `y` with an `ROR` of the same two, with or without an input, as in the first example with `ROR` in `y`.
+- Both rules pass an input worked out by a function that each writes out in place with `GIVEN … YIELD`, such as `map (GIVEN k YIELD k + 1) n`, written the same way in both.
+- Both rules pass a long sum written out in full, `n` with thirty `+ 0` and then `+ 1`.
+- Both rules use the same function, with its inputs in a different order, `` `add` n 1 `` in `x` and `` `add` 1 n `` in `y`.
+
+For the last three, a function declared once at the top of the file and used in both rules, with its inputs in the same order, listed each duty once.
 
 ## Related pages
 
