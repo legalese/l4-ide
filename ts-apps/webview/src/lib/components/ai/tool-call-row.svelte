@@ -150,6 +150,14 @@
         target: path,
         click: 'open',
       }
+    if (name === 'docx__create')
+      return {
+        running: 'Creating…',
+        settled: 'Created',
+        target: path,
+        // A taken name gets a `-N`: open the file it wrote, once it has.
+        click: call.status === 'done' ? 'open' : null,
+      }
     if (name === 'docx__review')
       return {
         running: 'Reviewing…',

@@ -1,4 +1,5 @@
 import * as path from 'node:path'
+import { createDocx, MAX_CREATE_CHARS } from '../docx/create.js'
 import type { Draft } from '../docx/draft.js'
 import type { DocxEngine } from '../docx/engine.js'
 import { sha256 } from '../docx/hash.js'
@@ -8,7 +9,7 @@ import type { CommentAction, Item } from '../docx/writer.js'
 import type { ResolvedPath, Workspace } from '../ports.js'
 import { MAX_NAME_SUFFIX, numberedPath } from './fs.js'
 
-export { MAX_DOCX_BYTES }
+export { MAX_CREATE_CHARS, MAX_DOCX_BYTES }
 /** Findings one review may hold. */
 export const MAX_FINDINGS = 500
 const MAX_COMMENT = 10_000
@@ -27,6 +28,11 @@ export interface DocxReviewArgs {
   output?: string
   findings?: unknown[]
   comments?: unknown[]
+}
+
+export interface DocxCreateArgs {
+  path: string
+  content: string
 }
 
 /** What a review did. `uri` and `relative` name the copy it wrote. */
@@ -341,6 +347,46 @@ export async function docxReview(
 
 function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
+}
+
+/**
+ * `docx__create`: a new Word file written from Markdown (see
+ * `createDocx`), with Word's own styles and list numbering. No
+ * existing file is replaced: a taken name gets the first free `-N`.
+ */
+export async function docxCreate(
+  ctx: { workspace: Workspace },
+  args: DocxCreateArgs
+): Promise<DocxReviewResult> {
+  if (typeof args.path !== 'string' || !isDocxPath(args.path)) {
+    throw new Error('path must name a .docx file. Nothing written.')
+  }
+  if (typeof args.content !== 'string' || args.content.trim() === '') {
+    throw new Error(
+      'content is required: the document, in Markdown. Nothing written.'
+    )
+  }
+  if (args.content.length > MAX_CREATE_CHARS) {
+    throw new Error(
+      `content is over ${MAX_CREATE_CHARS.toLocaleString('en')} characters. Nothing written.`
+    )
+  }
+  const wanted = ctx.workspace.resolvePath(args.path)
+  const made = createDocx(args.content)
+  const target = await createNumbered(ctx.workspace, wanted, made.docx)
+  const lines = [
+    `Wrote ${target.relative}: ${count(made.paragraphs, 'paragraph')}${made.tables > 0 ? ` and ${count(made.tables, 'table')}` : ''}.`,
+  ]
+  if (target.fsPath !== wanted.fsPath) {
+    lines.push(
+      `${wanted.relative} already existed and was not changed, so the file went to ${target.relative}.`
+    )
+  }
+  return {
+    output: lines.join('\n'),
+    relative: target.relative,
+    uri: target.uri,
+  }
 }
 
 /** Create `wanted`, or the first free `-N` name beside it. */

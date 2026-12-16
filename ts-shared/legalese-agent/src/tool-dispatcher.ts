@@ -24,6 +24,7 @@ import { metaAskUser } from './tools/ask-user.js'
 import type { BuiltinTools, ToolSessionContext } from './tools/builtin-tools.js'
 import {
   reviewOutputPath,
+  type DocxCreateArgs,
   type DocxReadArgs,
   type DocxReviewArgs,
 } from './tools/docx.js'
@@ -87,8 +88,9 @@ export class ToolDispatcher {
    *  values, turnover is low. Used by the register layer to resolve
    *  cmd+click on a tool row into a "before/after" diff. */
   private readonly edits = new Map<string, AppliedEditSnapshot>()
-  /** The copy each `docx__review` call wrote, by callId. */
-  private readonly reviews = new Map<string, string>()
+  /** The Word file each `docx__review` or `docx__create` call wrote,
+   *  by callId. */
+  private readonly wordFiles = new Map<string, string>()
   private readonly providers: ToolProvider[]
 
   constructor(private readonly opts: ToolDispatcherOptions) {
@@ -103,9 +105,10 @@ export class ToolDispatcher {
       const uri = this.edits.get(call.callId)?.uri
       if (uri) return uri
     }
-    // A review's file is the copy it wrote, once it has.
-    if (call.name === 'docx__review') {
-      return this.reviews.get(call.callId) ?? null
+    // A review's file is the copy it wrote, once it has; a created
+    // one may have landed on a numbered name.
+    if (call.name === 'docx__review' || call.name === 'docx__create') {
+      return this.wordFiles.get(call.callId) ?? null
     }
     try {
       const p = targetPath(call.name, JSON.parse(call.argsJson || '{}'))
@@ -430,7 +433,12 @@ export class ToolDispatcher {
         return tools.readDocx(args as DocxReadArgs)
       case 'docx__review': {
         const result = await tools.reviewDocx(args as DocxReviewArgs)
-        this.reviews.set(callId, result.uri)
+        this.wordFiles.set(callId, result.uri)
+        return result.output
+      }
+      case 'docx__create': {
+        const result = await tools.createDocx(args as DocxCreateArgs)
+        this.wordFiles.set(callId, result.uri)
         return result.output
       }
       case 'l4__evaluate':
@@ -569,7 +577,8 @@ function writtenPaths(name: string, args: unknown): string[] {
   if (
     name === 'fs__create_file' ||
     name === 'fs__edit_file' ||
-    name === 'fs__delete_file'
+    name === 'fs__delete_file' ||
+    name === 'docx__create'
   ) {
     paths.push(a.path)
   } else if (name === 'fs__copy_file') {
