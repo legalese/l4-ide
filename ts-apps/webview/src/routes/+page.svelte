@@ -1,6 +1,8 @@
 <!--
   The ladder panel in VS Code. The extension sends a rule's ladder (RenderAsLadder), after the
   code lens and after every edit; answers given so far carry over to the new ladder by atomId.
+  The same page is a rule's own tab, opened from a call drawn open (RenderRuleTab): its
+  requests then name the rule, so that the server answers from that rule's drawing.
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
@@ -8,6 +10,8 @@
   import { LadderApiForWebview } from '$lib/ladder-api-for-webview'
   import {
     RenderAsLadder,
+    RenderRuleTab,
+    OpenCallInTab,
     ApplyLadderAnswers,
     ToggleSimplify,
     QueryPlanRequestType,
@@ -34,6 +38,10 @@
   /** Whether the other Simplified setting draws this rule differently (the server checks). */
   let simplifies: boolean | undefined = $state()
   let error: string | undefined = $state()
+  /** In a rule's own tab: the rule's requests name it. */
+  let ownTab = false
+  const ruleOf = (i: RenderAsLadderInfo | undefined) =>
+    ownTab && i ? i.funDecl.name.label : undefined
 
   /** A rule's ladder, with the answers given so far when it is the same rule. */
   async function show(
@@ -47,7 +55,7 @@
     const carried = answers ?? (sameRule ? model?.answers() : undefined)
     const folds = sameRule ? model?.foldedCalls() : undefined
     const m = new LadderModel(next.funDecl, {
-      l4Connection: new L4Connection(backendApi!),
+      l4Connection: new L4Connection(backendApi!, ruleOf(next)),
       verDocId: next.verDocId,
     })
     if (carried) m.applyAnswers(carried)
@@ -68,6 +76,7 @@
         fnName: next.funDecl.name.label,
         bindings: {},
         verDocId: next.verDocId,
+        rule: ruleOf(next),
       })
       return r && 'kind' in r && r.kind === 'declined' ? r.error : undefined
     } catch {
@@ -92,9 +101,19 @@
     })
   }
 
+  /** Open the rule a call drawn open calls in a tab of its own. */
+  function openCall(call: number) {
+    if (!info) return
+    messenger?.sendNotification(OpenCallInTab, HOST_EXTENSION, {
+      verDocId: info.verDocId,
+      call,
+      rule: ruleOf(info),
+    })
+  }
+
   function unfold(unique: number) {
     if (!info || !backendApi) return
-    void new L4Connection(backendApi)
+    void new L4Connection(backendApi, ruleOf(info))
       .inlineExprs([unique], info.verDocId)
       .catch((e: unknown) => {
         error = e instanceof Error ? e.message : String(e)
@@ -118,6 +137,11 @@
     backendApi = new LadderApiForWebview(messenger, (next) => show(next))
 
     messenger.onRequest(RenderAsLadder, async (next: RenderAsLadderInfo) => {
+      await show(next)
+      return makeRenderAsLadderSuccessResponse()
+    })
+    messenger.onRequest(RenderRuleTab, async (next: RenderAsLadderInfo) => {
+      ownTab = true
       await show(next)
       return makeRenderAsLadderSuccessResponse()
     })
@@ -145,6 +169,7 @@
       {model}
       onunfold={unfold}
       onreveal={reveal}
+      onopencall={openCall}
       simplified={{
         on: simplified,
         available: simplifies,

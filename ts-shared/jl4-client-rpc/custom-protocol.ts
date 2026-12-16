@@ -80,6 +80,8 @@ export interface QueryPlanRequestParams {
   fnName: string
   bindings: Record<string, boolean>
   verDocId: { uri: string; version: number }
+  /** In a rule's own tab, the rule (`l4/ruleLadder`); else the decision graph's. */
+  rule?: string
 }
 
 export type QueryAtom = {
@@ -228,6 +230,26 @@ export type AskReply = {
   /** The boxes what is given settles, by atomId: for the decision graph. */
   settled: Record<string, boolean>
 }
+
+/**
+ * A rule's decision graph, for a tab of its own: the rule a call drawn open calls (`call`, the
+ * call's box, in the graph of `verDocId`, or of `rule` when that graph is in a tab of its own),
+ * or, after an edit, the rule by its name as drawn (`name`, in its own document). The tab's
+ * requests then name the rule (`rule`), and are answered from this drawing. The answer is a
+ * `RenderAsLadderInfo`.
+ */
+export interface RuleLadderRequestParams {
+  verDocId: { uri: string; version: number }
+  call?: number
+  rule?: string
+  name?: string
+  simplify: boolean
+}
+
+export const RuleLadderRequestType = makeL4RpcRequestType<
+  RuleLadderRequestParams,
+  unknown
+>('l4/ruleLadder')
 
 /**
  * Ask me: the next question for a rule, from the inputs given so far. A rule that may refuse

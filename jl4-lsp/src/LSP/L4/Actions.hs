@@ -229,25 +229,12 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
         -- https://hackage.haskell.org/package/lsp-types-2.3.0.1/docs/Language-LSP-Protocol-Types.html#t:VersionedTextDocumentIdentifier
         _ -> defaultResponseError "The program was changed in the time between pressing the code lens and rendering the program"
 
-  -- Makes a 'RecentlyVisualised' iff the given 'Decide' has a valid range and a resolved type.
-  -- Assumes the vizConfig in the given vizState is up-to-date.
-  let recentlyVisualisedDecide decide@(MkDecide Anno {range = Just range, extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} _tydec appform _expr) vizState decline
-        = Just RecentlyVisualised
-          { pos = range.start
-          , name = rawName $ getName appform
-          , type' = applyFinalSubstitution (Ladder.getVizConfig vizState).substitution (Ladder.getVizConfig vizState).moduleUri ty
-          , vizState = vizState
-          , decide
-          , decline
-          }
-      recentlyVisualisedDecide _ _ _ = Nothing
-
   case mdecide of
     Nothing -> pure (InR Null)
     Just (decide, vizConfig, decline) ->
       case Ladder.doVisualizeTellingSimplifies decide vizConfig of
         Right (vizProgramInfo, vizState) -> do
-          traverse_ (lift . setRecVis) $ recentlyVisualisedDecide decide vizState decline
+          traverse_ (lift . setRecVis) $ recentlyVisualisedOf decide vizState decline
           pure $ InL $ Aeson.toJSON (VizQueryPlan.annotateLadderWithAtomIds vizProgramInfo vizState)
         Left vizError ->
           defaultResponseError $ Text.unlines
@@ -279,6 +266,51 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
         -- only succeed if there's exactly one match
 
       pure decide
+
+-- | What a decision graph's requests are answered from: the rule drawn, how,
+-- and what the query planner answers in place of a plan, if anything. Nothing
+-- for a rule with no range or no resolved type. Assumes the configuration in
+-- the 'Ladder.VizState' is up to date.
+recentlyVisualisedOf :: Decide Resolved -> Ladder.VizState -> Maybe PlanDecline -> Maybe RecentlyVisualised
+recentlyVisualisedOf decide@(MkDecide Anno {range = Just range, extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} _tydec appform _expr) vizState decline
+  = Just RecentlyVisualised
+    { pos = range.start
+    , name = rawName $ getName appform
+    , type' = applyFinalSubstitution (Ladder.getVizConfig vizState).substitution (Ladder.getVizConfig vizState).moduleUri ty
+    , vizState = vizState
+    , decide
+    , decline
+    }
+recentlyVisualisedOf _ _ _ = Nothing
+
+-- | The rule a tab of its own draws: the top-level DECIDE this unique names
+-- (the rule a call drawn open calls, 'Ladder.calledRule'), of the module or of
+-- a module it imports, with the type check of the module it is in; or, after
+-- an edit, the module's only DECIDE of this name (as drawn, with or without
+-- backticks).
+ruleOfTab :: Either Unique Text -> TypeCheckResult -> Maybe (TypeCheckResult, Decide Resolved)
+ruleOfTab which tc = case which of
+  Left u -> listToMaybe
+    [ (m, d) | m <- tc : tc.dependencies, d <- foldTopLevelDecides (\ d -> [d | uniqueOf d == u]) m.module' ]
+  Right name -> case foldTopLevelDecides (\ d -> [d | named name d]) tc.module' of
+    [d] -> Just (tc, d)
+    _ -> Nothing
+ where
+  uniqueOf (MkDecide _ _ (MkAppForm _ n _ _) _) = getUnique n
+  named name (MkDecide _ _ (MkAppForm _ n _ _) _) =
+    stripTicks name == rawNameToText (rawName (getActual n))
+  stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
+
+-- | A rule's decision graph for a tab of its own ('ruleOfTab'), drawn as
+-- 'visualise' draws it, from its own module's type check: the graph, the
+-- rule's name as drawn, and what the tab's requests are answered from.
+drawRuleTab :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Decide Resolved -> Bool -> Either Text (Aeson.Value, Text, RecentlyVisualised)
+drawRuleTab verDocId tc decide simp =
+  case Ladder.doVisualizeTellingSimplifies decide (vizConfigOf verDocId tc simp) of
+    Left err -> Left (Ladder.prettyPrintVizError err)
+    Right (info, vizState) -> case recentlyVisualisedOf decide vizState (drawnDecline tc decide) of
+      Nothing -> Left "The rule has no place in its file to draw it from."
+      Just drawn -> Right (Aeson.toJSON (VizQueryPlan.annotateLadderWithAtomIds info vizState), info.funDecl.fnName.label, drawn)
 
 -- | The editor's configuration for a rule of this module: with the cases the
 -- checker found missing from its CONSIDERs, and calls of the module's rules

@@ -6,25 +6,26 @@
 -- the same calls alike, name each as written, and say where the rule starts.
 -- They open the rules of the files the file imports too (not the libraries'),
 -- and read a CONSIDER of a value the rule works out through to what the value
--- depends on.
+-- depends on. The rule a call drawn open calls opens in a tab of its own.
 module OpenCallsLadderSpec (spec) where
 
 import Control.Exception (evaluate)
 import qualified Data.Aeson as Aeson
 import Data.Foldable (for_)
+import Data.Traversable (for)
 import qualified Data.List as List
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.Timeout (timeout)
 
-import Language.LSP.Protocol.Types (VersionedTextDocumentIdentifier (..), toNormalizedUri)
+import Language.LSP.Protocol.Types (VersionedTextDocumentIdentifier (..), fromNormalizedUri, getUri, toNormalizedUri)
 
 import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..), TopDecl (..), getActual, rawName, rawNameToText)
 import qualified L4.Viz.Ladder as Core
 import L4.Viz.Lanes (missingCasesFrom)
 import qualified L4.Viz.VizExpr as V
-import LSP.L4.Actions (importsOf, vizConfigOf)
-import LSP.L4.Rules (TypeCheckResult (..))
+import LSP.L4.Actions (drawRuleTab, importsOf, ruleOfTab, vizConfigOf)
+import LSP.L4.Rules (TypeCheckResult (..), moduleUriOf)
 import qualified LSP.L4.Viz.Ladder as Ladder
 
 import CheckSource (checkSource, checkSourceBeside)
@@ -111,6 +112,42 @@ spec = describe "a call of another rule of the file" $ do
     for_ (editorLadders ver tc) \ ladder -> do
       f <- either (fail . T.unpack) pure (ladder readingRoom)
       Aeson.decode (Aeson.encode f) `shouldBe` Just f
+
+  describe "opens in a tab of its own" $ do
+    it "the rule each call drawn open calls, found again by its name after an edit" $ do
+      (ver, tc) <- checkSource "open-calls" source
+      (info, st) <- editorDrawing ver tc readingRoom
+      let calls = openedBoxes info.funDecl.body
+      map snd calls `shouldBe`
+        ["reader `is in good standing`", "`may borrow rare books` OF reader", "`is a long-standing member` reader"]
+      names <- for calls \ (box, _) -> do
+        u <- maybe (fail "no rule for the call") pure (Ladder.calledRule st box)
+        (ruleTc, rule) <- maybe (fail "no rule of that unique") pure (ruleOfTab (Left u) tc)
+        moduleUriOf ruleTc `shouldBe` toNormalizedUri ver._uri
+        (_, name, _) <- either (fail . T.unpack) pure (drawRuleTab ver ruleTc rule False)
+        fmap (nameOf . snd) (ruleOfTab (Right name) tc) `shouldBe` Just (nameOf rule)
+        pure name
+      names `shouldBe` ["`is in good standing`", "`may borrow rare books`", "`is a long-standing member`"]
+
+    it "a rule of an imported file, drawn from that file" $ do
+      (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+      (info, st) <- editorDrawing ver tc "`the visitor may borrow rare books`"
+      box <- case openedBoxes info.funDecl.body of
+        [(b, _)] -> pure b
+        other -> fail ("expected one call drawn open, got " <> show other)
+      u <- maybe (fail "no rule for the call") pure (Ladder.calledRule st box)
+      (ruleTc, rule) <- maybe (fail "no rule of that unique") pure (ruleOfTab (Left u) tc)
+      let ruleDoc = VersionedTextDocumentIdentifier (fromNormalizedUri (moduleUriOf ruleTc)) 0
+      getUri ruleDoc._uri `shouldSatisfy` T.isSuffixOf "lending-terms.l4"
+      (graph, name, _) <- either (fail . T.unpack) pure (drawRuleTab ruleDoc ruleTc rule False)
+      name `shouldBe` "`may borrow rare books under`"
+      graph `shouldSatisfy` \ g -> T.isInfixOf "lending-terms.l4" (T.pack (show (Aeson.encode g)))
+
+    it "nothing for a box that is not a call drawn open" $ do
+      (ver, tc) <- checkSource "open-calls" source
+      (info, st) <- editorDrawing ver tc readingRoom
+      let opened = map fst (openedBoxes info.funDecl.body)
+      [ i | i <- [0 .. 200], i `notElem` opened, Just _ <- [Ladder.calledRule st i] ] `shouldBe` []
 
   it "opens a rule of an imported file, called with records, but not a library's" $ do
     (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
@@ -367,6 +404,26 @@ editorLadders ver tc =
   , \ name -> either (Left . Core.prettyPrintVizError) (Right . (.funDecl) . fst)
       (Core.editorLadderByName (Core.importedCallees (importsOf tc)) (missingCasesFrom tc.infos) (toNormalizedUri ver._uri) "" 0 tc.module' tc.substitution False name)
   ]
+
+-- | The language server's editor drawing of a rule, and what it recorded.
+editorDrawing :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> IO (V.RenderAsLadderInfo, Ladder.VizState)
+editorDrawing ver tc name = do
+  d <- maybe (fail ("no rule " <> T.unpack name)) pure (ruleNamed tc name)
+  either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize d (vizConfigOf ver tc False))
+
+-- | Each call drawn open, the ones inside opened calls included: its box's id
+-- and the call as written.
+openedBoxes :: V.IRExpr -> [(Int, T.Text)]
+openedBoxes = \ case
+  V.And _ xs -> concatMap openedBoxes xs
+  V.Or _ xs -> concatMap openedBoxes xs
+  V.Not _ x -> openedBoxes x
+  V.UBoolVar i n _ _ _ x -> opened i n x
+  V.App i n xs _ x -> opened i n x <> concatMap openedBoxes xs
+  V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> openedBoxes c; _ -> []) <> openedBoxes a.body | a <- arms ]
+  _ -> []
+  where
+    opened i n = maybe [] \ x -> (i.id, n.label) : openedBoxes x
 
 ruleNamed :: TypeCheckResult -> T.Text -> Maybe (Decide Resolved)
 ruleNamed tc name = case [ d | d <- topDecides, nameOf d == name ] of

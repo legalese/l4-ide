@@ -51,6 +51,19 @@
           </g>
         {/if}
       </g>
+      {#if p.openX !== undefined}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <g
+          class="opentab"
+          role="presentation"
+          transform="translate({p.openX} {p.y + 12})"
+          onclick={() => actions.open(p.id)}
+        >
+          <title>Open in its own tab</title>
+          <rect class="hit" x="-9" y="-9" width="18" height="18" />
+          <path d="M0 -5h5v5M5 -5l-6 6M-1 -3.5h-4v8.5h8.5v-4" />
+        </g>
+      {/if}
     {:else}
       <text
         class="tab"
@@ -203,6 +216,23 @@
     stroke-linecap: round;
   }
   .calltab:hover .mark circle {
+    stroke: var(--eink);
+  }
+  .opentab {
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .opentab .hit {
+    fill: transparent;
+  }
+  .opentab path {
+    fill: none;
+    stroke: var(--emut);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .opentab:hover path {
     stroke: var(--eink);
   }
   .w {

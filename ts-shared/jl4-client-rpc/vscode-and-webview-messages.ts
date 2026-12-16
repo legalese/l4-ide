@@ -63,6 +63,28 @@ export const ApplyLadderAnswers: RequestType<
   method: 'applyLadderAnswers',
 }
 
+/** A rule's decision graph, in a tab of its own (`l4/ruleLadder`): the tab's requests name
+ *  the rule, so that they are answered from its drawing. */
+export const RenderRuleTab: RequestType<
+  RenderAsLadderInfo,
+  RenderAsLadderResponse
+> = {
+  method: 'renderRuleTab',
+}
+
+/** The mark after a call's name in a decision graph: open the rule it calls in a tab of its
+ *  own. `call` is the call's box; `rule` the graph's rule when it is itself in a tab of its
+ *  own. */
+export interface OpenCallInTabMessage {
+  verDocId: { uri: string; version: number }
+  call: number
+  rule?: string
+}
+
+export const OpenCallInTab: NotificationType<OpenCallInTabMessage> = {
+  method: 'openCallInTab',
+}
+
 /*************************************************************
                      Ask me
 **************************************************************/

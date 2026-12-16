@@ -407,7 +407,10 @@ handlers evalConfig slots proofs recorder =
           -- NOTE: certain actions reset the state of the visualisation, like clicking it away, in these
           -- cases we don't want to continue rerendering
           Just CmdResetVisualization -> do
-            atomically $ clearMostRecentVisualisation ide
+            atomically case xdata of
+              -- a rule's own tab: its document and the rule's name as drawn
+              Just [Aeson.String uri, Aeson.String rule] -> clearRuleTab ide (uri, rule)
+              _ -> clearMostRecentVisualisation ide
             pure (InR Null)
           Nothing -> defaultResponseError ("Unknown command: " <> cid)
     , requestHandler SMethod_TextDocumentCodeAction $ \ide params -> do
@@ -765,7 +768,7 @@ handlers evalConfig slots proofs recorder =
                   -- and where user does the inlining in stages.)
                   -- IMPT: The state synchronization / managing of state (re the stuff in RecentlyVisualized etc) feels potentially complicated:
                   -- I definitely have NOT thought through it carefully.
-                  liftIO $ atomically $ setMostRecentVisualisation ide $ recentViz {vizState = vizState, decide = postInliningDecide}
+                  liftIO $ atomically $ keepDrawn ide ieParams $ recentViz {vizState = vizState, decide = postInliningDecide}
                   pure $ Aeson.toJSON vizProgramInfo
                 Left vizError ->
                   defaultResponseError $ Text.unlines
@@ -815,6 +818,43 @@ handlers evalConfig slots proofs recorder =
                 liftIO $ either (failed . ("Could not ask: " <>)) Right <$>
                   askedInputs evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
               _ -> pure (failed ("Failed to typecheck " <> getUri askParams.verDocId._uri))
+
+    -- A rule's decision graph in a tab of its own: the rule a call drawn open
+    -- calls, or, after an edit, the tab's rule by its name. The tab's
+    -- requests are answered from what is drawn here ('drawnFor').
+    , requestHandler (SMethod_CustomMethod (Proxy @Ladder.RuleLadderMethodName)) $ \ide params ->
+        liftIO $ runVizHandlerM do
+          p :: Ladder.RuleLadderRequestParams <- guardDecodeParams @Ladder.RuleLadderMethodName params
+          let nuri = toNormalizedUri p.verDocId._uri
+              failed msg = throwError TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
+          (mTc, current) <- liftIO $ runAction "l4/ruleLadder" ide $
+            (,) <$> use TypeCheck nuri <*> FileStore.getVersionedTextDoc (TextDocumentIdentifier p.verDocId._uri)
+          tc <- maybe (failed ("Failed to typecheck " <> getUri p.verDocId._uri)) pure mTc
+          Extra.when (current._version /= p.verDocId._version) $
+            throwError TResponseError
+              { _code = InL LSPErrorCodes_ContentModified
+              , _message = "The file has changed since the decision graph was drawn."
+              , _xdata = Nothing
+              }
+          which <- case (p.call, p.name) of
+            (Just box, _) -> do
+              drawn <- liftIO (atomically (drawnFor ide p))
+                >>= maybe (failed "The decision graph the call is in is closed.") pure
+              checkVizVersion p drawn
+              maybe (failed "That box is not a call drawn open.") (pure . Left) (Ladder.calledRule drawn.vizState box)
+            (Nothing, Just n) -> pure (Right n)
+            (Nothing, Nothing) -> failed "Neither a call nor a rule to draw."
+          (ruleTc, decide) <- maybe (failed "The rule is no longer in the file.") pure (ruleOfTab which tc)
+          let ruleUri = moduleUriOf ruleTc
+          ruleDoc <- if ruleUri == nuri
+            then pure p.verDocId
+            else liftIO $ runAction "l4/ruleLadder" ide $
+              FileStore.getVersionedTextDoc (TextDocumentIdentifier (fromNormalizedUri ruleUri))
+          case drawRuleTab ruleDoc ruleTc decide p.simplify of
+            Left err -> failed ("Could not draw the rule: " <> err)
+            Right (graph, label, drawn) -> do
+              liftIO $ atomically $ setRuleTab ide (getUri ruleDoc._uri, label) drawn
+              pure graph
 
     , requestHandler (SMethod_CustomMethod (Proxy @Inspector.EvalDirectiveResultMethodName)) $ \ide params -> do
         let parseParams :: Aeson.Value -> Maybe Inspector.EvalDirectiveResultParams
@@ -1481,7 +1521,8 @@ withVizRequestContext recorder method params ide handlerKont = do
   logWith recorder Debug $ LogHandlingCustomRequest verDocId._uri (Ladder.getMethodName method)
 
   mtcRes <- liftIO $ runAction (Text.unpack $ Ladder.getMethodName method) ide $ use TypeCheck $ toNormalizedUri verDocId._uri
-  mRecentViz <- liftIO $ atomically $ getMostRecentVisualisation ide
+  -- A rule in a tab of its own is answered from that tab's drawing
+  mRecentViz <- liftIO $ atomically $ drawnFor ide decodedParams
 
   -- The following two cases should be impossible,
   -- since the verTxtDocId that the client sends us in the custom request
@@ -1494,7 +1535,9 @@ withVizRequestContext recorder method params ide handlerKont = do
       }
     (_, Nothing) -> throwError $ TResponseError
       { _code = InR ErrorCodes_InvalidRequest
-      , _message = "No recent visualisation found, when trying to handle " <> Ladder.getMethodName method <> ". This case should be impossible."
+      , _message = case decodedParams.rule of
+          Just r -> "The tab of " <> r <> " is closed: " <> Ladder.getMethodName method <> " has nothing to answer from."
+          Nothing -> "No recent visualisation found, when trying to handle " <> Ladder.getMethodName method <> ". This case should be impossible."
       , _xdata = Nothing
       }
     (Just tcRes, Just recentViz) -> do
@@ -1504,6 +1547,20 @@ withVizRequestContext recorder method params ide handlerKont = do
 -------------------------------------------------------------------------
 -- Helpers for withVizRequestContext
 -------------------------------------------------------------------------
+
+-- | The drawing a decision graph's request is answered from: its rule's own
+-- tab's, when it names the rule (@l4/ruleLadder@), else the decision graph's.
+drawnFor :: LadderRequestParams params => IdeState -> params -> STM (Maybe Shake.RecentlyVisualised)
+drawnFor ide p = case p.rule of
+  Nothing -> getMostRecentVisualisation ide
+  Just r -> getRuleTab ide (getUri p.verDocId._uri, r)
+
+-- | Keep a drawing a decision graph's request changed, where 'drawnFor'
+-- found it.
+keepDrawn :: LadderRequestParams params => IdeState -> params -> Shake.RecentlyVisualised -> STM ()
+keepDrawn ide p = case p.rule of
+  Nothing -> setMostRecentVisualisation ide
+  Just r -> setRuleTab ide (getUri p.verDocId._uri, r)
 
 {- | Helper: Check that the client's verTxtDocId matches the server's.
   Note that the client will have already received

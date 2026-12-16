@@ -25,6 +25,7 @@ import { Messenger } from 'vscode-messenger'
 import {
   RenderAsLadder,
   ApplyLadderAnswers,
+  OpenCallInTab,
   WebviewFrontendIsReadyNotification,
   RequestRevealLocation,
   AddInspectorResult,
@@ -38,6 +39,7 @@ import {
 } from 'jl4-client-rpc'
 import { cmdRenderResult } from './commands.js'
 import { AskMePanel, cmdAskMe } from './ask-panel.js'
+import { RuleTabs } from './rule-tabs.js'
 import {
   EMBEDDED_LIBRARY_SCHEME,
   embeddedLibraryProvider,
@@ -310,6 +312,15 @@ export async function activate(context: ExtensionContext) {
     panelManager
   )
 
+  // A call drawn open in a decision graph: the rule it calls, in a tab of its own
+  const ruleTabs = new RuleTabs(
+    context,
+    () => client,
+    outputChannel,
+    () => panelManager.getPanel()?.viewColumn
+  )
+  webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
+
   // The Ask tab ("Ask me" lens). "Show on the ladder" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
@@ -465,6 +476,7 @@ export async function activate(context: ExtensionContext) {
             event.document
           )
         askMePanel.documentChanged(verDocId)
+        ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
       },
     },
@@ -588,10 +600,13 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
+      ruleTabs.refreshTokenColors()
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (colorSettings.some((s) => e.affectsConfiguration(s)))
+      if (colorSettings.some((s) => e.affectsConfiguration(s))) {
         panelManager.refreshTokenColors()
+        ruleTabs.refreshTokenColors()
+      }
     })
   )
 

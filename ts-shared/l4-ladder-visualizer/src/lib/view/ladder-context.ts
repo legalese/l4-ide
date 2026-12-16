@@ -10,6 +10,9 @@ export interface LadderActions {
   unfold(id: NodeId): void
   /** A click on the name of a call drawn open: folds it to one box. */
   fold(id: NodeId): void
+  /** The mark after a call's name, or on a call folded to one box: opens the rule it calls
+   *  in a tab of its own. */
+  open(id: NodeId): void
 }
 
 const KEY = Symbol('l4-ladder')

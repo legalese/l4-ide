@@ -48,7 +48,7 @@ const readingRoom: VizFunDecl = {
 
 const mk = () => new LadderModel(readingRoom, deps)
 
-function sceneOf(m: LadderModel) {
+function sceneOf(m: LadderModel, openable = false) {
   return look({
     fn: m.drawn,
     values: nodeValues(m.drawn.body, m.valuation),
@@ -57,6 +57,7 @@ function sceneOf(m: LadderModel) {
     lamp: lampOf(m.shownVerdict, m.questionsLeft, m.declined),
     folded: m.folded,
     callNames: m.calls,
+    openable,
   })
 }
 
@@ -144,6 +145,16 @@ describe('a call drawn open', () => {
       expect(n.x).toBeGreaterThan(frame!.x)
       expect(n.x + n.w).toBeLessThan(frame!.x + frame!.w)
     }
+  })
+
+  it('has a mark after the fold mark that opens its rule in its own tab, when the host can', async () => {
+    const m = mk()
+    await m.recompute()
+    const plain = sceneOf(m).panels.find((p) => p.call)!
+    expect(plain.openX).toBeUndefined()
+    const frame = sceneOf(m, true).panels.find((p) => p.call)!
+    expect(frame.openX).toBeGreaterThan(frame.foldX!)
+    expect(frame.openX!).toBeLessThan(frame.x + frame.w)
   })
 
   it('folds to one box, and opens again; undo takes a fold back', async () => {

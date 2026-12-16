@@ -70,6 +70,9 @@ const NOTE_MISSING = 'no branch: evaluation would stop here'
 /** Room after a call's name for the mark that folds it. */
 export const FOLD_MARK = 18
 
+/** Room after that for the mark that opens the call's rule in a tab of its own. */
+export const OPEN_MARK = 20
+
 /* ------------------------------------------------------------------ output */
 
 export type LookBox = {
@@ -133,6 +136,8 @@ export interface LookPanel {
   readonly call?: boolean
   /** For a call, where the mark that folds it goes: the centre's x. */
   readonly foldX?: number
+  /** For a call, when its rule can be opened in a tab of its own, where that mark goes. */
+  readonly openX?: number
 }
 
 export interface LookWire {
@@ -192,6 +197,8 @@ export interface LookInput {
   readonly folded?: ReadonlySet<NodeId>
   /** The calls drawn open, each as written (the frame's name); else the call's label. */
   readonly callNames?: ReadonlyMap<NodeId, string>
+  /** A call drawn open has a mark that opens its rule in a tab of its own. */
+  readonly openable?: boolean
   readonly measure: Measure
   /** What the circle at the end says. */
   readonly lamp: {
@@ -426,7 +433,8 @@ export function look(input: LookInput): LookScene {
     const extra = invert ? 18 : 0
     // a call's name is code, with a fold mark after it
     const nameW = call ? Math.ceil(tw(tab, 'code')) : 0
-    const tabW = call ? nameW + 24 + FOLD_MARK : Math.ceil(tw(tab, 'tab')) + 24
+    const marks = FOLD_MARK + (input.openable ? OPEN_MARK : 0)
+    const tabW = call ? nameW + 24 + marks : Math.ceil(tw(tab, 'tab')) + 24
     return {
       k: 'frame',
       e,
@@ -695,6 +703,13 @@ export function look(input: LookInput): LookScene {
             ? {
                 call: true,
                 foldX: r1(ox + 10 + (L.nameW ?? 0) + FOLD_MARK / 2 + 4),
+                ...(input.openable
+                  ? {
+                      openX: r1(
+                        ox + 10 + (L.nameW ?? 0) + FOLD_MARK + 4 + OPEN_MARK / 2
+                      ),
+                    }
+                  : {}),
               }
             : {}),
         })

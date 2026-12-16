@@ -44,8 +44,10 @@
     simplified?: { on: boolean; available?: boolean; toggle: () => void }
     /** Show the rule in its file: a Cmd/Ctrl-click on the head. */
     onreveal?: () => void
+    /** Open the rule a call drawn open calls in a tab of its own, by the call's box. */
+    onopencall?: (call: NodeId) => void
   }
-  let { model, onunfold, simplified, onreveal }: Props = $props()
+  let { model, onunfold, simplified, onreveal, onopencall }: Props = $props()
 
   const flow = useSvelteFlow()
   const nodeTypes = { leaf: LeafNode, chip: ChipNode }
@@ -132,6 +134,7 @@
       moot: model.moot,
       folded: model.folded,
       callNames: model.calls,
+      openable: onopencall !== undefined,
       measure,
       lamp,
     })
@@ -271,7 +274,13 @@
     if (model.calls.has(id) && !model.isFolded(id)) refold(id)
   }
 
-  setLadderActions({ activate, unfold, fold })
+  function openCall(id: NodeId) {
+    if (!model.calls.has(id)) return
+    open = null
+    onopencall?.(id)
+  }
+
+  setLadderActions({ activate, unfold, fold, open: openCall })
 
   const headPieces = $derived(tokenize(model.head))
 
@@ -572,6 +581,14 @@
                   >{model.calls.has(openNode.id)
                     ? 'Open it'
                     : 'Unfold its definition'}</button
+                >
+              {/if}
+              {#if onopencall && model.calls.has(openNode.id)}
+                <button
+                  type="button"
+                  class="link"
+                  onclick={() => openCall(openNode.id)}
+                  >Open in its own tab</button
                 >
               {/if}
             </div>

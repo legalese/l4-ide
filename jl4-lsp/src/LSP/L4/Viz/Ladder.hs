@@ -18,6 +18,7 @@ module LSP.L4.Viz.Ladder (
 
   -- * Viz State helpers
   lookupAppExprMaker,
+  calledRule,
   getAtomDeps,
   InputRef (..),
   getAtomInputRefs,
@@ -167,18 +168,22 @@ data VizState = MkVizState
   , callees        :: StrictMap.Map Unique Callee
   , expansionRoom  :: !Int
     -- ^ how many more boxes the calls drawn open may add
+  , openedCalls    :: IntMap Unique
+    -- ^ each call drawn open, by its box's id: the rule it calls, which a
+    -- tab of its own can draw ('calledRule')
   }
   deriving stock (Generic)
 
 instance Show VizState where
-  show MkVizState{cfg, maxId, functionName, appExprMakers, defsForInlining, atomDeps, atomInputRefs} =
+  show MkVizState{cfg, maxId, functionName, appExprMakers, defsForInlining, atomDeps, atomInputRefs, openedCalls} =
     "MkVizState { cfg = " <> show cfg <>
     ", maxId = " <> show maxId <>
     ", functionName = " <> show functionName <>
     ", (keys of) appExprMakers =   " <> show (Map.keys appExprMakers) <>
     ", defsForInlining =  " <> show defsForInlining <>
     ", (keys of) atomDeps = " <> show (Map.keys atomDeps) <>
-    ", (keys of) atomInputRefs = " <> show (Map.keys atomInputRefs) <> " }"
+    ", (keys of) atomInputRefs = " <> show (Map.keys atomInputRefs) <>
+    ", openedCalls = " <> show openedCalls <> " }"
 
 mkInitialVizState :: VizConfig -> VizState
 mkInitialVizState cfg =
@@ -192,6 +197,7 @@ mkInitialVizState cfg =
     , atomInputRefs = Map.empty
     , callees = StrictMap.empty
     , expansionRoom = callExpansionBudget
+    , openedCalls = Map.empty
     }
 
 ------------------------------------------------------
@@ -331,6 +337,10 @@ I.e., I'm trying to hide the implementational details of VizState
 
 lookupAppExprMaker :: VizState -> V.ID -> Maybe (V.EvalAppRequestParams -> Expr Resolved)
 lookupAppExprMaker vs vid = Map.lookup vid.id vs.appExprMakers
+
+-- | The rule a call drawn open calls, by the id of the call's box.
+calledRule :: VizState -> Int -> Maybe Unique
+calledRule vs i = Map.lookup i vs.openedCalls
 
 getAtomDeps :: VizState -> IntMap IntSet
 getAtomDeps vs = vs.atomDeps
@@ -566,6 +576,7 @@ translateExpr simp = go CtxNone <=< prep
               -- place. One that is not is one box: its arguments are
               -- evaluated, not drawn, so no call in them is drawn open.
               expansion <- expansionOf e
+              for_ expansion \ _ -> recordOpened vid.id e
               args' <- case expansion of
                 Just _ -> pure []
                 Nothing -> local (\env -> env {opening = False}) (traverse (go CtxNone) args)
@@ -617,7 +628,19 @@ translateExpr simp = go CtxNone <=< prep
 
     -- | A call drawn open: 'expansionOf' on a leaf.
     openCall :: Expr Resolved -> IRExpr -> Viz IRExpr
-    openCall e leaf = (`V.withExpansion` leaf) <$> expansionOf e
+    openCall e leaf = do
+      expansion <- expansionOf e
+      case (expansion, leaf) of
+        (Just _, V.UBoolVar vid _ _ _ _ _) -> recordOpened vid.id e
+        (Just _, V.App vid _ _ _ _) -> recordOpened vid.id e
+        _ -> pure ()
+      pure (V.withExpansion expansion leaf)
+
+    -- | The rule a call drawn open calls, by its box's id ('calledRule').
+    recordOpened :: Int -> Expr Resolved -> Viz ()
+    recordOpened i = \ case
+      App _ (Ref _ u _) _ -> #openedCalls %= Map.insert i u
+      _ -> pure ()
 
     -- | In the editor's drawing ('openCalls'), a call of a boolean rule of the
     -- module carries the rule's body with the call's arguments in place,
