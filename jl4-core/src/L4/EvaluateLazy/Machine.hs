@@ -3082,14 +3082,13 @@ lockstepPause g = do
           let maybeOpen j = j /= i && j `notElem` map fst ls.lsDropped && j `notElem` map fst ls.lsHeld
                 && case drop j ls.lsSlots of { SlotDone (ValBreached _) : _ -> False; _ -> True }
           held <- case ls.lsOp of
-            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> lostIn segment >>= \ isLost ->
-             (if isLost then settledRandIn segment else pure Nothing) >>= \ case
-              Just _ -> do
+            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> lostIn segment >>= \ case
+              True -> do
                 let n = waitingIn segment
                 closedRef <- asks (.closes)
                 liftIO (modifyIORef' closedRef (+ n))
                 pure [(i, n)]
-              Nothing -> pure []
+              False -> pure []
             _ -> pure []
           lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotPaused po) ls.lsSlots, lsHeld = held <> ls.lsHeld}
         _ -> internalException $ RuntimeTypeError
@@ -3128,31 +3127,33 @@ readLostAlternatives :: LockstepFrame -> Machine LockstepFrame
 readLostAlternatives ls
   | ValROr <- ls.lsOp = do
       let waiting = [ (i, po) | (i, SlotPaused po) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
-      readings <- for waiting \ (i, po) -> do
-        isLost <- lostIn po.poFrames
-        reading <- if isLost then settledRandIn po.poFrames else pure Nothing
-        pure (i, po, isLost, reading)
-      let lost = [ (i, po, r, logs) | (i, po, _, Just (r, logs)) <- readings ]
-          open = [ i | (i, _, False, _) <- readings ]
+      flags <- for waiting \ (i, po) -> (i, po,) <$> lostIn po.poFrames
+      let open = [ i | (i, _, False) <- flags ]
           settles = or [ True | SlotDone ValFulfilled <- ls.lsSlots ]
           done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
       doneLost <- for done \ case
         ValBreached r -> not . isProvisional <$> provisionalAt (Just ls.lsEvents) True r
         _             -> pure False
       let allLost = null open && and doneLost
-      if null lost || (null open && not settles)
-        then do
-          -- every lost alternative runs on: those read when they paused
-          -- count as open again
-          let restored = sum (map snd ls.lsHeld)
-          when (restored > 0) do
-            closedRef <- asks (.closes)
-            liftIO (modifyIORef' closedRef (subtract restored))
-          pure ls {lsHeld = [], lsAllLost = allLost}
+      -- the breaches are read only for the alternatives that are dropped:
+      -- reading one walks the whole compound, which would be done again at
+      -- every level of a chain of nested RORs
+      lost <- if null open && not settles
+        then pure []
+        else fmap catMaybes $ for [ (i, po) | (i, po, True) <- flags ] \ (i, po) ->
+          fmap (\ (r, logs) -> (i, po, r, logs)) <$> settledRandIn po.poFrames
+      -- an alternative held when it paused and not dropped now, because no
+      -- other is open or its breach cannot be read, counts as open again
+      let restored = sum [ n | (i, n) <- ls.lsHeld, i `notElem` [ j | (j, _, _, _) <- lost ] ]
+      when (restored > 0) do
+        closedRef <- asks (.closes)
+        liftIO (modifyIORef' closedRef (subtract restored))
+      if null lost
+        then pure ls {lsHeld = [], lsAllLost = allLost}
         else do
           for_ lost \ (i, po, _, logs) -> do
             logs
-            -- one read when it paused is no longer counted as open already
+            -- one held when it paused is no longer counted as open already
             if i `elem` map fst ls.lsHeld then unwindPaused po else dropPaused po
           -- after the drops, which unwind state-restoring frames of their own
           setDyn ls.lsBase
@@ -3290,9 +3291,13 @@ settledRandIn = \ case
       Lockstep inner : under
         | all passesOn under -> case inner.lsOp of
             ValRAnd -> randBreachIn inner
-            ValROr  -> rorOpenIn inner >>= \ case
-              Just Nothing -> pure (Just Nothing)
-              _            -> rorBreachIn inner
+            -- walked once: an ROR that found every alternative lost at the
+            -- end of its last round ('lsAllLost') is read for its breach,
+            -- any other for an open alternative; walking it both ways would
+            -- double the work at every level of nested RORs
+            ValROr
+              | inner.lsAllLost -> rorBreachIn inner
+              | otherwise       -> rorOpenIn inner
       fs | all plainWait fs -> pure (Just Nothing)
       _ -> pure Nothing
     -- an ROR run in step inside a waiting operand: not lost yet if one of
