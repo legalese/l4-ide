@@ -1,8 +1,9 @@
 {-# LANGUAGE OverloadedRecordDot, PatternSynonyms, TupleSections #-}
 -- | Type-check a source text the way the language server does, and return the
 -- checked module with the identifier of its document.
-module CheckSource (checkSource) where
+module CheckSource (checkSource, checkSourceBeside) where
 
+import Data.Foldable (for_)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
@@ -20,10 +21,16 @@ import LSP.L4.Rules (TypeCheckResult, pattern TypeCheck)
 -- | Check @source@ as a file called @stem.l4@. Two sources checked under different
 -- stems are two documents (two URIs), as two files are.
 checkSource :: String -> T.Text -> IO (VersionedTextDocumentIdentifier, TypeCheckResult)
-checkSource stem source = do
+checkSource = checkSourceBeside []
+
+-- | 'checkSource', with other files beside it (by stem) for it to IMPORT.
+checkSourceBeside :: [(String, T.Text)] -> String -> T.Text -> IO (VersionedTextDocumentIdentifier, TypeCheckResult)
+checkSourceBeside others stem source = do
   tmp <- getTemporaryDirectory
-  let path = tmp </> "jl4-lsp-test-check-source" </> (stem <> ".l4")
+  let dir = tmp </> "jl4-lsp-test-check-source"
+      path = dir </> (stem <> ".l4")
   createDirectoryIfMissing True (takeDirectory path)
+  for_ others \ (s, t) -> T.writeFile (dir </> (s <> ".l4")) t
   T.writeFile path source
   evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
   (_, mRes) <- oneshotL4ActionAndErrors evalConfig path \nfp -> do

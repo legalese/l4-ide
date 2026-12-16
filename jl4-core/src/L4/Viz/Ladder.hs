@@ -32,7 +32,10 @@ module L4.Viz.Ladder
     -- * Calls drawn open (shared with LSP)
   , Callee(..)
   , calleesOf
+  , importedCallees
   , calleeBody
+  , readThroughRecords
+  , unfoldConsider
   , callAsWritten
   , callExpansionBudget
   ) where
@@ -51,9 +54,11 @@ import qualified Data.List as List
 import Optics.State.Operators ((<%=), (%=))
 import Optics
 import Control.Monad.Extra (unlessM)
+import Control.Applicative ((<|>))
 import qualified Data.Text.Encoding as TextEncoding
 
 import qualified L4.Crypto.UUID5 as UUID5
+import L4.API.EmbeddedLibraries (embeddedLibraryNames)
 
 import qualified L4.TypeCheck as TC
 import L4.Annotation
@@ -149,6 +154,9 @@ data VizState = MkVizState
     -- ^ the editor's drawing: a call of a boolean rule of the module is drawn
     -- open ('openCall'), and a call is labelled as written
   , callees        :: StrictMap.Map L4.Syntax.Unique Callee
+  , imported       :: StrictMap.Map L4.Syntax.Unique Callee
+    -- ^ the rules of the modules this one imports ('importedCallees'), drawn
+    -- open as the module's own are
   , expansionRoom  :: !Int
     -- ^ how many more boxes the calls drawn open may add
   }
@@ -174,6 +182,7 @@ mkInitialState cases uri mod' subst simp = MkVizState
   , missingCases = cases
   , openCalls = False
   , callees = StrictMap.empty
+  , imported = StrictMap.empty
   , expansionRoom = callExpansionBudget
   }
 
@@ -282,7 +291,7 @@ visualize :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution 
 visualize uri uriText version mod' subst simplify =
   case findVisualizableDecide mod' of
     Nothing -> Left InvalidProgramNoDecidesFound
-    Just decide -> fmap fst $ visualizeDecideWithState False noMissingCases uri uriText version mod' subst simplify decide
+    Just decide -> fmap fst $ visualizeDecideWithState Nothing noMissingCases uri uriText version mod' subst simplify decide
 
 -- | Visualize a specific DECIDE by function name.
 -- Returns Nothing if the function is not found or not visualizable.
@@ -304,25 +313,28 @@ visualizeByNameWithCases cases uri uriText version mod' subst simplify targetNam
 
 -- | 'visualizeByNameWithState', with the missing cases.
 visualizeByNameWithStateAndCases :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
-visualizeByNameWithStateAndCases = visualizeByNameWith False
+visualizeByNameWithStateAndCases = visualizeByNameWith Nothing
 
 -- | The editor's drawing of a rule ('visualizeByNameWithStateAndCases'): a
 -- call of a boolean rule of the module is drawn open, and a call is labelled
 -- as written. The query plan the editor asks with is drawn the same way, so
 -- its questions read as the drawing does.
-editorLadderByName :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
-editorLadderByName = visualizeByNameWith True
+--
+-- The rules of the modules it imports ('importedCallees') are drawn open too.
+editorLadderByName :: StrictMap.Map L4.Syntax.Unique Callee -> MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
+editorLadderByName imports = visualizeByNameWith (Just imports)
 
-visualizeByNameWith :: Bool -> MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
+-- | 'Just' the imported rules: the editor's drawing ('editorLadderByName').
+visualizeByNameWith :: Maybe (StrictMap.Map L4.Syntax.Unique Callee) -> MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
 visualizeByNameWith open cases uri uriText version mod' subst simplify targetName =
   case findDecideByName mod' targetName of
     Nothing -> Left InvalidProgramNoDecidesFound
     Just decide -> visualizeDecideWithState open cases uri uriText version mod' subst simplify decide
 
 -- | Internal: visualize a specific Decide, returning both the info and state.
-visualizeDecideWithState :: Bool -> MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
+visualizeDecideWithState :: Maybe (StrictMap.Map L4.Syntax.Unique Callee) -> MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
 visualizeDecideWithState open cases uri uriText version mod' subst simplify decide =
-  let initialState = (mkInitialState cases uri mod' subst simplify) { openCalls = open }
+  let initialState = (mkInitialState cases uri mod' subst simplify) { openCalls = isJust open, imported = fromMaybe StrictMap.empty open }
       verDocId = MkVersionedDocId uriText version
       (result, finalState) = (vizProgram verDocId decide).getViz initialEnv initialState
   in fmap (, finalState) result
@@ -446,36 +458,245 @@ writtenAt x = do
 -- Calls drawn open
 ------------------------------------------------------
 
--- | A rule of the module, as a call of it is drawn open: its head, its
--- parameters in the order a call gives them, and its body.
+-- | A rule of the module, or of a module it imports, as a call of it is drawn
+-- open: its head, its parameters in the order a call gives them, and its body.
 data Callee = MkCallee
   { form   :: AppForm Resolved
   , params :: [L4.Syntax.Unique]
   , body   :: Expr Resolved
+    -- ^ its types read with its own module's substitution, so that they read
+    -- the same in a drawing of another module's rule
+  , returnsBoolean :: Bool
   }
 
--- | The module's rules, by their names' uniques. A rule written with LETs has
--- them read through, as the rule's own drawing has.
-calleesOf :: Module Resolved -> StrictMap.Map L4.Syntax.Unique Callee
-calleesOf = StrictMap.fromList . foldTopLevelDecides \ (MkDecide _ _ form@(MkAppForm _ n args _) body) ->
-  [(getUnique n, MkCallee form (map getUnique args) (either (const body) id (Transform.inlineLetsForViz body)))]
+-- | A module's rules, by their names' uniques, read with the module's own
+-- substitution. A rule written with LETs has them read through, as the rule's
+-- own drawing has.
+calleesOf :: NormalizedUri -> TC.Substitution -> Module Resolved -> StrictMap.Map L4.Syntax.Unique Callee
+calleesOf uri subst = StrictMap.fromList . foldTopLevelDecides \ (MkDecide _ _ form@(MkAppForm _ n args _) body0) ->
+  let body = carameliseExpr (TC.applyFinalSubstitution subst uri (either (const body0) id (Transform.inlineLetsForViz body0)))
+  in [(getUnique n, MkCallee form (map getUnique args) body (booleanTyped (getAnno body)))]
+
+-- | The rules of the modules a file imports ('calleesOf' each), by module
+-- name: a call of one is drawn open as a call of a rule of the file is. The
+-- libraries L4 comes with are not: their rules are drawn as they are called.
+importedCallees :: [(Text, NormalizedUri, TC.Substitution, Module Resolved)] -> StrictMap.Map L4.Syntax.Unique Callee
+importedCallees mods = foldMap (\ (_, uri, subst, m) -> calleesOf uri subst m)
+  [ x | x@(name, _, _, _) <- mods, name `notElem` embeddedLibraryNames ]
+
+-- | Is this, as typed, a BOOLEAN? Read off a type no substitution is left to
+-- apply to ('calleesOf').
+booleanTyped :: Anno -> Bool
+booleanTyped = \case
+  Anno {extra = Extension {resolvedInfo = Just (TypeInfo (TyApp _ (Ref _ u _) []) _)}} -> u == TC.booleanUnique
+  _ -> False
 
 -- | The rule's body with the call's arguments in place of its parameters, or
 -- 'Nothing' when the call does not give every parameter, or the body applies a
--- parameter (one that is a function).
-calleeBody :: Callee -> [Expr Resolved] -> Maybe (Expr Resolved)
-calleeBody callee args
+-- parameter (one that is a function). Where the body reads a field of a
+-- record the call gives written out, it reads what the record says there
+-- (@(Member WITH years IS y)'s years@ is @y@), and a call in it of a rule that
+-- works out a value, given such a record, is read through
+-- ('readThroughRecords'). One pass over the rule's body: the arguments are
+-- not gone through again, so calls nested in calls cost no more than they add.
+calleeBody :: StrictMap.Map L4.Syntax.Unique Callee -> Callee -> [Expr Resolved] -> Maybe (Expr Resolved)
+calleeBody = calleeBodyWithin recordFuel
+
+calleeBodyWithin :: Int -> StrictMap.Map L4.Syntax.Unique Callee -> Callee -> [Expr Resolved] -> Maybe (Expr Resolved)
+calleeBodyWithin fuel callees callee args
   | length callee.params /= length args = Nothing
   | anyOf (cosmosOf (gplate @(Expr Resolved))) applies callee.body = Nothing
-  | otherwise = Just (carameliseExpr (transformOf (gplate @(Expr Resolved)) inPlace callee.body))
+  | otherwise = Just (substituteReading fuel callees (zip callee.params args) callee.body)
   where
     given = StrictMap.fromList (zip callee.params args)
-    inPlace = \case
-      App _ (Ref _ u _) [] | Just a <- StrictMap.lookup u given -> a
-      x -> x
     applies = \case
       App _ (Ref _ u _) (_ : _) -> StrictMap.member u given
       _ -> False
+
+-- | The names given in place, in one pass: a field of a record written out
+-- read where it is read, and a call of a rule that works out a value, given
+-- a record written out, read through ('calleeBody').
+substituteReading :: Int -> StrictMap.Map L4.Syntax.Unique Callee -> [(L4.Syntax.Unique, Expr Resolved)] -> Expr Resolved -> Expr Resolved
+substituteReading fuel callees binds = transformOf (gplate @(Expr Resolved)) (readCall fuel callees . readField . inPlace)
+  where
+    given = StrictMap.fromList binds
+    inPlace = \case
+      App _ (Ref _ u _) [] | Just a <- StrictMap.lookup u given -> a
+      x -> x
+
+-- | How deep calls given records are read through, each inside the last.
+recordFuel :: Int
+recordFuel = 8
+
+-- | A field of a record written out where it is read: @(Model WITH x IS a)'s
+-- x@ is @a@. A call given a record has its rule's inputs read this way, so
+-- its boxes name what the caller gave.
+readField :: Expr Resolved -> Expr Resolved
+readField = \case
+  Proj _ (AppNamed _ _ fields _) f
+    | a : _ <- [ a | MkNamedExpr _ n a <- fields, getUnique n == getUnique f ] -> a
+  x -> x
+
+-- | A call of a rule that works out a value (not a BOOLEAN), given a record
+-- written out, read through: @`cumulative compute of` (Model WITH …)@ is what
+-- the rule works out, in the record's fields. A call given names is left as
+-- written.
+readThroughRecords :: StrictMap.Map L4.Syntax.Unique Callee -> Expr Resolved -> Expr Resolved
+readThroughRecords callees = transformOf (gplate @(Expr Resolved)) (readCall recordFuel callees . readField)
+
+readCall :: Int -> StrictMap.Map L4.Syntax.Unique Callee -> Expr Resolved -> Expr Resolved
+readCall fuel callees = \case
+  App _ (Ref _ u _) args
+    | fuel > 0
+    , any isRecord args
+    , Just callee <- StrictMap.lookup u callees
+    , not callee.returnsBoolean
+    , Just body <- calleeBodyWithin (fuel - 1) callees callee args -> body
+  x -> x
+  where
+    isRecord = \case
+      AppNamed {} -> True
+      _ -> False
+
+-- | A CONSIDER of a value that a WHERE, or a rule the drawing can read
+-- ('Callee'), works out, read through it: the CONSIDERs and IFs that value
+-- is made of are drawn in its place, and where one of them gives a value
+-- whose constructor is known (@JUST x@, @NOTHING@, a case of an enumeration),
+-- the arm of this CONSIDER that the value matches is drawn there, its names
+-- given what the value holds. 'Nothing' when there is nothing to read
+-- through. Also the definitions read, which a drawing of the result must not
+-- read again.
+unfoldConsider
+  :: StrictMap.Map L4.Syntax.Unique Callee
+  -> [LocalDecl Resolved]
+  -> Set L4.Syntax.Unique   -- ^ definitions not to read (being drawn already)
+  -> Module Resolved
+  -> Anno -> Expr Resolved -> [Branch Resolved]
+  -> Maybe (Expr Resolved, Set L4.Syntax.Unique)
+unfoldConsider callees locals0 skip m ann0 scrutinee0 branches0 =
+  case runState (caseOf (8 :: Int) locals0 ann0 branches0 scrutinee0) (Set.empty, False) of
+    (Just e, (used, False)) -> Just (e, used)
+    _ -> Nothing
+  where
+    -- A CONSIDER (its annotation and its arms) of this value: 'Nothing' when
+    -- there is nothing to read through.
+    -- The state: the definitions read, and whether some part of the value is
+    -- known (a literal, a constructor) but no arm can be told to match it:
+    -- then the drawing would hold a CONSIDER of a value written out, and
+    -- reading through is given up.
+    caseOf :: Int -> [LocalDecl Resolved] -> Anno -> [Branch Resolved] -> Expr Resolved -> State (Set L4.Syntax.Unique, Bool) (Maybe (Expr Resolved))
+    caseOf 0 _ _ _ _ = pure Nothing
+    caseOf n locals ann branches s = case s of
+      -- The value is a CONSIDER's: each of its arms gives this CONSIDER's
+      -- arms the value it gives. Itself a CONSIDER of a value read through,
+      -- it is read through in turn.
+      Consider a s' bs -> do
+        bs' <- for bs \ (MkBranch ba lhs e) -> MkBranch ba lhs <$> into e
+        inner <- caseOf (n - 1) locals (retype a) bs' s'
+        pure (Just (fromMaybe (Consider (retype a) s' bs') inner))
+      IfThenElse a c t f -> (\t' f' -> Just (IfThenElse (retype a) c t' f')) <$> into t <*> into f
+      MultiWayIf a gs f -> (\gs' f' -> Just (MultiWayIf (retype a) gs' f'))
+        <$> for gs (\ (MkGuardedExpr ga c e) -> MkGuardedExpr ga c <$> into e)
+        <*> into f
+      Where a e ds -> fmap (\e' -> Where (retype a) e' ds) <$> caseOf n (ds <> locals) ann branches e
+      _ | Just r <- select branches s -> pure (Just r)
+      App _ (Ref _ u _) args
+        | not (Set.member u skip)
+        , Just body <- definition locals u args -> do
+            modify (first (Set.insert u))
+            caseOf (n - 1) locals ann branches body
+      _ -> pure Nothing
+      where
+        -- A part of the value that gives this CONSIDER's arms is a BOOLEAN,
+        -- as the CONSIDER is.
+        retype :: Anno -> Anno
+        retype a = a {extra = a.extra {resolvedInfo = ann.extra.resolvedInfo}}
+        into e = caseOf (n - 1) locals ann branches e >>= \case
+          Just e' -> pure e'
+          Nothing -> do
+            when (known e) (modify (second (const True)))
+            pure (Consider ann e branches)
+        known = \case
+          Lit {} -> True
+          App _ c _ -> Set.member (getUnique c) (constructorsOf branches)
+          _ -> False
+
+    -- What a name and the arguments of a call of it stand for: a WHERE's
+    -- definition, or a rule's body.
+    definition locals u args =
+      listToMaybe
+        [ substituteReading recordFuel callees (zip (map getUnique ps) args) body
+        | LocalDecide _ (MkDecide _ _ (MkAppForm _ n ps _) body) <- locals
+        , getUnique n == u
+        , length ps == length args
+        ]
+      <|> (StrictMap.lookup u callees >>= \c -> calleeBody callees c args)
+
+    -- A value whose constructor is known: the first arm it matches, with what
+    -- it holds in place of the names the arm's pattern binds.
+    select :: [Branch Resolved] -> Expr Resolved -> Maybe (Expr Resolved)
+    select branches = \case
+      v@(App _ c _) | Set.member (getUnique c) (constructorsOf branches) -> firstArm (constructorsOf branches) v branches
+      v@(Lit {}) -> firstArm (constructorsOf branches) v branches
+      _ -> Nothing
+
+    constructorsOf :: [Branch Resolved] -> Set L4.Syntax.Unique
+    constructorsOf branches = Set.fromList $
+      [TC.trueUnique, TC.falseUnique, TC.justUnique, TC.nothingUnique]
+      <> maybe [] (map (.unique)) (Lanes.constructorsOfPatterns m pats)
+      <> concatMap patternHeads pats
+      where pats = [ p | MkBranch _ (When _ p) _ <- branches ]
+    patternHeads = \case
+      PatApp _ c ps -> getUnique c : concatMap patternHeads ps
+      PatExpr _ (App _ c []) -> [getUnique c]
+      PatCons _ a b -> patternHeads a <> patternHeads b
+      _ -> []
+
+    firstArm _ _ [] = Nothing
+    firstArm ctors v (MkBranch _ lhs body : rest) = case lhs of
+      Otherwise _ -> Just body
+      When _ p -> case matchPattern ctors p v of
+        Matches binds -> Just (substituteNames binds body)
+        Fails -> firstArm ctors v rest
+        Unknown -> Nothing
+
+    matchPattern :: Set L4.Syntax.Unique -> Pattern Resolved -> Expr Resolved -> Match
+    matchPattern ctors p v = case p of
+      PatVar _ n -> Matches [(getUnique n, v)]
+      PatLit _ l -> literal l
+      PatExpr _ (Lit _ l) -> literal l
+      PatExpr _ (App a c []) -> matchPattern ctors (PatApp a c []) v
+      PatApp _ c ps -> case v of
+        App _ c' vs
+          | Set.member (getUnique c') ctors ->
+              if getUnique c /= getUnique c' then Fails
+              else if length ps /= length vs then Unknown
+              else foldr (alsoMatches . uncurry (matchPattern ctors)) (Matches []) (zip ps vs)
+        _ -> Unknown
+      _ -> Unknown
+      where
+        literal l = case v of
+          Lit _ l' | sameLiteral l l' -> Matches []
+                   | otherwise -> Fails
+          _ -> Unknown
+        sameLiteral (NumericLit _ a) (NumericLit _ b) = a == b
+        sameLiteral (StringLit _ a) (StringLit _ b) = a == b
+        sameLiteral _ _ = False
+
+    alsoMatches Fails _ = Fails
+    alsoMatches _ Fails = Fails
+    alsoMatches Unknown _ = Unknown
+    alsoMatches _ Unknown = Unknown
+    alsoMatches (Matches a) (Matches b) = Matches (a <> b)
+
+data Match = Matches [(L4.Syntax.Unique, Expr Resolved)] | Fails | Unknown
+
+-- | These names, each read as the expression given for it.
+substituteNames :: [(L4.Syntax.Unique, Expr Resolved)] -> Expr Resolved -> Expr Resolved
+substituteNames [] = id
+substituteNames binds = transformOf (gplate @(Expr Resolved)) \case
+  App _ (Ref _ u _) [] | Just a <- lookup u binds -> a
+  x -> x
 
 -- | A call of a rule of the module as its rule's head reads
 -- ('decideHead'), with the call's arguments in place of its parameters:
@@ -485,19 +706,26 @@ callAsWritten :: StrictMap.Map L4.Syntax.Unique Callee -> Expr Resolved -> Text
 callAsWritten callees e = fromMaybe (prettyLayout e) case e of
   App _ (Ref _ u _) args@(_ : _) -> do
     callee <- StrictMap.lookup u callees
-    headWith callee.form (map argumentText args)
+    let MkAppForm _ _ ps _ = callee.form
+    headWith callee.form (zipWith argumentText ps args)
   _ -> Nothing
 
 -- | An argument of a call, in a head: a name, a literal or a field of one as
 -- written, anything else printed, in brackets (@`is even` (n MINUS 1)@). The
--- source's text of a larger expression need not read back whole.
-argumentText :: Expr Resolved -> Text
-argumentText a
+-- source's text of a larger expression need not read back whole. A record
+-- written out, or anything longer than a short phrase, is the parameter's own
+-- name (@member `may borrow rare books under` policy@): the boxes in the frame
+-- say what it holds.
+argumentText :: Resolved -> Expr Resolved -> Text
+argumentText param a
   | plain a, Just (_, t) <- writtenAt a = t
+  | AppNamed {} <- a = paramText
+  | Text.length printed > 40 || Text.any (== '\n') printed = paramText
   | Text.any (== ' ') printed = "(" <> printed <> ")"
   | otherwise = printed
   where
     printed = prettyLayout a
+    paramText = maybe (mkPrettyVizName param).label snd (writtenAt param)
     plain = \case
       App _ _ [] -> True
       Lit _ _ -> True
@@ -536,13 +764,17 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppFor
   let funName = mkPrettyVizName funResolved
   assign #functionName funName.label
   assign #defsForInlining =<< collectDefsForInlining
-  assign #callees . calleesOf =<< use #module'
+  imported <- use #imported
+  assign #callees =<< (\ uri subst m -> calleesOf uri subst m <> imported) <$> use #moduleUri <*> use #substitution <*> use #module'
   shouldSimplify <- getShouldSimplify
   vid <- getFresh
   -- A call of the rule itself, in its own body, is a box: the rule is already
   -- drawn.
+  open <- use #openCalls
+  callees <- use #callees
+  let readThrough = if open then readThroughRecords callees else id
   vizBody <- local (\env -> env {expanding = Set.insert (getUnique funResolved) env.expanding}) $
-    withinClauseBudget readsThrough (translateExpr shouldSimplify (carameliseExpr body))
+    withinClauseBudget readsThrough (translateExpr shouldSimplify (readThrough (carameliseExpr body)))
   -- The same limit on what is drawn as where a CONSIDER is drawn as rows (see
   -- 'Transform.clauseGroupLadderBudget'). A rule that was not written as
   -- clauses, or whose first clause names each input as the GIVEN does (or is
@@ -625,10 +857,16 @@ translateExpr simp = go . prep
             openCall e =<< leafWithLabel (callLabel e) e
 
       -- A CONSIDER, IF or BRANCH whose arms are BOOLEAN is drawn as lanes,
-      -- the first that matches taken. Any other is one leaf, as before.
+      -- the first that matches taken. Any other is one leaf, as before. In
+      -- the editor's drawing, a CONSIDER of a value a WHERE or a rule works
+      -- out is drawn as the choices that value is made of ('unfoldConsider').
       Consider ann scrutinee branches -> do
-        lanes <- armsAreBoolean e [ b | MkBranch _ _ b <- branches ]
-        if lanes then translateConsider ann scrutinee branches else leafFromExpr e
+        readThrough <- unfoldedConsider ann scrutinee branches
+        case readThrough of
+          Just drawn -> pure drawn
+          Nothing -> do
+            lanes <- armsAreBoolean e [ b | MkBranch _ _ b <- branches ]
+            if lanes then translateConsider ann scrutinee branches else leafFromExpr e
 
       IfThenElse _ c t f -> do
         lanes <- armsAreBoolean e [t, f]
@@ -640,6 +878,25 @@ translateExpr simp = go . prep
         if lanes then translateConditions "OTHERWISE" rows f else leafFromExpr e
 
       _ -> leafFromExpr e
+
+    -- | 'unfoldConsider', drawn, where calls are drawn open. Its boxes count
+    -- as a call's do: past 'callExpansionBudget', the CONSIDER is drawn as
+    -- written.
+    unfoldedConsider :: Anno -> Expr Resolved -> [Branch Resolved] -> Viz (Maybe IRExpr)
+    unfoldedConsider ann scrutinee branches = do
+      open <- use #openCalls
+      env <- ask
+      boolean <- hasBooleanType ann
+      if not (open && env.opening && env.drawLanes && boolean) then pure Nothing else do
+        callees <- use #callees
+        mod' <- use #module'
+        case unfoldConsider callees env.localDecls env.expanding mod' ann scrutinee branches of
+          Nothing -> pure Nothing
+          Just (e', read') -> do
+            before <- get
+            let inside env' = env' {expanding = read' <> env'.expanding, counted = True}
+            (Just <$> local inside (go e'))
+              `catchError` \_ -> Nothing <$ put before
 
     -- | A call drawn open: 'expansionOf' on a leaf.
     openCall :: Expr Resolved -> IRExpr -> Viz IRExpr
@@ -667,7 +924,7 @@ translateExpr simp = go . prep
           , room > 0
           , not (Set.member u env.expanding)
           , Just callee <- StrictMap.lookup u callees
-          , Just body <- calleeBody callee args
+          , Just body <- calleeBody callees callee args
           , not (simp && Transform.simplifiedSize body > toInteger Transform.simplifiedLadderBudget) -> do
               boolean <- hasBooleanType (getAnno callee.body)
               if not boolean then pure Nothing else do

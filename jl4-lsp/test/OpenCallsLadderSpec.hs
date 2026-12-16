@@ -4,6 +4,9 @@
 -- caller's ladder ('V.App' and 'V.UBoolVar' @expansion@). The service's ladder
 -- does not. Both editor ladders (the language server's and the browser's) draw
 -- the same calls alike, name each as written, and say where the rule starts.
+-- They open the rules of the files the file imports too (not the libraries'),
+-- and read a CONSIDER of a value the rule works out through to what the value
+-- depends on.
 module OpenCallsLadderSpec (spec) where
 
 import Control.Exception (evaluate)
@@ -20,11 +23,11 @@ import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..)
 import qualified L4.Viz.Ladder as Core
 import L4.Viz.Lanes (missingCasesFrom)
 import qualified L4.Viz.VizExpr as V
-import LSP.L4.Actions (vizConfigOf)
+import LSP.L4.Actions (importsOf, vizConfigOf)
 import LSP.L4.Rules (TypeCheckResult (..))
 import qualified LSP.L4.Viz.Ladder as Ladder
 
-import CheckSource (checkSource)
+import CheckSource (checkSource, checkSourceBeside)
 
 import Test.Hspec
 
@@ -109,11 +112,195 @@ spec = describe "a call of another rule of the file" $ do
       f <- either (fail . T.unpack) pure (ladder readingRoom)
       Aeson.decode (Aeson.encode f) `shouldBe` Just f
 
+  it "opens a rule of an imported file, called with records, but not a library's" $ do
+    (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+    for_ (editorLadders ver tc) \ ladder -> do
+      f <- either (fail . T.unpack) pure (ladder "`the visitor may borrow rare books`")
+      outline f.body `shouldBe`
+        [ "AND"
+        , "  [member `may borrow rare books under` policy] OPEN"
+        , "      OR"
+        , "        [years AT LEAST 5]"
+        , "        [`guest pass`]"
+        , "  [even OF years]"
+        ]
+
+  it "reads a CONSIDER of a WHERE value through to what the value depends on" $ do
+    (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+    for_ (editorLadders ver tc) \ ladder -> do
+      f <- either (fail . T.unpack) pure (ladder "`the loan is overdue`")
+      outline f.body `shouldBe`
+        [ "CONSIDER `day the book was renewed`"
+        , "  WHEN NOTHING"
+        , "    CONSIDER `day the book was borrowed`"
+        , "      WHEN NOTHING"
+        , "        FALSE"
+        , "      WHEN JUST borrowed"
+        , "        [`day of return` GREATER THAN (borrowed PLUS 21)]"
+        , "  WHEN JUST renewed"
+        , "    CONSIDER `day the book was borrowed`"
+        , "      WHEN NOTHING"
+        , "        [`day of return` GREATER THAN (renewed PLUS 21)]"
+        , "      WHEN JUST borrowed"
+        , "        [`day of return` GREATER THAN (`the later of` OF (borrowed PLUS 21), (renewed PLUS 21))]"
+        ]
+
+  it "reads a CONSIDER of a call of a rule through to what the rule depends on" $ do
+    (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+    for_ (editorLadders ver tc) \ ladder -> do
+      f <- either (fail . T.unpack) pure (ladder "`the book came back late`")
+      outline f.body `shouldBe`
+        [ "CONSIDER `day the book was borrowed`"
+        , "  WHEN NOTHING"
+        , "    FALSE"
+        , "  WHEN JUST borrowed"
+        , "    [`day of return` GREATER THAN (borrowed PLUS 21)]"
+        ]
+
+  it "reads a CONSIDER of a number a rule works out through to the arm each number takes" $ do
+    (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+    for_ (editorLadders ver tc) \ ladder -> do
+      f <- either (fail . T.unpack) pure (ladder "`may use the archive`")
+      outline f.body `shouldBe`
+        [ "BRANCH"
+        , "  IF"
+        , "    [years AT LEAST 10]"
+        , "  THEN"
+        , "    TRUE"
+        , "  IF"
+        , "    [years AT LEAST 5]"
+        , "  THEN"
+        , "    [`guest pass`]"
+        , "  OTHERWISE"
+        , "    FALSE"
+        ]
+
+  it "leaves a CONSIDER of a value alone in the service's ladder" $ do
+    (ver, tc) <- checkSourceBeside [("lending-terms", lendingTerms)] "lending" lending
+    d <- maybe (fail "no rule") pure (ruleNamed tc "`the loan is overdue`")
+    (info, _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure
+      (Ladder.doVisualize d (Ladder.mkVizConfig ver tc.module' tc.substitution False))
+    take 1 (outline info.funDecl.body) `shouldBe` ["CONSIDER `due day`"]
+
 fixture :: FilePath
 fixture = "../jl4/examples/ok/ladder-helper-calls.l4"
 
 readingRoom :: T.Text
 readingRoom = "`may enter the reading room`"
+
+-- | A file of lending terms, and a file that imports it: calls of its rules
+-- with records, a library's rule, and CONSIDERs of values the rules work out.
+lendingTerms, lending :: T.Text
+lendingTerms = T.unlines
+  [ "DECLARE Member HAS"
+  , "    `years of membership` IS A NUMBER"
+  , "    `holds a guest pass` IS A BOOLEAN"
+  , ""
+  , "DECLARE Policy HAS"
+  , "    `years for long-standing members` IS A NUMBER"
+  , ""
+  , "GIVEN member IS A Member"
+  , "      policy IS A Policy"
+  , "GIVETH A BOOLEAN"
+  , "member `may borrow rare books under` policy MEANS"
+  , "        member's `years of membership` AT LEAST policy's `years for long-standing members`"
+  , "    OR  member's `holds a guest pass`"
+  ]
+lending = T.unlines
+  [ "IMPORT prelude"
+  , "IMPORT `lending-terms`"
+  , ""
+  , "GIVEN years IS A NUMBER"
+  , "      `guest pass` IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the visitor may borrow rare books` MEANS"
+  , "        (Member WITH `years of membership` IS years, `holds a guest pass` IS `guest pass`) `may borrow rare books under` (Policy WITH `years for long-standing members` IS 5)"
+  , "    AND even years"
+  , ""
+  , "GIVEN a IS A NUMBER"
+  , "      b IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the later of` a b MEANS IF a AT LEAST b THEN a ELSE b"
+  , ""
+  , "GIVEN `day of return` IS A NUMBER"
+  , "      `day the book was borrowed` IS A MAYBE NUMBER"
+  , "      `day the book was renewed` IS A MAYBE NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`the loan is overdue` MEANS"
+  , "    CONSIDER `due day`"
+  , "        WHEN NOTHING THEN FALSE"
+  , "        WHEN JUST due THEN `day of return` GREATER THAN due"
+  , "    WHERE"
+  , "        `three weeks after borrowing` MEANS"
+  , "            CONSIDER `day the book was borrowed`"
+  , "                WHEN NOTHING THEN NOTHING"
+  , "                WHEN JUST borrowed THEN JUST (borrowed PLUS 21)"
+  , "        `due day` MEANS"
+  , "            CONSIDER `day the book was renewed`"
+  , "                WHEN NOTHING THEN `three weeks after borrowing`"
+  , "                WHEN JUST renewed THEN"
+  , "                    CONSIDER `three weeks after borrowing`"
+  , "                        WHEN NOTHING THEN JUST (renewed PLUS 21)"
+  , "                        WHEN JUST borrowed THEN JUST (`the later of` borrowed (renewed PLUS 21))"
+  , ""
+  , "GIVEN `day the book was borrowed` IS A MAYBE NUMBER"
+  , "GIVETH A MAYBE NUMBER"
+  , "`the day the loan is due` `day the book was borrowed` MEANS"
+  , "    CONSIDER `day the book was borrowed`"
+  , "        WHEN NOTHING THEN NOTHING"
+  , "        WHEN JUST borrowed THEN JUST (borrowed PLUS 21)"
+  , ""
+  , "GIVEN `day of return` IS A NUMBER"
+  , "      `day the book was borrowed` IS A MAYBE NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`the book came back late` MEANS"
+  , "    CONSIDER `the day the loan is due` `day the book was borrowed`"
+  , "        WHEN NOTHING THEN FALSE"
+  , "        WHEN JUST due THEN `day of return` GREATER THAN due"
+  , ""
+  , "GIVEN years IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the membership tier for` years MEANS"
+  , "    BRANCH"
+  , "        IF years AT LEAST 10 THEN 3"
+  , "        IF years AT LEAST 5 THEN 2"
+  , "        OTHERWISE 1"
+  , ""
+  , "GIVEN years IS A NUMBER"
+  , "      `guest pass` IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`may use the archive` MEANS"
+  , "    CONSIDER `the membership tier for` years"
+  , "        WHEN 3 THEN TRUE"
+  , "        WHEN 2 THEN `guest pass`"
+  , "        OTHERWISE FALSE"
+  ]
+
+-- | A ladder as indented lines: a box (OPEN when drawn open, what it opens to
+-- below it), AND, OR, NOT, a CONSIDER and its arms (a BRANCH, for IF).
+outline :: V.IRExpr -> [T.Text]
+outline = go 0
+  where
+    line d t = T.replicate (2 * d) " " <> t
+    go :: Int -> V.IRExpr -> [T.Text]
+    go d = \ case
+      V.And _ xs -> line d "AND" : concatMap (go (d + 1)) xs
+      V.Or _ xs -> line d "OR" : concatMap (go (d + 1)) xs
+      V.Not _ x -> line d "NOT" : go (d + 1) x
+      V.UBoolVar _ n _ _ _ x -> box d n.label x
+      V.App _ n _ _ x -> box d n.label x
+      V.TrueE _ _ -> [line d "TRUE"]
+      V.FalseE _ _ -> [line d "FALSE"]
+      V.InertE _ t _ -> [line d t]
+      V.Consider _ scrutinee arms _ ->
+        line d (if T.null scrutinee then "BRANCH" else "CONSIDER " <> scrutinee) : concatMap (arm (d + 1)) arms
+    box d label = \ case
+      Nothing -> [line d ("[" <> label <> "]")]
+      Just x -> line d ("[" <> label <> "] OPEN") : go (d + 2) x
+    arm d a = case a.guard of
+      V.PatternGuard p -> line d ("WHEN " <> p) : go (d + 1) a.body
+      V.OtherwiseGuard k -> line d k : go (d + 1) a.body
+      V.ConditionGuard c -> line d "IF" : go (d + 1) c <> [line d "THEN"] <> go (d + 1) a.body
 
 -- | What a ladder asks about, without its ids: a box, or a call drawn open and
 -- what it opens to.
@@ -178,7 +365,7 @@ editorLadders ver tc =
       Just d -> either (Left . Ladder.prettyPrintVizError) (Right . (.funDecl) . fst)
         (Ladder.doVisualize d (vizConfigOf ver tc False))
   , \ name -> either (Left . Core.prettyPrintVizError) (Right . (.funDecl) . fst)
-      (Core.editorLadderByName (missingCasesFrom tc.infos) (toNormalizedUri ver._uri) "" 0 tc.module' tc.substitution False name)
+      (Core.editorLadderByName (Core.importedCallees (importsOf tc)) (missingCasesFrom tc.infos) (toNormalizedUri ver._uri) "" 0 tc.module' tc.substitution False name)
   ]
 
 ruleNamed :: TypeCheckResult -> T.Text -> Maybe (Decide Resolved)

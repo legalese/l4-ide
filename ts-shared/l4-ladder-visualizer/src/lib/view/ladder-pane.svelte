@@ -701,14 +701,18 @@
     cursor: default;
   }
   /* The bar's controls, as VS Code draws its own: a secondary button, icon buttons in a
-     toolbar, a checkbox. */
+     toolbar, a checkbox. The button's text takes the icons' colour beside it. */
   .bar .text {
     font-size: 13px;
     line-height: 18px;
     padding: 1px 9px;
-    border: 1px solid var(--vscode-button-border, transparent);
+    border: 1px solid
+      var(
+        --vscode-button-secondaryBorder,
+        var(--vscode-input-border, var(--eline))
+      );
     border-radius: 2px;
-    color: var(--vscode-button-secondaryForeground, var(--eink));
+    color: var(--vscode-icon-foreground, var(--eink));
     background: var(
       --vscode-button-secondaryBackground,
       color-mix(in srgb, currentColor 10%, transparent)

@@ -280,8 +280,21 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
 -- me", whose questions then read as the graph's boxes do.
 vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
 vizConfigOf verTextDocId tcRes simp =
-  Ladder.withOpenCalls $ Ladder.withMissingCases (missingCasesFrom tcRes.infos)
+  Ladder.withImports (importsOf tcRes) $ Ladder.withOpenCalls $ Ladder.withMissingCases (missingCasesFrom tcRes.infos)
     (Ladder.mkVizConfig verTextDocId tcRes.module' tcRes.substitution simp)
+
+-- | The modules a module imports, transitively, by name (its file's, without
+-- @.l4@), for the editor's drawing ('Ladder.withImports').
+importsOf :: TypeCheckResult -> [(Text, NormalizedUri, Substitution, Module Resolved)]
+importsOf tcRes =
+  [ (moduleName uri, uri, d.substitution, d.module')
+  | d <- tcRes.dependencies
+  , let MkModule _ uri _ = d.module'
+  ]
+  where
+    moduleName uri =
+      let file = Text.takeWhileEnd (/= '/') (getUri (fromNormalizedUri uri))
+      in fromMaybe file (Text.stripSuffix ".l4" file)
 
 -- | the 'Monoid' 'Maybe' that returns the only occurrence of 'Just'
 newtype One a = One {getOne :: Maybe a}

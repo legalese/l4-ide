@@ -20,6 +20,7 @@ module L4.API
   , l4SemanticTokens
   , l4Eval
   , l4VisualizeByName
+  , editorImports
   , l4CodeLenses
   , l4EvalDirective
   , l4Definition
@@ -45,6 +46,7 @@ import L4.TypeCheck (severity, prettyCheckErrorWithContext, applyFinalSubstituti
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext(..), Severity(..), Substitution)
 import L4.Print (prettyLayout, prettyLayoutNF, prettyTypeForDisplay, ConstructorFieldNames, extractConstructorFieldNames)
 import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), directiveLabel)
+import qualified L4.Syntax
 import L4.Diagnostic (evalResultSeverity, evalResultSuccess)
 import qualified L4.Diagnostic as Diagnostic
 import L4.Annotation (emptyAnno)
@@ -637,6 +639,12 @@ prettyEvalResult fields  (EL.Reduction (EL.Reduced v))          = prettyLayoutNF
 --   "notFound": true  // indicates function no longer exists
 -- }
 -- @
+-- | The rules of the modules a file imports, drawn open in its ladders.
+editorImports :: TypeCheckWithDepsResult -> Map.Map L4.Syntax.Unique Ladder.Callee
+editorImports result = Ladder.importedCallees
+  [ (ri.riModuleName, ri.riUri, ri.riTypeChecked.substitution, ri.riTypeChecked.program)
+  | ri <- result.tcdResolvedImports ]
+
 l4VisualizeByName :: Text -> Text -> Int -> Text -> Bool -> Text
 l4VisualizeByName source uriText version functionName simplify =
   case checkWithImports emptyVFS source of
@@ -655,7 +663,7 @@ l4VisualizeByName source uriText version functionName simplify =
         else
           -- Use the URI from type checking result to ensure substitution lookup works correctly.
           -- The editor's drawing: calls of the module's rules drawn open.
-          case fst <$> Ladder.editorLadderByName (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          case fst <$> Ladder.editorLadderByName (editorImports result) (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)

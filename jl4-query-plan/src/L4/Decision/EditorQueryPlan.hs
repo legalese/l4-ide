@@ -15,6 +15,7 @@ import qualified Data.Text.Lazy.Encoding as LazyText
 import Data.Text.Encoding (encodeUtf8)
 
 import L4.API.VirtualFS (checkWithImports, emptyVFS, ResolvedImport(..), TypeCheckWithDepsResult(..))
+import L4.API (editorImports)
 import L4.Refusal (planDecline)
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity (..))
@@ -55,7 +56,7 @@ l4QueryPlanWithOptions source uriText functionName bindingsJson optionsJson =
            Just declined -> encodeJson declined
            Nothing ->
             -- Drawn as the editor draws it, so the questions read as its boxes do.
-            case Ladder.editorLadderByName (missingCasesFrom result.tcdErrors) result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
+            case Ladder.editorLadderByName (editorImports result) (missingCasesFrom result.tcdErrors) result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
             Left _ ->
               encodeJson $ Aeson.object ["error" Aeson..= ("Function not found or not visualizable" :: Text.Text)]
             Right (ladderInfo, vizState) ->

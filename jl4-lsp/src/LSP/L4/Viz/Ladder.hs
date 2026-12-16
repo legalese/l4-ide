@@ -13,6 +13,7 @@ module LSP.L4.Viz.Ladder (
   mkVizConfig,
   withMissingCases,
   withOpenCalls,
+  withImports,
   VizState,
 
   -- * Viz State helpers
@@ -45,7 +46,7 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, calleeBody, callAsWritten, callExpansionBudget)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, importedCallees, calleeBody, callAsWritten, callExpansionBudget, readThroughRecords, unfoldConsider)
 import L4.Viz.Lanes (MissingCases, noMissingCases)
 import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
@@ -103,12 +104,27 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , missingCases = noMissingCases
     , simplifiedBudget = Nothing
     , openCalls = False
+    , imported = MkImported StrictMap.empty
     }
 
 -- | The editor's drawing: a call of a boolean rule of this module is drawn
 -- open, and a call is labelled as written ('openCalls').
 withOpenCalls :: VizConfig -> VizConfig
 withOpenCalls cfg = cfg { openCalls = True }
+
+-- | The modules this one imports, by name ('importedCallees'): in the editor's
+-- drawing, a call of one of their rules is drawn open too.
+withImports :: [(Text, NormalizedUri, TC.Substitution, Module Resolved)] -> VizConfig -> VizConfig
+withImports mods cfg = cfg { imported = MkImported (importedCallees mods) }
+
+-- | The rules of the modules a module imports. Shown and compared by name.
+newtype Imported = MkImported (StrictMap.Map Unique Callee)
+
+instance Show Imported where
+  show (MkImported m) = "MkImported " <> show (StrictMap.keys m)
+
+instance Eq Imported where
+  MkImported a == MkImported b = StrictMap.keysSet a == StrictMap.keysSet b
 
 -- | The cases the checker found missing from the module's CONSIDERs
 -- ('Lanes.missingCasesFrom' of its warnings). Without them every CONSIDER is
@@ -132,6 +148,8 @@ data VizConfig = MkVizConfig
     -- the rule's body with its arguments in place ('V.withExpansion'), which
     -- the editor draws open, and a call is labelled as written
     -- ('callAsWritten'). The service's query plan is drawn without.
+  , imported :: Imported
+    -- ^ the rules of the modules this one imports ('withImports')
   }
   deriving stock (Show, Generic, Eq)
 
@@ -435,13 +453,17 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppFor
     let funName = mkPrettyVizName funResolved
     assign #functionName funName.label
     assign #defsForInlining =<< collectDefsForInlining
-    assign #callees . calleesOf . (.module') =<< getVizCfg
+    cfg <- getVizCfg
+    let MkImported imported = cfg.imported
+        callees = calleesOf cfg.moduleUri cfg.substitution cfg.module' <> imported
+        readThrough = if cfg.openCalls then readThroughRecords callees else id
+    assign #callees callees
     shouldSimplify <- getShouldSimplify
     vid            <- getFresh
     -- A call of the rule itself, in its own body, is a box: the rule is
     -- already drawn.
     vizBody        <- local (\env -> env {expanding = Set.insert (getUnique funResolved) env.expanding}) $
-      withinClauseBudget readsThrough (translateExpr shouldSimplify (carameliseExpr body))
+      withinClauseBudget readsThrough (translateExpr shouldSimplify (readThrough (carameliseExpr body)))
     when (readsThrough && V.irExceeds Transform.clauseGroupLadderBudget vizBody) $
       throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
     pure $ V.MkFunDecl
@@ -552,10 +574,16 @@ translateExpr simp = go CtxNone <=< prep
               openCall e =<< leafWithLabel (callLabel e) e
 
         -- A CONSIDER, IF or BRANCH whose arms are BOOLEAN is drawn as lanes,
-        -- the first that matches taken. Any other is one leaf, as before.
+        -- the first that matches taken. Any other is one leaf, as before. In
+        -- the editor's drawing, a CONSIDER of a value a WHERE or a rule works
+        -- out is drawn as the choices that value is made of ('unfoldConsider').
         Consider ann scrutinee branches -> do
-          lanes <- armsAreBoolean e [ b | MkBranch _ _ b <- branches ]
-          if lanes then translateConsider ann scrutinee branches else leafFromExpr e
+          readThrough <- unfoldedConsider ann scrutinee branches
+          case readThrough of
+            Just drawn -> pure drawn
+            Nothing -> do
+              lanes <- armsAreBoolean e [ b | MkBranch _ _ b <- branches ]
+              if lanes then translateConsider ann scrutinee branches else leafFromExpr e
 
         IfThenElse _ c t f -> do
           lanes <- armsAreBoolean e [t, f]
@@ -568,6 +596,24 @@ translateExpr simp = go CtxNone <=< prep
 
         _ -> do
           leafFromExpr e
+
+    -- | 'unfoldConsider', drawn, where calls are drawn open. Mirrors
+    -- 'L4.Viz.Ladder': its boxes count as a call's do, and past
+    -- 'callExpansionBudget' the CONSIDER is drawn as written.
+    unfoldedConsider :: Anno -> Expr Resolved -> [Branch Resolved] -> Viz (Maybe IRExpr)
+    unfoldedConsider ann scrutinee branches = do
+      cfg <- getVizCfg
+      env <- ask
+      boolean <- hasBooleanType ann
+      if not (cfg.openCalls && env.opening && env.drawLanes && boolean) then pure Nothing else do
+        callees <- use #callees
+        case unfoldConsider callees env.localDecls env.expanding cfg.module' ann scrutinee branches of
+          Nothing -> pure Nothing
+          Just (e', read') -> do
+            before <- get
+            let inside env' = env' {expanding = read' <> env'.expanding, counted = True}
+            (Just <$> local inside (go CtxNone e'))
+              `catchError` \_ -> Nothing <$ put before
 
     -- | A call drawn open: 'expansionOf' on a leaf.
     openCall :: Expr Resolved -> IRExpr -> Viz IRExpr
@@ -595,7 +641,7 @@ translateExpr simp = go CtxNone <=< prep
           , room > 0
           , not (Set.member u env.expanding)
           , Just callee <- StrictMap.lookup u callees
-          , Just body <- calleeBody callee args
+          , Just body <- calleeBody callees callee args
           , not (simp && Transform.simplifiedSize body > toInteger Transform.simplifiedLadderBudget) -> do
               boolean <- hasBooleanType (getAnno callee.body)
               if not boolean then pure Nothing else do
