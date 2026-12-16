@@ -526,7 +526,7 @@ DEONTIC BREACHED:
   BECAUSE "s 42: the fine was not paid"
 ```
 
-(probe `d06b-fine-as-duty.l4`, exit 0). The encoding has converted a maximum into a tariff and a
+(probe `d06b-fine-as-duty.l4`, exit 0; quoted without the `AT` line that `l4 run` adds after the reason, the instant the breach took effect). The encoding has converted a maximum into a tariff and a
 lawful sentence into a default. **Not** a deadline for paying it either, unless the section gives
 one — see entry [5.9](#e5-9).
 
@@ -585,13 +585,14 @@ point of nesting.)_
 A notice that does not say what the law requires **is not a notice**: the `PROVIDED` guard rejects
 the event, the outer deadline runs on, and the outer `LEST` fires. Measured — the same rule given
 `` `a notice that omits the cancellation right` ``, the notice event at 20 and the clock advanced to
-31 (probe `d07c-bad-notice.l4`, exit 0):
+31 (probe `d07c-bad-notice.l4`, exit 0; the `AT 30` line is from a reduced copy of the rule, run on an `l4` that includes the change of smucclaw/l4-ide#1167):
 
 ```text
 DEONTIC BREACHED:
   BREACH
   BY `the issuer`
   BECAUSE "§ 227.304(b)(2): the early-close notice was not given, or did not say what (i) to (iii) require"
+  AT 30
 ```
 
 That is usually the right legal answer, and it is why the contents predicate belongs on the act
@@ -671,9 +672,10 @@ DEONTIC BREACHED:
   BREACH
   BY `the court`
   BECAUSE "s 12(2): the probate was not revoked within 30 days"
+  AT 30
 ```
 
-(probe `d08b-invented-deadline.l4`, exit 0). Nothing in the language marks the 30 as invented, so
+(probe `d08b-invented-deadline.l4`, exit 0; the `AT 30` line is from a reduced copy of the rule, run on an `l4` that includes the change of smucclaw/l4-ide#1167). Nothing in the language marks the 30 as invented, so
 the false period propagates into every projection of the file.
 
 Where a deadline for the duty lives in **another section**, take it, and say in a comment that the

@@ -662,6 +662,10 @@ GIVETH A DEONTIC Party Action
 `RAND` binds more tightly than `ROR`: `A ROR B RAND C` means `A ROR (B RAND C)`.
 A combination can follow `HENCE` or `LEST`, so one event can start several duties.
 
+What remains to be done prints with the word the rule used between its parts, `RAND` or `ROR`.
+A part that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.
+The line shows how the parts are grouped, but it is not L4 to paste back, because an obligation's `HENCE` or `LEST` would take what follows it.
+
 ## When a breach happened
 
 Every failure a breach names carries two instants.
@@ -699,6 +703,53 @@ DEONTIC BREACHED:
 ```
 
 That is `(PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)` with one event at 10. Written the other way round, it reports the same instant and the same two decisive failures; only the order of the lists follows the rule, and the first line names Q. The `at` is when the breach came to light; `NEVERMATCHESPARTY` and `NEVERMATCHESACT` are how a `WAITUNTIL` event prints.
+
+A broken prohibition (`SHANT`, `MUST NOT`) is reported as a violation at the instant of the act that broke it, and not as a deadline that was missed:
+
+```text
+DEONTIC BREACHED:
+  party
+    Tenant
+  who did action
+    sublet
+  at
+    3
+  violated the prohibition binding party
+    Tenant
+  who must not do the action
+    sublet
+  the violation was at
+    3
+```
+
+That is `PARTY Tenant SHANT sublet WITHIN 10` with the act `sublet` at 3.
+A prohibition that takes a `PROVIDED` condition prints it after the action.
+In a compound breach, the entries under `and at the same instant` and `and the breach names, in order` word a broken prohibition the same way.
+
+A declared breach, `BREACH BY Tenant BECAUSE "rent unpaid"` after a `WITHIN 30`, has no deadline in its words, so the text ends it with the instant it took effect, which is the deadline, even if a tick at 31 is what showed it (that the text gives that instant and not the tick's is decided by Claude 2026-12-15, pending Meng's review):
+
+```text
+DEONTIC BREACHED:
+  BREACH
+  BY Tenant
+  BECAUSE "rent unpaid"
+  AT 30
+```
+
+A breach that names several parties gives each entry its own `AT`, on the line of its `BY`.
+On a dated trace the instant is a date, `AT 2026-07-01, Wednesday`.
+The text a person reads says it: the `Result:` of `l4 run`, the editor's message and the REPL.
+Only a result that is itself a breach, or a `RAND` or an `ROR` with one in it, says its instant.
+Some text does not say it:
+
+- a breach inside a `LIST`, a `JUST` or a record, in the `Result:` of `l4 run`;
+- the breach at the end of the evaluation tree that `l4 run` prints under `Trace:`, which prints values as `l4 run --json` does;
+- the text of `l4 lts`, which says at what instant the clock stands, the tick that showed the breach, and not when the breach took effect;
+- the text of `l4 explore`, whose residuals print as its state keys do.
+
+`l4 run --json`'s `value` and `l4 explore`'s state keys are machine-readable output, so they print the breach without it.
+`l4 explore` tells a missed deadline, or a violated prohibition, apart from another by its instant, but it treats a declared breach the same whatever its instant, and did before the `AT` existed.
+Putting the `AT` in its state keys would split states that are one today.
 
 `l4 batch` gives the same answer as data: each object in `failures` has `effective` and `observed`, and the breach has the compound's `effective` and `observed` instants and `decisive`, the positions in `failures` of the decisive ones. `anchor` is the position of the one the scalars describe.
 

@@ -128,6 +128,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 The obligation is over, and it ended badly: who is in breach, and the sentence you wrote to say why. Nothing about the payment on day 9 appears here, because by day 9 the obligation had already been broken. It was broken the moment the clock passed day 7 with no payment.
@@ -186,6 +187,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 **Other events move the clock too.** Ms Ng inspects the flat on day 2. That is not Alice paying, so it does not discharge Alice's obligation; but it is something that happened, and it happened on day 2, so the clock is now at day 2:
@@ -301,6 +303,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the flat was sublet"
+    AT 40
 ```
 
 A year passes and she never does:

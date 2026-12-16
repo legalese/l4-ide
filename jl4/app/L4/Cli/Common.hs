@@ -672,7 +672,8 @@ renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, tra
   Text.intercalate "\n\n" $ catMaybes
     [ Just headerLine
     -- a dated trace's residual and breach print their instants as dates
-    -- (Time Units U4, 'datedOr'); every other value as before
+    -- (Time Units U4, 'datedOr'); a declared breach says when it took effect
+    -- (smucclaw/l4-ide#1167); every other value as before
     , Just ("Result:\n" <> indentBlockText (datedOr renderEvalValue dated result))
     , notesSection
     , ledgerSection

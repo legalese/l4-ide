@@ -209,9 +209,9 @@ run-blame.l4:142:23-34:
 run-blame.l4:146:1-147:17:
   DEONTIC BREACHED:
     BREACH
-    BY Tenant OF "Alice" BECAUSE "the tenants carry it"
-    BY Tenant OF "Bob" BECAUSE "the tenants carry it"
-    BY Tenant OF "Alice" BECAUSE "the tenants carry it"
+    BY Tenant OF "Alice" BECAUSE "the tenants carry it" AT 3
+    BY Tenant OF "Bob" BECAUSE "the tenants carry it" AT 3
+    BY Tenant OF "Alice" BECAUSE "the tenants carry it" AT 3
 run-blame.l4:159:23-34:
   I found a problem while checking the definition of `blame nobody`:
     In this action, `theLandlord` refers to
@@ -240,10 +240,11 @@ run-blame.l4:193:1-194:17:
     BREACH
     BY LIST "a", "b"
     BECAUSE "the pair did not deliver"
+    AT 5
 run-blame.l4:208:1-209:17:
   DEONTIC BREACHED:
     BREACH
-    BY LIST "a", "b" BECAUSE "declared against the pair"
+    BY LIST "a", "b" BECAUSE "declared against the pair" AT 0
     BY LIST "a", "b"
       who had to do obligatory action
         MUST deliver

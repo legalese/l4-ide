@@ -149,7 +149,13 @@ traceAfter property out =
     [] -> []
 
 -- | The residual `l4 run` reaches by these events from the outset of this
--- fixture's contract, as one line.
+-- fixture's contract, as one line, without the instants it says a declared
+-- breach took effect at. `l4 run`'s text ends such a breach with @AT 2@
+-- (smucclaw/l4-ide#1167, ruled by Meng 2026-12-15: the instant goes in the
+-- text output), and the graph's state keys, which are machine-readable output,
+-- have never held it, so the comparison holds modulo declared-breach instants
+-- (decided by Claude 2026-12-15, pending Meng's review). A declared breach is
+-- the one breach whose instant the graph does not key a state on.
 reachedBy :: FilePath -> FilePath -> String -> [String] -> IO String
 reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \ dir -> do
   original <- readFile fixture
@@ -157,7 +163,29 @@ reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \
   writeFile (dir </> "t.l4") (unlines (own <> ["#TRACE " <> name <> " AT 0 WITH"] <> map ("  " <>) events))
   Output rcode rout _ <- runL4 bin ["run", dir </> "t.l4"]
   rcode `shouldBe` ExitSuccess
-  pure (unwords (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))
+  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))))
+
+-- | Words with every @AT <instant>@ taken out: a number, or a date and its
+-- weekday (@AT 2026-07-01, Wednesday@), with the time of day an instant that
+-- is not a whole day adds (@AT 2026-07-01, Wednesday, 10:30 UTC@). The
+-- contracts these tests read print no other @AT@.
+withoutDeclaredInstants :: [String] -> [String]
+withoutDeclaredInstants = \ case
+  "AT" : date : weekday : rest | isDateWord date -> withoutDeclaredInstants (afterTimeOfDay weekday rest)
+  "AT" : n : rest | isNumberWord n -> withoutDeclaredInstants rest
+  w : rest -> w : withoutDeclaredInstants rest
+  [] -> []
+  where
+    -- a comma after the weekday means a time of day follows, and then @UTC@
+    afterTimeOfDay :: String -> [String] -> [String]
+    afterTimeOfDay weekday rest = case (reverse weekday, rest) of
+      (',' : _, _time : "UTC" : rest') -> rest'
+      _ -> rest
+    isNumberWord, isDateWord :: String -> Bool
+    isNumberWord n = not (null n) && all (\ c -> isDigit c || c `elem` ("./-" :: String)) n
+    isDateWord d = case reverse d of
+      ',' : d' -> isNumberWord d'
+      _ -> False
 
 -- | The states of @explore@'s text, each as its id, its residual's id, whether
 -- it is marked terminal, and the events by which it is first reached. A state
@@ -535,6 +563,16 @@ spec bin = describe "l4 explore" $ do
 
   -- smucclaw/l4-ide#1087: a breached position that still has a part waiting.
   describe "a breached position that still has a part waiting (#1087)" $ do
+    it "withoutDeclaredInstants takes out a number, a date, and a date with a time of day, with whatever follows them left alone" $ do
+      withoutDeclaredInstants (words "BY Tenant BECAUSE \"x\" AT 30 ROR PARTY Alice") `shouldBe`
+        words "BY Tenant BECAUSE \"x\" ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday ROR PARTY Alice") `shouldBe`
+        words "BY Tenant ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday, 10:30 UTC ROR PARTY Alice") `shouldBe`
+        words "BY Tenant ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday, 10:30:15.5 UTC") `shouldBe`
+        words "BY Tenant"
+
     it "sale.l4: after the buyer's breach the state waits on the seller, is not terminal, offers the seller's act and the seller's deadline, and the position `l4 run` reaches by the tick is in the graph" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "sale.l4"]
       code `shouldBe` ExitSuccess

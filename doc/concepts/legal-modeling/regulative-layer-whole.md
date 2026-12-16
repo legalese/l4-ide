@@ -57,11 +57,11 @@ GIVETH A DEONTIC Actor Action
 
 Played forward (Question 3), one obligation ends in one of three ways, and this is the fixed vocabulary of the whole layer:
 
-| Outcome                       | The screen says                                             | Meaning                                                            |
-| ----------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| fulfilled                     | `FULFILLED`                                                 | it ended, and nothing more is owed                                 |
-| breached                      | `DEONTIC BREACHED:` then `BREACH`, `BY` whom, `BECAUSE` why | it ended badly, and this is who and why                            |
-| still owed (a **"residual"**) | the obligation written back out, with its `WITHIN` reduced  | it has not ended; this is where things stand, and how long is left |
+| Outcome                       | The screen says                                                        | Meaning                                                            |
+| ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| fulfilled                     | `FULFILLED`                                                            | it ended, and nothing more is owed                                 |
+| breached                      | `DEONTIC BREACHED:` then `BREACH`, `BY` whom, `BECAUSE` why, `AT` when | it ended badly, and this is who, why and when                      |
+| still owed (a **"residual"**) | the obligation written back out, with its `WITHIN` reduced             | it has not ended; this is where things stand, and how long is left |
 
 The third is the important one. It is a complete obligation in its own right — a snapshot that could be given more events tomorrow and carried on from — which is what lets a long-running lease be examined at any point in its life.
 
@@ -113,7 +113,7 @@ GIVETH A DEONTIC Actor Action
     (PARTY Bob   MUST (Pay Bob   `Ms Ng` 1500) WITHIN 7 HENCE FULFILLED LEST BREACH BY Bob)
 ```
 
-`RAND` is fulfilled when every side is; `ROR` is fulfilled when any side is, and is broken only when every side has been lost. Without brackets, `A RAND B ROR C` is read as `(A RAND B) ROR C`; bracket every side, as the tutorials do. In a "still owed" line the screen writes them `AND` and `OR`.
+`RAND` is fulfilled when every side is; `ROR` is fulfilled when any side is, and is broken only when every side has been lost. Without brackets, `A RAND B ROR C` is read as `(A RAND B) ROR C`; bracket every side, as the tutorials do. In a "still owed" line the screen writes them `RAND` and `ROR` too, and puts a side that is itself a `RAND` or an `ROR` in brackets, unless it is a right-hand side joined by the same word.
 
 Two things about combining that are true today and that a reader should carry:
 

@@ -15,7 +15,7 @@ trace-exception-in-operand.l4:67:1-74:
   ┌ EVALTRACE OF `refuse then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `refuse leg` OR FULFILLED
+  │└ `refuse leg` ROR FULFILLED
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
 trace-exception-in-operand.l4:68:1-74:
@@ -24,7 +24,7 @@ trace-exception-in-operand.l4:68:1-74:
   ┌ EVALTRACE OF `fulfilled then refuse`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ FULFILLED OR `refuse leg`
+  │└ FULFILLED ROR `refuse leg`
   └ FULFILLED
 trace-exception-in-operand.l4:69:1-67:
   The model refuses to answer:
@@ -34,7 +34,7 @@ trace-exception-in-operand.l4:69:1-67:
   ┌ EVALTRACE OF `refuse and del`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `refuse leg` AND `plain del`
+  │└ `refuse leg` RAND `plain del`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
 trace-exception-in-operand.l4:70:1-67:
@@ -45,7 +45,7 @@ trace-exception-in-operand.l4:70:1-67:
   ┌ EVALTRACE OF `del and refuse`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `plain del` AND `refuse leg`
+  │└ `plain del` RAND `refuse leg`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
 trace-exception-in-operand.l4:71:1-71:
@@ -54,7 +54,7 @@ trace-exception-in-operand.l4:71:1-71:
   ┌ EVALTRACE OF `div then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `div leg` OR FULFILLED
+  │└ `div leg` ROR FULFILLED
   └ FULFILLED
 trace-exception-in-operand.l4:72:1-73:
   The value
@@ -67,7 +67,7 @@ trace-exception-in-operand.l4:72:1-73:
   ┌ EVALTRACE OF `nonex then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `nonex leg` OF 3 OR FULFILLED
+  │└ `nonex leg` OF 3 ROR FULFILLED
   │• ↯ non-exhaustive patterns
   └ ↯ non-exhaustive patterns
 trace-exception-in-operand.l4:73:1-73:
@@ -81,10 +81,10 @@ trace-exception-in-operand.l4:73:1-73:
   ││┌ `stuck then fulfilled`
   ││└ <function>
   │├ (`stuck leg` OF gate) ROR FULFILLED
-  │└ `stuck leg` OF gate OR FULFILLED
+  │└ `stuck leg` OF gate ROR FULFILLED
   ├ a OF b, c
   │┌ a
-  │└ `stuck leg` OF gate OR FULFILLED
+  │└ `stuck leg` OF gate ROR FULFILLED
   │• ↯ stuck
   └ ↯ stuck
 trace-exception-in-operand.l4:74:1-59:
@@ -95,6 +95,6 @@ trace-exception-in-operand.l4:74:1-59:
   ┌ EVALTRACE OF nested, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `refuse leg` RAND `plain del` OR FULFILLED
+  │└ (`refuse leg` RAND `plain del`) ROR FULFILLED
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled

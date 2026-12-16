@@ -48,11 +48,11 @@ probes.l4:93:1-94:24:
       x
     at
       5
-    surpassed the deadline of party
+    violated the prohibition binding party
       P
-    who had to do obligatory action
-      MUST NOT x
-    before their deadline, which was at
+    who must not do the action
+      x
+    the violation was at
       5
 probes.l4:98:1-100:16:
   DEONTIC BREACHED:
@@ -62,11 +62,11 @@ probes.l4:98:1-100:16:
       x
     at
       5
-    surpassed the deadline of party
+    violated the prohibition binding party
       P
-    who had to do obligatory action
-      MUST NOT x
-    before their deadline, which was at
+    who must not do the action
+      x
+    the violation was at
       5
     and at the same instant
       Q
@@ -76,9 +76,9 @@ probes.l4:98:1-100:16:
           5
     and the breach names, in order
       P
-        who had to do obligatory action
-          MUST NOT x
-        before their deadline, which was at
+        who must not do the action
+          x
+        the violation was at
           5
       Q
         who had to do obligatory action
@@ -110,7 +110,7 @@ probes.l4:124:1-126:17:
 probes.l4:129:1-131:16:
   DEONTIC BREACHED:
     BREACH
-    BY R BECAUSE "declared"
+    BY R BECAUSE "declared" AT 0
     BY Q
       who had to do obligatory action
         MUST x

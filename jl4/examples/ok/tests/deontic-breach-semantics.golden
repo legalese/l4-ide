@@ -4,13 +4,13 @@ Evaluation successful
 deontic-breach-semantics.l4:48:1-49:19:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "missed first"
-    BY Bob BECAUSE "missed second"
+    BY Alice BECAUSE "missed first" AT 5
+    BY Bob BECAUSE "missed second" AT 10
 deontic-breach-semantics.l4:59:1-60:19:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "missed first"
-    BY Bob BECAUSE "missed second"
+    BY Alice BECAUSE "missed first" AT 5
+    BY Bob BECAUSE "missed second" AT 10
 deontic-breach-semantics.l4:76:1-77:19:
   DEONTIC BREACHED:
     party
@@ -26,7 +26,7 @@ deontic-breach-semantics.l4:76:1-77:19:
     before their deadline, which was at
       10
     and the breach names, in order
-      Alice BECAUSE "missed payment"
+      Alice BECAUSE "missed payment" AT 5
       Bob
         who had to do obligatory action
           MUST deliver
@@ -52,7 +52,7 @@ deontic-breach-semantics.l4:79:1-80:19:
           MUST deliver
         before their deadline, which was at
           10
-      Alice BECAUSE "missed payment"
+      Alice BECAUSE "missed payment" AT 5
 deontic-breach-semantics.l4:90:1-91:18:
   PARTY Bob MUST deliver WITHIN 3 HENCE FULFILLED
 deontic-breach-semantics.l4:105:1-106:30:
@@ -117,11 +117,11 @@ deontic-breach-semantics.l4:204:1-205:31:
       smoke
     at
       30
-    surpassed the deadline of party
+    violated the prohibition binding party
       Alice
-    who had to do obligatory action
-      MUST NOT smoke
-    before their deadline, which was at
+    who must not do the action
+      smoke
+    the violation was at
       30
 deontic-breach-semantics.l4:208:1-209:17:
   FULFILLED

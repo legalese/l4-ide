@@ -79,6 +79,7 @@ import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
@@ -1299,6 +1300,7 @@ runSuite = do
          , Explore.fixtures
          , RunImported.fixtures
          , SiblingReads.fixtures
+         , BreachText.fixtures
          , DatedTrace.fixtures
          , WithOverride.fixtures
          , Budgets.fixtures
@@ -9642,6 +9644,7 @@ spec bin = do
   Explore.spec bin
   RunImported.spec bin
   SiblingReads.spec bin
+  BreachText.spec bin
   DatedTrace.spec bin
   WithOverride.spec bin
   Deploy.spec bin

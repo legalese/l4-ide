@@ -192,9 +192,9 @@
     "state to return to."
   ],
   "repo": "legalese/commons",
-  "sha": "5c5fb2f5aa8ef81c147f778df36e4bf735bffe47",
-  "ref": "main",
-  "pinned": "2026-12-02",
+  "sha": "51f9b4005b6f8db6b7228eef0ecf1a73ad825bdf",
+  "ref": "rebless/print-residual-1167-at-pin",
+  "pinned": "2026-12-16",
   "blessed": [
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",

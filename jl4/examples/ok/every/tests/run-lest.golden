@@ -379,6 +379,7 @@ run-lest.l4:375:1-377:36:
     BREACH
     BY Tenant OF "Alice"
     BECAUSE "the second chance was missed too"
+    AT 21
 run-lest.l4:397:27-32:
   I found a problem while checking the definition of `sign, or try again`:
     In this action, `alice` refers to
@@ -441,11 +442,13 @@ run-lest.l4:441:1-442:18:
     BREACH
     BY Tenant OF "Alice"
     BECAUSE "all three chances missed"
+    AT 9
 run-lest.l4:444:1-446:37:
   DEONTIC BREACHED:
     BREACH
     BY Tenant OF "Alice"
     BECAUSE "all three chances missed"
+    AT 9
 run-lest.l4:461:27-32:
   I found a problem while checking the definition of `arming under lest`:
     In this action, `alice` refers to
