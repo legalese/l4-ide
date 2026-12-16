@@ -54,7 +54,7 @@
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
 >   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
 >   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, the rest is not.
->   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` is to name only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, not built (status in §2.2.7.8).
+>   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` names only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, built by the S2 build's S4 change (status in §2.2.7.8).
 >   Under R-Q1 there is
 >   one quantifier word, `EVERY`, and a
 >   mandatory join line under it whenever a continuation follows: `ONCE ALL HAVE` (barrier) or
@@ -824,7 +824,7 @@ document until 2026-09-07, when both were ruled out of it: `ALL` is not a quanti
    breach carries a non-empty list of failures, each with its own detail and none deduplicated
    (ruled the same day), `RAND`/`ROR` carry both operands', a barrier names every non-completer,
    and `BY` takes a list. The quantified `BY EVERY t` spelling itself is deferred (2026-09-21, §2.6 S) and not built.
-   For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, not built) amends R-T3's naming of both operands: a lost `ROR` is to name only the sides that decide it (status in §2.2.7.8).
+   For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, built) amends R-T3's naming of both operands: a lost `ROR` names only the sides that decide it (status in §2.2.7.8).
 5. **The domain is the cast, filtered.** `EVERY Tenant t` over a constructor with a payload
    (`Tenant HAS name IS A STRING`) ranges over an open type and needs §2.1's `WHO member_of …`
    filter, exactly as the existing `EVERY` does. **This point is the one the run time turned into
@@ -923,8 +923,8 @@ reader need not open the artifact, and so that the measurements can be re-run.
 | R-T6 — the cast is fixed at arming; a change of cast is an explicit event; extended to `EVERY` and given its event shape by R-Q6 (§13.4)     | **RULED 2026-09-06**, accept, with note |
 | `SOME m OF` ≡ `AT LEAST m OF`                                                                                                                | ruled 2026-09-06 (Meng, in passing)     |
 
-R-T3 is ruled to be amended for `ROR` by card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, not built): a lost `ROR` is to name only the sides that decide it, while a `RAND`, a barrier and a `BY` list keep R-T3.
-_Status 2026-12-16, read from `Machine.hs` at `53bcd9143b`:_ an `ROR` run in step already names neither way since legalese/l4-ide#1054: a side lost while another is still open is dropped and not named unless the survivor's failure took effect no later than its own (`survivorDecides`); an `ROR` run one side after the other still names both.
+R-T3 is amended for `ROR` by card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1): a lost `ROR` names only the sides that decide it, while a `RAND`, a barrier and a `BY` list keep R-T3.
+_Status 2026-12-16:_ built by the S2 build's S4 change, for an `ROR` run in step and for one run one side after the other alike, through `combineBlame` (`ValueLazy.hs`); a lost `RAND` side of an `ROR` is read as lost only while another side is still open, and otherwise runs on (`readLostAlternatives`, `Machine.hs`). Between legalese/l4-ide#1054 and that change, an `ROR` run in step named neither way, and one run one side after the other named both.
 
 **What decided each.** Measurements dated 2026-09-06 on `unstable` `cdc11501`.
 
@@ -3481,7 +3481,7 @@ falls to the left for `RAND` and the right for `ROR` regardless of when each was
 affects only which side dates the breach, and since 2026-09-15 no user document claims the
 surviving reason is "the side lost first/last" (the first build's docs did; the pass corrected
 them). Two bare `BREACH`es are two entries naming nobody.
-For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, not built) amends R-T3's naming of both operands: a lost `ROR` is to name only the sides that decide it (status in §2.2.7.8).
+For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, built) amends R-T3's naming of both operands: a lost `ROR` names only the sides that decide it (status in §2.2.7.8).
 
 **The barrier runs every member before deciding.** `Barrier1` no longer ends the scan at the first
 failure; each failure is recorded (`BarrierStepFrame.failures`, `ContractFrame.hs:284`) and
@@ -3924,8 +3924,9 @@ shapes, in the value-actor style of §2.2.7.6, with the breach naming under R-T3
     (PARTY chair MUST decide WITHIN 14
         HENCE `resolution passes`)
 -- Either branch fulfils the compound (the ROR arms of RBinOp2 in Machine.hs); it is breached only
--- when BOTH are lost, and then names both operands' non-performers under R-T3 (built 2026-09-15).
--- (Card S4, 2026-12-16, amends R-T3 for ROR: only the deciding side is named; not built.)
+-- when BOTH are lost, and then names the non-performers of the operand that decides it, both
+-- operands' on a tie (card S4, 2026-12-16, amending R-T3 for ROR; under R-T3, built 2026-09-15,
+-- it named both operands' always).
 
 -- (3) a barrier whose HENCE is itself a RAND: after the last signature, two things follow in parallel
 `sign then close` MEANS
