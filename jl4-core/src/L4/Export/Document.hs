@@ -1941,8 +1941,7 @@ patternText = \case
   PatApp _ con []  -> spaceCamel (resolvedText con)
   PatApp _ con [p] | nameToText (getActual con) == "JUST" -> patternText p
   -- One argument's own brackets say nothing more inside these ('bracketed').
-  PatApp _ con [p] -> spaceCamel (resolvedText con) <> " (" <> unbracketed (patternText p) <> ")"
-  PatApp _ con ps  -> spaceCamel (resolvedText con) <> " (" <> oxford "and" (map patternText ps) <> ")"
+  PatApp _ con ps  -> appText (spaceCamel (resolvedText con)) ps
   PatVar _ v       -> resolvedText v
   PatLit _ l       -> litText l
   PatCons _ a b    -> patternText a <> " followed by " <> patternText b
@@ -1950,6 +1949,41 @@ patternText = \case
  where
   litText (NumericLit _ r) = prettyRatio r
   litText (StringLit _ t)  = t
+
+-- | A constructor's name, or its wording, with the arguments it was given in
+-- brackets after it.
+appText :: Text -> [Pattern Resolved] -> Text
+appText name = \case
+  []  -> name
+  [p] -> name <> " (" <> unbracketed (patternText p) <> ")"
+  ps  -> name <> " (" <> oxford "and" (map patternText ps) <> ")"
+
+-- | The action of an obligation. An act's constructor can carry its own wording
+-- (@\@nlg@ on the constructor), which replaces the constructor's name as a
+-- party's does ('inlineProse'); the arguments it was given still follow in
+-- brackets (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's
+-- review). A constructor with no wording reads as it did, and so does any other
+-- action ('patternText'), such as a function act, which carries its own
+-- wording already (smucclaw/l4-ide#1152).
+actionText :: Pattern Resolved -> Text
+actionText = \case
+  PatApp _ con ps
+    | nameToText (getActual con) /= "JUST"
+    , Just wording <- constructorWording con -> appText wording ps
+  pat -> patternText pat
+
+-- | The wording a constructor carries, read as 'L4.Nlg' reads a name: the
+-- definition's own, unless the use site carries one.
+constructorWording :: Resolved -> Maybe Text
+constructorWording con = normalizeWs . simpleLinearizer <$> wording
+ where
+  wording = case con of
+    Ref ref _ original
+      | has original, not (has ref) -> original ^. annoOf % annNlg
+      | otherwise                   -> ref ^. annoOf % annNlg
+    Def _ name       -> name ^. annoOf % annNlg
+    OutOfScope _ n   -> n ^. annoOf % annNlg
+  has n = isJust (n ^. annoOf % annNlg)
 
 -- ----------------------------------------------------------------------------
 -- Deontic rules
@@ -1965,7 +1999,7 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
   CDeontic
     (subjectProse subj)
     (modalWord modal)
-    (patternText actPat)
+    (actionText actPat)
     (windowText mopens mdue)
     (fmap toClause mprov)
     (mhence >>= henceClause)

@@ -1182,6 +1182,10 @@ clauseLayoutRecord = fixtureDir </> "clause-layout-1074-record.l4"
 clauseLayoutSecondLest :: FilePath
 clauseLayoutSecondLest = fixtureDir </> "clause-layout-1074-second-lest.l4"
 
+-- An act's constructor with its own @nlg, with and without fields (smucclaw/l4-ide#1152).
+renderActWordingFixture :: FilePath
+renderActWordingFixture = fixtureDir </> "render-act-wording.l4"
+
 -- Library sentences at a call site, and library aliases used at two types.
 nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting :: FilePath
 nlgLibraryWording    = fixtureDir </> "nlg-library-wording.l4"
@@ -1405,6 +1409,7 @@ coreFixtures =
   , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
   , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
+  , renderActWordingFixture
   , slotScope, slotScopeSentence, renderHoleAndClause, renderLedgerWriteOperand
   , renderLeadInFixture
   , clauseLayoutOutside
@@ -8554,6 +8559,56 @@ spec bin = do
     it "echoes no keyword of the join line" $ do
       out <- rows
       out `shouldNotSatisfy` any (\l -> any (`isInfixOf` l) ["once all", "ONCE", "hence", "FULFILLED", "lest"])
+  -- The @nlg on an act's constructor is the wording of the act in the rule's text, as
+  -- the one on a party's constructor is the party's (smucclaw/l4-ide#1152).
+  describe "an act's @nlg on its constructor" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderActWordingFixture]
+
+    it "is the action of the rule in the text" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(a) Lender must defend the claim at its own cost;" `isInfixOf`)
+
+    it "leaves an act with no wording as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(b) Lender must pay the damages;" `isInfixOf`)
+      out `shouldSatisfy` ("(d) Borrower must send a reminder (3)." `isInfixOf`)
+
+    it "replaces the name of an act that has fields, and the fields still follow in brackets" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(c) Borrower must give written notice (7); and" `isInfixOf`)
+
+    it "is the action in the JSON form and in Akoma Ntoso" $ do
+      Output _ json _ <- renderOf "json"
+      json `shouldSatisfy` ("\"action\":\"defend the claim at its own cost\"" `isInfixOf`)
+      json `shouldSatisfy` ("\"action\":\"give written notice (7)\"" `isInfixOf`)
+      Output _ akn _ <- renderOf "akn"
+      akn `shouldSatisfy` ("<p>Lender must defend the claim at its own cost;</p>" `isInfixOf`)
+
+    it "leaves a function that returns an act as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(a) Lender must defend, with its own wording;" `isInfixOf`)
+      out `shouldSatisfy` ("(b) Lender must the plain defence." `isInfixOf`)
+
+    it "is read in l4 nlg, as before" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderActWordingFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("party `Lender` must defend the claim at its own cost" `isInfixOf`)
+
+    it "reads the wording of the language asked for, and renders a module with Hebrew wording" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderActWordingFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . ("defend the claim at its own cost" `isInfixOf`))
+      sout `shouldSatisfy` ("pay the damages" `isInfixOf`)
+      -- The obligation's own line: the two functions that return the act already read
+      -- the wording in Hebrew before an obligation did, so the string alone would not
+      -- tell.
+      sout `shouldSatisfy` ("(a) Lender \1495\1497\1497\1489 \1500\1492\1490\1503 \1506\1500 \1492\1514\1489\1497\1506\1492 \1506\1500 \1495\1513\1489\1493\1504\1493;" `isInfixOf`)
+
   -- What the renderer does with the shape of a document, none of which reads an
   -- author's words: a name or a sentence is printed as it stands.
   describe "l4 render house style" $ do

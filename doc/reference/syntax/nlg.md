@@ -102,6 +102,7 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 | An input                                     | Its label in a `WITH` call: `… where the amount is x`.                              |
 | A field                                      | After its owner: `@nlg date of birth` reads "the employee's date of birth".         |
 | A `BOOLEAN` field                            | On its own, with no owner, so write a whole statement.                              |
+| An act's constructor                         | The action of a rule: [An act's wording](#an-acts-wording).                         |
 
 - **In a rule's own sentence,** an input of a built-in type reads as a blank, `[x]`. An input of your own type reads as the rule's body calls it, such as "the application kind".
 - **A result of `FULFILLED`** is not printed where it ends a sentence, in `l4 render` and `l4 nlg`, except a `LEST FULFILLED` after `MUST`, `SHANT` or `DO`, which changes what happens at the deadline: `l4 render` reads it as "nothing further is owed" and `l4 nlg` prints it: see [How `l4 render` reads FULFILLED](../regulative/consequences.md#how-l4-render-reads-fulfilled).
@@ -194,6 +195,47 @@ Wording can still read two ways in these cases:
 - **A condition given to a call with no sentence** gets no brackets: ``NOT (p OR (`fb` (q AND r)))`` reads "neither p nor fb for q and r".
 
 If a rule reads two ways because of one of these, give the condition a rule of its own, with a sentence, and call that.
+
+## An act's wording
+
+An `@nlg` on the constructor of an act is the act in the text of a rule, as one on the constructor of a party is the party.
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF
+  `defend the claim`
+    @nlg defend the claim at its own cost
+  `pay the damages`
+
+GIVETH A DEONTIC Party Act
+`the duties` MEANS
+      PARTY Lender MUST `defend the claim`
+  RAND PARTY Lender MUST `pay the damages`
+```
+
+`l4 render --format text` reads:
+
+```text
+1. The duties provides that:
+    (a) Lender must defend the claim at its own cost; and
+    (b) Lender must pay the damages.
+```
+
+The JSON form (`action`), Akoma Ntoso and `l4 nlg` read the same wording.
+
+- **A constructor with no wording** reads as its name.
+- **A constructor that has fields** takes its wording between its name and `HAS`, and the wording replaces the name.
+  The fields still follow in brackets: "Borrower must give written notice (7)".
+  A slot cannot name a field: the wording is fixed text, and `l4 check` refuses a slot that names the field as an unknown identifier.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **A function that returns an act** has its own wording already, and is read as it was, whether or not the constructor it returns has one.
+- **The list of an enum's values** in the interpretation section still shows each constructor by its name.
+- **A phrase between the party and the modal** is not placed by an act's wording.
+  A function that returns the party can carry it, and then reads "Lender, at its own cost, must defend the claim".
+  That function also appears in the document as a rule of its own.
+  A phrase of its own on the rule, and acts that take terms as arguments, are not built.
 
 ## A value the checker supplied
 
