@@ -428,6 +428,11 @@ data LockstepFrame = MkLockstepFrame
     -- while another might still be open, each with the number of its waiting
     -- obligations no longer counted as open ('lockstepPause'); settled at
     -- the end of the round ('readLostAlternatives')
+  , lsAllLost :: Bool
+    -- ^ an @ROR@ whose every alternative it has not dropped was lost at the
+    -- end of its last round ('readLostAlternatives'), read by 'lostIn' when
+    -- the @ROR@ waits inside another, so that a chain of nested @ROR@s is
+    -- not walked again at every level
   }
   deriving stock Show
 
@@ -2766,7 +2771,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [] }
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
@@ -3077,7 +3082,8 @@ lockstepPause g = do
           let maybeOpen j = j /= i && j `notElem` map fst ls.lsDropped && j `notElem` map fst ls.lsHeld
                 && case drop j ls.lsSlots of { SlotDone (ValBreached _) : _ -> False; _ -> True }
           held <- case ls.lsOp of
-            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> settledRandIn segment >>= \ case
+            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> lostIn segment >>= \ isLost ->
+             (if isLost then settledRandIn segment else pure Nothing) >>= \ case
               Just _ -> do
                 let n = waitingIn segment
                 closedRef <- asks (.closes)
@@ -3129,6 +3135,11 @@ readLostAlternatives ls
       let lost = [ (i, po, r, logs) | (i, po, _, Just (r, logs)) <- readings ]
           open = [ i | (i, _, False, _) <- readings ]
           settles = or [ True | SlotDone ValFulfilled <- ls.lsSlots ]
+          done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
+      doneLost <- for done \ case
+        ValBreached r -> not . isProvisional <$> provisionalAt (Just ls.lsEvents) True r
+        _             -> pure False
+      let allLost = null open && and doneLost
       if null lost || (null open && not settles)
         then do
           -- every lost alternative runs on: those read when they paused
@@ -3137,7 +3148,7 @@ readLostAlternatives ls
           when (restored > 0) do
             closedRef <- asks (.closes)
             liftIO (modifyIORef' closedRef (subtract restored))
-          pure ls {lsHeld = []}
+          pure ls {lsHeld = [], lsAllLost = allLost}
         else do
           for_ lost \ (i, po, _, logs) -> do
             logs
@@ -3145,13 +3156,14 @@ readLostAlternatives ls
             if i `elem` map fst ls.lsHeld then unwindPaused po else dropPaused po
           -- after the drops, which unwind state-restoring frames of their own
           setDyn ls.lsBase
-          pure ls {lsSlots = foldr (\ (i, _, r, _) -> setSlot i (SlotDone (ValBreached r))) ls.lsSlots lost, lsHeld = []}
+          pure ls {lsSlots = foldr (\ (i, _, r, _) -> setSlot i (SlotDone (ValBreached r))) ls.lsSlots lost, lsHeld = [], lsAllLost = False}
   | otherwise = pure ls
 
 -- | Is a waiting alternative lost, whatever it does later? An @RAND@ run in
 -- step is, once one of its operands is (a breach an event later than its
 -- instant has passed, or a waiting operand that is lost); an @ROR@ run in
--- step is, once every alternative it has not dropped is. Anything else,
+-- step is, once every alternative it has not dropped is, as it found at the
+-- end of its last round ('lsAllLost'). Anything else,
 -- a plain waiting obligation or a compound run one operand after the other,
 -- is read as not lost (assumed, not ruled). It says only whether the
 -- alternative can still be fulfilled; 'settledRandIn' reads the breach.
@@ -3160,15 +3172,17 @@ lostIn = \ case
   Lockstep top : under | all passesOnFrame under -> lostFrame top
   _ -> pure False
   where
-    lostFrame ls = do
-      slots <- for (zip [0 :: Int ..] ls.lsSlots) \ (i, sl) -> case sl of
-        _ | i `elem` map fst ls.lsDropped -> pure True
-        SlotDone (ValBreached r) -> not . isProvisional <$> provisionalAt (Just ls.lsEvents) True r
-        SlotPaused po -> lostIn po.poFrames
-        _ -> pure False
-      pure case ls.lsOp of
-        ValRAnd -> or slots
-        ValROr  -> and slots
+    lostFrame ls = case ls.lsOp of
+      ValROr  -> pure ls.lsAllLost
+      ValRAnd -> anyM slotLost ls.lsSlots
+      where
+        slotLost = \ case
+          SlotDone (ValBreached r) -> not . isProvisional <$> provisionalAt (Just ls.lsEvents) True r
+          SlotPaused po -> lostIn po.poFrames
+          _ -> pure False
+    anyM f = \ case
+      []     -> pure False
+      x : xs -> f x >>= \ b -> if b then pure True else anyM f xs
 
 -- | Does an @ROR@'s surviving alternative's value stand alone, beside the
 -- breaches of the alternatives it dropped? Yes unless it is a breach that
@@ -3235,8 +3249,7 @@ unwindPaused po = do
 settledRandIn :: [Frame] -> Eval (Maybe (ReasonForBreach Reference, Eval ()))
 settledRandIn = \ case
   Lockstep top : under
-    | ValRAnd <- top.lsOp
-    , all passesOn under -> randBreachIn top >>= \ case
+    | all passesOn under -> breachIn top >>= \ case
         Just (Just (r, logs)) -> do
           r' <- provisionalAt (Just top.lsEvents) True r
           if isProvisional r'
@@ -3245,6 +3258,9 @@ settledRandIn = \ case
         _ -> pure Nothing
   _ -> pure Nothing
   where
+    breachIn ls = case ls.lsOp of
+      ValRAnd -> randBreachIn ls
+      ValROr  -> rorBreachIn ls
     -- 'Nothing' when it cannot be told; @Just Nothing@ when nothing in the
     -- RAND is breached yet; otherwise its breach so far, with the steps to
     -- log, innermost first, if it is read as settled
@@ -3274,7 +3290,9 @@ settledRandIn = \ case
       Lockstep inner : under
         | all passesOn under -> case inner.lsOp of
             ValRAnd -> randBreachIn inner
-            ValROr  -> rorOpenIn inner
+            ValROr  -> rorOpenIn inner >>= \ case
+              Just Nothing -> pure (Just Nothing)
+              _            -> rorBreachIn inner
       fs | all plainWait fs -> pure (Just Nothing)
       _ -> pure Nothing
     -- an ROR run in step inside a waiting operand: not lost yet if one of
@@ -3291,6 +3309,32 @@ settledRandIn = \ case
           _            -> False
         _ -> pure False
       pure (if or open then Just Nothing else Nothing)
+    -- an ROR run in step whose every alternative, dropped ones included,
+    -- holds a breach that can be read: lost, with the breach the
+    -- 'RBinOp2' arms and 'survivorDecides' would give when it ended (the
+    -- alternatives whose failure took effect last; card S4), and its own
+    -- 'Joined' step after theirs. So an ROR nested in an ROR's alternative,
+    -- whose own alternatives all run on because none of them is open (card
+    -- S4, condition (3)), is dropped beside an outer alternative that is
+    -- open, as an ROR of three would drop it; anything else cannot be told
+    rorBreachIn :: LockstepFrame -> Eval (Maybe (Maybe (ReasonForBreach Reference, [Eval ()])))
+    rorBreachIn ls = do
+      perSlot <- for ls.lsSlots \ case
+        SlotDone (ValBreached r) -> pure (Just (r, []))
+        SlotPaused po -> flip fmap (pausedBreachIn po) \ case
+          Just (Just x) -> Just x
+          _             -> Nothing
+        _ -> pure Nothing
+      case sequence perSlot of
+        Just [(r1, logs1), (r2, logs2)] -> do
+          let (decider, blame) = combineBlame ValROr (breachBlame r1) (breachBlame r2)
+              chosen = breachOf blame
+              side = case decider of
+                LeftDecides  -> LeftSide
+                RightDecides -> RightSide
+                BothDecide   -> BothSides
+          pure (Just (Just (chosen, logs1 <> logs2 <> [noteJoin ls.lsSite [blame], joined ls chosen side])))
+        _ -> pure Nothing
     joined ls r side = whenDeonticLog \ _ -> do
       summary <- breachSummary r
       joinedStep ls.lsScope ls.lsEnv ls.lsOp (JoinBreached summary) (breachInstants r) (Just side) False

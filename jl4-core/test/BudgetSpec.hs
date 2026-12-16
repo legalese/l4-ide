@@ -321,6 +321,15 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
         (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND ((PARTY Bob MUST never) ROR (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
         `shouldReturn` [Answered]
 
+    -- card S4, condition (3): an ROR whose alternatives are all lost runs
+    -- them on, but beside an open alternative of an ROR around it it is
+    -- lost, and dropped, as an ROR of three would drop it (review of the S4
+    -- build, 2026-12-16: before the fix this one stopped at the limit)
+    it "closes the waiting sides of an ROR whose alternatives are all lost, beside an open one" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never)) ROR ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
     -- N17's cost, measured 2026-12-15: an ROR run in step arms every
     -- alternative, and when the alternative that re-arms the ROR is written
     -- first, it re-arms it before the other alternative has taken the event
