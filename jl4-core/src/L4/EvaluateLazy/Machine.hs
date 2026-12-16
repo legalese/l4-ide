@@ -423,6 +423,11 @@ data LockstepFrame = MkLockstepFrame
     -- ^ an @ROR@'s alternatives dropped because they were breached while
     -- another was still live (NORM-LOG-SPEC N17), each with the number of
     -- events handed out when it was dropped
+  , lsHeld    :: [(Int, Int)]
+    -- ^ an @ROR@'s alternatives read as lost when they paused in this round,
+    -- while another might still be open, each with the number of its waiting
+    -- obligations no longer counted as open ('lockstepPause'); settled at
+    -- the end of the round ('readLostAlternatives')
   }
   deriving stock Show
 
@@ -2761,7 +2766,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [] }
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [] }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
@@ -2826,8 +2831,9 @@ startCompound env op rexpr1 rexpr2 rs appType = do
 -- another is live is dropped, and the first fulfilled one settles the choice,
 -- checked at the end of each round so that every alternative has taken the
 -- event first (card S1, condition 1; 'lockstepNext'). An alternative that is
--- an @RAND@ already lost and settled is read as breached when it pauses
--- ('settledRandIn'). Not in step, and so left to the check: an @ROR@ with an
+-- an @RAND@ already lost and settled is read as breached at the end of the
+-- round, while another alternative is still open, and otherwise runs on
+-- (card S4, condition (3); 'readLostAlternatives'). Not in step, and so left to the check: an @ROR@ with an
 -- alternative that could write a record (N18, which tags and skips a losing
 -- alternative's entries, is not built), refuse or read an unknown input (S1's
 -- held refusal is not built), or that holds a barrier ('heldBackFromStep').
@@ -2939,7 +2945,13 @@ lockstepNext ls = case ls.lsRound of
         traverse_ pushFrame (reverse po.poFrames)
         continueBackward cell
       _ -> lockstepNext ls {lsRound = is}
-  []
+  [] -> readLostAlternatives ls >>= lockstepSettle
+
+-- | The end of an in-step compound's round: settle, drop, combine, or take
+-- the next cell of the stream.
+lockstepSettle :: LockstepFrame -> Machine Config
+lockstepSettle ls = case () of
+  _
     -- NORM-LOG-SPEC N17, checked when every alternative has taken the event
     -- (card S1, condition 1): a fulfilled alternative settles the ROR
     | ValROr <- ls.lsOp
@@ -3054,23 +3066,26 @@ lockstepPause g = do
           liftIO (writeIORef stackRef (MkStack (s.size - 2 - length segment) framesBelow))
           dyn <- captureDyn
           let po = MkPausedOperand {poFrames = segment, poGate = gateRef, poDyn = dyn}
-          -- only while another alternative is still in play: the RAND is
-          -- read early so that it can be dropped beside it (N17); as the
-          -- ROR's last alternative it runs on, and later failures join its
-          -- breach as card S2 (option A) has them join any RAND's
-          let othersInPlay = or [ j /= i && j `notElem` map fst ls.lsDropped | j <- [0 .. length ls.lsSlots - 1] ]
-          settled <- case ls.lsOp of
-            ValROr | othersInPlay -> settledRandIn segment
-            _                     -> pure Nothing
-          case settled of
-            -- an ROR reads an alternative's settled breach as breached at
-            -- once, not when the alternative's stream ends, so that it can be
-            -- dropped before the other alternative takes the event (which may
-            -- re-arm the ROR, as a LEST does)
-            Just reason -> do
-              dropPaused po
-              lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotDone (ValBreached reason)) ls.lsSlots}
-            Nothing -> lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotPaused po) ls.lsSlots}
+          -- an ROR alternative that is an RAND already lost is read as such
+          -- at the end of the round ('readLostAlternatives'), when it is
+          -- known whether another alternative is still open. If another
+          -- might be, its waiting obligations stop counting as open now,
+          -- before the next alternative takes the event: that alternative
+          -- may re-arm the ROR, as a LEST does, and one event that passes
+          -- many deadlines would otherwise hold one more of them open per
+          -- level (BudgetSpec, "a residual thrown away is no longer open")
+          let maybeOpen j = j /= i && j `notElem` map fst ls.lsDropped && j `notElem` map fst ls.lsHeld
+                && case drop j ls.lsSlots of { SlotDone (ValBreached _) : _ -> False; _ -> True }
+          held <- case ls.lsOp of
+            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> settledRandIn segment >>= \ case
+              Just _ -> do
+                let n = waitingIn segment
+                closedRef <- asks (.closes)
+                liftIO (modifyIORef' closedRef (+ n))
+                pure [(i, n)]
+              Nothing -> pure []
+            _ -> pure []
+          lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotPaused po) ls.lsSlots, lsHeld = held <> ls.lsHeld}
         _ -> internalException $ RuntimeTypeError
           "an operand asked for the next event of a compound that is not waiting for it"
     _ -> internalException $ RuntimeTypeError
@@ -3090,6 +3105,43 @@ unwindLockstep ls = do
       restoreThunkOnUnwind po.poGate Nothing
     _ -> pure ()
   setDyn ls.lsBase
+
+-- | At the end of an @ROR@'s round, each waiting alternative that is an
+-- @RAND@ already lost and settled ('settledRandIn') is read as breached, and
+-- its waiting part dropped, but only while another alternative is still
+-- open: waiting, and not itself read as lost. The breached alternative can
+-- then be dropped beside the open one (N17). When no other alternative is
+-- open, every lost @RAND@ keeps running its waiting part, so that its later
+-- failures join its list as card S2 (option A) has them join any @RAND@'s,
+-- and the @ROR@'s breach comes from 'RBinOp2' when they end (card S4 of the
+-- Semantics Rulings bench, option C, condition (3); NORM-LOG-SPEC §6.1).
+-- Read at the end of the round rather than when the alternative pauses,
+-- because only then is it known whether the alternatives after it are open.
+readLostAlternatives :: LockstepFrame -> Machine LockstepFrame
+readLostAlternatives ls
+  | ValROr <- ls.lsOp = do
+      let waiting = [ (i, po) | (i, SlotPaused po) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
+      readings <- for waiting \ (i, po) -> (i, po,) <$> settledRandIn po.poFrames
+      let lost = [ (i, po, r, logs) | (i, po, Just (r, logs)) <- readings ]
+          open = [ i | (i, _, Nothing) <- readings ]
+      if null lost || null open
+        then do
+          -- every lost alternative runs on: those read when they paused
+          -- count as open again
+          let restored = sum (map snd ls.lsHeld)
+          when (restored > 0) do
+            closedRef <- asks (.closes)
+            liftIO (modifyIORef' closedRef (subtract restored))
+          pure ls {lsHeld = []}
+        else do
+          for_ lost \ (i, po, _, logs) -> do
+            logs
+            -- one read when it paused is no longer counted as open already
+            if i `elem` map fst ls.lsHeld then unwindPaused po else dropPaused po
+          -- after the drops, which unwind state-restoring frames of their own
+          setDyn ls.lsBase
+          pure ls {lsSlots = foldr (\ (i, _, r, _) -> setSlot i (SlotDone (ValBreached r))) ls.lsSlots lost, lsHeld = []}
+  | otherwise = pure ls
 
 -- | Does an @ROR@'s surviving alternative's value stand alone, beside the
 -- breaches of the alternatives it dropped? Yes unless it is a breach that
@@ -3113,11 +3165,17 @@ dropPaused po = do
   when (n > 0) do
     closedRef <- asks (.closes)
     liftIO (modifyIORef' closedRef (+ n))
+  unwindPaused po
+
+-- | Unwind a waiting operand's frames and make its gate forcible again,
+-- leaving the open count alone ('dropPaused' closes its obligations first).
+unwindPaused :: PausedOperand -> Eval ()
+unwindPaused po = do
   traverse_ unwindFrame po.poFrames
   restoreThunkOnUnwind po.poGate Nothing
 
--- | An @ROR@ alternative that has just paused, while another alternative
--- is still in play ('lockstepPause'), read as lost: if it is an @RAND@ run
+-- | An @ROR@ alternative that is waiting at the end of a round, read as
+-- lost ('readLostAlternatives'): if it is an @RAND@ run
 -- in step that is already lost, because one of its operands (or of the
 -- @RAND@s run in step inside them) is breached, and an event later than
 -- the @RAND@'s breach instant has been handed out ('provisionalAt'), the
@@ -3126,7 +3184,8 @@ dropPaused po = do
 -- breaches, both named on a tie ('combineBlame', as the 'RBinOp2' arms
 -- combine them). A waiting plain obligation cannot change that, because any
 -- breach it has later takes effect after the event that settled this one.
--- Each such @RAND@'s 'Joined' step is logged here, as those arms log it.
+-- Each such @RAND@'s 'Joined' step, as those arms log it, comes back beside
+-- the breach, for the caller to log if it reads the alternative as lost.
 -- Anything else is read as waiting: an @RAND@ whose breach is still
 -- provisional, one with no breach yet, and one with a waiting operand that
 -- cannot be read (a compound run one operand after the other, a barrier, an
@@ -3135,7 +3194,7 @@ dropPaused po = do
 -- as not lost while one of its alternatives holds no breach ('rorOpenIn').
 -- Card S2 (option A) lets a settled @RAND@'s later failures join its breach,
 -- and puts a later error beside it; reading it early here gives that up,
--- which is why it is done only to drop it beside another alternative.
+-- which is why it is done only to drop it beside an alternative still open.
 --
 -- This is the S2 build's PR 4 ("an ROR reads a settled verdict as
 -- breached") pulled forward for this shape: without it an @ROR@ that
@@ -3146,7 +3205,7 @@ dropPaused po = do
 -- that pass a value on unchanged, restoring state as they go
 -- ('UpdateThunk', 'RestoreSibling', 'RestoreBehind', 'RestoreCurrentParty';
 -- unwound by 'dropPaused').
-settledRandIn :: [Frame] -> Eval (Maybe (ReasonForBreach Reference))
+settledRandIn :: [Frame] -> Eval (Maybe (ReasonForBreach Reference, Eval ()))
 settledRandIn = \ case
   Lockstep top : under
     | ValRAnd <- top.lsOp
@@ -3155,9 +3214,7 @@ settledRandIn = \ case
           r' <- provisionalAt (Just top.lsEvents) True r
           if isProvisional r'
             then pure Nothing
-            else do
-              sequence_ logs
-              pure (Just r')
+            else pure (Just (r', sequence_ logs))
         _ -> pure Nothing
   _ -> pure Nothing
   where
@@ -5227,9 +5284,12 @@ backwardContractFrame val = \ case
     | ValBreached r1 <- rval1
     , ValBreached r2 <- val
     -> do
-      -- NOTE: the compound breach NAMES every failure of both operands (R-T3,
+      -- NOTE: a RAND's breach NAMES every failure of both operands (R-T3,
       -- spec §6.1, built 2026-09-15; per-entry detail and no dedup RULED the
-      -- same day) and is dated along the operand tree (SEESAW, spec §6.1.2,
+      -- same day); an ROR's names only the failures of the operands that
+      -- decide it, both on a tie (card S4 of the Semantics Rulings bench,
+      -- option C, 2026-12-16, amending R-T3 for ROR; NORM-LOG-SPEC §6.1).
+      -- Either is dated along the operand tree (SEESAW, spec §6.1.2,
       -- RULED 2026-10-09): a RAND is lost at the EARLIER of its operands'
       -- effective instants, because the first failure already loses the
       -- conjunction; an ROR at the LATER, because that is when the last
@@ -5242,9 +5302,10 @@ backwardContractFrame val = \ case
       -- operand, so one event that revealed two misses reported deadline 5
       -- one way round and 9 the other.
       --
-      -- The failures are the CONCATENATION of both operands', left operand
-      -- first, with duplicates: @PARTY alice MUST x RAND PARTY alice MUST y@
-      -- both missed names alice twice, once per way. A breach with no BY is
+      -- A RAND's failures are the CONCATENATION of both operands', left
+      -- operand first, with duplicates: @PARTY alice MUST x RAND PARTY alice
+      -- MUST y@ both missed names alice twice, once per way; an ROR's are the
+      -- deciding operand's, or the concatenation on a tie. A breach with no BY is
       -- one entry naming nobody.
       noteJoin rsite [breachBlame r1, breachBlame r2]
       let (decider, blame) = combineBlame op (breachBlame r1) (breachBlame r2)

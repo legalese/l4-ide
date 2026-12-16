@@ -1,17 +1,17 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-deontic-breach-semantics.l4:48:1-49:19:
+deontic-breach-semantics.l4:51:1-52:19:
+  DEONTIC BREACHED:
+    BREACH
+    BY Bob
+    BECAUSE "missed second"
+deontic-breach-semantics.l4:62:1-63:19:
   DEONTIC BREACHED:
     BREACH
     BY Alice BECAUSE "missed first"
     BY Bob BECAUSE "missed second"
-deontic-breach-semantics.l4:59:1-60:19:
-  DEONTIC BREACHED:
-    BREACH
-    BY Alice BECAUSE "missed first"
-    BY Bob BECAUSE "missed second"
-deontic-breach-semantics.l4:76:1-77:19:
+deontic-breach-semantics.l4:80:1-81:19:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -25,14 +25,7 @@ deontic-breach-semantics.l4:76:1-77:19:
       MUST deliver
     before their deadline, which was at
       10
-    and the breach names, in order
-      Alice BECAUSE "missed payment"
-      Bob
-        who had to do obligatory action
-          MUST deliver
-        before their deadline, which was at
-          10
-deontic-breach-semantics.l4:79:1-80:19:
+deontic-breach-semantics.l4:83:1-84:19:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -46,20 +39,13 @@ deontic-breach-semantics.l4:79:1-80:19:
       MUST deliver
     before their deadline, which was at
       10
-    and the breach names, in order
-      Bob
-        who had to do obligatory action
-          MUST deliver
-        before their deadline, which was at
-          10
-      Alice BECAUSE "missed payment"
-deontic-breach-semantics.l4:90:1-91:18:
+deontic-breach-semantics.l4:94:1-95:18:
   PARTY Bob MUST deliver WITHIN 3 HENCE FULFILLED
-deontic-breach-semantics.l4:105:1-106:30:
+deontic-breach-semantics.l4:109:1-110:30:
   FULFILLED
-deontic-breach-semantics.l4:116:1-117:30:
+deontic-breach-semantics.l4:120:1-121:30:
   FULFILLED
-deontic-breach-semantics.l4:132:1-133:30:
+deontic-breach-semantics.l4:136:1-137:30:
   DEONTIC BREACHED:
     party
       Bob
@@ -73,7 +59,7 @@ deontic-breach-semantics.l4:132:1-133:30:
       MUST pay 2
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:154:1-157:31:
+deontic-breach-semantics.l4:158:1-161:31:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -87,15 +73,15 @@ deontic-breach-semantics.l4:154:1-157:31:
       MUST deliver
     before their deadline, which was at
       15
-deontic-breach-semantics.l4:162:1-163:31:
+deontic-breach-semantics.l4:166:1-167:31:
   FULFILLED
-deontic-breach-semantics.l4:173:1-174:30:
+deontic-breach-semantics.l4:177:1-178:30:
   FULFILLED
-deontic-breach-semantics.l4:186:1-187:32:
+deontic-breach-semantics.l4:190:1-191:32:
   FULFILLED
-deontic-breach-semantics.l4:190:1-191:16:
-  PARTY Alice MUST pay 100 WITHIN 0 HENCE FULFILLED
 deontic-breach-semantics.l4:194:1-195:16:
+  PARTY Alice MUST pay 100 WITHIN 0 HENCE FULFILLED
+deontic-breach-semantics.l4:198:1-199:16:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -109,7 +95,7 @@ deontic-breach-semantics.l4:194:1-195:16:
       MUST pay 100
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:204:1-205:31:
+deontic-breach-semantics.l4:208:1-209:31:
   DEONTIC BREACHED:
     party
       Alice
@@ -123,17 +109,17 @@ deontic-breach-semantics.l4:204:1-205:31:
       MUST NOT smoke
     before their deadline, which was at
       30
-deontic-breach-semantics.l4:208:1-209:17:
+deontic-breach-semantics.l4:212:1-213:17:
   FULFILLED
-deontic-breach-semantics.l4:220:1-221:33:
+deontic-breach-semantics.l4:224:1-225:33:
   FULFILLED
-deontic-breach-semantics.l4:241:1-242:31:
+deontic-breach-semantics.l4:245:1-246:31:
   FULFILLED
-deontic-breach-semantics.l4:246:1-247:33:
+deontic-breach-semantics.l4:250:1-251:33:
   PARTY Bob MUST deliver WITHIN 10 HENCE FULFILLED
-deontic-breach-semantics.l4:255:1-256:16:
+deontic-breach-semantics.l4:259:1-260:16:
   FULFILLED
-deontic-breach-semantics.l4:262:1-17:
+deontic-breach-semantics.l4:266:1-17:
   `recursive lest` can start itself again: a HENCE or LEST in it leads back to `recursive lest`.
   I could not check that this comes to an end, because the time one of its duties allows (its WITHIN) is not a number written out, and I read only a number written out there, so I cannot tell how long that time is, or whether it is more than 0 each time round.
   
@@ -142,7 +128,7 @@ deontic-breach-semantics.l4:262:1-17:
     @ends-because <your reason>
   
   A reader can then check your reason, and L4 stops warning about it.
-deontic-breach-semantics.l4:282:1-283:30:
+deontic-breach-semantics.l4:286:1-287:30:
   A chain of HENCE or LEST continuations has stalled: the event at 7 has been handed on 1000 times in a row to continuations whose deadlines never advanced past -1, a deadline it had already revealed the expiry of, so no continuation this chain reaches can ever be open to it. A continuation that names itself and is already past its deadline when it is entered - a negative WITHIN, a WITHIN 0 in a LEST or in the HENCE of a SHANT that was kept, or an anchored deadline no later than the one just missed - is such a chain. Give it a positive WITHIN, anchor it later than the missed deadline, or end the chain with BREACH. (EVERY-EACH-QUANTIFIER-SPEC section 5.2.1.)
   
   NOTE: An obligation, MUST pay 1, was entered at 0, after its own deadline of -1, so it could never be met in time: it fails at 0, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)

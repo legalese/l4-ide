@@ -120,7 +120,8 @@ barrierErr MEANS
 
 -- d04 U: both alternatives lost, P's at an earlier entry than Q's. Before
 -- N17 the breach listed P as well as Q; under N17 P's alternative is dropped
--- at 6, and the breach names Q alone.
+-- at 6, and the breach names Q alone, as card S4 (option C) has it name Q
+-- alone on d04 G's single tick too.
 #TRACE px ROR qy10 AT 0 WITH
     WAITUNTIL 6
     WAITUNTIL 11
