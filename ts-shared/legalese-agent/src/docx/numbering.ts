@@ -25,6 +25,12 @@ interface Style {
 }
 
 const MAX_LEVELS = 9
+/** Bounds no real list comes near, so a file can't make a number huge:
+ *  the start of a level, and the length of a level's text and of the
+ *  number it gives. */
+const MAX_START = 32767
+const MAX_LEVEL_TEXT = 64
+const MAX_LABEL = 64
 
 /**
  * Word's automatic paragraph numbers (the "1.2" or "(a)" Word draws
@@ -41,6 +47,7 @@ export class Numbering {
   private readonly numberingStyles = new Map<string, string>()
   private defaultStyle: string | undefined
   private readonly resolved = new Map<string, Num | null>()
+  private readonly styleLists = new Map<string, Style | undefined>()
   private readonly counters = new Map<string, Array<number | undefined>>()
   /** `numId:ilvl` pairs already used. */
   private readonly used = new Set<string>()
@@ -129,7 +136,7 @@ export class Numbering {
 
     if (level.format === 'bullet') return bullet(level.text)
     if (level.text === null) return ''
-    return level.text
+    const label = level.text
       .replace(/%([1-9])/g, (_, d: string) => {
         const l = Number(d) - 1
         const def = this.level(num, l)
@@ -140,6 +147,9 @@ export class Numbering {
         return formatNumber(n, format)
       })
       .trim()
+    return label.length > MAX_LABEL
+      ? `${label.slice(0, MAX_LABEL - 1)}…`
+      : label
   }
 
   private start(num: Num, ilvl: number): number {
@@ -153,10 +163,18 @@ export class Numbering {
   /** A paragraph style's list, through the styles it's based on: the
    *  list from the nearest style naming one, the level likewise. */
   private styleNumbering(styleId: string | undefined): Style | undefined {
+    if (styleId === undefined) return undefined
+    if (this.styleLists.has(styleId)) return this.styleLists.get(styleId)
+    const found = this.findStyleNumbering(styleId)
+    this.styleLists.set(styleId, found)
+    return found
+  }
+
+  private findStyleNumbering(styleId: string): Style | undefined {
     const visited = new Set<string>()
     let numId: string | undefined
     let ilvl: number | undefined
-    let id = styleId
+    let id: string | undefined = styleId
     while (id !== undefined && !visited.has(id)) {
       visited.add(id)
       const s = this.styles.get(id)
@@ -206,15 +224,17 @@ export class Numbering {
     }
     const levels = new Map<number, Level>()
     for (const l of elements(abstract, 'w:lvl')) {
-      levels.set(toInt(l.attrs['w:ilvl'], 0), readLevel(l))
+      const ilvl = toInt(l.attrs['w:ilvl'], 0)
+      if (ilvl >= 0 && ilvl < MAX_LEVELS) levels.set(ilvl, readLevel(l))
     }
     const starts = new Map<number, number>()
     for (const o of elements(el, 'w:lvlOverride')) {
       const ilvl = toInt(o.attrs['w:ilvl'], 0)
+      if (ilvl < 0 || ilvl >= MAX_LEVELS) continue
       const replaced = child(o, 'w:lvl')
       if (replaced) levels.set(ilvl, readLevel(replaced))
       const start = val(o, 'w:startOverride')
-      if (start !== undefined) starts.set(ilvl, toInt(start, 0))
+      if (start !== undefined) starts.set(ilvl, toStart(start))
     }
     const num: Num = { abstract: abstractId, starts, levels }
     this.resolved.set(numId, num)
@@ -231,9 +251,9 @@ function readLevel(l: XmlElement): Level {
   const restart = val(l, 'w:lvlRestart')
   const style = val(l, 'w:pStyle')
   return {
-    start: toInt(val(l, 'w:start'), 0),
+    start: toStart(val(l, 'w:start')),
     format,
-    text: val(l, 'w:lvlText') ?? null,
+    text: val(l, 'w:lvlText')?.slice(0, MAX_LEVEL_TEXT) ?? null,
     restart: restart === undefined ? null : toInt(restart, 0),
     legal: isOn(l, 'w:isLgl'),
     ...(style !== undefined ? { style } : {}),
@@ -295,11 +315,12 @@ function roman(n: number): string {
   return out
 }
 
-/** Word's letters: A…Z, then AA, BB, … ZZ, then AAA. */
+/** Word's letters: A…Z, then AA, BB, … ZZ, then AAA; digits past 32
+ *  letters, which no real list reaches. */
 function letters(n: number): string {
-  if (n <= 0) return String(n)
-  const letter = String.fromCharCode(65 + ((n - 1) % 26))
-  return letter.repeat(Math.floor((n - 1) / 26) + 1)
+  const times = Math.floor((n - 1) / 26) + 1
+  if (n <= 0 || times > 32) return String(n)
+  return String.fromCharCode(65 + ((n - 1) % 26)).repeat(times)
 }
 
 function ordinal(n: number): string {
@@ -307,6 +328,10 @@ function ordinal(n: number): string {
   const suffix =
     tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
   return `${n}${suffix}`
+}
+
+function toStart(s: string | undefined): number {
+  return Math.min(Math.max(toInt(s, 0), 0), MAX_START)
 }
 
 function toInt(s: string | undefined, fallback: number): number {

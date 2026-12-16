@@ -83,8 +83,8 @@ here.
   that parses and type-checks; failed checks don't stop it. It is cancelled
   after 2 minutes, or when the turn stops (`ToolCallContext.signal`). On a host
   whose `L4Language` has no `analyse`, a call says analyses are unavailable.
-- **Permissions.** `content` on `fs__create_file` needs `fs.edit` as well as
-  `fs.create`. `Workspace.requiresWriteApproval` makes writes to configuration
+- **Permissions.** Creating files and changing them is one category,
+  `fs.edit`. `Workspace.requiresWriteApproval` makes writes to configuration
   files (`isSensitivePath`) ask, whatever the category settings say.
 
 `BuiltinTools` owns the directive snapshot stores behind `l4__evaluate` and

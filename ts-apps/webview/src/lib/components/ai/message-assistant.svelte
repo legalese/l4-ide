@@ -196,7 +196,11 @@
     /** The files a finished call changed: one `path` for create / edit
      *  / delete; a copy's `to`, and for a move also its `from`; the copy
      *  a Word review wrote. */
-    function touches(name: string, argsJson: string): Touch[] {
+    function touches(
+      name: string,
+      argsJson: string,
+      result: string | undefined
+    ): Touch[] {
       let a: {
         path?: string
         from?: string
@@ -216,9 +220,10 @@
       if (name === 'fs__create_file') return one('created')
       if (name === 'fs__delete_file') return one('deleted')
       if (name === 'docx__review') {
-        // The name it asked for; a taken one gets a `-N`, and the row
-        // opens what was really written.
+        // The copy its result says it wrote: a taken name gets a `-N`.
+        // Without a result, the name it asked for.
         const out =
+          /^Wrote (.+?\.docx): /im.exec(result ?? '')?.[1] ??
           a.output ??
           a.path?.replace(/(\.docx)?$/i, (ext) => `-reviewed${ext || '.docx'}`)
         return out ? [{ path: out, kind: 'created' }] : []
@@ -235,7 +240,11 @@
     for (const b of blocks) {
       if (b.kind !== 'tool-call' || b.call.status !== 'done') continue
       const call = b.call
-      for (const { path, kind } of touches(call.name, call.argsJson)) {
+      for (const { path, kind } of touches(
+        call.name,
+        call.argsJson,
+        call.result
+      )) {
         let state = byPath.get(path)
         if (!state) {
           state = {

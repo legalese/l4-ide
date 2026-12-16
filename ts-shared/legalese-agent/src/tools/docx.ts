@@ -1,14 +1,13 @@
 import * as path from 'node:path'
 import { checkReview } from '../docx/check.js'
 import { readDraft, sha256, type Draft } from '../docx/draft.js'
-import { DocxError } from '../docx/zip.js'
+import { DocxError, MAX_DOCX_BYTES } from '../docx/zip.js'
 import { readComments, readNotes, readText } from '../docx/format.js'
 import { writeReview, type CommentAction, type Item } from '../docx/writer.js'
 import type { ResolvedPath, Workspace } from '../ports.js'
 import { MAX_NAME_SUFFIX, numberedPath } from './fs.js'
 
-/** Largest Word file the tools open. */
-export const MAX_DOCX_BYTES = 100 * 1024 * 1024
+export { MAX_DOCX_BYTES }
 /** Findings one review may hold. */
 export const MAX_FINDINGS = 500
 const MAX_COMMENT = 10_000
@@ -102,7 +101,9 @@ async function openDraft(
   const stat = await ctx.workspace.stat(r.fsPath)
   if (!stat?.isFile) throw new Error(`No such file: ${r.relative}`)
   if ((stat.size ?? 0) > MAX_DOCX_BYTES) {
-    throw new Error(`${r.relative} is too large to open.`)
+    throw new Error(
+      `${r.relative} is too large to open (over ${MAX_DOCX_BYTES / 1024 / 1024} MB).`
+    )
   }
   const bytes = await ctx.workspace.readBytes(r.fsPath)
   try {
@@ -290,6 +291,17 @@ export async function docxReview(
   if (target.fsPath !== wanted.fsPath) {
     lines.push(
       `${wanted.relative} already existed and was not changed, so the copy went to ${target.relative}.`
+    )
+  }
+  const leftOut = written.placed.filter((p) => p.numbersLeftOut)
+  if (leftOut.length > 0) {
+    lines.push(
+      `Word numbers the paragraphs inserted after a numbered one, so the numbers typed at their start were left out: ${leftOut
+        .map(
+          (p) =>
+            `finding ${p.item.id} (${p.numbersLeftOut!.map((n) => `“${n}”`).join(', ')})`
+        )
+        .join('; ')}.`
     )
   }
   if (written.unplaced.length > 0) {

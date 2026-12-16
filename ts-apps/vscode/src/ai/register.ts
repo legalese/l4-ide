@@ -70,7 +70,6 @@ import {
   MCP_L4_RULES_PREFIX,
   archiveChange,
   categoriesForCall,
-  docxToText,
   proposedChange,
   type AiClient,
   type AppliedEditSnapshot,
@@ -95,6 +94,7 @@ import {
 import type { VsCodeMcpTools } from './vscode-mcp.js'
 import type { SessionHistoryHooks } from './session-history.js'
 import type { WebviewUserInteraction } from './vscode-user-interaction.js'
+import { checkWordAttachment, previewFileName } from './attachment-files.js'
 
 /**
  * Wire every AI-chat RPC into the sidebar messenger. Called after
@@ -715,7 +715,6 @@ export function registerAiChatHandlers(deps: {
 
   const ALL_PERMISSION_CATEGORIES: PermissionCategory[] = [
     'fs.read',
-    'fs.create',
     'fs.edit',
     'fs.move',
     'fs.delete',
@@ -729,7 +728,6 @@ export function registerAiChatHandlers(deps: {
   messenger.onRequest(AiPermissionsGet, async () => {
     const values: Record<AiPermissionCategory, AiPermissionValue> = {
       'fs.read': 'always',
-      'fs.create': 'always',
       'fs.edit': 'always',
       'fs.move': 'ask',
       'fs.delete': 'always',
@@ -1365,8 +1363,6 @@ export class ChatEventBuffer {
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_PDF_BYTES = 10 * 1024 * 1024
 const SOFT_PDF_WARN_BYTES = 2 * 1024 * 1024
-const MAX_DOCX_CHARS = 1_000_000
-const SOFT_DOCX_WARN_CHARS = 200_000
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
@@ -1542,45 +1538,30 @@ async function handlePickAttachment(
   // misnomer; intent is "file document".
   const isImage = IMAGE_EXTENSIONS.includes(ext)
   const kind: AiChatAttachment['kind'] = isImage ? 'image' : 'pdf'
-  const cap = kind === 'pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES
-  const sizeMb = (buf.byteLength / 1024 / 1024).toFixed(1)
-  if (buf.byteLength > cap) {
-    const capMb = cap / 1024 / 1024
-    return {
-      attachment: null,
-      note:
-        kind === 'pdf'
-          ? `${name} is ${sizeMb} MB — PDFs are capped at ${capMb} MB here so they don't blow through the model's context window. Split or compress first.`
-          : `${name} is ${sizeMb} MB — images are capped at ${capMb} MB. Resize or recompress first.`,
-    }
-  }
-  // Soft warning: big PDF still fits the hard cap but will chew up a
-  // meaningful slice of the context budget. Warn once; user can ignore.
   let softNote: string | undefined
   if (mediaType === DOCX_MEDIA_TYPE) {
-    // The model gets the text, so check now that the file reads, and
-    // size it by that text rather than by its bytes.
-    let chars: number
-    try {
-      chars = docxToText(buf).length
-    } catch (err) {
+    // The model gets the text, so a Word file is checked and sized by it.
+    const checked = checkWordAttachment(name, buf)
+    if (!checked.ok) return { attachment: null, note: checked.note }
+    softNote = checked.note
+  } else {
+    const cap = kind === 'pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES
+    const sizeMb = (buf.byteLength / 1024 / 1024).toFixed(1)
+    if (buf.byteLength > cap) {
+      const capMb = cap / 1024 / 1024
       return {
         attachment: null,
-        note: `Could not read ${name}: ${err instanceof Error ? err.message : String(err)}.`,
+        note:
+          kind === 'pdf'
+            ? `${name} is ${sizeMb} MB — PDFs are capped at ${capMb} MB here so they don't blow through the model's context window. Split or compress first.`
+            : `${name} is ${sizeMb} MB — images are capped at ${capMb} MB. Resize or recompress first.`,
       }
     }
-    const tokens = `about ${Math.max(1, Math.round(chars / 4000))}k tokens`
-    if (chars > MAX_DOCX_CHARS) {
-      return {
-        attachment: null,
-        note: `${name} is ${tokens} of text — more than fits in the model's context window. Attach a copy with only the part you need.`,
-      }
+    // Soft warning: big PDF still fits the hard cap but will chew up a
+    // meaningful slice of the context budget. Warn once; user can ignore.
+    if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
+      softNote = `${name} is ${sizeMb} MB — at ~1.5–3k tokens per PDF page this can eat a large slice of the model's context window. Consider splitting the document if the assistant starts missing detail.`
     }
-    if (chars > SOFT_DOCX_WARN_CHARS) {
-      softNote = `${name} is ${tokens} of text — a large slice of the model's context window. Consider attaching only the part you need if the assistant starts missing detail.`
-    }
-  } else if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
-    softNote = `${name} is ${sizeMb} MB — at ~1.5–3k tokens per PDF page this can eat a large slice of the model's context window. Consider splitting the document if the assistant starts missing detail.`
   }
   return {
     attachment: {
@@ -1608,7 +1589,10 @@ async function previewAttachment(
   // Prefix with the epoch millis so repeated previews don't fight over
   // the same filename (and the OS viewer doesn't silently reuse a
   // cached open).
-  const target = nodePath.join(dir, `${Date.now()}-${att.name}`)
+  const target = nodePath.join(
+    dir,
+    `${Date.now()}-${previewFileName(att.name, att.mediaType)}`
+  )
   await fsPromises.writeFile(target, Buffer.from(att.dataBase64, 'base64'))
   const uri = vscode.Uri.file(target)
   const isPdf = att.mediaType === 'application/pdf'

@@ -122,14 +122,9 @@
       hint: 'Accessing files in your workspace for context',
     },
     {
-      id: 'fs.create',
-      label: 'Create files',
-      hint: 'Write new files in your workspace',
-    },
-    {
       id: 'fs.edit',
       label: 'Edit files',
-      hint: 'Edit files in your workspace',
+      hint: 'Create and change files in your workspace',
     },
     {
       id: 'fs.move',

@@ -10,6 +10,7 @@ import {
   type WorkspaceTextEdit,
 } from '@repo/legalese-agent'
 import { isWriteSensitive, leavesRoots } from './workspace-paths.js'
+import { createNewFile, readFileBytes } from './workspace-files.js'
 
 /**
  * {@link Workspace} port over the VS Code workspace: tool paths resolve
@@ -165,14 +166,12 @@ export class VsCodeWorkspace implements Workspace {
     return fs.readFile(fsPath, 'utf-8')
   }
 
-  async readBytes(fsPath: string): Promise<Uint8Array> {
-    return new Uint8Array(await fs.readFile(fsPath))
+  readBytes(fsPath: string): Promise<Uint8Array> {
+    return readFileBytes(fsPath)
   }
 
-  async createBinaryFile(target: ResolvedPath, bytes: Uint8Array) {
-    await fs.mkdir(path.dirname(target.fsPath), { recursive: true })
-    // `wx`: fail when anything is there, a link included.
-    await fs.writeFile(target.fsPath, bytes, { flag: 'wx' })
+  createBinaryFile(target: ResolvedPath, bytes: Uint8Array): Promise<void> {
+    return createNewFile(target.fsPath, bytes)
   }
 
   async readDocument(

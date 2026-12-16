@@ -1026,7 +1026,7 @@ jobs:
             | `jl4-client-rpc.tgz` | Its dependency `jl4-client-rpc` |
             | `viz-expr.tgz` | Its dependency `@repo/viz-expr` |
 
-            Install by URL; npm records each tarball's integrity in the lockfile.
+            Install by URL; npm records each tarball's integrity in the lockfile. Its other dependencies (`@stll/folio-core` and `@stll/folio-agents`, which read and write Word files) come from the npm registry as usual.
 
             ### WASM Binaries
 

@@ -37,12 +37,29 @@ export function decodePart(bytes: Uint8Array): string {
   return new TextDecoder('utf-8').decode(bytes)
 }
 
+/** Most elements in one part, and in one file; deepest nesting. The
+ *  limits are folio's, a few times what real documents use. */
+const MAX_PART_ELEMENTS = 1_000_000
+export const MAX_FILE_ELEMENTS = 2_500_000
+const MAX_DEPTH = 100
+
+/** Elements a file's parts may still add, shared by its parts. */
+export interface XmlBudget {
+  elements: number
+}
+
 /**
  * Parse an XML part into a tree. Enough for Office parts: elements,
  * attributes, text, CDATA and the five entities plus character
  * references. A document type declaration is skipped, never expanded.
+ * A part with too many elements, or nested too deep, is refused before
+ * its tree is built.
  */
-export function parseXml(xml: string): XmlElement {
+export function parseXml(
+  xml: string,
+  budget: XmlBudget = { elements: MAX_FILE_ELEMENTS }
+): XmlElement {
+  let elementsLeft = Math.min(MAX_PART_ELEMENTS, budget.elements)
   const root: XmlElement = { name: '#root', attrs: {}, children: [] }
   const stack: Array<{ el: XmlElement; ns: Map<string, string> }> = [
     { el: root, ns: new Map() },
@@ -58,6 +75,8 @@ export function parseXml(xml: string): XmlElement {
       if (stack.length === 1) throw new DocxError('it has malformed XML')
       stack.pop()
     } else if (m[3] !== undefined) {
+      if (--elementsLeft < 0) throw new DocxError('it is too large to read')
+      budget.elements--
       const raw: Record<string, string> = {}
       let ns = top.ns
       for (const a of (m[4] ?? '').matchAll(ATTR)) {
@@ -78,7 +97,12 @@ export function parseXml(xml: string): XmlElement {
         children: [],
       }
       top.el.children.push(el)
-      if (m[5] !== '/') stack.push({ el, ns })
+      if (m[5] !== '/') {
+        if (stack.length > MAX_DEPTH) {
+          throw new DocxError('it is nested too deep to read')
+        }
+        stack.push({ el, ns })
+      }
     } else if (m[6] !== undefined) {
       if (stack.length > 1) top.el.children.push(decodeEntities(m[6]))
     }

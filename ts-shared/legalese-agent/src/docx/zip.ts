@@ -5,9 +5,23 @@ export class DocxError extends Error {
   override readonly name = 'DocxError'
 }
 
-/** Largest part we unpack, and the most all parts read may add up to. */
-const MAX_PART_BYTES = 64 * 1024 * 1024
-const MAX_TOTAL_BYTES = 256 * 1024 * 1024
+const MIB = 1024 * 1024
+
+/** The largest Word file read. The limits are folio's, so that a file
+ *  one reader takes the other takes too. */
+export const MAX_DOCX_BYTES = 50 * MIB
+const MAX_ENTRIES = 4096
+/** Largest part we unpack, and the most all parts may add up to. */
+const MAX_PART_BYTES = 64 * MIB
+const MAX_TOTAL_BYTES = 250 * MIB
+/** Unpacked bytes per packed byte, above which a part or the whole
+ *  file is refused: Word's markup stays under 75:1, while a part
+ *  built to fill memory from a small file reaches about 1000:1. Parts
+ *  smaller than the grace size are exempt, and so are binary parts
+ *  such as images, which can compress that well honestly. */
+const MAX_RATIO = 200
+const RATIO_GRACE_BYTES = 4 * MIB
+const RATIO_BOUNDED = /\.(xml|rels|vml|txt|html?|mhtml?|rtf)$/i
 
 const EOCD = 0x06054b50
 const CENTRAL = 0x02014b50
@@ -35,6 +49,9 @@ export class ZipPackage {
   private total = 0
 
   constructor(bytes: Uint8Array) {
+    if (bytes.byteLength > MAX_DOCX_BYTES) {
+      throw new DocxError(`it is over ${MAX_DOCX_BYTES / MIB} MB`)
+    }
     this.buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     try {
       this.readDirectory()
@@ -49,6 +66,7 @@ export class ZipPackage {
     const entry = this.entries.get(name.replace(/^\//, '').toLowerCase())
     if (!entry) return null
     if (entry.flags & 1) throw new DocxError('it is encrypted')
+    // A part may be read more than once; each read counts.
     this.total += entry.size
     if (entry.size > MAX_PART_BYTES || this.total > MAX_TOTAL_BYTES) {
       throw new DocxError('it is too large to read')
@@ -98,22 +116,43 @@ export class ZipPackage {
     if (count === 0xffff || offset === 0xffffffff) {
       throw new DocxError('it uses a zip format Word does not')
     }
+    if (count > MAX_ENTRIES) throw new DocxError('it has too many parts')
     let p = offset
+    let total = 0
     for (let n = 0; n < count; n++) {
       if (b.readUInt32LE(p) !== CENTRAL) {
         throw new DocxError('it is not a Word file (the zip is damaged)')
       }
       const nameLength = b.readUInt16LE(p + 28)
       const name = b.toString('utf8', p + 46, p + 46 + nameLength)
-      this.names.push(name)
-      this.entries.set(name.toLowerCase(), {
+      const entry: Entry = {
         flags: b.readUInt16LE(p + 8),
         method: b.readUInt16LE(p + 10),
         compressedSize: b.readUInt32LE(p + 20),
         size: b.readUInt32LE(p + 24),
         localOffset: b.readUInt32LE(p + 42),
-      })
+      }
+      // Refused on what the directory says, before anything is unpacked.
+      total += entry.size
+      if (total > MAX_TOTAL_BYTES)
+        throw new DocxError('it is too large to read')
+      if (
+        entry.method === 8 &&
+        RATIO_BOUNDED.test(name) &&
+        tooCompressed(entry.size, entry.compressedSize)
+      ) {
+        throw new DocxError('it is too large to read')
+      }
+      this.names.push(name)
+      this.entries.set(name.toLowerCase(), entry)
       p += 46 + nameLength + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32)
     }
+    if (tooCompressed(total, b.length)) {
+      throw new DocxError('it is too large to read')
+    }
   }
+}
+
+function tooCompressed(size: number, packed: number): boolean {
+  return size > RATIO_GRACE_BYTES && size > packed * MAX_RATIO
 }

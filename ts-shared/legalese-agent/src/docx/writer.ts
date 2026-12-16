@@ -43,6 +43,9 @@ export interface Placement {
   /** The paragraph's text once every change to it is accepted. */
   after: string
   commentId?: string
+  /** Numbers typed at the start of inserted paragraphs and left out,
+   *  because Word numbers those paragraphs itself. */
+  numbersLeftOut?: string[]
 }
 
 export interface Unplaced {
@@ -145,7 +148,17 @@ function plan(draft: Draft, items: Item[], refused: Map<string, string>): Plan {
         unplaced.push({ item, block, reason: 'insertAfter has no text' })
         continue
       }
-      placed.push({ item, block, kind: 'change', after: text })
+      const { text: inserted, leftOut } = withoutTypedNumbers(
+        item.insertAfter,
+        block
+      )
+      placed.push({
+        item: { ...item, insertAfter: inserted },
+        block,
+        kind: 'change',
+        after: text,
+        ...(leftOut.length > 0 ? { numbersLeftOut: leftOut } : {}),
+      })
       continue
     }
     let find: string | undefined
@@ -193,6 +206,51 @@ function plan(draft: Draft, items: Item[], refused: Map<string, string>): Plan {
 
 function lines(text: string): string[] {
   return text.split(/\r?\n/).filter((l) => l.trim() !== '')
+}
+
+/**
+ * Paragraphs inserted after one Word numbers are numbered by Word too,
+ * so a number typed at the start of one would show twice ("(c) (c)").
+ * Leave out such a number: one shaped like the paragraph's own.
+ */
+export function withoutTypedNumbers(
+  text: string,
+  block: Pick<Block, 'label' | 'typed'>
+): { text: string; leftOut: string[] } {
+  const shape =
+    block.label !== null && !block.typed ? numberShape(block.label) : null
+  if (!shape) return { text, leftOut: [] }
+  const leftOut: string[] = []
+  const out = lines(text).map((line) => {
+    const m = shape.exec(line.trimStart())
+    const rest = m ? line.trimStart().slice(m[0].length).trimStart() : ''
+    if (!m || rest === '') return line
+    leftOut.push(m[0])
+    return rest
+  })
+  return { text: out.join('\n'), leftOut }
+}
+
+/** A pattern for numbers shaped like `label`: its digits and counting
+ *  letters (`b`, `bb`, roman numerals) stand for any, the rest is
+ *  literal. Null when the label has no counter. */
+function numberShape(label: string): RegExp | null {
+  let counters = 0
+  const src = (label.match(/\d+|[A-Za-z]+|\s+|[^\dA-Za-z\s]+/g) ?? []).map(
+    (t) => {
+      if (/^\d+$/.test(t)) {
+        counters++
+        return '\\d+'
+      }
+      if (/^\s+$/.test(t)) return '\\s+'
+      if (/^([A-Za-z])\1*$|^[ivxlcdm]+$|^[IVXLCDM]+$/.test(t)) {
+        counters++
+        return t === t.toLowerCase() ? '[a-z]{1,6}' : '[A-Z]{1,6}'
+      }
+      return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    }
+  )
+  return counters > 0 ? new RegExp(`^${src.join('')}(?=\\s)`) : null
 }
 
 interface Applied {

@@ -5,7 +5,9 @@ import {
   decodePart,
   elements,
   isOn,
+  MAX_FILE_ELEMENTS,
   parseXml,
+  type XmlBudget,
   type XmlElement,
 } from './xml.js'
 import { DocxError, ZipPackage } from './zip.js'
@@ -70,25 +72,33 @@ const REL = {
 }
 
 const QUOTE_MAX = 200
+/** Most text a file may hold, labels and notes included: several
+ *  times the longest real contract, far more than a model reads. */
+const MAX_TEXT_CHARS = 16_000_000
 
 /** Read a .docx: its text, Word's paragraph numbers, notes and comments. */
 export function readDocx(bytes: Uint8Array): DocxContent {
   const zip = new ZipPackage(bytes)
-  const rootRels = relationships(zip, '_rels/.rels', '')
+  const budget: XmlBudget = { elements: MAX_FILE_ELEMENTS }
+  const part = (name: string): XmlElement | null => {
+    const data = zip.read(name)
+    return data ? parseXml(decodePart(data), budget) : null
+  }
+  const rootRels = relationships(part, '_rels/.rels', '')
   const mainName =
     rootRels.find((r) => REL.document.test(r.type))?.target ??
     'word/document.xml'
-  const main = part(zip, mainName)
+  const main = part(mainName)
   if (!main) throw new DocxError('it has no document in it')
   const relsName = path.join(
     path.dirname(mainName),
     '_rels',
     `${path.basename(mainName)}.rels`
   )
-  const rels = relationships(zip, relsName, path.dirname(mainName))
+  const rels = relationships(part, relsName, path.dirname(mainName))
   const related = (re: RegExp, fallback: string): XmlElement | null => {
     const target = rels.find((r) => re.test(r.type))?.target
-    return part(zip, target ?? path.join(path.dirname(mainName), fallback))
+    return part(target ?? path.join(path.dirname(mainName), fallback))
   }
   const reader = new Reader(
     new Numbering(
@@ -174,8 +184,12 @@ interface Rel {
   target: string
 }
 
-function relationships(zip: ZipPackage, name: string, base: string): Rel[] {
-  const root = part(zip, name)
+function relationships(
+  part: (name: string) => XmlElement | null,
+  name: string,
+  base: string
+): Rel[] {
+  const root = part(name)
   if (!root) return []
   const out: Rel[] = []
   for (const r of elements(root)) {
@@ -196,11 +210,6 @@ function textOf(el: XmlElement): string {
   return el.children.filter((x) => typeof x === 'string').join('')
 }
 
-function part(zip: ZipPackage, name: string): XmlElement | null {
-  const bytes = zip.read(name)
-  return bytes ? parseXml(decodePart(bytes)) : null
-}
-
 /** Walks the document in order, numbering paragraphs as it goes. */
 class Reader {
   readonly lines: string[] = []
@@ -208,12 +217,17 @@ class Reader {
   readonly changeAuthors = new Set<string>()
   private readonly noteMarks = new Map<string, string>()
   private notesSeen = { footnote: 0, endnote: 0 }
-  /** Comments whose range is open, with the words read so far. */
-  private readonly open = new Map<string, string[]>()
+  /** The body's text, kept while a comment's range is open. */
+  private readonly said: string[] = []
+  /** Comments whose range is open, by where in `said` it starts. */
+  private readonly open = new Map<string, number>()
   private readonly quotes = new Map<string, string>()
   private readonly places = new Map<string, string>()
   private label = ''
   private deleted = 0
+  /** Reading a note or comment, whose words are in no range. */
+  private aside = false
+  private chars = 0
 
   constructor(private readonly numbering: Numbering) {}
 
@@ -247,6 +261,7 @@ class Reader {
   private paragraph(p: XmlElement, out: string[]): void {
     const label = this.numbering.next(child(p, 'w:pPr'))
     this.label = label
+    this.count(label.length)
     const parts: string[] = []
     const extra: string[] = []
     this.inline(p, parts, extra)
@@ -335,15 +350,24 @@ class Reader {
     const id = c.attrs['w:id']
     if (id === undefined) return
     if (c.name === 'w:commentRangeStart') {
-      this.open.set(id, [])
+      if (!this.open.has(id)) this.open.set(id, this.said.length)
       this.place(id)
       return
     }
-    const words = this.open.get(id)
-    if (words) {
-      this.open.delete(id)
-      this.quotes.set(id, words.join(''))
+    const from = this.open.get(id)
+    if (from === undefined) return
+    this.open.delete(id)
+    // Enough of the range for the quote, however long the range is.
+    let quote = ''
+    for (
+      let i = from;
+      i < this.said.length && quote.length <= QUOTE_MAX * 4;
+      i++
+    ) {
+      quote += this.said[i]
     }
+    this.quotes.set(id, quote)
+    if (this.open.size === 0) this.said.length = 0
   }
 
   /** Note the number of the paragraph a comment is in, if it has one. */
@@ -419,9 +443,17 @@ class Reader {
   }
 
   private text(s: string, parts: string[]): void {
+    this.count(s.length)
     parts.push(s)
-    if (this.deleted > 0) return
-    for (const words of this.open.values()) words.push(s)
+    if (this.deleted > 0 || this.aside || this.open.size === 0) return
+    if (s !== '') this.said.push(s)
+  }
+
+  private count(n: number): void {
+    this.chars += n
+    if (this.chars > MAX_TEXT_CHARS) {
+      throw new DocxError('it has too much text to read')
+    }
   }
 
   private noteMark(
@@ -509,13 +541,12 @@ class Reader {
   /** A note's or comment's paragraphs as one line, without numbering. */
   private plain(el: XmlElement): string {
     const parts: string[] = []
-    const saved = new Map(this.open)
-    this.open.clear()
+    this.aside = true
     for (const p of elements(el, 'w:p')) {
       this.inline(p, parts)
       parts.push(' ')
     }
-    for (const [k, v] of saved) this.open.set(k, v)
+    this.aside = false
     return parts.join('').replace(/\s+/g, ' ').trim()
   }
 }

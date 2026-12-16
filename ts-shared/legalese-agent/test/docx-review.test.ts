@@ -19,7 +19,12 @@ import {
   viewParagraphs,
   withoutParaIds,
 } from '../src/docx/wml.js'
-import { finishPackage, writeReview, type Item } from '../src/docx/writer.js'
+import {
+  finishPackage,
+  withoutTypedNumbers,
+  writeReview,
+  type Item,
+} from '../src/docx/writer.js'
 import { P, fixtureDocx, utf16Part } from './review-fixture.js'
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b)
@@ -293,6 +298,40 @@ describe('docx draft', () => {
 })
 
 describe('docx review', () => {
+  test('leaves out numbers typed on paragraphs Word will number', () => {
+    const auto = (label: string | null) => ({ label, typed: false })
+    const cases: Array<[string | null, string, string, string[]]> = [
+      [
+        '(b)',
+        '(c) in accordance with law.',
+        'in accordance with law.',
+        ['(c)'],
+      ],
+      ['(b)', '(c) one\n(d) two', 'one\ntwo', ['(c)', '(d)']],
+      ['1.2', '1.3 The Supplier', 'The Supplier', ['1.3']],
+      ['(iv)', '(v) more', 'more', ['(v)']],
+      ['Article 1', 'Article 2 Definitions', 'Definitions', ['Article 2']],
+      // Not shaped like the number, or nothing left without it: kept.
+      ['Article 1', 'Section 2 applies.', 'Section 2 applies.', []],
+      ['(b)', '(including fees) are due.', '(including fees) are due.', []],
+      ['1.', '30 days later.', '30 days later.', []],
+      ['(b)', '(c)', '(c)', []],
+      [null, '(c) unnumbered', '(c) unnumbered', []],
+    ]
+    for (const [label, text, want, leftOut] of cases) {
+      assert.deepEqual(
+        withoutTypedNumbers(text, auto(label)),
+        { text: want, leftOut },
+        `${label} / ${text}`
+      )
+    }
+    // A number typed into the paragraph itself: Word numbers nothing.
+    assert.deepEqual(
+      withoutTypedNumbers('(c) typed', { label: '(b)', typed: true }),
+      { text: '(c) typed', leftOut: [] }
+    )
+  })
+
   const items: Item[] = [
     {
       id: '1',

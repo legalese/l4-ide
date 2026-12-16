@@ -174,16 +174,6 @@
             "default": "always",
             "description": "Legalese AI permission: read files and folders in the workspace."
           },
-          "legaleseAi.permissions.createFiles": {
-            "type": "string",
-            "enum": [
-              "never",
-              "ask",
-              "always"
-            ],
-            "default": "always",
-            "description": "Legalese AI permission: create new files in the workspace."
-          },
           "legaleseAi.permissions.editFiles": {
             "type": "string",
             "enum": [
@@ -192,7 +182,7 @@
               "always"
             ],
             "default": "always",
-            "description": "Legalese AI permission: edit files in the workspace."
+            "description": "Legalese AI permission: create and change files in the workspace."
           },
           "legaleseAi.permissions.moveFiles": {
             "type": "string",

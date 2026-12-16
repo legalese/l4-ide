@@ -7,6 +7,7 @@ import {
   isDocxAttachment,
   readDocx,
 } from '../src/index.js'
+import { parseXml } from '../src/docx/xml.js'
 import { docx, lvl, numPr, p, run, zip } from './docx-fixture.js'
 
 const labels = (bytes: Uint8Array): string[] =>
@@ -297,5 +298,91 @@ describe('Word document text', () => {
       isDocxAttachment({ name: 'a.pdf', mediaType: 'application/pdf' }),
       false
     )
+  })
+})
+
+describe('Word files built to exhaust the reader', () => {
+  const refuses = (bytes: Uint8Array, reason: RegExp): void => {
+    assert.throws(
+      () => docxToText(bytes),
+      (err: unknown) => err instanceof DocxError && reason.test(err.message)
+    )
+  }
+
+  test('a huge list start or level text still gives short numbers', () => {
+    const numbering = [
+      `<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="2000000000"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="(%1)"/></w:lvl></w:abstractNum>`,
+      `<w:abstractNum w:abstractNumId="2">${lvl(0, 'upperLetter', '%1')}</w:abstractNum>`,
+      `<w:abstractNum w:abstractNumId="3">${lvl(0, 'decimal', `${'x'.repeat(10_000)}%1`)}</w:abstractNum>`,
+      '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>',
+      '<w:num w:numId="2"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="2000000000"/></w:lvlOverride></w:num>',
+      '<w:num w:numId="3"><w:abstractNumId w:val="3"/></w:num>',
+    ].join('')
+    const body = [
+      ...Array.from({ length: 40 }, () => p('Item', numPr(1, 0))),
+      p('Override', numPr(2, 0)),
+      p('Long', numPr(3, 0)),
+    ].join('')
+    const paragraphs = readDocx(docx({ body, numbering })).paragraphs
+    assert.equal(paragraphs[0]!.label, '(32767)')
+    assert.equal(paragraphs[39]!.label, '(32806)')
+    assert.equal(paragraphs[40]!.label, '32767')
+    assert.equal(paragraphs[41]!.label, 'x'.repeat(64))
+  })
+
+  test('letters past 32 of a kind become digits', () => {
+    const numbering = [
+      `<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="832"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum>`,
+      '<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>',
+    ].join('')
+    const body = [p('a', numPr(1, 0)), p('b', numPr(1, 0))].join('')
+    assert.deepEqual(labels(docx({ body, numbering })), [
+      `${'z'.repeat(32)}|a`,
+      '833|b',
+    ])
+  })
+
+  test('refuses a part that unpacks far beyond its size', () => {
+    const body = '<w:p/>'.repeat(1_000_000)
+    refuses(docx({ body }), /too large to read/)
+  })
+
+  test('refuses a part with too many elements, however it is packed', () => {
+    const xml = `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${'<w:p/>'.repeat(1_000_001)}</w:body></w:document>`
+    refuses(
+      zip({ 'word/document.xml': xml }, { stored: true }),
+      /too large to read/
+    )
+  })
+
+  test('counts elements across the parts of a file, and nesting', () => {
+    const xml = `<a>${'<b/>'.repeat(10)}</a>`
+    const budget = { elements: 20 }
+    parseXml(xml, budget)
+    assert.equal(budget.elements, 9)
+    assert.throws(() => parseXml(xml, budget), /too large to read/)
+    const deep = `${'<a>'.repeat(101)}${'</a>'.repeat(101)}`
+    assert.throws(() => parseXml(deep), /nested too deep/)
+    parseXml(`${'<a>'.repeat(100)}${'</a>'.repeat(100)}`)
+  })
+
+  test('refuses too many parts, and files over 50 MB', () => {
+    const parts: Record<string, string> = {}
+    for (let i = 0; i < 4097; i++) parts[`p${i}.xml`] = '<a/>'
+    refuses(zip(parts), /too many parts/)
+    refuses(new Uint8Array(50 * 1024 * 1024 + 1), /over 50 MB/)
+  })
+
+  test('comment ranges that never close leave other quotes alone', () => {
+    const open = Array.from(
+      { length: 3000 },
+      (_, i) => `<w:commentRangeStart w:id="${i + 10}"/>`
+    ).join('')
+    const body =
+      `<w:p>${open}${run('with ')}<w:commentRangeStart w:id="1"/>${run('due care')}<w:commentRangeEnd w:id="1"/></w:p>` +
+      Array.from({ length: 3000 }, () => p('More text.')).join('')
+    const comments = `<w:comment w:id="1" w:author="Ann"><w:p>${run('Which standard?')}</w:p></w:comment>`
+    const doc = readDocx(docx({ body, comments }))
+    assert.equal(doc.comments[0]!.quote, 'due care')
   })
 })

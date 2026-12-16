@@ -223,7 +223,7 @@ export const BUILTIN_TOOLS: AiTool[] = [
                 insertAfter: {
                   type: 'string',
                   description:
-                    'New paragraphs, one per line, formatted like this one.',
+                    'New paragraphs, one per line, formatted and numbered like this one: leave their numbers out.',
                 },
               },
               required: ['paragraph'],

@@ -61,8 +61,8 @@ describe('docx tools', () => {
     assert.ok(names.includes('docx__review'))
     const { d } = session()
     assert.equal(d.categoryFor('docx__read'), 'fs.read')
-    assert.equal(d.categoryFor('docx__review'), 'fs.create')
-    assert.deepEqual(categoriesForCall('docx__review', {}), ['fs.create'])
+    assert.equal(d.categoryFor('docx__review'), 'fs.edit')
+    assert.deepEqual(categoriesForCall('docx__review', {}), ['fs.edit'])
   })
 
   test('docx__read shows numbered paragraphs, notes and comments', async () => {
@@ -204,6 +204,32 @@ describe('docx tools', () => {
     )
   })
 
+  test('docx__review leaves out numbers typed on inserted paragraphs', async () => {
+    const { ws, run } = session()
+    const out = output(
+      await run('docx__review', {
+        path: 'drafts/contract.docx',
+        findings: [
+          {
+            paragraph: P.dueCare,
+            insertAfter: '(c) in accordance with applicable law.',
+          },
+        ],
+      })
+    )
+    assert.match(
+      out,
+      /the numbers typed at their start were left out: finding 1 \(“\(c\)”\)\./
+    )
+    ws.putBytes(
+      'drafts/check.docx',
+      ws.getBytes('drafts/contract-reviewed.docx')!
+    )
+    const text = output(await run('docx__read', { path: 'drafts/check.docx' }))
+    assert.match(text, /\(c\) in accordance with applicable law\./)
+    assert.doesNotMatch(text, /\(c\) \(c\)/)
+  })
+
   test('docx__review writes nothing when no finding can be placed', async () => {
     const { ws, run } = session()
     const r = await run('docx__review', {
@@ -277,8 +303,8 @@ describe('docx tools', () => {
     assert.equal(ws.getBytes('.vscode/x.docx'), undefined)
   })
 
-  test('docx__review is refused when creating files is', async () => {
-    const { run } = session({ 'fs.create': 'never' })
+  test('docx__review is refused when editing files is', async () => {
+    const { run } = session({ 'fs.edit': 'never' })
     const r = await run('docx__review', {
       path: 'drafts/contract.docx',
       findings: [{ paragraph: P.pay, comment: 'Hm.' }],
