@@ -100,6 +100,12 @@ data Provenance =
       -- @TODAY@) must be forced under the context the write was made in to
       -- mean what the writer's @#EVAL@ meant; the display pass in
       -- 'L4.EvaluateLazy.nfDirectiveWith' forces each row under this.
+    , operand :: ![(Int, Int)]
+      -- ^ NORM-LOG-SPEC N18: the operand path of the write, a list of
+      -- (compound scope, operand index), innermost first; empty outside
+      -- every compound. A @RECORD@ reached through a shared name is written
+      -- once, by whichever operand reaches it first, so this names that one
+      -- only. Nothing reads it yet
     }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
