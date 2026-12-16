@@ -939,6 +939,20 @@ operandBreachSrc = Text.unlines $ prologue <>
   , "  PARTY Bob DOES pay 3 AT 5"
   ]
 
+-- the writing ROR with only the right alternative fulfilled: the left one
+-- misses first, so the choice settles after the left operand has run
+operandRightWinsSrc :: Text.Text
+operandRightWinsSrc =
+  Text.replace "  PARTY Alice DOES deliver AT 1\n  PARTY Bob DOES deliver AT 2"
+    "  PARTY Bob DOES deliver AT 2\n  PARTY Alice DOES pay 1 AT 5"
+    (operandRecordSrc "ROR" "RECORD")
+
+-- the writing ROR as an operand of a RAND
+operandInsideSrc :: Text.Text
+operandInsideSrc =
+  Text.replace "#TRACE a ROR b AT 0 WITH" "#TRACE (a ROR b) RAND (PARTY Bob MUST pay 1 WITHIN 10) AT 0 WITH"
+    (operandRecordSrc "ROR" "RECORD")
+
 spec :: Spec
 spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
   extraCorpus
@@ -1777,9 +1791,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       rs <- run True operandNestedSrc
       let joins = [ length e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
       -- the innermost RAND sits in an operand of a RAND, itself in an operand
-      -- of the ROR: two levels, and nothing deeper
-      joins `shouldSatisfy` elem 2
-      joins `shouldSatisfy` all (<= 2)
+      -- of the ROR, and is logged first; the ROR ends pending
+      joins `shouldBe` [2, 1]
 
     it "a declared BREACH is tagged with the operand it was reached in" do
       rs <- run True operandBreachSrc
@@ -1792,6 +1805,22 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
             | r <- take 1 rs
             , Assign _ _ p <- toList r.ledger.officialLedger ]
       sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    it "a compound's own entry is as deep as the compounds around it, wherever its join is logged" do
+      for_ [operandSrc "ROR", operandRecordSrc "ROR" "RECORD", operandRightWinsSrc, operandInsideSrc, operandNestedSrc] \ src -> do
+        rs <- run True src
+        let joins = [ e | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        map (length . (.neOperand)) joins `shouldBe` map (length . (.neEnclosing)) joins
+
+    it "a writing ROR whose right alternative wins: its join carries the path outside it" do
+      rs <- run True operandRightWinsSrc
+      [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ] `shouldBe` [[]]
+
+    it "a writing ROR inside a RAND: its join is in the RAND's operand, not its own" do
+      rs <- run True operandInsideSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)", not (null e.neEnclosing) ]
+        `shouldBe` [[0]]
 
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []

@@ -976,15 +976,14 @@ tellDeonticStep :: DeonticStep -> Eval ()
 tellDeonticStep step = whenDeonticLog \ l -> logStep l step
 
 logStep :: DeonticLog -> DeonticStep -> Eval ()
-logStep l step = do
-  path <- currentOperand
-  logStepAt path l step
+logStep = logStepAt currentOperand
 
--- | 'logStep' with the operand path the step's fates are tagged with (N18),
--- for a step that is logged from somewhere else than where it was decided: a
--- compound's join ('joinedStep').
-logStepAt :: OperandPath -> DeonticLog -> DeonticStep -> Eval ()
-logStepAt path l step = do
+-- | 'logStep' with where to ask for the operand path the step's fates are
+-- tagged with (N18), for a step that is logged from somewhere else than where
+-- it was decided: a compound's join ('joinedStep'). Asked only when a fate is
+-- written.
+logStepAt :: Eval OperandPath -> DeonticLog -> DeonticStep -> Eval ()
+logStepAt askPath l step = do
   when l.dlKeepSteps (liftIO (modifyIORef' l.dlSteps (`DList.snoc` step)))
   when l.dlWriteFates do
     -- a step that writes no fate (a look, such as the Waiting step a norm logs
@@ -993,7 +992,10 @@ logStepAt path l step = do
     -- events logs N such steps, and each walked all N (review of P1, cost)
     case fatesOfStep step of
       []    -> pure ()
-      fates -> flushArmed l >> for_ fates (tellFate . writtenOn path)
+      fates -> do
+        flushArmed l
+        path <- askPath
+        for_ fates (tellFate . writtenOn path)
 
 -- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
 -- happened to it yet. If its arming clock has been forced the entry is
@@ -1303,8 +1305,7 @@ joinedStep scope env op result (effective, observed) winner tieBreak = whenDeont
   -- N18: the compound's own entry belongs outside the compound. The path is
   -- the one it started on, because the join of a compound whose operands run
   -- one after the other is logged while the machine is still on an operand
-  path <- maybe currentOperand (\ (_, _, started) -> pure started) entry
-  logStepAt path l MkDeonticStep
+  logStepAt (maybe currentOperand (\ (_, _, started) -> pure started) entry) l MkDeonticStep
     { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
     , dsOutcome = Joined op MkJoinNote
         { jnResult = result, jnRef = site, jnOrigin = origin, jnEnclosing = enclosing

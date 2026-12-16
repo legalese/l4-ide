@@ -571,7 +571,8 @@ data DeonticLog = MkDeonticLog
     -- NEWEST first (an append here made an @EVERY@ with many members
     -- quadratic: review of P1, cost), each with the reference holding that
     -- clock, the observed stamp of the hand-off that armed it, if there
-    -- was one, and the operand path it was armed on (N18). The writer only peeks, and a root norm's clock is forced at
+    -- was one, and the operand path it was armed on (N18). The writer only
+    -- peeks, and a root norm's clock is forced at
     -- its first event, so an 'Armed' entry written at the moment of arming
     -- would carry no instant exactly when it matters. It is written instead
     -- before the next entry once the clock has been forced
