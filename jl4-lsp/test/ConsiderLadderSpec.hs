@@ -298,10 +298,10 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       lenses <- lensesIn "lens-not-exported" (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])
       map fst3 lenses `shouldBe` ["Show decision graph"]
 
-    it "gives an exported BOOLEAN rule the deploy preview, the decision graph and Ask me, in order" $ do
+    it "gives an exported BOOLEAN rule the deploy preview, the decision graph and the Wizard, in order" $ do
       lenses <- lensesIn "lens-exported" sample
       let atRule = take 3 lenses
-      map fst3 atRule `shouldBe` ["Show deploy preview", "Show decision graph", "Ask me"]
+      map fst3 atRule `shouldBe` ["Show deploy preview", "Show decision graph", "Wizard"]
       map snd3 atRule `shouldBe` ["l4.showDeployPreview", "l4.visualize", "l4.askMe"]
       case map thd3 atRule of
         [[_, preview], [_, graphPos, _], [_, askPos, askName]] -> do
@@ -317,23 +317,23 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       lenses <- lensesIn "lens-number" (T.unlines ["@export Twice", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"])
       map fst3 lenses `shouldBe` ["Show deploy preview"]
 
-    it "gives a file with a type error neither the deploy preview nor Ask me" $ do
+    it "gives a file with a type error neither the deploy preview nor the Wizard" $ do
       lenses <- lensesIn "lens-type-error"
         (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"])
-      map fst3 lenses `shouldSatisfy` all (`notElem` ["Show deploy preview", "Ask me"])
+      map fst3 lenses `shouldSatisfy` all (`notElem` ["Show deploy preview", "Wizard"])
 
-    it "gives Ask me in the browser to an exported BOOLEAN rule, after its decision-graph lens" $ do
+    it "gives the Wizard in the browser to an exported BOOLEAN rule, after its decision-graph lens" $ do
       let titles src = case Aeson.decodeStrict (T.encodeUtf8 (l4CodeLenses src "file:///lens.l4" 1)) of
             Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], let args = KeyMap.lookup "arguments" c ]
             _ -> []
           sampleLenses = titles sample
-      take 2 (map fst sampleLenses) `shouldBe` ["Show decision graph", "Ask me"]
+      take 2 (map fst sampleLenses) `shouldBe` ["Show decision graph", "Wizard"]
       case map snd (take 2 sampleLenses) of
         [Just (Aeson.Array g), Just (Aeson.Array a)] -> Vector.toList a `shouldBe` Vector.toList g <> [Aeson.String sickLeave]
         other -> expectationFailure ("arguments: " <> show other)
       map fst (titles (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])) `shouldBe` ["Show decision graph"]
       map fst (titles (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"]))
-        `shouldSatisfy` notElem "Ask me"
+        `shouldSatisfy` notElem "Wizard"
 
 -- ----------------------------------------------------------------------------
 -- The sample

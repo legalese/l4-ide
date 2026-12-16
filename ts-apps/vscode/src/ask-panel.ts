@@ -13,7 +13,7 @@ import {
 import { PanelManager } from './webview-panel.js'
 import type { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 
-/** The "Ask me" code lens's command: `[verDocId, srcPos, fnName]`. */
+/** The "Wizard" code lens's command: `[verDocId, srcPos, fnName]`. */
 export const cmdAskMe = 'l4.askMe'
 
 type VerDocId = AskMeInfo['verDocId']
@@ -27,7 +27,7 @@ const askFrontend: WebviewTypeMessageParticipant = {
 const shown = (name: string) => name.replace(/`/g, '')
 
 /**
- * The Ask tab ("Ask · rule"): one panel, which the "Ask me" lens opens on a rule. It asks the
+ * The Wizard tab ("Wizard · rule"): one panel, which the "Wizard" lens opens on a rule. It asks the
  * language server for the query plan through this extension, and follows the rule's edits.
  */
 export class AskMePanel {
@@ -49,7 +49,7 @@ export class AskMePanel {
   ) {
     this.#panels = new PanelManager({
       viewType: askFrontend.webviewType,
-      title: 'Ask',
+      title: 'Wizard',
       position: vscode.ViewColumn.Beside,
       htmlSubpath: 'ask',
       onDispose: async () => {
@@ -75,14 +75,14 @@ export class AskMePanel {
     })
   }
 
-  /** The "Ask me" lens: open the tab on this rule. */
+  /** The "Wizard" lens: open the tab on this rule. */
   async open(verDocId: VerDocId, srcPos: SrcPos, fnName: string) {
     const info = await this.#describe(verDocId, srcPos, fnName)
     this.#rule = info
     await this.#panels.render(this.context, vscode.Uri.parse(verDocId.uri))
     const panel = this.#panels.getPanel()
     if (!panel) return
-    panel.title = `Ask · ${shown(fnName)}`
+    panel.title = `Wizard · ${shown(fnName)}`
     if (this.#registered !== panel) {
       this.#messenger.registerWebviewPanel(panel)
       this.#registered = panel
@@ -112,7 +112,7 @@ export class AskMePanel {
   async #follow(verDocId: VerDocId) {
     const rule = this.#rule
     if (!rule || rule.verDocId.uri !== verDocId.uri) return
-    // The rule may have moved: its "Ask me" lens says where it is now.
+    // The rule may have moved: its "Wizard" lens says where it is now.
     const lenses =
       (await vscode.commands.executeCommand<vscode.CodeLens[]>(
         'vscode.executeCodeLensProvider',

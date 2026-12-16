@@ -197,7 +197,7 @@
   /** Answers to hand the next ladder drawn (Ask me's "Show on the ladder"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
-  /** The rule Ask me asks about: the "Ask me" lens's arguments, and the document it is in. */
+  /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */
   interface AskRule {
     fnName: string
     srcPos?: SrcPos
@@ -871,7 +871,7 @@
     await runClient()
     console.log('✅ runClient() completed')
 
-    // The "Ask me" lens shows Ask in the right column, in place of what is there (the
+    // The "Wizard" lens shows Ask in the right column, in place of what is there (the
     // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
     commandDisposables.push(
       vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>

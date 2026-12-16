@@ -696,7 +696,7 @@ l4VisualizeByName source uriText version functionName simplify =
 --
 -- After it, on a rule exported with @\@export@ that could be deployed (the
 -- file has no type error and the export check does not refuse the rule), an
--- "Ask me" lens, command @l4.askMe@, with the same arguments.
+-- "Wizard" lens, command @l4.askMe@, with the same arguments.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -721,7 +721,7 @@ l4CodeLenses source uriText version =
           vizLenses = concat
             [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
                 -- the visualize lens's arguments, and the rule's name
-                : [ mkVizLens "l4.askMe" "Ask me" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+                : [ mkVizLens "l4.askMe" "Wizard" [Aeson.String vd.vdName] uriText version vd | askable vd ]
             | vd <- decides
             ]
           directiveLenses = collectDirectiveLenses (directiveToCodeLens uriText version) result.tcdModule

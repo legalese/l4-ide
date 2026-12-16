@@ -321,7 +321,7 @@ export async function activate(context: ExtensionContext) {
   )
   webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
 
-  // The Ask tab ("Ask me" lens). "Show on the ladder" draws the rule, then hands the ladder
+  // The Wizard tab ("Wizard" lens). "Show on the ladder" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
     context,
