@@ -120,3 +120,9 @@ spec bin = describe "how l4 run words a breach (smucclaw/l4-ide#1167)" $ do
       Output _ sout _ <- runL4 bin ["explore", declared, "--json"]
       sout `shouldSatisfy` ("BECAUSE \\\"rent unpaid\\\"" `isInfixOf`)
       sout `shouldNotSatisfy` ("\\n  AT " `isInfixOf`)
+      -- an instant written inline after a compound's entry would not start a
+      -- line, so look for it where such an entry ends
+      sout `shouldSatisfy` ("BECAUSE \\\"no notice\\\"" `isInfixOf`)
+      sout `shouldNotSatisfy` ("\\\"no notice\\\" AT" `isInfixOf`)
+      sout `shouldSatisfy` ("BECAUSE \\\"no reply\\\"" `isInfixOf`)
+      sout `shouldNotSatisfy` ("\\\"no reply\\\" AT" `isInfixOf`)
