@@ -131,7 +131,7 @@ markedLinearizer =
 -- else (smucclaw/l4-ide#1165). A sentence that is the keyword and nothing else is
 -- left, because the document and its JSON form know a result that owes nothing by
 -- that leaf. It runs after the linearizer has left out what it leaves out, and
--- only here: @l4 nlg@ prints the keyword as it did.
+-- only for @l4 render@: @l4 nlg@ does not come through here.
 sayNothingOwed :: LinTree -> LinTree
 sayNothingOwed tree@(MkLinTree [_]) = tree
 sayNothingOwed (MkLinTree toks) = MkLinTree (concatMap say toks)
@@ -183,12 +183,16 @@ isLadder = \case
 
 -- | Whether every result of an expression is the keyword @FULFILLED@, at any
 -- depth, so that whichever way it goes nothing further is owed. It looks at
--- results only, never at what a condition or a case tests.
+-- results only, never at what a condition or a case tests. A @CONSIDER@ counts
+-- only with an @OTHERWISE@: without one, a value that matches no case has no
+-- answer.
 owesNothingExpr :: Expr Resolved -> Bool
 owesNothingExpr e = case carameliseNode e of
   IfThenElse _ _ t f -> all owesNothingExpr [t, f]
   MultiWayIf _ gs o  -> all owesNothingExpr (o : [ f | MkGuardedExpr _ _ f <- gs ])
-  Consider _ _ br    -> not (null br) && all (\ (MkBranch _ _ f) -> owesNothingExpr f) br
+  Consider _ _ br    ->
+    any (\ (MkBranch _ lbl _) -> case lbl of Otherwise _ -> True; _ -> False) br
+      && all (\ (MkBranch _ _ f) -> owesNothingExpr f) br
   RAnd _ a b         -> all owesNothingExpr [a, b]
   ROr _ a b          -> all owesNothingExpr [a, b]
   Where _ b _        -> owesNothingExpr b
@@ -202,8 +206,8 @@ ifNotFulfilled e ws
   | owesNothingExpr e = []
   | otherwise         = ws
 
--- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that is @FULFILLED@, which
--- says nothing, as a @BRANCH@'s last @OTHERWISE@ says nothing ('isFulfilledExpr').
+-- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that owes nothing, which
+-- says nothing, as a @BRANCH@'s last @OTHERWISE@ says nothing ('owesNothingExpr').
 withoutFulfilledOtherwise :: [Branch Resolved] -> [Branch Resolved]
 withoutFulfilledOtherwise br = case reverse br of
   MkBranch _ (Otherwise _) e : rest@(_ : _) | owesNothingExpr e -> reverse rest

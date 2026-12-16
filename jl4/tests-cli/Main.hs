@@ -7839,6 +7839,19 @@ spec bin = do
       out `shouldSatisfy` (unlines ["17. Nested conditions that decide nothing means nothing further is owed."] `isInfixOf`)
       out `shouldSatisfy` (unlines ["19. Two results that owe nothing means nothing further is owed."] `isInfixOf`)
 
+    -- A value that matches no case stops the run, so "nothing further is owed" would
+    -- say more than the rule does.
+    it "lists the cases of a CONSIDER with no OTHERWISE, although each is FULFILLED" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "22. A consider with no otherwise depends on the role:"
+        , "    (a) If the role is Alpha: nothing further is owed;"
+        , "    (b) If the role is Beta: nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      lines (filter (/= '\r') nout) `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED`" `elem`)
+
     it "leaves out a last arm that owes nothing at any depth" $ do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout

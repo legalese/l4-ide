@@ -165,6 +165,15 @@ GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
     WHEN Beta THEN FULFILLED
     OTHERWISE FULFILLED
 
+-- With no OTHERWISE a Gamma has no answer, so the cases are listed and not read
+-- as owing nothing.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a consider with no otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN FULFILLED
+  WHEN Beta THEN FULFILLED
+
 -- l4 nlg reads the same places the text leaves out.
 #EVAL IF TRUE THEN PARTY Alpha MUST `keep the file` ELSE FULFILLED
 #EVAL PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
@@ -178,3 +187,6 @@ GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
 #EVAL IF TRUE THEN (IF FALSE THEN FULFILLED ELSE FULFILLED) ELSE FULFILLED
 #EVAL PARTY Alpha SHANT `send the notice` WITHIN 30 LEST FULFILLED
 #EVAL PARTY Alpha MAY `keep the file` WITHIN 30 LEST (IF FALSE THEN FULFILLED ELSE FULFILLED)
+#EVAL CONSIDER Alpha
+        WHEN Alpha THEN FULFILLED
+        WHEN Beta THEN FULFILLED

@@ -399,11 +399,15 @@ isFulfilledClause = \case
 -- something is owed otherwise. It is also what a dropped last arm is tested with,
 -- after the whole has been, so dropping one never leaves only arms that owe
 -- nothing. A clause led by an author's own words keeps them.
+--
+-- A @CONSIDER@ counts only with an @OTHERWISE@. Without one, a value that matches
+-- no case has no answer (the run stops with an error), so its cases are listed
+-- (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
 owesNothing :: Clause -> Bool
 owesNothing = \case
   c@CLeaf{}     -> isFulfilledClause c
   CIf chain els -> all (owesNothing . snd) chain && maybe True owesNothing els
-  CCases _ brs  -> not (null brs) && all (owesNothing . snd) brs
+  CCases _ brs  -> any ((== "otherwise") . fst) brs && all (owesNothing . snd) brs
   CAll cs       -> not (null cs) && all owesNothing cs
   CAny cs       -> not (null cs) && all owesNothing cs
   CWhere c _    -> owesNothing c

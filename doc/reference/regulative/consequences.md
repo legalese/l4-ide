@@ -506,7 +506,8 @@ Reading a `LEST FULFILLED` after `MUST`, `SHANT` and `DO` as "nothing further is
 When every result of an `IF`, a `BRANCH` or a `CONSIDER` is `FULFILLED`, at any depth, the rule reads "means nothing further is owed".
 Naming a condition or some of the cases would suggest that something is owed otherwise.
 A `RAND` or a `ROR` of `FULFILLED` results counts as owing nothing here.
-A `CONSIDER` with no `OTHERWISE` reads this way too, although `l4 check` warns when its cases do not cover every value, and a value that matches no case is an error when the rule runs.
+A `CONSIDER` reads this way only when it has an `OTHERWISE`.
+One with no `OTHERWISE` has its cases listed, because a value that matches none of them has no answer: the run stops with an error.
 This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
 The same test applies to a last `ELSE` or `OTHERWISE`, so one that owes nothing at any depth is left out like a bare `FULFILLED`.
 
@@ -529,15 +530,15 @@ This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review)
 
 #### Where the keyword is still printed
 
-`l4 render` still prints `FULFILLED` where it is a value and not a result: an argument to a rule, or a field of a record.
-Such a line reads, for example, "plain of FULFILLED".
+`l4 render` still prints `FULFILLED` where it is a value set out on its own: a positional argument of a rule, as in "plain of FULFILLED", or a field of a record that is laid out as a list.
+Where the value is part of a longer sentence, such as a named argument, a `LIST`, or a record inside a contract written after `GIVEN … YIELD`, it reads "nothing further is owed", like a result.
 
 `l4 nlg` leaves out an `else`, an `otherwise`, a `hence` and a `lest` after `MAY` that owe nothing.
 It still prints `FULFILLED`:
 
 - after `then`, including a `CONSIDER` case and a `BRANCH` arm;
 - as a member of a `RAND` or a `ROR`;
-- as the whole of an `#EVAL`, including an `IF`, a `BRANCH` or a `CONSIDER` that owes nothing, which reads as `FULFILLED` alone;
+- as the whole of an `#EVAL`, including an `IF`, a `BRANCH` or a `CONSIDER` with an `OTHERWISE` that owes nothing, which reads as `FULFILLED` alone;
 - as a value: an argument to a rule, an item of a list or a field of a record.
 
 ## PROVIDED
