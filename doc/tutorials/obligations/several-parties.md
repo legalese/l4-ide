@@ -281,14 +281,10 @@ The right-hand side of the `ROR` is what you expect: Alice must repay Bob $750 w
 
 ```
 Result:
-  DEONTIC BREACHED:
-    BREACH
-    BY Alice
-    BECAUSE "the rent was not paid"
-    AT 7 ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+  PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 25 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
 ```
 
-Read that carefully, because it looks like a fourth kind of screen. The left-hand side has lapsed and prints as a breach, under the `DEONTIC BREACHED:` heading; the right-hand side, after the `ROR`, is still live. The `AT 7` on that line belongs to the breach above it, the day Alice's own deadline passed; the `ROR` and the repayment after it are the other side. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`. A breach heading over a `ROR` means one side is gone, not that the matter is closed.
+Read that carefully, because the left-hand side is gone. Alice's own deadline for the rent, day 7, has passed, so that side of the `ROR` is lost, and the result no longer shows it: what is left is the side that is still live, Alice's repayment, with 25 of its 30 days to run, because its clock began when Bob paid on day 3. The whole is not broken — a choice is broken only when every side is lost — and Alice's repayment on day 20 still ends it `FULFILLED`.
 
 Push that to its odd conclusion. Alice, not knowing Bob has paid, pays the rent too, on day 5:
 
