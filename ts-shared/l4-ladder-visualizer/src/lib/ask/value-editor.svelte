@@ -267,24 +267,33 @@
 {/if}
 
 <style>
+  /* as the sidebar's fields: the 1px border brightens on focus, no outline. Outside VS Code
+     (the web editor) the colours fall back to the page's own. */
   select,
   input:not([type='checkbox']),
   textarea {
     font: inherit;
     color: var(--vscode-input-foreground, inherit);
     background: var(--vscode-input-background, transparent);
-    border: 1px solid
-      var(--vscode-input-border, var(--vscode-dropdown-border, currentColor));
-    border-radius: 2px;
+    border: 1px solid var(--vscode-input-border, #555);
+    border-radius: 3px;
     min-height: 26px;
-    padding: 2px 6px;
+    padding: 4px 6px;
     box-sizing: border-box;
+    outline: none;
+  }
+  /* one line high, as a text field of the sidebar's is: a date or time field or a list would
+     stand taller than the buttons beside it */
+  select,
+  input:not([type='checkbox']) {
+    height: 26px;
+    padding-top: 0;
+    padding-bottom: 0;
   }
   select:focus,
-  input:focus,
+  input:not([type='checkbox']):focus,
   textarea:focus {
-    outline: 1px solid var(--vscode-focusBorder, currentColor);
-    outline-offset: -1px;
+    border-color: var(--vscode-foreground, currentColor);
   }
   textarea {
     width: 100%;
@@ -310,7 +319,7 @@
     accent-color: var(--ask-primary, auto);
   }
   input[type='checkbox']:focus {
-    outline: 1px solid var(--vscode-focusBorder, currentColor);
+    outline: 1px solid var(--vscode-foreground, currentColor);
     outline-offset: 1px;
   }
   .record {

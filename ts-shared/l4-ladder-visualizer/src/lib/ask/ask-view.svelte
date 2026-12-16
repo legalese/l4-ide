@@ -266,7 +266,8 @@
     --ask-line: color-mix(in srgb, var(--ask-ink) 18%, var(--ask-bg));
     --ask-yes: var(--vscode-testing-iconPassed, #1a7f37);
     --ask-no: var(--vscode-testing-iconFailed, #c0392b);
-    --ask-focus: var(--vscode-focusBorder, #0969da);
+    /* a focused control is marked in the text's colour, as the sidebar's fields are */
+    --ask-focus: var(--vscode-foreground, currentColor);
     /* Legalese's primary, as the webview's Deploy and Submit: crimson, whatever the theme */
     --ask-primary: #c8376a;
     --ask-primary-hover: #d94d7e;
