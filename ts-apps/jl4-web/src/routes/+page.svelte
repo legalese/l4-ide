@@ -871,7 +871,8 @@
     await runClient()
     console.log('✅ runClient() completed')
 
-    // The "Ask me" lens opens the Ask tab. jl4-web has no Deploy tab: that lens says so.
+    // The "Ask me" lens shows Ask in the right column, in place of what is there (the
+    // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
     commandDisposables.push(
       vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>
         openAskMe(args)
@@ -1449,30 +1450,6 @@
         <Resizable.Handle />
         <Resizable.Pane defaultSize={50}>
           <div class="relative h-full ladder-border right-pane">
-            {#if askModel}
-              <div class="pane-tabs" role="tablist">
-                <button
-                  role="tab"
-                  aria-selected={rightPaneView === 'ladder'}
-                  onclick={() => (rightPaneView = 'ladder')}>Ladder</button
-                >
-                <button
-                  role="tab"
-                  aria-selected={rightPaneView === 'ask'}
-                  onclick={() => (rightPaneView = 'ask')}
-                  >Ask · {askRule?.fnName.replace(/`/g, '')}</button
-                >
-                <button
-                  class="close"
-                  aria-label="Close Ask me"
-                  onclick={() => {
-                    askModel = undefined
-                    askRule = undefined
-                    if (rightPaneView === 'ask') rightPaneView = 'ladder'
-                  }}>×</button
-                >
-              </div>
-            {/if}
             <div
               id="jl4-webview"
               class="pane-body"
@@ -1540,29 +1517,6 @@
             .right-pane > .h-full {
               flex: 1;
               min-height: 0;
-            }
-            .pane-tabs {
-              display: flex;
-              gap: 2px;
-              padding: 4px 6px 0;
-              border-bottom: 1px solid #ddd;
-              font-size: 13px;
-            }
-            .pane-tabs button {
-              padding: 4px 10px;
-              border: 1px solid transparent;
-              border-bottom: none;
-              border-radius: 4px 4px 0 0;
-              background: none;
-              cursor: pointer;
-            }
-            .pane-tabs button[aria-selected='true'] {
-              border-color: #ddd;
-              background: white;
-              font-weight: 600;
-            }
-            .pane-tabs .close {
-              margin-left: auto;
             }
           </style>
         </Resizable.Pane>
