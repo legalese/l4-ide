@@ -1096,6 +1096,16 @@ renderInputTypesFixture = fixtureDir </> "render-input-types.l4"
 -- FULFILLED as a result that ends a sentence (smucclaw/l4-ide#1165).
 renderFulfilledFixture :: FilePath
 renderFulfilledFixture = fixtureDir </> "render-fulfilled.l4"
+-- A %slot% that names a constant with an @nlg wording (smucclaw/l4-ide#1142).
+renderConstantSlotFixture, renderConstantSlotHebrewFixture :: FilePath
+renderConstantSlotFixture       = fixtureDir </> "render-constant-slot.l4"
+renderConstantSlotHebrewFixture = fixtureDir </> "render-constant-slot-he.l4"
+
+-- An act's wording, and a lead-in, that name a constant of an imported file
+-- (smucclaw/l4-ide#1142, #1152).
+renderConstantActFixture, renderConstantActLib :: FilePath
+renderConstantActFixture = fixtureDir </> "render-constant-act.l4"
+renderConstantActLib     = fixtureDir </> "render-constant-act-lib.l4"
 
 -- An obligation whose action is an input.
 regulativeActionParamSource :: FilePath
@@ -1404,6 +1414,8 @@ coreFixtures =
   , sectionGivenImportContractChain, sectionGivenImportContractUnset
   , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
   , renderFulfilledFixture
+  , renderConstantSlotFixture, renderConstantSlotHebrewFixture
+  , renderConstantActFixture, renderConstantActLib
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
@@ -8045,6 +8057,106 @@ spec bin = do
       let out = lines (filter (/= '\r') sout)
       out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest nothing further is owed" `elem`)
       out `shouldSatisfy` ("party `Alpha` must not `send the notice` has  within 30 lest nothing further is owed" `elem`)
+
+  -- A constant's wording is one wording, wherever the constant is named
+  -- (smucclaw/l4-ide#1142). Each kind of constant is one row of the fixture.
+  describe "a %slot% that names a constant with an @nlg wording" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantSlotFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads an enum constructor's wording, as the party of a rule does" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has repaid the loan if balance is 0." `isInfixOf`)
+      out `shouldSatisfy` ("provides that the Customer must send the notice within one day." `isInfixOf`)
+
+    it "reads a number constant's and a value constant's wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Customer sends the notice within one day after dispatch, under the law of Singapore provides that" `isInfixOf`)
+
+    it "reads a constant that is a sentence, and leaves a constant with no wording by its name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("After one day and reminder period days, while the loan is in default provides that the Bank must send the notice." `isInfixOf`)
+
+    it "reads the constants a wording names by their wording, to any depth" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Bank answers within the period of seven days for the Customer provides that the Bank must send the notice within the period of seven days for the Customer." `isInfixOf`)
+      out `shouldSatisfy` ("The period of seven days for the Customer means 14." `isInfixOf`)
+
+    it "reads a slot inside a cycle of wordings by name, so each of its constants has one wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("Red then second colour and blue then first colour and me, self reference provides that" `isInfixOf`)
+      out `shouldSatisfy` ("Red then second colour means 1." `isInfixOf`)
+      out `shouldSatisfy` ("Blue then first colour means 2." `isInfixOf`)
+      out `shouldSatisfy` ("Me, self reference means 3." `isInfixOf`)
+
+    it "reads the same words in a slot and after WITHIN" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within red then second colour." `isInfixOf`)
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within me, self reference." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"deadline\":\"within red then second colour\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within me, self reference\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within the period of seven days for the Customer\"" `isInfixOf`)
+      Output code' sout' _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout')
+      nlgLines `shouldSatisfy` ("red then second colour" `elem`)
+      nlgLines `shouldSatisfy` ("me, self reference" `elem`)
+      nlgLines `shouldSatisfy` ("the period of seven days for the Customer" `elem`)
+
+    it "reads it in a sentence written after the head's input, and in the call of such a rule" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has settled [amount] if amount is 0." `isInfixOf`)
+      out `shouldSatisfy` ("(a) If the Customer has repaid the loan with 0: the Bank may send the notice;" `isInfixOf`)
+
+    it "reads the same words in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"sentence\":\"the Customer has repaid the loan\"" `isInfixOf`)
+      sout `shouldSatisfy`
+        ("\"sentence\":\"the Customer sends the notice within one day after dispatch, under the law of Singapore\"" `isInfixOf`)
+
+    it "reads the same words in l4 nlg, at a positional call and at a call that names its argument" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan with 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has settled 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan where `balance` is 0" `elem`)
+
+    it "reads it in the heading of a call that names its argument, in a rule's body" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The loan check if the Customer has repaid the loan where balance is 0." `isInfixOf`)
+
+    it "reads the wording of the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConstantSlotHebrewFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("\1492\1500\1511\1493\1495 \1492\1495\1494\1497\1512 \1488\1514 \1492\1492\1500\1493\1493\1488\1492 \1514\1493\1498 \1497\1493\1501 \1488\1495\1491" `isInfixOf`)
+    it "reads it in the wording of an act and in a lead-in, in every form and in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantActFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("the Customer must file the annual return within seven days. Once that is done, the Customer may pay what is due on the annual return (5)." `isInfixOf`)
+      sout `shouldSatisfy` ("When seven days have passed, the Bank must file the annual return." `isInfixOf`)
+      Output code' json _ <- runL4 bin ["render", "--format", "json", renderConstantActFixture]
+      code' `shouldBe` ExitSuccess
+      json `shouldSatisfy` ("\"action\":\"file the annual return\"" `isInfixOf`)
+      json `shouldSatisfy` ("\"action\":\"pay what is due on the annual return (5)\"" `isInfixOf`)
+      Output code'' said _ <- runL4 bin ["nlg", renderConstantActFixture]
+      code'' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') said)
+      nlgLines `shouldSatisfy` any ("when seven days have passed, party the Bank must file the annual return" `isInfixOf`)
+      nlgLines `shouldSatisfy` ("file the annual return" `elem`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]

@@ -26,6 +26,40 @@ Text in square brackets after a name is a short form: ``DECIDE `the limit` [the 
 - A slot has no spaces inside. `% amount %` is plain text, and L4 warns.
 - An input with no slot is not dropped. It follows the sentence: "the threshold is passed with 5".
 
+A slot can name a constant instead of an input.
+A constant with its own `@nlg` wording is read by that wording, as it is everywhere else the constant is named: as the party of a rule and after `WITHIN`.
+A constant is an enum value such as `Borrower`, or a rule with no inputs that gives a number, a value or a sentence.
+
+```l4
+DECLARE Party IS ONE OF
+  Lender
+    @nlg the Bank
+  Borrower
+    @nlg the Customer
+
+@nlg one day
+`grace period` MEANS 1
+
+GIVEN balance IS A NUMBER
+GIVETH A BOOLEAN
+@nlg %Borrower% has repaid the loan within %`grace period`%
+`the loan is repaid` MEANS balance EQUALS 0
+```
+
+`l4 render` reads the rule "The Customer has repaid the loan within one day if balance is 0.".
+`l4 nlg` reads a call of it the same way, with the arguments after the sentence ("the Customer has repaid the loan within one day with 0") or named after it ("the Customer has repaid the loan within one day where `balance` is 0").
+Change `@nlg the Customer` to `@nlg the Borrower` and every mention changes with it.
+
+- A constant with no `@nlg` is read by its name, as before.
+- A rule with inputs is not a constant, so a slot that names one reads its name.
+- A constant has one wording. A sentence that needs "this Agreement" in one place and "the Agreement" in another has to say so in the sentence.
+- The wording stands for the constant and does not read its value. `@nlg one day` on `` `grace period` MEANS 1 `` does not follow the `1` if you change it.
+- A constant's wording can name other constants, and they read by their wording too, so a constant has one wording: the one it reads by after `WITHIN`, in its own entry, and in a slot of a rule's sentence, a lead-in or an act's wording.
+  The exception is a cycle of wordings, two constants that name each other or one that names itself: a slot inside the cycle reads the name, so `first colour` with `@nlg red then %`second colour`%` and `second colour` with `@nlg blue then %`first colour`%` read "red then second colour" and "blue then first colour" everywhere (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+  A slot in a field's wording reads the name.
+- The wording of an act, and a lead-in, read a constant by its wording as well.
+- The wording on an enum value, such as an act, can name a constant only when the constant comes from an imported file. A constant of the same file is reported as an unknown identifier.
+
 To write `%` or `]` as itself, put a backslash before it:
 
 | You write               | You get             |

@@ -26,6 +26,10 @@ module L4.Nlg (
   -- * Splicing a call's arguments into its herald
   NlgFnInfo (..),
   nlgFnInfo,
+  constantWordings,
+  constantSlots,
+  constantSlotsInside,
+  inlineActWordings,
   substituteNlgCalls,
   substituteNlgCall,
   substituteNlgCallMarked,
@@ -48,6 +52,7 @@ module L4.Nlg (
 
 import Base
 import qualified Base.Text as Text
+import qualified Data.Graph as Graph
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
@@ -681,7 +686,7 @@ linearizeDirectivesIn mlang mod'' deps'' =
   )
  where
   (mod', deps') = prepareModules mlang mod'' deps''
-  heralds       = nlgFnInfo (mod' : deps')
+  heralds       = nlgFnInfo (mod' : deps') <> constantWordings (mod' : deps')
   leadIns       = leadInRules (mod' : deps')
   directives    = toListOf (gplate @(Directive Resolved)) mod'
 
@@ -747,7 +752,9 @@ spliceLeadIns mlang info leadIns
   step = \case
     App ann n []
       | Just (nlg, body) <- Map.lookup (getUnique n) leadIns ->
-          let lead    = renderNlgWithIn mlang Map.empty nlg
+          -- Its words are a sentence like any other, so a slot that names a
+          -- constant reads its wording.
+          let lead    = renderNlgWithIn mlang (constantSlotsInside info (Set.singleton (getUnique n)) nlg) nlg
               clauses = fst (simpleLinearizerIn mlang (substituteNlgCallsIn mlang info body))
           in Inert ann (lead <> " " <> clauses) InertCtxNone
     e -> e
@@ -1538,16 +1545,87 @@ data NlgFnInfo = NlgFnInfo
     -- rule reads as the rule's name, with its arguments, except where the call is
     -- the whole of a directive ('spliceLeadIns'). Assumed, not ruled (decided by
     -- Claude 2026-12-16, pending Meng's review).
+  , nlgCtorWordings :: !(Map.Map Unique Nlg)
+    -- ^ The wording of each enum constructor, with fields or without, for the
+    -- action of an obligation ('inlineActWordings'). 'constantWordings' fills it.
+  , nlgConstants :: Constants
+    -- ^ The text of each constant with a wording ('constantsOf'), from
+    -- 'nlgSentences'. Built by 'mkFnInfo', and only when it is read.
   }
 
-nlgFnInfo :: [Module Resolved] -> NlgFnInfo
-nlgFnInfo mods = NlgFnInfo
-  { nlgSentences = Map.fromList
-      [ (getUnique name, (nlg, inputs))
-      | (name, nlg, inputs, False) <- heralded
-      ]
-  , nlgLeadIns = Set.fromList [ getUnique name | (name, _, _, True) <- heralded ]
+-- | The sentences and lead-ins of two tables, the first winning where a name is
+-- in both. The constants' texts are worked out again from the two together, since
+-- a constant of one can name a constant of the other.
+instance Semigroup NlgFnInfo where
+  NlgFnInfo s1 l1 c1 _ <> NlgFnInfo s2 l2 c2 _ = mkFnInfo (s1 <> s2) (l1 <> l2) (c1 <> c2)
+
+mkFnInfo :: Map.Map Unique (Nlg, [Unique]) -> Set.Set Unique -> Map.Map Unique Nlg -> NlgFnInfo
+mkFnInfo sentences leadIns ctors = NlgFnInfo sentences leadIns ctors (constantsOf sentences)
+
+-- | The text of each constant's wording, worked out once. A constant is an entry
+-- with no inputs: a rule with no inputs, or an enum value with no fields. The
+-- constants whose wordings name each other make a cycle, and so does one that
+-- names itself.
+data Constants = MkConstants
+  { conTexts  :: !(Map.Map Unique Text)
+  , conCycles :: !(Map.Map Unique Int)
+    -- ^ Which cycle, if any, each constant is in: two with the same number name
+    -- each other, directly or through others.
   }
+
+-- | Each constant's wording is read with every slot that names a constant outside
+-- its own cycle replaced by that constant's text, and every slot inside it left
+-- to read by name. So a constant has one text, wherever it is read from outside
+-- its own cycle, and working the texts out takes one reading of each wording
+-- (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+constantsOf :: Map.Map Unique (Nlg, [Unique]) -> Constants
+constantsOf sentences =
+  foldl' component (MkConstants Map.empty Map.empty) (zip [0 ..] components)
+ where
+  wordings = Map.fromList [ (u, w) | (u, (w, [])) <- Map.toList sentences ]
+  -- 'Graph.stronglyConnComp' gives a component after those it names.
+  components = Graph.stronglyConnComp
+    [ (u, u, Set.toList (slotNames w)) | (u, w) <- Map.toList wordings ]
+  component done (i, scc) =
+    let members = Graph.flattenSCC scc
+        inside  = Set.fromList members
+        texts   = Map.fromList
+          [ (u, renderNlgWith (textSlots (`Set.notMember` inside) done.conTexts w) w)
+          | u <- members
+          , Just w <- [Map.lookup u wordings]
+          ]
+        cycles = case scc of
+          Graph.CyclicSCC _ -> Map.fromList [ (u, i :: Int) | u <- members ]
+          Graph.AcyclicSCC _ -> Map.empty
+    in MkConstants (done.conTexts <> texts) (done.conCycles <> cycles)
+
+-- | The names a wording's slots resolved to.
+slotNames :: Nlg -> Set.Set Unique
+slotNames = \case
+  MkResolvedNlg _ _ frags -> Set.fromList [ getUnique r | MkNlgRef _ r <- frags ]
+  _                       -> Set.empty
+
+-- | The slots of a wording that @keep@ accepts, as the constant's text.
+textSlots :: (Unique -> Bool) -> Map.Map Unique Text -> Nlg -> Map.Map Unique (Expr Resolved)
+textSlots keep texts nlg = Map.fromList
+  [ (u, Inert emptyAnno t InertCtxNone)
+  | u <- Set.toList (slotNames nlg)
+  , keep u
+  , Just t <- [Map.lookup u texts]
+  ]
+
+-- | The text of a fragment is decoded again when the sentence is read.
+escapeNlgText :: Text -> Text
+escapeNlgText = Text.concatMap \c -> if isNlgEscapable c then Text.pack ['\\', c] else Text.singleton c
+
+nlgFnInfo :: [Module Resolved] -> NlgFnInfo
+nlgFnInfo mods = mkFnInfo
+  (Map.fromList
+    [ (getUnique name, (nlg, inputs))
+    | (name, nlg, inputs, False) <- heralded
+    ])
+  (Set.fromList [ getUnique name | (name, _, _, True) <- heralded ])
+  Map.empty
  where
   heralded =
     [ (name, nlg, [ getUnique a | a <- appArgs ], leadIn)
@@ -1562,6 +1640,70 @@ nlgFnInfo mods = NlgFnInfo
       -- Every spelling of the head: a call through an @AKA@ name is the same rule.
     , name <- appFormHeads appForm
     ]
+
+-- | The wording of each enum constructor that carries an @\@nlg@, as an entry
+-- with no inputs, so that the entries of 'nlgFnInfo' and these are one table of
+-- what a name reads as.
+--
+-- Kept apart from 'nlgFnInfo' on purpose: that table is also the set of rules a
+-- call can be to ('L4.Export.Document.uCalls'), and a constructor is not a call.
+-- A constructor with fields is not a constant: it has no entry among the
+-- sentences, and its wording is kept only for the action of an obligation
+-- ('nlgCtorWordings').
+constantWordings :: [Module Resolved] -> NlgFnInfo
+constantWordings mods = mkFnInfo
+  (Map.fromList
+    [ (getUnique n, (nlg, []))
+    | (n, [], nlg) <- worded
+    ])
+  Set.empty
+  (Map.fromList [ (getUnique n, nlg) | (n, _, nlg) <- worded ])
+ where
+  worded =
+    [ (n, fields, nlg)
+    | m <- mods
+    , MkConDecl _ n fields <- foldTopDecls enumConstructors m
+    , Just nlg <- [getOriginal n ^. annoOf % annNlg]
+    ]
+  enumConstructors = \case
+    Declare _ (MkDeclare _ _ _ (EnumDecl _ ctors)) -> ctors
+    _                                             -> []
+
+-- | What the @%slots%@ of a sentence that name a constant read as: the
+-- constant's own wording, which is what the constant reads as after @WITHIN@, as
+-- the party of a rule and as the result of a table (smucclaw\/l4-ide#1142).
+--
+-- A constant is an entry of the table with no inputs: an enum constructor, or a
+-- rule with no inputs, whether it gives a number, a value or a sentence. It is
+-- looked up by the 'Unique' of what the slot resolved to and not by the
+-- annotation on the slot's name, because 'unslot' clears that annotation for a
+-- sentence moved off an input. A rule with inputs is not a constant, and a
+-- constant with no wording has no entry, so both read as they did: by name.
+--
+-- A constant's own wording can name constants, and each of them reads by its
+-- wording too, to any depth. A slot inside a cycle of wordings (or one that names
+-- its own constant) reads by name, so the recursion ends; each constant still has
+-- one text ('constantsOf'), which is what it reads as from outside its cycle,
+-- after @WITHIN@ and in its own definition.
+--
+-- The result is for 'renderNlgWithIn' to take after the call's own arguments.
+constantSlots :: NlgFnInfo -> Nlg -> Map.Map Unique (Expr Resolved)
+constantSlots info = constantSlotsInside info Set.empty
+
+-- | 'constantSlots' for a sentence that is itself the wording of a constant:
+-- @reading@ holds the constant the sentence belongs to, and a slot that names it,
+-- or one in its cycle, is left to read by its name.
+constantSlotsInside :: NlgFnInfo -> Set.Set Unique -> Nlg -> Map.Map Unique (Expr Resolved)
+constantSlotsInside info reading nlg =
+  textSlots (outsideCycles info reading) info.nlgConstants.conTexts nlg
+
+-- | Whether a constant is neither one of @reading@ nor in a cycle with one.
+outsideCycles :: NlgFnInfo -> Set.Set Unique -> Unique -> Bool
+outsideCycles info reading u =
+  not (u `Set.member` reading) && maybe True (`Set.notMember` readingCycles) (cycleOf u)
+ where
+  cycleOf v = Map.lookup v info.nlgConstants.conCycles
+  readingCycles = Set.fromList (mapMaybe cycleOf (Set.toList reading))
 
 -- | Replace a call to an @\@nlg@-annotated function with its authored sentence,
 -- splicing the call's arguments into the @%parameter%@ slots. Bottom-up, so
@@ -1588,7 +1730,7 @@ substituteNlgCalls = substituteNlgCallsIn Nothing
 -- once spliced it is 'Inert' text. A call to a rule that is itself the
 -- operator (a date less some days) is not an operand, and reads as before.
 substituteNlgCallsIn :: Maybe LangTag -> NlgFnInfo -> Expr Resolved -> Expr Resolved
-substituteNlgCallsIn mlang info = go
+substituteNlgCallsIn mlang info = go . inlineActWordings info
  where
   -- 'transformOf', except that an arithmetic node sees its operands as they
   -- were before they were spliced.
@@ -1646,6 +1788,29 @@ substituteNlgCallsIn mlang info = go
       , isNothing (daydateLiteral n args) -> True
     _ -> False
 
+-- | The action of an obligation that names a constructor whose wording names a
+-- constant: the action carries the declaration's wording with each such constant
+-- read by its own (smucclaw\/l4-ide#1142, #1152). A use of the constructor
+-- carries a copy of its name, and that copy is read by the linearizer, which
+-- does not look a constant up. A wording with no constant in it is left alone.
+inlineActWordings :: NlgFnInfo -> Expr Resolved -> Expr Resolved
+inlineActWordings info = over (gplate @(RAction Resolved)) act
+ where
+  act (MkAction a modal pat prov) = MkAction a modal (inPattern pat) prov
+  inPattern = \case
+    PatApp a con ps -> PatApp a (worded con) ps
+    pat -> pat
+  worded con = case con of
+    Ref written u original
+      | Just wording@(MkResolvedNlg _ _ frags) <- Map.lookup u info.nlgCtorWordings
+      , isNothing (written ^. annoOf % annNlg)
+      , any namesConstant frags ->
+          Ref written u (original & annoOf % annNlg .~ Just (inlineConstants info (Set.singleton u) wording))
+    _ -> con
+  namesConstant = \case
+    MkNlgRef _ r -> maybe False (null . snd) (Map.lookup (getUnique r) info.nlgSentences)
+    _ -> False
+
 -- | One step of 'substituteNlgCallsIn', for the one call at the top of an
 -- expression. @l4 render@ walks the tree itself, because it phrases a call's
 -- arguments for a reader before they are spliced in.
@@ -1673,7 +1838,11 @@ splicingCall mlang word info = \case
     , isNothing (daydateLiteral n args) ->
         let bound    = zip params args
             leftover = [ a | (p, a) <- bound, p `notElem` nlgRefs nlg ]
-            sentence = renderNlgWithIn mlang (Map.fromList bound) nlg
+            -- The head is in the set of constants being read, so that a
+            -- constant whose wording names it reads that slot by its name. A
+            -- rule with inputs is no constant, and nothing looks it up.
+            constants = constantSlotsInside info (Set.singleton (getUnique n)) nlg
+            sentence = renderNlgWithIn mlang (Map.fromList bound `Map.union` constants) nlg
             -- Joined as the bare linearizer joins arguments ("a, b and c",
             -- no serial comma), so one line does not carry both styles.
             rest     = case map (fst . simpleLinearizerIn mlang) leftover of
@@ -1688,15 +1857,17 @@ splicingCall mlang word info = \case
   -- above an @AKA@ head sits on the declaration — so without this the call
   -- printed the bare name (smucclaw\/l4-ide#978). The table holds only what
   -- 'decideNlg' accepts, so a @GIVEN@ gloss is never made the heading (#977).
-  -- A head name that already carries a herald is left alone, and the slots are
+  -- The slots that name a constant read as the constant's wording
+  -- ('inlineConstants'): the @where@ clause labels the inputs, and has no label
+  -- for a constant. A head name that already carries a herald is left alone, and the slots are
   -- 'unslot'ted, because the @where@ clause is where an input's own gloss goes:
   -- expanded in the heading too it printed twice (row 13 of
   -- @jl4\/examples\/ok\/nlg-head-placement.l4@).
   AppNamed ann n es order
     | Just (nlg, params) <- Map.lookup (getUnique n) info.nlgSentences
     , length params == length es
-    , not (carriesNlg (getActual n) || carriesNlg (getOriginal n)) ->
-        AppNamed ann (overBothNames (annoOf % annNlg .~ Just (unslot nlg)) n) es order
+    , not (carriesResolved (getActual n) || carriesResolved (getOriginal n)) ->
+        AppNamed ann (overBothNames (annoOf % annNlg .~ Just (inlineConstants info Set.empty (unslot nlg))) n) es order
   -- A rule with inputs that is named but not called reads as its name. A herald
   -- is the sentence for a call, and its slots are bound by the call's arguments:
   -- passed to @filter@ or @foldr@, or given a second name, the rule has none, and
@@ -1718,7 +1889,31 @@ splicingCall mlang word info = \case
   -- A maqaf-final rendering is written against the next word.
   prefix w | Text.takeEnd 1 w == Text.singleton maqaf = w
            | otherwise                                = w <> " "
-  carriesNlg name = isJust (name ^. annoOf % annNlg)
+  -- A herald that is still unresolved is not one the heading can be read from:
+  -- the copy of a rule's name that a call carries is taken before the annotations
+  -- are resolved, and a sentence read from it cannot tell a slot that names a
+  -- constant from any other.
+  carriesResolved name = case name ^. annoOf % annNlg of
+    Just MkParsedNlg{} -> False
+    Just _             -> True
+    Nothing            -> False
+
+-- | A sentence with each slot that names a constant replaced by the constant's
+-- wording, as the words of the sentence ('constantSlots' does the same for the
+-- slots of a sentence that is rendered at once). Used for the heading of a call
+-- that names its arguments, where the slots are otherwise left as names.
+inlineConstants :: NlgFnInfo -> Set.Set Unique -> Nlg -> Nlg
+inlineConstants info reading = \case
+  MkResolvedNlg a t frags -> MkResolvedNlg a t (map inline frags)
+  other                   -> other
+ where
+  inline = \case
+    f@(MkNlgRef _ r)
+      | outsideCycles info reading (getUnique r)
+      , Just t <- Map.lookup (getUnique r) info.nlgConstants.conTexts ->
+          MkNlgText emptyAnno (escapeNlgText t)
+      | otherwise -> f
+    f -> f
 
 -- | The same splice, applied to every expression a directive carries — the
 -- subject of an @#EVAL@ or @#ASSERT@, and the contract, time and events of a

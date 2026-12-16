@@ -60,7 +60,7 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExpr, carameliseNode)
 import L4.Export (isExportedDecide)
 import L4.Mixfix (MixfixInfo (..), MixfixPatternToken (..))
-import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
+import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, constantWordings, constantSlots, constantSlotsInside, inlineActWordings, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
 import qualified L4.Nlg as Nlg
 import L4.Syntax
 import L4.Names (stripSectionBinderElaborations)
@@ -328,14 +328,17 @@ extractUnits (MkModule _ _ section) = goSection Set.empty section
 allUnits :: Map.Map Unique Text -> Map.Map Unique [MixfixSlot] -> Module Resolved -> [Module Resolved] -> [Unit]
 allUnits headings patterns mainModule deps =
   let mods  = mainModule : deps
-      info  = nlgFnInfo mods
+      fnInfo = nlgFnInfo mods
+      -- The constructors with a wording are read by a slot that names one, and
+      -- are not calls.
+      info  = fnInfo <> constantWordings mods
       ctors = recordCtorFields mods
       -- Told apart from a record's constructor by what the head resolved to, not
       -- by its name: a record can be named like a rule that has a herald.
-      calls = Map.keysSet info.nlgSentences <> info.nlgLeadIns
+      calls = Map.keysSet fnInfo.nlgSentences <> fnInfo.nlgLeadIns
       reading = MkReading info (ruleResults mods) (booleanFields mods) patterns
                   Set.empty Set.empty Set.empty
-  in map (\u -> (mapUnitBody (normalizePositionalRecords ctors) . fixMixfixHeading headings $ u)
+  in map (\u -> (mapUnitBody (inlineActWordings info . normalizePositionalRecords ctors) . fixMixfixHeading headings $ u)
                   { uCalls = calls, uReading = reading { rdSectionBlanks = u.uReading.rdSectionBlanks } })
        (extractUnits mainModule <> concatMap extractUnits deps)
 
@@ -477,6 +480,14 @@ sentenceSlots :: TypeSig Resolved -> Map.Map Unique (Expr Resolved)
 sentenceSlots sig = Map.fromList
   [ (getUnique r, Inert emptyAnno p InertCtxNone) | (r, p) <- inputSlots sig ]
 
+-- | The slots of a rule's own sentence: its inputs, and the constants it names,
+-- each by the wording the constant carries ('constantSlots'). @self@ is the rule
+-- whose sentence it is, so that a constant whose wording names it reads that slot
+-- by its name, as it does everywhere else.
+ownSlots :: NlgFnInfo -> Resolved -> TypeSig Resolved -> Nlg -> Map.Map Unique (Expr Resolved)
+ownSlots info self sig nlg =
+  sentenceSlots sig `Map.union` constantSlotsInside info (Set.singleton (getUnique self)) nlg
+
 inputSlots :: TypeSig Resolved -> [(Resolved, Text)]
 inputSlots sig@(MkTypeSig _ (MkGivenSig _ names) _) =
   [ (r, phrase)
@@ -591,6 +602,9 @@ buildDocument cfg mainModule0 deps0 =
   (title, bodySection) = documentTitleAndBody mainModule
   mainUri = moduleUri' mainModule
   units   = allUnits cfg.mixfixHeadings cfg.mixfixPatterns mainModule deps
+  -- What each rule and each constant with an @nlg reads as: the table 'allUnits'
+  -- reads the rules' sentences from, for the inputs' wording read outside a rule.
+  wordings = nlgFnInfo (mainModule : deps) <> constantWordings (mainModule : deps)
   graph   = buildGraph mainUri units
   reach   = reachableUnits graph
   ranks   = rankByBlockId graph
@@ -647,7 +661,7 @@ buildDocument cfg mainModule0 deps0 =
   -- rules each become a top-level section ("§ 1 Definitions", "§ 2 Provisions",
   -- …) so they appear in the table of contents under a heading, rather than as
   -- unlabelled prose under the title.
-  mainSections = mapMaybe pruneSection (bodyToSections rankOf blockByUnique bodySection)
+  mainSections = mapMaybe pruneSection (bodyToSections wordings rankOf blockByUnique bodySection)
   (ownSections, schedules) = withSchedules mainSections
 
   -- An imported module that carries its own section title renders directly as a
@@ -660,7 +674,7 @@ buildDocument cfg mainModule0 deps0 =
     [ (importHasSectionTitle md, s)
     | uri <- importedModuleOrder
     , Just md <- [Map.lookup uri modByUri]
-    , Just s  <- [pruneSection (buildImportSection rankOf blockByUnique uri md)]
+    , Just s  <- [pruneSection (buildImportSection wordings rankOf blockByUnique uri md)]
     ]
   importedSections =
     [ s | (True, s) <- importedRendered ]
@@ -676,14 +690,14 @@ buildDocument cfg mainModule0 deps0 =
 
 -- | Build one section subtree, leaving 'sectionNumber' blank — numbering is a
 -- separate post-pass ('renumberSections') run after empty sections are pruned.
-toDocSection :: Bool -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> DocSection
-toDocSection imported rankOf bmap (MkSection _ mName _ mgiven decls) =
+toDocSection :: NlgFnInfo -> Bool -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> DocSection
+toDocSection wordings imported rankOf bmap (MkSection _ mName _ mgiven decls) =
   let own  = orderedBlocks bmap decls
-      subs = [ toDocSection imported rankOf bmap s | Section _ s <- decls ]
+      subs = [ toDocSection wordings imported rankOf bmap s | Section _ s <- decls ]
       -- A section whose rules are all left out is left out, GIVEN and all.
       givens
         | null own && all (isNothing . pruneSection) subs = []
-        | otherwise                                      = givenBlocks imported mgiven
+        | otherwise                                      = givenBlocks wordings imported mgiven
   in MkDocSection
     { sectionNumber  = ""
     , sectionHeading = fmap resolvedText mName
@@ -702,15 +716,15 @@ toDocSection imported rankOf bmap (MkSection _ mName _ mgiven decls) =
 -- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording, and
 -- its built-in type in brackets. Assumed, not ruled (2026-11-01): a TYPICALLY default is
 -- not stated.
-givenBlocks :: Bool -> Maybe (GivenSig Resolved) -> [Block]
-givenBlocks imported = \case
+givenBlocks :: NlgFnInfo -> Bool -> Maybe (GivenSig Resolved) -> [Block]
+givenBlocks wordings imported = \case
   Nothing -> []
   Just (MkGivenSig _ names) ->
     [ MkBlock
         { blockId           = uniqueId (getUnique r)
         , blockKind         = AssumptionUnit
         , blockHeading      = resolvedText r
-        , blockSentence     = renderNlgWith Map.empty <$> (getActual r ^. annoOf % annNlg)
+        , blockSentence     = (\nlg -> renderNlgWith (constantSlots wordings nlg) nlg) <$> (getActual r ^. annoOf % annNlg)
         , blockConnector    = ""
         , blockBody         = inputTypeBody mty
         , blockRenderedAs   = RenderedInline
@@ -766,9 +780,9 @@ unlabelledIfAlone = \case
 -- definitions / assumptions / rules each become a headed section (so they
 -- carry a § number and a TOC entry); any explicit @SECTION@ markers follow as
 -- further top-level sections.
-bodyToSections :: (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> [DocSection]
-bodyToSections rankOf bmap (MkSection _ _ _ mgiven decls) =
-  let groups = groupByKind rankOf (givenBlocks False mgiven <> orderedBlocks bmap decls)
+bodyToSections :: NlgFnInfo -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> [DocSection]
+bodyToSections wordings rankOf bmap (MkSection _ _ _ mgiven decls) =
+  let groups = groupByKind rankOf (givenBlocks wordings False mgiven <> orderedBlocks bmap decls)
       (front, rules) = List.partition (\g -> g.groupLabel /= Just "Provisions" && isJust g.groupLabel) groups
       interpretation =
         [ MkDocSection
@@ -786,7 +800,7 @@ bodyToSections rankOf bmap (MkSection _ _ _ mgiven decls) =
             , sectionSubs    = []
             }
         | g <- rules ]
-      subSecs = [ toDocSection False rankOf bmap s | Section _ s <- decls ]
+      subSecs = [ toDocSection wordings False rankOf bmap s | Section _ s <- decls ]
   in interpretation <> groupSecs <> subSecs
  where
   interpretationGroup g = g
@@ -1055,7 +1069,7 @@ unitSentence :: Unit -> Maybe Text
 unitSentence u = case u.uDecl of
   UDecide d@(MkDecide _ tysig (MkAppForm _ n args _) _)
     | not (readsAsItsSentence False u), Just nlg <- decideNlg d ->
-        Just (renderNlgWith (sentenceSlots tysig) nlg)
+        Just (renderNlgWith (ownSlots u.uReading.rdHeralds n tysig nlg) nlg)
     -- A name that ends in a preposition is waiting for its inputs: "the rate for"
     -- says nothing until it has one. A mixfix heading already has them.
     | not (null args), endsInPreposition n, u.uHeading == resolvedText n ->
@@ -1096,10 +1110,10 @@ unitSources u = map refCitation (u.uTopAnno ^. annRefs <> own)
 
 unitRendering :: Bool -> Unit -> (Text, Clause)
 unitRendering imported u = case u.uDecl of
-  UDecide d@(MkDecide _ tysig _ body)
+  UDecide d@(MkDecide _ tysig (MkAppForm _ n _ _) body)
     | Just nlg <- decideNlg d, readsAsItsSentence imported u ->
         ( if returnsBoolean tysig then "if" else "means"
-        , CLeaf (renderNlgWith (sentenceSlots tysig) nlg) )
+        , CLeaf (renderNlgWith (ownSlots u.uReading.rdHeralds n tysig nlg) nlg) )
     -- Otherwise rewrite the body up front (mixfix/maths/dates/numbers/params ->
     -- Inert leaves) so formula mode survives arithmetic that contains a mixfix
     -- call or a function like @exp@/@ln@. A top-level @WHERE@/@LET@ is peeled off
@@ -2883,14 +2897,14 @@ leadingSection (MkSection _ _ _ _ decls) =
 
 -- | Render an imported module as a section, preserving its own section markers.
 buildImportSection
-  :: (Block -> Int) -> Map.Map Unique Block -> NormalizedUri -> Module Resolved -> DocSection
-buildImportSection rankOf bmap uri m =
+  :: NlgFnInfo -> (Block -> Int) -> Map.Map Unique Block -> NormalizedUri -> Module Resolved -> DocSection
+buildImportSection wordings rankOf bmap uri m =
   let (heading, MkSection _ _ _ mgiven decls) = importHeadingAndBody uri m
   in MkDocSection
     { sectionNumber  = ""
     , sectionHeading = Just heading
-    , sectionGroups  = groupByKind rankOf (givenBlocks True mgiven <> orderedBlocks bmap decls)
-    , sectionSubs    = [ toDocSection True rankOf bmap s | Section _ s <- decls ]
+    , sectionGroups  = groupByKind rankOf (givenBlocks wordings True mgiven <> orderedBlocks bmap decls)
+    , sectionSubs    = [ toDocSection wordings True rankOf bmap s | Section _ s <- decls ]
     }
 
 titleCase :: Text -> Text
