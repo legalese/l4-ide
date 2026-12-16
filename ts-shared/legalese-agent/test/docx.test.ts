@@ -7,8 +7,11 @@ import {
   isDocxAttachment,
   readDocx,
 } from '../src/index.js'
+import { docxToTextAsync } from '../src/docx-browser.js'
 import { parseXml } from '../src/docx/xml.js'
+import { ZipPackage } from '../src/docx/zip.js'
 import { docx, lvl, numPr, p, run, zip } from './docx-fixture.js'
+import { fixtureDocx } from './review-fixture.js'
 
 const labels = (bytes: Uint8Array): string[] =>
   readDocx(bytes).paragraphs.map((x) => `${x.label}|${x.text}`)
@@ -400,5 +403,70 @@ describe('Word files built to exhaust the reader', () => {
     const comments = `<w:comment w:id="1" w:author="Ann"><w:p>${run('Which standard?')}</w:p></w:comment>`
     const doc = readDocx(docx({ body, comments }))
     assert.equal(doc.comments[0]!.quote, 'due care')
+  })
+})
+
+describe('Word files read where there is no Node', () => {
+  const W =
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+  const T =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const rels = (...targets: Array<[string, string]>): string =>
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${targets
+      .map(
+        ([type, target], i) =>
+          `<Relationship Id="rId${i + 1}" Type="${T}/${type}" Target="${target}"/>`
+      )
+      .join('')}</Relationships>`
+  const numbered = `<w:document ${W}><w:body>${p('Clause', numPr(1, 0))}</w:body></w:document>`
+  const numbering = `<w:numbering ${W}><w:abstractNum w:abstractNumId="1">${lvl(0, 'decimal', '%1.')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`
+
+  test('gives the text Node gives, through a DecompressionStream', async () => {
+    const files = [
+      fixtureDocx(),
+      docx({ body: p('Stored') }),
+      zip({ 'word/document.xml': numbered }, { stored: true }),
+    ]
+    for (const bytes of files) {
+      assert.equal(await docxToTextAsync(bytes), docxToText(bytes))
+    }
+    assert.match(await docxToTextAsync(fixtureDocx()), /^1\.1 /m)
+  })
+
+  test('keeps the limits: a part that unpacks beyond its size', async () => {
+    const lying = zip(
+      { 'word/document.xml': numbered },
+      { lieAboutSize: 'word/document.xml' }
+    )
+    await assert.rejects(
+      docxToTextAsync(lying),
+      (err: unknown) => err instanceof DocxError && /damaged/.test(err.message)
+    )
+    const notUnpacked = new ZipPackage(docx({ body: p('x') }), null)
+    assert.throws(
+      () => notUnpacked.read('word/document.xml'),
+      (err: unknown) =>
+        err instanceof DocxError && /not unpacked/.test(err.message)
+    )
+  })
+
+  test('finds parts by relative, parent and absolute targets', () => {
+    const inWord = zip({
+      '_rels/.rels': rels(['officeDocument', '/word/document.xml']),
+      'word/document.xml': numbered,
+      'word/_rels/document.xml.rels': rels([
+        'numbering',
+        './../word/./numbering.xml',
+      ]),
+      'word/numbering.xml': numbering,
+    })
+    const atRoot = zip({
+      '_rels/.rels': rels(['officeDocument', 'main.xml']),
+      'main.xml': numbered,
+      '_rels/main.xml.rels': rels(['numbering', 'lists/numbering.xml']),
+      'lists/numbering.xml': numbering,
+    })
+    assert.deepEqual(labels(inWord), ['1.|Clause'])
+    assert.deepEqual(labels(atRoot), ['1.|Clause'])
   })
 })

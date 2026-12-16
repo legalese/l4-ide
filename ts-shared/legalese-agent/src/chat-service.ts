@@ -27,9 +27,9 @@ import {
 } from './ports.js'
 import type { ToolDispatcher } from './tool-dispatcher.js'
 import {
-  DOCX_MEDIA_TYPE,
   docxToText,
   isDocxAttachment,
+  wordAttachmentText,
 } from './docx/docx-text.js'
 
 export interface ChatServiceOptions {
@@ -1264,7 +1264,7 @@ export class ChatService {
           }
           parts.push({
             type: 'text',
-            text: `<attached-file name="${att.name}" mediaType="${DOCX_MEDIA_TYPE}">\n${body}\n</attached-file>`,
+            text: wordAttachmentText(att.name, body),
           })
         } else if (isTextLikeMediaType(att.mediaType)) {
           // Decode utf-8 and inline. The wrapper tag mirrors the

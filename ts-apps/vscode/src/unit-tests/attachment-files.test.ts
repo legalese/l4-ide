@@ -1,13 +1,12 @@
 import { describe, test } from 'node:test'
 import * as assert from 'node:assert/strict'
 import { crc32 } from 'node:zlib'
-import { DOCX_MEDIA_TYPE } from '@repo/legalese-agent'
 import {
+  DOCX_MEDIA_TYPE,
   MAX_DOCX_CHARS,
   SOFT_DOCX_WARN_CHARS,
-  checkWordAttachment,
-  previewFileName,
-} from '../ai/attachment-files.js'
+} from '@repo/legalese-agent'
+import { checkWordAttachment, previewFileName } from '../ai/attachment-files.js'
 
 /** A Word file of one paragraph per entry, as a stored zip. */
 function wordFile(paragraphs: string[]): Uint8Array {
