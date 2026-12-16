@@ -1,8 +1,8 @@
 <!--
   The Ask tab: the rule's inputs, one at a time, in the order that settles the rule soonest,
-  until it is decided. Each is asked by its type. The answers so far are listed, each with
-  Change. Y and N answer a yes-or-no question; 1 to 9 pick a case, and the number after the
-  cases is "None".
+  until it is decided. Each is asked by its type (`value-editor.svelte`). The answers so far
+  are listed, each with Change. A box is answered Yes or No (Y and N), and a CONSIDER no
+  input decides by its cases (1 to 9).
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte'
@@ -13,7 +13,6 @@
     choiceOptions,
     type AskAnswer,
     type AskQuestion,
-    type AskType,
   } from './ask-model.js'
   import { followAsk } from './follow.svelte.js'
   import ValueEditor from './value-editor.svelte'
@@ -52,26 +51,8 @@
   /** The value typed into a question's fields, while it is asked. */
   let draft: unknown = $state(undefined)
 
-  /** An input of this type is answered with buttons: yes or no, or its cases, and None for a
-   *  MAYBE. Any other is typed in. */
-  function picks(
-    t: AskType
-  ): { text: string; value: unknown; key?: string }[] | undefined {
-    const inner = t.kind === 'maybe' ? t.of : t
-    const none =
-      t.kind === 'maybe' ? [{ text: 'None', value: null as unknown }] : []
-    if (inner.kind === 'boolean')
-      return [
-        { text: 'Yes', value: true, key: 'y' },
-        { text: 'No', value: false, key: 'n' },
-        ...none,
-      ]
-    if (inner.kind === 'enum')
-      return [...inner.cases.map((c) => ({ text: c, value: c })), ...none]
-    return undefined
-  }
-
-  /** The answers a question is given with buttons, in order, with their keys. */
+  /** The answers a box or a CONSIDER's cases are given with, in order, with their keys. An
+   *  input is answered in a form, by its type. */
   function buttons(
     q: AskQuestion
   ): { text: string; value: unknown; key?: string }[] | undefined {
@@ -81,14 +62,12 @@
         { text: 'No', value: false, key: 'n' },
       ]
     if (q.kind === 'choice')
-      return choiceOptions(q).map((text, i) => ({ text, value: i }))
-    const ps = picks(q.type)
-    if (!ps) return undefined
-    let n = 0
-    return ps.map((p) => ({
-      ...p,
-      key: p.key ?? (n < 9 ? String(++n) : undefined),
-    }))
+      return choiceOptions(q).map((text, i) => ({
+        text,
+        value: i,
+        key: i < 9 ? String(i + 1) : undefined,
+      }))
+    return undefined
   }
 
   function onkeydown(e: KeyboardEvent) {

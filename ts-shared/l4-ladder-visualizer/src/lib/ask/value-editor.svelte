@@ -1,9 +1,9 @@
 <!--
-  An input's value, by its type: a field for a number, a text, a date or a time, a pick for
-  yes or no and for a case, "none" for a MAYBE, a field for each of a record's fields, JSON
-  for a list or any other type, a case and then its fields for a type whose cases have
-  fields. It reports the value as JSON whenever it changes, or undefined while it is not
-  complete.
+  An input's value, by its type: a checkbox for yes or no, a field for a number or a text, a
+  date picker, a time picker, a list to pick a case from, "None" for a MAYBE, a field for each
+  of a record's fields, a case and then its fields for a type whose cases have fields, and
+  JSON for a list or any other type. It reports the value as JSON whenever it changes, or
+  undefined while it is not complete.
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
@@ -16,8 +16,16 @@
     /** The field's name, for a screen reader. */
     label: string
     autofocus?: boolean
+    /** A checkbox's text: the field's name in a record, else "Yes". */
+    caption?: string
   }
-  let { type, onvalue, label, autofocus = false }: Props = $props()
+  let {
+    type,
+    onvalue,
+    label,
+    autofocus = false,
+    caption = 'Yes',
+  }: Props = $props()
 
   let raw = $state('')
   let none = $state(false)
@@ -39,7 +47,7 @@
     const t = type
     switch (t.kind) {
       case 'boolean':
-        return raw === '' ? undefined : raw === 'yes'
+        return raw === 'yes'
       case 'enum':
         return raw === '' ? undefined : raw
       case 'number': {
@@ -92,14 +100,30 @@
     raw = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value
     report()
   }
+
+  function check(e: Event) {
+    raw = (e.currentTarget as HTMLInputElement).checked ? 'yes' : ''
+    report()
+  }
 </script>
 
 {#if type.kind === 'boolean'}
-  <select bind:this={el} value={raw} onchange={take} aria-label={label}>
-    <option value="">—</option>
-    <option value="yes">Yes</option>
-    <option value="no">No</option>
-  </select>
+  <label class="check">
+    <input
+      bind:this={el}
+      type="checkbox"
+      checked={raw === 'yes'}
+      onchange={check}
+      onkeydown={(e) => {
+        // Enter answers, as it does in a field
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        e.currentTarget.form?.requestSubmit()
+      }}
+      aria-label={caption === 'Yes' ? label : undefined}
+    />
+    {caption}
+  </label>
 {:else if type.kind === 'enum'}
   <select bind:this={el} value={raw} onchange={take} aria-label={label}>
     <option value="">—</option>
@@ -201,18 +225,31 @@
 {:else if type.kind === 'record'}
   <span class="record">
     {#each type.fields as f, i (f.name)}
-      <label class="field">
-        <span class="name">{f.name}</span>
+      {#if f.type.kind === 'boolean'}
         <ValueEditor
           type={f.type}
           label={f.name}
+          caption={f.name}
           autofocus={autofocus && i === 0}
           onvalue={(v) => {
             fields[f.name] = v
             report()
           }}
         />
-      </label>
+      {:else}
+        <label class="field">
+          <span class="name">{f.name}</span>
+          <ValueEditor
+            type={f.type}
+            label={f.name}
+            autofocus={autofocus && i === 0}
+            onvalue={(v) => {
+              fields[f.name] = v
+              report()
+            }}
+          />
+        </label>
+      {/if}
     {/each}
   </span>
 {:else}
@@ -259,10 +296,22 @@
     gap: 6px 10px;
     align-items: center;
   }
-  .none {
+  .none,
+  .check {
     display: inline-flex;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
+  }
+  .check {
+    min-height: 26px;
+  }
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: var(--vscode-button-background, auto);
+  }
+  input[type='checkbox']:focus {
+    outline: 1px solid var(--vscode-focusBorder, currentColor);
+    outline-offset: 1px;
   }
   .record {
     display: grid;
