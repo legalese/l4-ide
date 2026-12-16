@@ -267,6 +267,9 @@
     --ask-yes: var(--vscode-testing-iconPassed, #1a7f37);
     --ask-no: var(--vscode-testing-iconFailed, #c0392b);
     --ask-focus: var(--vscode-focusBorder, #0969da);
+    /* Legalese's primary, as the webview's Deploy and Submit: crimson, whatever the theme */
+    --ask-primary: #c8376a;
+    --ask-primary-hover: #d94d7e;
 
     height: 100%;
     overflow: auto;
@@ -365,7 +368,8 @@
     background: var(--vscode-button-secondaryBackground, transparent);
     border: 1px solid var(--ask-line);
     border-radius: 4px;
-    min-height: 30px;
+    /* as tall as a field beside it (value-editor.svelte), as VS Code's are */
+    min-height: 26px;
     padding: 0 12px;
     cursor: pointer;
   }
@@ -377,15 +381,21 @@
     outline-offset: 2px;
   }
   button.primary {
-    color: var(--vscode-button-foreground, #ffffff);
-    background: var(--vscode-button-background, var(--ask-focus));
+    color: #ffffff;
+    background: var(--ask-primary);
     border-color: transparent;
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--ask-primary-hover);
   }
   button.link {
     border: none;
     background: none;
-    color: var(--vscode-textLink-foreground, var(--ask-focus));
+    color: var(--ask-primary);
     padding: 0 6px;
+  }
+  button.link:hover {
+    color: var(--ask-primary-hover);
   }
   kbd {
     margin-left: 6px;

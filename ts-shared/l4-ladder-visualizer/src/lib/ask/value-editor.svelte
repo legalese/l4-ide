@@ -307,7 +307,7 @@
   }
   input[type='checkbox'] {
     margin: 0;
-    accent-color: var(--vscode-button-background, auto);
+    accent-color: var(--ask-primary, auto);
   }
   input[type='checkbox']:focus {
     outline: 1px solid var(--vscode-focusBorder, currentColor);
