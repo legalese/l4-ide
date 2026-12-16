@@ -203,4 +203,27 @@ describe('a call drawn open', () => {
     expect(after.isFolded(20)).toBe(true)
     expect(after.canUndo).toBe(false)
   })
+
+  it('folds every call at once, and opens every one, as one step undo takes back', async () => {
+    const m = new LadderModel(
+      { ...readingRoom, body: and(1, [goodStanding(CALL), goodStanding(10)]) },
+      deps
+    )
+    expect(m.foldAll(true)).toBe(true)
+    expect([...m.folded].sort((a, b) => a - b)).toEqual([CALL, 10])
+    expect(m.foldAll(true)).toBe(false) // nothing left to fold
+
+    // opened, a call loses its answer as a whole
+    m.answer(CALL, 'TrueV')
+    expect(m.foldAll(false)).toBe(true)
+    expect(m.folded.size).toBe(0)
+    expect(m.answerOf(CALL)).toBe('UnknownV')
+    expect(m.foldAll(false)).toBe(false)
+
+    // one undo folds both again, with the answer
+    m.undo()
+    await m.recompute()
+    expect(m.folded.size).toBe(2)
+    expect(m.answerOf(CALL)).toBe('TrueV')
+  })
 })

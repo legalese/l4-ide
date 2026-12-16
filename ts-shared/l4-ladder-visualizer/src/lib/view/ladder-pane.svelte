@@ -7,7 +7,7 @@
   (a popover with Yes, No and Not sure), a click on a case picks it. Arrow keys move between
   boxes, Y / N / U answer, Enter picks or opens, and ⌘Z / Ctrl+Z takes the last answer back.
   A call of another rule of the file is drawn open: a click on its name folds it to one box,
-  a click on that box opens it again. The head is the rule as written, coloured as the editor
+  a click on that box opens it again; a button in the bar opens or folds them all. The head is the rule as written, coloured as the editor
   colours it; a Cmd/Ctrl-click on it shows the rule in its file.
 -->
 <script lang="ts">
@@ -274,6 +274,24 @@
     if (model.calls.has(id) && !model.isFolded(id)) refold(id)
   }
 
+  /** A call drawn open is folded to one box: the bar's button then opens them all, else it
+   *  folds them all. */
+  const anyFolded = $derived.by(() => {
+    void version
+    return [...model.calls.keys()].some((id) => model.isFolded(id))
+  })
+
+  /** Fold every call drawn open (`true`), or open every one (`false`), as one step undo
+   *  takes back; the picture is fitted again unless the reader has panned or zoomed. */
+  function foldAll(fold: boolean) {
+    open = null
+    if (!model.foldAll(fold)) return
+    version++
+    void change(() => true).then(() => {
+      if (!moved) requestAnimationFrame(() => fit(200))
+    })
+  }
+
   function openCall(id: NodeId) {
     if (!model.calls.has(id)) return
     open = null
@@ -436,6 +454,28 @@
       >Reset</button
     >
     <div class="tools" role="toolbar" aria-label="Decision graph">
+      {#if model.calls.size > 0}
+        <button
+          type="button"
+          class="icon"
+          title={anyFolded ? 'Expand all' : 'Collapse all'}
+          aria-label={anyFolded ? 'Expand all' : 'Collapse all'}
+          onclick={() => foldAll(!anyFolded)}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><path d="M5.5 2.5h7a1 1 0 0 1 1 1v7" /><rect
+              x="2.5"
+              y="5.5"
+              width="8"
+              height="8"
+              rx="1"
+            /><path
+              d={anyFolded ? 'M4.5 9.5h4M6.5 7.5v4' : 'M4.5 9.5h4'}
+            /></svg
+          >
+        </button>
+        <span class="sep"></span>
+      {/if}
       <button
         type="button"
         class="icon"

@@ -586,6 +586,28 @@ export class LadderModel {
     } else this.#foldSet.add(nodeId)
   }
 
+  /** Fold every call drawn open to one box (`true`), or open every one (`false`), as one
+   *  step that undo takes back. Opened, a call loses an answer to it as a whole, as by
+   *  `toggleFold`. Returns whether anything changed. */
+  foldAll(fold: boolean): boolean {
+    const change = [...this.calls.keys()].filter(
+      (id) => this.#foldSet.has(id) !== fold
+    )
+    if (change.length === 0) return false
+    this.#remember()
+    for (const id of change) {
+      if (fold) {
+        this.#foldSet.add(id)
+        continue
+      }
+      this.#foldSet.delete(id)
+      const atom = this.#openedAtomByNode.get(id)
+      if (atom !== undefined)
+        this.#assignment.setCall(atom, toUBoolVal('UnknownV'))
+    }
+    return true
+  }
+
   isFolded(nodeId: NodeId): boolean {
     return this.#foldSet.has(nodeId)
   }
