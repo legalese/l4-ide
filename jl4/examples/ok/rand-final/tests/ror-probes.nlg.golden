@@ -9,3 +9,12 @@ executing contract `qyErr10` or `px` at 0 with the following events: party `P` d
 executing contract `qyErr10` or `pxRecords` at 0 with the following events: party `P` did `x` at 1 party `Q` did `y` at 3
 executing contract party `P` must `x` has  within 5 or (party `R` must `y` has  within 2 and party `Q` must `z` has  within 9 and party `Q` must `y` has  within 7) at 0 with the following events: `WAITUNTIL` with 2 `WAITUNTIL` with 8
 executing contract party `P` must `x` has  within 9 or ((party `Q` must `x` has  within 5 or party `Q` must `y` has  within 12) and party `Q` must `z` has  within 2) or party `R` must `x` has  within 10 at 0 with the following events: `WAITUNTIL` with 12 party `P` did `x` at 16 `WAITUNTIL` with 17 party `Q` did `z` at 20
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) at 0 with the following events: `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or `rz30` at 0 with the following events: `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or `rz30` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or `rz5` at 0 with the following events: `WAITUNTIL` with 21
+executing contract (`px` and `qy20`) or `rz5` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 21
+executing contract `pxRecords` or `qy10` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) or (`qz4` and `qx30`) at 0 with the following events: `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) or (`qz4` and `qx30`) at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 31

@@ -398,17 +398,24 @@ blameParties = mapMaybe failureParty . toList . blameList
 data Decider = LeftDecides | RightDecides | BothDecide
   deriving stock (Eq, Show)
 
--- | Two breached operands' blames, concatenated left first (the drafter's
--- order), with the decisive entries the operator picks along the operand
--- tree (SEESAW, spec §6.1.2): a @RAND@ (and a barrier) is lost at the
--- EARLIER of its operands' effective instants, an @ROR@ at the LATER, and
--- the entries that fix that instant are the deciding operand's own decisive
--- entries — both operands' when the instants are equal. An operand with no
--- instant (a declared breach evaluated outside any run) neither wins nor
--- loses: both decide.
+-- | Two breached operands' blames, with the decisive entries the operator
+-- picks along the operand tree (SEESAW, spec §6.1.2): a @RAND@ (and a
+-- barrier) is lost at the EARLIER of its operands' effective instants, an
+-- @ROR@ at the LATER, and the entries that fix that instant are the deciding
+-- operand's own decisive entries — both operands' when the instants are
+-- equal. An operand with no instant (a declared breach evaluated outside any
+-- run) neither wins nor loses: both decide.
+--
+-- Which failures the result names depends on the operator. A @RAND@ names
+-- both operands' failures, left first (the drafter's order; R-T3, spec
+-- §6.1.1). An @ROR@ names only the operands that decide it, each with its
+-- whole list: an alternative whose failure took effect earlier is not named,
+-- whatever event revealed it, and on a tie both are named, left first (card
+-- S4 of the Semantics Rulings bench, option C, CSL's answer, amending R-T3
+-- for @ROR@; NORM-LOG-SPEC §6.1).
 --
 -- Commutative and associative in everything but the order of the list:
--- swapping the operands decides the same entries.
+-- swapping the operands decides, and for an @ROR@ names, the same entries.
 combineBlame :: RBinOp -> Blame a -> Blame a -> (Decider, Blame a)
 combineBlame op l r = (decider, rebuild)
   where
@@ -420,12 +427,13 @@ combineBlame op l r = (decider, rebuild)
       _                            -> BothDecide
     ls = toList (blameList l)
     rs = toList (blameList r)
-    entries = ls ++ rs
     shift = length ls
-    decisive = case decider of
-      LeftDecides  -> decisiveIndices l
-      RightDecides -> map (+ shift) (decisiveIndices r)
-      BothDecide   -> decisiveIndices l ++ map (+ shift) (decisiveIndices r)
+    (entries, decisive) = case (op, decider) of
+      (ValROr, LeftDecides)  -> (ls, decisiveIndices l)
+      (ValROr, RightDecides) -> (rs, decisiveIndices r)
+      (_, LeftDecides)       -> (ls ++ rs, decisiveIndices l)
+      (_, RightDecides)      -> (ls ++ rs, map (+ shift) (decisiveIndices r))
+      (_, BothDecide)        -> (ls ++ rs, decisiveIndices l ++ map (+ shift) (decisiveIndices r))
     rebuild = reanchor (representative entries decisive) decisive entries
 
 -- | Several breaches' blames, concatenated in order, combined as a @RAND@: the

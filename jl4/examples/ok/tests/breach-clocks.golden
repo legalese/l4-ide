@@ -1,36 +1,6 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-breach-clocks.l4:37:1-38:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      11
-    surpassed the deadline of party
-      R
-    who had to do obligatory action
-      MUST z
-    before their deadline, which was at
-      5
-    and the breach names, in order
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          1
-      Q
-        who had to do obligatory action
-          MUST y
-        before their deadline, which was at
-          10
-      R
-        who had to do obligatory action
-          MUST z
-        before their deadline, which was at
-          5
 breach-clocks.l4:40:1-41:17:
   DEONTIC BREACHED:
     party
@@ -46,6 +16,31 @@ breach-clocks.l4:40:1-41:17:
     before their deadline, which was at
       5
     and the breach names, in order
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          10
+      R
+        who had to do obligatory action
+          MUST z
+        before their deadline, which was at
+          5
+breach-clocks.l4:43:1-44:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      R
+    who had to do obligatory action
+      MUST z
+    before their deadline, which was at
+      5
+    and the breach names, in order
       R
         who had to do obligatory action
           MUST z
@@ -56,12 +51,7 @@ breach-clocks.l4:40:1-41:17:
           MUST y
         before their deadline, which was at
           10
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          1
-breach-clocks.l4:44:1-47:17:
+breach-clocks.l4:47:1-50:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -86,7 +76,7 @@ breach-clocks.l4:44:1-47:17:
           MUST z
         before their deadline, which was at
           5
-breach-clocks.l4:49:1-52:17:
+breach-clocks.l4:52:1-55:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -111,7 +101,7 @@ breach-clocks.l4:49:1-52:17:
           MUST y
         before their deadline, which was at
           10
-breach-clocks.l4:63:1-64:17:
+breach-clocks.l4:66:1-67:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -142,7 +132,7 @@ breach-clocks.l4:63:1-64:17:
           MUST y
         before their deadline, which was at
           5
-breach-clocks.l4:66:1-67:17:
+breach-clocks.l4:69:1-70:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -173,29 +163,6 @@ breach-clocks.l4:66:1-67:17:
           MUST x
         before their deadline, which was at
           5
-breach-clocks.l4:86:1-87:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      10
-    surpassed the deadline of party
-      P
-    who had to do obligatory action
-      MUST x
-    before their deadline, which was at
-      5
-    and at the same instant
-      Q BECAUSE "late" AT 5
-    and the breach names, in order
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          5
-      Q BECAUSE "late" AT 5
 breach-clocks.l4:89:1-90:17:
   DEONTIC BREACHED:
     party
@@ -213,13 +180,36 @@ breach-clocks.l4:89:1-90:17:
     and at the same instant
       Q BECAUSE "late" AT 5
     and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q BECAUSE "late" AT 5
+breach-clocks.l4:92:1-93:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+    and at the same instant
+      Q BECAUSE "late" AT 5
+    and the breach names, in order
       Q BECAUSE "late" AT 5
       P
         who had to do obligatory action
           MUST x
         before their deadline, which was at
           5
-breach-clocks.l4:112:1-115:16:
+breach-clocks.l4:115:1-118:16:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -245,12 +235,12 @@ breach-clocks.l4:112:1-115:16:
         before their deadline, which was at
           3.5
   NOTE: An obligation, MUST z, was entered at 4, after its own deadline of 3, so it could never be met in time: it fails at 4, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
-breach-clocks.l4:113:14-17:
+breach-clocks.l4:116:14-17:
   This #TRACE has a time stamp of 3.8, which is not a whole number.
   `l4 run` uses it as written.
   `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
   By default it tries whole instants; `--grid 0.2`, a step that divides this stamp, also tries the multiples of 0.2.
-breach-clocks.l4:117:1-120:16:
+breach-clocks.l4:120:1-123:16:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -276,12 +266,12 @@ breach-clocks.l4:117:1-120:16:
         before their deadline, which was at
           3
   NOTE: An obligation, MUST z, was entered at 4, after its own deadline of 3, so it could never be met in time: it fails at 4, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
-breach-clocks.l4:118:14-17:
+breach-clocks.l4:121:14-17:
   This #TRACE has a time stamp of 3.8, which is not a whole number.
   `l4 run` uses it as written.
   `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
   By default it tries whole instants; `--grid 0.2`, a step that divides this stamp, also tries the multiples of 0.2.
-breach-clocks.l4:129:1-130:17:
+breach-clocks.l4:132:1-133:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -295,7 +285,7 @@ breach-clocks.l4:129:1-130:17:
       MUST z
     before their deadline, which was at
       6
-breach-clocks.l4:132:1-134:17:
+breach-clocks.l4:135:1-137:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -309,25 +299,25 @@ breach-clocks.l4:132:1-134:17:
       MUST z
     before their deadline, which was at
       6
-breach-clocks.l4:152:1-153:17:
-  DEONTIC BREACHED:
-    BREACH
-    BY P BECAUSE "kept" AT 5
-    BY Q
-      who had to do obligatory action
-        MUST y
-      before their deadline, which was at
-        7
 breach-clocks.l4:155:1-156:17:
   DEONTIC BREACHED:
     BREACH
+    BY P BECAUSE "kept" AT 5
+    BY Q
+      who had to do obligatory action
+        MUST y
+      before their deadline, which was at
+        7
+breach-clocks.l4:158:1-159:17:
+  DEONTIC BREACHED:
+    BREACH
     BY Q
       who had to do obligatory action
         MUST y
       before their deadline, which was at
         7
     BY P BECAUSE "kept" AT 5
-breach-clocks.l4:158:1-160:17:
+breach-clocks.l4:161:1-163:17:
   DEONTIC BREACHED:
     BREACH
     BY P BECAUSE "kept" AT 5
@@ -336,27 +326,6 @@ breach-clocks.l4:158:1-160:17:
         MUST y
       before their deadline, which was at
         7
-breach-clocks.l4:181:1-182:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      10
-    surpassed the deadline of party
-      Q
-    who had to do obligatory action
-      MUST y
-    before their deadline, which was at
-      7
-    and the breach names, in order
-      (nobody named) AT 5
-      Q
-        who had to do obligatory action
-          MUST y
-        before their deadline, which was at
-          7
 breach-clocks.l4:184:1-185:17:
   DEONTIC BREACHED:
     party
@@ -371,32 +340,39 @@ breach-clocks.l4:184:1-185:17:
       MUST y
     before their deadline, which was at
       7
-    and the breach names, in order
-      Q
-        who had to do obligatory action
-          MUST y
-        before their deadline, which was at
-          7
-      (nobody named) AT 5
 breach-clocks.l4:187:1-188:17:
   DEONTIC BREACHED:
-    BREACH
-    BY (nobody named) AT 5
-    BY Q
-      who had to do obligatory action
-        MUST y
-      before their deadline, which was at
-        7
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      7
 breach-clocks.l4:190:1-191:17:
   DEONTIC BREACHED:
     BREACH
+    BY (nobody named) AT 5
+    BY Q
+      who had to do obligatory action
+        MUST y
+      before their deadline, which was at
+        7
+breach-clocks.l4:193:1-194:17:
+  DEONTIC BREACHED:
+    BREACH
     BY Q
       who had to do obligatory action
         MUST y
       before their deadline, which was at
         7
     BY (nobody named) AT 5
-breach-clocks.l4:210:1-211:18:
+breach-clocks.l4:213:1-214:18:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -411,43 +387,12 @@ breach-clocks.l4:210:1-211:18:
     before their deadline, which was at
       7
     and the breach names, in order
-      P BECAUSE "shared" AT 5
-      Q
-        who had to do obligatory action
-          MUST w
-        before their deadline, which was at
-          100
       P BECAUSE "shared" AT 9
       Q
         who had to do obligatory action
           MUST y
         before their deadline, which was at
           7
-breach-clocks.l4:234:1-235:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      10
-    surpassed the deadline of party
-      Q
-    who had to do obligatory action
-      MUST x
-    before their deadline, which was at
-      3
-    and the breach names, in order
-      P
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          5
-      Q
-        who had to do obligatory action
-          MUST x
-        before their deadline, which was at
-          3
 breach-clocks.l4:237:1-238:17:
   DEONTIC BREACHED:
     party
@@ -473,7 +418,32 @@ breach-clocks.l4:237:1-238:17:
           MUST x
         before their deadline, which was at
           3
-breach-clocks.l4:249:1-251:16:
+breach-clocks.l4:240:1-241:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      3
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          3
+breach-clocks.l4:252:1-254:16:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY

@@ -1774,7 +1774,7 @@ late n MEANS
   (WAITUNTIL 5)
 ```
 
-A breach names every failure that caused it, and a breach of a `RAND`, or of an `ROR` whose sides are lost at the same event, names the failures of both sides (see [RAND and ROR](../regulative/consequences.md#rand-and-ror) for an `ROR` side dropped earlier). Here each `late n` joins `late (n - 1)` with itself, so the list of failures doubles at each level, to 16,384 at `late 14`, every one of them the same failure, and no obligation is ever open. L4 bounds the list one `RAND`, `ROR` or `EVERY` may gather with the same number that bounds the obligations open at once, 10,000, and stops at the join that would go past it.
+A breach names every failure that caused it, and a breach of a `RAND`, or of an `ROR` whose sides' failures took effect at the same instant, names the failures of both sides (see [RAND and ROR](../regulative/consequences.md#rand-and-ror) for an `ROR` side that failed earlier, which is not named). Here each `late n` joins `late (n - 1)` with itself, so the list of failures doubles at each level, to 16,384 at `late 14`, every one of them the same failure, and no obligation is ever open. L4 bounds the list one `RAND`, `ROR` or `EVERY` may gather with the same number that bounds the obligations open at once, 10,000, and stops at the join that would go past it.
 
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 

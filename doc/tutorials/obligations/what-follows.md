@@ -445,7 +445,7 @@ Result:
     BY `Mr Lim` BECAUSE "the guarantor did not pay the rent" AT 7
 ```
 
-Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach carries one line per side — whom, and why — so you do not have to guess whose reason you are reading. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
+Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach names the sides that failed last, here both, since both had seven days, with one line per side — whom, and why — so you do not have to guess whose reason you are reading. A side that failed earlier, while another could still be performed, is not named: it was a choice nobody took. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
 
 ---
 

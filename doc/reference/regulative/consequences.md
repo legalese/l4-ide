@@ -700,19 +700,23 @@ the name there. These warnings are given whatever the check of the name says.
 `RAND` and `ROR` combine two rules that run at the same time, on the same events.
 
 - `A RAND B` is fulfilled when both are fulfilled, and breached as soon as either is breached. When both sides fail, the compound is breached at the **earlier** of the two failures, because the first failure already loses it, and the breach names both sides' failures, left first.
-- `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached. When all alternatives fail, the compound is breached at the **later** of the failures, when the last alternative missed its chance.
+- `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached. When all alternatives fail, the compound is breached at the **later** of the failures, when the last alternative missed its chance, and the breach names only the sides whose failure took effect then, each with all of its own failures. A side that failed earlier was a choice nobody took, not a duty, and is not named, whatever event showed it; two sides whose failures took effect at the same instant are both named, left first.
 
 Both sides of an `ROR` take each event before L4 decides anything about it.
 A side that is fulfilled then settles the choice: the other side is dropped, whatever it would have done at later events, and an error it would have met later is never reached.
-A side that is lost while the other is still open is dropped too: it is no longer printed in what remains to be done, and when the other side is lost later the breach names that side's failures alone.
-A side can be lost before L4 can tell, when its failure waits inside a `RAND` beside a part that is still open; while the other side is still in play, such a `RAND` counts as lost once an event later than its failure has passed, and if the other side's failure then took effect no later than it, the breach is dated at the later of the two and names both, left first.
-Two sides lost at the event that shows both are named together, left first.
+A side that is lost while the other is still open is dropped too, and is no longer printed in what remains to be done.
+A side can be lost before L4 can tell, when its failure waits inside a `RAND` beside a part that is still open.
+Once an event later than its failure has passed, such a `RAND` counts as lost, and is dropped with its open part, if the other side is still open after that event; if the other side's failure then turns out to have taken effect no earlier, the breach is dated at the later of the two and names the side or sides whose failure took effect then.
+If the other side is lost too, the `RAND` keeps running its open part, and a later failure there joins its list, as it would in a `RAND` on its own.
+So an `ROR` whose sides are both lost runs on to the end of the trace while either still has an open part, and a part that starts itself again in a `LEST` adds its failures to the list at every level, up to the limit on how many failures one breach may gather ([More failures were joined into one breach than the limit](../errors/README.md#eval-too-many-joined-failures)).
+So which failures the breach names depends on when the failures took effect, not on which events showed them: a tick that nobody acts on does not change it.
 Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time, until the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)).
 Every side of an `ROR` is started, so a rule that starts itself again in a `LEST` on its first side, beside a second side the same event will lose, keeps that second side's duties open at every level until the event reaches them; one event that passes many of the first side's deadlines can then reach the same limit.
 Write the side that starts itself again second, and the other side is lost and let go at each level first.
 
-An `ROR` with a side that can make a record, refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains and named in the breach.
+An `ROR` with a side that can make a record, refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
 This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); keeping a dropped side's records apart from the winner's (N18) and merging two sides that are the same obligation are not built.
+Which failures a lost `ROR` names is card S4 of the Semantics Rulings bench (option C, CSL's answer, 2026-12-16), recorded in NORM-LOG-SPEC §6.1; before it, the breach named every side's failures, left first, as a `RAND`'s does.
 
 In both, the order the operands are written in makes no difference to when, or to which failure decided it; see [When a breach happened](#when-a-breach-happened).
 
@@ -741,7 +745,7 @@ Every failure a breach names carries two instants.
 - **When it took effect.** For a missed deadline, the deadline — or, for an obligation entered after its own deadline, the moment it was entered (see [WITHIN](#within)). For a broken prohibition, the act that broke it. For a `BREACH` written in a `HENCE` or `LEST`, the instant that continuation counts from: the missed deadline under a `LEST`, the act (or a kept prohibition's deadline) under a `HENCE`.
 - **When it came to light.** The time of the event that showed it. L4 only learns that a deadline has passed when a later event arrives, so a deadline of 5 that nothing shows until an event at 10 took effect at 5 and came to light at 10.
 
-A compound is breached at the instant its parts' failures took effect, worked out the way the operators read: a `RAND` at the earliest, an `ROR` at the latest, and inside out when they are nested. With `(P MUST x WITHIN 1 ROR Q MUST y WITHIN 10) RAND R MUST z WITHIN 5` and nobody acting, the `ROR` holds until Q's deadline at 10, so the `RAND` is lost at 5, by R — not at 1, because P's miss lost nothing while Q could still act. The failures that fix that instant are the **decisive** ones. The breach report prints the first of them in the usual words, then any others that failed at the same instant, then every failure in the order the rule is written:
+A compound is breached at the instant its parts' failures took effect, worked out the way the operators read: a `RAND` at the earliest, an `ROR` at the latest, and inside out when they are nested. With `(P MUST x WITHIN 1 ROR Q MUST y WITHIN 10) RAND R MUST z WITHIN 5` and nobody acting, the `ROR` holds until Q's deadline at 10, so the `RAND` is lost at 5, by R — not at 1, because P's miss lost nothing while Q could still act. The failures that fix that instant are the **decisive** ones. The breach report prints the first of them in the usual words, then any others that failed at the same instant, then every failure it names in the order the rule is written (for an `ROR`, only the failures of the sides that decided it; see [RAND and ROR](#rand-and-ror)):
 
 ```text
 DEONTIC BREACHED:
@@ -837,7 +841,7 @@ The mark is cautious: a part that is still open marks the breach even when it co
 A provisional breach keeps its instant: only its decisive failures may grow, and only at that instant; with them, which failure the breach is reported under may change, as a missed deadline is preferred over a `BREACH` written in a `LEST` or `HENCE`.
 Once an event later than its instant has passed, a breach is settled, and its instant and decisive failures stay as they are on any longer trace that gives an answer.
 An error later in the trace still replaces the breach: the same ruling says the error should be reported beside it, which is not built yet.
-Inside an `ROR` run in step, a `RAND` side that is lost and settled while the other side is still in play is dropped, with its waiting part, so an error that part would meet later is not reached; as the `ROR`'s last side left, it runs on as any `RAND` does.
+Inside an `ROR` run in step, a `RAND` side that is lost and settled while the other side is still open is dropped, with its waiting part, so an error that part would meet later is not reached; when the other side is lost too, or it is the `ROR`'s last side left, it runs on as any `RAND` does.
 An `ROR` whose alternatives are both breached reports a provisional breach if one of them was, and is otherwise unchanged.
 `l4 lts list` and the norm log do not carry the mark.
 This is CSL's distinction between a potential and a settled verdict, ruled for L4 by card S2 of the Semantics Rulings bench on 2026-12-15.

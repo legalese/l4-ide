@@ -2262,7 +2262,8 @@ serializeOpening ei (Right (Just val)) = Just <$> valueToFnLiteral ei val
 --
 -- The blame set (R-T3, EVERY-EACH-QUANTIFIER-SPEC §6.1, built 2026-09-15;
 -- per-entry detail and no dedup RULED the same day): a breach names every
--- obligation that failed. On this wire the scalars (@obligatedParty@ \/
+-- obligation that failed, except that a lost @ROR@ names only the operands
+-- that decide it (card S4 of the Semantics Rulings bench, 2026-12-16). On this wire the scalars (@obligatedParty@ \/
 -- @obligationAction@ \/ @deadline@, or @party@ \/ @detail@) describe the
 -- ANCHOR — the failure the breach's time comes from, one coherent obligation
 -- — the array @obligatedParties@ \/ @parties@ is every party named in
