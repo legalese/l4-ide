@@ -1,4 +1,3 @@
-import * as path from 'node:path/posix'
 import { Numbering } from './numbering.js'
 import {
   child,
@@ -23,6 +22,43 @@ export function isDocxAttachment(att: {
   mediaType: string
 }): boolean {
   return att.mediaType === DOCX_MEDIA_TYPE || /\.docx$/i.test(att.name)
+}
+
+/** How an attached Word file reaches the model: its text (`docxToText`),
+ *  marked as an attached file. */
+export function wordAttachmentText(name: string, body: string): string {
+  return `<attached-file name="${name}" mediaType="${DOCX_MEDIA_TYPE}">\n${body}\n</attached-file>`
+}
+
+/** Text past which a Word file is refused as an attachment, and past
+ *  which it comes with a note: the model reads about 4 characters a
+ *  token. */
+export const MAX_DOCX_CHARS = 1_000_000
+export const SOFT_DOCX_WARN_CHARS = 200_000
+
+export type AttachmentCheck =
+  | { ok: true; note?: string }
+  | { ok: false; note: string }
+
+/**
+ * Whether a Word file whose text is `chars` long can be attached. The
+ * model gets its text, not the file, so it is sized by that text.
+ */
+export function checkWordText(name: string, chars: number): AttachmentCheck {
+  const tokens = `about ${Math.max(1, Math.round(chars / 4000))}k tokens`
+  if (chars > MAX_DOCX_CHARS) {
+    return {
+      ok: false,
+      note: `${name} is ${tokens} of text — more than fits in the model's context window. Attach a copy with only the part you need.`,
+    }
+  }
+  if (chars > SOFT_DOCX_WARN_CHARS) {
+    return {
+      ok: true,
+      note: `${name} is ${tokens} of text — a large slice of the model's context window. Consider attaching only the part you need if the assistant starts missing detail.`,
+    }
+  }
+  return { ok: true }
 }
 
 export interface DocxParagraph {
@@ -76,9 +112,10 @@ const QUOTE_MAX = 200
  *  times the longest real contract, far more than a model reads. */
 const MAX_TEXT_CHARS = 16_000_000
 
-/** Read a .docx: its text, Word's paragraph numbers, notes and comments. */
-export function readDocx(bytes: Uint8Array): DocxContent {
-  const zip = new ZipPackage(bytes)
+/** Read a .docx: its text, Word's paragraph numbers, notes and comments.
+ *  Takes the file, or its package when that was unpacked ahead. */
+export function readDocx(docx: Uint8Array | ZipPackage): DocxContent {
+  const zip = docx instanceof ZipPackage ? docx : new ZipPackage(docx)
   const budget: XmlBudget = { elements: MAX_FILE_ELEMENTS }
   const part = (name: string): XmlElement | null => {
     const data = zip.read(name)
@@ -90,15 +127,16 @@ export function readDocx(bytes: Uint8Array): DocxContent {
     'word/document.xml'
   const main = part(mainName)
   if (!main) throw new DocxError('it has no document in it')
-  const relsName = path.join(
-    path.dirname(mainName),
+  const folder = folderOf(mainName)
+  const relsName = partName(
+    folder,
     '_rels',
-    `${path.basename(mainName)}.rels`
+    `${mainName.slice(mainName.lastIndexOf('/') + 1)}.rels`
   )
-  const rels = relationships(part, relsName, path.dirname(mainName))
+  const rels = relationships(part, relsName, folder)
   const related = (re: RegExp, fallback: string): XmlElement | null => {
     const target = rels.find((r) => re.test(r.type))?.target
-    return part(target ?? path.join(path.dirname(mainName), fallback))
+    return part(target ?? partName(folder, fallback))
   }
   const reader = new Reader(
     new Numbering(
@@ -131,8 +169,8 @@ export function readDocx(bytes: Uint8Array): DocxContent {
  * changes marked inline, then the footnotes and the comments.
  * Throws {@link DocxError} when the file can't be read.
  */
-export function docxToText(bytes: Uint8Array): string {
-  const doc = readDocx(bytes)
+export function docxToText(docx: Uint8Array | ZipPackage): string {
+  const doc = readDocx(docx)
   const notes: string[] = []
   if (doc.paragraphs.some((p) => p.label !== '')) {
     notes.push('paragraph numbers as Word shows them')
@@ -198,12 +236,28 @@ function relationships(
     if (!type || !target || r.attrs['TargetMode'] === 'External') continue
     out.push({
       type,
-      target: target.startsWith('/')
-        ? target.slice(1)
-        : path.normalize(path.join(base, target)),
+      target: target.startsWith('/') ? target.slice(1) : partName(base, target),
     })
   }
   return out
+}
+
+/** The folder a part is in: '' at the package's root. */
+function folderOf(name: string): string {
+  const slash = name.lastIndexOf('/')
+  return slash < 0 ? '' : name.slice(0, slash)
+}
+
+/** Path segments joined into a part name, `.` and `..` resolved. */
+function partName(...segments: string[]): string {
+  const out: string[] = []
+  for (const s of segments.join('/').split('/')) {
+    if (s === '' || s === '.') continue
+    if (s === '..' && out.length > 0 && out[out.length - 1] !== '..') {
+      out.pop()
+    } else out.push(s)
+  }
+  return out.join('/')
 }
 
 function textOf(el: XmlElement): string {

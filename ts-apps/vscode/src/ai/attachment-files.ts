@@ -1,17 +1,10 @@
 import {
   DOCX_MEDIA_TYPE,
   MAX_DOCX_BYTES,
+  checkWordText,
   docxToText,
+  type AttachmentCheck,
 } from '@repo/legalese-agent'
-
-/** Text past which a Word file is refused, and past which it comes
- *  with a note: the model reads about 4 characters a token. */
-export const MAX_DOCX_CHARS = 1_000_000
-export const SOFT_DOCX_WARN_CHARS = 200_000
-
-export type AttachmentCheck =
-  | { ok: true; note?: string }
-  | { ok: false; note: string }
 
 /**
  * Whether a Word file can be attached. The model gets its text, not
@@ -28,29 +21,14 @@ export function checkWordAttachment(
       note: `${name} is ${megabytes(bytes.byteLength)} MB — Word files are capped at ${megabytes(MAX_DOCX_BYTES)} MB. Attach a copy with only the part you need.`,
     }
   }
-  let chars: number
   try {
-    chars = docxToText(bytes).length
+    return checkWordText(name, docxToText(bytes).length)
   } catch (err) {
     return {
       ok: false,
       note: `Could not read ${name}: ${err instanceof Error ? err.message : String(err)}.`,
     }
   }
-  const tokens = `about ${Math.max(1, Math.round(chars / 4000))}k tokens`
-  if (chars > MAX_DOCX_CHARS) {
-    return {
-      ok: false,
-      note: `${name} is ${tokens} of text — more than fits in the model's context window. Attach a copy with only the part you need.`,
-    }
-  }
-  if (chars > SOFT_DOCX_WARN_CHARS) {
-    return {
-      ok: true,
-      note: `${name} is ${tokens} of text — a large slice of the model's context window. Consider attaching only the part you need if the assistant starts missing detail.`,
-    }
-  }
-  return { ok: true }
 }
 
 /**
