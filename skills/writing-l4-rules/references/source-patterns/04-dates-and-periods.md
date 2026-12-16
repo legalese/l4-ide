@@ -192,7 +192,7 @@ GIVETH A DEONTIC `A party under this Part` `An act under section 8`
     -- no events
 ```
 
-_(Neither feature; checked on the section-`GIVEN` binary, exit 0; the `AT 14` line is from a reduced copy of the rule, run on a binary that prints it.)_ The three results, in order:
+_(Neither feature; checked on the section-`GIVEN` binary, exit 0; the `AT 14` line is from a reduced copy of the rule, run on an `l4` that includes the change of smucclaw/l4-ide#1167.)_ The three results, in order:
 
 ```text
 FULFILLED

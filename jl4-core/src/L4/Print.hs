@@ -1422,9 +1422,9 @@ prettyDatedNF = prettyResidualNF ResidualStyle
   }
 
 -- | The result of any other trace, for the text surfaces that print a dated
--- trace's with 'prettyDatedNF': as 'prettyLayout' prints it, except that a
--- declared breach says when it took effect (@BREACH BY Tenant BECAUSE "rent
--- unpaid" AT 30@).
+-- trace's result with 'prettyDatedNF': as 'prettyLayout' prints it, except
+-- that a declared breach says when it took effect (@BREACH BY Tenant BECAUSE
+-- "rent unpaid" AT 30@).
 --
 -- The text surfaces are the ones that share 'L4.EvaluateLazy.datedOr': @l4
 -- run@'s text, the editor message, the diagnostics @l4 run@ prints on standard
@@ -2178,13 +2178,14 @@ instance LayoutPrinter BinOp where
 --
 -- Under a missed-deadline anchor the revealing event's three lines vouch for
 -- the ANCHOR only — the event at that stamp surpassed that one deadline, or
--- broke that one prohibition — so the anchor prints first in the singleton's own words, and the full
--- list follows under @and the breach names, in order@, a header that claims
--- nothing about when each entry was revealed (a barrier's later failures
--- are revealed by later events; the pass of 2026-09-15, round 2, found the
--- earlier @revealed the breach of@ header listing a deadline the event
--- could not have passed). Under a declared anchor there is no stamp to
--- vouch for anything: @BREACH@ followed by one @BY …@ line per entry.
+-- broke that one prohibition — so the anchor prints first in the singleton's
+-- own words, and the full list follows under @and the breach names, in
+-- order@, a header that claims nothing about when each entry was revealed (a
+-- barrier's later failures are revealed by later events; the pass of
+-- 2026-09-15, round 2, found the earlier @revealed the breach of@ header
+-- listing a deadline the event could not have passed). Under a declared
+-- anchor there is no stamp to vouch for anything: @BREACH@ followed by one
+-- @BY …@ line per entry.
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
   printWithLayout = printBreachWith BreachStyle { instant = prettyRatio, declaredAt = False }
 
@@ -2258,7 +2259,10 @@ printBreachWith style = \ case
     where
       inst = style.instant
       -- when a declared breach took effect, where the style asks for it and
-      -- the run gave the breach a clock to say it by
+      -- the run gave the breach a clock to say it by. The effective instant,
+      -- not the observed one: when the breach took effect, not the tick that
+      -- showed it. That choice is decided by Claude 2026-12-15, pending
+      -- Meng's review (smucclaw/l4-ide#1167).
       declaredInstant mTiming =
         [ "AT" <+> pretty (inst t.effective) | style.declaredAt, Just t <- [mTiming] ]
       -- SEESAW (spec §6.1.2): the other entries that failed at the
@@ -2306,6 +2310,8 @@ printFailure style prefix = \ case
     , indent 2 "before their deadline, which was at"
     , indent 4 $ pretty (inst deadline)
     ]
+  -- the effective instant, as in 'printBreachWith' (decided by Claude
+  -- 2026-12-15, pending Meng's review)
   DeclaredBreach mParty mReason mTiming ->
     prefix <> maybe "(nobody named)" printWithLayout mParty
       <> maybe mempty (\r -> " BECAUSE" <+> printWithLayout r) mReason
