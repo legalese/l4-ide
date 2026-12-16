@@ -529,6 +529,7 @@ A result of `FULFILLED` that stays reads "nothing further is owed", because the 
 The words "nothing further is owed" are assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review), and `--lang he` has a draft Hebrew for them that no Hebrew-speaking lawyer has reviewed.
 
 In `l4 render --format json` the structure is unchanged: the arms the text leaves out are all there, and a `FULFILLED` arm is still a leaf that says `FULFILLED`.
+The connector of a `CONSIDER` that owes nothing is "means", as in the text, where it would otherwise be "is determined by".
 One kind of leaf does change: a contract written inside another expression, as an argument to a rule or after `GIVEN … YIELD`, is written out as one sentence, and that sentence is the leaf.
 Since the text is that leaf, the leaf leaves out what `l4 nlg` leaves out, and says "nothing further is owed" where `FULFILLED` would otherwise remain as a result in the sentence.
 This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).

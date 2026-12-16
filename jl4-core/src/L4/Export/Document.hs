@@ -1183,7 +1183,12 @@ decideRendering calls tysig body
   | Just f <- formulaText body =
       ("equals", CLeaf (normalizeWs f))
   | otherwise =
-      (connectorFor tysig body, toClause body)
+      -- A CONSIDER that owes nothing is not read out, and the text says "means" of
+      -- it, so the connector says so too (smucclaw/l4-ide#1165).
+      ( case carameliseNode body of
+          Consider{} | Nlg.owesNothingExpr body -> "means"
+          _                                     -> connectorFor tysig body
+      , toClause body )
 
 -- | One row of a field list: the field's name and its value as the list shows
 -- it ('namedValueText').

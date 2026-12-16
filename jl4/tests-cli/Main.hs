@@ -7928,6 +7928,12 @@ spec bin = do
         ] `isInfixOf`)
       nlg `shouldSatisfy` ("consider the case distinctions of `Beta` :  when `Alpha` has  then party `Alpha` must `keep the file` has . when `Beta` has  then `FULFILLED`" `elem`)
 
+    -- The text says "means" of a CONSIDER it does not read out.
+    it "gives a CONSIDER that owes nothing the text's connector in the JSON form" $ do
+      Output _ sout _ <- renderOf "json"
+      sout `shouldSatisfy` ("\"connector\":\"means\",\"heading\":\"a consider that decides nothing\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"connector\":\"is determined by\",\"heading\":\"a consider with no otherwise\"" `isInfixOf`)
+
     it "leaves out a last arm that owes nothing at any depth" $ do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout
