@@ -7852,6 +7852,32 @@ spec bin = do
       Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
       lines (filter (/= '\r') nout) `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED`" `elem`)
 
+    -- Dropped, the last arm would leave a condition over results that owe nothing.
+    it "says a last arm that owes nothing where the other results are FULFILLED too" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "23. A last arm after an open consider is:"
+        , "    (a) If the file is sensitive: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (b) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "24. An otherwise after an open consider is:"
+        , "    (a) If the file is sensitive: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (b) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "    (b) Otherwise: nothing further is owed."
+        , ""
+        , "26. A ror of results that owe nothing means nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      lines (filter (/= '\r') nout) `shouldSatisfy` ("if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`" `elem`)
+
     it "leaves out a last arm that owes nothing at any depth" $ do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout
@@ -7877,7 +7903,9 @@ spec bin = do
       Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
       let out = lines (filter (/= '\r') sout)
       length (filter (== "`FULFILLED`") out) `shouldBe` 2
-      out `shouldSatisfy` ("party `Alpha` may `keep the file` has  within 30" `elem`)
+      -- Two of the #EVALs are a MAY whose LEST owes nothing; one writes it bare and
+      -- one as a condition.
+      length (filter (== "party `Alpha` may `keep the file` has  within 30") out) `shouldBe` 2
 
     it "keeps a LEST BREACH, which is the default, as it was" $ do
       Output _ sout _ <- renderOf "text"
@@ -7945,7 +7973,10 @@ spec bin = do
       out `shouldSatisfy` any ("if `TRUE` then party `Alpha` must `keep the file`" `isInfixOf`)
       out `shouldSatisfy` ("party `Alpha` may `keep the file` has  within 30" `elem`)
       out `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
-      out `shouldSatisfy` all (\l -> not ("else" `isInfixOf` l) && not ("hence" `isInfixOf` l) && not ("other case" `isInfixOf` l))
+      -- The one else that stays is beside a CONSIDER with no OTHERWISE, asserted
+      -- where that is.
+      filter (\l -> any (`isInfixOf` l) ["else", "hence", "other case"]) out
+        `shouldBe` ["if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"]
 
     it "keeps the lest of a MUST or a SHANT that is FULFILLED in l4 nlg, in the words of l4 render" $ do
       Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]

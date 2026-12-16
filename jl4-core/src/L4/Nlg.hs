@@ -187,17 +187,32 @@ isLadder = \case
 -- only with an @OTHERWISE@: without one, a value that matches no case has no
 -- answer.
 owesNothingExpr :: Expr Resolved -> Bool
-owesNothingExpr e = case carameliseNode e of
-  IfThenElse _ _ t f -> all owesNothingExpr [t, f]
-  MultiWayIf _ gs o  -> all owesNothingExpr (o : [ f | MkGuardedExpr _ _ f <- gs ])
-  Consider _ _ br    ->
-    any (\ (MkBranch _ lbl _) -> case lbl of Otherwise _ -> True; _ -> False) br
-      && all (\ (MkBranch _ _ f) -> owesNothingExpr f) br
-  RAnd _ a b         -> all owesNothingExpr [a, b]
-  ROr _ a b          -> all owesNothingExpr [a, b]
-  Where _ b _        -> owesNothingExpr b
-  LetIn _ _ b        -> owesNothingExpr b
-  e'                 -> isFulfilledExpr e'
+owesNothingExpr = onlyFulfilledExpr True
+
+-- | Whether every result that is written is the keyword, whether or not the cases
+-- of a @CONSIDER@ cover every value.
+writesOnlyFulfilledExpr :: Expr Resolved -> Bool
+writesOnlyFulfilledExpr = onlyFulfilledExpr False
+
+-- | The walk behind both; the flag asks a @CONSIDER@ for an @OTHERWISE@.
+onlyFulfilledExpr :: Bool -> Expr Resolved -> Bool
+onlyFulfilledExpr needsOtherwise = go
+ where
+  go e = case carameliseNode e of
+    IfThenElse _ _ t f -> all go [t, f]
+    MultiWayIf _ gs o  -> all go (o : [ f | MkGuardedExpr _ _ f <- gs ])
+    Consider _ _ br    ->
+      not (null br)
+        && (not needsOtherwise || any isOtherwise br)
+        && all (\ (MkBranch _ _ f) -> go f) br
+    RAnd _ a b         -> all go [a, b]
+    ROr _ a b          -> all go [a, b]
+    Where _ b _        -> go b
+    LetIn _ _ b        -> go b
+    e'                 -> isFulfilledExpr e'
+  isOtherwise (MkBranch _ lbl _) = case lbl of
+    Otherwise _ -> True
+    _           -> False
 
 -- | The words of a result, left out when the result owes nothing
 -- ('owesNothingExpr').
@@ -206,11 +221,25 @@ ifNotFulfilled e ws
   | owesNothingExpr e = []
   | otherwise         = ws
 
--- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that owes nothing, which
--- says nothing, as a @BRANCH@'s last @OTHERWISE@ says nothing ('owesNothingExpr').
+-- | Whether the last @ELSE@ or @OTHERWISE@ of a ladder goes unsaid: it owes
+-- nothing, and some other result owes something. Where every other result is the
+-- keyword too and the ladder is still read out, it is said.
+dropsLast :: [Expr Resolved] -> Expr Resolved -> Bool
+dropsLast others lastArm =
+  owesNothingExpr lastArm && not (all writesOnlyFulfilledExpr others)
+
+-- | The words of a last @ELSE@ or @OTHERWISE@, when it is to be said ('dropsLast').
+lastArmWords :: [Expr Resolved] -> Expr Resolved -> [LinTree] -> [LinTree]
+lastArmWords others e ws
+  | dropsLast others e = []
+  | otherwise          = ws
+
+-- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that goes unsaid
+-- ('dropsLast').
 withoutFulfilledOtherwise :: [Branch Resolved] -> [Branch Resolved]
 withoutFulfilledOtherwise br = case reverse br of
-  MkBranch _ (Otherwise _) e : rest@(_ : _) | owesNothingExpr e -> reverse rest
+  MkBranch _ (Otherwise _) e : rest@(_ : _)
+    | dropsLast [ f | MkBranch _ _ f <- rest ] e -> reverse rest
   _ -> br
 
 -- | The words of a @LEST@. One that owes nothing is left out after @MAY@, where
@@ -971,10 +1000,10 @@ instance Linearize (Expr Resolved) where
       , frame "then"
       , lin then'
       ]
-      <> ifNotFulfilled else' [ frame "else", lin else' ]
+      <> lastArmWords [then'] else' [ frame "else", lin else' ]
     MultiWayIf _ conds o -> hcat $
       foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) conds
-      <> ifNotFulfilled o ["otherwise", lin o ]
+      <> lastArmWords [ f | MkGuardedExpr _ _ f <- conds ] o ["otherwise", lin o ]
     Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline mjoin mfollowup mlest) -> hcat $
       linSubject subj
       <> [ frame (deonticModalText modal)

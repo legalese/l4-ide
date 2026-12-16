@@ -505,11 +505,12 @@ Reading a `LEST FULFILLED` after `MUST`, `SHANT` and `DO` as "nothing further is
 **A rule that owes nothing whichever way it goes is not read out.**
 When every result of an `IF`, a `BRANCH` or a `CONSIDER` is `FULFILLED`, at any depth, the rule reads "means nothing further is owed".
 Naming a condition or some of the cases would suggest that something is owed otherwise.
-A `RAND` or a `ROR` of `FULFILLED` results counts as owing nothing here.
+A `RAND` or a `ROR` of `FULFILLED` results is a result that owes nothing for this test, though written on its own it still lists its members.
 A `CONSIDER` reads this way only when it has an `OTHERWISE`.
 One with no `OTHERWISE` has its cases listed, because a value that matches none of them has no answer: the run stops with an error.
 This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
 The same test applies to a last `ELSE` or `OTHERWISE`, so one that owes nothing at any depth is left out like a bare `FULFILLED`.
+It is said after all when every other result is `FULFILLED` too, which happens around a `CONSIDER` with no `OTHERWISE`: without it the rule would read as a condition over results that owe nothing.
 
 When an `ELSE`, or the `OTHERWISE` of a `BRANCH`, that owes nothing leaves one branch, the branch reads as a sentence and not as a list of one.
 A `CONSIDER` that is left with one case stays a list of one.

@@ -105,7 +105,8 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 | An act's constructor                         | The action of a rule: [An act's wording](#an-acts-wording).                         |
 
 - **In a rule's own sentence,** an input of a built-in type reads as a blank, `[x]`. An input of your own type reads as the rule's body calls it, such as "the application kind".
-- **A result of `FULFILLED`** is not printed by `l4 render`: a sentence ends there, or says "nothing further is owed" where it needs a result, as after a `MUST`'s `LEST`. `l4 nlg` leaves some out and prints others: see [How `l4 render` reads FULFILLED](../regulative/consequences.md#how-l4-render-reads-fulfilled).
+- **A result of `FULFILLED`** is not printed by `l4 render`: a sentence ends there, or says "nothing further is owed" where it needs a result, as after a `MUST`'s `LEST`.
+  `l4 nlg` leaves some out and prints others: see [How `l4 render` reads FULFILLED](../regulative/consequences.md#how-l4-render-reads-fulfilled).
 - **A `WITH` call** reads the sentence, then each argument by name: "the smaller of a and b where a is price and b is 100".
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.

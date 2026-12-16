@@ -268,7 +268,7 @@ ruleFlow conn clause = case clause of
   CIf{} | owesNothing clause -> said [Word "means", Word nothingOwed]
   CCases{} | owesNothing clause -> said [Word "means", Word nothingOwed]
   CIf chain (Just els)
-    | Just rows <- ladderRows chain (notFulfilled els) ->
+    | Just rows <- ladderRows chain (keptElse chain (Just els)) ->
         opened [Word ifFrame] (Grid ["Condition", "Result"] rows)
   -- A ladder with one branch left reads as the sentence that branch is.
   CIf chain els
@@ -354,7 +354,7 @@ clauseFlow = \case
     | owesNothing c -> said [Word nothingOwed]
     | Just (cond, then_) <- soleBranch chain els -> ifSentence cond then_
     | otherwise -> opened []
-        (Items (Joined "") (zipWith branch [0 ..] chain <> maybe [] (pure . otherwiseFlow) (notFulfilled =<< els)))
+        (Items (Joined "") (zipWith branch [0 ..] chain <> maybe [] (pure . otherwiseFlow) (keptElse chain els)))
   c@(CCases s brs)
     | owesNothing c -> said [Word nothingOwed]
     | otherwise -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) (trimOtherwise brs)))
@@ -396,22 +396,49 @@ isFulfilledClause = \case
 -- | Whether every result of a clause is the keyword @FULFILLED@, at any depth:
 -- whichever way it goes, nothing further is owed. A ladder like that is not read
 -- out, because a sentence that names a condition or some cases suggests that
--- something is owed otherwise. It is also what a dropped last arm is tested with,
--- after the whole has been, so dropping one never leaves only arms that owe
--- nothing. A clause led by an author's own words keeps them.
+-- something is owed otherwise. A clause led by an author's own words keeps them.
 --
 -- A @CONSIDER@ counts only with an @OTHERWISE@. Without one, a value that matches
 -- no case has no answer (the run stops with an error), so its cases are listed
 -- (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
 owesNothing :: Clause -> Bool
-owesNothing = \case
-  c@CLeaf{}     -> isFulfilledClause c
-  CIf chain els -> all (owesNothing . snd) chain && maybe True owesNothing els
-  CCases _ brs  -> any ((== "otherwise") . fst) brs && all (owesNothing . snd) brs
-  CAll cs       -> not (null cs) && all owesNothing cs
-  CAny cs       -> not (null cs) && all owesNothing cs
-  CWhere c _    -> owesNothing c
-  _             -> False
+owesNothing = onlyFulfilled True
+
+-- | Whether every result that is written is the keyword, whether or not the cases
+-- of a @CONSIDER@ cover every value. A clause like that must not be left with a
+-- condition and no other arm ('dropsLast').
+writesOnlyFulfilled :: Clause -> Bool
+writesOnlyFulfilled = onlyFulfilled False
+
+-- | The walk behind both; the flag asks a @CONSIDER@ for an @OTHERWISE@.
+onlyFulfilled :: Bool -> Clause -> Bool
+onlyFulfilled needsOtherwise = go
+ where
+  go = \case
+    c@CLeaf{}     -> isFulfilledClause c
+    CIf chain els -> all (go . snd) chain && maybe True go els
+    CCases _ brs  ->
+      not (null brs)
+        && (not needsOtherwise || any ((== "otherwise") . fst) brs)
+        && all (go . snd) brs
+    CAll cs       -> not (null cs) && all go cs
+    CAny cs       -> not (null cs) && all go cs
+    CWhere c _    -> go c
+    _             -> False
+
+-- | Whether the last @ELSE@ or @OTHERWISE@ of a ladder goes unsaid: it owes
+-- nothing, and some other result owes something. Where every other result is the
+-- keyword too and the ladder is still read out (a @CONSIDER@ with no @OTHERWISE@
+-- is among them), it is said: without it the ladder would be a condition over
+-- results that owe nothing.
+dropsLast :: [Clause] -> Clause -> Bool
+dropsLast others lastArm = owesNothing lastArm && not (all writesOnlyFulfilled others)
+
+-- | The @ELSE@ of a ladder, when it is to be said ('dropsLast').
+keptElse :: [(Text, Clause)] -> Maybe Clause -> Maybe Clause
+keptElse chain = \case
+  Just cl | dropsLast (map snd chain) cl -> Nothing
+  els -> els
 
 -- | What the keyword @FULFILLED@ reads as where a sentence needs a result and
 -- cannot do without one: a branch that is not the last of a ladder, a member of a
@@ -420,7 +447,7 @@ owesNothing = \case
 -- or @DO@, whose default is @BREACH@ (assumed, not ruled, decided by Claude
 -- 2026-12-16, pending Meng's review). The last result of a ladder, a @HENCE@, and
 -- a @LEST@ after @MAY@ say nothing instead, since that is what happens anyway
--- ('notFulfilled', 'soleBranch', 'trimOtherwise').
+-- ('notFulfilled', 'keptElse', 'trimOtherwise').
 nothingOwed :: Text
 nothingOwed = "nothing further is owed"
 
@@ -434,17 +461,18 @@ notFulfilled c
 -- | The one branch a ladder is left with when its last result says nothing: it
 -- reads as a sentence and not as a list of one.
 soleBranch :: [(Text, Clause)] -> Maybe Clause -> Maybe (Text, Clause)
-soleBranch [b] els | maybe True owesNothing els = Just b
+soleBranch [b] els | isNothing (keptElse [b] els) = Just b
 soleBranch _ _ = Nothing
 
 -- | A branch as a sentence: "if the file is sensitive, Alpha must keep the file".
 ifSentence :: Text -> Clause -> Flow
 ifSentence cond then_ = prefixed [Key "if", Condition cond, Glue ","] (clauseFlow then_)
 
--- | The cases of a @CONSIDER@ without a last case that owes nothing.
+-- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that goes unsaid
+-- ('dropsLast').
 trimOtherwise :: [(Text, Clause)] -> [(Text, Clause)]
 trimOtherwise brs = case reverse brs of
-  (pat, cl) : rest@(_ : _) | pat == "otherwise", owesNothing cl -> reverse rest
+  (pat, cl) : rest@(_ : _) | pat == "otherwise", dropsLast (map snd rest) cl -> reverse rest
   _ -> brs
 
 -- | An obligation, with what follows it. What @HENCE@ and @LEST@ mean depends on
