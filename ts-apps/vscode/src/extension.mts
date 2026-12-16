@@ -51,6 +51,7 @@ import { ServiceClient } from './service-client.js'
 import {
   AiClient,
   BuiltinTools,
+  WorkerDocxEngine,
   ChatService,
   FileConversationStore,
   McpToolClient,
@@ -422,6 +423,12 @@ export async function activate(context: ExtensionContext) {
   // BuiltinTools instance on top of these, so their directive
   // snapshots stay independent.
   const aiWorkspace = new VsCodeWorkspace()
+  // Word files are read and reviewed in a worker thread, started the
+  // first time a Word tool runs and stopped after a minute without one.
+  const docxEngine = new WorkerDocxEngine(
+    path.join(context.extensionPath, 'out', 'docx-worker.js')
+  )
+  context.subscriptions.push({ dispose: () => void docxEngine.close() })
   const aiL4Language = new VsCodeL4Language(client)
   const aiPermissions = new SettingsPermissionPolicy()
 
@@ -546,7 +553,7 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(
     registerLanguageModelTools(
       outputChannel,
-      new BuiltinTools(aiWorkspace, aiL4Language)
+      new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine })
     )
   )
 
@@ -604,7 +611,9 @@ export async function activate(context: ExtensionContext) {
   // for L4 files — see package.json `commands` / `menus` entries.
   context.subscriptions.push(
     vscode.commands.registerCommand('l4.renameIdentifier', async () => {
-      await commandRenameIdentifier(new BuiltinTools(aiWorkspace, aiL4Language))
+      await commandRenameIdentifier(
+        new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine })
+      )
     })
   )
 
@@ -734,14 +743,14 @@ export async function activate(context: ExtensionContext) {
       auth,
       aiClient,
       logger: aiLogger,
-      tools: new BuiltinTools(aiWorkspace, aiL4Language),
+      tools: new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine }),
       permissions: aiPermissions,
       iconPath: vscode.Uri.joinPath(context.extensionUri, 'static', 'icon.png'),
     })
   )
   const dispatcher = new ToolDispatcher({
     logger: aiLogger,
-    tools: new BuiltinTools(aiWorkspace, aiL4Language),
+    tools: new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine }),
     permissions: aiPermissions,
     interaction: aiInteraction,
     // Deployed rules (l4-rules__*), the user's MCP servers (vsmcp__*),
