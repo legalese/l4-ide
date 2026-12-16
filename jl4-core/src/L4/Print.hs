@@ -884,15 +884,23 @@ prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . v
 prettyResidualOp
   :: LayoutPrinter a
   => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
-prettyResidualOp followed op l r = Prettyprinter.group $ align $ vsep
-  [ operand True l
-  , case op of ValROr -> "OR"; ValRAnd -> "AND"
-  , operand followed r
-  ]
+prettyResidualOp followed op l r = Prettyprinter.group $ align $ link followed l r
   where
+    -- A link of the chain that this operator makes. Only the whole chain is
+    -- aligned: a link inside it is a group and not an @align@, because it
+    -- starts at the column the whole is aligned at (on a line of its own when
+    -- its parent breaks, and on its parent's line when its parent is flat, and
+    -- so is it). An @align@ in every link made laying out a chain of N take the
+    -- square of N: before this layout, ResidualPrintScaleSpec measured 29 MB
+    -- for 128 links and 439 MB for 512, a factor of 15.
+    link isFollowed' l' r' = vsep
+      [ operand True l'
+      , case op of ValROr -> "OR"; ValRAnd -> "AND"
+      , operand isFollowed' r'
+      ]
     operand isFollowed x = case x of
       Right (Lazy.ValROp _env op' l' r')
-        | sameOp op op' -> prettyResidualOp isFollowed op' l' r'
+        | sameOp op op' -> Prettyprinter.group (link isFollowed l' r')
         | otherwise -> bracketed (prettyResidualOp False op' l' r')
       Right Lazy.ValObligation{} | isFollowed -> bracketed (printWithLayout x)
       Left e

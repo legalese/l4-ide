@@ -17,11 +17,14 @@
 -- that each hold a part on lines of their own (a BRANCH in the HENCE, say).
 module ResidualPrintScaleSpec (spec) where
 
+import Control.Exception (evaluate)
 import Control.Monad (unless)
 import Data.Foldable (for_)
+import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import System.Mem (getAllocationCounter, setAllocationCounter)
 import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
@@ -54,6 +57,20 @@ spec = describe "the result of many obligations" $ do
         printed <- printedResultOf (source 128)
         for_ parties $ \party ->
           (party, Text.count party printed) `shouldBe` (party, 128)
+
+  -- The text of a chain is linear in its length, and laying it out can still
+  -- take the square of it: with an align in each link, 128 links allocated 29 MB
+  -- and 512 allocated 439 MB, a factor of 15 where a linear layout gives 4.
+  for_ [("RAND", rand), ("ROR", ror)] $ \(op, joinedBy) ->
+    it ("lays out a chain of obligations joined by " <> op <> " in an allocation that grows with its length") $ do
+      let rule = "PARTY Alice MUST act WITHIN 5 HENCE PARTY Bob MUST pay WITHIN 3"
+      a128 <- layoutAllocation (joinedBy rule 128)
+      a512 <- layoutAllocation (joinedBy rule 512)
+      unless (a512 < 8 * a128) $
+        expectationFailure $
+          "laying out the result allocates " <> show a128 <> " bytes at 128 copies and "
+            <> show a512 <> " at 512; growing with the number of copies, 512 would be under "
+            <> show (8 * a128) <> "."
 
   -- One line has no column to keep.
   it "is on one line when no part of an obligation breaks a line" $ do
@@ -557,6 +574,22 @@ resultOf rules directive = printedResultOf $ Text.unlines $
 -- | The characters in the printed result of a module.
 size :: Text -> IO Int
 size src = Text.length <$> printedResultOf src
+
+-- | The bytes allocated by printing the result of the one #TRACE of a module.
+layoutAllocation :: Text -> IO Int64
+layoutAllocation src = do
+  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+  case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("the module did not check: " <> show errs <> "\n" <> Text.unpack src)
+    Right r -> do
+      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      case results of
+        [res] -> do
+          _ <- evaluate res
+          setAllocationCounter 0
+          _ <- evaluate (Text.length (prettyEvalDirectiveResult res))
+          negate <$> getAllocationCounter
+        _ -> fail ("expected one directive result, got " <> show (length results))
 
 rand, ror, list :: Text -> Int -> Text
 rand = joined "RAND"
