@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | How a #TRACE scales when an event is many windows late.
@@ -39,13 +40,18 @@ import Data.Int (Int64)
 import Data.Ratio (denominator, numerator, (%))
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import System.Mem (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
 import System.Timeout (timeout)
 import Test.Hspec
 
 import L4.API (l4Eval)
+import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Evaluate.Operators (BinOp (..))
-import L4.EvaluateLazy.Machine (arithmetic)
+import L4.EvaluateLazy (execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
+import L4.EvaluateLazy.Machine (arithmetic, emptyEnvironment)
+import L4.Import.Resolution (TypeCheckWithDepsResult (..))
+import L4.TracePolicy (apiDefaultPolicy)
 
 -- | Seconds each case may take. Each runs in well under one with the fix.
 budgetSeconds :: Int
@@ -787,6 +793,123 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     it "keeps the first copy under RAND, so that Alice comes before Bob and Carol" $ do
       [alice, bob, carol] <- order "(a RAND b) RAND (c RAND a)"
       (alice, bob, carol) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
+
+  -- A residual that has dropped a copy of a rule is the contract with that copy
+  -- cut out where it stood, and stepping it on with one call of EVALTRACE gave
+  -- the answer of one run in the contracts below, which is not so of every
+  -- contract (NOTE [One residual for the same operand twice]). Rebuilt as a
+  -- chain nested to the right, the first of them gave Carol at 7 when stepped on
+  -- and Alice at 5 in one run, because a tie between breaches with no instant (a
+  -- declared BREACH) is decided by position.
+  describe "a residual that has dropped a copy of a rule" $
+    for_ steppedAgainstOneRun $ \ (contract, why) ->
+      it ("is stepped on to the answer of one run: " <> Text.unpack contract <> ", " <> why) $ do
+        results <- directiveResults (steppedSource contract)
+        case results of
+          [_, stepped, oneRun] -> stepped `shouldBe` oneRun
+          _ -> expectationFailure ("expected three directive results, got " <> show (length results))
+
+  -- Known differences: these three are stepped on to Alice's deadline at 4 and
+  -- run to Carol's at 6, and a residual rebuilt as a chain gave Carol's in both.
+  -- The examples pin today's two answers for these three contracts, so that a
+  -- change to what any of them gives shows here.
+  describe "a residual that has dropped a copy of a rule, known to differ from one run" $
+    for_ steppedDiffersFromOneRun $ \ contract ->
+      it ("is stepped on to Alice's deadline at 4 and run to Carol's at 6: " <> Text.unpack contract) $ do
+        results <- directiveResults (steppedSource contract)
+        case results of
+          [_, stepped, oneRun] -> (blame stepped, blame oneRun) `shouldBe` (("Alice", "4"), ("Carol", "6"))
+          _ -> expectationFailure ("expected three directive results, got " <> show (length results))
+
+-- | Contracts on the rules of 'steppedSource' that name a rule twice, each with
+-- where the repeated rule stands. Stepped on after the rest was rebuilt as a
+-- chain nested to the right, every one but the last gave a different breach from
+-- one run. The last is answered by that chain and not by cutting out the right
+-- copy of every RAND.
+steppedAgainstOneRun :: [(Text, String)]
+steppedAgainstOneRun =
+  [ ("((h RAND e) RAND a) RAND a", "a rule ends the left operand and is the right operand")
+  , ("z RAND ((z RAND t) RAND (y ROR y))", "a rule is the left operand and starts the right")
+  , ("((z RAND z) ROR x) ROR (x ROR y)", "an ROR where a rule ends the left operand and starts the right")
+  , ("(z ROR (y ROR x)) ROR y", "an ROR where a rule is in the middle of the left operand and is the right operand")
+  , ("((z RAND t) RAND y) RAND z", "a RAND where a rule starts the left operand and is the right operand")
+  , ("(z RAND t) RAND (z RAND y)", "a RAND where a rule starts both operands")
+  , ("((x ROR z) RAND x) RAND (x RAND y)", "a RAND where a rule ends the left operand and starts the right, and is also inside an ROR on the left")
+  ]
+
+-- | Contracts on the rules of 'steppedSource' that are stepped on to a different
+-- breach from the one that one run gives, which a residual rebuilt as a chain
+-- nested to the right answered as one run does. In each, the breach that is
+-- reported is picked by position among a declared BREACH and deadlines missed
+-- at 5 and at 7, and cutting out a copy of the repeated rule where it stood
+-- leaves the others in positions that the contract as written does not give
+-- them. For the first, no cut is exact for every assignment of outcomes to its
+-- leaves; for the other two a cut that is, exists, and it is not the one the
+-- machine makes (NOTE [One residual for the same operand twice]).
+steppedDiffersFromOneRun :: [Text]
+steppedDiffersFromOneRun =
+  [ "(h ROR (e ROR a)) ROR (y ROR a)"
+  , "(h RAND (e RAND a)) RAND (e RAND a)"
+  , "(h ROR a) ROR ((h ROR e) ROR a)"
+  ]
+
+-- | A module of rules @a@, @e@, @h@, @t@, @x@, @y@ and @z@, of which @e@, @t@
+-- and @x@ end in a declared breach, and a contract on them that is stepped
+-- after one tick by one call of @EVALTRACE@ with two events, and run once with
+-- the same events: the directives are the residual, the stepped answer and the
+-- one run.
+steppedSource :: Text -> Text
+steppedSource contract = Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob, Carol, Dave, Erin"
+  , "DECLARE Action IS ONE OF act"
+  , ""
+  ] <> concatMap rule
+  [ ("a", "PARTY Alice MUST act WITHIN 4")
+  , ("h", "PARTY Carol MUST act WITHIN 6")
+  , ("e", "PARTY Bob MUST act WITHIN 2 LEST BREACH BY Bob")
+  , ("x", "PARTY Bob MUST act WITHIN 2 LEST BREACH BY Bob")
+  , ("t", "PARTY Alice MUST act WITHIN 6 LEST BREACH BY Alice")
+  , ("y", "PARTY Alice MUST act WITHIN 4")
+  , ("z", "PARTY Carol MUST act WITHIN 6")
+  ] <>
+  [ "GIVETH A DEONTIC Person Action"
+  , "`after one tick` MEANS EVALTRACE (" <> contract <> ") 0 (LIST WAITUNTIL 1)"
+  , ""
+  , "#EVAL `after one tick`"
+  , ""
+  , "#EVAL EVALTRACE `after one tick` 1 (LIST EVENT Dave act 5, EVENT Dave act 7)"
+  , ""
+  , "#TRACE (" <> contract <> ") AT 0 WITH"
+  , "  WAITUNTIL 1"
+  , "  PARTY Dave DOES act AT 5"
+  , "  PARTY Dave DOES act AT 7"
+  ]
+  where
+    rule (name, body) =
+      [ "GIVETH A DEONTIC Person Action"
+      , name <> " MEANS " <> body
+      , ""
+      ]
+
+-- | Whom a printed breach blames and the deadline it names: the words after
+-- "surpassed the deadline of party" and after "which was at".
+blame :: Text -> (Text, Text)
+blame printed = (wordAfter "surpassed the deadline of party", wordAfter "which was at")
+  where
+    wordAfter marker =
+      case drop (length (Text.words marker)) (Text.words (snd (Text.breakOn marker printed))) of
+        w : _ -> w
+        [] -> "(none)"
+
+-- | The printed result of each directive of a module.
+directiveResults :: Text -> IO [Text]
+directiveResults src = do
+  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+  case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("the module did not check: " <> show errs <> "\n" <> Text.unpack src)
+    Right r -> do
+      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      pure (map prettyEvalDirectiveResult results)
 
 -- | The arguments the rules above pass: what they are called, the imports and
 -- declarations they need, the type of the parameter, the argument for the next

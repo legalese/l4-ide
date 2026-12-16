@@ -1409,11 +1409,65 @@ eventListKey' memoR reofferedR rf = do
 -- compound are its operands, with the operands of any compound of the same
 -- operator among them taken in its place, left to right. Both operands of a
 -- RAND or ROR read the same events, so an object that appears twice among the
--- leaves is one rule, and 'internResidual' keeps one of its appearances: the
--- first for a RAND, the last for an ROR. That is the appearance the tie-break
--- of a both-breached compound reports when breaches tie (the left operand of
--- a RAND, the right of an ROR), so which breach is reported does not depend
--- on whether the copies were dropped.
+-- leaves is one rule, and 'internResidual' cuts one of its appearances out
+-- where it stood ('pruneLeaves'): a compound that loses an operand is
+-- replaced by the other, and every other compound keeps its place and its
+-- nesting. The rest is not rebuilt as a chain, because the nesting is part of
+-- the answer: a breach with no instant (a declared BREACH) is picked by its
+-- position, the pick depends on how the operands are nested, and a residual
+-- that is stepped on with one call of EVALTRACE folds its compounds as they are
+-- nested, as one run folds the contract as it was written.
+--
+-- Which appearance is cut out ('cutOutRepeats'): that of the right operand
+-- for a RAND and of the left for an ROR, so that the first copy stays under a
+-- RAND and the last under an ROR, which is also the one the tie-break of a
+-- both-breached compound reports when breaches tie (the left operand of a RAND,
+-- the right of an ROR); except an object that is the last of the leaves that
+-- the left operand still has and the first of those that the right operand
+-- still has, once the repeats before it (in the order they come in the left
+-- operand) have been cut out, which is cut out of the left for a RAND and of
+-- the right for an ROR. That exception is there because cutting the
+-- right copy of a RAND from @z RAND ((z RAND t) RAND y)@, with @z@ missing its
+-- deadline at 7, @y@ at 5 and @t@ a declared BREACH, gave the breach at 7 when
+-- the residual was stepped on, and the breach at 5 in one run.
+--
+-- What this gives, and what it does not. One call of EVALTRACE on the residual
+-- of a contract that names a rule twice gave the answer of one run in the seven
+-- contracts of LateEventScaleSpec, in the 1,432 of 1,500 random contracts of 4
+-- or 5 leaves from four rules that name a rule twice, and in the 190 of 300 of
+-- 3 to 5 leaves from six rules. It did not in 3 of 3,000 further random
+-- contracts of 4 to 7 leaves that all name a rule twice. When the rest is
+-- rebuilt as a chain instead, 11 of those 3,000 differ, and this answers all 11
+-- as one run does; the 3 are other contracts, which the chain answered as one
+-- run does. This is kept in place of the chain because, in the nestings
+-- measured, it differs far less often. The generators of the random contracts
+-- are not in the repository.
+--
+-- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
+-- in the repository either, over every nesting of every list of leaves under
+-- one operator that names a leaf twice, and every assignment to the leaves of
+-- fulfilled, pending, a breach at 1, a breach at 2 and a breach with no
+-- instant: of lists of 3 or 4 leaves, none of the 78 nestings under a RAND and
+-- none of the 78 under an ROR differs; of lists of 5, 14 of the 714 nestings
+-- under a RAND and 11 of the 714 under an ROR do, against 201 and 201 for a
+-- chain of what is left and 87 and 84 for always keeping the first copy of a
+-- RAND and the last of an ROR; of lists of 6, 488 of the 7,854 under a RAND and
+-- 390 of the 7,854 under an ROR do, against 3,449 and 3,443 for the chain. Two
+-- of the 25 five-leaf ones are @a RAND (b RAND ((a RAND c) RAND d))@ and
+-- @(a RAND b) RAND (c RAND (b RAND d))@. Of the 25, 21 have no cut that is
+-- exact for every assignment; the other 4 repeat two leaves at one node, as in
+-- @(a RAND b) RAND ((a RAND b) RAND c)@, and have one. With no breach that lacks
+-- an instant, no nesting differs under any of the three rules.
+--
+-- Some nestings are ones that the chain gets right and this does not: 3 of the
+-- 25 five-leaf ones, @(a RAND (b RAND c)) RAND (b RAND c)@,
+-- @(a ROR b) ROR ((a ROR c) ROR b)@ and @(a ROR (b ROR c)) ROR (d ROR c)@, and
+-- 98 of the six-leaf ones (35 under a RAND, 63 under an ROR), against the 6,892
+-- six-leaf nestings that the chain gets wrong and 878 that this does. For the 3
+-- random contracts above that differ, no choice of which copy to cut out is
+-- exact for every assignment, and the chain is exact for one of them.
+-- LateEventScaleSpec pins three five-leaf contracts that the chain answers as
+-- one run does and this does not.
 --
 -- The memo of NOTE [Applying RAND and ROR operands once] is what makes this
 -- arise: an operand answered from it returns the value the first application
@@ -1425,7 +1479,10 @@ eventListKey' memoR reofferedR rf = do
 --
 -- A compound with no duplicate among its leaves is made of its two operands
 -- as they are, and a second compound over the same two objects is the first
--- one.
+-- one. 'cutOutRepeats' takes it that no operand repeats a leaf inside itself:
+-- one that did could lose that leaf from both sides. None does today, because
+-- 'internResidual' is the only place that makes a compound of two evaluated
+-- operands, and it cuts the repeats out first.
 --
 -- Sameness is by object identity ('StableName'), never by how the values
 -- print: two equal-looking residuals reached separately stay two. A contract
@@ -1448,31 +1505,83 @@ internResidual env op l r = do
   liftIO do
     l' <- Control.Exception.evaluate l
     r' <- Control.Exception.evaluate r
-    leaves <- (<>) <$> residualLeaves op l' <*> residualLeaves op r'
+    leavesL <- residualLeaves op l'
+    leavesR <- residualLeaves op r'
     let isAnd = case op of ValRAnd -> True; ValROr -> False
-        kept = dropSameObjects isAnd leaves
-        unchanged = length kept == length leaves
-    case kept of
-      [(_, sole)] -> pure sole
-      _ -> do
-        names <- if unchanged
-          then traverse makeStableName [l', r']
-          else pure (map fst kept)
-        let key = (isAnd, names)
-            h = foldl' (\ acc sn -> acc * 1000003 + hashStableName sn) (fromEnum isAnd) names
-        memo <- readIORef memoR
-        case lookup key =<< IntMap.lookup h memo.residuals of
-          Just v -> pure v
-          Nothing -> do
-            let v | unchanged = ValROp env op (Right l') (Right r')
-                  | otherwise = chain (map snd kept)
-                chain = \ case
-                  [a, b] -> ValROp env op (Right a) (Right b)
-                  a : rest -> ValROp env op (Right a) (Right (chain rest))
-                  [] -> ValROp env op (Right l') (Right r') -- not reached: kept has two or more
-            atomicModifyIORef' memoR \ m ->
-              (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
-            pure v
+        -- the compound of two operands that are not the same object, which is
+        -- the one that was made from the same two before, if there is one
+        compound nodeEnv a b = do
+          names <- traverse makeStableName [a, b]
+          let key = (isAnd, names)
+              h = foldl' (\ acc sn -> acc * 1000003 + hashStableName sn) (fromEnum isAnd) names
+          memo <- readIORef memoR
+          case lookup key =<< IntMap.lookup h memo.residuals of
+            Just v -> pure v
+            Nothing -> do
+              let v = ValROp nodeEnv op (Right a) (Right b)
+              atomicModifyIORef' memoR \ m ->
+                (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
+              pure v
+        (fromLeft, fromRight) = cutOutRepeats isAnd leavesL leavesR
+    if null fromLeft && null fromRight
+      then compound env l' r'
+      else do
+        l'' <- pruneLeaves compound op (map fst fromLeft) l'
+        r'' <- pruneLeaves compound op (map fst fromRight) r'
+        case (l'', r'') of
+          (Just a, Just b) -> compound env a b
+          (Just a, Nothing) -> pure a
+          (Nothing, Just b) -> pure b
+          (Nothing, Nothing) -> compound env l' r' -- not reached: one copy of each stays
+
+-- | The leaves of the left operand and of the right that are cut out, so that
+-- an object that is a leaf of both is a leaf of one (NOTE [One residual for the
+-- same operand twice]): from the right operand for a RAND, so that the first
+-- copy stays, and from the left for an ROR, so that the last stays; except that
+-- an object that is the last of the leaves that the left operand still has and
+-- the first of those that the right still has, once the repeats before it (in
+-- the order they come in the left operand) have been cut out, is cut out of the
+-- left for a RAND and of the right for an ROR.
+cutOutRepeats
+  :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
+  -> ([(StableName WHNF, WHNF)], [(StableName WHNF, WHNF)])
+cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] [ leaf | leaf@(sn, _) <- leavesL, sn `elem` map fst leavesR ]
+  where
+    go _ _ fromLeft fromRight [] = (reverse fromLeft, reverse fromRight)
+    go ls rs fromLeft fromRight (leaf@(sn, _) : rest)
+      | adjacent == isAnd = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
+      | otherwise = go ls (filter ((/= sn) . fst) rs) fromLeft (leaf : fromRight) rest
+      where
+        adjacent = fmap fst (lastOf ls) == Just sn && fmap fst (listToMaybe rs) == Just sn
+    lastOf = foldl' (\ _ x -> Just x) Nothing
+
+-- | The value with the given leaves cut out where they stood: each compound of
+-- the operator that loses an operand is replaced by the other, and every other
+-- compound keeps its place and its nesting, rebuilt by the given function when
+-- an operand of it changed. 'Nothing' when nothing of the value is kept.
+pruneLeaves
+  :: (Environment -> WHNF -> WHNF -> IO WHNF) -> RBinOp -> [StableName WHNF] -> WHNF -> IO (Maybe WHNF)
+pruneLeaves compound op cut = prune
+  where
+    prune v = do
+      v' <- Control.Exception.evaluate v
+      case v' of
+        ValROp nodeEnv op' (Right a) (Right b) | sameOperator op op' -> do
+          a' <- prune a
+          b' <- prune b
+          case (a', b') of
+            (Just x, Just y) -> do
+              unchanged <- (&&) <$> sameObject a x <*> sameObject b y
+              if unchanged then pure (Just v') else Just <$> compound nodeEnv x y
+            (Just x, Nothing) -> pure (Just x)
+            (Nothing, Just y) -> pure (Just y)
+            (Nothing, Nothing) -> pure Nothing
+        _ -> do
+          sn <- makeStableName v'
+          pure if sn `elem` cut then Nothing else Just v'
+    sameOperator ValRAnd ValRAnd = True
+    sameOperator ValROr ValROr = True
+    sameOperator _ _ = False
 
 -- | The leaves of a residual under an operator, left to right, each with its
 -- object's name: the value itself unless it is a compound of that operator
@@ -1488,20 +1597,6 @@ residualLeaves op = go
     sameOperator ValRAnd ValRAnd = True
     sameOperator ValROr ValROr = True
     sameOperator _ _ = False
-
--- | The leaves with every object that appears more than once kept at one
--- appearance: the first for a RAND, the last for an ROR.
-dropSameObjects :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
-dropSameObjects keepFirst leaves
-  | keepFirst = go IntMap.empty leaves
-  | otherwise = reverse (go IntMap.empty (reverse leaves))
-  where
-    go _ [] = []
-    go seen (leaf@(sn, _) : rest) =
-      let h = hashStableName sn
-      in case IntMap.lookup h seen of
-           Just sns | sn `elem` sns -> go seen rest
-           _ -> leaf : go (IntMap.insertWith (<>) h [sn] seen) rest
 
 -- | How many hand-offs in a row a re-offered event may make to a
 -- continuation whose deadline is no later than one it has already revealed
