@@ -19,6 +19,7 @@ module L4.Decision.QueryPlan (
   QueryPlanOptions (..),
   defaultQueryPlanOptions,
   atomIdByUnique,
+  stripBackticks,
   queryPlan,
   queryPlanWith,
 ) where
@@ -153,8 +154,15 @@ data QueryAtom = QueryAtom
 -- | Strip backticks from L4 quoted identifiers when serializing to JSON.
 -- Backticks are L4's syntax for allowing spaces in identifiers, but in JSON
 -- we already have double quotes for string keys, so backticks shouldn't leak through.
+--
+-- Only a label that is one quoted name loses them. A label of several, such as
+-- a case of a CONSIDER (@`employment type` is `part-time employee`@), is kept
+-- as written: stripping its ends would leave the backticks inside unpaired.
+-- Sent back as a binding, either form finds its atom.
 stripBackticks :: Text -> Text
-stripBackticks t = fromMaybe t $ Text.stripPrefix "`" t >>= Text.stripSuffix "`"
+stripBackticks t = case Text.stripPrefix "`" t >>= Text.stripSuffix "`" of
+  Just name | not (Text.any (== '`') name) -> name
+  _ -> t
 
 -- | A lane's label is a scrutinee and a pattern, each of which may be quoted:
 -- every backtick goes.

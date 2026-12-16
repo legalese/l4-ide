@@ -49,7 +49,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 
 import Backend.Api (FnArguments (..), FnLiteral (..))
 import qualified L4.Decision.QueryPlan as QP
-import L4.Decision.QueryPlan (QueryAtom (..), QueryChoice (..), QueryImpact (..), QueryInput (..), QueryLane (..), QueryOutcome (..), QueryRoute (..), RouteNext (..))
+import L4.Decision.QueryPlan (QueryAtom (..), QueryChoice (..), QueryImpact (..), QueryInput (..), QueryLane (..), QueryOutcome (..), QueryRoute (..), RouteNext (..), stripBackticks)
 
 data CachedDecisionQuery = CachedDecisionQuery
   { cacheKey :: !Text
@@ -69,12 +69,7 @@ data QueryAsk = QueryAsk
   deriving stock (Show, Generic)
   deriving anyclass (FromJSON)
 
--- | Strip backticks from L4 quoted identifiers when serializing to JSON.
--- Backticks are L4's syntax for allowing spaces in identifiers, but in JSON
--- we already have double quotes for string keys, so backticks shouldn't leak through.
-stripBackticks :: Text -> Text
-stripBackticks t = fromMaybe t $ Text.stripPrefix "`" t >>= Text.stripSuffix "`"
-
+-- | Labels sent as the planner's own asks send them ('stripBackticks').
 instance ToJSON QueryAsk where
   toJSON qa = object
     [ "container" .= stripBackticks qa.container

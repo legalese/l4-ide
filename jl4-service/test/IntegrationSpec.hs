@@ -2658,6 +2658,25 @@ spec = describe "integration" do
         lookupKey "openapi" body `shouldBe` Just (Aeson.String "3.0.0")
         lookupKey "paths" body `shouldSatisfy` Maybe.isJust
 
+    it "lists the query plan's route parameter" do
+      withServiceFromSources "openapi-route" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+        resp <- httpGet mgr (baseUrl <> "/deployments/openapi-route/openapi.json")
+        statusCode' resp `shouldBe` 200
+        let routeParams = case lookupKey "paths" (decodeObject (responseBody resp)) of
+              Just (Aeson.Object paths) ->
+                [ p
+                | (k, Aeson.Object item) <- Aeson.KeyMap.toList paths
+                , "/query-plan" `Text.isSuffixOf` Aeson.Key.toText k
+                , Just (Aeson.Object post) <- [Aeson.KeyMap.lookup "post" item]
+                , Just (Aeson.Array ps) <- [Aeson.KeyMap.lookup "parameters" post]
+                , Aeson.Object p <- toList ps
+                , Aeson.KeyMap.lookup "name" p == Just (Aeson.String "route")
+                ]
+              _ -> []
+        routeParams `shouldNotBe` []
+        [ (Aeson.KeyMap.lookup "in" p, Aeson.KeyMap.lookup "schema" p) | p <- routeParams ]
+          `shouldSatisfy` all (== (Just (Aeson.String "query"), Just (Aeson.object ["type" Aeson..= ("boolean" :: Text)])))
+
     it "says that an evaluation's 200 may be a refusal, with a reason and no result" do
       withServiceFromSources "openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         resp <- httpGet mgr (baseUrl <> "/deployments/openapi-refused/openapi.json")

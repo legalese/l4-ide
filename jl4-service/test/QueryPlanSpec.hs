@@ -238,6 +238,17 @@ serviceTests = do
       without.route `shouldBe` Nothing
       [ m | VizExpr.Consider _ _ _ m <- [c.ladderInfo.funDecl.body] ] `shouldBe` [["intern"]]
 
+    it "sends a case's label as written, and finds its atom by it" do
+      c <- serviceCache "is an employee" partialConsiderL4
+      let noArgs = FnArguments {fnEvalBackend = Nothing, fnArguments = Map.empty}
+      sent <- either fail pure (Aeson.eitherDecode (Aeson.encode (Service.queryPlan "test" c noArgs))) :: IO Service.QueryPlanResponse
+      -- one name loses its backticks; a case, two names, keeps them all, not
+      -- only the two inside
+      [ a.label | a <- sent.stillNeeded ]
+        `shouldMatchList` ["is on the payroll", "`employment type` is `full-time employee`", "`employment type` is `part-time employee`"]
+      (svcQP c [("`employment type` is `part-time employee`", True), ("is on the payroll", True)]).determined
+        `shouldBe` Just True
+
     it "answers FALSE for the case it leaves out" do
       c <- serviceCache "is an employee" partialConsiderL4
       let lanes = [ l.atomId | ch <- (svcQP c []).choices, l <- ch.lanes ]
