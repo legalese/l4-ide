@@ -10930,6 +10930,11 @@ prettyCheckWarning = \ case
       whichClause = case drop (k - 1) ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"] of
         w : _ | k >= 1 -> "the " <> w <> " clause"
         _ -> "clause " <> Text.textShow k
+  NlgOmitsNoInput name _ ->
+    [ "This wording has `%_" <> name <> "%`, which leaves an input out, but the rule has no input `"
+        <> name <> "`, so it prints as written."
+    , "Write an input's own name after the underscore. For a percent sign meant literally, write `\\%`."
+    ]
   NowInGuard word _ ->
     [ word <> " in a PROVIDED is the computer's own clock at the moment the program"
     , "runs, not the time of the event the condition is checked against."

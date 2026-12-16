@@ -36,6 +36,15 @@ module L4.Nlg (
   substituteNlgCallMarked,
   nlgRefs,
   refsFollowedByWords,
+  isOmittedSlot,
+  omittedRefs,
+  sentenceForUse,
+  readingAlike,
+  alikeKey,
+  takingBack,
+  leavesOut,
+  calledRule,
+  headingOf,
   daydateLiteral,
   substituteNlgCallsIn,
   substituteNlgDirective,
@@ -67,7 +76,7 @@ import Optics
 import Data.Ratio (denominator, numerator)
 import Data.Time (fromGregorianValid)
 import qualified Data.Time.Format as TimeFormat
-import Data.Char (isAlphaNum, isLetter)
+import Data.Char (isAlphaNum, isLetter, isPunctuation, isSpace)
 
 -- | Convert a deontic modal to its text representation for NLG
 deonticModalText :: DeonticModal -> Text
@@ -756,7 +765,7 @@ spliceLeadIns mlang info leadIns
           -- Its words are a sentence like any other, so a slot that names a
           -- constant reads its wording.
           let lead    = renderNlgWithIn mlang (constantSlotsInside info (Set.singleton (getUnique n)) nlg) nlg
-              clauses = fst (simpleLinearizerIn mlang (substituteNlgCallsIn mlang info body))
+              clauses = fst (simpleLinearizerIn mlang (substituteNlgCallsIn mlang (apart mlang info [body]) body))
           in Inert ann (lead <> " " <> clauses) InertCtxNone
     e -> e
 
@@ -1374,7 +1383,9 @@ instance Linearize Nlg where
     linResolvedFragment :: NlgFragment Resolved -> LinTree
     linResolvedFragment = \ case
       MkNlgText _ t -> user (unescapeNlgText t)
-      MkNlgRef  _ n -> linearize n
+      MkNlgRef  _ n
+        | isOmittedSlot n -> mempty
+        | otherwise       -> linearize n
 
 -- | Decode the backslash escapes an NLG annotation may carry.
 --
@@ -1781,7 +1792,7 @@ substituteNlgCallsIn mlang info = go . inlineActWordings info
       | Just (nlg, params) <- Map.lookup (getUnique m) info.nlgSentences, length params == length es ->
           let bound = zip params es
           in case [ x | (p, x) <- bound, p `notElem` nlgRefs nlg ] of
-               []       -> or [ endsOpen x | (p, x) <- bound, not (p `Set.member` refsFollowedByWords nlg) ]
+               []       -> or [ endsOpen x | (p, x) <- bound, not (p `Set.member` refsFollowedByWords nlg), not (p `Set.member` omittedRefs nlg) ]
                leftover -> endsOpen (last leftover)
       | otherwise -> endsOpen (last es)
     _ -> False
@@ -1870,9 +1881,11 @@ splicingCall mlang word info = \case
   -- @jl4\/examples\/ok\/nlg-head-placement.l4@).
   AppNamed ann n es order
     | Just (nlg, params) <- Map.lookup (getUnique n) info.nlgSentences
-    , length params == length es
+      -- A call can also name inputs of a section @GIVEN@ above the rule, which
+      -- are not the rule's own, so there may be more names than inputs.
+    , length params <= length es
     , not (carriesResolved (getActual n) || carriesResolved (getOriginal n)) ->
-        AppNamed ann (overBothNames (annoOf % annNlg .~ Just (inlineConstants info Set.empty (unslot nlg))) n) es order
+        AppNamed ann (overBothNames (annoOf % annNlg .~ Just (dropOmittedSlots (inlineConstants info Set.empty (unslot nlg)))) n) es order
   -- A rule with inputs that is named but not called reads as its name. A herald
   -- is the sentence for a call, and its slots are bound by the call's arguments:
   -- passed to @filter@ or @foldr@, or given a second name, the rule has none, and
@@ -1897,7 +1910,7 @@ splicingCall mlang word info = \case
   -- A herald that is still unresolved is not one the heading can be read from:
   -- the copy of a rule's name that a call carries is taken before the annotations
   -- are resolved, and a sentence read from it cannot tell a slot that names a
-  -- constant from any other.
+  -- constant, or one that leaves an input out, from any other.
   carriesResolved name = case name ^. annoOf % annNlg of
     Just MkParsedNlg{} -> False
     Just _             -> True
@@ -1929,7 +1942,142 @@ substituteNlgDirective :: NlgFnInfo -> Directive Resolved -> Directive Resolved
 substituteNlgDirective = substituteNlgDirectiveIn Nothing
 
 substituteNlgDirectiveIn :: Maybe LangTag -> NlgFnInfo -> Directive Resolved -> Directive Resolved
-substituteNlgDirectiveIn mlang info = over (gplate @(Expr Resolved)) (substituteNlgCallsIn mlang info)
+substituteNlgDirectiveIn mlang info d =
+  over (gplate @(Expr Resolved)) (substituteNlgCallsIn mlang told) d
+ where told = apart mlang info (toListOf (gplate @(Expr Resolved)) d)
+
+-- | Whether a slot leaves its input out of the sentence on purpose: @%_name%@
+-- for the input @name@ (smucclaw\/l4-ide#1149). The checker resolves it to the
+-- input, under the name it was written with, which is the input's own name with
+-- an underscore before it ('L4.TypeCheck.Annotation.omittedInput'), and an input
+-- that is literally called @_name@ is an ordinary slot, because its two names
+-- are the same. The input counts among those the sentence mentions ('nlgRefs'),
+-- so a call does not add it after the sentence, and the slot prints nothing;
+-- unless two different things would then read the same ('takingBack').
+isOmittedSlot :: Resolved -> Bool
+isOmittedSlot = \case
+  Ref written _ original -> nameToText written == "_" <> nameToText original
+  _                      -> False
+
+-- | A rule's sentence as it can be read off a use of the rule, where the slots
+-- are not resolved, a marker is still its words and a constant is not looked up:
+-- without the slots that leave an input out, with each slot that names a constant
+-- replaced by the constant's wording, and its other slots as the names they are.
+-- 'Nothing' where there is no such slot, and the use reads as it did.
+sentenceForUse :: NlgFnInfo -> Decide Resolved -> Maybe Nlg
+sentenceForUse info d@(MkDecide _ _ (MkAppForm _ name _ _) _) = do
+  nlg <- decideNlg Nothing d
+  let constants = Map.keysSet info.nlgConstants.conTexts
+  guard (not (Set.null (omittedRefs nlg) && Set.disjoint (slotNames nlg) constants))
+  pure (dropOmittedSlots (unslot (inlineConstants info (Set.singleton (getUnique name)) nlg)))
+
+-- | A sentence with the slots that leave an input out taken out of it, and the
+-- spaces before each, so that a heading read word by word has one space where the
+-- slot was ('normalizeWs' does as much for a sentence rendered at once).
+dropOmittedSlots :: Nlg -> Nlg
+dropOmittedSlots = \case
+  MkResolvedNlg a t frags -> MkResolvedNlg a t (reverse (go [] frags))
+  other                   -> other
+ where
+  go acc = \case
+    MkNlgRef _ r : rest | isOmittedSlot r -> go (dropWhile blank acc) rest
+    f : rest                              -> go (f : acc) rest
+    []                                    -> acc
+  blank = \case
+    MkNlgText _ t -> Text.all isSpace t
+    _             -> False
+
+-- | The parameters whose slots leave them out of the sentence ('isOmittedSlot').
+omittedRefs :: Nlg -> Set.Set Unique
+omittedRefs = \case
+  MkResolvedNlg _ _ frags -> Set.fromList [ getUnique r | MkNlgRef _ r <- frags, isOmittedSlot r ]
+  _                       -> Set.empty
+
+-- | These expressions by the words they read as, where two DIFFERENT ones read
+-- the same: each such stretch of words, in the form it is compared in
+-- ('alikeKey'), with the expressions. One expression written twice is one. One
+-- rule must not read two things alike: "the inventory has been signed and not
+-- the inventory has been signed" is what a duty that turns on two signatures
+-- would otherwise say (smucclaw\/l4-ide#1149). Assumed, not ruled (decided by
+-- Claude 2026-12-17, pending Meng's review).
+readingAlike :: (Unique -> Bool) -> (Expr Resolved -> [Text]) -> [Expr Resolved] -> [(Text, [Expr Resolved])]
+readingAlike leaves wordsOf es =
+  [ (k, alike) | (k, g) <- Map.toList groups, let alike = twins (Map.toList g), not (null alike) ]
+ where
+  groups = Map.fromListWith Map.union
+    [ (alikeKey w, Map.singleton (sameness e) e) | e <- es, w <- wordsOf e ]
+  -- An expression and a part of it that read the same are one thing said once:
+  -- JUST of a value reads as the value. Two that read the same are two only
+  -- where neither prints the other. A call of a rule whose sentence leaves an
+  -- input out ('leaves') does not print its arguments, so it holds none of them:
+  -- "renewed" of "renewed" reads as "renewed" and says something else.
+  twins members =
+    [ e | (i, e, inE) <- parted, any (\(j, _, inO) -> i /= j && not (j `Set.member` inE) && not (i `Set.member` inO)) parted ]
+   where
+    parted = [ (i, e, Set.fromList (printed e)) | (i, e) <- members ]
+  printed e = sameness e : case e of
+    App _ n _ | leaves (getUnique n) -> []
+    _                                -> concatMap printed (toListOf (gplate @(Expr Resolved)) e)
+  -- Where it is written and how it is annotated do not make it another one.
+  sameness = fmap getUnique . clearAnno . transformOf (gplate @(Expr Resolved)) applied
+  applied = \case
+    Var a n -> App a n []
+    e       -> e
+
+-- | The form two stretches of words are compared in: without their case, their
+-- trailing punctuation, in any script, or the backticks of a name.
+alikeKey :: Text -> Text
+alikeKey =
+  Text.dropWhileEnd (\c -> isSpace c || isPunctuation c)
+    . Text.toLower . normalizeWs . Text.filter (/= '`') . stripFrameMarks
+
+-- | The table with these rules' sentences leaving nothing out: without the
+-- marker, a call adds that input after the sentence, as it adds any input the
+-- sentence does not mention.
+takingBack :: Set.Set Unique -> NlgFnInfo -> NlgFnInfo
+takingBack rules info = info { nlgSentences = foldr back info.nlgSentences rules }
+ where
+  back = Map.adjust \(nlg, params) -> (dropOmittedSlots nlg, params)
+
+-- | Whether a rule's sentence leaves one of its inputs out.
+leavesOut :: NlgFnInfo -> Unique -> Bool
+leavesOut info u = maybe False (not . Set.null . omittedRefs . fst) (Map.lookup u info.nlgSentences)
+
+-- | What an expression calls or names, if it does either.
+calledRule :: Expr Resolved -> Maybe Unique
+calledRule = \case
+  App _ n _        -> Just (getUnique n)
+  AppNamed _ n _ _ -> Just (getUnique n)
+  Var _ n          -> Just (getUnique n)
+  _                -> Nothing
+
+-- | The heading of a call that names its arguments, as an expression to read on
+-- its own: "the inventory has been signed" in "the inventory has been signed
+-- where who is the Landlord". A call that gives no argument must not read as
+-- that does, or it reads as the unqualified half of the same statement.
+headingOf :: Expr Resolved -> Maybe (Expr Resolved)
+headingOf = \case
+  AppNamed ann n _ _ -> Just (App ann n [])
+  _                  -> Nothing
+
+-- | The table for the calls in expressions that are read together, as one line
+-- of a directive is: where two different ones would read the same
+-- ('readingAlike'), a sentence that leaves an input out takes it back.
+apart :: Maybe LangTag -> NlgFnInfo -> [Expr Resolved] -> NlgFnInfo
+apart mlang info es
+  | not (any (maybe False (leavesOut info) . calledRule) calls) = info
+  | otherwise = go Set.empty
+ where
+  calls = [ c | e <- es, c <- toListOf (cosmosOf (gplate @(Expr Resolved))) e, isJust (calledRule c) ]
+  go back =
+    let told = takingBack back info
+        spliced = substituteNlgCallsIn mlang told
+        said = fst . simpleLinearizerIn mlang
+        headed = Set.fromList [ alikeKey (said h) | c <- calls, Just h <- [headingOf (spliced c)] ]
+        alike = [ c | (_, g) <- readingAlike (leavesOut told) (\c -> [said (spliced c)]) calls, c <- g ]
+             <> [ c | c@(App _ _ (_ : _)) <- calls, alikeKey (said (spliced c)) `Set.member` headed ]
+        back' = back <> Set.fromList [ r | c <- alike, Just r <- [calledRule c], leavesOut info r ]
+    in if back' == back then told else go back'
 
 -- | The parameters a herald actually refers to.
 nlgRefs :: Nlg -> [Unique]
@@ -1949,7 +2097,7 @@ refsFollowedByWords = \case
  where
   go = \case
     MkNlgRef _ r : rest
-      | any following rest -> Set.insert (getUnique r) (go rest)
+      | not (isOmittedSlot r), any following rest -> Set.insert (getUnique r) (go rest)
     _ : rest -> go rest
     [] -> Set.empty
   -- A word, or another slot: in "%a% %b%", "%a%, %b%" and "%a% (%b%)" the
@@ -1957,7 +2105,7 @@ refsFollowedByWords = \case
   -- does not.
   following = \case
     MkNlgText _ t -> Text.any isAlphaNum t
-    MkNlgRef{}    -> True
+    MkNlgRef _ r  -> not (isOmittedSlot r)
 
 -- | Render an @\@nlg@ annotation, substituting each parameter reference with the
 -- corresponding call argument.
@@ -1986,6 +2134,9 @@ renderNlgWithIn mlang argMap = \case
   -- @10\%and\%20@ reaches text, html, json, akn and the LSP webview with the
   -- backslash still in it.
   frag _ (MkNlgText _ t) = unescapeNlgText t
+  -- A slot that leaves its input out on purpose says nothing, and the spaces
+  -- round it are one space once the sentence is joined ('normalizeWs').
+  frag _ (MkNlgRef _ r) | isOmittedSlot r = ""
   -- An unsubstituted reference (definition view, or a name with no matching
   -- argument) renders as the bare parameter name — NOT via 'simpleLinearizer',
   -- which would re-expand that parameter's own @\@nlg@ and recurse when the

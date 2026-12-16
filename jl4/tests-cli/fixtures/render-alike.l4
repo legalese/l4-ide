@@ -1,0 +1,131 @@
+-- Two different things in one rule never read the same words
+-- (smucclaw/l4-ide#1149). Every name and sentence here is invented.
+
+DECLARE Party IS ONE OF Landlord, Tenant
+
+DECLARE Act IS ONE OF `return the deposit`, `send a notice`
+
+DECLARE Fee HAS
+  paid IS A BOOLEAN
+    @nlg the fee has been paid
+
+GIVETH A NUMBER
+@nlg the fee
+`first fee` MEANS 1
+
+GIVETH A NUMBER
+@nlg the fee
+`second fee` MEANS 2
+
+GIVEN who IS A Party
+GIVETH A BOOLEAN
+@nlg the inventory has been signed %_who%
+`signed by` who MEANS who EQUALS Landlord
+
+GIVEN who IS A Party
+GIVETH A BOOLEAN
+@nlg the inventory has been signed %_who%
+`countersigned by` who MEANS who EQUALS Tenant
+
+-- The same call written twice is one thing, and reads as before.
+GIVETH A DEONTIC Party Act
+`the repeat duty` MEANS
+  IF `signed by` Landlord
+    THEN IF `signed by` Landlord THEN PARTY Landlord MUST `send a notice` ELSE FULFILLED
+    ELSE FULFILLED
+
+-- A value and JUST of it read the same, and are one thing.
+GIVETH A MAYBE BOOLEAN
+`the signature if any` MEANS JUST (`signed by` Landlord)
+
+GIVETH A MAYBE NUMBER
+`the fee if any` MEANS JUST `first fee`
+
+-- A call that leaves its input out does not print it, so the call around
+-- another is a second thing, though it reads the same.
+GIVEN old IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the lease is renewed %_old%
+`renewed` old MEANS NOT old
+
+GIVETH A DEONTIC Party Act
+`the renewal duty` MEANS
+  IF `renewed` TRUE AND NOT `renewed` (`renewed` TRUE)
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- Two calls that differ only in the input left out.
+GIVETH A DEONTIC Party Act
+`the two signatures duty` MEANS
+  IF `signed by` Landlord AND NOT `signed by` Tenant
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- The same two calls, one in each branch of a rule.
+GIVETH A DEONTIC Party Act
+`the branch duty` MEANS
+  BRANCH
+    IF `signed by` Landlord THEN PARTY Landlord MUST `return the deposit`
+    IF `signed by` Tenant THEN PARTY Landlord MUST `send a notice`
+    OTHERWISE FULFILLED
+
+-- Two rules with one sentence, given the same input.
+GIVETH A DEONTIC Party Act
+`the two helpers duty` MEANS
+  IF `signed by` Landlord AND NOT `countersigned by` Landlord
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- A call that names its input, beside one that does not.
+GIVETH A DEONTIC Party Act
+`the named call duty` MEANS
+  IF (`signed by` WITH who IS Landlord) AND NOT `signed by` Tenant
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- An input's wording against a call, apart from it only by a full stop.
+GIVEN kept IS A BOOLEAN
+        @nlg The inventory has been signed.
+GIVETH A DEONTIC Party Act
+`the input and call duty` kept MEANS
+  IF kept AND NOT `signed by` Tenant
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- Two inputs whose wordings are apart only by a full stop.
+GIVEN early IS A BOOLEAN
+        @nlg the keys are early
+      late IS A BOOLEAN
+        @nlg the keys are early.
+GIVETH A DEONTIC Party Act
+`the full stop duty` early late MEANS
+  IF early AND (NOT late)
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+-- Two fields, and two constants, with one wording.
+GIVEN a IS A Fee
+      b IS A Fee
+      n IS A NUMBER
+GIVETH A DEONTIC Party Act
+`the fee duty` a b n MEANS
+  IF a's paid AND (NOT b's paid) AND n EQUALS `first fee` AND NOT (n EQUALS `second fee`)
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+§ `Keys`
+    GIVEN `keys back` IS A BOOLEAN
+            @nlg the inventory has been signed
+          `meter read` IS A BOOLEAN
+            @nlg the meter has been read
+
+-- A section's input that reads by its name is listed by its name.
+GIVETH A DEONTIC Party Act
+`the keys duty` MEANS
+  IF `keys back` AND `meter read` AND NOT `signed by` Tenant
+    THEN PARTY Landlord MUST `return the deposit`
+    ELSE FULFILLED
+
+#EVAL `signed by` Landlord AND NOT `signed by` Tenant
+#EVAL `signed by` Landlord AND NOT `signed by` Landlord
+#EVAL JUST (`signed by` Landlord)

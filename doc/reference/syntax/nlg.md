@@ -25,6 +25,18 @@ Text in square brackets after a name is a short form: ``DECIDE `the limit` [the 
 - An input with spaces in its name keeps its backticks: ``%`the amount`%``.
 - A slot has no spaces inside. `% amount %` is plain text, and L4 warns.
 - An input with no slot is not dropped. It follows the sentence: "the threshold is passed with 5".
+- To leave an input out on purpose, write `%_name%` in the sentence (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review). With `@nlg the tenancy has ended cleanly %_k% %_r%` on a rule of the inputs `k` and `r`, the sentence reads "the tenancy has ended cleanly", and no call adds "with [k] and [r]" after it.
+
+The marker prints nothing, and the spaces round it become one space, so `%_k%,` leaves no space before the comma.
+It works in the rule's own sentence, in a call in a condition or as a party, and in `l4 nlg`, whether the arguments follow the sentence or are named after it.
+For an input whose name has spaces, put the underscore inside the backticks: ``%`_keys returned`%``.
+A rule under a section can leave out one of the section's inputs in the same way.
+Where leaving an input out would make two calls in one rule read the same, each adds it after the sentence again: see [How it reads](#how-it-reads).
+A call of a rule under `WHERE` reads its sentence with each slot as the input's name, except a slot that names a constant, which reads the constant's wording; it still adds the arguments after the sentence, and the marker prints nothing there either.
+A marker that names no input of the rule is left as written, and L4 warns (`lint/nlg-omits-no-input`; assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
+A `%_name%` is also left as written, with no warning, when an input is itself called `_name`; that input is an ordinary slot, ``%`_name`%``.
+`l4 export blawx` reads `%_name%` as the input's slot, as it reads every slot.
+An input with no slot and no marker is still added after the sentence.
 
 A slot can name a constant instead of an input.
 A constant with its own `@nlg` wording is read by that wording, as it is everywhere else the constant is named: as the party of a rule and after `WITHIN`.
@@ -54,7 +66,7 @@ Change `@nlg the Customer` to `@nlg the Borrower` and every mention changes with
 - A rule with inputs is not a constant, so a slot that names one reads its name.
 - A constant has one wording. A sentence that needs "this Agreement" in one place and "the Agreement" in another has to say so in the sentence.
 - The wording stands for the constant and does not read its value. `@nlg one day` on `` `grace period` MEANS 1 `` does not follow the `1` if you change it.
-- A constant's wording can name other constants, and they read by their wording too, so a constant has one wording: the one it reads by after `WITHIN`, in its own entry, and in a slot of a rule's sentence, a lead-in, an act's wording or an input's wording.
+- A constant's wording can name other constants, and they read by their wording too, so a constant has one wording: the one it reads by after `WITHIN`, in its own entry, and in a slot of a rule's sentence, a lead-in, an act's wording or an input's wording. A rule where it would read as something else does reads it by its name: see [How it reads](#how-it-reads).
   The exception is a cycle of wordings, two constants that name each other or one that names itself: a slot inside the cycle reads the name, so `first colour` with `@nlg red then %`second colour`%` and `second colour` with `@nlg blue then %`first colour`%` read "red then second colour" and "blue then first colour" everywhere (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
   A slot in a field's wording reads the name.
 - An input's wording here includes a section `GIVEN` input's.
@@ -146,8 +158,8 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 - **So does an input inside the condition's `AND`, `OR` and `NOT`,** so that a condition of two inputs reads both by their wording (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
 - **A `PROVIDED` is read with them** (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
 - **An input with no wording reads by its name,** and so does an input anywhere but in those conditions, such as an argument of a call, or a rule whose body is only a list of conditions. A clause that uses an input as a condition and also passes it to a call therefore reads it both ways. A `BOOLEAN` that a rule gives is read by the rule's sentence, as before.
-- **Two inputs never read the same.** Where two inputs of a rule, its own or its section's, have one wording, both read by their names, and an input whose wording is another input's name reads by its own name (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
-- **An input's wording can hold an "and" or an "or" of its own,** so where an `AND`, an `OR` or a `NOT` in a condition has such a wording as an operand, the wording is put in brackets: "(the Customer is abroad or unwell) and (the Bank has agreed)". A condition that is already a list, such as a `PROVIDED` of two conditions, stays a list, and a wording that is the whole condition has no brackets. The wording of a constant or of a record's field, and the sentence of a call, are not bracketed (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+- **Two different things in one rule never read the same words,** so that "X and not X" is not said of two facts. Words are compared without their case or their trailing punctuation, and a rule's `WHERE` and `LET` definitions are part of the rule. Where two would read the same, each is read in full: a call whose sentence leaves an input out adds it again ("the inventory has been signed with Landlord"), and an input reads by its name, as does a field or a constant. Two calls that are still alike read by the names of their rules. A section's input that some rule reads by its name is listed by its name too, although another rule may still read it by its wording (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+- **An input's wording can hold an "and" or an "or" of its own,** so where an `AND`, an `OR` or a `NOT` in a condition has an input's wording as an operand, the wording is put in brackets, whether or not it holds one: "(the Customer is abroad or unwell) and (the Bank has agreed)". A condition that is already a list, such as a `PROVIDED` of two conditions, stays a list, and a wording that is the whole condition has no brackets. The wording of a constant or of a record's field, and the sentence of a call, are not bracketed (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
 - **A `WITH` call** reads the sentence, then each argument by name: "the smaller of a and b where a is price and b is 100".
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.
