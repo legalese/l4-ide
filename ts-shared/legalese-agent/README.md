@@ -110,9 +110,18 @@ review, so a call holds every finding.
   differ, only the paragraphs findings name change, rejecting every change gives
   the original's text, accepting every change gives the text the findings ask
   for, and every author is Legalese AI or was in the file already.
-- **Hosts** implement `Workspace.readBytes` and `createBinaryFile`.
-  `fs__read_file` sends a `.docx` to `docx__read`. Attached `.docx` files go to
-  the model as text (`docx/docx-text.ts`).
+- **Engine.** The tools reach folio only through a `DocxEngine`, so loading
+  the core library doesn't load folio. `inProcessDocxEngine`, from
+  `@repo/legalese-agent/docx-engine`, runs it in place; `WorkerDocxEngine` runs
+  it in a worker thread whose script calls `serveDocxEngine` (the extension's
+  is `docx-worker.ts`), started on the first call and stopped when idle.
+- **Limits.** The reader refuses what folio would: files over 50 MB, parts that
+  unpack far beyond their size, too many elements or attributes, deep nesting,
+  a document type declaration. A file folio still refuses gets a plain reason.
+- **Hosts** implement `Workspace.readBytes` and `createBinaryFile`, and pass
+  `BuiltinTools` an engine (`{ docx }`); without one the Word tools say Word
+  files can't be opened. `fs__read_file` sends a `.docx` to `docx__read`.
+  Attached `.docx` files go to the model as text (`docx/docx-text.ts`).
 
 ## Cloud-session protocol (`@repo/legalese-agent/protocol`)
 

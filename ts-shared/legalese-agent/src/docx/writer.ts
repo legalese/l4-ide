@@ -287,28 +287,31 @@ function applyOps(doc: FolioDoc, placed: Placement[]): Applied {
       }
     }
   }
-  // Changes go to `suggest_changes` in batches; a comment alone is
-  // `add_comment`. Calls run in the items' order, so a comment quotes a
-  // paragraph as the changes before it left it.
+  // Every item goes to `suggest_changes`, in batches and in the items'
+  // order. A comment alone is a `commentOnBlock` there: one
+  // `add_comment` call each costs seconds in a long document. A batch
+  // is read before any of it applies, so a comment on a paragraph the
+  // batch already changes starts the next batch, and quotes the
+  // paragraph as those changes left it.
   let batch: Record<string, unknown>[] = []
+  let touched = new Set<unknown>()
   const flush = () => {
     if (batch.length === 0) return
     const res = doc.call('suggest_changes', { operations: batch }) as OpsResult
     record(res, (id) => id)
     batch = []
+    touched = new Set()
   }
   for (const op of ordered) {
-    if (op.type !== 'addComment') {
-      batch.push(op)
-      if (batch.length === OPS_PER_CALL) flush()
-      continue
+    if (
+      batch.length === OPS_PER_CALL ||
+      (op.type === 'commentOnBlock' && touched.has(op.blockId))
+    ) {
+      flush()
     }
-    flush()
-    const args = { ...op }
-    delete args.id
-    delete args.type
-    const res = doc.call('add_comment', args) as OpsResult
-    record(res, () => String(op.id))
+    batch.push(op)
+    // A comment leaves the text as it is.
+    if (op.type !== 'commentOnBlock') touched.add(op.blockId)
   }
   flush()
   return { skipped, commentIds }
@@ -347,14 +350,12 @@ function toOp(p: Placement): Record<string, unknown> {
       ...comment,
     }
   }
-  // Not an operation of `suggest_changes`: `applyOps` sends it to
-  // `add_comment` without `id` and `type`.
   return {
     id: item.id,
-    type: 'addComment',
+    type: 'commentOnBlock',
     blockId: block.id,
     ...(p.find !== undefined ? { quote: p.find } : {}),
-    text: item.comment,
+    comment: { text: item.comment },
   }
 }
 

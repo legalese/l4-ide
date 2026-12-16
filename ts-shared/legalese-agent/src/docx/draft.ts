@@ -1,8 +1,11 @@
-import { createHash } from 'node:crypto'
 import { alignByText } from './align.js'
 import { readDocx, type DocxNote } from './docx-text.js'
 import { FolioDoc, type FolioComment } from './folio.js'
+import { sha256 } from './hash.js'
 import { readParts, reencodeUtf16, writeParts } from './package.js'
+import { DocxError } from './zip.js'
+
+export { sha256 }
 
 export interface Block {
   /** folio's block id: the paragraph's `w14:paraId`. */
@@ -37,10 +40,6 @@ export interface Draft {
   changes: number
 }
 
-export function sha256(b: Uint8Array): string {
-  return createHash('sha256').update(b).digest('hex')
-}
-
 /**
  * Read a Word file for review: folio's paragraphs (the ids a review
  * names them by, and their text), with the numbers Word shows on them,
@@ -52,10 +51,18 @@ export async function readDraft(original: Uint8Array): Promise<Draft> {
   const { parts, changed } = reencodeUtf16(readParts(original))
   const prepared = changed.length > 0 ? writeParts(parts) : original
 
-  const folio = await FolioDoc.open(prepared)
-  const fBlocks = folio.blocks()
-  const comments = folio.comments()
-  const changes = folio.changeCount()
+  // A file our reader takes but folio refuses gets our kind of reason,
+  // not folio's internals.
+  let fBlocks, comments, changes
+  try {
+    const folio = await FolioDoc.open(prepared)
+    fBlocks = folio.blocks()
+    comments = folio.comments()
+    changes = folio.changeCount()
+  } catch (err) {
+    console.error('docx: folio could not open a file:', err)
+    throw new DocxError('it has content the review tools cannot open')
+  }
 
   // Our paragraphs carry Word's numbers; pair them with folio's by text.
   const ours = doc.paragraphs.map((p) => ({

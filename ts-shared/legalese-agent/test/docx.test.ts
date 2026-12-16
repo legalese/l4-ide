@@ -373,6 +373,22 @@ describe('Word files built to exhaust the reader', () => {
     refuses(new Uint8Array(50 * 1024 * 1024 + 1), /over 50 MB/)
   })
 
+  test('refuses a document type declaration, which Word never writes', () => {
+    const xml =
+      '<?xml version="1.0"?><!DOCTYPE w:document [<!ENTITY x SYSTEM "file:///etc/passwd">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'
+    refuses(zip({ 'word/document.xml': xml }), /document type declaration/)
+  })
+
+  test('counts attributes across the parts of a file', () => {
+    const budget = { elements: 100, attributes: 5 }
+    parseXml('<a x="1" y="2"><b z="3"/></a>', budget)
+    assert.equal(budget.attributes, 2)
+    assert.throws(
+      () => parseXml('<a x="1" y="2"><b z="3"/></a>', budget),
+      /too large to read/
+    )
+  })
+
   test('comment ranges that never close leave other quotes alone', () => {
     const open = Array.from(
       { length: 3000 },

@@ -1,9 +1,10 @@
 import * as path from 'node:path'
-import { checkReview } from '../docx/check.js'
-import { readDraft, sha256, type Draft } from '../docx/draft.js'
+import type { Draft } from '../docx/draft.js'
+import type { DocxEngine } from '../docx/engine.js'
+import { sha256 } from '../docx/hash.js'
 import { DocxError, MAX_DOCX_BYTES } from '../docx/zip.js'
 import { readComments, readNotes, readText } from '../docx/format.js'
-import { writeReview, type CommentAction, type Item } from '../docx/writer.js'
+import type { CommentAction, Item } from '../docx/writer.js'
 import type { ResolvedPath, Workspace } from '../ports.js'
 import { MAX_NAME_SUFFIX, numberedPath } from './fs.js'
 
@@ -63,7 +64,10 @@ export function reviewOutputPath(args: unknown): string | undefined {
 export class DraftCache {
   private readonly drafts = new Map<string, Promise<Draft>>()
 
-  constructor(private readonly size = 2) {}
+  constructor(
+    readonly engine: DocxEngine | undefined,
+    private readonly size = 2
+  ) {}
 
   get(bytes: Uint8Array): Promise<Draft> {
     const key = sha256(bytes)
@@ -71,7 +75,7 @@ export class DraftCache {
     if (d) {
       this.drafts.delete(key)
     } else {
-      d = readDraft(bytes)
+      d = engineOf(this).readDraft(bytes)
       d.catch(() => this.drafts.delete(key))
     }
     this.drafts.set(key, d)
@@ -85,6 +89,16 @@ export class DraftCache {
 interface DocxToolContext {
   workspace: Workspace
   drafts: DraftCache
+}
+
+/** The host's Word engine: without one the Word tools can't run. */
+function engineOf(drafts: DraftCache): DocxEngine {
+  if (!drafts.engine) {
+    throw new Error(
+      'Word files cannot be opened here: this host has no Word tools.'
+    )
+  }
+  return drafts.engine
 }
 
 async function openDraft(
@@ -256,7 +270,17 @@ export async function docxReview(
   const wanted = ctx.workspace.resolvePath(out)
   const { r, draft } = await openDraft(ctx, args.path)
 
-  const written = await writeReview(draft, items, actions)
+  let written
+  try {
+    written = await engineOf(ctx.drafts).review(draft, items, actions)
+  } catch (err) {
+    if (err instanceof DocxError) {
+      throw new Error(
+        `${r.relative} could not be reviewed: ${err.message}. Nothing written.`
+      )
+    }
+    throw err
+  }
   const replied = actions.length - written.commentProblems.length
   if (written.placed.length === 0 && replied <= 0) {
     throw new Error(
@@ -267,12 +291,7 @@ export async function docxReview(
       ].join('\n')
     )
   }
-  const problems = checkReview({
-    draft,
-    docx: written.docx,
-    placed: written.placed,
-    repliedBlocks: written.repliedBlocks,
-  })
+  const problems = written.problems
   if (problems.length > 0) {
     throw new Error(
       [

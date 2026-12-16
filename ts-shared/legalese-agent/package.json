@@ -12,6 +12,10 @@
     "./protocol": {
       "types": "./dist/protocol/index.d.ts",
       "default": "./dist/protocol/index.js"
+    },
+    "./docx-engine": {
+      "types": "./dist/docx-engine.d.ts",
+      "default": "./dist/docx-engine.js"
     }
   },
   "files": [

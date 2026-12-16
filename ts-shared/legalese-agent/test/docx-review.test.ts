@@ -26,6 +26,8 @@ import {
   type Item,
 } from '../src/docx/writer.js'
 import { P, fixtureDocx, utf16Part } from './review-fixture.js'
+import { zip } from './docx-fixture.js'
+import { DocxError } from '../src/docx/zip.js'
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b)
 const bytes = (s: string) => new TextEncoder().encode(s)
@@ -254,6 +256,23 @@ describe('docx diff and quotes', () => {
 })
 
 describe('docx draft', () => {
+  test("a file folio refuses gets a reason, not folio's internals", async () => {
+    const doc =
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body></w:document>'
+    const quiet = console.error
+    console.error = () => {}
+    try {
+      await assert.rejects(
+        readDraft(zip({ 'word/document.xml': doc })),
+        (err: unknown) =>
+          err instanceof DocxError &&
+          err.message === 'it has content the review tools cannot open'
+      )
+    } finally {
+      console.error = quiet
+    }
+  })
+
   test('typed clause numbers', () => {
     assert.equal(typedLabel('1.\tEvents'), '1.')
     assert.equal(typedLabel('\t(b)\tLiquidity Event.'), '(b)')

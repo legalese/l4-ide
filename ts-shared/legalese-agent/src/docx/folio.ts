@@ -7,6 +7,14 @@ import {
 /** Author of every change and comment the review writes. */
 export const AUTHOR = 'Legalese AI'
 
+/** The operations the review sends to `suggest_changes`: folio leaves
+ *  comments out by default, for models, which have `add_comment`. */
+const TOOL_OPTIONS = {
+  suggestChanges: {
+    operationTypes: ['replaceInBlock', 'insertAfterBlock', 'commentOnBlock'],
+  },
+} as Parameters<typeof executeFolioToolCallUntyped>[3]
+
 export interface FolioBlock {
   blockId: string
   text: string
@@ -45,7 +53,12 @@ export class FolioDoc {
 
   /** Run one of folio's agent tools; throws on a refused call. */
   call(name: string, args: unknown): unknown {
-    const res = executeFolioToolCallUntyped(name, args, this.bridge) as {
+    const res = executeFolioToolCallUntyped(
+      name,
+      args,
+      this.bridge,
+      TOOL_OPTIONS
+    ) as {
       ok: boolean
       result?: unknown
       error?: unknown

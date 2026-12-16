@@ -9,6 +9,7 @@ import {
   type ResolvedPath,
 } from '../src/index.js'
 import { readDraft } from '../src/docx/draft.js'
+import { inProcessDocxEngine } from '../src/docx-engine.js'
 import { readParts } from '../src/docx/package.js'
 import {
   FakeL4Language,
@@ -39,7 +40,9 @@ function session(
   const interaction = new RecordingInteraction()
   const d = new ToolDispatcher({
     logger: silentLogger,
-    tools: new BuiltinTools(ws, new FakeL4Language(ws)),
+    tools: new BuiltinTools(ws, new FakeL4Language(ws), {
+      docx: inProcessDocxEngine,
+    }),
     permissions: fixedPermissionPolicy(permissions),
     interaction,
   })
@@ -110,6 +113,23 @@ describe('docx tools', () => {
       ),
       `Comments in drafts/contract.docx, as [id]:\n[0] Jane Reviewer on paragraph ${P.dueCare} (1.2(b)), on “due care”: Is this standard defined?`
     )
+  })
+
+  test('say so when the host gives them no Word engine', async () => {
+    const ws = new MemoryWorkspace({})
+    ws.putBytes('a.docx', fixtureDocx())
+    const d = new ToolDispatcher({
+      logger: silentLogger,
+      tools: new BuiltinTools(ws, new FakeL4Language(ws)),
+      permissions: fixedPermissionPolicy({}),
+      interaction: new RecordingInteraction(),
+    })
+    const r = await d.run(
+      { callId: 'c', name: 'docx__read', argsJson: '{"path":"a.docx"}' },
+      ctx
+    )
+    assert.equal(r.ok, false)
+    assert.match((r as { error: string }).error, /no Word tools/)
   })
 
   test('docx__read refuses what is not a Word file', async () => {
