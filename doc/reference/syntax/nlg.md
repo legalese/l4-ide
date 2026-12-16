@@ -151,9 +151,12 @@ GIVETH A DEONTIC Party Act
   This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
 - **In `l4 nlg`,** a call to the rule that is the whole of an `#EVAL` reads as the lead-in and then the clauses, as the linearizer reads any contract.
   This is for a rule with no inputs.
+  `l4 nlg` does not print a `LET` or `WHERE` binding, so a rule that has one reads with an empty "let in" or a bare "where", and without what was bound.
 - **A call to a lead-in rule from inside another sentence reads as the rule's name,** with its inputs if it has any, in the text, JSON and Akoma Ntoso forms of `l4 render` and in `l4 nlg`: "(a) the duties; and (b) Borrower must pay the fee."
   The lead-in leads the clauses of its own rule, and put into another sentence it would seem to lead the clauses around it as well.
-  The rule's own block is titled by the lead-in and not by the name, so choose a name a reader can match to it.
+  The rule's own block is titled by the lead-in, and the name is not printed with it.
+  So in the text and Akoma Ntoso forms only the name the author chose links a call to its block: choose one a reader can match to the lead-in.
+  The HTML form links the call to the block, and the JSON form keeps the name in the block's `heading`.
   This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
 - **`l4 run` still prints only the formula.**
 

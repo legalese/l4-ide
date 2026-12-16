@@ -8561,10 +8561,12 @@ spec bin = do
       Output _ sout _ <- runL4 bin ["nlg", renderLeadInFixture]
       sout `shouldSatisfy` ("When the loan is late, if The loan is overdue, then party `Borrower`" `isInfixOf`)
 
-    it "leaves the words of a rule that is not a contract to a call, comma or not" $ do
+    it "does not lead a rule that is not a contract, and a call to it reads its words" $ do
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"connector\":\"if\",\"heading\":\"overdue\"" `isInfixOf`)
       Output _ sout _ <- renderOf "text"
-      let out = filter (/= '\r') sout
-      out `shouldSatisfy` ("(a) If The loan is overdue,: Borrower must pay the fee;" `isInfixOf`)
+      sout `shouldSatisfy` ("(a) If The loan is overdue" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("(a) If overdue" `isInfixOf`))
 
   -- An action that is an input of the rule is whatever action is passed in.
   -- Read as a noun after "must" it is not a sentence ("the party must the
