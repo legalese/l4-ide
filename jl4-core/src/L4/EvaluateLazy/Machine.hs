@@ -3109,9 +3109,10 @@ unwindLockstep ls = do
 -- | At the end of an @ROR@'s round, each waiting alternative that is an
 -- @RAND@ already lost and settled ('settledRandIn') is read as breached, and
 -- its waiting part dropped, but only while another alternative is still
--- open: waiting, and not itself read as lost. The breached alternative can
--- then be dropped beside the open one (N17). When no other alternative is
--- open, every lost @RAND@ keeps running its waiting part, so that its later
+-- open (waiting, and not lost: 'lostIn'), or another was fulfilled in this
+-- round, which settles the choice anyway. The breached alternative can then
+-- be dropped beside the open one (N17). When no other alternative is open,
+-- every lost alternative keeps running its waiting part, so that its later
 -- failures join its list as card S2 (option A) has them join any @RAND@'s,
 -- and the @ROR@'s breach comes from 'RBinOp2' when they end (card S4 of the
 -- Semantics Rulings bench, option C, condition (3); NORM-LOG-SPEC §6.1).
@@ -3121,10 +3122,14 @@ readLostAlternatives :: LockstepFrame -> Machine LockstepFrame
 readLostAlternatives ls
   | ValROr <- ls.lsOp = do
       let waiting = [ (i, po) | (i, SlotPaused po) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
-      readings <- for waiting \ (i, po) -> (i, po,) <$> settledRandIn po.poFrames
-      let lost = [ (i, po, r, logs) | (i, po, Just (r, logs)) <- readings ]
-          open = [ i | (i, _, Nothing) <- readings ]
-      if null lost || null open
+      readings <- for waiting \ (i, po) -> do
+        isLost <- lostIn po.poFrames
+        reading <- if isLost then settledRandIn po.poFrames else pure Nothing
+        pure (i, po, isLost, reading)
+      let lost = [ (i, po, r, logs) | (i, po, _, Just (r, logs)) <- readings ]
+          open = [ i | (i, _, False, _) <- readings ]
+          settles = or [ True | SlotDone ValFulfilled <- ls.lsSlots ]
+      if null lost || (null open && not settles)
         then do
           -- every lost alternative runs on: those read when they paused
           -- count as open again
@@ -3142,6 +3147,28 @@ readLostAlternatives ls
           setDyn ls.lsBase
           pure ls {lsSlots = foldr (\ (i, _, r, _) -> setSlot i (SlotDone (ValBreached r))) ls.lsSlots lost, lsHeld = []}
   | otherwise = pure ls
+
+-- | Is a waiting alternative lost, whatever it does later? An @RAND@ run in
+-- step is, once one of its operands is (a breach an event later than its
+-- instant has passed, or a waiting operand that is lost); an @ROR@ run in
+-- step is, once every alternative it has not dropped is. Anything else,
+-- a plain waiting obligation or a compound run one operand after the other,
+-- is read as not lost (assumed, not ruled). It says only whether the
+-- alternative can still be fulfilled; 'settledRandIn' reads the breach.
+lostIn :: [Frame] -> Eval Bool
+lostIn = \ case
+  Lockstep top : under | all passesOnFrame under -> lostFrame top
+  _ -> pure False
+  where
+    lostFrame ls = do
+      slots <- for (zip [0 :: Int ..] ls.lsSlots) \ (i, sl) -> case sl of
+        _ | i `elem` map fst ls.lsDropped -> pure True
+        SlotDone (ValBreached r) -> not . isProvisional <$> provisionalAt (Just ls.lsEvents) True r
+        SlotPaused po -> lostIn po.poFrames
+        _ -> pure False
+      pure case ls.lsOp of
+        ValRAnd -> or slots
+        ValROr  -> and slots
 
 -- | Does an @ROR@'s surviving alternative's value stand alone, beside the
 -- breaches of the alternatives it dropped? Yes unless it is a breach that
@@ -3267,16 +3294,21 @@ settledRandIn = \ case
     joined ls r side = whenDeonticLog \ _ -> do
       summary <- breachSummary r
       joinedStep ls.lsScope ls.lsEnv ls.lsOp (JoinBreached summary) (breachInstants r) (Just side) False
-    passesOn = \ case
-      UpdateThunk {}         -> True
-      RestoreSibling {}      -> True
-      RestoreBehind {}       -> True
-      RestoreCurrentParty {} -> True
-      _                      -> False
+    passesOn = passesOnFrame
     -- the frames of a plain obligation waiting for its next event
     plainWait = \ case
       ContractFrame (Contract1 _) -> True
       f                           -> passesOn f
+
+-- | A frame that passes a value on unchanged, restoring state as it goes
+-- ('settledRandIn', 'lostIn'; unwound by 'dropPaused').
+passesOnFrame :: Frame -> Bool
+passesOnFrame = \ case
+  UpdateThunk {}         -> True
+  RestoreSibling {}      -> True
+  RestoreBehind {}       -> True
+  RestoreCurrentParty {} -> True
+  _                      -> False
 
 -- | The obligations a paused operand's frames are waiting on: one for each
 -- obligation scrutinising its events ('Contract1'), and, through a compound
@@ -5307,11 +5339,12 @@ backwardContractFrame val = \ case
       -- MUST y@ both missed names alice twice, once per way; an ROR's are the
       -- deciding operand's, or the concatenation on a tie. A breach with no BY is
       -- one entry naming nobody.
-      noteJoin rsite [breachBlame r1, breachBlame r2]
       let (decider, blame) = combineBlame op (breachBlame r1) (breachBlame r2)
           chosen = breachOf blame
+      -- the limit on failures joined into one breach counts what it names
+      noteJoin rsite [blame]
       -- P2b: which operand decides the compound's instant (both, on a tie).
-      -- The summary names every failure of both sides.
+      -- The summary names every failure the breach names.
       whenDeonticLog \ _ -> do
         summary <- breachSummary chosen
         joinedStep scope env op (JoinBreached summary) (breachInstants chosen) (Just (case decider of

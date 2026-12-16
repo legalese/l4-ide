@@ -2070,9 +2070,11 @@ instance LayoutPrinter BinOp where
     BinOpDatetimeInTz -> "DATETIME_IN_TZ"
 
 -- | A breach names every obligation that failed (R-T3, spec §6.1; per-entry
--- detail and no dedup RULED 2026-09-15). ONE failure prints exactly as it
--- always did. TWO OR MORE — both operands of a @RAND@\/@ROR@ lost, several
--- members of a barrier, or @BY LIST p, q@ — print one entry per failure, in
+-- detail and no dedup RULED 2026-09-15), except that a lost @ROR@ names only
+-- the operands that decide it (card S4, 2026-12-16). ONE failure prints
+-- exactly as it always did. TWO OR MORE — both operands of a @RAND@ lost, or
+-- of an @ROR@ lost at one instant, several members of a barrier, or
+-- @BY LIST p, q@ — print one entry per failure, in
 -- operand \/ roll order, each with its own action and deadline or its own
 -- @BECAUSE@, so a reader can see the two ways.
 --

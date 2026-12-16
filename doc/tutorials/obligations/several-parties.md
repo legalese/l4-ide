@@ -93,7 +93,7 @@ Result:
     BY Carol BECAUSE "Carol's share was not paid"
 ```
 
-Bob and Carol both failed, and the screen names both, in the order the rule wrote them, each with the reason written on their own side. When several sides of a `RAND` fail, the breach carries one line per failing side — whom, and why — so nothing about one person's failure is read off another's. The same person can appear twice, if two sides of theirs both failed. [What Follows](what-follows.md) met the same thing with `ROR`.
+Bob and Carol both failed, and the screen names both, in the order the rule wrote them, each with the reason written on their own side. When several sides of a `RAND` fail, the breach carries one line per failing side — whom, and why — so nothing about one person's failure is read off another's. The same person can appear twice, if two sides of theirs both failed. [What Follows](what-follows.md) met the same thing with an `ROR` whose sides both failed on the same day.
 
 And the case that shows what kind of arrangement this is. Alice, feeling generous, pays $500 twice, and Carol pays hers:
 
