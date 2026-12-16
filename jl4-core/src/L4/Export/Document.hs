@@ -60,7 +60,7 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExpr, carameliseNode)
 import L4.Export (isExportedDecide)
 import L4.Mixfix (MixfixInfo (..), MixfixPatternToken (..))
-import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo, nlgFnInfo, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
+import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
 import qualified L4.Nlg as Nlg
 import L4.Syntax
 import L4.Names (stripSectionBinderElaborations)
@@ -291,7 +291,7 @@ data Reading = MkReading
   }
 
 noReading :: Reading
-noReading = MkReading Map.empty Map.empty Set.empty Map.empty Set.empty Set.empty Set.empty
+noReading = MkReading (nlgFnInfo []) Map.empty Set.empty Map.empty Set.empty Set.empty Set.empty
 
 extractUnits :: Module Resolved -> [Unit]
 extractUnits (MkModule _ _ section) = goSection Set.empty section
@@ -332,7 +332,7 @@ allUnits headings patterns mainModule deps =
       ctors = recordCtorFields mods
       -- Told apart from a record's constructor by what the head resolved to, not
       -- by its name: a record can be named like a rule that has a herald.
-      calls = Map.keysSet info
+      calls = Map.keysSet info.nlgSentences <> info.nlgLeadIns
       reading = MkReading info (ruleResults mods) (booleanFields mods) patterns
                   Set.empty Set.empty Set.empty
   in map (\u -> (mapUnitBody (normalizePositionalRecords ctors) . fixMixfixHeading headings $ u)
@@ -1006,7 +1006,9 @@ inlineBlock imported u =
     { blockId           = uniqueId u.uPrimary
     , blockKind         = u.uKind
     , blockHeading      = u.uHeading
-    , blockSentence     = if imported then Nothing else unitSentence u
+    -- An imported rule is titled by its name, except one that is led by its own
+    -- words, which are part of what it says and read as in its own module.
+    , blockSentence     = if imported && not (ledByItsWords u) then Nothing else unitSentence u
     , blockConnector    = connector
     , blockBody         = body
     , blockRenderedAs   = RenderedInline
@@ -1065,9 +1067,20 @@ unitSentence u = case u.uDecl of
 -- | A rule whose body would not help a reader, so that its sentence stands in for
 -- it: one imported from a library, and one defined by recursion, whose @CONSIDER@
 -- is how a list is walked, not what the rule means. @filter@ reads "the items of
--- list for which f holds".
+-- list for which f holds". A rule that is led by its own words is never one of
+-- these ('ledByItsWords').
 readsAsItsSentence :: Bool -> Unit -> Bool
-readsAsItsSentence imported u = imported || Set.member u.uPrimary u.uRefs
+readsAsItsSentence imported u = (imported || Set.member u.uPrimary u.uRefs) && not (ledByItsWords u)
+
+-- | Whether the rule's @\@nlg@ is a lead-in over clauses of its own. Such words are
+-- not a sentence that can stand in for the rule, so it is read from its clauses
+-- even when it is imported or recursive.
+ledByItsWords :: Unit -> Bool
+ledByItsWords u = case u.uDecl of
+  UDecide d@(MkDecide _ tysig _ body)
+    | Just nlg <- decideNlg d ->
+        Nlg.isLeadIn (renderNlgWith (sentenceSlots tysig) nlg) && Nlg.leadsItsBody tysig body
+  _ -> False
 
 -- | The rule's citations, wherever its @\@ref@ annotations landed: above the rule
 -- on the declaration, or below the signature on the head. A @\@ref@ on an input
@@ -1099,7 +1112,14 @@ unitRendering imported u = case u.uDecl of
             -- argument, and phrasing that argument would swallow the condition.
             (inner, locals)    = peelWhere (distributeCalls (carameliseExpr (clauseLayout body)))
             read'              = collapseTruth . rewriteWith reading . substParams subst
-            (conn, mainClause) = decideRendering u.uCalls tysig (read' inner)
+            (conn0, mainClause) = decideRendering u.uCalls tysig (read' inner)
+            -- An @nlg that ends in a comma or a colon leads the clauses of a
+            -- contract; it is not a subject for "provides that" to follow
+            -- (smucclaw/l4-ide#1144). The empty connector is how the writers
+            -- of text tell, and the JSON form says so too.
+            conn
+              | ledByItsWords u, leadsClauses mainClause = ""
+              | otherwise = conn0
         in case mapMaybe (localDefClause reading u.uCalls subst) locals of
              []   -> (conn, mainClause)
              defs -> (conn, CWhere mainClause defs)
@@ -1120,6 +1140,18 @@ unitRendering imported u = case u.uDecl of
   -- running them all into one "one of …" sentence.
   longEnum cons =
     length cons > 5 || any (\c -> Text.length (conName c) > 24) cons
+
+-- | Whether a clause is one a lead-in can lead as it stands: an obligation, a
+-- list of clauses, or a ladder of them.
+leadsClauses :: Clause -> Bool
+leadsClauses = \case
+  CDeontic{} -> True
+  CAll _     -> True
+  CAny _     -> True
+  CLeadIn{}  -> True
+  CIf{}      -> True
+  CCases{}   -> True
+  _          -> False
 
 decideRendering :: Set.Set Unique -> TypeSig Resolved -> Expr Resolved -> (Text, Clause)
 decideRendering calls tysig body
@@ -1151,7 +1183,12 @@ decideRendering calls tysig body
   | Just f <- formulaText body =
       ("equals", CLeaf (normalizeWs f))
   | otherwise =
-      (connectorFor tysig body, toClause body)
+      -- A CONSIDER that owes nothing is not read out, and the text says "means" of
+      -- it, so the connector says so too (smucclaw/l4-ide#1165).
+      ( case carameliseNode body of
+          Consider{} | Nlg.owesNothingExpr body -> "means"
+          _                                     -> connectorFor tysig body
+      , toClause body )
 
 -- | One row of a field list: the field's name and its value as the list shows
 -- it ('namedValueText').
@@ -1909,8 +1946,7 @@ patternText = \case
   PatApp _ con []  -> spaceCamel (resolvedText con)
   PatApp _ con [p] | nameToText (getActual con) == "JUST" -> patternText p
   -- One argument's own brackets say nothing more inside these ('bracketed').
-  PatApp _ con [p] -> spaceCamel (resolvedText con) <> " (" <> unbracketed (patternText p) <> ")"
-  PatApp _ con ps  -> spaceCamel (resolvedText con) <> " (" <> oxford "and" (map patternText ps) <> ")"
+  PatApp _ con ps  -> appText (spaceCamel (resolvedText con)) ps
   PatVar _ v       -> resolvedText v
   PatLit _ l       -> litText l
   PatCons _ a b    -> patternText a <> " followed by " <> patternText b
@@ -1918,6 +1954,41 @@ patternText = \case
  where
   litText (NumericLit _ r) = prettyRatio r
   litText (StringLit _ t)  = t
+
+-- | A constructor's name, or its wording, with the arguments it was given in
+-- brackets after it.
+appText :: Text -> [Pattern Resolved] -> Text
+appText name = \case
+  []  -> name
+  [p] -> name <> " (" <> unbracketed (patternText p) <> ")"
+  ps  -> name <> " (" <> oxford "and" (map patternText ps) <> ")"
+
+-- | The action of an obligation. An act's constructor can carry its own wording
+-- (@\@nlg@ on the constructor), which replaces the constructor's name as a
+-- party's does ('inlineProse'); the arguments it was given still follow in
+-- brackets (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's
+-- review). A constructor with no wording reads as it did, and so does any other
+-- action ('patternText'), such as a function act, which carries its own
+-- wording already (smucclaw/l4-ide#1152).
+actionText :: Pattern Resolved -> Text
+actionText = \case
+  PatApp _ con ps
+    | nameToText (getActual con) /= "JUST"
+    , Just wording <- constructorWording con -> appText wording ps
+  pat -> patternText pat
+
+-- | The wording a constructor carries, read as 'L4.Nlg' reads a name: the
+-- definition's own, unless the use site carries one.
+constructorWording :: Resolved -> Maybe Text
+constructorWording con = normalizeWs . simpleLinearizer <$> wording
+ where
+  wording = case con of
+    Ref ref _ original
+      | has original, not (has ref) -> original ^. annoOf % annNlg
+      | otherwise                   -> ref ^. annoOf % annNlg
+    Def _ name       -> name ^. annoOf % annNlg
+    OutOfScope _ n   -> n ^. annoOf % annNlg
+  has n = isJust (n ^. annoOf % annNlg)
 
 -- ----------------------------------------------------------------------------
 -- Deontic rules
@@ -1933,7 +2004,7 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
   CDeontic
     (subjectProse subj)
     (modalWord modal)
-    (patternText actPat)
+    (actionText actPat)
     (windowText mopens mdue)
     (fmap toClause mprov)
     (mhence >>= henceClause)
@@ -1970,7 +2041,7 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
     AnchorArming _   -> fw "the arming"
     AnchorAt _ e     -> inlineProse e
   henceClause h
-    | isFulfilled h = Nothing
+    | Nlg.isFulfilledExpr h = Nothing
     | otherwise     = Just (consequence h)
   -- Who is in breach is part of the rule, so a BREACH BY says so. Without a BY
   -- this names nobody. When the rule runs, a plain LEST BREACH on one party's
@@ -2010,11 +2081,6 @@ isZeroLit :: Expr Resolved -> Bool
 isZeroLit = \case
   Lit _ (NumericLit _ r) -> r == 0
   _                      -> False
-
-isFulfilled :: Expr Resolved -> Bool
-isFulfilled = \case
-  App _ n [] -> nameToText (getActual n) == "FULFILLED"
-  _          -> False
 
 -- | A non-structured leaf value: a formula if it is pure arithmetic, otherwise
 -- prose.
@@ -2298,7 +2364,7 @@ rewriteWith rd0 e0 = alone (go e0)
       | nameIs "Date" m, isJust (dateFromArgs margs) -> False
       | isJust (monthDateFromArgs m margs) -> False
       | [f, xs] <- margs, isJust (quantified m f xs) -> False
-      | Just (nlg, inputs) <- Map.lookup (getUnique m) rd.rdHeralds, length inputs == length margs ->
+      | Just (nlg, inputs) <- Map.lookup (getUnique m) rd.rdHeralds.nlgSentences, length inputs == length margs ->
           let bound = zip inputs args
               refs  = Nlg.nlgRefs nlg
           in case [ a | (i, a) <- bound, i `notElem` refs ] of
@@ -2317,7 +2383,7 @@ rewriteWith rd0 e0 = alone (go e0)
     _ -> False
   -- For each argument of a call whose sentence fits it, whether the sentence's
   -- words come after its slot.
-  heraldSlots n args = case Map.lookup (getUnique n) rd.rdHeralds of
+  heraldSlots n args = case Map.lookup (getUnique n) rd.rdHeralds.nlgSentences of
     Just (nlg, inputs)
       | length inputs == length args ->
           Just (map (`Set.member` Nlg.refsFollowedByWords nlg) inputs)
@@ -2332,7 +2398,7 @@ rewriteWith rd0 e0 = alone (go e0)
     | nameIs "JUST" n = True
     | [_] <- args     = Map.member (nameToText (getActual n)) mathUnaryFns && not (heraldFits n args)
     | otherwise       = False
-  heraldFits n args = case Map.lookup (getUnique n) rd.rdHeralds of
+  heraldFits n args = case Map.lookup (getUnique n) rd.rdHeralds.nlgSentences of
     Just (_, inputs) -> length inputs == length args
     Nothing          -> False
   -- An operand that is a call, a rule's sentence or an IF is printed as prose,

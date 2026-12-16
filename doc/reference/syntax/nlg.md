@@ -98,15 +98,74 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | A rule                                       | The sentence heads the rule and the body follows. Every call reads as the sentence. |
 | A rule that calls itself, or an imported one | The sentence stands in for the body.                                                |
+| A contract whose wording ends in `,` or `:`  | The wording leads its clauses: [A lead-in](#a-lead-in).                             |
 | An input                                     | Its label in a `WITH` call: `… where the amount is x`.                              |
 | A field                                      | After its owner: `@nlg date of birth` reads "the employee's date of birth".         |
 | A `BOOLEAN` field                            | On its own, with no owner, so write a whole statement.                              |
+| An act's constructor                         | The action of a rule: [An act's wording](#an-acts-wording).                         |
 
 - **In a rule's own sentence,** an input of a built-in type reads as a blank, `[x]`. An input of your own type reads as the rule's body calls it, such as "the application kind".
+- **A result of `FULFILLED`** is not printed by `l4 render`: a sentence ends there, or says "nothing further is owed" where it needs a result, as after a `MUST`'s `LEST`.
+  `l4 nlg` leaves some out and prints others: see [How `l4 render` reads FULFILLED](../regulative/consequences.md#how-l4-render-reads-fulfilled).
 - **A `WITH` call** reads the sentence, then each argument by name: "the smaller of a and b where a is price and b is 100".
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.
 - **`l4 nlg` writes literal dates as dates:** `YMD 2025 7 16` and `Date 16 7 2025` read `16 July 2025`. A date that does not exist, such as `Date 31 2 2025`, stays a call.
+
+## A lead-in
+
+An `@nlg` on a contract that ends in a comma or a colon is a lead-in, not a sentence.
+It belongs before the clauses of its rule, and `l4 render` does not follow it with a connector such as "provides that".
+Spaces after the comma or the colon do not count.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF `return the deposit`, `keep a copy`
+
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the duties` MEANS
+      PARTY Lender MUST `return the deposit`
+  RAND PARTY Lender MAY `keep a copy`
+```
+
+`l4 render --format text` reads:
+
+```text
+1. When the loan ends,
+    (a) Lender must return the deposit; and
+    (b) Lender may keep a copy.
+```
+
+- **A colon needs no further colon.**
+  `@nlg At the end of the loan:` leads the same list.
+- **A lead-in over one obligation runs straight into it:** "When the loan ends, Lender must return the deposit within 14:", and then its `HENCE` and `LEST` as a list.
+- **In `l4 render --format json`,** `sentence` is the lead-in and `connector` is the empty string.
+  An `@nlg` that ends any other way keeps `"provides that"`.
+- **A rule is led when its body is an obligation, or a `RAND` or `ROR` of them, or, in a rule that says it `GIVETH A DEONTIC`, an `IF`, a `BRANCH` or a `CONSIDER`.**
+  The branches follow the lead-in as they are, as a list and not a decision table: "When the loan ends, if the loan is secured, all of the following:".
+  A rule whose body is anything else keeps the connector it had, and a call to it reads its words as before, whatever they end in.
+- **An imported rule, or one that calls itself, is led too,** and is read from its clauses under the lead-in, since its words are not a sentence that can stand in for it.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **In `l4 nlg`,** a call to the rule that is the whole of an `#EVAL` reads as the lead-in and then the clauses, as the linearizer reads any contract.
+  This is for a rule with no inputs.
+  `l4 nlg` does not print a `LET` or `WHERE` binding, so a rule that has one reads with an empty "let in" or a bare "where", and without what was bound.
+- **A call to a lead-in rule from inside another sentence reads as the rule's name,** with its inputs if it has any, in the text, JSON and Akoma Ntoso forms of `l4 render` and in `l4 nlg`: "(a) the duties; and (b) Borrower must pay the fee."
+  The lead-in leads the clauses of its own rule, and put into another sentence it would seem to lead the clauses around it as well.
+  The rule's own block is titled by the lead-in, and the name is not printed with it.
+  So in the text and Akoma Ntoso forms only the name the author chose links a call to its block: choose one a reader can match to the lead-in.
+  The HTML form links the call to the block, and the JSON form keeps the name in the block's `heading`.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **`l4 run` still prints only the formula.**
+
+``#EVAL `the duties` `` in `l4 nlg` prints this line, with the linearizer's own "has" after each action:
+
+```text
+When the loan ends, party `Lender` must `return the deposit` has  and party `Lender` may `keep a copy` has
+```
 
 ## When a slot gets brackets
 
@@ -140,6 +199,47 @@ Wording can still read two ways in these cases:
 - **A condition given to a call with no sentence** gets no brackets: ``NOT (p OR (`fb` (q AND r)))`` reads "neither p nor fb for q and r".
 
 If a rule reads two ways because of one of these, give the condition a rule of its own, with a sentence, and call that.
+
+## An act's wording
+
+An `@nlg` on the constructor of an act is the act in the text of a rule, as one on the constructor of a party is the party.
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF
+  `defend the claim`
+    @nlg defend the claim at its own cost
+  `pay the damages`
+
+GIVETH A DEONTIC Party Act
+`the duties` MEANS
+      PARTY Lender MUST `defend the claim`
+  RAND PARTY Lender MUST `pay the damages`
+```
+
+`l4 render --format text` reads:
+
+```text
+1. The duties provides that:
+    (a) Lender must defend the claim at its own cost; and
+    (b) Lender must pay the damages.
+```
+
+The JSON form (`action`), Akoma Ntoso and `l4 nlg` read the same wording.
+
+- **A constructor with no wording** reads as its name.
+- **A constructor that has fields** takes its wording between its name and `HAS`, and the wording replaces the name.
+  The fields still follow in brackets: "Borrower must give written notice (7)".
+  A slot cannot name a field: the wording is fixed text, and `l4 check` refuses a slot that names the field as an unknown identifier.
+  This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+- **A function that returns an act** has its own wording already, and is read as it was, whether or not the constructor it returns has one.
+- **The list of an enum's values** in the interpretation section still shows each constructor by its name.
+- **A phrase between the party and the modal** is not placed by an act's wording.
+  A function that returns the party can carry it, and then reads "Lender, at its own cost, must defend the claim".
+  That function also appears in the document as a rule of its own.
+  A phrase of its own on the rule, and acts that take terms as arguments, are not built.
 
 ## A value the checker supplied
 
