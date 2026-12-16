@@ -1485,11 +1485,8 @@ prettyResidualNF st = docText . styledNF
       ]
     Lazy.ValObligation _env p a o t f l | st.datedEdges ->
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ either printWithLayout styledValue l
-      , printRBinOp op
-      , either printWithLayout styledValue r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin (either printWithLayout styledValue) op l r
     v -> printWithLayout v
   datedWindow
     :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
@@ -1525,6 +1522,42 @@ printRBinOp :: RBinOp -> Doc ann
 printRBinOp = \ case
   ValROr  -> "ROR"
   ValRAnd -> "RAND"
+
+-- | A residual of two parts, printed as its two parts with the connective
+-- between them. A part that is itself a residual of two parts is put in
+-- brackets, so that the line shows how the parts group: @(P ROR Q) RAND R@ is
+-- not @P ROR Q RAND R@, which the parser reads as @P ROR (Q RAND R)@, and a
+-- reader should not have to know the precedence of @RAND@ and @ROR@ to tell
+-- them apart. The one part left bare is the right part joined by the same
+-- connective, @P RAND Q RAND R@: @RAND@ and @ROR@ are right-associative, so
+-- that reads as the grouping it prints, and it is the chain that an @EVERY@'s
+-- waiting members make ('printRBinOp'). The same rule for the two printers
+-- that print a residual, the value printer and 'prettyResidualNF', which pass
+-- their own printer for a part. Bracketing is decided by Claude 2026-12-16,
+-- pending Meng's review (smucclaw/l4-ide#1167).
+printRJoin
+  :: (Either RExpr (Lazy.Value a) -> Doc ann)
+  -> RBinOp
+  -> Either RExpr (Lazy.Value a)
+  -> Either RExpr (Lazy.Value a)
+  -> Doc ann
+printRJoin printPart op l r = hsep
+  [ part False l
+  , printRBinOp op
+  , part True r
+  ]
+ where
+  part isRight p = case residualConnective p of
+    Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
+    _                                         -> printPart p
+  -- the connective a part joins its own parts with, if it is a residual of
+  -- two parts: one already built, or the @RAND@ or @ROR@ expression that has
+  -- not run yet
+  residualConnective = \ case
+    Left RAnd{}                 -> Just ValRAnd
+    Left ROr{}                  -> Just ValROr
+    Right (Lazy.ValROp _ o _ _) -> Just o
+    _                           -> Nothing
 
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
@@ -1973,11 +2006,8 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       -- A run-time obligation always binds one party (phase 1: an EVERY
       -- never reaches the machine), so there is no join line to print.
       prettyObligation ("PARTY" <+> printWithLayout p) a (residualWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ printWithLayout l
-      , printRBinOp op
-      , printWithLayout r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin printWithLayout op l r
     -- An armed-but-unrun EVERY prints back as the source form: it has not met
     -- an event stream yet, so its cast has not been drawn (see 'ValQuantified').
     Lazy.ValQuantified _env d -> printWithLayout d

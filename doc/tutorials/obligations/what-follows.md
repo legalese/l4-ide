@@ -428,7 +428,7 @@ Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
 ```
 
-(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does.)
+(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does. A side that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.)
 
 And if neither pays by the seventh:
 

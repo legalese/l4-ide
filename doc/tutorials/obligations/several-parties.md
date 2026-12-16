@@ -75,7 +75,7 @@ Result:
   FULFILLED RAND FULFILLED RAND PARTY Carol MUST Pay Carol `Ms Ng` 500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "Carol's share was not paid")
 ```
 
-The "still owed" line has three slots, joined by `RAND` as the rule was written, and two of them are done. Read it as a checklist: Alice, done; Bob, done; Carol, $500 within four days.
+The "still owed" line has three slots, joined by `RAND`, the word the rule used, and two of them are done. Read it as a checklist: Alice, done; Bob, done; Carol, $500 within four days.
 
 Only Alice pays, and day 8 arrives:
 
@@ -361,10 +361,10 @@ Two unequal payments, $1,000 and $500, give the same answer. Now stop after one 
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
+  (PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")) ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
 ```
 
-Two things to notice in that line, both consequences of what the earlier steps taught. It never says that $1,000 is still owed: the balance is written as `balance MINUS amount`, unfilled, because the screen prints the rule as written rather than the number. And it has five sides, not three: Alice's payment produced a fresh choice of three (`WITHIN 7`), while the two untouched sides of the first choice, Bob's and Carol's, are still standing on their old clocks (`WITHIN 5`) — for Step 4's reason, that a side whose chain runs on does not close the choice. Now the two defects.
+Two things to notice in that line, both consequences of what the earlier steps taught. It never says that $1,000 is still owed: the balance is written as `balance MINUS amount`, unfilled, because the screen prints the rule as written rather than the number. And it has five sides, not three, and the brackets show how they group: Alice's payment produced a fresh choice of three (`WITHIN 7`), in brackets, which is joined by `ROR` to the two untouched sides of the first choice, Bob's and Carol's, still standing on their old clocks (`WITHIN 5`) — for Step 4's reason, that a side whose chain runs on does not close the choice. Now the two defects.
 
 **The clock restarts after every payment.** The rent was due by day 7. Alice pays $500 on day 6, Bob on day 12, Carol on day 18:
 

@@ -662,6 +662,10 @@ GIVETH A DEONTIC Party Action
 `RAND` binds more tightly than `ROR`: `A ROR B RAND C` means `A ROR (B RAND C)`.
 A combination can follow `HENCE` or `LEST`, so one event can start several duties.
 
+What remains to be done prints with the word the rule used between its parts, `RAND` or `ROR`.
+A part that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.
+The line shows how the parts are grouped, but it is not L4 to paste back, because an obligation's `HENCE` or `LEST` would take what follows it.
+
 ## When a breach happened
 
 Every failure a breach names carries two instants.

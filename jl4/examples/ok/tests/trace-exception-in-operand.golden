@@ -95,6 +95,6 @@ trace-exception-in-operand.l4:74:1-59:
   ┌ EVALTRACE OF nested, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `refuse leg` RAND `plain del` ROR FULFILLED
+  │└ (`refuse leg` RAND `plain del`) ROR FULFILLED
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled

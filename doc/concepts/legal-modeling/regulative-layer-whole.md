@@ -113,7 +113,7 @@ GIVETH A DEONTIC Actor Action
     (PARTY Bob   MUST (Pay Bob   `Ms Ng` 1500) WITHIN 7 HENCE FULFILLED LEST BREACH BY Bob)
 ```
 
-`RAND` is fulfilled when every side is; `ROR` is fulfilled when any side is, and is broken only when every side has been lost. Without brackets, `A RAND B ROR C` is read as `(A RAND B) ROR C`; bracket every side, as the tutorials do. In a "still owed" line the screen writes them `AND` and `OR`.
+`RAND` is fulfilled when every side is; `ROR` is fulfilled when any side is, and is broken only when every side has been lost. Without brackets, `A RAND B ROR C` is read as `(A RAND B) ROR C`; bracket every side, as the tutorials do. In a "still owed" line the screen writes them `RAND` and `ROR` too, and puts a side that is itself a `RAND` or an `ROR` in brackets, unless it is a right-hand side joined by the same word.
 
 Two things about combining that are true today and that a reader should carry:
 
