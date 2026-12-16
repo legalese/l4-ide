@@ -65,6 +65,19 @@ export interface Leaf {
    * the CONSIDER has no branch for) cannot be picked.
    */
   readonly chip?: true;
+  /**
+   * A chip's case, in parts, for a renderer that draws them apart: the pattern or keyword as
+   * written (`JUST c`, `OTHERWISE`), the names the pattern binds (`c`), and for OTHERWISE the
+   * cases it stands for. Set on every chip; `label` keeps the whole case in one string.
+   */
+  readonly chipCase?: ChipCase;
+}
+
+/** The parts of a chip's case (`Leaf.chipCase`). */
+export interface ChipCase {
+  readonly pattern: string;
+  readonly binds: readonly string[];
+  readonly covers: readonly string[];
 }
 
 /**

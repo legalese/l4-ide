@@ -85,7 +85,7 @@ annotateLadderWithAtomIds ladderInfo vizState =
     fd = ladderInfo.funDecl
    in
     ladderInfo
-      { VizExpr.funDecl = VizExpr.MkFunDecl fd.id fd.fnName fd.params (annotateExpr fd.body)
+      { VizExpr.funDecl = VizExpr.MkFunDecl fd.id fd.fnName fd.params (annotateExpr fd.body) fd.fnHead
       }
 
 buildQueryPlanCache :: VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.CachedDecisionQuery

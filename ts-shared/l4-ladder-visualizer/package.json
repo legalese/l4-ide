@@ -72,7 +72,6 @@
     "jl4-client-rpc": "*",
     "@repo/boolean-analysis": "*",
     "@repo/ladder-core": "*",
-    "@repo/ladder-svg": "*",
     "@repo/viz-expr": "*",
     "@tailwindcss/cli": "^4.0.9",
     "@tailwindcss/vite": "^4.0.6",

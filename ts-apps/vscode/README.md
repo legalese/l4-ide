@@ -101,7 +101,7 @@ The L4 sidebar (L4 icon in the activity bar) has five tabs:
 
 ### Decision graph
 
-Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. A `CONSIDER` is drawn as a switch, one lane per case; pick a case and the others fold away. Click a box to answer it.
+Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. A `CONSIDER` is drawn as a switch, one lane per case; pick a case and the others fold away. Click a box to answer it, and the circle at the end shows the answer so far.
 
 Above an `@export` rule that can be deployed, two more codelenses come first and last:
 

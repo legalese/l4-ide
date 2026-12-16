@@ -26,6 +26,30 @@ nnf (Implies _ e1 e2) = nnf (implies e1 e2)
 nnf (Where ann e ds)  = Where ann (nnf e) ds
 nnf e                 = e
 
+-- | How many boxes 'simplify' would draw, counted without writing it out:
+-- its CNF can grow exponentially with the width of an OR of ANDs. An AND
+-- adds its parts' clauses, and an OR pairs each clause of one part with each
+-- of the other.
+simplifiedSize :: Expr Resolved -> Integer
+simplifiedSize = snd . clausesAndBoxes . nnf
+  where
+    clausesAndBoxes :: Expr Resolved -> (Integer, Integer)
+    clausesAndBoxes = \ case
+      And _ a b ->
+        let (ca, ba) = clausesAndBoxes a
+            (cb, bb) = clausesAndBoxes b
+        in (ca + cb, ba + bb)
+      Or _ a b ->
+        let (ca, ba) = clausesAndBoxes a
+            (cb, bb) = clausesAndBoxes b
+        in (ca * cb, ba * cb + bb * ca)
+      Where _ e _ -> clausesAndBoxes e
+      _ -> (1, 1)
+
+-- | The most boxes a simplified ladder may draw ('simplifiedSize').
+simplifiedLadderBudget :: Int
+simplifiedLadderBudget = 300
+
 cnf :: Expr Resolved -> Expr Resolved
 cnf (And _ (And _ e1 e2) e3) = cnf (And emptyAnno e1 (And emptyAnno e2 e3))
 cnf (And _ e1 e2)            = And emptyAnno (cnf e1) (cnf e2)

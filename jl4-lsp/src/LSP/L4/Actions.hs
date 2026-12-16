@@ -239,7 +239,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
   case mdecide of
     Nothing -> pure (InR Null)
     Just (decide, vizConfig, decline) ->
-      case Ladder.doVisualize decide vizConfig of
+      case Ladder.doVisualizeTellingSimplifies decide vizConfig of
         Right (vizProgramInfo, vizState) -> do
           traverse_ (lift . setRecVis) $ recentlyVisualisedDecide decide vizState decline
           pure $ InL $ Aeson.toJSON (VizQueryPlan.annotateLadderWithAtomIds vizProgramInfo vizState)

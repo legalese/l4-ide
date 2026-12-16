@@ -1,11 +1,11 @@
 <!--
-  The ladder tab: one bar with the verdict, and the diagram. Nothing else.
+  The ladder tab: a bar with the rule's head and the controls, and the diagram. The line
+  ends in a circle that says the verdict.
 
-  `ladder-core` lays the rule out; Svelte Flow draws the boxes as nodes and pans and zooms;
-  the wires are one SVG behind them. A click on a box answers it (a popover with Yes, No and
-  Not sure), a click on a case chip picks the case, and a click on a folded group opens it.
-  Arrow keys move between boxes, Y / N / U answer, Enter picks or opens, and ⌘Z / Ctrl+Z
-  takes the last answer back.
+  `look` places everything; Svelte Flow draws the boxes and the cases as nodes, and pans and
+  zooms; the panels, wires and the circle are one SVG behind them. A click on a box answers it
+  (a popover with Yes, No and Not sure), a click on a case picks it. Arrow keys move between
+  boxes, Y / N / U answer, Enter picks or opens, and ⌘Z / Ctrl+Z takes the last answer back.
 -->
 <script lang="ts">
   import {
@@ -20,44 +20,32 @@
     type Viewport,
   } from '@xyflow/svelte'
   import { onMount, untrack } from 'svelte'
-  import {
-    layout,
-    PIXEL_GEOMETRY,
-    type LeafWrap,
-    type NodeId,
-    type TextMetrics,
-    type UBoolValue,
-  } from '@repo/ladder-core'
-  import { canvasMetrics } from '@repo/ladder-svg'
+  import { nodeValues, type NodeId, type UBoolValue } from '@repo/ladder-core'
   import type { LadderModel } from '../model/ladder-model.js'
-  import {
-    sceneToFlow,
-    boxNodeId,
-    type BoxData,
-    type FlowScene,
-  } from './scene-to-flow.js'
-  import BoxNode from './box-node.svelte'
-  import PanelNode from './panel-node.svelte'
-  import WireLayer from './wire-layer.svelte'
+  import { look, type Font, type LookScene, type Measure } from './look.js'
+  import LeafNode from './leaf-node.svelte'
+  import ChipNode from './chip-node.svelte'
+  import LookLayer from './look-layer.svelte'
   import { setLadderActions } from './ladder-context.js'
-  import { verdictText } from './verdict.js'
+  import { lampOf } from './verdict.js'
   import { nextBox, type NavDirection } from './nav.js'
 
   interface Props {
     model: LadderModel
     /** Unfold a box's definition in place (the backend re-sends the ladder). */
     onunfold?: (unique: number) => void
-    /** The host's "Simplified" switch, when it has one. */
-    simplified?: { on: boolean; toggle: () => void }
+    /** The host's "Simplified" switch, when it has one. Shown only while it is on or would
+     *  change the picture. */
+    /** The Simplified switch; `available: false` hides it while it is off. */
+    simplified?: { on: boolean; available?: boolean; toggle: () => void }
   }
   let { model, onunfold, simplified }: Props = $props()
 
   const flow = useSvelteFlow()
-  const nodeTypes = { box: BoxNode, panel: PanelNode }
-  const LEAF_WRAP: LeafWrap = { maxTextWidth: 260, maxLines: 3 }
+  const nodeTypes = { leaf: LeafNode, chip: ChipNode }
 
   let root: HTMLDivElement | undefined = $state()
-  let metrics: TextMetrics | undefined = $state()
+  let measure: Measure | undefined = $state()
   /** Bumped after every change to the model, so everything derived from it is redrawn. */
   let version = $state(0)
   let open: NodeId | null = $state(null)
@@ -65,15 +53,40 @@
   /** The reader has panned or zoomed since the picture was last fitted. */
   let moved = false
 
-  const fontSize = PIXEL_GEOMETRY.FONT
   const MIN_ZOOM = 0.1
+  const nodeId = (id: NodeId) => `n${id}`
+
+  /** Text widths in the type faces the stylesheet uses, in the ladder's own font. */
+  function canvasMeasure(family: string): Measure {
+    const ctx = document.createElement('canvas').getContext('2d')!
+    const faces: Record<Font, string> = {
+      text: `13px ${family}`,
+      pre: `11px ${family}`,
+      chip: `600 12px ${family}`,
+      bind: `12px ${family}`,
+      small: `11px ${family}`,
+      tab: `600 11px ${family}`,
+      subj: `600 12px ${family}`,
+    }
+    const cache = new Map<string, number>()
+    return (text, font) => {
+      const key = `${font}\u0000${text}`
+      let w = cache.get(key)
+      if (w === undefined) {
+        ctx.font = faces[font]
+        w = ctx.measureText(text).width
+        cache.set(key, w)
+      }
+      return w
+    }
+  }
 
   onMount(() => {
     const family = getComputedStyle(root!).fontFamily || 'sans-serif'
-    metrics = canvasMetrics({ fontFamily: family })
+    measure = canvasMeasure(family)
     // A web font that arrives late changes every width: measure again once fonts are in.
     void document.fonts?.ready.then(() => {
-      metrics = canvasMetrics({ fontFamily: family })
+      measure = canvasMeasure(family)
     })
     const ro = new ResizeObserver(() => {
       if (!moved) fit()
@@ -95,21 +108,34 @@
     })
   })
 
-  /**
-   * The viewport that shows the whole scene, rails included (fitting the nodes alone would
-   * cut the rails off), never larger than life.
-   */
+  const lamp = $derived.by(() => {
+    void version
+    return lampOf(model.shownVerdict, model.questionsLeft, model.declined)
+  })
+
+  const scene: LookScene | undefined = $derived.by(() => {
+    void version
+    if (!measure) return undefined
+    return look({
+      fn: model.drawn,
+      values: nodeValues(model.drawn.body, model.valuation),
+      moot: model.moot,
+      measure,
+      lamp,
+    })
+  })
+
+  /** The viewport that shows the whole picture, never larger than life. */
   function fitted(): Viewport | undefined {
     const size = canvasSize()
-    if (!flowScene || !size) return undefined
-    const { w, h } = size
+    if (!scene || !size) return undefined
     return getViewportForBounds(
-      { x: 0, y: 0, width: flowScene.width, height: flowScene.height },
-      w,
-      h,
+      { x: 0, y: 0, width: scene.width, height: scene.height },
+      size.w,
+      size.h,
       MIN_ZOOM,
       1,
-      '24px'
+      '16px'
     )
   }
 
@@ -128,49 +154,56 @@
     return w && h ? { w, h } : undefined
   }
 
-  const flowScene: FlowScene | undefined = $derived.by(() => {
-    void version
-    if (!metrics) return undefined
-    return sceneToFlow(
-      layout(model.drawn, model.drawSpec({ leafWrap: LEAF_WRAP }), metrics)
-    )
+  const canUnfoldIds = $derived.by(() => {
+    const out = new Set<NodeId>()
+    if (!onunfold) return out
+    const walk = (e: (typeof model.drawn)['body']): void => {
+      if (e.$type === 'And' || e.$type === 'Or') e.args.forEach(walk)
+      else if (e.$type === 'Not') walk(e.negand)
+      else if (e.$type === 'Implies') {
+        walk(e.scope)
+        walk(e.requirement)
+      } else if (e.$type !== 'InertE' && e.canInline) out.add(e.id)
+    }
+    walk(model.drawn.body)
+    return out
   })
 
   let nodes: Node[] = $state.raw([])
   $effect(() => {
-    const s = flowScene
+    const s = scene
     if (!s) return
     void version
-    const moot = model.moot
-    nodes = s.nodes.map((n) => {
-      if (n.type !== 'box') return n
-      const d = n.data as BoxData
+    nodes = s.nodes.map((n): Node => {
+      const answer = model.answerOf(n.id)
+      const canAnswer = model.canAnswer(n.id)
+      const common = {
+        id: nodeId(n.id),
+        position: { x: n.x, y: n.y },
+        width: n.w,
+        height: n.h,
+        draggable: false,
+        selectable: false,
+        connectable: false,
+        zIndex: 2,
+      }
+      if (n.kind === 'chip')
+        return {
+          ...common,
+          type: 'chip',
+          ariaLabel: `case ${n.label}, ${n.picked ? 'taken' : n.off ? 'ruled out' : 'not answered'}`,
+          data: { ...n, canAnswer },
+        }
+      const said =
+        answer === 'TrueV' ? 'yes' : answer === 'FalseV' ? 'no' : 'not answered'
       return {
-        ...n,
-        ariaLabel: ariaFor(d),
-        data: {
-          ...d,
-          moot: moot.has(d.id),
-          answer: model.answerOf(d.id),
-          canAnswer: model.canAnswer(d.id),
-        },
+        ...common,
+        type: 'leaf',
+        ariaLabel: `${n.label}, ${said}`,
+        data: { ...n, answer, canAnswer, canUnfold: canUnfoldIds.has(n.id) },
       }
     })
   })
-
-  const verdict = $derived.by(() => {
-    void version
-    return verdictText(model.shownVerdict, model.questionsLeft, model.declined)
-  })
-
-  function ariaFor(d: BoxData): string {
-    const v = model.answerOf(d.id)
-    const said = v === 'TrueV' ? 'yes' : v === 'FalseV' ? 'no' : 'not answered'
-    if (d.role === 'placeholder') return `${d.label}, folded group`
-    if (d.role === 'chip')
-      return `case ${d.label}, ${v === 'TrueV' ? 'picked' : said}`
-    return `${d.label}, ${said}`
-  }
 
   async function change(f: () => boolean): Promise<void> {
     if (!f()) return
@@ -184,61 +217,36 @@
   }
 
   function activate(id: NodeId) {
-    const box = nodes.find((n) => n.id === boxNodeId(id))
-    const role = (box?.data as BoxData | undefined)?.role
-    if (role === 'placeholder') {
-      void change(() => (model.toggleFold(id), true))
-      return
-    }
     if (
-      role === 'chip' &&
+      model.isChip(id) &&
       model.answerOf(id) !== 'TrueV' &&
       model.canAnswer(id)
     ) {
-      open = null
       answer(id, 'TrueV')
+      return
+    }
+    if (!model.canAnswer(id) && !canUnfoldIds.has(id)) {
+      open = null
       return
     }
     open = open === id ? null : id
   }
 
-  setLadderActions({
-    activate,
-    toggleFold: (id) => void change(() => (model.toggleFold(id), true)),
-  })
-
-  const openBox = $derived(
-    open === null
-      ? undefined
-      : (nodes.find((n) => n.id === boxNodeId(open!))?.data as
-          | (BoxData & { answer: UBoolValue; canAnswer: boolean })
-          | undefined)
-  )
-  const openUnique = $derived(
-    open === null ? undefined : model.decoded.uniqueByNode.get(open)
-  )
-  const openCanUnfold = $derived.by(() => {
-    if (open === null || !onunfold) return false
-    const leaf = findLeaf(open)
-    return leaf?.canInline === true
-  })
-
-  function findLeaf(id: NodeId) {
-    let found: { canInline?: boolean } | undefined
-    const walk = (e: (typeof model.decoded.fn)['body']): void => {
-      if (found) return
-      if (e.id === id && 'label' in e && e.$type !== 'And' && e.$type !== 'Or')
-        found = e as { canInline?: boolean }
-      if (e.$type === 'And' || e.$type === 'Or') e.args.forEach(walk)
-      else if (e.$type === 'Not') walk(e.negand)
-      else if (e.$type === 'Implies') {
-        walk(e.scope)
-        walk(e.requirement)
-      }
-    }
-    walk(model.decoded.fn.body)
-    return found
+  function unfold(id: NodeId) {
+    const unique = model.decoded.uniqueByNode.get(id)
+    open = null
+    if (unique !== undefined) onunfold?.(unique)
   }
+
+  setLadderActions({ activate, unfold })
+
+  const openNode = $derived(
+    open === null ? undefined : scene?.nodes.find((n) => n.id === open)
+  )
+  const openAnswer = $derived.by(() => {
+    void version
+    return open === null ? 'UnknownV' : model.answerOf(open)
+  })
 
   function focusNode(id: string) {
     const el = root?.querySelector<HTMLElement>(
@@ -247,14 +255,13 @@
     el?.focus()
   }
 
-  function focusedBox(): NodeId | undefined {
+  function focusedNode(): NodeId | undefined {
     const el = (document.activeElement as HTMLElement | null)?.closest?.(
       '.svelte-flow__node'
     )
     const id = el?.getAttribute('data-id') ?? undefined
     focusedId = id
-    const n = nodes.find((x) => x.id === id)
-    return n?.type === 'box' ? (n.data as BoxData).id : undefined
+    return id?.startsWith('n') ? Number(id.slice(1)) : undefined
   }
 
   const ARROWS: Record<string, NavDirection> = {
@@ -277,21 +284,19 @@
     const dir = ARROWS[e.key]
     if (dir) {
       e.preventDefault()
-      focusedBox()
-      const boxes = nodes
-        .filter((n) => n.type === 'box')
-        .map((n) => ({
-          id: n.id,
-          x: n.position.x,
-          y: n.position.y,
-          width: n.width ?? 0,
-          height: n.height ?? 0,
-        }))
+      focusedNode()
+      const boxes = nodes.map((n) => ({
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.width ?? 0,
+        height: n.height ?? 0,
+      }))
       const next = nextBox(boxes, focusedId, dir)
       if (next) focusNode(next)
       return
     }
-    const id = focusedBox()
+    const id = focusedNode()
     if (id === undefined) return
     const k = e.key.toLowerCase()
     if (k === 'y' || k === 'n' || k === 'u') {
@@ -331,7 +336,10 @@
   }
 
   const wide = $derived(
-    !!flowScene && !!root && flowScene.width > root.clientWidth * 1.6
+    !!scene && !!root && scene.width > root.clientWidth * 1.6
+  )
+  const showSimplified = $derived(
+    !!simplified && (simplified.on || simplified.available !== false)
   )
 </script>
 
@@ -339,18 +347,18 @@
 <div
   class="l4-ladder"
   bind:this={root}
-  style:--ladder-font-size="{fontSize}px"
-  style:--ladder-line-height="{fontSize * 1.4}px"
   {onkeydown}
   {onpointerdown}
   {onclickcapture}
   {ondblclick}
 >
-  <div class="bar" role="status" aria-live="polite">
-    <span class="verdict tone-{verdict.tone}">{verdict.text}</span>
-    {#if verdict.detail}<span class="detail">· {verdict.detail}</span>{/if}
+  <div class="bar">
+    <span class="head" title={model.head}>{model.head}</span>
+    {#if model.declined}
+      <span class="declined" title={model.declined}>· no answer</span>
+    {/if}
     <span class="spacer"></span>
-    {#if simplified}
+    {#if showSimplified && simplified}
       <label class="toggle">
         <input
           type="checkbox"
@@ -371,27 +379,12 @@
       onclick={() => void change(() => (model.resetBindings(), true))}
       >Reset</button
     >
-    <span class="zoom">
-      <button
-        type="button"
-        aria-label="Zoom out"
-        onclick={() => void flow.zoomOut({ duration: 150 })}>−</button
-      >
-      <button
-        type="button"
-        onclick={() => {
-          fit(200)
-        }}>Fit</button
-      >
-      <button
-        type="button"
-        aria-label="Zoom in"
-        onclick={() => void flow.zoomIn({ duration: 150 })}>+</button
-      >
-    </span>
   </div>
   <div class="canvas">
-    {#if flowScene}
+    <span class="sr-only" role="status" aria-live="polite"
+      >{lamp.label}{lamp.detail ? `, ${lamp.detail}` : ''}</span
+    >
+    {#if scene}
       <SvelteFlow
         bind:nodes
         edges={[]}
@@ -409,7 +402,7 @@
         zoomActivationKey={['Meta', 'Control']}
         zoomOnDoubleClick={false}
         paneDragThreshold={SLOP}
-        onlyRenderVisibleElements={flowScene.nodes.length > 400}
+        onlyRenderVisibleElements={scene.nodes.length > 400}
         proOptions={{ hideAttribution: true }}
         onmovestart={(event) => {
           // Only the reader's own pan or zoom counts; fitting the picture has no event.
@@ -418,68 +411,62 @@
         onpaneclick={() => (open = null)}
       >
         <ViewportPortal target="back">
-          {#key version}
-            <WireLayer
-              layer={flowScene.layer}
-              width={flowScene.width}
-              height={flowScene.height}
-            />
-          {/key}
+          <LookLayer {scene} declined={model.declined} />
         </ViewportPortal>
         <NodeToolbar
-          nodeId={open === null ? undefined : boxNodeId(open)}
-          isVisible={open !== null && !!openBox}
+          nodeId={open === null ? undefined : nodeId(open)}
+          isVisible={open !== null && !!openNode}
           position={Position.Bottom}
-          offset={8}
+          offset={10}
         >
-          {#if openBox}
-            <div class="popover" role="dialog" aria-label={openBox.label}>
-              <div class="title">{openBox.label}</div>
-              {#if openBox.canAnswer}
+          {#if openNode}
+            <div class="popover" role="dialog" aria-label={openNode.label}>
+              <div class="title">{openNode.label}</div>
+              {#if model.canAnswer(openNode.id)}
                 <div class="answers">
-                  {#if openBox.role === 'chip'}
+                  {#if openNode.kind === 'chip'}
                     <button
                       type="button"
-                      aria-pressed={openBox.answer === 'TrueV'}
-                      onclick={() => answer(openBox.id, 'TrueV')}
+                      aria-pressed={openAnswer === 'TrueV'}
+                      onclick={() => answer(openNode.id, 'TrueV')}
                       >This case</button
                     >
                     <button
                       type="button"
-                      aria-pressed={openBox.answer === 'FalseV'}
-                      onclick={() => answer(openBox.id, 'FalseV')}
+                      aria-pressed={openAnswer === 'FalseV'}
+                      onclick={() => answer(openNode.id, 'FalseV')}
                       >Not this case</button
                     >
                   {:else}
                     <button
                       type="button"
-                      aria-pressed={openBox.answer === 'TrueV'}
-                      onclick={() => answer(openBox.id, 'TrueV')}>Yes</button
+                      aria-pressed={openAnswer === 'TrueV'}
+                      onclick={() => answer(openNode.id, 'TrueV')}
+                      >Yes <kbd>Y</kbd></button
                     >
                     <button
                       type="button"
-                      aria-pressed={openBox.answer === 'FalseV'}
-                      onclick={() => answer(openBox.id, 'FalseV')}>No</button
+                      aria-pressed={openAnswer === 'FalseV'}
+                      onclick={() => answer(openNode.id, 'FalseV')}
+                      >No <kbd>N</kbd></button
                     >
                   {/if}
                   <button
                     type="button"
-                    aria-pressed={openBox.answer === 'UnknownV'}
-                    onclick={() => answer(openBox.id, 'UnknownV')}
+                    aria-pressed={openAnswer === 'UnknownV'}
+                    onclick={() => answer(openNode.id, 'UnknownV')}
                     >Not sure</button
                   >
                 </div>
               {:else}
                 <div class="note">Worked out from the rule's other inputs.</div>
               {/if}
-              {#if openCanUnfold && openUnique !== undefined}
+              {#if canUnfoldIds.has(openNode.id)}
                 <button
                   type="button"
                   class="link"
-                  onclick={() => {
-                    open = null
-                    onunfold?.(openUnique)
-                  }}>Unfold its definition</button
+                  onclick={() => unfold(openNode.id)}
+                  >Unfold its definition</button
                 >
               {/if}
             </div>
@@ -490,67 +477,45 @@
         {/if}
       </SvelteFlow>
     {/if}
+    <div class="zoom">
+      <button
+        type="button"
+        aria-label="Zoom out"
+        onclick={() => void flow.zoomOut({ duration: 150 })}>−</button
+      >
+      <button type="button" onclick={() => fit(200)}>Fit</button>
+      <button
+        type="button"
+        aria-label="Zoom in"
+        onclick={() => void flow.zoomIn({ duration: 150 })}>+</button
+      >
+    </div>
   </div>
 </div>
 
 <style>
   .l4-ladder {
-    /* The palette: the theme's own colours where the host has them (VS Code), sensible ones
-       where it does not. Nodes use these and never inline colours, so a theme change
-       recolours without a re-render. */
-    --ladder-font: var(--vscode-font-family, system-ui, sans-serif);
-    --ladder-bg: var(--vscode-editor-background, #ffffff);
-    --ladder-ink: var(--vscode-editor-foreground, #1f2328);
-    --ladder-muted: var(--vscode-descriptionForeground, #6e7781);
-    --ladder-live: var(--vscode-testing-iconPassed, #1a7f37);
-    --ladder-dead: var(--vscode-testing-iconFailed, #c0392b);
-    --ladder-unknown: color-mix(
-      in srgb,
-      var(--ladder-ink) 35%,
-      var(--ladder-bg)
-    );
-    --ladder-box-fill: var(--ladder-bg);
-    --ladder-live-fill: color-mix(
-      in srgb,
-      var(--ladder-live) 14%,
-      var(--ladder-bg)
-    );
-    --ladder-dead-fill: color-mix(
-      in srgb,
-      var(--ladder-dead) 12%,
-      var(--ladder-bg)
-    );
-    --ladder-placeholder-fill: color-mix(
-      in srgb,
-      var(--ladder-ink) 6%,
-      var(--ladder-bg)
-    );
-    --ladder-rail: color-mix(in srgb, var(--ladder-ink) 70%, var(--ladder-bg));
-    --ladder-wire-open: color-mix(
-      in srgb,
-      var(--ladder-ink) 22%,
-      var(--ladder-bg)
-    );
-    --ladder-wire-streamer: color-mix(
-      in srgb,
-      var(--ladder-ink) 45%,
-      var(--ladder-bg)
-    );
-    --ladder-made: color-mix(
-      in srgb,
-      var(--ladder-live) 80%,
-      var(--ladder-ink)
-    );
-    --ladder-frame: color-mix(in srgb, var(--ladder-ink) 35%, var(--ladder-bg));
-    --ladder-panel: color-mix(in srgb, var(--ladder-ink) 7%, var(--ladder-bg));
-    --ladder-panel-edge: color-mix(
-      in srgb,
-      var(--ladder-ink) 12%,
-      var(--ladder-bg)
-    );
-    --ladder-typically: #9a7b34;
-    --ladder-assumed: #3f6d8f;
-    --ladder-focus: var(--vscode-focusBorder, #0969da);
+    /* The palette of the preview, light and dark. The editor's own background, text and
+       muted colours win where the host has them (VS Code). Nodes use these and never inline
+       colours, so a theme change recolours without a re-render. */
+    color-scheme: light;
+    --ladder-font: var(--vscode-font-family, Inter, system-ui, sans-serif);
+    --ed: var(--vscode-editor-background, light-dark(#fff, #1e1e1e));
+    --eink: var(--vscode-editor-foreground, light-dark(#1f2328, #d6d6d6));
+    --emut: var(--vscode-descriptionForeground, light-dark(#646d76, #9ba2a9));
+    --eline: light-dark(#d5d9dd, #3a3d41);
+    --box: light-dark(#fff, #262b2f);
+    --boxl: light-dark(#8a959d, #6d7880);
+    --wire: light-dark(#b3bcc2, #515c63);
+    --on: light-dark(#1d9a60, #4cd68f);
+    --yes: light-dark(#1d9a60, #4cd68f);
+    --yesbg: light-dark(#e5f6ec, #16352a);
+    --no: light-dark(#d4432e, #ff8670);
+    --nobg: light-dark(#fdebe7, #3b1f1a);
+    --case: light-dark(#2d5fc4, #8fb3ff);
+    --casebg: light-dark(#eef3fd, #1a2333);
+    --grp: light-dark(#f6f8f9, #23272b);
+    --oncase: light-dark(#fff, #10141c);
 
     display: flex;
     flex-direction: column;
@@ -558,59 +523,68 @@
     height: 100%;
     min-height: 0;
     font-family: var(--ladder-font);
-    color: var(--ladder-ink);
-    background: var(--ladder-bg);
+    color: var(--eink);
+    background: var(--ed);
+  }
+  :global(body.vscode-dark) .l4-ladder,
+  :global(body.vscode-high-contrast:not(.vscode-high-contrast-light))
+    .l4-ladder {
+    color-scheme: dark;
+  }
+  /* Svelte Flow pins its own color-scheme (light by default): take the pane's */
+  .l4-ladder :global(.svelte-flow) {
+    color-scheme: inherit;
   }
   .bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 10px;
-    border-bottom: 1px solid var(--vscode-panel-border, var(--ladder-wire-open));
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--vscode-panel-border, var(--eline));
     font-size: 13px;
   }
-  .verdict {
+  .head {
     font-weight: 600;
-  }
-  .tone-holds {
-    color: var(--ladder-live);
-  }
-  .tone-fails {
-    color: var(--ladder-dead);
-  }
-  .detail {
-    color: var(--ladder-muted);
+    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
+  }
+  .declined {
+    color: var(--emut);
+    white-space: nowrap;
+    cursor: help;
   }
   .spacer {
     flex: 1;
   }
-  .bar button,
-  .popover button {
+  button {
     font: inherit;
     font-size: 12px;
-    color: var(--vscode-button-secondaryForeground, var(--ladder-ink));
-    background: var(--vscode-button-secondaryBackground, transparent);
-    border: 1px solid var(--ladder-wire-open);
-    border-radius: 4px;
-    padding: 2px 8px;
+    color: var(--vscode-button-secondaryForeground, var(--eink));
+    background: var(--vscode-button-secondaryBackground, var(--ed));
+    border: 1px solid var(--eline);
+    border-radius: 6px;
+    padding: 3px 10px;
     cursor: pointer;
   }
-  .bar button:disabled {
+  button:hover {
+    border-color: var(--emut);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--case);
+    outline-offset: 2px;
+  }
+  button:disabled {
     opacity: 0.45;
     cursor: default;
-  }
-  .zoom {
-    display: inline-flex;
-    gap: 2px;
   }
   .toggle {
     display: inline-flex;
     gap: 4px;
     align-items: center;
-    color: var(--ladder-muted);
+    color: var(--emut);
     cursor: pointer;
   }
   .canvas {
@@ -618,54 +592,93 @@
     flex: 1;
     min-height: 0;
   }
+  .zoom {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+  }
+  .zoom button {
+    min-width: 30px;
+    padding: 3px 8px;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .popover {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    max-width: 320px;
-    padding: 8px 10px;
-    font-size: 12px;
-    background: var(--vscode-editorWidget-background, var(--ladder-bg));
-    color: var(--vscode-editorWidget-foreground, var(--ladder-ink));
-    border: 1px solid var(--vscode-editorWidget-border, var(--ladder-wire-open));
-    border-radius: 6px;
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+    gap: 8px;
+    max-width: 300px;
+    padding: 12px;
+    font-size: 13px;
+    background: var(--vscode-editorWidget-background, var(--ed));
+    color: var(--vscode-editorWidget-foreground, var(--eink));
+    border: 1px solid var(--vscode-editorWidget-border, var(--eline));
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
   }
   .popover .title {
     font-weight: 600;
   }
   .popover .answers {
     display: flex;
-    gap: 4px;
+    gap: 6px;
+  }
+  .popover .answers button {
+    flex: 1;
+    padding: 6px 10px;
   }
   .popover button[aria-pressed='true'] {
-    border-color: var(--ladder-focus);
+    background: var(--casebg);
+    color: var(--case);
+    border-color: var(--case);
     font-weight: 600;
   }
+  kbd {
+    font:
+      10px ui-monospace,
+      Menlo,
+      monospace;
+    color: var(--emut);
+    border: 1px solid var(--eline);
+    border-radius: 4px;
+    padding: 0 3px;
+    margin-left: 3px;
+  }
   .popover .note {
-    color: var(--ladder-muted);
+    color: var(--emut);
   }
   .popover .link {
     border: none;
     background: none;
     padding: 0;
     text-align: left;
-    color: var(--vscode-textLink-foreground, #0969da);
+    color: var(--case);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .l4-ladder :global(.svelte-flow) {
-    --xy-background-color: var(--ladder-bg);
-    background: var(--ladder-bg);
+    --xy-background-color: var(--ed);
+    background: var(--ed);
   }
   .l4-ladder :global(.svelte-flow__node) {
     transition: transform 300ms ease;
-    border-radius: 4px;
+    border-radius: 7px;
+  }
+  .l4-ladder :global(.svelte-flow__node-chip) {
+    border-radius: 13px;
   }
   .l4-ladder :global(.svelte-flow__node:focus-visible) {
-    outline: 2px solid var(--ladder-focus);
-    outline-offset: 2px;
-  }
-  .l4-ladder :global(.svelte-flow__node-panel) {
-    pointer-events: none;
+    outline: 3px solid var(--case);
+    outline-offset: 1px;
   }
   @media (prefers-reduced-motion: reduce) {
     .l4-ladder :global(.svelte-flow__node) {

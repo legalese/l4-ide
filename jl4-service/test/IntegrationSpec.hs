@@ -1833,9 +1833,9 @@ spec = describe "integration" do
     -- A rule written as DECIDE clauses is the same rule as the CONSIDER it
     -- stands for, so its plan, with the ladder the plan carries, must be the
     -- same: the same inputs, the same questions, the same atoms. Compared
-    -- whole, modulo the numbering of nodes ('withoutNodeIds'), so that a clause
-    -- group drawn as one leaf that asks nothing (or one that names a generated
-    -- binding) fails. This ladder draws a BOOLEAN CONSIDER as a lane per WHEN,
+    -- whole, modulo the numbering of nodes and the head as written
+    -- ('withoutNodeIds'), so that a clause group drawn as one leaf that asks
+    -- nothing (or one that names a generated binding) fails. This ladder draws a BOOLEAN CONSIDER as a lane per WHEN,
     -- each named for its input and pattern, so the hand-written forms below are
     -- written as the CONSIDER the clauses read through to, nested where a
     -- table's rows are.
@@ -5103,12 +5103,14 @@ testOptions = Options
 
 -- | A JSON answer without the numbers the visualizer gave its nodes: the
 -- @id@ and @unique@ fields, the per-node @impact@ table keyed by them, and the
--- document version. What is left is the shape of the answer and its atom ids.
+-- document version; and without the ladder's @head@, the rule's head as written,
+-- which clauses and the CONSIDER they stand for write differently. What is
+-- left is the shape of the answer and its atom ids.
 withoutNodeIds :: Aeson.Value -> Aeson.Value
 withoutNodeIds = \case
   Aeson.Object o ->
     Aeson.Object (Aeson.KeyMap.map withoutNodeIds
-      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId"]) o))
+      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
 

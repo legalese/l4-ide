@@ -537,6 +537,11 @@ function considerSwitch(e: VizConsider, sink: Sink): Or {
         unique: arm.name.unique,
         ...(arm.atomId !== null ? { atomId: arm.atomId } : {}),
         chip: true,
+        chipCase: {
+          pattern: g.$type === "Otherwise" ? g.keyword : g.pattern,
+          binds: arm.binds,
+          covers: arm.covers,
+        },
       };
       sink.uniqueByNode.set(chip.id, arm.name.unique);
       if (arm.atomId !== null) sink.atomIdByNode.set(chip.id, arm.atomId);
@@ -555,7 +560,13 @@ function considerSwitch(e: VizConsider, sink: Sink): Or {
     const guard: IRExpr =
       kind === "condition"
         ? { $type: "InertE", id: fresh(), text: missing, context: "InertAnd" }
-        : { $type: "UBoolVar", id: fresh(), label: missing, chip: true };
+        : {
+            $type: "UBoolVar",
+            id: fresh(),
+            label: missing,
+            chip: true,
+            chipCase: { pattern: missing, binds: [], covers: [] },
+          };
     lanes.push({
       $type: "And",
       id: fresh(),

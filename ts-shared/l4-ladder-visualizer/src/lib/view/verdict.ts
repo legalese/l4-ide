@@ -1,41 +1,39 @@
-/** What the verdict bar says. Pure, so its wording is tested without a browser. */
+/** What the circle at the end of the ladder says. Pure, so its wording is tested without a
+ *  browser. */
 import type { Verdict } from '@repo/ladder-core'
 
-export type VerdictTone = 'holds' | 'fails' | 'open' | 'declined'
-
-export interface VerdictText {
-  readonly text: string
+export interface Lamp {
+  readonly tone: 'yes' | 'no' | 'unk'
+  readonly label: string
   readonly detail?: string
-  readonly tone: VerdictTone
 }
 
-export function verdictText(
+export function lampOf(
   verdict: Verdict | undefined,
   questionsLeft: number | undefined,
   declined?: string
-): VerdictText {
-  if (declined !== undefined)
-    return { text: 'No answer', detail: declined, tone: 'declined' }
+): Lamp {
+  if (declined !== undefined) return { tone: 'unk', label: 'no answer' }
   switch (verdict) {
     case 'Holds':
-      return { text: 'Holds', tone: 'holds' }
+      return { tone: 'yes', label: 'holds' }
     case 'Complies':
-      return { text: 'Complies', tone: 'holds' }
+      return { tone: 'yes', label: 'complies' }
     case 'Fails':
-      return { text: 'Does not hold', tone: 'fails' }
+      return { tone: 'no', label: 'does not hold' }
     case 'InBreach':
-      return { text: 'In breach', tone: 'fails' }
+      return { tone: 'no', label: 'in breach' }
     case 'NotApplicable':
-      return { text: 'Does not apply', tone: 'open' }
+      return { tone: 'unk', label: 'does not apply' }
     default:
       return {
-        text: 'Not decided',
+        tone: 'unk',
+        label: 'not decided',
         ...(questionsLeft !== undefined && questionsLeft > 0
           ? {
               detail: `${questionsLeft} ${questionsLeft === 1 ? 'question' : 'questions'} left`,
             }
           : {}),
-        tone: 'open',
       }
   }
 }

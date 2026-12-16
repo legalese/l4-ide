@@ -757,7 +757,7 @@ handlers evalConfig slots proofs recorder =
           \(ieParams :: Ladder.InlineExprsRequestParams) _tcRes recentViz ->
             let postInliningDecide = Ladder.inlineExprs recentViz.vizState recentViz.decide ieParams.uniques
             in MkVizHandler $
-              case Ladder.doVisualize postInliningDecide (Ladder.getVizConfig recentViz.vizState) of
+              case Ladder.doVisualizeTellingSimplifies postInliningDecide (Ladder.getVizConfig recentViz.vizState) of
                 Right (vizProgramInfo, vizState) -> do
                   -- Update RecentlyVisualized's decide with the latest vizState and postInliningDecide,
                   -- so that they can be used for further l4/inlineExprs requests.

@@ -3,6 +3,7 @@
 module LSP.L4.Viz.Ladder (
   -- * Viz Decide entrypoint
   doVisualize,
+  doVisualizeTellingSimplifies,
 
   -- * Inline Exprs (currently only inlines simple 'App of no args' exprs)
   inlineExprs,
@@ -42,13 +43,13 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead)
 import L4.Viz.Lanes (MissingCases, noMissingCases)
 import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
 import L4.Syntax
 import L4.Print (prettyLayout)
-import qualified L4.Transform as Transform (simplify, inlineLetsForViz, letInliningNodeBudget, clauseGroupLadderBudget, holdsGeneratedNodes, writtenAsClauses)
+import qualified L4.Transform as Transform (simplify, simplifiedSize, simplifiedLadderBudget, inlineLetsForViz, letInliningNodeBudget, clauseGroupLadderBudget, holdsGeneratedNodes, writtenAsClauses)
 import LSP.L4.Viz.VizExpr
   ( ID (..), IRExpr,
     RenderAsLadderInfo (..),
@@ -89,6 +90,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , substitution
     , shouldSimplify
     , missingCases = noMissingCases
+    , simplifiedBudget = Nothing
     }
 
 -- | The cases the checker found missing from the module's CONSIDERs
@@ -104,6 +106,10 @@ data VizConfig = MkVizConfig
   , substitution   :: !TC.Substitution
   , shouldSimplify :: !Bool
   , missingCases   :: !MissingCases
+  , simplifiedBudget :: !(Maybe Int)
+    -- ^ the most boxes a simplified drawing may have ('Transform.simplifiedSize'):
+    -- set by the editor, which would rather say so than wait. The service
+    -- plans from the simplified rule however large it grows.
   }
   deriving stock (Show, Generic, Eq)
 
@@ -297,6 +303,9 @@ data VizError
     -- ^ a rule written as DECIDE clauses that, written out as the CONSIDER it
     -- stands for, has more expression nodes than this
     -- ('L4.Transform.letInliningNodeBudget')
+  | SimplifiedTooLarge Int
+    -- ^ a rule that, simplified, would draw more boxes than this
+    -- ('L4.Transform.simplifiedSize')
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
@@ -311,6 +320,8 @@ prettyPrintVizError = \ case
     "These clauses would draw a ladder of more than " <> Text.pack (show budget) <> " boxes, too many to show. Split the rule into smaller groups of clauses, or into named sub-rules."
   ClauseGroupTooLong budget ->
     "These clauses are too long to draw: written out as the CONSIDER they stand for, they come to more than " <> Text.pack (show budget) <> " parts. Split the rule into smaller groups of clauses, or into named sub-rules."
+  SimplifiedTooLarge budget ->
+    "Simplified, this rule would draw more than " <> Text.pack (show budget) <> " boxes, too many to show. Turn Simplified off to see it as written."
 
 ------------------------------------------------------
 -- Entrypoint: Visualise
@@ -327,8 +338,22 @@ doVisualize decide cfg =
     initialEnv = MkVizEnv { localDecls = [], boundTo = Map.empty, drawLanes = True }
     initialVizState = mkInitialVizState cfg
 
+-- | The editor's drawing: 'doVisualize' within the editor's budget for a
+-- simplified drawing, and whether the other "Simplified" setting would draw
+-- the rule differently ('simplifies'). Only the drawings can tell: an IMPLIES,
+-- for one, is a single box until it is simplified. A drawing that fails the
+-- other way, too large for one, does not count.
+doVisualizeTellingSimplifies :: Decide Resolved -> VizConfig -> Either VizError (RenderAsLadderInfo, VizState)
+doVisualizeTellingSimplifies decide cfg0 = do
+  (info, st) <- doVisualize decide cfg
+  let other = doVisualize decide cfg {shouldSimplify = not cfg.shouldSimplify}
+      differs = either (const False) (\(o, _) -> o.funDecl.body /= info.funDecl.body) other
+  pure (info {simplifies = Just differs}, st)
+  where
+    cfg = cfg0 {simplifiedBudget = Just Transform.simplifiedLadderBudget}
+
 vizProgram :: Decide Resolved -> Viz RenderAsLadderInfo
-vizProgram decide = MkRenderAsLadderInfo <$> getVerDocId <*> translateDecide decide
+vizProgram decide = MkRenderAsLadderInfo <$> getVerDocId <*> translateDecide decide <*> pure Nothing
 
 ------------------------------------------------------
 -- translateDecide, translateExpr
@@ -350,7 +375,7 @@ vizProgram decide = MkRenderAsLadderInfo <$> getVerDocId <*> translateDecide dec
 --
 -- Simple implementation: Translate Decide iff <= 1 Given
 translateDecide :: Decide Resolved -> Viz V.FunDecl
-translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funResolved appArgs _) body0) =
+translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppForm _ funResolved appArgs _) body0) =
   do
     -- Asked before anything is read through: a rule that returns a number is
     -- not too large to draw, it is not a ladder at all.
@@ -382,6 +407,7 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
       funName
       (paramNamesFromGivens givenSig appArgs)
       vizBody
+      (decideHead appForm)
       where
         paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [V.Name]
         paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =
@@ -404,10 +430,19 @@ data TranslateContext = CtxAnd | CtxOr | CtxNone
 -- CONSIDER, IF or BRANCH in it, which the simplifier does not look into.
 -- Mirrors 'L4.Viz.Ladder.translateExpr'.
 translateExpr :: Bool -> Expr Resolved -> Viz IRExpr
-translateExpr simp = go CtxNone . prep
+translateExpr simp = go CtxNone <=< prep
   where
-    prep :: Expr Resolved -> Expr Resolved
-    prep = if simp then Transform.simplify else id
+    -- Simplifying can grow a rule exponentially: within the editor's budget
+    -- ('simplifiedBudget'), one that would draw too much is refused before it
+    -- is written out. The core translator has no budget.
+    prep :: Expr Resolved -> Viz (Expr Resolved)
+    prep e
+      | not simp = pure e
+      | otherwise = do
+          budget <- (.simplifiedBudget) <$> getVizCfg
+          case budget of
+            Just b | Transform.simplifiedSize e > toInteger b -> throwError (SimplifiedTooLarge b)
+            _ -> pure (Transform.simplify e)
 
     go :: TranslateContext -> Expr Resolved -> Viz IRExpr
     go _ctx e =
@@ -507,7 +542,7 @@ translateExpr simp = go CtxNone . prep
                 let cs = maybe [] (\ c -> Lanes.otherwiseCovers c earlier) ctors
                 in (OtherwiseGuard "OTHERWISE", Lanes.otherwiseLabel scr cs, [], [], cs)
         recordAtomInputRefs lane refs
-        body' <- withBound binders refs (go CtxNone (prep body))
+        body' <- withBound binders refs (go CtxNone =<< prep body)
         pure $ V.MkConsiderArm armId (Just (V.MkName lane label))
           (Just (generateAtomId functionName label refs)) armGuard binds covers body'
       pure $ V.Consider vid scr arms (Lanes.considerMissing cfg.missingCases ctors ann branches)
@@ -519,11 +554,11 @@ translateExpr simp = go CtxNone . prep
       vid <- getFresh
       arms <- for rows \ (c, b) -> do
         armId <- getFresh
-        c' <- go CtxNone (prep c)
-        b' <- go CtxNone (prep b)
+        c' <- go CtxNone =<< prep c
+        b' <- go CtxNone =<< prep b
         pure (V.MkConsiderArm armId Nothing Nothing (ConditionGuard c') [] [] b')
       elseId <- getFresh
-      f' <- go CtxNone (prep fallback)
+      f' <- go CtxNone =<< prep fallback
       pure $ V.Consider vid "" (arms <> [V.MkConsiderArm elseId Nothing Nothing (OtherwiseGuard keyword) [] [] f']) []
 
 -- | Is every arm BOOLEAN? An arm of a BOOLEAN expression is.

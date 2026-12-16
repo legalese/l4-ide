@@ -7,7 +7,7 @@
   interface Props {
     model: LadderModel
     onunfold?: (unique: number) => void
-    simplified?: { on: boolean; toggle: () => void }
+    simplified?: { on: boolean; available?: boolean; toggle: () => void }
   }
   let props: Props = $props()
 </script>

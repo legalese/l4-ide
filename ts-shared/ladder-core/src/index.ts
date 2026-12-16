@@ -13,6 +13,7 @@ export {
   verdictFor,
   lanesOf,
   considerOf,
+  nodeValues,
 } from "./layout.js";
 export { considerOutcome, and3, not3 } from "./consider.js";
 export type { ConsiderKind, ConsiderOutcome } from "./consider.js";

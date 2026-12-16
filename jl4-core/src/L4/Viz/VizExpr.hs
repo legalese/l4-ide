@@ -22,7 +22,7 @@ module L4.Viz.VizExpr
 import Base
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson
-import Data.Aeson ((.=), (.:))
+import Data.Aeson ((.=), (.:), (.:?))
 
 -- | Versioned document identifier.
 -- Serializes identically to LSP's VersionedTextDocumentIdentifier.
@@ -42,14 +42,20 @@ instance Aeson.FromJSON VersionedDocId where
 data RenderAsLadderInfo = MkRenderAsLadderInfo
   { verDocId :: VersionedDocId
   , funDecl  :: FunDecl
+  , simplifies :: Maybe Bool
+    -- ^ Whether the other "Simplified" setting would draw the rule
+    -- differently, when the server has checked: the editor offers the
+    -- switch only then.
   }
   deriving stock (Show, Generic, Eq)
 
 instance Aeson.ToJSON RenderAsLadderInfo where
-  toJSON r = Aeson.object ["verDocId" .= r.verDocId, "funDecl" .= r.funDecl]
+  toJSON r = Aeson.object $
+    ["verDocId" .= r.verDocId, "funDecl" .= r.funDecl]
+      <> maybe [] (\b -> ["simplifies" .= b]) r.simplifies
 instance Aeson.FromJSON RenderAsLadderInfo where
   parseJSON = Aeson.withObject "RenderAsLadderInfo" $ \o ->
-    MkRenderAsLadderInfo <$> o .: "verDocId" <*> o .: "funDecl"
+    MkRenderAsLadderInfo <$> o .: "verDocId" <*> o .: "funDecl" <*> o .:? "simplifies"
 
 type Unique = Int
 
@@ -72,17 +78,21 @@ data FunDecl = MkFunDecl
   , fnName :: Name
   , params :: [Name]
   , body   :: IRExpr
+  , fnHead :: Maybe Text
+  -- ^ The DECIDE's head as written, its arguments in place
+  -- (@a `is before` b@), on one line. Absent when it cannot be read
+  -- back from the source.
   }
   deriving stock (Show, Eq, Generic)
 
 instance Aeson.ToJSON FunDecl where
-  toJSON f = Aeson.object
+  toJSON f = Aeson.object $
     [ "$type" .= ("FunDecl" :: Text), "id" .= f.id
     , "name" .= f.fnName, "params" .= f.params, "body" .= f.body
-    ]
+    ] <> maybe [] (\h -> ["head" .= h]) f.fnHead
 instance Aeson.FromJSON FunDecl where
   parseJSON = Aeson.withObject "FunDecl" $ \o ->
-    MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body"
+    MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body" <*> o .:? "head"
 
 -- | InertContext indicates whether an Inert element is inside an AND or OR chain.
 data InertContext = InertAnd | InertOr

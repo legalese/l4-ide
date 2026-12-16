@@ -117,6 +117,10 @@ export interface FunDecl extends IRNode {
   readonly name: Name
   readonly params: readonly Name[] // TODO: Will worry about adding type info later
   readonly body: IRExpr
+  /** The DECIDE's head as written, its arguments in place (`a \`is before\` b`),
+   *  on one line; an input only the GIVEN names follows as `OF input`. Absent from older
+   *  servers. */
+  readonly head?: string
 }
 
 /** The Ladder graph visualizer focuses on boolean formulas. */
@@ -329,6 +333,7 @@ export const FunDecl = Schema.Struct({
   name: Name,
   params: Schema.Array(Name),
   body: IRExpr,
+  head: Schema.optional(Schema.String),
 }).annotations({ identifier: 'FunDecl' })
 
 export const And = Schema.Struct({
@@ -472,6 +477,9 @@ export type RenderAsLadderInfo = Schema.Schema.Type<typeof RenderAsLadderInfo>
 export const RenderAsLadderInfo = Schema.Struct({
   verDocId: VersionedDocId,
   funDecl: FunDecl,
+  /** Whether the other "Simplified" setting would draw the rule differently, when the
+   *  server has checked. The editor offers the switch only then. */
+  simplifies: Schema.optional(Schema.Boolean),
 }).annotations({ identifier: 'RenderAsLadderInfo' })
 
 /*************************

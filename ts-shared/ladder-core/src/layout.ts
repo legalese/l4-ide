@@ -308,6 +308,18 @@ function nodeValue(
   return v;
 }
 
+/** Every node's three-valued value under `valuation`, as the picture reads it: a group's
+ *  value derives from its children unless the valuation pins it, and a CONSIDER follows
+ *  `considerOutcome`. */
+export function nodeValues(
+  body: IRExpr,
+  valuation: ReadonlyMap<NodeId, UBoolValue>,
+): Map<NodeId, UBoolValue> {
+  const out = new Map<NodeId, UBoolValue>();
+  nodeValue(body, valuation, out);
+  return out;
+}
+
 /** The lanes of a CONSIDER (`Or.consider`), in order. */
 export function lanesOf(e: Or): And[] {
   return e.args.filter(

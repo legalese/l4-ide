@@ -26,6 +26,7 @@ module L4.Viz.Ladder
     -- * Utilities (shared with LSP)
   , generateAtomId
   , rebindInputRefs
+  , decideHead
   ) where
 
 import Base
@@ -50,6 +51,7 @@ import L4.Annotation
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
 import L4.Syntax
 import L4.Print (prettyLayout)
+import L4.ExactPrint (exactprint)
 import qualified L4.Transform as Transform (simplify, inlineLetsForViz, letInliningNodeBudget, clauseGroupLadderBudget, holdsGeneratedNodes, writtenAsClauses)
 import L4.Desugar
 import L4.Viz.VizExpr (RenderAsLadderInfo(..), VersionedDocId(..), FunDecl(..), IRExpr, InertContext(..), ID(..), UBoolValue(..), ArmGuard(..))
@@ -341,10 +343,39 @@ findDecideByName mod' targetName =
 ------------------------------------------------------
 
 vizProgram :: VersionedDocId -> Decide Resolved -> Viz RenderAsLadderInfo
-vizProgram verDocId decide = MkRenderAsLadderInfo verDocId <$> translateDecide decide
+vizProgram verDocId decide = (\fd -> MkRenderAsLadderInfo verDocId fd Nothing) <$> translateDecide decide
+
+-- | A DECIDE's head as written, its arguments in place (@a `is before` b@),
+-- on one line; 'Nothing' when it cannot be read back.
+--
+-- The type checker puts a mixfix head's name first and its arguments after
+-- it, so the head is printed word by word, each word where the source has it.
+-- An input the head does not write (only the GIVEN names it) follows the
+-- name as a call would give it: @`is eligible` OF applicant@.
+decideHead :: AppForm Resolved -> Maybe Text
+decideHead (MkAppForm _ n ns _) = do
+  name <- written n
+  let args = [(r, written r) | r <- ns]
+      inPlace = name : [w | (_, Just w) <- args]
+      unwritten = [label r | (r, Nothing) <- args]
+      shown = Text.unwords (map snd (List.sortOn fst inPlace))
+  pure $ case unwritten of
+    [] -> shown
+    _ -> shown <> " OF " <> Text.intercalate ", " unwritten
+  where
+    written :: Resolved -> Maybe (SrcPos, Text)
+    written r = do
+      range <- rangeOf r
+      t <- either (const Nothing) Just (exactprint r)
+      let ws = Text.words t
+      guard (not (null ws))
+      pure (range.start, Text.unwords ws)
+
+    label :: Resolved -> Text
+    label r = (mkPrettyVizName r).label
 
 translateDecide :: Decide Resolved -> Viz FunDecl
-translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funResolved appArgs _) body0) = do
+translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) appForm@(MkAppForm _ funResolved appArgs _) body0) = do
   -- Asked before anything is read through: a rule that returns a number is not
   -- too large to draw, it is not a ladder at all.
   unlessM (hasBooleanType (getAnno body0)) $
@@ -380,7 +411,7 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
   -- @_@), is drawn as it always was.
   when (readsThrough && VizExpr.irExceeds Transform.clauseGroupLadderBudget vizBody) $
     throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
-  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody
+  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody (decideHead appForm)
   where
     paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [VizExpr.Name]
     paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =

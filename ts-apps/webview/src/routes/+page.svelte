@@ -30,6 +30,8 @@
   let model: LadderModel | undefined = $state.raw()
   let info: RenderAsLadderInfo | undefined
   let simplified = $state(false)
+  /** Whether the other Simplified setting draws this rule differently (the server checks). */
+  let simplifies: boolean | undefined = $state()
   let error: string | undefined = $state()
 
   /** A rule's ladder, with the answers given so far when it is the same rule. */
@@ -49,6 +51,7 @@
     if (carried) m.applyAnswers(carried)
     m.setDeclined(await declineOf(next))
     info = next
+    simplifies = next.simplifies
     model = m
     error = undefined
   }
@@ -119,7 +122,11 @@
     <LadderView
       {model}
       onunfold={unfold}
-      simplified={{ on: simplified, toggle: toggleSimplify }}
+      simplified={{
+        on: simplified,
+        available: simplifies,
+        toggle: toggleSimplify,
+      }}
     />
   {:else}
     <p class="waiting">Loading the decision graph…</p>

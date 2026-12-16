@@ -58,9 +58,10 @@ export interface DrawOptions {
   readonly orient?: Orient
 }
 
-/** A label as the editor shows it: the backticks that quote L4 names go. */
+/** A label as the editor shows it: the backticks that quote L4 names go, and a label written
+ *  over several lines is shown on one. */
 export function displayLabel(label: string): string {
-  return label.replace(/`/g, '')
+  return label.replace(/`/g, '').replace(/\s+/g, ' ').trim()
 }
 
 /** The decoded tree with every label as the editor shows it; ids unchanged. */
@@ -68,10 +69,23 @@ function forDisplay(fn: FunDecl): FunDecl {
   const go = (e: IRExpr): IRExpr => {
     switch (e.$type) {
       case 'And':
+        return {
+          ...e,
+          ...(e.label !== undefined ? { label: displayLabel(e.label) } : {}),
+          args: e.args.map(go),
+        }
       case 'Or':
         return {
           ...e,
           ...(e.label !== undefined ? { label: displayLabel(e.label) } : {}),
+          ...(e.consider
+            ? {
+                consider: {
+                  ...e.consider,
+                  scrutinee: displayLabel(e.consider.scrutinee),
+                },
+              }
+            : {}),
           args: e.args.map(go),
         }
       case 'Not':
@@ -81,10 +95,34 @@ function forDisplay(fn: FunDecl): FunDecl {
       case 'InertE':
         return { ...e, text: displayLabel(e.text) }
       default:
-        return { ...e, label: displayLabel(e.label) }
+        return {
+          ...e,
+          label: displayLabel(e.label),
+          ...(e.chipCase
+            ? {
+                chipCase: {
+                  pattern: displayLabel(e.chipCase.pattern),
+                  binds: e.chipCase.binds.map(displayLabel),
+                  covers: e.chipCase.covers.map(displayLabel),
+                },
+              }
+            : {}),
+        }
     }
   }
   return { ...fn, name: displayLabel(fn.name), body: go(fn.body) }
+}
+
+/**
+ * The rule's head as the bar shows it: as written, its arguments in place
+ * (`a is before b`), or from its name and inputs when the server does not send it.
+ */
+function headOf(fn: VizFunDecl): string {
+  if (fn.head) return displayLabel(fn.head)
+  const name = displayLabel(fn.name.label)
+  return fn.params.length
+    ? `${name} OF ${fn.params.map((p) => displayLabel(p.label)).join(', ')}`
+    : name
 }
 
 interface Snapshot {
@@ -114,6 +152,8 @@ export class LadderModel {
   #labelByUnique: Map<Unique, string> | null = null
   /** The tree the editor lays out: `decoded.fn` with labels as shown (`displayLabel`). */
   readonly drawn: FunDecl
+  /** The rule's head, its arguments in place, as the bar shows it. */
+  readonly head: string
   /** Each case chip's unique, mapped to its CONSIDER, so a CONSIDER counts as one question. */
   readonly #considerByUnique = new Map<Unique, NodeId>()
   #history: Snapshot[] = []
@@ -126,6 +166,7 @@ export class LadderModel {
   constructor(funDecl: VizFunDecl, deps: LadderModelDeps) {
     this.decoded = fromVizFunDecl(funDecl)
     this.drawn = forDisplay(this.decoded.fn)
+    this.head = headOf(funDecl)
     this.#evalExpr = veExprToEvExpr(funDecl.body)
     this.#analyzer = new PartialEvalAnalyzer(funDecl.body)
     this.#deps = deps
