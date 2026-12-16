@@ -29,6 +29,7 @@ module L4.Nlg (
   constantWordings,
   constantSlots,
   constantSlotsInside,
+  textNlg,
   inlineActWordings,
   substituteNlgCalls,
   substituteNlgCall,
@@ -1613,6 +1614,10 @@ textSlots keep texts nlg = Map.fromList
   , keep u
   , Just t <- [Map.lookup u texts]
   ]
+
+-- | A wording that is these words and has no slot.
+textNlg :: Text -> Nlg
+textNlg t = MkResolvedNlg emptyAnno Nothing [MkNlgText emptyAnno (escapeNlgText t)]
 
 -- | The text of a fragment is decoded again when the sentence is read.
 escapeNlgText :: Text -> Text

@@ -60,10 +60,10 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExpr, carameliseNode)
 import L4.Export (isExportedDecide)
 import L4.Mixfix (MixfixInfo (..), MixfixPatternToken (..))
-import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, constantWordings, constantSlots, constantSlotsInside, inlineActWordings, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
+import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, constantWordings, constantSlots, constantSlotsInside, textNlg, inlineActWordings, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
 import qualified L4.Nlg as Nlg
 import L4.Syntax
-import L4.Names (stripSectionBinderElaborations)
+import L4.Names (isSectionBinderElaboration, sectionGivenNames, stripSectionBinderElaborations)
 import L4.TypeCheck.Environment (booleanUnique, datetimeUnique, dateUnique, listUnique, maybeUnique, numberUnique, stringUnique, timeUnique)
 import L4.TypeCheck.Types (CheckInfo (..), FunTypeSig (..), MixfixRegistry (..))
 import L4.Utils.Ratio (prettyRatio)
@@ -283,24 +283,45 @@ data Reading = MkReading
     -- The rule reads them as inputs of its own, so in a slot they read as blanks
     -- too ('slotText'). By name: a reference to one resolves to the checker's
     -- elaboration of it, which the document has stripped.
+  , rdGlosses    :: !(Map.Map Unique Text)
+    -- ^ What an input of type BOOLEAN that carries an @\@nlg@ wording reads as,
+    -- where the input is read as a condition ('glossConditions').
   , rdNested     :: !(Set.Set SrcRange)
     -- ^ Where the expression being read has something that reads as more than
     -- one thing ('isCompoundNode', 'nestedCalls'). The rewrite works from the
     -- leaves up, so by the time a mixfix call fills its slots such an argument
     -- may already be text; this is how 'slotArg' still knows what it was.
+  , rdSectionInputs :: !(Set.Set Unique)
+    -- ^ The inputs of the section GIVENs a rule sits under.
+  , rdInputs     :: !(Map.Map Unique InputWords)
+    -- ^ Every input the rule being read can read, its own and the sections', for
+    -- 'readInputs'.
   }
 
 noReading :: Reading
-noReading = MkReading (nlgFnInfo []) Map.empty Set.empty Map.empty Set.empty Set.empty Set.empty
+noReading = MkReading (nlgFnInfo []) Map.empty Set.empty Map.empty Set.empty Set.empty Map.empty Set.empty Set.empty Map.empty
+
+-- | An input a rule can read, as far as telling it from the others goes.
+data InputWords = MkInputWords
+  { iwName    :: !Text
+    -- ^ How it reads by its name.
+  , iwWording :: !(Maybe Text)
+    -- ^ How it reads by its wording, where it has one that is read: a rule's
+    -- input of type BOOLEAN, or a section GIVEN's input.
+  , iwSection :: !(Maybe Bool)
+    -- ^ For a section GIVEN's input: whether its wording names a constant.
+  }
 
 extractUnits :: Module Resolved -> [Unit]
-extractUnits (MkModule _ _ section) = goSection Set.empty section
+extractUnits (MkModule _ _ section) = goSection (Set.empty, Set.empty) section
  where
   -- The scope carries the section GIVEN inputs a declaration can read: its own
   -- section's and every enclosing one's.
-  goSection scope (MkSection _ _ _ mgiven decls) =
-    concatMap (goDecl (scope <> givenScalarNames mgiven)) decls
-  goDecl :: Set.Set Text -> TopDecl Resolved -> [Unit]
+  goSection (scope, inputs) (MkSection _ _ _ mgiven decls) =
+    concatMap (goDecl (scope <> givenScalarNames mgiven, inputs <> givenUniques mgiven)) decls
+  givenUniques = maybe Set.empty \ (MkGivenSig _ names) ->
+    Set.fromList [ getUnique r | MkOptionallyTypedName _ r _ _ <- names ]
+  goDecl :: (Set.Set Text, Set.Set Unique) -> TopDecl Resolved -> [Unit]
   goDecl scope = \case
     Decide ann d  -> [mkUnit scope ann RuleUnit (decideApp d) (UDecide d)]
     Declare ann d -> [mkUnit scope ann TypeUnit (declareApp d) (UDeclare d)]
@@ -309,7 +330,7 @@ extractUnits (MkModule _ _ section) = goSection Set.empty section
     Directive{} -> []
     Import{}    -> []
     Timezone{}  -> []
-  mkUnit scope ann kind appHead decl =
+  mkUnit (scope, inputs) ann kind appHead decl =
     MkUnit
       { uPrimary = getUnique appHead
       , uModule  = (getUnique appHead).moduleUri
@@ -320,13 +341,13 @@ extractUnits (MkModule _ _ section) = goSection Set.empty section
       , uDecl    = decl
       , uTopAnno = ann
       , uCalls   = Set.empty
-      , uReading = noReading { rdSectionBlanks = scope }
+      , uReading = noReading { rdSectionBlanks = scope, rdSectionInputs = inputs }
       }
 
 -- | All renderable units across the open module and its dependencies, with
 -- mixfix headings fixed up and @\@nlg@ calls expanded.
-allUnits :: Map.Map Unique Text -> Map.Map Unique [MixfixSlot] -> Module Resolved -> [Module Resolved] -> [Unit]
-allUnits headings patterns mainModule deps =
+allUnits :: Map.Map Unique Text -> Map.Map Unique [MixfixSlot] -> Map.Map Unique InputWords -> Module Resolved -> [Module Resolved] -> [Unit]
+allUnits headings patterns sections mainModule deps =
   let mods  = mainModule : deps
       fnInfo = nlgFnInfo mods
       -- The constructors with a wording are read by a slot that names one, and
@@ -337,9 +358,12 @@ allUnits headings patterns mainModule deps =
       -- by its name: a record can be named like a rule that has a herald.
       calls = Map.keysSet fnInfo.nlgSentences <> fnInfo.nlgLeadIns
       reading = MkReading info (ruleResults mods) (booleanFields mods) patterns
-                  Set.empty Set.empty Set.empty
+                  Set.empty Set.empty Map.empty Set.empty Set.empty Map.empty
   in map (\u -> (mapUnitBody (inlineActWordings info . normalizePositionalRecords ctors) . fixMixfixHeading headings $ u)
-                  { uCalls = calls, uReading = reading { rdSectionBlanks = u.uReading.rdSectionBlanks } })
+                  { uCalls = calls, uReading = reading { rdSectionBlanks = u.uReading.rdSectionBlanks
+                                                       , rdSectionInputs = u.uReading.rdSectionInputs
+                                                       , rdInputs = Map.restrictKeys sections
+                                                           (u.uReading.rdSectionInputs <> u.uRefs) } })
        (extractUnits mainModule <> concatMap extractUnits deps)
 
 -- | Every rule and whether it gives a BOOLEAN, keyed by the definition a call
@@ -601,7 +625,9 @@ buildDocument cfg mainModule0 deps0 =
   deps       = map stripSectionBinderElaborations deps0
   (title, bodySection) = documentTitleAndBody mainModule
   mainUri = moduleUri' mainModule
-  units   = allUnits cfg.mixfixHeadings cfg.mixfixPatterns mainModule deps
+  sections = sectionInputWords wordings (mainModule0 : deps0)
+  listed   = sectionListing wordings sections
+  units   = allUnits cfg.mixfixHeadings cfg.mixfixPatterns sections mainModule deps
   -- What each rule and each constant with an @nlg reads as: the table 'allUnits'
   -- reads the rules' sentences from, for the inputs' wording read outside a rule.
   wordings = nlgFnInfo (mainModule : deps) <> constantWordings (mainModule : deps)
@@ -661,7 +687,7 @@ buildDocument cfg mainModule0 deps0 =
   -- rules each become a top-level section ("§ 1 Definitions", "§ 2 Provisions",
   -- …) so they appear in the table of contents under a heading, rather than as
   -- unlabelled prose under the title.
-  mainSections = mapMaybe pruneSection (bodyToSections wordings rankOf blockByUnique bodySection)
+  mainSections = mapMaybe pruneSection (bodyToSections listed rankOf blockByUnique bodySection)
   (ownSections, schedules) = withSchedules mainSections
 
   -- An imported module that carries its own section title renders directly as a
@@ -674,7 +700,7 @@ buildDocument cfg mainModule0 deps0 =
     [ (importHasSectionTitle md, s)
     | uri <- importedModuleOrder
     , Just md <- [Map.lookup uri modByUri]
-    , Just s  <- [pruneSection (buildImportSection wordings rankOf blockByUnique uri md)]
+    , Just s  <- [pruneSection (buildImportSection listed rankOf blockByUnique uri md)]
     ]
   importedSections =
     [ s | (True, s) <- importedRendered ]
@@ -690,7 +716,7 @@ buildDocument cfg mainModule0 deps0 =
 
 -- | Build one section subtree, leaving 'sectionNumber' blank — numbering is a
 -- separate post-pass ('renumberSections') run after empty sections are pruned.
-toDocSection :: NlgFnInfo -> Bool -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> DocSection
+toDocSection :: SectionListing -> Bool -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> DocSection
 toDocSection wordings imported rankOf bmap (MkSection _ mName _ mgiven decls) =
   let own  = orderedBlocks bmap decls
       subs = [ toDocSection wordings imported rankOf bmap s | Section _ s <- decls ]
@@ -705,6 +731,16 @@ toDocSection wordings imported rankOf bmap (MkSection _ mName _ mgiven decls) =
     , sectionSubs    = subs
     }
 
+-- | What a section GIVEN's input is listed as, where it has a wording.
+type SectionListing = Resolved -> Maybe Text
+
+-- | The wording a section GIVEN's input is listed by: the GIVEN's own, with the
+-- constants it names read by theirs ('sectionInputWords').
+sectionListing :: NlgFnInfo -> Map.Map Unique InputWords -> SectionListing
+sectionListing wordings sections r
+  | Just (MkInputWords _ (Just w) (Just True)) <- Map.lookup (getUnique r) sections = Just w
+  | otherwise = (\nlg -> renderNlgWith (constantSlots wordings nlg) nlg) <$> (getActual r ^. annoOf % annNlg)
+
 -- | A section GIVEN's inputs, as the document states what it takes as given.
 --
 -- unstable writes an input that the rules under a heading share as a section
@@ -716,7 +752,7 @@ toDocSection wordings imported rankOf bmap (MkSection _ mName _ mgiven decls) =
 -- nowhere. Each reads as an ASSUME does: its name, or its @\@nlg@ wording, and
 -- its built-in type in brackets. Assumed, not ruled (2026-11-01): a TYPICALLY default is
 -- not stated.
-givenBlocks :: NlgFnInfo -> Bool -> Maybe (GivenSig Resolved) -> [Block]
+givenBlocks :: SectionListing -> Bool -> Maybe (GivenSig Resolved) -> [Block]
 givenBlocks wordings imported = \case
   Nothing -> []
   Just (MkGivenSig _ names) ->
@@ -724,7 +760,7 @@ givenBlocks wordings imported = \case
         { blockId           = uniqueId (getUnique r)
         , blockKind         = AssumptionUnit
         , blockHeading      = resolvedText r
-        , blockSentence     = (\nlg -> renderNlgWith (constantSlots wordings nlg) nlg) <$> (getActual r ^. annoOf % annNlg)
+        , blockSentence     = wordings r
         , blockConnector    = ""
         , blockBody         = inputTypeBody mty
         , blockRenderedAs   = RenderedInline
@@ -780,7 +816,7 @@ unlabelledIfAlone = \case
 -- definitions / assumptions / rules each become a headed section (so they
 -- carry a § number and a TOC entry); any explicit @SECTION@ markers follow as
 -- further top-level sections.
-bodyToSections :: NlgFnInfo -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> [DocSection]
+bodyToSections :: SectionListing -> (Block -> Int) -> Map.Map Unique Block -> Section Resolved -> [DocSection]
 bodyToSections wordings rankOf bmap (MkSection _ _ _ mgiven decls) =
   let groups = groupByKind rankOf (givenBlocks wordings False mgiven <> orderedBlocks bmap decls)
       (front, rules) = List.partition (\g -> g.groupLabel /= Just "Provisions" && isJust g.groupLabel) groups
@@ -1121,11 +1157,16 @@ unitRendering imported u = case u.uDecl of
     -- render as an attached "where:" block.
     | otherwise ->
         let subst              = paramSubst tysig
-            reading            = u.uReading { rdBlanks = scalarInputs tysig }
+            inputs             = u.uReading.rdInputs <> ruleInputs u.uReading.rdHeralds tysig
+            (glosses, shared)  = readInputs inputs
+            reading            = u.uReading { rdBlanks = scalarInputs tysig
+                                            , rdInputs = inputs
+                                            , rdGlosses = glosses }
             -- Normalised first: until then an AND can sit inside a call's
             -- argument, and phrasing that argument would swallow the condition.
             (inner, locals)    = peelWhere (distributeCalls (carameliseExpr (clauseLayout body)))
             read'              = collapseTruth . rewriteWith reading . substParams subst
+                                   . bracketInline . glossConditions glosses . rereadShared shared
             (conn0, mainClause) = decideRendering u.uCalls tysig (read' inner)
             -- An @nlg that ends in a comma or a colon leads the clauses of a
             -- contract; it is not a subject for "provides that" to follow
@@ -1303,11 +1344,138 @@ localDefClause :: Reading -> Set.Set Unique -> Map.Map Unique Text -> LocalDecl 
 localDefClause reading calls outerSubst = \case
   LocalDecide _ d@(MkDecide _ ltysig _ lbody) ->
     let subst          = Map.union (paramSubst ltysig) outerSubst
-        localReading   = reading { rdBlanks = reading.rdBlanks <> scalarInputs ltysig }
+        inputs         = reading.rdInputs <> ruleInputs reading.rdHeralds ltysig
+        (glosses, shared) = readInputs inputs
+        localReading   = reading { rdBlanks  = reading.rdBlanks <> scalarInputs ltysig
+                                 , rdInputs  = inputs
+                                 , rdGlosses = glosses }
         (conn, clause) = decideRendering calls ltysig
-                           (collapseTruth (rewriteWith localReading (substParams subst (distributeCalls (carameliseExpr lbody)))))
+                           (collapseTruth (rewriteWith localReading
+                             (substParams subst (bracketInline (glossConditions glosses
+                               (rereadShared shared (distributeCalls (carameliseExpr lbody))))))))
     in Just (resolvedText (decideApp d), conn, clause)
   LocalAssume{} -> Nothing
+
+-- | A rule's own inputs: each reads by the phrase 'paramSubst' gives its name,
+-- and one of type BOOLEAN with an @\@nlg@ wording reads by that where it is a
+-- condition, with the constants it names read by theirs ('constantSlots').
+--
+-- Told by the type's unique, as 'givenBlocks' tells a built-in type, and not by
+-- the type's name, which a record of the same name would share.
+ruleInputs :: NlgFnInfo -> TypeSig Resolved -> Map.Map Unique InputWords
+ruleInputs wordings sig@(MkTypeSig _ (MkGivenSig _ names) _) = Map.fromList
+  [ (u, MkInputWords (Map.findWithDefault (resolvedText r) u phrases) (wording r mty) Nothing)
+  | MkOptionallyTypedName _ r mty _ <- names
+  , let u = getUnique r
+  ]
+ where
+  phrases = paramSubst sig
+  wording r = \case
+    Just (TyApp _ ty [])
+      | getUnique ty == booleanUnique
+      , Just nlg <- getActual r ^. annoOf % annNlg ->
+          Just (normalizeWs (renderNlgWith (constantSlots wordings nlg) nlg))
+    _ -> Nothing
+
+-- | The inputs of every section GIVEN. Their wording is read from the checker's
+-- elaboration of each, whose slots are resolved; the GIVEN's own copy is as
+-- parsed, and a slot in it reads as the name.
+sectionInputWords :: NlgFnInfo -> [Module Resolved] -> Map.Map Unique InputWords
+sectionInputWords wordings mods = Map.fromList
+  [ (getUnique n, inputOf n)
+  | MkModule _ _ root <- mods
+  , MkSection _ _ _ mgiven decls <- sectionsIn root
+  , d@(Assume _ (MkAssume _ _ (MkAppForm _ n [] _) _ _)) <- decls
+  , isSectionBinderElaboration (sectionGivenNames mgiven) d
+  ]
+ where
+  sectionsIn s@(MkSection _ _ _ _ decls) = s : concat [ sectionsIn x | Section _ x <- decls ]
+  inputOf n = case getActual n ^. annoOf % annNlg of
+    Nothing  -> MkInputWords (spaceCamel (cleanParam (resolvedText n))) Nothing (Just False)
+    Just nlg ->
+      let constants = constantSlots wordings nlg
+      in MkInputWords (spaceCamel (cleanParam (resolvedText n)))
+           (Just (normalizeWs (renderNlgWith constants nlg))) (Just (not (Map.null constants)))
+
+-- | How the inputs a rule can read are read, so that no two of them read the same
+-- where they are conditions. An input whose wording is another input's wording,
+-- or another input's name, reads by its name (assumed, not ruled, decided by
+-- Claude 2026-12-17, pending Meng's review).
+--
+-- The first result is for a rule's own inputs, what each reads as where it is a
+-- condition ('glossConditions'). The second is for the section GIVENs' inputs,
+-- which already read by their wording wherever they are read: the ones to be
+-- read otherwise, with the words they are to read as, or 'Nothing' for the name
+-- ('rereadShared').
+readInputs :: Map.Map Unique InputWords -> (Map.Map Unique Text, Map.Map Unique (Maybe Nlg))
+readInputs inputs =
+  ( Map.fromList
+      [ (u, w) | (u, i) <- Map.toList inputs, isNothing i.iwSection, Just w <- [i.iwWording], not (shared u w) ]
+  , Map.fromList
+      [ (u, if shared u w then Nothing else Just (textNlg w))
+      | (u, i) <- Map.toList inputs
+      , Just namesConstant <- [i.iwSection]
+      , Just w <- [i.iwWording]
+      , namesConstant || shared u w
+      ]
+  )
+ where
+  shared u w = any (\(v, o) -> v /= u && (same w o.iwName || maybe False (same w) o.iwWording)) (Map.toList inputs)
+  same a b = key a == key b
+  key = Text.toLower . normalizeWs . Text.filter (/= '`')
+
+-- | Read the section inputs in @uses@ by the words given there, or by name, at
+-- every place the rule reads them.
+rereadShared :: Map.Map Unique (Maybe Nlg) -> Expr Resolved -> Expr Resolved
+rereadShared uses
+  | Map.null uses = id
+  | otherwise     = transformOf (gplate @(Expr Resolved)) $ \case
+      App ann n [] | Just w <- Map.lookup (getUnique n) uses -> App ann (reword w n) []
+      Var ann n | Just w <- Map.lookup (getUnique n) uses -> Var ann (reword w n)
+      e -> e
+ where
+  reword w = \case
+    Ref a u o      -> Ref (named a) u (named o)
+    Def u a        -> Def u (named a)
+    OutOfScope u a -> OutOfScope u (named a)
+   where
+    named (MkName anno raw) = MkName (set annNlg w (set annNlgAlts [] anno)) raw
+
+-- | An input of type BOOLEAN with a wording, read as the condition of an @IF@, a
+-- @BRANCH@ or a @PROVIDED@, reads as its wording: "the Borrower has asked for a
+-- statement" and not the name it is given in the rule (smucclaw/l4-ide#1143). A
+-- @PROVIDED@ is read with them so that one clause does not read an input two ways
+-- (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review: the
+-- issue names @IF@ and @BRANCH@). So does one inside the
+-- condition's @AND@, @OR@ and @NOT@, which are the condition's own structure
+-- (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review: a
+-- condition of two inputs would otherwise read one by its wording and one by its
+-- name).
+--
+-- Done before 'substParams', which would make the input's name into text. An input
+-- anywhere else, such as the argument of a call or the whole body of a rule, is
+-- left as it was.
+glossConditions :: Map.Map Unique Text -> Expr Resolved -> Expr Resolved
+glossConditions glosses
+  | Map.null glosses = id
+  | otherwise        =
+      transformOf (gplate @(Expr Resolved)) branching
+        . over (gplate @(RAction Resolved)) provided
+ where
+  branching = \case
+    IfThenElse ann c t f -> IfThenElse ann (gloss c) t f
+    MultiWayIf ann gs o  -> MultiWayIf ann [ MkGuardedExpr gann (gloss c) b | MkGuardedExpr gann c b <- gs ] o
+    e                    -> e
+  provided (MkAction ann modal pat prov) = MkAction ann modal pat (gloss <$> prov)
+  gloss = \case
+    App ann n []
+      | Just t <- Map.lookup (getUnique n) glosses -> Inert (set annNlg (Just (textNlg t)) ann) t InertCtxNone
+    And ann a b  -> And ann (gloss a) (gloss b)
+    Or ann a b   -> Or ann (gloss a) (gloss b)
+    RAnd ann a b -> RAnd ann (gloss a) (gloss b)
+    ROr ann a b  -> ROr ann (gloss a) (gloss b)
+    Not ann e    -> Not ann (gloss e)
+    e            -> e
 
 -- | Map each GIVEN parameter to a readable noun phrase. A short or generic name
 -- of a record or enum takes its type's name, so @p@ reads "the payment" and
@@ -1571,6 +1739,59 @@ toClause e0 = case carameliseNode e0 of
     _                     -> CIf acc (Just (toClause f))
   branchPair (MkBranch _ lhs body) = (branchLhsText lhs, toClause body)
 
+-- | Whether an operand reads as an input's wording: the words 'glossConditions'
+-- put in for a rule's input, or a section input, which reads by its own. A
+-- constant's, a record field's and a call's sentence are spliced in later and are
+-- not seen here.
+glossedLeaf :: Expr Resolved -> Bool
+glossedLeaf = \case
+  Inert ann _ _ -> isJust (ann ^. annNlg)
+  App _ n []    -> worded n
+  Var _ n       -> worded n
+  _             -> False
+ where
+  worded n = isJust (getActual n ^. annoOf % annNlg) || isJust (getOriginal n ^. annoOf % annNlg)
+
+-- | Put brackets round each operand of an AND, an OR or a NOT that reads from a
+-- wording ('glossedLeaf'), for a condition read as part of a line, as in a formula
+-- or an argument.
+bracketGlosses :: Expr Resolved -> Expr Resolved
+bracketGlosses = transformOf (gplate @(Expr Resolved)) $ \case
+  And ann a b  -> And ann (delimited a) (delimited b)
+  Or ann a b   -> Or ann (delimited a) (delimited b)
+  RAnd ann a b -> RAnd ann (delimited a) (delimited b)
+  ROr ann a b  -> ROr ann (delimited a) (delimited b)
+  Not ann a    -> Not ann (delimited a)
+  e            -> e
+ where
+  delimited x
+    | glossedLeaf x = Inert emptyAnno (delimitGloss x (inlineProse x)) InertCtxNone
+    | otherwise     = x
+
+-- | 'bracketGlosses' under the nodes that are read as part of a line. Done before
+-- 'rewriteWith', which turns such a node into text.
+bracketInline :: Expr Resolved -> Expr Resolved
+bracketInline = transformOf (gplate @(Expr Resolved)) $ \e -> if inLine e then bracketGlosses e else e
+ where
+  inLine = \case
+    Plus{}      -> True
+    Minus{}     -> True
+    Times{}     -> True
+    DividedBy{} -> True
+    Modulo{}    -> True
+    Equals{}    -> True
+    Geq{}       -> True
+    Leq{}       -> True
+    Gt{}        -> True
+    Lt{}        -> True
+    Implies{}   -> True
+    Concat{}    -> True
+    AsString{}  -> True
+    Update{}    -> True
+    App _ _ (_ : _) -> True
+    AppNamed{}  -> True
+    _           -> False
+
 -- | A function applied to a single control-flow argument distributes over that
 -- argument's branches: "the day before (CONSIDER … THEN x …)" lays out as a case
 -- tree whose leaves are "the day before x", a readable outline rather than one
@@ -1771,7 +1992,7 @@ condText e = case carameliseNode e of
       | isOrNode n  -> case oneOfParts n of
           Just (lhs, rhs) -> lhs <> " " <> fw "is not one of" <> " " <> orList rhs
           Nothing         -> noneOfText (flattenOr n)
-    n            -> notStatement (condText n)
+    n            -> notStatement (delimitGloss n (condText n))
   Geq _ a b            -> side a <> " " <> fw "is at least" <> " " <> side b
   Leq _ a b            -> side a <> " " <> fw "is at most" <> " " <> side b
   Gt _ a b             -> side a <> " " <> fw "is more than" <> " " <> side b
@@ -1878,9 +2099,17 @@ itemText e
 boundedCond :: Expr Resolved -> Text
 boundedCond e
   | runsOn e t = "(" <> t <> ")"
-  | otherwise  = t
+  | otherwise  = delimitGloss e t
  where
   t = condText e
+
+-- | The words of an operand that reads from a wording, in brackets: where a
+-- condition has to stay on one line, as in a formula, they are all that says where
+-- the wording's own "and" or "or" ends.
+delimitGloss :: Expr Resolved -> Text -> Text
+delimitGloss e t
+  | glossedLeaf e = "(" <> t <> ")"
+  | otherwise     = t
 
 -- | Whether a condition, printed as @t@, has no word to close it: what
 -- 'boundedCond' brackets.
@@ -2264,7 +2493,7 @@ inlineProse :: Expr Resolved -> Text
 inlineProse e = case nlgOf e of
   Just t  -> t
   Nothing ->
-    let rewritten = rewriteExpr e
+    let rewritten = rewriteExpr (bracketGlosses e)
     in normalizeWs (fromMaybe (simpleLinearizer rewritten) (formulaText rewritten))
 
 -- | An authored @\@nlg@ sentence on an expression, if present, takes precedence
@@ -2808,7 +3037,9 @@ buildPlan cfg mainModule0 deps0 =
   mainModule = stripSectionBinderElaborations mainModule0
   deps       = map stripSectionBinderElaborations deps0
   mainUri = moduleUri' mainModule
-  units   = allUnits cfg.mixfixHeadings cfg.mixfixPatterns mainModule deps
+  sections = sectionInputWords (nlgFnInfo (mainModule : deps) <> constantWordings (mainModule : deps))
+               (mainModule0 : deps0)
+  units   = allUnits cfg.mixfixHeadings cfg.mixfixPatterns sections mainModule deps
   graph   = buildGraph mainUri units
   reach   = reachableUnits graph
   indexed = Map.toList graph.ugUnits
@@ -2897,7 +3128,7 @@ leadingSection (MkSection _ _ _ _ decls) =
 
 -- | Render an imported module as a section, preserving its own section markers.
 buildImportSection
-  :: NlgFnInfo -> (Block -> Int) -> Map.Map Unique Block -> NormalizedUri -> Module Resolved -> DocSection
+  :: SectionListing -> (Block -> Int) -> Map.Map Unique Block -> NormalizedUri -> Module Resolved -> DocSection
 buildImportSection wordings rankOf bmap uri m =
   let (heading, MkSection _ _ _ mgiven decls) = importHeadingAndBody uri m
   in MkDocSection

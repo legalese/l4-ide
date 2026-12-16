@@ -1111,6 +1111,11 @@ renderConstantActLib     = fixtureDir </> "render-constant-act-lib.l4"
 regulativeActionParamSource :: FilePath
 regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
 
+-- An input's @nlg wording where the input is the condition of an IF or a BRANCH
+-- (smucclaw/l4-ide#1143).
+renderConditionGlossFixture :: FilePath
+renderConditionGlossFixture = fixtureDir </> "render-condition-gloss.l4"
+
 -- An EVERY under RAND and ROR.
 everyRandSource :: FilePath
 everyRandSource = "examples/ok/every/rand.l4"
@@ -1420,6 +1425,7 @@ coreFixtures =
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
   , nlgTransTop, nlgTransMid, nlgTransDeep
+  , renderConditionGlossFixture
   , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
   , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
@@ -8959,6 +8965,87 @@ spec bin = do
     it "fills a slot with the input it names, not a rule or a field of that name" $ do
       out <- rows
       out `shouldSatisfy` any ("the day 3 for the tenant" `isInfixOf`)
+
+  -- An input that is a yes-or-no question reads as its wording where it is the
+  -- condition of an IF or a BRANCH (smucclaw/l4-ide#1143).
+  describe "an input's @nlg wording read as a condition" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConditionGlossFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads the wording as the condition of an IF, with the constants it names read by theirs" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The statement duty is: if the Customer has asked for a statement, the Bank must send a statement." `isInfixOf`)
+
+    it "reads the wording as the condition of a BRANCH, and an input with none by its name" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) If the account is overdue: the Bank must send a reminder;" `isInfixOf`)
+      out `shouldSatisfy` ("(b) Otherwise, if minor: the Bank may send a statement." `isInfixOf`)
+
+    it "brackets each wording an AND joins, and a denied one inside its denial" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("3. The secured duty is: if (the loan is secured) and (it is not the case that (the loan has been repaid)), the Bank may send a reminder." `isInfixOf`)
+
+    it "reads inputs that share a wording by their names, so no condition contradicts itself" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("9. The twin duty is: if first and second is false, the Bank must send a statement." `isInfixOf`)
+
+    it "reads a condition in a line, as in a formula, with each wording in brackets" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("12. The fee equals amount + (if (the Customer is abroad or unwell) and (the Bank has agreed) then 1 else 2)." `isInfixOf`)
+
+    it "brackets the wordings under a denied AND, in text, JSON and Hebrew" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("11. The neither duty is: if it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed), the Bank must send a reminder." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed)\"" `isInfixOf`)
+      Output code2 he _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConditionGlossFixture]
+      code2 `shouldBe` ExitSuccess
+      -- "if not both (…) and (…)", in the language of the document
+      he `shouldSatisfy` ("\1488\1501 \1500\1488 \1502\1514\1511\1497\1497\1502\1497\1501 \1513\1504\1497\1492\1501: (" `isInfixOf`)
+
+    it "reads a section's inputs apart from each other, with the constants they name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("1. The shared duty is: if paid and settled is false and (the rent is waived after one month), the Bank must send a reminder." `isInfixOf`)
+      out `shouldSatisfy` ("The rent is waived after one month (yes or no)." `isInfixOf`)
+
+    it "reads the wording in a PROVIDED, on its own and in a list of conditions" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("(a) If the Customer has asked for a statement: the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+      out `shouldSatisfy` ("(1) the payment is late; and" `isInfixOf`)
+      out `shouldSatisfy` ("(2) minor." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"provided\":{\"$type\":\"leaf\",\"text\":\"the payment is late\"}" `isInfixOf`)
+      Output code' akn _ <- runL4 bin ["render", "--format", "akn", renderConditionGlossFixture]
+      code' `shouldBe` ExitSuccess
+      akn `shouldSatisfy` ("the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+
+    it "leaves an input that is not a condition, and a rule's result, as they were" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) amount is more than 100; and" `isInfixOf`)
+      out `shouldSatisfy` ("(b) secured." `isInfixOf`)
+      out `shouldSatisfy` ("The flag duty is: if the flag has been raised with [flag], the Bank may send a reminder." `isInfixOf`)
+
+    it "reads it in a rule whose words are a lead-in" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("When the loan ends, if the Customer has asked for a statement, the Bank must send a statement, provided that the Customer has asked for a statement." `isInfixOf`)
+
+    it "says the same in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"the Customer has asked for a statement\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"condition\":\"minor\"" `isInfixOf`)
 
   describe "a rule named but not called" $ do
     it "reads as its name in l4 nlg" $ do

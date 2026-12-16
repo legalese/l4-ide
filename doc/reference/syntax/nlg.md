@@ -54,9 +54,10 @@ Change `@nlg the Customer` to `@nlg the Borrower` and every mention changes with
 - A rule with inputs is not a constant, so a slot that names one reads its name.
 - A constant has one wording. A sentence that needs "this Agreement" in one place and "the Agreement" in another has to say so in the sentence.
 - The wording stands for the constant and does not read its value. `@nlg one day` on `` `grace period` MEANS 1 `` does not follow the `1` if you change it.
-- A constant's wording can name other constants, and they read by their wording too, so a constant has one wording: the one it reads by after `WITHIN`, in its own entry, and in a slot of a rule's sentence, a lead-in or an act's wording.
+- A constant's wording can name other constants, and they read by their wording too, so a constant has one wording: the one it reads by after `WITHIN`, in its own entry, and in a slot of a rule's sentence, a lead-in, an act's wording or an input's wording.
   The exception is a cycle of wordings, two constants that name each other or one that names itself: a slot inside the cycle reads the name, so `first colour` with `@nlg red then %`second colour`%` and `second colour` with `@nlg blue then %`first colour`%` read "red then second colour" and "blue then first colour" everywhere (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
   A slot in a field's wording reads the name.
+- An input's wording here includes a section `GIVEN` input's.
 - The wording of an act, and a lead-in, read a constant by its wording as well.
 - The wording on an enum value, such as an act, can name a constant only when the constant comes from an imported file. A constant of the same file is reported as an unknown identifier.
 
@@ -141,6 +142,12 @@ The row numbers are the rule names in [`jl4/examples/ok/nlg-head-placement.l4`](
 - **In a rule's own sentence,** an input of a built-in type reads as a blank, `[x]`. An input of your own type reads as the rule's body calls it, such as "the application kind".
 - **A result of `FULFILLED`** is not printed by `l4 render`: a sentence ends there, or says "nothing further is owed" where it needs a result, as after a `MUST`'s `LEST`.
   `l4 nlg` leaves some out and prints others: see [How `l4 render` reads FULFILLED](../regulative/consequences.md#how-l4-render-reads-fulfilled).
+- **An input of type `BOOLEAN` with a wording, read as the condition of an `IF`, a `BRANCH` or a `PROVIDED`,** reads as that wording. With `@nlg %Borrower% has asked for a statement` under `GIVEN asked IS A BOOLEAN`, the condition of `IF asked` reads "the Customer has asked for a statement", when `Borrower` has the wording `the Customer`. The JSON and AKN forms carry the same words as the condition's text.
+- **So does an input inside the condition's `AND`, `OR` and `NOT`,** so that a condition of two inputs reads both by their wording (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
+- **A `PROVIDED` is read with them** (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
+- **An input with no wording reads by its name,** and so does an input anywhere but in those conditions, such as an argument of a call, or a rule whose body is only a list of conditions. A clause that uses an input as a condition and also passes it to a call therefore reads it both ways. A `BOOLEAN` that a rule gives is read by the rule's sentence, as before.
+- **Two inputs never read the same.** Where two inputs of a rule, its own or its section's, have one wording, both read by their names, and an input whose wording is another input's name reads by its own name (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
+- **An input's wording can hold an "and" or an "or" of its own,** so where an `AND`, an `OR` or a `NOT` in a condition has such a wording as an operand, the wording is put in brackets: "(the Customer is abroad or unwell) and (the Bank has agreed)". A condition that is already a list, such as a `PROVIDED` of two conditions, stays a list, and a wording that is the whole condition has no brackets. The wording of a constant or of a record's field, and the sentence of a call, are not bracketed (assumed, not ruled, decided by Claude 2026-12-17, pending Meng's review).
 - **A `WITH` call** reads the sentence, then each argument by name: "the smaller of a and b where a is price and b is 100".
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.
