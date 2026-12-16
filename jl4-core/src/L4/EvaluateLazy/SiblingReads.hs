@@ -33,7 +33,7 @@
 --
 -- This module holds the check's state and its rules; the machine calls
 -- 'checkRead' at every @RECALL@ and 'checkWrite' at every @RECORD@, @COMMIT@,
--- @ATTEST@ and @NOTIFY@ made inside a compound's operand, and turns a 'Left'
+-- @ATTEST@ and @ADVISE@ made inside a compound's operand, and turns a 'Left'
 -- into an evaluation error. Two accesses are ordered by their contract
 -- instants and, at one instant, by the number of events the compound where
 -- their operands part had taken when each was made ('setTaken'; 'earlier'):
@@ -68,7 +68,7 @@
 -- other way round, the same alternative would have run first and could have
 -- made it, so a read that misses it depends on how the alternatives are
 -- written. At that short cut the machine hands 'registerUnrun' every record
--- the unrun alternative can reach (the @RECORD@s, @COMMIT@s and @NOTIFY@s in
+-- the unrun alternative can reach (the @RECORD@s, @COMMIT@s and @ADVISE@s in
 -- its expressions and in the definitions they use, followed through the
 -- heap without forcing anything), and the check refuses a read of such a
 -- cell on another side of a compound, made before or after, unless it is
@@ -137,7 +137,7 @@ import qualified Data.Sequence as Seq
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 
 -- | Which ledger a cell lives in: the shared official record (@COMMIT@,
--- @ATTEST@, @RECALL OFFICIAL's@) or one party's own (@RECORD@, @NOTIFY@,
+-- @ATTEST@, @RECALL OFFICIAL's@) or one party's own (@RECORD@, @ADVISE@,
 -- @RECALL@, @RECALL p's@), keyed exactly as the machine keys it.
 data LedgerKey = OfficialKey | OwnKey !Text
   deriving stock (Eq, Ord, Show)
@@ -186,7 +186,7 @@ data Access = MkAccess
   , acPath    :: !OperandPath
   , acSite    :: !(Maybe SrcRange)
   , acVerb    :: !Text
-    -- ^ @RECORD@, @COMMIT@ or @NOTIFY@ for a write; @RECALL@ or
+    -- ^ @RECORD@, @COMMIT@ or @ADVISE@ for a write; @RECALL@ or
     -- @RECALL ALL@ for a read
   , acTaken   :: !(IntMap Int)
     -- ^ for each in-step compound on 'acPath', how many events it had handed
@@ -428,7 +428,7 @@ registerUnrun scope outer clock writes inst st
       , r <- reverse cl.clReads
       , Just msg <- [unrunMissed inst st {ssUnrun = [un]} key cell r] ]
 
--- | A @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@ of @cell@ into @key@'s ledger,
+-- | A @RECORD@, @COMMIT@, @ATTEST@ or @ADVISE@ of @cell@ into @key@'s ledger,
 -- with @value@ ('acValue'), made now. Rules 2, 4 and 5; the write is logged
 -- when nothing refuses.
 --

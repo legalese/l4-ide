@@ -1205,13 +1205,16 @@ prettyLedgerEvent (Assign path val prov) =
   where
     -- The provenance source distinguishes RECORD (own ledger) from
     -- COMMIT/ATTEST (official record: an ATTEST is stored with source
-    -- COMMIT) and from NOTIFY (a recipient-qualified RECORD, in the
-    -- recipient's ledger); echo it as the surface verb. A NOTIFY used to
-    -- print as RECORD (NORM-LOG-SPEC N5), which showed the actor asserting a
-    -- fact in its own ledger when it had written into someone else's.
+    -- COMMIT) and from ADVISE (a recipient-qualified RECORD, in the
+    -- recipient's ledger); echo it as the surface verb. Such a write printed
+    -- as RECORD until NORM-LOG-SPEC N5 (#868), which showed the actor
+    -- asserting a fact in its own ledger when it had written into someone
+    -- else's; #868 printed it as NOTIFY, and Meng's ruling of 2026-12-15
+    -- (NORM-LOG-SPEC N5) renamed that label ADVISE, so that NOTIFY stays free
+    -- to name a notifying action.
     verb = case prov.source of
       "COMMIT" -> "COMMIT"
-      "NOTIFY" -> "NOTIFY"
+      "ADVISE" -> "ADVISE"
       _        -> "RECORD"
 
 -- | The value column of a ledger row. A value that could not be forced for
@@ -2047,7 +2050,7 @@ evalExprForLedger expr = runConfig (ForwardMachine emptyEnvironment expr)
 
 -- | As 'evalExprForLedger', but evaluate the expression against a SUPPLIED
 -- environment (so a directive expr that references a top-level binding — e.g. a
--- party constructor named in a NOTIFY @RECORD q's …@ recipient — resolves at
+-- party constructor named in an ADVISE @RECORD q's …@ recipient — resolves at
 -- runtime). The companion 'moduleEnvForLedger' builds such an environment from a
 -- module. Like 'evalExprForLedger', this does NOT wrap the evaluation in
 -- 'withFreshLedger', so a sequence of these in ONE 'runEvalAction' shares one

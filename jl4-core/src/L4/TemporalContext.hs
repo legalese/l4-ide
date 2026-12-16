@@ -159,7 +159,7 @@ data CtxReads = MkCtxReads
     -- system-time/timezone reads its fallback chain performs)
   , crLedgerWrite :: !Bool
     -- ^ STATE-AS-LEDGER write-poison bit: did the force APPEND to the ledger
-    -- (a RECORD\/COMMIT\/ATTEST\/NOTIFY)? A re-force would append the write
+    -- (a RECORD\/COMMIT\/ATTEST\/ADVISE)? A re-force would append the write
     -- AGAIN (a double-write visible to @RECALL ALL@\/provenance), so a force
     -- with this bit is cached as a plain 'WHNF' (snapshot at first force:
     -- the write fires exactly once, every later use shares the first-force

@@ -25,8 +25,8 @@ There are two kinds of store:
 ## Writing: `RECORD`, `COMMIT`, `ATTEST`
 
 - `RECORD <cell> IS <v>` — append to the **acting party's own** ledger.
-- `RECORD <party>'s <cell> IS <v>` — recipient-qualified write into **party q's own** ledger (the NOTIFY
-  mechanism; see below).
+- `RECORD <party>'s <cell> IS <v>` — recipient-qualified write into **party q's own** ledger (an
+  `ADVISE` write; see below).
 - `COMMIT <cell> IS <v>` / `ATTEST <cell> IS <v>` — append to the shared **official record**.
   (`COMMIT`/`ATTEST` always target the official record; there is no party qualifier on them.)
 
@@ -116,11 +116,11 @@ GIVETH A NUMBER
 
 ---
 
-## Recipient-qualified `RECORD` (NOTIFY)
+## Recipient-qualified `RECORD` (ADVISE)
 
 `RECORD <party>'s <cell> IS <v>` writes into **party q's own** ledger — the symmetric WRITE to the cross-party
 read `RECALL <party>'s <cell>`. The acting party performs the write; the value lands in the _recipient's_ ledger,
-keyed by the same party key the cross-party `RECALL` reads (provenance source `NOTIFY`). This **is** the NOTIFY
+keyed by the same party key the cross-party `RECALL` reads (provenance source `ADVISE`, which is also the verb the ledger listing prints for it; earlier builds printed `NOTIFY`). This **is** the whole
 mechanism — there is no new keyword; "giving notice" is just a recipient-qualified `RECORD`:
 
 ```l4
@@ -163,7 +163,7 @@ PARTY P MUST serve WITHIN 10
   (`HENCE`/`LEST`); constitutive predicates _`RECALL`_ from it. A single event can both advance the contract and
   record a fact.
 - **Epistemic modals as a thin cap on the ledger.** "Giving notice" = a write into the recipient's epistemic
-  state — `RECORD <recipient>'s <cell> IS <v>` (the recipient-qualified RECORD / NOTIFY mechanism, above);
+  state — `RECORD <recipient>'s <cell> IS <v>` (the recipient-qualified `RECORD`, above);
   "notify the world" = `COMMIT` to the official record (anyone can `RECALL OFFICIAL's …` it); "was notified" /
   "is aware that" = a `RECALL <recipient>'s <cell>` projection.
 - **Operative vs forensic framing.** Prefer writing the _live_ contract (e.g. a tenancy agreement) authored at

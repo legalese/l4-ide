@@ -363,13 +363,14 @@ data Expr n =
     -- party-qualifier, a cell expr, a value expr, an isOfficial flag, and an
     -- optional @HENCE@ continuation (M5).
     --
-    -- The leading 'Maybe (Expr n)' is the NOTIFY-v1 /recipient/ qualifier: the
-    -- symmetric WRITE to 'ReadCell'\'s cross-party READ. @Nothing@ is the M1 own
+    -- The leading 'Maybe (Expr n)' is the /recipient/ qualifier of an @ADVISE@
+    -- write (the feature was first called NOTIFY v1): the symmetric WRITE to
+    -- 'ReadCell'\'s cross-party READ. @Nothing@ is the M1 own
     -- write (@RECORD <cell> IS <v>@ lands in the acting party's OWN ledger);
     -- @Just q@ is the recipient-qualified write (@RECORD q's <cell> IS <v>@), in
     -- which the acting party performs the write but the value lands in @q@'s own
     -- ledger, keyed via the SAME 'partyKeyWHNF' that @RECALL q's <cell>@ reads
-    -- from — so a NOTIFY write and a recipient's read match by construction.
+    -- from — so an ADVISE write and a recipient's read match by construction.
     -- Parser-enforced invariant: @isOfficial == True@ (@COMMIT@/@ATTEST@) implies
     -- the recipient 'Maybe' is 'Nothing' (an official write has no recipient),
     -- mirroring 'ReadCell'\'s @isOfficial ⟹ no party@ invariant.
