@@ -481,8 +481,9 @@ LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 
 ### How `l4 render` reads FULFILLED
 
-`FULFILLED` is a word of the language and not of the contract, so `l4 render` and `l4 nlg` do not print it where it ends a sentence.
+`FULFILLED` is a word of the language and not of the contract, so `l4 render` does not print it as the result of a rule.
 `FULFILLED` means nothing more is owed, so a sentence that ends in it ends there.
+`l4 nlg` leaves it out in some places and prints it in others, listed [below](#where-the-keyword-is-still-printed).
 
 | You write                                                             | `l4 render --format text` reads                                                     |
 | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -493,17 +494,25 @@ LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 | ``IF `the file is sensitive` THEN PARTY Alpha MUST … ELSE FULFILLED`` | A conditional duty is: if the file is sensitive, Alpha must keep the file.          |
 | A `BRANCH` whose last arm is `OTHERWISE FULFILLED`                    | the other arms, as a list or a table, with no "Otherwise" arm                       |
 | A `CONSIDER` whose last case is `OTHERWISE FULFILLED`                 | the other cases, as a list or a table, with no "Otherwise" case                     |
+| ``IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED``          | … means nothing further is owed.                                                    |
 
 A `HENCE FULFILLED` is the default after every modal, and a `LEST FULFILLED` is the default after `MAY` only (the table under [HENCE and LEST](#hence-and-lest)), so the text says nothing of them.
 **After `MUST`, `SHANT` and `DO` the default of a `LEST` is `BREACH`, so a `LEST FULFILLED` there says that missing the deadline is harmless, and the text keeps it**: "Failing that, nothing further is owed." after `MUST` and `DO`, and "If that is done, nothing further is owed." after `SHANT`.
 Otherwise two rules, one with `LEST FULFILLED` and one with none, would read alike although a breach follows one and not the other.
-`l4 nlg` does the same: it leaves out a `lest` that is `FULFILLED` after `MAY` and prints it after `MUST`, `SHANT` and `DO`.
+`l4 nlg` does the same: it leaves out such a `lest` after `MAY`, and after `MUST`, `SHANT` and `DO` it prints "lest nothing further is owed".
 Reading a `LEST FULFILLED` after `MUST`, `SHANT` and `DO` as "nothing further is owed", and not as nothing, is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
 
-When an `ELSE` or `OTHERWISE` that is `FULFILLED` leaves one branch, the branch reads as a sentence and not as a list of one.
+**A rule that owes nothing whichever way it goes is not read out.**
+When every result of an `IF`, a `BRANCH` or a `CONSIDER` is `FULFILLED`, at any depth, the rule reads "means nothing further is owed".
+Naming a condition or some of the cases would suggest that something is owed otherwise.
+A `RAND` or a `ROR` of `FULFILLED` results counts as owing nothing here.
+A `CONSIDER` with no `OTHERWISE` reads this way too, although `l4 check` warns when its cases do not cover every value, and a value that matches no case is an error when the rule runs.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+The same test applies to a last `ELSE` or `OTHERWISE`, so one that owes nothing at any depth is left out like a bare `FULFILLED`.
+
+When an `ELSE`, or the `OTHERWISE` of a `BRANCH`, that owes nothing leaves one branch, the branch reads as a sentence and not as a list of one.
+A `CONSIDER` that is left with one case stays a list of one.
 A result of `FULFILLED` that something follows reads "nothing further is owed", because the sentence needs a result: a `THEN FULFILLED` with an `ELSE` after it, a `WHEN` case of a `CONSIDER`, a row of a decision table that is not the last, and a member of a `RAND` or a `ROR`.
-Only a last `ELSE` or `OTHERWISE` says nothing.
-A ladder whose every result is `FULFILLED`, such as ``IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED``, reads "means nothing further is owed", since no condition changes it.
 
 ```text
 1. A duty that is waived first is:
@@ -512,12 +521,24 @@ A ladder whose every result is `FULFILLED`, such as ``IF `the file is sensitive`
 ```
 
 The words "nothing further is owed" are assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review), and `--lang he` has a draft Hebrew for them that no Hebrew-speaking lawyer has reviewed.
+
 In `l4 render --format json` the structure is unchanged, and a `FULFILLED` arm is still a leaf that says `FULFILLED`.
 One kind of leaf does change: a contract written inside another expression, as an argument to a rule or after `GIVEN … YIELD`, is written out as one sentence, and that sentence is the leaf.
-Since the text is that leaf, it leaves out there what `l4 nlg` leaves out: a `hence`, an `else` or an `otherwise` that is `FULFILLED`, and a `lest` that is `FULFILLED` after `MAY`.
+Since the text is that leaf, the leaf leaves out what `l4 nlg` leaves out, and says "nothing further is owed" where `FULFILLED` would otherwise remain as a result in the sentence.
 This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
-In `l4 nlg`, an `else`, an `otherwise` arm of a `BRANCH` or a `CONSIDER`, a `hence` and a `lest` after `MAY` that are `FULFILLED` are left out in the same way.
-A `FULFILLED` after `then`, or as an operand of a contract, is printed in `l4 nlg` as it was.
+
+#### Where the keyword is still printed
+
+`l4 render` still prints `FULFILLED` where it is a value and not a result: an argument to a rule, or a field of a record.
+Such a line reads, for example, "plain of FULFILLED".
+
+`l4 nlg` leaves out an `else`, an `otherwise`, a `hence` and a `lest` after `MAY` that owe nothing.
+It still prints `FULFILLED`:
+
+- after `then`, including a `CONSIDER` case and a `BRANCH` arm;
+- as a member of a `RAND` or a `ROR`;
+- as the whole of an `#EVAL`, including an `IF`, a `BRANCH` or a `CONSIDER` that owes nothing, which reads as `FULFILLED` alone;
+- as a value: an argument to a rule, an item of a list or a field of a record.
 
 ## PROVIDED
 

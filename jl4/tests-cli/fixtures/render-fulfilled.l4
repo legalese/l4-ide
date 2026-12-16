@@ -8,6 +8,11 @@
 IMPORT prelude
 
 DECLARE Role IS ONE OF Alpha, Beta, Gamma
+-- A constructor no rule names, with a Hebrew wording, so that a Hebrew render puts
+-- the renderer's own words in Hebrew.
+DECLARE Note IS ONE OF
+  `a note`
+    @nlg:he הערה
 DECLARE Act IS ONE OF `keep the file`, `send the notice`
 
 GIVEN `the file is sensitive` IS A BOOLEAN
@@ -109,6 +114,57 @@ GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
   GIVEN due YIELD
     PARTY Alpha MUST `keep the file` WITHIN due HENCE FULFILLED LEST BREACH
 
+-- Whatever a CONSIDER matches, or however two conditions fall, nothing further is
+-- owed, so neither the cases nor the conditions are read out.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a consider that decides nothing` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN FULFILLED
+  WHEN Beta THEN FULFILLED
+  OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`nested conditions that decide nothing` MEANS
+  IF `the file is sensitive`
+  THEN IF `the sender is a party` THEN FULFILLED ELSE FULFILLED
+  ELSE FULFILLED
+
+-- A last arm that owes nothing at any depth is left out, like a bare FULFILLED.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a last arm that decides nothing` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE CONSIDER `the role`
+       WHEN Alpha THEN FULFILLED
+       OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`two results that owe nothing` MEANS
+  IF `the file is sensitive`
+  THEN FULFILLED RAND FULFILLED
+  ELSE FULFILLED
+
+-- The sentence of a contract inside an expression says FULFILLED in words too,
+-- after THEN, after MUST's LEST, in a RAND and in a case.
+GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
+`results that owe nothing inside an expression` MEANS
+  GIVEN due YIELD
+    IF due GREATER THAN 1
+    THEN FULFILLED
+    ELSE (PARTY Alpha MUST `keep the file` WITHIN due LEST FULFILLED) RAND FULFILLED
+
+GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
+`a case inside an expression` MEANS
+  GIVEN who YIELD
+    CONSIDER who
+    WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+    WHEN Beta THEN FULFILLED
+    OTHERWISE FULFILLED
+
 -- l4 nlg reads the same places the text leaves out.
 #EVAL IF TRUE THEN PARTY Alpha MUST `keep the file` ELSE FULFILLED
 #EVAL PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
@@ -116,3 +172,9 @@ GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
 #EVAL CONSIDER Alpha
         WHEN Alpha THEN PARTY Alpha MUST `keep the file`
         OTHERWISE FULFILLED
+#EVAL CONSIDER Beta
+        WHEN Alpha THEN FULFILLED
+        OTHERWISE FULFILLED
+#EVAL IF TRUE THEN (IF FALSE THEN FULFILLED ELSE FULFILLED) ELSE FULFILLED
+#EVAL PARTY Alpha SHANT `send the notice` WITHIN 30 LEST FULFILLED
+#EVAL PARTY Alpha MAY `keep the file` WITHIN 30 LEST (IF FALSE THEN FULFILLED ELSE FULFILLED)

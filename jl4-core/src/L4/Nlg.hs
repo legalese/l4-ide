@@ -123,7 +123,27 @@ markedLinearizer =
     plainPossessives
   . Text.replace (Text.unwords (map markFrame ["is", "equal", "to"])) (markFrame "is")
   . renderTokens markFrame
+  . sayNothingOwed
   . linearize
+
+-- | The keyword @FULFILLED@ inside a sentence that @l4 render@ keeps, such as a
+-- contract written as an argument to a rule, said as the text says it everywhere
+-- else (smucclaw/l4-ide#1165). A sentence that is the keyword and nothing else is
+-- left, because the document and its JSON form know a result that owes nothing by
+-- that leaf. It runs after the linearizer has left out what it leaves out, and
+-- only here: @l4 nlg@ prints the keyword as it did.
+sayNothingOwed :: LinTree -> LinTree
+sayNothingOwed tree@(MkLinTree [_]) = tree
+sayNothingOwed (MkLinTree toks) = MkLinTree (concatMap say toks)
+ where
+  say t
+    | t.type' == LinVar, t.payload == "FULFILLED" = nothingOwedPhrase.tokens
+    | otherwise                                   = [t]
+
+-- | "nothing further is owed", in one token: 'markedTree' puts an empty word
+-- between two marked tokens, which would stop a phrasebook matching the phrase.
+nothingOwedPhrase :: LinTree
+nothingOwedPhrase = frame "nothing further is owed"
 
 -- | The possessive the linearizer supplies, set against what it follows and spelt
 -- to fit it. The linearizer writes it apart from the word before it, so this finds
@@ -153,25 +173,50 @@ isFulfilledExpr = \case
   App _ n [] -> nameToText (getActual n) == "FULFILLED"
   _          -> False
 
--- | The words of a result, left out when the result is @FULFILLED@.
+-- | An @IF@, a @BRANCH@ or a @CONSIDER@.
+isLadder :: Expr Resolved -> Bool
+isLadder = \case
+  IfThenElse{} -> True
+  MultiWayIf{} -> True
+  Consider{}   -> True
+  _            -> False
+
+-- | Whether every result of an expression is the keyword @FULFILLED@, at any
+-- depth, so that whichever way it goes nothing further is owed. It looks at
+-- results only, never at what a condition or a case tests.
+owesNothingExpr :: Expr Resolved -> Bool
+owesNothingExpr e = case carameliseNode e of
+  IfThenElse _ _ t f -> all owesNothingExpr [t, f]
+  MultiWayIf _ gs o  -> all owesNothingExpr (o : [ f | MkGuardedExpr _ _ f <- gs ])
+  Consider _ _ br    -> not (null br) && all (\ (MkBranch _ _ f) -> owesNothingExpr f) br
+  RAnd _ a b         -> all owesNothingExpr [a, b]
+  ROr _ a b          -> all owesNothingExpr [a, b]
+  Where _ b _        -> owesNothingExpr b
+  LetIn _ _ b        -> owesNothingExpr b
+  e'                 -> isFulfilledExpr e'
+
+-- | The words of a result, left out when the result owes nothing
+-- ('owesNothingExpr').
 ifNotFulfilled :: Expr Resolved -> [LinTree] -> [LinTree]
 ifNotFulfilled e ws
-  | isFulfilledExpr e = []
+  | owesNothingExpr e = []
   | otherwise         = ws
 
 -- | The cases of a @CONSIDER@ without a last @OTHERWISE@ that is @FULFILLED@, which
 -- says nothing, as a @BRANCH@'s last @OTHERWISE@ says nothing ('isFulfilledExpr').
 withoutFulfilledOtherwise :: [Branch Resolved] -> [Branch Resolved]
 withoutFulfilledOtherwise br = case reverse br of
-  MkBranch _ (Otherwise _) e : rest@(_ : _) | isFulfilledExpr e -> reverse rest
+  MkBranch _ (Otherwise _) e : rest@(_ : _) | owesNothingExpr e -> reverse rest
   _ -> br
 
--- | The words of a @LEST@, left out when it is @FULFILLED@ and the modal is @MAY@,
--- where @FULFILLED@ is the default. After @MUST@, @SHANT@ and @DO@ the default is
--- @BREACH@, so a @LEST FULFILLED@ says something and is kept.
+-- | The words of a @LEST@. One that owes nothing is left out after @MAY@, where
+-- that is the default. After @MUST@, @SHANT@ and @DO@ the default is @BREACH@, so
+-- it says something and is kept, in the words @l4 render@ uses for it.
 lestWords :: DeonticModal -> Expr Resolved -> [LinTree] -> [LinTree]
-lestWords DMay lest ws = ifNotFulfilled lest ws
-lestWords _    _    ws = ws
+lestWords modal lest ws
+  | not (owesNothingExpr lest) = ws
+  | DMay <- modal              = []
+  | otherwise                  = [ frame "lest", nothingOwedPhrase ]
 
 -- | Mark words as the renderer's own. Unicode noncharacters, which are set aside
 -- for a program's internal use, so they cannot occur in an author's text.
@@ -761,6 +806,9 @@ class Linearize a where
 
 instance Linearize (Expr Resolved) where
   linearize expr = case carameliseNode expr of
+    -- A ladder that owes nothing whichever way it goes is the keyword alone: a
+    -- condition read out would suggest that something is owed when it fails.
+    e | isLadder e, owesNothingExpr e -> var "FULFILLED"
     And _ e1 e2 -> hcat
       [ groupedUnder isOrNode e1
       , frame "and"

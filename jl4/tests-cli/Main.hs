@@ -7830,6 +7830,42 @@ spec bin = do
       out `shouldSatisfy` (unlines ["12. A bare action that is waived provides that Alpha shall keep the file within 30. Failing that, nothing further is owed."] `isInfixOf`)
       out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
 
+    -- A condition or a case read out over results that all owe nothing suggests that
+    -- something is owed when it does not hold.
+    it "reads a CONSIDER, or nested IFs, whose every result is FULFILLED as nothing further owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["16. A consider that decides nothing means nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["17. Nested conditions that decide nothing means nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["19. Two results that owe nothing means nothing further is owed."] `isInfixOf`)
+
+    it "leaves out a last arm that owes nothing at any depth" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["18. A last arm that decides nothing is: if the file is sensitive, Alpha must keep the file."] `isInfixOf`)
+
+    it "says FULFILLED in words inside the sentence of a contract in an expression" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["20. Results that owe nothing inside an expression means given due then if due is greater than 1 then nothing further is owed else party Alpha must keep the file has within due lest nothing further is owed and nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["21. A case inside an expression means given who then consider the case distinctions of who: when Alpha has then party Alpha must keep the file has. when Beta has then nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    -- "nothing further is owed" has to reach the phrasebook as one phrase; read a
+    -- word at a time it came out half translated.
+    it "says it in Hebrew inside the sentence of a contract, in the text and in l4 nlg" $ do
+      let phrase = "\1513\1488\1501 \1500\1488 \1499\1503 \1488\1497\1503 \1495\1493\1489\1492 \1504\1493\1505\1508\1514"
+      Output _ sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderFulfilledFixture]
+      sout `shouldSatisfy` (phrase `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", "--lang", "he", renderFulfilledFixture]
+      nout `shouldSatisfy` (phrase `isInfixOf`)
+
+    it "reads a ladder that owes nothing as FULFILLED alone in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let out = lines (filter (/= '\r') sout)
+      length (filter (== "`FULFILLED`") out) `shouldBe` 2
+      out `shouldSatisfy` ("party `Alpha` may `keep the file` has  within 30" `elem`)
+
     it "keeps a LEST BREACH, which is the default, as it was" $ do
       Output _ sout _ <- renderOf "text"
       let out = filter (/= '\r') sout
@@ -7898,10 +7934,11 @@ spec bin = do
       out `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
       out `shouldSatisfy` all (\l -> not ("else" `isInfixOf` l) && not ("hence" `isInfixOf` l) && not ("other case" `isInfixOf` l))
 
-    it "keeps the lest of a MUST that is FULFILLED in l4 nlg, which is not the default" $ do
+    it "keeps the lest of a MUST or a SHANT that is FULFILLED in l4 nlg, in the words of l4 render" $ do
       Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
       let out = lines (filter (/= '\r') sout)
-      out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest `FULFILLED`" `elem`)
+      out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest nothing further is owed" `elem`)
+      out `shouldSatisfy` ("party `Alpha` must not `send the notice` has  within 30 lest nothing further is owed" `elem`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]
