@@ -169,3 +169,20 @@ rx30 MEANS PARTY R MUST x WITHIN 30
 #TRACE pxRecords ROR qy10 AT 0 WITH
     WAITUNTIL 6
     WAITUNTIL 11
+
+-- Condition (3) when the other side is itself an ROR whose alternatives are
+-- all lost: it is not open, so the left RAND runs on and keeps Q's later
+-- miss. The left took effect at 5, the inner ROR at 4 (Q's miss inside its
+-- right RAND), so the left decides: P and Q, on one tick or two.
+GIVETH A DEONTIC Party Act
+qz4 MEANS PARTY Q MUST z WITHIN 4
+
+GIVETH A DEONTIC Party Act
+qx30 MEANS PARTY Q MUST x WITHIN 30
+
+#TRACE (px RAND qy20) ROR ((rz3 RAND rx30) ROR (qz4 RAND qx30)) AT 0 WITH
+    WAITUNTIL 31
+
+#TRACE (px RAND qy20) ROR ((rz3 RAND rx30) ROR (qz4 RAND qx30)) AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 31

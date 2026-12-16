@@ -16,3 +16,5 @@ executing contract (`px` and `qy20`) or `rz30` at 0 with the following events: `
 executing contract (`px` and `qy20`) or `rz5` at 0 with the following events: `WAITUNTIL` with 21
 executing contract (`px` and `qy20`) or `rz5` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 21
 executing contract `pxRecords` or `qy10` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) or (`qz4` and `qx30`) at 0 with the following events: `WAITUNTIL` with 31
+executing contract (`px` and `qy20`) or (`rz3` and `rx30`) or (`qz4` and `qx30`) at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 31
