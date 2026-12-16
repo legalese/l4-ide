@@ -458,14 +458,16 @@ resetContractMemo = do
 -- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others). An
 -- argument in any other form, or nested more than 'maximumShapeDepth' levels or
 -- made of more than 'maximumShapeNodes' nodes, is keyed by its reference and
--- evaluated again, unless every rule that is passed it has evaluated it and it
--- is a number, a text or data: NOTE [Keying an operand's arguments before its
--- rule reads them].
+-- evaluated again, unless it is a number, a text or data and every rule that
+-- uses it has evaluated it and, for data, every part of it that the rules write
+-- in different shapes or that the shape cannot read: NOTE [Keying an operand's
+-- arguments before its rule reads them].
 --
 -- A rule that reads its argument first, as an end-of-term guard does, and a rule
 -- that does not are joined, when they write the argument they pass on the same
--- way in both, by keying the arguments of the call that applies them twice:
--- NOTE [Keying an operand's arguments before its rule reads them]. A contractor's @monthly report@ and a
+-- way in both and in a form the shape reads, by keying the arguments of the call
+-- that applies them twice: NOTE [Keying an operand's arguments before its rule
+-- reads them]. A contractor's @monthly report@ and a
 -- client's @monthly confirmation@, each @WITHIN 30@ and each continuing with
 -- @LEST (monthly report (the period after period) RAND monthly confirmation
 -- (the period after period))@, where @period@ is a record of a month and a year,
@@ -680,11 +682,13 @@ hashEventsKey = \ case
 -- argument, a declaration that assumes a name, is keyed by its reference, as is
 -- an expression nested more than 'maximumShapeDepth' deep or made of more than
 -- 'maximumShapeNodes' nodes: for those the application is evaluated again, as
--- when there was no memo, unless every rule that is passed it has evaluated it
--- and it is a number, a text or data (NOTE [Keying an operand's arguments
--- before its rule reads them]). A name that neither the environment nor the
--- expression binds cannot be evaluated (the evaluator raises a scope error
--- for it), and the shape tells such names apart by their unique.
+-- when there was no memo, unless it is a number, a text or data and every rule
+-- that uses it has evaluated it and, for data, every part of it that the rules
+-- write in different shapes or that the shape cannot read (NOTE [Keying an
+-- operand's arguments before its rule reads them]). A name that neither the
+-- environment nor the expression binds cannot be evaluated (the evaluator
+-- raises a scope error for it), and the shape tells such names apart by their
+-- unique.
 --
 -- NOTE [Keying a function]
 --
@@ -2456,19 +2460,43 @@ applyOperand rule args = do
 -- 'keyOperandArguments' keys each argument of the call that makes a rule an
 -- operand before the rule can read it, and 'referenceKey' keeps that first key.
 -- Both rules are then keyed by the call, and joined, when they pass the
--- argument written the same way. Two rules that pass it written differently
--- (two functions that work out the same record, a call @bump n@ and a sum
--- @n + 1@) have different first keys, and an argument that the shape cannot
--- read, one nested past 'maximumShapeDepth' or made of more than
+-- argument written the same way. Two rules that pass it in ways that the key
+-- tells apart (a call @bump n@ and a sum @n + 1@, or two functions that work
+-- out a record) have different first keys, and an argument that the shape
+-- cannot read, one nested past 'maximumShapeDepth' or made of more than
 -- 'maximumShapeNodes' nodes, is keyed by its reference, which differs at every
--- application. What these have in common is what they are once a rule has
--- evaluated them. So an application of a rule from such a call has two keys:
--- the arguments as they were first keyed, and the arguments that have been
--- evaluated as what they are now ('nowArgumentKeys', with 'evaluatedKey'),
--- when that is not the same. It is joined to an earlier application that has
--- either, and remembered under both ('insertApplied'). Two expressions with the
--- same shape in the same environment come to the same value, and two values
--- with the same key are equal, so a join by either key is as safe as each.
+-- application. So an application of a rule from such a call has a second key,
+-- for those of the arguments that are a number, a text or data: the argument as
+-- far as the rules have evaluated it when the application is made
+-- ('nowArgumentKeys', with 'evaluatedKey'), when that is not the same as the
+-- first. It is joined to an earlier application that has either key, and
+-- remembered under both ('insertApplied'). Two expressions with the same shape
+-- in the same environment come to the same value, and two values with the same
+-- key are equal, so a join by either key is as safe as each.
+--
+-- A number or a text that a rule has evaluated is keyed by its value, so
+-- @bump n@ and @n + 1@ have one key once both rules have read them. A record
+-- that a rule has evaluated is keyed by its constructor and its fields, and a
+-- field that no rule has read is still the expression that makes it. So two
+-- functions that work out the same record are joined only when both
+-- applications have evaluated every field that the functions write in
+-- different shapes. The monthly contract with one helper that writes the next
+-- month as @period's month + 1@ and another that writes it as
+-- @(period's month MODULO 12) + 1@, in which each rule checks only
+-- @period's year@, is not joined: one late report leaves 1,025 obligations at
+-- 12 months late. With the operands written in the call it is joined, and
+-- leaves 1, when each rule checks @period's year * 12 + period's month@, and
+-- when both rules call the same helper (specs/as-built/eval-breach.md).
+--
+-- The second key replaces only the arguments of the operand's call. A name that
+-- the rule declares from its argument, such as a @WHERE@ that names the next
+-- period (@nx MEANS the period after period@, with @LEST (monthly report nx
+-- RAND monthly confirmation nx)@), is not one of them and keeps the key of the
+-- call that makes it, which names a different helper in each rule. So the same
+-- two helpers with the next period, or the operands, named in a @WHERE@ are not
+-- joined even when both rules check @period's year * 12 + period's month@: one
+-- late report leaves 2,048 obligations at 12 months late, and 1 when both rules
+-- call the same helper.
 --
 -- The call whose arguments are keyed is the one under 'ROperand', whether the
 -- operand is the call itself, a call in tail position of a function that the
@@ -2476,10 +2504,11 @@ applyOperand rule args = do
 -- 'UpdateThunk' frame is looked through. A call that has other frames above
 -- 'ROperand' is not keyed first: its arguments have the key they have when the
 -- operand is applied, which is by what they are if the rule has evaluated
--- them, and by the call if it has not. Two rules that pass an argument written
--- differently are joined only when both have evaluated it: otherwise their
--- first keys differ, and only an application that has evaluated the argument
--- has a second.
+-- them, and by the call if it has not. Two rules that pass an argument with
+-- different first keys, as @bump n@ and @n + 1@ do and @n + 1@ and @1 + n@ do
+-- not, are joined only when every rule that uses it has evaluated it, and, for
+-- a record, every field that they write in different shapes: only an
+-- application that has evaluated the argument has a second key.
 -- Working a key out reads thunks and environments and evaluates nothing, so
 -- keying an argument early cannot raise an error that the argument would raise
 -- or run a call that never ends.

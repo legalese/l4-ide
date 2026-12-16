@@ -319,9 +319,10 @@ spec = describe "a #TRACE whose event is many windows late" $ do
 
   -- The arguments of an operand's call are keyed twice: by what they are before
   -- the rule's body reads them, and by what they are after. Two rules that pass
-  -- the same value written in two ways, or an argument that is too deep to be
-  -- read as a shape, are joined by the second key when both rules read it, as
-  -- they were before the first was taken.
+  -- a value with different first keys, or an argument that is too deep to be
+  -- read as a shape, are joined by the second key only when both rules have
+  -- evaluated it, and, for a record, every field that they write in different
+  -- shapes.
   describe "two rules that each read an argument they are passed written differently" $ do
     it "joins a record worked out by one helper and by another, 12 months late" $ do
       out <- evalBounded twoPeriodHelpers
@@ -333,6 +334,20 @@ spec = describe "a #TRACE whose event is many windows late" $ do
       out <- evalBounded bumpAndSum
       out `shouldSatisfy` Text.isInfixOf "\"success\":true"
       Text.count "MUST act" out `shouldBe` 2
+
+    -- A known cost, recorded so that a change in it is seen: not behaviour that
+    -- is wanted. The two helpers write the next month in different shapes, and
+    -- each rule checks only the year, so neither has evaluated the month, and
+    -- the confirmation is listed many times, where one would do. The count
+    -- doubles with each month (32, 64, 128, 256 and 512 at 6 to 10 months late;
+    -- 1,025 and 5.4 GB at 12), so it is pinned at 7 months, which allocates
+    -- under 100 MB in an @l4 run@. When the count falls, change it here and in
+    -- specs/as-built/eval-breach.md.
+    it "records a known cost, not wanted behaviour: two helpers whose month neither rule reads leave 64 confirmations 7 months late, where 1 would do" $ do
+      out <- evalBounded twoPeriodHelpersYearOnly
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 64
+      Text.count "MUST report" out `shouldBe` 0
 
     it "joins a nested argument that both read, 12 windows" $ do
       out <- evalBounded $ guardedPair [] [] "NUMBER" "n GREATER THAN 100000"
@@ -985,6 +1000,48 @@ twoPeriodHelpers = Text.unlines
   , ""
   , "#TRACE `monthly report` (Period WITH month IS 1, year IS 2026) AT 0 WITH"
   , "  PARTY Contractor DOES report AT 390"
+  ]
+
+-- | The monthly report and confirmation, each checking only the year, the
+-- report working out the next period with one function and the confirmation
+-- with another that writes the month in a different shape, one report 7 months
+-- late.
+twoPeriodHelpersYearOnly :: Text
+twoPeriodHelpersYearOnly = Text.unlines
+  [ "DECLARE Person IS ONE OF Contractor, Client"
+  , "DECLARE Action IS ONE OF report, confirm"
+  , "DECLARE Period HAS month IS A NUMBER, year IS A NUMBER"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`the period after` period MEANS"
+  , "  IF period's month EQUALS 12"
+  , "  THEN Period WITH month IS 1, year IS period's year + 1"
+  , "  ELSE Period WITH month IS period's month + 1, year IS period's year"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A Period"
+  , "`following period` period MEANS"
+  , "  Period WITH month IS (period's month MODULO 12) + 1, year IS IF period's month EQUALS 12 THEN period's year + 1 ELSE period's year"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly report` period MEANS"
+  , "  IF period's year GREATER THAN 2035 THEN FULFILLED ELSE ("
+  , "  PARTY Contractor MUST report WITHIN 30"
+  , "  LEST (`monthly report` (`the period after` period)"
+  , "        RAND `monthly confirmation` (`the period after` period)))"
+  , ""
+  , "GIVEN period IS A Period"
+  , "GIVETH A DEONTIC Person Action"
+  , "`monthly confirmation` period MEANS"
+  , "  IF period's year GREATER THAN 2035 THEN FULFILLED ELSE ("
+  , "  PARTY Client MUST confirm WITHIN 30"
+  , "  LEST (`monthly report` (`following period` period)"
+  , "        RAND `monthly confirmation` (`following period` period)))"
+  , ""
+  , "#TRACE `monthly report` (Period WITH month IS 1, year IS 2026) AT 0 WITH"
+  , "  PARTY Contractor DOES report AT 240"
   ]
 
 -- | A pair of rules that each check their argument, one passing the next window
