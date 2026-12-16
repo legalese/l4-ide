@@ -20,7 +20,7 @@
 > - §13 (added 2026-12-15) is a **measurement of statute text** (§13.1–13.2: 361 passages, labelled by
 >   language models of one family and checked by no human) followed by proposals (§13.3–13.7) and
 >   five questions for Meng (§13.8), of which Q1, Q4 and Q5 were ruled on 2026-12-15, Q3 was answered
->   the same day (§12.6), and Q2 waits on one question back to Meng. Nothing in it is built; its companion
+>   the same day (§12.6), and Q2 was ruled on 2026-12-16 (card Q2b, option D). Nothing in it is built; its companion
 >   `jl4/experiments/subject-to-semantics.l4` shows the proposals in today's L4.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
@@ -60,6 +60,7 @@
 **Revised:** 2026-08-28 (later, same day) — §8.7's prior-art pass **run**; findings in new §11.6.2. The §11.6.1 citations are verified and five are corrected; the claim that the received view "did not go intuitionistic" is **demoted** (iALC; MIND), and the delta narrows to the control-effect join. §8.7 discharged; §11 references extended.
 **Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`. Added §12.6: output modification is undeclined (ANSWERED 2026-12-15).
 **Revised:** 2026-12-16 — §13.8 records Meng's rulings of 2026-12-15 on Q1 (option C, for a fact selector only), Q4 (option B, with C left open) and Q5 (option B, with C as the channel for solver answers), and §13's status, §13.4, §13.5 and §13.6 now say so; Q2 is marked but its record waits on one question back to Meng. Added §13.9, Q4's option B specified with option C beside it, proposed.
+**Revised:** 2026-12-16 — §13.8 records Meng's ruling on card Q2b (option D, "A with provenance"), which replaced card Q2; the status header, §13's status, §12.6, §13.5, §13.8 Q4 and §13.9 now say so.
 
 ---
 
@@ -1940,7 +1941,7 @@ Output modification is again a construct to be designed, and the disposition col
 **What is not ruled.**
 Its spelling: `QUALIFIED BY` stays a placeholder.
 Whether it is built as syntax or first as a check over existing code, as §12.1 chose for priority.
-The order of several pieces of advice that modify one result, which is §13.8 Q2.
+The order of several pieces of advice that modify one result is not part of this ruling; it was ruled on 2026-12-16 under §13.8 Q2.
 Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related work, this decline included, as temporary and subject to modification once this spec is built out, with keywords expected in the long run; it is read here as covering this ruling too.
 
 **Evidence.**
@@ -1951,9 +1952,9 @@ Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related
 
 ## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
 
-> **Status: PROPOSED 2026-12-15; Q1, Q4 and Q5 RULED 2026-12-15 (§13.8); nothing here is built.**
+> **Status: PROPOSED 2026-12-15; Q1, Q4 and Q5 RULED 2026-12-15 and Q2 RULED 2026-12-16 (§13.8); nothing here is built.**
 > §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review, except where §13.8 records a ruling.
-> §13.8 lists the questions that are Meng's: Q1, Q4 and Q5 are ruled, Q3 is answered (§12.6), and Q2 is marked but waits on one question back to Meng.
+> §13.8 lists the questions that are Meng's: Q1, Q2, Q4 and Q5 are ruled (Q2 on 2026-12-16, on card Q2b), and Q3 is answered (§12.6).
 > §13.9, added 2026-12-16, specifies Q4's option B with option C beside it, one of the two courses Meng's note on Q4 offered; it is a proposal.
 > Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
 > The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 17 assertions that `l4 run` checks.
@@ -2113,7 +2114,9 @@ Meng's example (2026-12-15): A1, "Parking fees are $2 an hour on weekdays and $3
 Add A3, "A senior pays half the hourly parking fee."
 With A2 outermost a senior pays 1.5 on a weekend holiday, and with A3 outermost 2; the two weavings disagree in 2 of the 8 cases, and the companion asserts all of it.
 The order also decides whether A2 is defined at all: "odd number" presupposes a whole number, the prelude's `odd 1.5` is an evaluation error rather than `FALSE`, and with A3 beneath A2 the fee A2 reads can be 1.5.
-Proposed: adopt here the recommendation of `HOMOICONICITY-SPEC.md` Q3 ("Effect Ordering", written for automatic effects on obligations, in a spec that is itself OPEN), so that the two specs would say one thing: require confluence where possible, declare an order where not, and have the compiler warn about advice on one result that is neither ordered nor shown to commute.
+Ruled 2026-12-16 (§13.8 Q2, option D): the compiler chooses no order; the encoding states one, per provision or per result, by a policy line, by a claim that the two commute, or as a search over stated candidates, and marks each order as from the text or as the encoder's choice.
+`HOMOICONICITY-SPEC.md` Q3 ("Effect Ordering", written for automatic effects on obligations, in a spec that is itself OPEN) recommends "Require confluence where possible; specify priority for non-confluent cases. Compiler should warn about potential non-confluence."
+Neither sets a default order; option D does not prefer confluence where it is possible, takes a stated order and a claim that the two commute as equally good, and marks where each order comes from.
 Over finite inputs, commuting is checked by enumeration, as the companion does; over `NUMBER`, `l4 prove` decides it: in a probe it refuted commuting for a surcharge and a halving (fee 3, holiday, senior) and proved that a 0.92 discount and a halving commute for every number, and it refuses `DATE`.
 Some statutes state the order themselves: the California Welfare and Institutions Code stacks reductions on one amount and gives each its base, "… as reduced by subdivisions (a) and (b) of Section 11450.01, shall be reduced by 2.7 percent …" (`subjects/us/ca/welfare-and-institutions-code-division-9-part-3-chapter-2/registers/source-bundle/ca-wic-div9-part3-ch2-arts5-6-foster-care-computation-payment-of-aid-2026-10.lines.txt`).
 How often the order is left unstated was not measured.
@@ -2173,19 +2176,25 @@ That restates §2.9's design rule (materialise, then check again) and widens it 
    Condition (iii)'s control is in the companion for its one defeater-layer check (§2a).
    Meng's note is input to the spellings card; it names a set of provisions as the selector, which condition (ii) leaves with `around` for now, so it does not widen the ruling (this reading decided by Claude 2026-12-16, pending Meng's review).
 2. **Q2. Must advice on one result be ordered, or shown to commute,** as `HOMOICONICITY-SPEC.md` Q3 recommends for automatic effects (§13.5)?
-   **Marked 2026-12-15, not yet recorded as a ruling.**
-   The mark on card Q2 (same page and collection as Q1) accepts, with option B selected, while the recommendation printed on the card was option A, modified, so which of the two it takes has gone back to Meng as a question.
-   Option B as printed: warn only, defaulting to an order such as the order of the provisions; option A, modified, as printed: an order is required whenever two or more modifications target one result, stated per provision or once per result, with the compiler checking that the two agree, and its condition (iii) leaves refusing or warning to the build, so the two differ in whether an order is required or defaulted.
-   Meng's note on the card: "This is where “Lex posterior” and “Lex specialis” get realized. We count the cardinality of the non-wildcard terms of a pattern-matching: that’s specificity. Ordering gives us posterior. So does date of amendment."
-   The note maps the order onto §3.1 and §3.2, and leaves open, on either option: which of the two maxims ranks first when they disagree; what "prevails" means when both modifications apply, that is, which one is outermost; and how specificity counts a guard that reads the result beneath it, as A2's "odd" does.
-   Neither option names a third case that §13.9 found afterwards (its read 6): statutes that make the order a search, "in the order which will result in the greatest reduction in the taxpayer's liability".
+   **ANSWERED 2026-12-16 (UTC):** card Q2b, option D, chosen by Meng from the card's options without opening its recommendation (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): "A with provenance: the compiler chooses no order; the encoding states one, per provision or per result, by a policy line that names its rule, its direction and its source, by a claim that the two commute, or as a search over stated candidates; and it marks each order “from the text”, with a citation, or “encoder’s choice, text silent”."; no note.
+   Card Q2b replaced card Q2, whose mark (accept, with option B selected, against a printed recommendation of option A, modified) could be recorded as neither; Q2 is retired, and its mark stays in the store.
+   Meng's note on Q2: "This is where “Lex posterior” and “Lex specialis” get realized. We count the cardinality of the non-wildcard terms of a pattern-matching: that’s specificity. Ordering gives us posterior. So does date of amendment."
+   Under option D the maxims the note names are policies an encoding may state, each naming its rule, its direction and its source, and not orders the compiler applies of its own accord (this reading of the note decided by Claude 2026-12-16, pending Meng's review).
+   The card recommended option D with seven further conditions; Meng marked D without opening the recommendation, so they are not part of the ruling, and they stand as the design, decided by Claude 2026-12-16, pending Meng's review:
+   (i) two modifications of one result inside one instrument must be ordered by one or more of these, which may combine where a statute declares part of the order and leaves the rest to a search: (a) per provision, as statutes do ("as reduced by …"), or once per result, with the compiler checking that the two agree; (b) by a policy line that names its rule, its direction (which modification is outermost) and its source; (c) by a claim that they commute, checked by enumeration or `l4 prove`, with an evaluation error counting as a disagreement, and reported as an unchecked claim where it cannot be checked (`DATE`, or no answer); or (d) as a search over stated candidates, within Q5's bounds;
+   (ii) every stated order, policy and candidate set is marked “from the text” or “encoder’s choice, text silent”, and quotes the words it rests on; a lint lists all of them, for an independent test pass to attack, and for a policy marked “text silent” it lists each pair the policy orders that enumeration or `l4 prove` has not shown to commute;
+   (iii) a policy may rank by subsumption or by a count of terms, named as such, and neither ranks a guard that reads the result beneath it;
+   (iv) no policy reaches across instruments, which stay with R10;
+   (v) composition written by hand stays legal;
+   (vi) the requirement is a lint finding first, as §12.1 chose, and the construct refuses once it is built;
+   (vii) where the statute is silent, the encoder's order also goes in the fork register, with the other order beside it.
 3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
    **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined.
 4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
    Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit that ruling more easily than a weave passed around as a value.
    **ANSWERED 2026-12-15 (UTC):** card Q4, option B, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): derived, first-order names for a result without named modifications, produced and materialised by the compiler inside one instrument; conditions: (i) an unnamed "otherwise" or "apart from this section" means every other provision's modification on that result, which equals `proceed()` only for the outermost provision, and the compiler flags the phrase in a provision that is not outermost; (ii) a named exclusion ("without regard to subsection 7(5)") gets one derived name per result and set of excluded provisions, spelled on a later card; (iii) B is the single-instrument elaboration of the core Q1 rules, not a second mechanism, and presupposes the declared order of Q2; (iv) reads across instruments stay with R10; Meng's note: "Let’s leave the door open to C in the future. Or do the design work now to spec B vs C and see how the red team feels about it."
    So option C (the set of modifications in force as a value rules can pass around) stays open, and nothing built for B may rule it out (this reading of the note decided by Claude 2026-12-16, pending Meng's review).
-   Owed under it: the spellings of (ii); and (iii) waits on Q2's record, since the order it presupposes is either required (option A) or defaulted (option B).
+   Owed under it: the spellings of (ii); the order (iii) presupposes is the one the encoding states under Q2's ruling (option D).
 5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
    **ANSWERED 2026-12-15 (UTC):** card Q5, option B for evaluation with C as the channel for solver answers, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): evaluation does not call a solver, consistent with DU3b, R-V5 and R-V6; conditions: (i) over finite domains a B3-like rule is enumeration in L4, as in the companion; (ii) over numbers or dates the encoding states a measure of distance and bounds that make the search finite, or a solver's answer enters as recorded data (`ATTEST` / `RECALL`, with solver, version and script hash as its provenance), which the evaluator checks setting by setting (each recorded setting makes P false), though it cannot check that the set is least or complete; (iii) a solver-computed least change is not built, and `l4 prove` does not give one; Meng's note: "As proposed: B and C."
    Not built: anything that writes a solver's answer into a run, and, for a recorded solver answer, a typed wrapper like §11.4's and a trace rule like its "a fiat answer is never silent".
@@ -2200,7 +2209,7 @@ Next for the measurement, needing no ruling: a codebook v3 that adds after-advic
 > Its statute quotations are from deposits in `legalese/commons` at `93cf0547b`; its counts are line counts by regular expression, not classified passages.
 
 **The reads to serve.**
-Take a result R with a base provision and modifications M1 … Mn on it, in an order (declared or defaulted, §13.8 Q2).
+Take a result R with a base provision and modifications M1 … Mn on it, in an order (stated by the encoding, §13.8 Q2).
 Statutes read R at five kinds of level, and some also make the order a thing to be found from the data:
 
 1. **The result beneath this provision**: `proceed()`, which A2 calls "the usual hourly parking fee" (§13.5).
@@ -2228,7 +2237,7 @@ Statutes read R at five kinds of level, and some also make the order a thing to 
    Sections 27 and 28 then fix part of the order: s 27(3), "Subsection (2) is subject to subsections (4) to (6)", where (4) and (5) put the reductions under a listed set of provisions in the order of the list and (6) puts two kinds of foreign tax relief after every other; and s 28(3), "subject to subsections (4) and (5)".
    Section 25(2) is likewise made subject to a list of other provisions (s 25(3)).
    Florida Statutes s 196.031(8) (`subjects/us/fl/the-2026-florida-statutes-title-xiv-chapter-196-exemption/registers/source-bundle/fla-stat-ch196.txt`): after two named exemptions, the other homestead exemptions "shall then be applied in the order that results in the lowest taxable value".
-   So the order is partly declared and the rest is found by a search over the orders that respect the declared part, as §13.6's least change is found by a search over settings; §13.8 Q2's options assume an order that is wholly declared or wholly defaulted.
+   So the order is partly declared and the rest is found by a search over the orders that respect the declared part, as §13.6's least change is found by a search over settings; §13.8 Q2's ruling (option D) admits an order stated as a search over stated candidates; that a declared part and a search for the rest may combine is its design condition (i), not ruled.
 
 Crude counts over the deposits' source texts: "without regard to any (other) provision" 11 lines in 7 files; "without regard to the (or any) amendment(s) (or modification(s)) made by" 6 lines in 4 files; "as if the amendment (or section, provision, subsection) had not been made (or enacted, or in force)" 68 lines in 45 files, one of them in a Singapore deposit (a floor, since the expression admits few determiners and nouns), of which 11 of the first 12 read are transitional provisions keeping the earlier text for earlier cases, like a pin to the day before the amendment.
 Of the first count's 11 lines, one is about a contract's terms and one matches "provisional", which leaves 9 about law; 8 of those 9 exclude provisions outside the instrument that holds R (regulations made under a power, another plan, other law), and only one is inside it.
@@ -2249,7 +2258,7 @@ Of the first count's 11 lines, one is about a contract's terms and one matches "
   The modifications are output modifications (`after` advice); input modifications (`before`) are not specified here.
 - **Sets are spelled, not computed.** Ranges, unions, "every one in this list but this provision", and a comprehension such as "any provision of this Part that …" (as §9.5 expands "anything in this Part") are a spelling over labels the compiler knows, resolved at compile time; the spelling is the later card's, and Meng's note on Q1 is its input.
 - **Order found from the data.** Read 6 needs a second kind of derived function: the best order over the known modifications, emitted as an ordinary L4 search over the orders that respect any order the text declares (at most n!), as the companion's §3 does for §13.6's least change.
-- **Checks**, each a lint finding or an error, decided when it is built as for Q2:
+- **Checks**, each a lint finding or an error, decided when it is built (for the order itself, §13.8 Q2's design condition (vi) proposes a lint finding first and a refusal once the construct is built):
   - (a) a set S none of whose members acts in its scope (R itself for reads 1 and 2, the cone for read 3) is flagged, since excluding it changes nothing and suggests a misread; a member of a range that acts nowhere is not, since ranges are written wide;
   - (b) a modification in R's cone that reads `R without S` while not itself in S reads a result that contains itself, and is refused, by adding these edges to the graph of §9.3 and §9.6 (proposed, not built), which is to be acyclic as well as stratified in its negative edges; the message names the combined form, "without this provision and S", which IRC s 23(b)(2)(A)'s first parenthetical leaves implicit;
   - (c) an unnamed "otherwise" in a provision that is not outermost on its result is flagged (Q4 condition (i));
@@ -2280,7 +2289,7 @@ Of the first count's 11 lines, one is about a contract's terms and one matches "
 **After the red team, as proposed:** build B first.
 Inside one compilation, B serves reads 1 and 2 on R, read 3 across the call cone, and read 6 with a search over orders; what C adds there is sets computed from the inputs, for which the red team found no passage inside one instrument, and one mechanism in place of several derived kinds.
 C's value would be the environment of provisions in force, Q1's `local` made first-class for provision selectors, which Q1's ruling has not yet reached; across instruments, where most of the counted exclusions sit, both wait on R10.
-The call cone and read 6's search were added after the red team, and the two scopes after the review of that rewrite, so none of them has been put to a red team; and Q4's condition (iii) presupposes a declared order, which read 6 goes beyond.
+The call cone and read 6's search were added after the red team, and the two scopes after the review of that rewrite, so none of them has been put to a red team; and whether Q4's condition (iii) is met by an order that is partly declared and partly searched rests on §13.8 Q2's design condition (i), which is not ruled.
 A middle course offered to the red team, B with compile-time set arguments, is dropped: on the passages found each site states its own set, and an order is not a set.
 
 **Keeping the door to C open while building B**, proposed:
