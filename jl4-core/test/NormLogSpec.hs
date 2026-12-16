@@ -889,15 +889,16 @@ operandSrc op = Text.unlines $ prologue <>
   , "  PARTY Bob DOES deliver AT 2"
   ]
 
--- the same with a RECORD after each, for the drafter's entries
-operandRecordSrc :: Text.Text
-operandRecordSrc = Text.unlines $ prologue <>
+-- the same with a RECORD or COMMIT after each, for the drafter's entries. An
+-- ROR whose alternatives write runs them one after the other, not in step
+operandRecordSrc :: Text.Text -> Text.Text -> Text.Text
+operandRecordSrc op verb = Text.unlines $ prologue <>
   [ "GIVETH DEONTIC Person Action"
   , "a MEANS"
   , "  PARTY Alice"
   , "  MUST deliver"
   , "  WITHIN 3"
-  , "  HENCE RECORD `k` IS 1"
+  , "  HENCE " <> verb <> " `k` IS 1"
   , "        FULFILLED"
   , ""
   , "GIVETH DEONTIC Person Action"
@@ -905,12 +906,37 @@ operandRecordSrc = Text.unlines $ prologue <>
   , "  PARTY Bob"
   , "  MUST deliver"
   , "  WITHIN 3"
-  , "  HENCE RECORD `k` IS 2"
+  , "  HENCE " <> verb <> " `k` IS 2"
   , "        FULFILLED"
   , ""
-  , "#TRACE a RAND b AT 0 WITH"
+  , "#TRACE a " <> op <> " b AT 0 WITH"
   , "  PARTY Alice DOES deliver AT 1"
   , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- a RAND lost inside a RAND inside an ROR, so a nested compound's own entry
+-- is logged from where the machine stands when it sees the loss
+operandNestedSrc :: Text.Text
+operandNestedSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (((PARTY Alice MUST deliver WITHIN 1) RAND (PARTY Bob MUST deliver WITHIN 10))"
+  , "    RAND (PARTY Bob MUST pay 1 WITHIN 10))"
+  , "  ROR (PARTY Alice MUST pay 2 WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 3 AT 5"
+  ]
+
+-- a declared BREACH reached inside an operand
+operandBreachSrc :: Text.Text
+operandBreachSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 1 LEST BREACH BY Bob) RAND (PARTY Bob MUST deliver WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES pay 3 AT 5"
   ]
 
 spec :: Spec
@@ -1733,12 +1759,39 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
 
     it "a RECORD is tagged with its operand, with the writer off too" do
       for_ [True, False] \ writerOn -> do
-        rs <- run writerOn operandRecordSrc
+        rs <- run writerOn (operandRecordSrc "RAND" "RECORD")
         let entries =
               [ (p.party, map snd p.operand)
               | r <- take 1 rs
               , Assign _ _ p <- concatMap toList (toList r.ledger.ownLedgers) ]
         sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": a compound's own entry carries the path outside it, when its operands write too") do
+        rs <- run True (operandRecordSrc op "RECORD")
+        let joins = [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        joins `shouldSatisfy` all null
+
+    it "a nested compound's own entry carries the path outside it, however late it is logged" do
+      rs <- run True operandNestedSrc
+      let joins = [ length e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+      -- the innermost RAND sits in an operand of a RAND, itself in an operand
+      -- of the ROR: two levels, and nothing deeper
+      joins `shouldSatisfy` elem 2
+      joins `shouldSatisfy` all (<= 2)
+
+    it "a declared BREACH is tagged with the operand it was reached in" do
+      rs <- run True operandBreachSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, e.neFate == FateBreached ] `shouldBe` [[0]]
+
+    it "a COMMIT is tagged with its operand" do
+      rs <- run True (operandRecordSrc "RAND" "COMMIT")
+      let entries =
+            [ (p.party, map snd p.operand)
+            | r <- take 1 rs
+            , Assign _ _ p <- toList r.ledger.officialLedger ]
+      sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
 
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []

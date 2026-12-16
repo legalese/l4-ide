@@ -977,6 +977,14 @@ tellDeonticStep step = whenDeonticLog \ l -> logStep l step
 
 logStep :: DeonticLog -> DeonticStep -> Eval ()
 logStep l step = do
+  path <- currentOperand
+  logStepAt path l step
+
+-- | 'logStep' with the operand path the step's fates are tagged with (N18),
+-- for a step that is logged from somewhere else than where it was decided: a
+-- compound's join ('joinedStep').
+logStepAt :: OperandPath -> DeonticLog -> DeonticStep -> Eval ()
+logStepAt path l step = do
   when l.dlKeepSteps (liftIO (modifyIORef' l.dlSteps (`DList.snoc` step)))
   when l.dlWriteFates do
     -- a step that writes no fate (a look, such as the Waiting step a norm logs
@@ -985,10 +993,7 @@ logStep l step = do
     -- events logs N such steps, and each walked all N (review of P1, cost)
     case fatesOfStep step of
       []    -> pure ()
-      fates -> do
-        flushArmed l
-        path <- currentOperand
-        for_ fates (tellFate . writtenOn path)
+      fates -> flushArmed l >> for_ fates (tellFate . writtenOn path)
 
 -- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
 -- happened to it yet. If its arming clock has been forced the entry is
@@ -1047,11 +1052,13 @@ flushArmedFinal l = do
   for_ (reverse pending) \ (norm, _, handoff, path) -> tellFate (writtenOn path (armedEntry norm Nothing handoff))
 
 -- | The operand path the machine is on now: which operands of which
--- compounds, innermost first (the sibling-read check's 'ssPath', which the
--- lockstep driver saves and restores around each operand). N18 tags every
--- ledger entry with it.
+-- compounds, innermost first (the sibling-read check's 'ssPath', which
+-- every compound opens and restores as it runs its operands, in step or one
+-- after the other). N18 tags every ledger entry with it.
 currentOperand :: Eval OperandPath
-currentOperand = (.ssPath) <$> readEvalRef (.siblings)
+currentOperand = do
+  st <- readEvalRef (.siblings)
+  pure $! st.ssPath
 
 writtenOn :: OperandPath -> NormEntry -> NormEntry
 writtenOn path e = e {neOperand = path}
@@ -1291,9 +1298,13 @@ joinedStep scope env op result (effective, observed) winner tieBreak = whenDeont
   (entry, origin) <- if l.dlWriteFates
     then (,) <$> liftIO (Map.lookup scope <$> readIORef l.dlCompounds) <*> originFromEnv l env
     else pure (Nothing, Nothing)
-  let site = fst <$> entry
-      enclosing = maybe [] snd entry
-  logStep l MkDeonticStep
+  let site = (\ (self, _, _) -> self) <$> entry
+      enclosing = maybe [] (\ (_, encl, _) -> encl) entry
+  -- N18: the compound's own entry belongs outside the compound. The path is
+  -- the one it started on, because the join of a compound whose operands run
+  -- one after the other is logged while the machine is still on an operand
+  path <- maybe currentOperand (\ (_, _, started) -> pure started) entry
+  logStepAt path l MkDeonticStep
     { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
     , dsOutcome = Joined op MkJoinNote
         { jnResult = result, jnRef = site, jnOrigin = origin, jnEnclosing = enclosing
@@ -1547,7 +1558,7 @@ enclosingNow l = do
   sref <- asks (.siblings)
   st <- liftIO (readIORef sref)
   case st.ssPath of
-    (scope, _) : _ -> maybe [] (uncurry (:)) . Map.lookup scope <$> liftIO (readIORef l.dlCompounds)
+    (scope, _) : _ -> maybe [] (\ (self, encl, _) -> self : encl) . Map.lookup scope <$> liftIO (readIORef l.dlCompounds)
     []             -> pure []
 
 -- | Refresh a key's bearer once the machine has forced the party to WHNF.
@@ -2761,9 +2772,9 @@ startCompound env op rexpr1 rexpr2 rs appType = do
     -- the compounds this one is an operand of: the path as it stood before
     -- this compound opened its own scope, innermost first
     enclosing <- case outerPath of
-      (s, _) : _ -> maybe [] (uncurry (:)) . Map.lookup s <$> liftIO (readIORef l.dlCompounds)
+      (s, _) : _ -> maybe [] (\ (self, encl, _) -> self : encl) . Map.lookup s <$> liftIO (readIORef l.dlCompounds)
       []         -> pure []
-    liftIO (modifyIORef' l.dlCompounds (Map.insert scope (MkNormRef {nrSite = rsite, nrActivation = n}, enclosing)))
+    liftIO (modifyIORef' l.dlCompounds (Map.insert scope (MkNormRef {nrSite = rsite, nrActivation = n}, enclosing, outerPath)))
   case (clock, rs) of
     (Nothing, t : _) -> do
       tref <- asks (.siblingStarts)

@@ -560,18 +560,18 @@ data DeonticLog = MkDeonticLog
   , dlEpoch       :: !Int
     -- ^ which evaluation's table a key in 'dlOrigins' belongs to: unique per
     -- log, so a key made by another directive's log is told from this one's
-  , dlCompounds   :: !(IORef (Map Int (NormRef, [NormRef])))
+  , dlCompounds   :: !(IORef (Map Int (NormRef, [NormRef], [(Int, Int)])))
     -- ^ the sibling-check scope of each @AND@\/@OR@ application the writer
     -- has seen start, with the identity its join entry carries (review of P1,
-    -- W3c) and the compounds it is an operand of, innermost first (P2).
+    -- W3c), the compounds it is an operand of, innermost first (P2), and the
+    -- operand path it started on, which its own entry is tagged with (N18).
     -- Written only when 'dlWriteFates' is on
   , dlPendingArmed :: !(IORef [(NormKey, Reference, Maybe Rational, [(Int, Int)])])
     -- ^ norms armed while their arming clock was still an unevaluated thunk,
     -- NEWEST first (an append here made an @EVERY@ with many members
     -- quadratic: review of P1, cost), each with the reference holding that
-    -- clock, the operand path it was armed on (N18) and the observed stamp of
-    -- the hand-off that armed it, if there
-    -- was one. The writer only peeks, and a root norm's clock is forced at
+    -- clock, the observed stamp of the hand-off that armed it, if there
+    -- was one, and the operand path it was armed on (N18). The writer only peeks, and a root norm's clock is forced at
     -- its first event, so an 'Armed' entry written at the moment of arming
     -- would carry no instant exactly when it matters. It is written instead
     -- before the next entry once the clock has been forced
