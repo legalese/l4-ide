@@ -1,0 +1,99 @@
+-- A residual whose part is itself a RAND or an ROR prints that part in
+-- brackets, so that the line shows how the three contracts group
+-- (smucclaw/l4-ide#1167). Without them, (px ROR qy) RAND rz and
+-- px ROR (qy RAND rz) printed as the same line, and so did
+-- px RAND (qy ROR rz) and (px RAND qy) ROR rz.
+-- The brackets show the grouping of the parts. The line is not L4 to paste
+-- back: an obligation in it ends in HENCE FULFILLED, and as L4 that HENCE
+-- would take a following ROR or RAND into its own clause. The last four
+-- traces below put each obligation in brackets of its own, and then each
+-- prints as the line it was written from.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+rz MEANS PARTY R MUST z WITHIN 10
+
+-- A: an ROR inside a RAND, on the left
+#TRACE (px ROR qy) RAND rz AT 0 WITH
+    WAITUNTIL 1
+
+-- B: a RAND inside an ROR, on the right
+#TRACE px ROR (qy RAND rz) AT 0 WITH
+    WAITUNTIL 1
+
+-- C: an ROR inside a RAND, on the right
+#TRACE px RAND (qy ROR rz) AT 0 WITH
+    WAITUNTIL 1
+
+-- D: a RAND inside an ROR, on the left
+#TRACE (px RAND qy) ROR rz AT 0 WITH
+    WAITUNTIL 1
+
+-- The same connective twice. On the right it is a chain, which the parser
+-- reads as it prints: RAND and ROR group to the right, so there are no
+-- brackets. On the left it needs them.
+#TRACE px RAND (qy RAND rz) AT 0 WITH
+    WAITUNTIL 1
+
+#TRACE (px RAND qy) RAND rz AT 0 WITH
+    WAITUNTIL 1
+
+#TRACE px ROR (qy ROR rz) AT 0 WITH
+    WAITUNTIL 1
+
+#TRACE (px ROR qy) ROR rz AT 0 WITH
+    WAITUNTIL 1
+
+-- Why the grouping matters. Only P acts, at 2. In A the RAND still waits for
+-- R. In B the ROR is settled by P alone.
+#TRACE (px ROR qy) RAND rz AT 0 WITH
+    PARTY P DOES x AT 2
+
+#TRACE px ROR (qy RAND rz) AT 0 WITH
+    PARTY P DOES x AT 2
+
+-- Written without brackets, A is not A: the parser takes RAND to bind
+-- tighter than ROR, so this is B, and prints as B.
+#TRACE px ROR qy RAND rz AT 0 WITH
+    WAITUNTIL 1
+
+-- A contract that has not run yet prints its grouping the same way
+#EVAL (px ROR qy) RAND rz
+#EVAL px ROR (qy RAND rz)
+
+-- The line of A, B, C and D above, as source, each obligation in brackets of
+-- its own and no time passing: each prints as the line it was written from
+GIVETH A DEONTIC Party Act
+`line A` MEANS
+  ((PARTY P MUST x WITHIN 4 HENCE FULFILLED) ROR (PARTY Q MUST y WITHIN 9 HENCE FULFILLED)) RAND (PARTY R MUST z WITHIN 9 HENCE FULFILLED)
+
+GIVETH A DEONTIC Party Act
+`line B` MEANS
+  (PARTY P MUST x WITHIN 4 HENCE FULFILLED) ROR ((PARTY Q MUST y WITHIN 9 HENCE FULFILLED) RAND (PARTY R MUST z WITHIN 9 HENCE FULFILLED))
+
+GIVETH A DEONTIC Party Act
+`line C` MEANS
+  (PARTY P MUST x WITHIN 4 HENCE FULFILLED) RAND ((PARTY Q MUST y WITHIN 9 HENCE FULFILLED) ROR (PARTY R MUST z WITHIN 9 HENCE FULFILLED))
+
+GIVETH A DEONTIC Party Act
+`line D` MEANS
+  ((PARTY P MUST x WITHIN 4 HENCE FULFILLED) RAND (PARTY Q MUST y WITHIN 9 HENCE FULFILLED)) ROR (PARTY R MUST z WITHIN 9 HENCE FULFILLED)
+
+#TRACE `line A` AT 0 WITH
+    WAITUNTIL 0
+
+#TRACE `line B` AT 0 WITH
+    WAITUNTIL 0
+
+#TRACE `line C` AT 0 WITH
+    WAITUNTIL 0
+
+#TRACE `line D` AT 0 WITH
+    WAITUNTIL 0

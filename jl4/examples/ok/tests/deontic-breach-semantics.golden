@@ -6,11 +6,12 @@ deontic-breach-semantics.l4:51:1-52:19:
     BREACH
     BY Bob
     BECAUSE "missed second"
+    AT 10
 deontic-breach-semantics.l4:62:1-63:19:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "missed first"
-    BY Bob BECAUSE "missed second"
+    BY Alice BECAUSE "missed first" AT 5
+    BY Bob BECAUSE "missed second" AT 10
 deontic-breach-semantics.l4:80:1-81:19:
   DEONTIC BREACHED:
     party
@@ -103,11 +104,11 @@ deontic-breach-semantics.l4:208:1-209:31:
       smoke
     at
       30
-    surpassed the deadline of party
+    violated the prohibition binding party
       Alice
-    who had to do obligatory action
-      MUST NOT smoke
-    before their deadline, which was at
+    who must not do the action
+      smoke
+    the violation was at
       30
 deontic-breach-semantics.l4:212:1-213:17:
   FULFILLED

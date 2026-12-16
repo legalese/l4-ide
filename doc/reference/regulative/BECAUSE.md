@@ -42,7 +42,8 @@ GIVETH A DEONTIC Party Action
   WAITUNTIL 31
 ```
 
-The `#TRACE` result shows the breach with its party and reason: `BREACH BY Buyer BECAUSE "failed to pay 1000"`.
+The `#TRACE` result shows the breach with its party and reason, `BREACH BY Buyer BECAUSE "failed to pay 1000"`, and the instant it took effect, `AT 30`: the deadline, although it takes the tick at 31 to show it.
+`l4 run` prints that instant in its text, and so does the editor; `--json`'s `value` and `l4 explore` do not.
 
 `BREACH … BECAUSE` usually follows `LEST`, but it can stand wherever a rule can, for example after `HENCE` or in a branch of an `IF`.
 When a contract has several ways to fail, give each its own reason, and cite the clause or section it comes from, so a reader of the result knows which duty failed and why.
@@ -55,13 +56,13 @@ When a contract has several ways to fail, give each its own reason, and cite the
 LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 ```
 
-prints, when it fires:
+prints, when it fires under `MUST deliver WITHIN 10`, in the text:
 
 ```
 DEONTIC BREACHED:
   BREACH
-  BY Seller BECAUSE "goods lost in transit"
-  BY Carrier BECAUSE "goods lost in transit"
+  BY Seller BECAUSE "goods lost in transit" AT 10
+  BY Carrier BECAUSE "goods lost in transit" AT 10
 ```
 
 A breach blames at least one party, so a list with nobody in it is refused, and which check catches it depends on how it was written: a literal — `BY EMPTY`, or `BY (LIST)` with nothing inside — is an error when the file is checked, before anything runs; a computed list that turns out to be empty when the breach happens is an error when the rule runs, naming the clause.

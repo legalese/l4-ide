@@ -178,14 +178,14 @@ breach-clocks.l4:89:1-90:17:
     before their deadline, which was at
       5
     and at the same instant
-      Q BECAUSE "late"
+      Q BECAUSE "late" AT 5
     and the breach names, in order
       P
         who had to do obligatory action
           MUST x
         before their deadline, which was at
           5
-      Q BECAUSE "late"
+      Q BECAUSE "late" AT 5
 breach-clocks.l4:92:1-93:17:
   DEONTIC BREACHED:
     party
@@ -201,9 +201,9 @@ breach-clocks.l4:92:1-93:17:
     before their deadline, which was at
       5
     and at the same instant
-      Q BECAUSE "late"
+      Q BECAUSE "late" AT 5
     and the breach names, in order
-      Q BECAUSE "late"
+      Q BECAUSE "late" AT 5
       P
         who had to do obligatory action
           MUST x
@@ -302,7 +302,7 @@ breach-clocks.l4:135:1-137:17:
 breach-clocks.l4:155:1-156:17:
   DEONTIC BREACHED:
     BREACH
-    BY P BECAUSE "kept"
+    BY P BECAUSE "kept" AT 5
     BY Q
       who had to do obligatory action
         MUST y
@@ -316,11 +316,11 @@ breach-clocks.l4:158:1-159:17:
         MUST y
       before their deadline, which was at
         7
-    BY P BECAUSE "kept"
+    BY P BECAUSE "kept" AT 5
 breach-clocks.l4:161:1-163:17:
   DEONTIC BREACHED:
     BREACH
-    BY P BECAUSE "kept"
+    BY P BECAUSE "kept" AT 5
     BY Q
       who had to do obligatory action
         MUST y
@@ -357,7 +357,7 @@ breach-clocks.l4:187:1-188:17:
 breach-clocks.l4:190:1-191:17:
   DEONTIC BREACHED:
     BREACH
-    BY (nobody named)
+    BY (nobody named) AT 5
     BY Q
       who had to do obligatory action
         MUST y
@@ -371,7 +371,7 @@ breach-clocks.l4:193:1-194:17:
         MUST y
       before their deadline, which was at
         7
-    BY (nobody named)
+    BY (nobody named) AT 5
 breach-clocks.l4:213:1-214:18:
   DEONTIC BREACHED:
     party
@@ -387,7 +387,7 @@ breach-clocks.l4:213:1-214:18:
     before their deadline, which was at
       7
     and the breach names, in order
-      P BECAUSE "shared"
+      P BECAUSE "shared" AT 9
       Q
         who had to do obligatory action
           MUST y

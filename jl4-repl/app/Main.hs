@@ -1092,7 +1092,8 @@ traceLine st uri tc = do
 datedLayout :: Maybe DatedDisplay -> Lazy.NF -> Text
 datedLayout dated nf = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> Print.prettyDatedNF shown
-  _ -> Print.prettyLayout nf
+  _ | Print.carriesBreach nf -> Print.prettyNFText nf
+    | otherwise -> Print.prettyLayout nf
 
 -- | Format evaluation results showing ASCII trace
 formatAsciiTraceResults :: [EvalDirectiveResult] -> Text
