@@ -985,7 +985,10 @@ logStep l step = do
     -- events logs N such steps, and each walked all N (review of P1, cost)
     case fatesOfStep step of
       []    -> pure ()
-      fates -> flushArmed l >> for_ fates tellFate
+      fates -> do
+        flushArmed l
+        path <- currentOperand
+        for_ fates (tellFate . writtenOn path)
 
 -- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
 -- happened to it yet. If its arming clock has been forced the entry is
@@ -998,9 +1001,12 @@ logStep l step = do
 tellArmed :: DeonticLog -> NormKey -> Reference -> Maybe Rational -> Eval ()
 tellArmed l norm time handoff = do
   at <- peekClock time
+  -- N18: the path is taken where the norm is armed, not where a waiting row
+  -- is written, which may be while another operand runs
+  path <- currentOperand
   case at of
-    Just _  -> flushArmed l >> tellFate (armedEntry norm at handoff)
-    Nothing -> liftIO (modifyIORef' l.dlPendingArmed ((norm, time, handoff) :))
+    Just _  -> flushArmed l >> tellFate (writtenOn path (armedEntry norm at handoff))
+    Nothing -> liftIO (modifyIORef' l.dlPendingArmed ((norm, time, handoff, path) :))
 
 -- | Write the pending 'Armed' entries whose clock has been forced since,
 -- oldest first, and keep the rest. The list is held newest first, so arming a
@@ -1012,20 +1018,20 @@ flushArmed l = do
   ready <- anyClockForced pending
   when ready do
     liftIO (writeIORef l.dlPendingArmed [])
-    results <- for (reverse pending) \ (norm, time, handoff) -> do
+    results <- for (reverse pending) \ (norm, time, handoff, path) -> do
       at <- peekClock time
       case at of
-        Just _  -> Nothing <$ tellFate (armedEntry norm at handoff)
-        Nothing -> pure (Just (norm, time, handoff))
+        Just _  -> Nothing <$ tellFate (writtenOn path (armedEntry norm at handoff))
+        Nothing -> pure (Just (norm, time, handoff, path))
     liftIO (modifyIORef' l.dlPendingArmed (reverse (catMaybes results) <>))
 
 -- | Has any of the waiting rows' clocks been forced? Peeks, allocates nothing
 -- that outlives the walk.
-anyClockForced :: [(NormKey, Reference, Maybe Rational)] -> Eval Bool
+anyClockForced :: [(NormKey, Reference, Maybe Rational, [(Int, Int)])] -> Eval Bool
 anyClockForced = go
   where
     go [] = pure False
-    go ((_, time, _) : rest) = do
+    go ((_, time, _, _) : rest) = do
       at <- peekClock time
       case at of
         Just _  -> pure True
@@ -1038,7 +1044,17 @@ flushArmedFinal l = do
   flushArmed l
   pending <- liftIO (readIORef l.dlPendingArmed)
   liftIO (writeIORef l.dlPendingArmed [])
-  for_ (reverse pending) \ (norm, _, handoff) -> tellFate (armedEntry norm Nothing handoff)
+  for_ (reverse pending) \ (norm, _, handoff, path) -> tellFate (writtenOn path (armedEntry norm Nothing handoff))
+
+-- | The operand path the machine is on now: which operands of which
+-- compounds, innermost first (the sibling-read check's 'ssPath', which the
+-- lockstep driver saves and restores around each operand). N18 tags every
+-- ledger entry with it.
+currentOperand :: Eval OperandPath
+currentOperand = (.ssPath) <$> readEvalRef (.siblings)
+
+writtenOn :: OperandPath -> NormEntry -> NormEntry
+writtenOn path e = e {neOperand = path}
 
 -- | Append a fate to the norm ledger (NORM-LOG-SPEC N5). Unlike a drafter's
 -- write it does not poison the force span ('noteLedgerWrite') and does not
@@ -1055,7 +1071,7 @@ tellFate e = do
   when (mutant == MutantOfficial) do
     now <- asks (.evalTime)
     here <- getTemporalContext
-    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here}
+    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here, operand = e.neOperand}
     liftIO (modifyIORef' store (storeAppendOfficial (Assign ["norm log"] (ValNumber 1) prov)))
 
 -- | A lifecycle with its parent link replaced. A constructor call, because
@@ -1184,7 +1200,8 @@ tellBreached reason effective observed = whenDeonticLog \ l -> when l.dlWriteFat
   let named = case drop summary.bsAnchor summary.bsFailures of
         DeclaredSummary n _ : _ -> n
         _                       -> NobodyNamed
-  tellFate (breachedEntry origin named effective observed)
+  path <- currentOperand
+  tellFate (writtenOn path (breachedEntry origin named effective observed))
 
 -- | Log a step that ROUTES control (a 'Matched' or 'Expired'), filling in
 -- §4.9's join progress from the norm's membership: a barrier member's
@@ -6519,6 +6536,7 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   mVt     <- readTcValidTime
   ctx     <- getTemporalContext
   mParty  <- getCurrentParty
+  path    <- currentOperand
   let prov = MkProvenance
         { party    = fromMaybe "" mParty
         , source   = if isOfficial then "COMMIT"
@@ -6526,6 +6544,7 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
         , txTime   = evalNow
         , vtFrom   = mVt
         , writeCtx = ctx
+        , operand  = path
         }
       -- ADVISE: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes

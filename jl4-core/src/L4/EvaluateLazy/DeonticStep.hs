@@ -565,11 +565,12 @@ data DeonticLog = MkDeonticLog
     -- has seen start, with the identity its join entry carries (review of P1,
     -- W3c) and the compounds it is an operand of, innermost first (P2).
     -- Written only when 'dlWriteFates' is on
-  , dlPendingArmed :: !(IORef [(NormKey, Reference, Maybe Rational)])
+  , dlPendingArmed :: !(IORef [(NormKey, Reference, Maybe Rational, [(Int, Int)])])
     -- ^ norms armed while their arming clock was still an unevaluated thunk,
     -- NEWEST first (an append here made an @EVERY@ with many members
     -- quadratic: review of P1, cost), each with the reference holding that
-    -- clock and the observed stamp of the hand-off that armed it, if there
+    -- clock, the operand path it was armed on (N18) and the observed stamp of
+    -- the hand-off that armed it, if there
     -- was one. The writer only peeks, and a root norm's clock is forced at
     -- its first event, so an 'Armed' entry written at the moment of arming
     -- would carry no instant exactly when it matters. It is written instead

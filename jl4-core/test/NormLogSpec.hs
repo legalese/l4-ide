@@ -37,7 +37,7 @@ import qualified Data.Text as Text
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), Provenance (..))
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read
   ( BearerPattern (..), BranchPattern (..), NormPattern (..), NormState (..), NormView (..), Refusal (..)
@@ -59,7 +59,7 @@ import Control.Exception (evaluate)
 import Control.Monad (forM, when)
 import Data.Foldable (for_, toList)
 import Data.Int (Int32)
-import Data.List (findIndex, isSuffixOf, sort)
+import Data.List (findIndex, isSuffixOf, nub, sort)
 import Data.Maybe (isJust)
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import System.Directory (listDirectory)
@@ -877,6 +877,42 @@ everyEmptySrc n = Text.unlines $
      , "#TRACE receipts AT 0 WITH"
      ]
 
+-- N18: two operands, to see the operand path each entry carries
+operandSrc :: Text.Text -> Text.Text
+operandSrc op = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 3) " <> op <> " (PARTY Bob MUST deliver WITHIN 3)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- the same with a RECORD after each, for the drafter's entries
+operandRecordSrc :: Text.Text
+operandRecordSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "a MEANS"
+  , "  PARTY Alice"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE RECORD `k` IS 1"
+  , "        FULFILLED"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "b MEANS"
+  , "  PARTY Bob"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE RECORD `k` IS 2"
+  , "        FULFILLED"
+  , ""
+  , "#TRACE a RAND b AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
 spec :: Spec
 spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
   extraCorpus
@@ -1673,5 +1709,36 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     it "control: with the writer off, the norm ledger is empty" do
       rs <- run False henceSrc
       fatesOf 0 rs `shouldBe` []
+  describe "every entry carries the operand path of whatever wrote it (N18)" do
+    it "outside every compound the path is empty" do
+      rs <- run True henceSrc
+      map (.neOperand) (fatesOf 0 rs) `shouldSatisfy` all null
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": each operand's entries carry its own path, the compound's own the path outside it") do
+        rs <- run True (operandSrc op)
+        let es = fatesOf 0 rs
+            of_ who = [ e.neOperand | e <- es, keyPrefix' e.neBearer == who ]
+            alice = nub (of_ "Alice")
+            bob = nub (of_ "Bob")
+            joins = [ e.neOperand | e <- es, keyPrefix' e.neBearer == "(nobody)" ]
+        -- an armed row that waited for its clock is written while another
+        -- operand runs; it keeps the path it was armed on, so one path each
+        length alice `shouldBe` 1
+        length bob `shouldBe` 1
+        map (map fst) alice `shouldBe` map (map fst) bob
+        map (map snd) alice `shouldBe` [[0]]
+        map (map snd) bob `shouldBe` [[1]]
+        joins `shouldSatisfy` all null
+
+    it "a RECORD is tagged with its operand, with the writer off too" do
+      for_ [True, False] \ writerOn -> do
+        rs <- run writerOn operandRecordSrc
+        let entries =
+              [ (p.party, map snd p.operand)
+              | r <- take 1 rs
+              , Assign _ _ p <- concatMap toList (toList r.ledger.ownLedgers) ]
+        sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []

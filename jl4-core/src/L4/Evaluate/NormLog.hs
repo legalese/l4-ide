@@ -223,6 +223,13 @@ data NormEntry = MkNormEntry
     -- same field for the compounds it sits in. Empty outside every compound
   , neOrigin    :: !(Maybe NormOrigin)
   , neMember    :: !(Maybe NormMember)
+  , neOperand   :: ![(Int, Int)]
+    -- ^ N18: the operand path of whatever wrote the entry, a list of
+    -- (compound scope, operand index), innermost first; empty outside every
+    -- compound. The lockstep driver sets it ('L4.EvaluateLazy.SiblingReads'
+    -- calls it 'OperandPath'). Nothing reads it yet: the skip of a dropped
+    -- alternative's entries waits on a ruling about a write made once by a
+    -- shared name
   , neEffective :: !(Maybe Rational)
     -- ^ N3: when the fate took effect. For a failure, the missed deadline,
     -- no earlier than the obligation's own arming. For a norm armed by a
