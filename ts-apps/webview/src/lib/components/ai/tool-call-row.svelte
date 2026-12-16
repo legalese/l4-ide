@@ -143,6 +143,21 @@
         click: to ? 'open' : null,
       }
     }
+    if (name === 'docx__read')
+      return {
+        running: 'Reading…',
+        settled: 'Read',
+        target: path,
+        click: 'open',
+      }
+    if (name === 'docx__review')
+      return {
+        running: 'Reviewing…',
+        settled: 'Reviewed',
+        target: path,
+        // Opens the reviewed copy, once there is one.
+        click: call.status === 'done' ? 'open' : null,
+      }
     if (name === 'fs__delete_file')
       return {
         running: 'Deleting…',

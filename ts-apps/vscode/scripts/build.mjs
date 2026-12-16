@@ -93,6 +93,21 @@ esbuild
   })
   .catch(() => process.exit(1))
 
+// The Word tools run folio in a worker thread of their own, so folio
+// is in this script and not in extension.js.
+esbuild
+  .build({
+    entryPoints: ['./src/ai/docx-worker.ts'],
+    bundle: true,
+    minify: true,
+    sourcemap: true,
+    platform: 'node',
+    target: 'es2020',
+    format: 'cjs',
+    outfile: 'out/docx-worker.js',
+  })
+  .catch(() => process.exit(1))
+
 esbuild
   .build({
     entryPoints: ['./src/extension.mts'],

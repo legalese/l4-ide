@@ -1052,7 +1052,6 @@ export const AiChatApproveTool: NotificationType<{
 
 export type AiPermissionCategory =
   | 'fs.read'
-  | 'fs.create'
   | 'fs.edit'
   | 'fs.move'
   | 'fs.delete'

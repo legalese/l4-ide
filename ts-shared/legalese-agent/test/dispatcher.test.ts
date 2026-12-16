@@ -158,24 +158,17 @@ describe('ToolDispatcher', () => {
     assert.match((denied as { error: string }).error, /"fs\.delete"/)
     assert.equal(noDeletes.ws.get('a.txt'), 'x')
 
-    const noCreates = dispatcher({
-      files: { 'a.txt': 'x' },
-      permissions: { 'fs.create': 'never' },
-    })
-    const copy = { ...move, argsJson: '{"from":"a.txt","to":"b.txt"}' }
-    assert.equal(
-      ((await noCreates.dispatcher.run(copy, ctxA)) as { code?: string }).code,
-      'denied'
-    )
-    assert.equal(noCreates.ws.get('b.txt'), undefined)
-
-    // A plain copy creates only: edits may be off.
+    // A copy writes a file: with edits off it doesn't run.
     const noEdits = dispatcher({
       files: { 'a.txt': 'x' },
       permissions: { 'fs.edit': 'never' },
     })
-    assert.equal((await noEdits.dispatcher.run(copy, ctxA)).ok, true)
-    assert.equal(noEdits.ws.get('b.txt'), 'x')
+    const copy = { ...move, argsJson: '{"from":"a.txt","to":"b.txt"}' }
+    assert.equal(
+      ((await noEdits.dispatcher.run(copy, ctxA)) as { code?: string }).code,
+      'denied'
+    )
+    assert.equal(noEdits.ws.get('b.txt'), undefined)
   })
 
   test('asks before deleting (the default) and honours a deny', async () => {

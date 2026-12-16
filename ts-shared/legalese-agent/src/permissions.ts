@@ -19,7 +19,7 @@ export type PermissionValue = 'never' | 'ask' | 'always'
 
 export type PermissionCategory =
   | 'fs.read'
-  | 'fs.create'
+  /** Creating files and changing them: one setting, "Edit files". */
   | 'fs.edit'
   | 'fs.move'
   | 'fs.delete'
@@ -34,7 +34,6 @@ export type PermissionCategory =
 /** Every category, in settings-UI order. */
 export const PERMISSION_CATEGORIES: readonly PermissionCategory[] = [
   'fs.read',
-  'fs.create',
   'fs.edit',
   'fs.move',
   'fs.delete',
@@ -51,7 +50,6 @@ export const DEFAULT_PERMISSIONS: Readonly<
   Record<PermissionCategory, PermissionValue>
 > = {
   'fs.read': 'always',
-  'fs.create': 'always',
   'fs.edit': 'always',
   // A move removes its source, but the file lives on at its new path,
   // so moves have their own setting: allowing them doesn't allow
@@ -98,12 +96,15 @@ export function parsePermissionValue(raw: unknown): PermissionValue | null {
  */
 export function categoryForTool(toolName: string): PermissionCategory | null {
   if (toolName === 'fs__read_file') return 'fs.read'
-  if (toolName === 'fs__create_file') return 'fs.create'
+  if (toolName === 'fs__create_file') return 'fs.edit'
   if (toolName === 'fs__edit_file') return 'fs.edit'
   if (toolName === 'fs__delete_file') return 'fs.delete'
   // Its main category; what a call needs depends on its arguments, see
   // categoriesForCall.
   if (toolName === 'fs__copy_file') return 'fs.edit'
+  if (toolName === 'docx__read') return 'fs.read'
+  // Writes a new file beside the one reviewed; never changes one.
+  if (toolName === 'docx__review') return 'fs.edit'
   if (toolName === 'l4__evaluate') return 'l4.evaluate'
   // Reads and computes, like evaluate; writes nothing.
   if (toolName === 'l4__analyse') return 'l4.evaluate'
@@ -117,11 +118,10 @@ export function categoryForTool(toolName: string): PermissionCategory | null {
 }
 
 /**
- * Every category a call needs, from its arguments: a copy creates its
- * target, replaces it with `overwrite` (an edit), and removes its
- * source with `deleteSource` (a move); a create with `content` also
- * writes text. Read as the tool reads them (truthy), so a call can't do
- * more than it was checked for.
+ * Every category a call needs, from its arguments: a copy writes its
+ * target (an edit) and removes its source with `deleteSource` (a
+ * move). Read as the tool reads them (truthy), so a call can't do more
+ * than it was checked for.
  */
 export function categoriesForCall(
   toolName: string,
@@ -129,23 +129,9 @@ export function categoriesForCall(
 ): PermissionCategory[] {
   if (toolName === 'fs__copy_file') {
     const a = (args && typeof args === 'object' ? args : {}) as {
-      overwrite?: unknown
       deleteSource?: unknown
     }
-    return [
-      'fs.create',
-      ...(a.overwrite ? (['fs.edit'] as const) : []),
-      ...(a.deleteSource ? (['fs.move'] as const) : []),
-    ]
-  }
-  // Without content, create only makes a stub and the text arrives through
-  // fs__edit_file. With it, the one call also does that edit, so it can't
-  // get past a user who set fs.edit to `ask`.
-  if (toolName === 'fs__create_file') {
-    const content = (args as { content?: unknown } | null)?.content
-    return typeof content === 'string' && content.length > 0
-      ? ['fs.create', 'fs.edit']
-      : ['fs.create']
+    return ['fs.edit', ...(a.deleteSource ? (['fs.move'] as const) : [])]
   }
   const category = categoryForTool(toolName)
   return category ? [category] : []
