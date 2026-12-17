@@ -604,8 +604,6 @@ None of this is an error; the cases below return an answer that reads more firml
   }
   ```
 
-````
-
   The same state is also reached by the tick named for day 2 and then the tick named for day 5, and along that path the buyer's edge comes first as well.
 
 - **A `BREACH` with no `BY` names nobody, and a breach that names some parties lists only those.**
@@ -649,13 +647,13 @@ The comment beside each name in `.tla`, `.smv` and `.pnml` says which party it i
 A party that no breach names has no name of its own, so a property that mentions one is refused by the checker as unknown.
 In `.tla`, `.smv` and `.pnml`, `breached` is there even when nothing is breached, so "never breached" can be asked of any of them.
 
-| file | how a state in breach says so | to ask whether a breach can be reached |
-| --- | --- | --- |
-| `.tla` | `breached` and `breached_by_Body` are operators, the set of states | in a module that `EXTENDS` the emitted one, define `NeverBreached == ~ breached` and check it as an `INVARIANT` |
-| `.smv` | the same names are `DEFINE`s | `SPEC AG !breached`, or `SPEC EF breached_by_Body` |
-| `.pnml` | each name is a place, marked exactly while the net is on such a state | `EF breached_by_Body >= 1` |
-| `.aut` | a self-loop on each such state, labelled `breached` and `breached by Body` | match the label, after whatever renaming your tool needs for the other labels |
-| `.dot` | the node says `breached by Body` under its number | read it |
+| file    | how a state in breach says so                                              | to ask whether a breach can be reached                                                                          |
+| ------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `.tla`  | `breached` and `breached_by_Body` are operators, the set of states         | in a module that `EXTENDS` the emitted one, define `NeverBreached == ~ breached` and check it as an `INVARIANT` |
+| `.smv`  | the same names are `DEFINE`s                                               | `SPEC AG !breached`, or `SPEC EF breached_by_Body`                                                              |
+| `.pnml` | each name is a place, marked exactly while the net is on such a state      | `EF breached_by_Body >= 1`                                                                                      |
+| `.aut`  | a self-loop on each such state, labelled `breached` and `breached by Body` | match the label, after whatever renaming your tool needs for the other labels                                   |
+| `.dot`  | the node says `breached by Body` under its number                          | read it                                                                                                         |
 
 The labels in `.aut` are not moves.
 A state with no edge of its own, one the exploration did not go past, gets no loop even when it is in breach, so that mCRL2 still reports it as a deadlock; the headers of the `.tla` and `.smv` files list those states.
@@ -746,30 +744,30 @@ These are all in the output, on the coverage line or the property's own line, an
 
   ```bash
   l4 explore explore-example.l4 --until 100
-````
+  ```
 
-It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
-Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
+  It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
+  Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
 
-```text
-Transitions (7):
-  s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
-  s0 -> s2  PARTY World DOES `Bob buys dinner`
-  s1 -> s3  PARTY World DOES `Bob buys dinner`
-  s1 -> s4  PARTY World DOES `Alice buys dinner`
-  s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
-  s3 -> s6  PARTY World DOES `Alice buys dinner`
-  s4 -> s6  PARTY World DOES `Bob buys dinner`
-```
+  ```text
+  Transitions (7):
+    s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
+    s0 -> s2  PARTY World DOES `Bob buys dinner`
+    s1 -> s3  PARTY World DOES `Bob buys dinner`
+    s1 -> s4  PARTY World DOES `Alice buys dinner`
+    s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
+    s3 -> s6  PARTY World DOES `Alice buys dinner`
+    s4 -> s6  PARTY World DOES `Bob buys dinner`
+  ```
 
-Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
-`--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
-`--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
-A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
-A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
-`d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
-With `--emit` and a property named, only that property's cells are kept.
-On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
+  Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
+  `--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
+  `--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
+  A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
+  A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
+  `d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
+  With `--emit` and a property named, only that property's cells are kept.
+  On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
 
 - **Ticks cut by the clock bound.** With `--until 100` the explorer does not take the move to just past the closing time.
   The line says `8 ticks past the clock bound not taken` and the JSON says `"complete": true`.
