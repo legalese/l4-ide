@@ -19,9 +19,12 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 
 - **REST APIs** — Expose functions as HTTP endpoints with `@export` annotations
 - **AI tool integration** — MCP server for Claude, Cursor, and VS Code Copilot; WebMCP for in-browser agents
-- **Interactive visualizations** — Ladder diagrams and evaluation traces rendered via GraphViz
-- **Audit-grade explainability** — Every evaluation produces a trace you can follow from the top-level question down to the deciding condition
+- **Interactive visualizations** — Ladder diagrams of decisions and state graphs of obligations in the editor, and evaluation traces as GraphViz diagrams
+- **Audit-grade explainability** — Any evaluation can return a trace you can follow from the top-level question down to the deciding condition
+- **Natural-language text** — `@nlg` wording lets a rule be put into prose, one wording per language (`l4 nlg`)
 - **Test suites** — Golden-file tests and assertions
+- **Solver checks** — `l4 verify` looks for unsatisfiable rules and dead branches, `l4 prove` asks an SMT solver whether an assertion can fail, and `l4 coverage` lists every combination of conditions a decision has
+- **Exports** — DMN, BPMN, OpenFisca, Blawx, Catala, docassemble and yscript (`l4 export --help` lists the formats)
 - **Generated schemas** — OpenAPI 3.0 specs and JSON schemas for integration
 
 ## Getting Started
@@ -45,7 +48,7 @@ This is the "I have a statute and I want it in L4" path. **The encoding is writt
 | 2   | [Claude Code](https://claude.com/claude-code) and a clone of this repository | The authoring skills live in `.claude/skills/` and load automatically when Claude Code starts in the clone. Nothing to install.          |
 | 3   | The source text                                                              | The statute, regulation or contract, fetched from its authoritative source. Encode from the fetched text, never from memory.             |
 
-Items 4 and 5 — Node.js ≥ 20 and GraphViz (`dot`) — are for the **pipeline**, and you do not need them on day one. They matter once the encoding exists and you want the projections and diagrams. **Claude Code can install any of these for you**; ask it to, rather than working through a toolchain by hand.
+Items 4 and 5 — Node.js ≥ 24 and GraphViz (`dot`) — are for the **pipeline**, and you do not need them on day one. They matter once the encoding exists and you want the projections and diagrams. **Claude Code can install any of these for you**; ask it to, rather than working through a toolchain by hand.
 
 ### Getting an `l4`: download it
 
@@ -55,7 +58,9 @@ The shortest route, and the one to try first — no Haskell toolchain, no compil
 
 These are standalone `l4` + `jl4-lsp` builds cut from this repository's `unstable` branch. Each archive extracts to a directory containing `l4`, `jl4-lsp`, a `libraries/` copy of the L4 standard library, and a `BUILD-INFO.txt` recording the exact commit it was built from. Every release body carries a copy-paste download, checksum and extract recipe for the three platforms built — `linux-x64`, `darwin-arm64`, `win32-x64`.
 
-Prefer these over the stable line while `unstable` is far ahead of `main` — as at 2026-09-07 it is ahead by 1,470 commits.
+Prefer these over the stable line while `unstable` is far ahead of `main`.
+At 2026-12-17 it is 4,642 commits ahead (`git rev-list --count origin/main..origin/unstable` measures it).
+The stable line is released from `main`, as the VS Code extension: this repository's [releases page](https://github.com/legalese/l4-ide/releases) carries it under tags named `l4-ide-build-<n>`, with platform builds that bundle `l4` and `jl4-lsp`.
 
 Two things to know, because neither is obvious and both bite:
 
@@ -126,6 +131,7 @@ That phrasing is the trigger for the `running-the-l4-pipeline` skill, which disp
 | [jl4-query-plan](jl4-query-plan/)   | Query planning utilities                                 |
 | [jl4-wasm](jl4-wasm/)               | WebAssembly build of L4 for browser/Node.js              |
 | [jl4-mlir](jl4-mlir/)               | MLIR/WASM compiler backend: L4 → `.wasm` decision binary |
+| [jl4-proleg](jl4-proleg/)           | Two-way transpiler between canonical PROLEG and L4       |
 
 **TypeScript (npm workspaces + Turborepo):**
 
@@ -139,7 +145,7 @@ That phrasing is the trigger for the `running-the-l4-pipeline` skill, which disp
 
 ## VS Code Extension
 
-Provides syntax highlighting, type checking, inline evaluation, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
+Provides syntax highlighting, type checking, inline evaluation, ladder-diagram and state-graph views of rules, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
 
 ## Building From Source
 
@@ -150,7 +156,7 @@ npm ci && npm run build  # TypeScript
 
 See [AGENTS.md](AGENTS.md) for repository conventions and workflow, and [dev-start.sh](dev-start.sh) for running services locally.
 
-**Requirements:** GHC 9.10.2, Cabal 3.10+, Node.js ≥ 20, and GraphViz (`dot`). Nix users can run `nix-shell nix/shell.nix` for a ready environment.
+**Requirements:** GHC 9.10.2, Cabal 3.10+, Node.js ≥ 24, and GraphViz (`dot`). Nix users can run `nix-shell nix/shell.nix` for a ready environment.
 
 ## The REPL
 
@@ -164,7 +170,8 @@ The REPL provides live evaluation, module reloading (`:load`, `:reload`), query 
 
 ## Trace Visualization
 
-Every tool in this repo can render an L4 evaluation as a GraphViz diagram:
+The CLI, the REPL and the decision service can each render an L4 evaluation as a GraphViz diagram.
+`l4 trace` renders the trace of each `#EVALTRACE` directive in a file:
 
 - **CLI:** `l4 trace myfile.l4 > trace.dot`, then `dot -Tsvg trace.dot > trace.svg` (or `l4 trace myfile.l4 --format svg -o out/` to generate SVG files directly)
 - **REPL:** `:trace <expression>`, or `:tracefile traces/session` to capture numbered `.dot` files
@@ -179,7 +186,7 @@ L4 ships with foundational libraries for building legal and commercial applicati
 - [Jurisdiction](https://legalese.com/l4/reference/libraries/jurisdiction) — ISO 3166 country codes, US states, Canadian provinces, EU
 - [Currency](https://legalese.com/l4/reference/libraries/currency) — ISO 4217 currency codes with integer minor-unit storage
 - [Legal Persons](https://legalese.com/l4/reference/libraries/legal-persons) — individuals, corporations, partnerships, LLCs, trusts
-- [Holdings](https://legalese.com/l4/reference/libraries/holdings) — ownership structures and beneficial ownership
+- [Holdings](https://legalese.com/l4/reference/libraries/holdings) — debt and equity ownership: cap tables, vesting, convertible notes and SAFEs, liquidation preferences
 
 ## Real-World Impact
 
@@ -193,7 +200,7 @@ L4 has been piloted with organizations in both public and private sectors:
 ## Community
 
 - **[Discord](https://discord.gg/Q7a7NSEdNy)** — chat with the community
-- **[GitHub Issues](https://github.com/legalese/l4-ide/issues)** — report bugs, request features
+- **[GitHub Issues](https://github.com/smucclaw/l4-ide/issues)** — report bugs, request features (this project's issues are filed in `smucclaw/l4-ide`; see [AGENTS.md](AGENTS.md#1-repositories-branches-and-releases))
 - **[Legalese](https://legalese.com)** — professional implementation services
 
 L4 is published under the [Apache-2.0 License](LICENSE).
