@@ -7,10 +7,10 @@
 -- because the first clause already requires `x`. The rule means exactly
 -- `x AND y` and says so the long way.
 --
--- The inner parentheses around `NOT x` are load-bearing: NOT binds LOOSER than
--- OR here, so `NOT x OR y` parses as `NOT (x OR y)` and the fixture becomes an
--- `unsat` (which is a different finding, and was what this file measured until
--- the parentheses went in).
+-- The inner parentheses around `NOT x` are not needed: NOT binds TIGHTER than
+-- OR (SET-OPERATORS-SPEC §18.4, R-NOT-2), so `NOT x OR y` is `(NOT x) OR y`.
+-- They stay so that the file reads the same under the layout rule that came
+-- before, where `NOT x OR y` was `NOT (x OR y)` and this was an `unsat`.
 
 GIVEN x IS A BOOLEAN
       y IS A BOOLEAN
