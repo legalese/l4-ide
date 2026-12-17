@@ -48,6 +48,10 @@ IMPORT daydate
 -- says where DATE_FROM_DMY makes no date
 #ASSERT `the earlier of a date and its Fourth of July` a AT MOST a
 
+-- proved: two dates that are not equal are in one order or the other (L4 has no
+-- operator for "is not", so this is NOT of EQUALS)
+#ASSERT (NOT (a EQUALS b)) IMPLIES (a LESS THAN b OR a GREATER THAN b)
+
 GIVEN x IS A DATE
       y IS A DATE
 GIVETH A BOOLEAN

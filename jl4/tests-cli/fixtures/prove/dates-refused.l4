@@ -69,3 +69,20 @@ GIVETH A NUMBER
 GIVEN day IS A DATE
 GIVETH A NUMBER
 `the number of the day` day MEANS DATE_SERIAL day PLUS 0
+
+-- unknown: a rule that has the shape of a comparison of two dates, but with a sum of a day
+-- number in it, is not one: only the day numbers themselves are compared as dates
+#ASSERT (DATE_DAY d AT LEAST 1) AND `is at least a day before` d d
+
+-- unknown: nor is a difference of two day numbers compared with a number
+#ASSERT (DATE_DAY d AT LEAST 1) AND `is no later than, by a difference` d d
+
+GIVEN x IS A DATE
+      y IS A DATE
+GIVETH A BOOLEAN
+`is at least a day before` x y MEANS DATE_SERIAL x PLUS 1 AT MOST DATE_SERIAL y
+
+GIVEN x IS A DATE
+      y IS A DATE
+GIVETH A BOOLEAN
+`is no later than, by a difference` x y MEANS DATE_SERIAL x MINUS DATE_SERIAL y AT MOST 0

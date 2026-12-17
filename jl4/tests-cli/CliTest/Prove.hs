@@ -1838,6 +1838,9 @@ datesSpec bin = describe "dates" $ do
           , (61, "out of fragment: DATE_SERIAL")   -- d MINUS d
           , (64, "out of fragment: DATE_FROM_SERIAL")   -- d PLUS 1
           , (67, "out of fragment: DATE_SERIAL")   -- a rule that is a day number plus 0
+          -- the shape of a comparison of two dates, with another operator inside it
+          , (75, "out of fragment: DATE_SERIAL")   -- a day number plus 1 at most a day number
+          , (78, "out of fragment: DATE_SERIAL")   -- a difference of two day numbers at most 0
           ]
     forM_ expected \(n, why) -> do
       verdictOf n sout `shouldBe` "unknown"
@@ -1903,11 +1906,11 @@ datesSpec bin = describe "dates" $ do
   it "proves and refutes over the order of dates, which the evaluator agrees is the order of day numbers" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOrderFixture]
     code `shouldBe` ExitFailure 2
-    forM_ [14, 17, 20, 23, 26, 35, 38, 41, 49] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [14, 17, 20, 23, 26, 35, 38, 41, 49, 53] \n -> verdictOf n sout `shouldBe` "proved"
     forM_ [29, 32, 44] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-    sout `shouldSatisfy` ("coverage: 12 #ASSERT: 0 decided by evaluation, not re-proved; 12 obligations: 9 proved, 3 refuted, 0 unknown" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 13 #ASSERT: 0 decided by evaluation, not re-proved; 13 obligations: 10 proved, 3 refuted, 0 unknown" `isInfixOf`)
     -- a rule of the file that builds a date inside a condition is not refused by the safety check
     unwords (rowFor 49 sout) `shouldSatisfy` ("proved" `isInfixOf`)
     -- a proof is checked at 64 points of three dates: the evaluator's own order

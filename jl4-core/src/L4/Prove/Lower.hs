@@ -918,9 +918,13 @@ lowerNode env cx = \case
   -- the two dates' day numbers: @Day a AT MOST Day b@, where @Day@ is
   -- @DATE_SERIAL@. A day number is otherwise refused ('dateRefusals'): what
   -- links one to a calendar date is the slow part, and is not lowered. But the
-  -- order of day numbers is the order of the dates they number (the serial is
-  -- the number of days since a fixed date, so it rises by one a day), so where
-  -- BOTH operands of a comparison are exactly the day number of a date, the
+  -- order of day numbers is the order of the dates they number: DATE_SERIAL is
+  -- STRICTLY INCREASING in (year, month, day) order on valid dates (it is the
+  -- number of days since a fixed date, 'dayNumberFromDay', so one day later is
+  -- one more), hence also injective, and equal day numbers mean equal triples.
+  -- That is all the soundness of this rests on. So where BOTH operands of a
+  -- comparison (@<@, @<=@, @>@, @>=@) or of an EQUALS (which NOT negates:
+  -- L4 has no operator for "is not") are exactly the day number of a date, the
   -- comparison is the comparison of the dates, by year, month and day. The
   -- operands are recognised by what they ARE, and not by the name of the rule
   -- that wraps them: @DATE_SERIAL x@, or a call of any rule whose body is
