@@ -7,7 +7,8 @@ import {
   isDocxAttachment,
   readDocx,
 } from '../src/index.js'
-import { docxToTextAsync } from '../src/docx-browser.js'
+import { docxToTextAsync, forFolio } from '../src/docx-browser.js'
+import { FolioDoc } from '../src/docx/folio.js'
 import { parseXml } from '../src/docx/xml.js'
 import { ZipPackage } from '../src/docx/zip.js'
 import { docx, lvl, numPr, p, run, zip } from './docx-fixture.js'
@@ -448,6 +449,36 @@ describe('Word files read where there is no Node', () => {
       (err: unknown) =>
         err instanceof DocxError && /not unpacked/.test(err.message)
     )
+  })
+
+  test('prepares a file for folio, and puts its own encodings back on save', async () => {
+    const plain = docx({ body: p('Plain') })
+    const same = await forFolio(plain)
+    assert.equal(same.docx, plain)
+    assert.equal(await same.restore(plain), plain)
+
+    // The fixture's metadata part is UTF-16: folio refuses the file as is.
+    const original = fixtureDocx()
+    await assert.rejects(FolioDoc.open(original))
+    const f = await forFolio(original)
+    const folio = await FolioDoc.open(f.docx)
+    const saved = await folio.save()
+    // Node unpacks to a Buffer, a stored part reads as a Uint8Array.
+    const part = (z: ZipPackage, name: string) => new Uint8Array(z.read(name)!)
+    const item = (b: Uint8Array) =>
+      part(new ZipPackage(b), 'customXml/item1.xml')
+    assert.match(new TextDecoder().decode(item(saved)), /encoding="UTF-8"/)
+    const restored = await f.restore(saved)
+    assert.deepEqual(item(restored), item(original))
+    // Everything else is folio's save, unchanged.
+    const before = new ZipPackage(saved)
+    const after = new ZipPackage(restored)
+    assert.deepEqual(after.names, before.names)
+    for (const name of before.names) {
+      if (name === 'customXml/item1.xml') continue
+      assert.deepEqual(part(after, name), part(before, name), name)
+    }
+    assert.equal(docxToText(restored), docxToText(saved))
   })
 
   test('finds parts by relative, parent and absolute targets', () => {

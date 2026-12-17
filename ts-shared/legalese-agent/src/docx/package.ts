@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib'
-import { ZipPackage } from './zip.js'
+import { ZipPackage, crc32 } from './zip.js'
 
 /** A package's parts by name, in the zip's order; folders left out. */
 export type Parts = Map<string, Uint8Array>
@@ -72,71 +72,8 @@ export function writeParts(parts: Parts): Uint8Array {
   return new Uint8Array(Buffer.concat([...chunks, dir, end]))
 }
 
-let CRC_TABLE: Uint32Array | null = null
-
-function crc32(data: Uint8Array): number {
-  if (!CRC_TABLE) {
-    CRC_TABLE = new Uint32Array(256)
-    for (let n = 0; n < 256; n++) {
-      let c = n
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-      CRC_TABLE[n] = c >>> 0
-    }
-  }
-  let crc = 0xffffffff
-  for (let i = 0; i < data.length; i++) {
-    crc = CRC_TABLE[(crc ^ data[i]!) & 0xff]! ^ (crc >>> 8)
-  }
-  return (crc ^ 0xffffffff) >>> 0
-}
-
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && Buffer.compare(a, b) === 0
-}
-
-const XML_PART_RE = /\.(xml|rels)$/i
-
-/**
- * The parts stored as UTF-16, re-encoded as UTF-8 with their XML
- * declaration to match: folio can't open a UTF-16 part (a
- * document-management system's metadata often is one). Returns the
- * names it changed; `parts` is left as it was.
- */
-export function reencodeUtf16(parts: Parts): {
-  parts: Parts
-  changed: string[]
-} {
-  const out: Parts = new Map()
-  const changed: string[] = []
-  for (const [name, data] of parts) {
-    const enc = XML_PART_RE.test(name) ? utf16Encoding(data) : null
-    if (!enc) {
-      out.set(name, data)
-      continue
-    }
-    const text = new TextDecoder(enc).decode(data)
-    const fixed = text.replace(
-      /^(\s*<\?xml\b[^>]*?\bencoding\s*=\s*)(["'])utf-16(?:le|be)?\2/i,
-      '$1$2UTF-8$2'
-    )
-    out.set(name, new TextEncoder().encode(fixed))
-    changed.push(name)
-  }
-  return { parts: out, changed }
-}
-
-function utf16Encoding(d: Uint8Array): 'utf-16le' | 'utf-16be' | null {
-  if (d.length < 2) return null
-  if (d[0] === 0xff && d[1] === 0xfe) return 'utf-16le'
-  if (d[0] === 0xfe && d[1] === 0xff) return 'utf-16be'
-  // No byte order mark: "<?" as UTF-16.
-  if (d.length >= 4 && d[0] === 0x3c && d[1] === 0 && d[2] === 0x3f) {
-    return 'utf-16le'
-  }
-  if (d.length >= 4 && d[0] === 0 && d[1] === 0x3c && d[3] === 0x3f) {
-    return 'utf-16be'
-  }
-  return null
 }
 
 /** A tag, with quoted attribute values that may hold `>`. */
