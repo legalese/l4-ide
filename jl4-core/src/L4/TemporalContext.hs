@@ -183,8 +183,8 @@ data CtxReads = MkCtxReads
     -- and future work can key on it (e.g. a ledger version in the
     -- fingerprint).
   , crWrites :: !IntSet
-    -- ^ NORM-LOG-SPEC N18: the serials of the ledger writes, made inside a
-    -- compound's operand, that the force made or was served. It decides
+    -- ^ NORM-LOG-SPEC N18: the serials of the ledger writes, made inside an
+    -- @ROR@'s alternative, that the force made or was served. It decides
     -- nothing about caching ('hasReads' ignores it and so does 'validFor'):
     -- the @UpdateThunk@ arm remembers the thunk, so that a later serve of its
     -- value is counted as that operand reaching the writes.

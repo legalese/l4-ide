@@ -1,6 +1,7 @@
 module TemporalContextSpec (spec) where
 
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import qualified Data.IntSet as IntSet
 import L4.TemporalContext
   ( CtxReads (..)
   , EvalClause (..)
@@ -100,6 +101,9 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
 
   it "hasReads distinguishes empty from non-empty" $ do
     hasReads noReads `shouldBe` False
+    -- NORM-LOG-SPEC N18: the writes a force was served decide nothing about
+    -- caching, so a force with nothing else must not look like a read
+    hasReads noReads {crWrites = IntSet.singleton 0} `shouldBe` False
     hasReads sysOnly `shouldBe` True
     hasReads tzOnly `shouldBe` True
 

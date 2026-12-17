@@ -34,7 +34,8 @@ module RecordLedgerSpec (spec) where
 
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Strict as Map
-import Data.List (sort)
+import Data.Foldable (for_)
+import Data.List (isPrefixOf, sort)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
@@ -616,9 +617,13 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
           [res] -> do
             let writes = [ p | Assign _ _ p <- concatMap (foldr (:) []) (Map.elems res.ledger.ownLedgers) ]
             case writes of
-              [p] -> pure
-                ( map snd p.operand
-                , sort [ map snd path | path <- Map.keys (IntMap.findWithDefault Map.empty p.serial res.ledger.reachedBy) ] )
+              [p] -> do
+                let reaches = Map.keys (IntMap.findWithDefault Map.empty p.serial res.ledger.reachedBy)
+                -- every path that reached the write is under the writer's
+                -- own compounds, outermost first, not merely on the same
+                -- sides; a path may stop short of the writer's depth
+                for_ reaches \ path -> map fst (reverse path) `shouldSatisfy` (`isPrefixOf` map fst (reverse p.operand))
+                pure (map snd p.operand, sort [ map snd path | path <- reaches ])
               _ -> expectationFailure ("expected one write, got " <> show (length writes)) >> pure ([], [])
           other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure ([], [])
         twoSides l r = program
@@ -645,6 +650,34 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
 
     it "a write outside every compound is not tracked" $
       sides (program shared "`shared tail`" [ "  PARTY R DOES z AT 1" ]) `shouldReturn` ([], [])
+
+    it "a write inside a RAND and no ROR is not tracked" $
+      sides (program
+        (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
+        "left RAND right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 2", "  PARTY R DOES z AT 3" ])
+        `shouldReturn` ([0], [])
+
+    -- an ROR with nothing that writes runs in step; how it ends decides
+    -- whether a dropped side is recorded
+    let drops events = do
+          results <- ran (program
+            (def "left" [ "PARTY P MUST x WITHIN 2" ] <> def "right" [ "PARTY Q MUST y WITHIN 10" ])
+            "left ROR right" events)
+          case results of
+            [res] -> pure [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
+            other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
+
+    it "a dropped side is recorded when the trace ends with the other still open" $
+      drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` [ (0, Nothing) ]
+
+    it "an ROR that ends breached records nothing" $
+      drops [ "  PARTY Q DOES z AT 5", "  PARTY Q DOES z AT 20" ] `shouldReturn` []
+
+    it "an ROR whose sides can write records no drop" $ do
+      results <- ran (program
+        (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
+        "left ROR right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ])
+      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [0]
 
     it "a settle records the dropped side, the log position and the settling event's stamp" $ do
       results <- ran (program

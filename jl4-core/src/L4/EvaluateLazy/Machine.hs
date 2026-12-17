@@ -687,7 +687,7 @@ data EvalState =
     , writtenThunks :: !(IORef (Map.Map Address (IORef Thunk, IntSet.IntSet)))
                                      -- ^ NORM-LOG-SPEC N18: the thunks whose
                                      -- force made, or was served, a ledger
-                                     -- write inside a compound's operand, with
+                                     -- write inside an @ROR@'s alternative, with
                                      -- the writes' serials, by address: the
                                      -- module too, because each module's
                                      -- addresses count from 0 ('noteReach');
@@ -850,13 +850,24 @@ notePresumedForce rf = do
         tellPresumed p rf
 
 -- | NORM-LOG-SPEC N18: remember a thunk whose force made, or was served,
--- ledger writes inside a compound's operand. A written force is cached as a
+-- ledger writes inside an @ROR@'s alternative. A written force is cached as a
 -- plain 'WHNF', so without this a later evaluation served its value would
 -- leave no trace of having reached the writes.
 registerWritten :: Reference -> IntSet.IntSet -> Eval ()
 registerWritten rf writes = do
   wRef <- asks (.writtenThunks)
   liftIO $ modifyIORef' wRef (Map.insert rf.address (rf.pointer, writes))
+
+-- | A thunk whose latest force saw no tracked write: it was re-forced under
+-- another temporal context, and what it was registered with is stale.
+forgetWritten :: Reference -> Eval ()
+forgetWritten rf = do
+  -- the pointer comparison 'lookupWritten' makes: an address is unique only
+  -- within the run that made it
+  known <- lookupWritten rf
+  for_ known \ _ -> do
+    wRef <- asks (.writtenThunks)
+    liftIO (modifyIORef' wRef (Map.delete rf.address))
 
 lookupWritten :: Reference -> Eval (Maybe IntSet.IntSet)
 lookupWritten rf = do
@@ -3071,8 +3082,10 @@ lockstepSettle ls = case () of
             joinedStep ls.lsScope ls.lsEnv ls.lsOp (JoinBreached summary) (breachInstants r)
               (Just (if k == 0 then LeftSide else RightSide)) False
           -- still open when the stream ended: logged as 'RBinOp2' logs an
-          -- open compound
-          _ -> joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
+          -- open compound, and the others are dropped as in the arm below
+          _ -> do
+            rorSettled ls.lsScope ls.lsCell ls.lsDropped
+            joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
         continueBackward v
     -- every alternative done at the end of the stream, one breached and the
     -- other still waiting: the breached one is dropped as above
@@ -3442,8 +3455,11 @@ waitingIn = sum . map \ case
 
 -- | Where an @ROR@ run in step settles (NORM-LOG-SPEC N17): its scope, the
 -- cell its round handed out, and the alternatives it drops, each with the
--- number of events handed out when it was dropped. N18: the dropped
--- alternatives are recorded with the log position and the event's stamp.
+-- number of events handed out when it was dropped. It is called when a
+-- fulfilled alternative settles the choice, and when the stream ends with an
+-- alternative dropped and the other still open; an @ROR@ that ends breached
+-- records none. N18: the dropped alternatives are recorded with the log
+-- position and the stamp of the settle, not of each drop.
 -- Nothing reads the record yet: an @ROR@ whose alternatives can write does
 -- not run in step ('heldBackFromStep'), so none of them has written.
 rorSettled :: Int -> Maybe (Maybe Reference) -> [(Int, Int)] -> Eval ()
@@ -4532,7 +4548,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
-  Just (UpdateThunk rf saved _displaced) -> do
+  Just (UpdateThunk rf saved displaced) -> do
     -- Close this force's read span. LIFO frame discipline guarantees any
     -- scope/iterator frames pushed during the force were popped (restoring
     -- the temporal context) before this frame, so 'mine' reflects exactly
@@ -4540,7 +4556,11 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     -- consuming thunk inherits the dependency.
     mine <- swapCtxReads noReads
     noteCtxRead (saved <> mine)
-    unless (IntSet.null mine.crWrites) $ registerWritten rf mine.crWrites
+    -- N18: a force that saw no tracked write forgets what a displaced
+    -- cache of this thunk was registered with
+    if IntSet.null mine.crWrites
+      then when (isJust displaced) $ forgetWritten rf
+      else registerWritten rf mine.crWrites
     if mine.crLedgerWrite
       -- STATE-AS-LEDGER write poison (see 'noteLedgerWrite'): this force
       -- APPENDED to the ledger, so re-forcing is NOT a deterministic replay
@@ -6776,9 +6796,13 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   shown <- peekName val
   siblingCheck (checkWrite key cell prov.source shown site)
   tellEventRouted route (Assign [cell] val prov)
-  -- N18: a write made inside an operand can be reached again by another
-  -- through a shared name, so the force that made it is remembered
-  unless (null path) $ noteCtxRead noReads {crWrites = IntSet.singleton serial}
+  -- N18: a write made inside an ROR's alternative can be skipped once the
+  -- choice settles, unless another operand reaches it through a shared name,
+  -- so the force that made it is remembered. A write outside every ROR is
+  -- never skipped, and is not tracked
+  scopes <- (.ssScopes) <$> readEvalRef (.siblings)
+  let inRor (s, _) = maybe False ((== "ROR") . (.scOp)) (IntMap.lookup s scopes)
+  when (any inRor path) $ noteCtxRead noReads {crWrites = IntSet.singleton serial}
   case mHence of
     Nothing    -> continueBackward val          -- M1: terminal / expression use
     Just hence -> continueExpr env hence        -- M5: become the deontic continuation

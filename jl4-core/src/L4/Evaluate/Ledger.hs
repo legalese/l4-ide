@@ -114,7 +114,8 @@ data Provenance =
       -- (compound scope, operand index), innermost first; empty outside
       -- every compound. A @RECORD@ reached through a shared name is written
       -- once, by whichever operand reaches it first, so this names that one;
-      -- the store's 'reachedBy' names the others
+      -- for a write inside an @ROR@'s alternative, the store's 'reachedBy'
+      -- names the paths it was later served to
     , serial :: !Int
       -- ^ which write of the directive this is, from 0 in the order they
       -- were made; -1 for the test writer's ('tellFate')
@@ -295,7 +296,7 @@ data LedgerStore' v =
     , nextSerial     :: !Int
       -- ^ the serial the next write takes
     , reachedBy      :: !(IntMap (Map [(Int, Int)] Int))
-      -- ^ NORM-LOG-SPEC N18: for a write made inside a compound's operand and
+      -- ^ NORM-LOG-SPEC N18: for a write made inside an @ROR@'s alternative and
       -- later served to another evaluation through a shared name, the operand
       -- paths that evaluation was on, by the write's serial, each with the
       -- log position at which it first did: the number of writes made by
@@ -321,10 +322,11 @@ emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger 0 IntMap.empty Map.
 -- | When a choice dropped an alternative (N18).
 data Settle = MkSettle
   { stPosition :: !Int
-    -- ^ the log position: the number of writes made by then
+    -- ^ the log position: the number of write serials taken by then
   , stStamp    :: !(Maybe Rational)
     -- ^ the stamp of the event that settled it, when one did and it is a
-    -- number already; 'Nothing' at the end of a stream
+    -- number already; 'Nothing' at the end of a stream, before the first
+    -- event, and on a dated trace
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
