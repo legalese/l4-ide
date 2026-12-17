@@ -3,7 +3,7 @@
 --    come to no more than 50.
 --    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
 -- An open-ended account: an ROR of charging, paying and booking, which calls itself.
--- `l4 check` warns `lint/sibling-ledger-read` on it, and each of the four traces stops with the error
+-- `l4 check` is silent on it (its ROR runs in step), and each of the four traces stops with the error
 -- "The two sides of an ROR read each other's records ..." under `l4 run`, which exits 1. The ledger is on `unstable` only.
 IMPORT prelude
 IMPORT daydate

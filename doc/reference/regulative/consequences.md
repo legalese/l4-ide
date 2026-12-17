@@ -787,13 +787,15 @@ Five cases are easy to miss.
 - **A name used both inside and outside the `ROR`** records once, the first time it is reached.
   The record is skipped only while every side that used the name has been dropped, so a later use from outside brings it back: a `RECALL` can find nothing and later find the record with no new write.
 - **On the event that settles the choice**, L4 cannot tell whether a `RECALL` on the other side of a `RAND` came before or after the settling.
-  If a dropped side recorded that cell, L4 stops with an error that names the cell and both sides, also where a later record would have given the same answer either way.
+  If a dropped side recorded that cell, or reached its record through a shared name, L4 stops with an error that names the cell and both sides, also where a later record would have given the same answer either way.
 - **A choice settled by time running out**, when a `MAY` lapses or a `SHANT`'s window passes, is seen only on a later event, and L4 does not know the instant it was settled.
-  So a `RECALL` made on that same event stops the run even when it is dated after the deadline, and an event between the two, on which nobody acts, turns that error into an answer.
+  L4 treats a choice settled by an act the same way.
+  So a `RECALL` made on that same event stops the run, whether it is dated after the deadline or before the act (a `LEST` that reads at its own deadline), and an event between the two, on which nobody acts, turns that error into an answer.
 - **An `ROR` run one side after the other** (above) drops nothing, so a `RECALL` sees what both of its sides recorded.
 
 One limit: a contract can be evaluated in two calls, with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
-Nothing recorded in the first call is skipped in the second, whether or not a side had already failed: what a side recorded before the first call ended stays visible for good.
+What the sides of an `ROR` still undecided at the end of the first call recorded in it is never skipped in the second, whether or not one of them had already failed.
+What a side dropped in the first call recorded stays skipped.
 
 ## When a breach happened
 
@@ -914,11 +916,12 @@ What this does **not** promise:
   Three cases are still refused: evaluation stops with an error instead of answering, and the error names the record, both sides and the instant of each.
   The first is a read and a record made while the two sides take one event, when the left side's turn, which comes first, is not the earlier instant: one event can reveal a deadline missed some time before it, and a `LEST` that records the miss records it at that deadline.
   The second is a read and a record made at one instant while the two sides take one event, because nothing says which of the two happened first.
-  The third is a `RECALL` on one side while the other side's `ROR` settles, and stops the `RECALL` seeing a record of that cell that a dropped side made (see [RAND and ROR](#rand-and-ror)).
+  The third is a `RECALL` on one side while the other side's `ROR` settles, or a shared name brings a record back, so that what the `RECALL` sees of that cell may change (see [RAND and ROR](#rand-and-ror)).
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
   An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
+  A read there of a cell that the other side's `ROR` changes by settling passes only if it is dated before that `ROR` started.
   A `RAND` is run in step under `#EVALTRACE`, in the REPL and in a decision-service request for a full trace too, so they give the answers `l4 run` gives; the trace then shows the `RAND`'s stream and its value but not its sides' own steps, and a part of an event that only the sides looked at prints as `(...)`.
   An `ROR` run one side after the other runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.
   It stops even where the `ROR`'s answer would have come out the same, as when the right side is fulfilled before the left side's read, because L4 would have to keep running the other alternative to know, and it does not do that yet.

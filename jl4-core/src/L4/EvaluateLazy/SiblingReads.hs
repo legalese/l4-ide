@@ -473,9 +473,11 @@ data Change
 -- settled by time running out, which the machine sees only at a later event,
 -- and a fulfilment carries no instant. So a plain read already made passes
 -- only if it was made while the two sides were taking an earlier event of the
--- trace, or, where there is no count of events to say so, at an instant before
--- @since@. A read still to come passes only if it is later than @upTo@
--- ('checkRead').
+-- trace and is not dated after @upTo@ (a list of events whose stamps go
+-- backwards), or, where there is no count of events to say so, at an instant
+-- before @since@. A read still to come passes only if it is later than @upTo@
+-- ('checkRead'). Both directions refuse more than they must where the change
+-- was brought about by an act, whose instant is the event's.
 --
 -- Every cell a dropped side wrote is listed, also one whose latest record is
 -- still the same, so a run can stop where either order would have answered
@@ -497,10 +499,11 @@ registerChange why since upTo cells inst st
           Returned -> "RECALL"
         theChange = MkAccess (instantOf st1 upTo) upTo st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing
         madeBefore s r = case (IntMap.lookup s r.acTaken, IntMap.lookup s theChange.acTaken) of
-          (Just m, Just n) -> m < n
+          (Just m, Just n) -> m < n && not (datedAfter r.acInstant theChange.acInstant)
           _ -> case (r.acInstant, instantOf st1 since) of
             (Just x, Just y) -> x < y
             _                -> False
+        datedAfter a b = fromMaybe False ((>) <$> a <*> b)
         missed = listToMaybe
           [ changeRefusal inst st1 key cell r theChange s
           | r0 <- reverse cl.clReads, r0.acVerb == "RECALL", let r = resolvedAccess st1 r0

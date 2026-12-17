@@ -654,14 +654,16 @@ Only the fulfilment of an alternative records a settle, so PARTICIPATIONTROPHY a
 Three things the rulings did not say (assumed, not ruled):
 
 - The listing marks the skipped entries and does not otherwise print an entry's tag.
-- A settle, or a later use of a shared name that brings a record back, may change what a cell shows, and is held to the sibling-read check: a plain `RECALL` on another side of a compound stops the run unless the trace puts it before the change or after it (N19), so the order a `RAND` is written in cannot decide what the `RECALL` sees.
+- A settle, or a later use of a shared name that brings a record back, may change what a cell shows, and is held to the sibling-read check (N19), so the order a `RAND` is written in cannot decide what a `RECALL` sees.
+  A plain `RECALL` on another side of a compound, already made, passes only if it was made while the sides were taking an earlier event and is not dated after the event of the change; with no count of events (inside a barrier, or an `ROR` held off the in-step path) only if it is dated before the `ROR` started.
+  One still to come passes only if it is later than the event of the change.
   Every cell a dropped side wrote counts, also one whose latest record stays the same, so a run can stop where either order would have answered alike.
 - The check-time warning of N10 no longer fires for an `ROR` that runs in step.
 
 Not built:
 
-- Nothing recorded in an earlier evaluation is skipped in a later one (`EVALTRACE` applied to what `EVALTRACE` returned), whether or not a side had failed by then: what comes back is a new value, and its `ROR` a new one. That falls short of N18 and RAINDELAY for a contract evaluated in two steps.
-- A fulfilment carries no instant, so a settle brought about by time running out (a `MAY` that lapses, a `SHANT` whose window passes) is placed only between the `ROR`'s start and the event that shows it. A plain `RECALL` made on that event stops the run where the ruled answer is that it does not see the dropped side's record; `stStamp` is the event's stamp, not the instant of the settle.
+- What the sides of an `ROR` still undecided at the end of one evaluation recorded in it is never skipped in a later one (`EVALTRACE` applied to what `EVALTRACE` returned), whether or not a side had failed by then: what comes back is a new value, and its `ROR` a new one. What a side dropped in the earlier one recorded stays skipped. That falls short of N18 and RAINDELAY for a contract evaluated in two steps.
+- A fulfilment carries no instant, so a settle is placed only between the `ROR`'s start and the event on which the machine sees it, whether an act brought it about or the passing of time (a `MAY` that lapses, a `SHANT` whose window passes). So a plain `RECALL` made on that event stops the run, both where the ruled answer is that it does not see the dropped side's record and where it does (a `LEST` dated before the settle). `stStamp` is the event's stamp, not the instant of the settle.
 - A `RECALL` inside a value that is stored unworked is made where the value is first needed (the sibling-read check's silent case, older than this), so one written before a settle can see the view after it.
 - The instance ledger's structured `commits` list carries no mark; its printed lines do.
 - An `ROR` held off the in-step path (see N10 above) records no settle, so a `RECALL` sees what both of its sides wrote, and nothing says so at run time.
