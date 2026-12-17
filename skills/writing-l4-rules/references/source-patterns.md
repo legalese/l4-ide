@@ -12,6 +12,7 @@ Each entry has five parts:
   are here, not in the syntax: the same word (`means`, `refuses`, `prescribed`) does two different
   jobs in two different places.
 - **Write** — the L4 pattern. Every snippet on this page was run before it went in.
+  A probe that an entry cites as `entry-probes/…` is kept in [entry-probes/](entry-probes/), so its figures can be re-run.
 - **Not** — the shape a model reaches for first, and why it is wrong.
 - **See** — where the shape is treated at length.
 
@@ -170,6 +171,7 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **5.9** ["shall …", with no time stated](source-patterns/05-duties-powers-consequences.md#e5-9)
 - **5.10** ["termination for breach" — the breach is a fact, the remedy is the duty](source-patterns/05-duties-powers-consequences.md#e5-10)
 - **5.11** [Reading a duty back: the `#TRACE` event block](source-patterns/05-duties-powers-consequences.md#e5-11)
+- **5.12** ["is due", "is payable", "shall be paid" — the "must be" that is somebody's "must do"](source-patterns/05-duties-powers-consequences.md#e5-12)
 
 ### 6. Parties and things
 

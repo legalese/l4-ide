@@ -147,7 +147,7 @@ general warning about structured values: records, `LIST`s and `EITHER` values al
 the only other thing that draws the same diagnostic is a function value, printed as `<function>`
 (measured 2026-09-05, probe `v-equals-types.l4`).
 
-**See** [regulative.md](../regulative.md), "The five-keyword skeleton" and the `HENCE`/`LEST` default
+**See** entry [5.12](#e5-12) for the sentence whose subject is a thing ("is due", "is payable"), which fails the first of the three questions in a way that still type-checks; [regulative.md](../regulative.md), "The five-keyword skeleton" and the `HENCE`/`LEST` default
 table, and [drafting-patterns.md](../drafting-patterns.md), "Exercising a DEONTIC", for the
 assert-the-boolean, trace-the-deontic division of labour.
 
@@ -841,3 +841,171 @@ different costume.
 **See** [regulative.md](../regulative.md), "`WITHIN` — deadlines", entry [5.6](#e5-6) for the `LEST`
 chain these traces exercise, and `jl4/examples/ok/deontic-breach-semantics.l4`, which is the
 language's own regression test for every case above.
+
+---
+
+<a id="e5-12"></a>
+
+## 5.12 "is due", "is payable", "shall be paid" — the "must be" that is somebody's "must do"
+
+**If the source says**
+
+> `"The Hirer will bring each machine back to the depot. A machine is due back by the seventh day after pickup."`
+>
+> — invented for this entry, an equipment-hire agreement: no real contract's wording is reproduced here
+
+**It is doing** one job in two sentences.
+There is one duty (the Hirer brings each machine back) and one term of that duty (when: by the seventh day after pickup).
+The full stop between them is a drafting habit, not a boundary between two rules.
+
+The second sentence is also a different kind of sentence.
+Its subject is a thing ("a machine"), and its verb states a condition ("is due back"), not an act.
+Logicians call the difference ought-to-be against ought-to-do.
+`PARTY … MUST …` is ought-to-do only: an addressee performs an act, and leaving it undone is a breach.
+So a sentence of the "X is due", "X is payable", "X shall be paid" family is never a rule of its own.
+It is one of three things:
+
+1. **A term of someone's duty**, the commonest case.
+   Find the party who does the act and attach the sentence to that duty: its `WITHIN`, its `AFTER`, its condition or its exception.
+2. **A state that other rules read.**
+   Nobody's omission turns on it, so it is a `DECIDE` (a date function such as `return due date`, or a predicate), by the three questions of entry [5.2](#e5-2).
+   A deeming is this case: "a booking confirmation sent by post is treated as received two days after posting" is a function from the method of sending and the dates to the date the confirmation counts as received, entry [7.1](07-presumptions-and-defaults.md#e7-1), and not an obligation of the confirmation.
+3. **A duty whose agent the passive hides**: "no machine shall be released before the deposit has cleared" is a prohibition on whoever releases machines.
+   Recover that party from the contract and write the duty on them (entry [5.3](#e5-3)).
+
+**A person can be the subject and the verb still a state.**
+"The Hirer is not required to return a machine that the Owner has refused to collect" says that a duty does not arise.
+It is a condition that the Hirer's duty to return reads, not an act for a `PARTY Hirer MUST …` to perform (entry [5.5](#e5-5), "is not required to").
+"The Owner bears the cost of delivery to the depot" and "the Owner carries the risk of loss while a machine is in transit" allocate a cost or a risk, and nobody's omission on a given day breaches them, so they are not rules with a `PARTY` either.
+Ask entry 5.2's second question of the verb phrase, not of the subject: `bear the cost of`, `carry the risk of` and `not be required to` are not acts.
+
+**"Has until the third day to claim" gives time; it does not impose a duty.**
+"The Owner has until the third day after return to claim for damage" grants the Owner a period and says nothing that makes a late claim a breach.
+What the text attaches to the end of the period (a later claim is not accepted) is the consequence.
+Encode the period as a date function such as `last day to claim`, read by the rule that decides whether a claim is accepted, and write `PARTY Owner MUST claim … WITHIN 3` only where the text says the Owner will claim or attaches a breach to not claiming.
+The act-or-state test lets this sentence through, because claiming is an act.
+Read the phrase that carries the modal ("has until … to"), not only the act after it.
+Entry [4.11](04-dates-and-periods.md#e4-11) is the nearest: a grace period is a later date that times the consequence, and it does not move the duty's own deadline.
+
+**A role named by what someone does is not a party of its own.**
+"The party that cancels the hire must pay the cancellation fee within 3 days" names its party by an act, and so do "the indemnifying party" and "the recipient".
+Do not add such a description to `Role`: a breach of a rule whose `PARTY` is the description names the description, not the Hirer or the Owner.
+Take the party as an input of type `Role`:
+
+```l4
+GIVEN canceller IS A Role
+GIVETH A DEONTIC Role Act
+`the cancelling party pays` canceller MEANS
+  PARTY canceller MUST `pay the cancellation fee` WITHIN 3
+```
+
+With the Hirer as `canceller` and only the Owner acting, the trace reports "surpassed the deadline of party Hirer" (probe `entry-probes/e5-12-relative-role.l4`, `l4 run` exit 0, no lint about the rule, `unstable` build at `c9fac6b8ca`, 2026-12-17).
+This shape is for an act that is plainly owed.
+A requirement of form ("must be in writing") is a different question: whether it is a duty at all, or only a condition of the act's effect, is the question of entries [5.2](#e5-2) and [2.4](02-conditions-and-logic.md#e2-4); answer it before writing either shape.
+
+The person-subject and period cases were found in a whole-contract encoding on 2026-12-12 and 2026-12-13, and the role case in the way that encoding's notice rule was repaired (it added a description to its `Role`); the wording is decided by Claude 2026-12-17, pending Meng's review.
+
+**Do not cut a duty at its full stop.**
+A sentence that adds only a time, a condition or an exception to the duty imposed by the sentence before it belongs on that duty.
+The test is the one entry 5.2 uses, applied across sentences: the same party, the same act, and the second sentence says only when, whether or how long.
+Keep two sentences apart when the party, the act or the consequence of omitting it differs.
+A rule numbered by sentence in your own file (`Return rule 1`, `Return rule 2`) is the tell.
+
+Mathematics shows the same trap.
+A definition of a prime number laid out as seven bullets (whole, positive, greater than 1, divisible by 1, divisible by itself, no other positive divisors, and "equivalently" exactly two positive factors) is one predicate.
+Several bullets restate others, and "equivalently" offers a second definition of the same concept, not an eighth condition.
+An encoder who wrote one definition per bullet would copy the layout faithfully and make the result harder to read, to test and to check.
+Limbs of one test are leaves of one rule, as `encoding-a-subject` asks.
+Restatements are not limbs, and where the source offers an equivalent form, assert that the two agree instead of conjoining them.
+
+**Write** the duty with its own time, and take the pickup date as an input:
+
+```l4
+IMPORT daydate
+
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `return the machine`, `hand over the machine`
+
+GIVEN `pickup date` IS A DATE
+GIVETH A DEONTIC Role Act
+`The Hirer returns` MEANS
+  PARTY Hirer MUST `return the machine` WITHIN 7 OF `pickup date`
+```
+
+Run with the pickup date 10 May 2026, `#TRACE` gives `FULFILLED` for a return on 17 May and `DEONTIC BREACHED` for one on 18 May.
+(Probe `entry-probes/e5-12-mustbe.l4`, `l4 run` exit 0, no lint about the rule, `unstable` build at `c9fac6b8ca`, 2026-12-17.)
+`WITHIN … OF` and DATE timestamps in a `#TRACE` are read by `unstable` only: `l4 check` on `main` 1.7.116 stops at `WITHIN 7 OF` with `parse/unexpected-OF`.
+
+**Two ways to place the pickup.**
+The encoding above takes the pickup date as a date the case supplies.
+The other way makes the pickup an act, a `MAY` whose `HENCE` is the return duty.
+The sentence never says that anyone hands a machine over, but "pickup" takes it for granted, and a reader supplies it without being told.
+The encoding should too, as a type checker infers a type nobody wrote; linguists call it accommodating a presupposition:
+
+```l4
+GIVETH A DEONTIC Role Act
+`The Hirer returns after the Owner hands over` MEANS
+  PARTY Owner MAY `hand over the machine`
+  HENCE PARTY Hirer MUST `return the machine` WITHIN 7
+```
+
+No `OF` is needed: under `HENCE` the next duty's window starts at the act that completed the one before ([regulative.md](../regulative.md), "`WITHIN` — deadlines").
+Leave the `MAY` without a `WITHIN` here.
+With one, the two dialects part when the permission lapses unused: `unstable` takes the `LEST` (commit `04223450a7`, 2026-07-06) and `main` continues with the `HENCE`, which arms the Hirer's duty although nothing was handed over.
+On `unstable` every trace of probe `entry-probes/e5-12-may-hence-lapse.l4` gives `FULFILLED` (build at `c9fac6b8ca`, 2026-12-17); on `1.7.116 (main, e6f53e1, 2026-12-14)` every trace gives the Hirer's duty, still waiting (`l4 run` exit 0 on both).
+`main`'s source says the same (`jl4-core/src/L4/EvaluateLazy/Machine.hs:927-929` at `f6bdc39dd`, 2026-12-16: a `DMay` whose deadline has passed continues with the followup).
+Handover on 10 May, return on 17 May: `FULFILLED`; return on 18 May: `DEONTIC BREACHED` (probe `entry-probes/e5-12-mustbe.l4`).
+Use the chain when the first sentence makes the duty arise at the pickup, as "bring each machine back" does.
+The handover is an act the contract takes for granted, and when another clause regulates handing over (who may or must do it, by when, on what condition) the chain joins the two.
+Record the supplied act in the fork register with the words that presuppose it, so that a reviewer can see it was inferred and not stated; that is a record, not a reason to leave it out.
+Use the input-date shape when the case supplies the date from outside the contract.
+
+**The first sentence decides.**
+Had the first sentence been "The Hirer will name an operator for the machine" and the second "The name is due 3 days after the booking date", the duty would exist whether or not a booking date is known, and the booking would only time it.
+The chain loses that duty when no booking is confirmed: the Hirer names an operator on 1 September with nothing confirmed, and the `MAY` is still waiting, so the Hirer is bound to nothing.
+Write the duty once, with a deadline when a booking date is known:
+
+```l4
+GIVEN `booking date` IS A MAYBE DATE
+GIVETH A DEONTIC Role Act
+`The Hirer names an operator` MEANS
+  CONSIDER `booking date`
+    WHEN JUST d THEN PARTY Hirer MUST `name an operator` WITHIN 3 OF d
+    WHEN NOTHING THEN PARTY Hirer MUST `name an operator`
+```
+
+Booked 10 May: a name given on 13 May is `FULFILLED` and on 14 May `DEONTIC BREACHED`.
+No booking date: the duty is still owed on 20 June, and a name given on 1 September is `FULFILLED` ([5.9](#e5-9): a duty with no time stands until performed).
+(Probe `entry-probes/e5-12-operator.l4`, `l4 run` exit 0, no lint about the rule, `unstable` build at `c9fac6b8ca`, 2026-12-17; its `Role` and `Act` are those above with `name an operator`, `confirm the booking` and `inspect the depot`.)
+Supplying the booking must not make a duty conditional on it unless the text does; where the text states the duty outright and uses the booking only to time it, keep the duty outright and leave the untimed case untimed.
+The text is silent there, so the encoding is silent, and the critique pass of `encoding-a-subject` (step 8) lists the gap as an opportunity for improvement.
+What may be supplied, and what may not, is in `encoding-a-subject` ("Supply what the text takes for granted").
+When another clause counts from the same pickup date (a late-return charge, a damage-claim window), take the date as an input in both clauses until a contract can read its own history; the norm log, `specs/todo/NORM-LOG-SPEC.md` in the l4-ide repository, is that work, and its status header says how much is built.
+
+**Not** a rule for the second sentence, with the thing as its party:
+
+```l4
+GIVEN `pickup date` IS A DATE
+GIVETH A DEONTIC Role Act
+`Machines are due back` MEANS
+  PARTY `all machines` MUST `be due back` WITHIN 7 OF `pickup date`
+```
+
+(With `all machines` added to `Role`, and `be due back` and `inspect the depot` to `Act`.)
+This checks and runs, exit 0, with no lint about the rule (rule `Machines are due back` of probe `entry-probes/e5-12-mustbe.l4`), because `DEONTIC Role Act` accepts any value of `Role`, a thing included.
+It is wrong in three ways that a green run does not show:
+
+- **The only event you can write is one nobody performs.**
+  The trace that fulfils it has `PARTY all machines DOES be due back`, so the test of the rule tests nothing about the Hirer.
+- **The breach lands on the wrong name.**
+  Nobody returns the machine and the Owner inspects the depot on 20 June: the result is `DEONTIC BREACHED` with "surpassed the deadline of party `all machines`".
+  The same trace against the Hirer's rule above reports "surpassed the deadline of party Hirer".
+- **The Hirer's own duty is left without a time.**
+  The sentence before it, `PARTY Hirer MUST return the machine`, now has no `WITHIN`, so it stands until performed ([5.9](#e5-9)) and cannot be late.
+
+**A caution about the sentence the renderer prints.**
+Since legalese/l4-ide#1019 (merged 2026-12-12), `l4 render --format text` on `unstable` prints the second shape as "… provides that Owner may hand over the machine. If that is done, Hirer must return the machine within 7." (probe `entry-probes/e5-12-chain-render.l4`, build at `c9fac6b8ca`, 2026-12-17).
+`main` 1.7.116 still prints "Whether or not that is done," there, which reverses the logic: the return duty arises only once the machine is handed over, and the trace says so.
+Do not bend the encoding to make the printed sentence read better, which is what produces the "Not" shape above: keep the logic, and record the gap in the fork register or as a feature request.
+
+**See** entries [5.2](#e5-2) (the three questions), [5.3](#e5-3) (the prohibition) and [5.9](#e5-9) (a duty with no time); [regulative.md](../regulative.md) for `WITHIN`, `HENCE` and the anchors `THE JOIN`, `THE DEADLINE` and `THE ARMING`.
