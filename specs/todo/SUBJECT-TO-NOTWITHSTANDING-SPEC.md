@@ -19,7 +19,8 @@
 > - §12.4 (**ANSWERED 2026-12-14**) rules that `UNLESS` means `AND NOT` and nothing more, which declines §6.1's "`UNLESS` with defeater semantics", and that a burden-of-proof construct, if L4 takes one on, is a construct of its own (R2).
 >   Its R3, a prefix `UNLESS b` that means `NOT b`, is built on branch `feat/r-not-2-tight-not` and lands with that branch's pull request; it is not on `unstable` until then.
 > - §12.5 (the design: a loose `UNLESS` and a tight `NOT`) was planned by Meng by voice on 2026-12-14 and **RULED 2026-12-17**: `NOT` takes Python's placement (SET-OPERATORS-SPEC §18.4, R-NOT-2) and a leading `UNLESS` keeps precedence 1.
->   **What §12.4 and §12.5 build, R3 and the leading `UNLESS` at precedence 1, is built on branch `feat/r-not-2-tight-not`, together with R-NOT-2's tight `NOT`.** > **It lands with that branch's pull request, and is not on `unstable` until then.**
+>   **What §12.4 and §12.5 build, R3 and the leading `UNLESS` at precedence 1, is built on branch `feat/r-not-2-tight-not`, together with R-NOT-2's tight `NOT`.**
+>   It lands with that branch's pull request, and is not on `unstable` until then.
 >   R1 and R2 build nothing.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
@@ -1868,7 +1869,8 @@ defeasibility constructs with nothing in L4 to lower into them.
 ### 12.4 `UNLESS` means `AND NOT` and nothing more; burden of proof, if it comes, is explicit. ANSWERED 2026-12-14.
 
 Meng ruled by voice on 2026-12-14, in a call about the `NOT` precedence question and Commons PRs #97, #106 and #109.
-Nothing in this section is built.
+Of this section only R3 is built: the prefix `UNLESS b`, on branch `feat/r-not-2-tight-not`, by the commit "parser: a bare UNLESS b means NOT b, with UNLESS's own precedence"; it lands with that branch's pull request (SET-OPERATORS-SPEC §18.4.1) and is not on `unstable` until then.
+R1 records what `UNLESS` already is and R2 rules out a construct, so neither builds anything.
 
 **R1. `UNLESS` carries no defeasibility.**
 `a UNLESS b` means `a AND NOT b`, as `doc/reference/operators/UNLESS.md` and `infixUnless` (`jl4-core/src/L4/Parser.hs`) already have it, and §6.1's "`UNLESS` with defeater semantics" is declined.
@@ -1896,7 +1898,7 @@ This is not a special case.
 `a UNLESS b` is `a AND NOT b`, and a missing left operand takes the identity of `AND`, which is `TRUE`, just as an empty conjunction is `TRUE` and an empty disjunction `FALSE`; so `UNLESS b` is `TRUE AND NOT b`, which is `NOT b`.
 (The burden-of-proof note makes the same move: its §4.2, "the identity is the presumption", is the value a monoid falls back on when nothing is given.
 A burden construct under R2 would attach where this `TRUE` stands.)
-Today's parser has only the infix form (`infixUnless`, precedence 1), so this is a new prefix form to build, with a regression fixture.
+Before this branch the parser had only the infix form (`infixUnless`, precedence 1); the prefix form is built on branch `feat/r-not-2-tight-not`, with regression fixtures (`jl4/examples/ok/prefix-unless.l4` and `jl4/examples/not-ok/tc/unless-in-operand-position.l4`), and lands with that branch's pull request.
 Its reach is ruled in §12.5: a leading `UNLESS` keeps precedence 1.
 
 ### 12.5 The design: a loose `UNLESS`, a tight `NOT`. Planned 2026-12-14; RULED 2026-12-17; BUILT on `feat/r-not-2-tight-not`, lands with its pull request.
