@@ -301,7 +301,7 @@ if (MROOT) {
   const mine = {
     ...mkt,
     plugins: (mkt.plugins ?? []).map(({ version, ...entry }) =>
-      entry.source?.repo ? { ...entry, source: PLUGIN_SOURCE } : entry,
+      entry.name === BUNDLE_NAME ? { ...entry, source: PLUGIN_SOURCE } : entry,
     ),
   };
   for (const dest of [
@@ -639,6 +639,33 @@ esac
 `;
 }
 
+// Claude Code starts a language server from `.lsp.json` at the plugin root.
+// Each server config is a strict object: an unknown key, or a missing
+// `extensionToLanguage`, and no server is loaded, which `claude plugin
+// validate` does not report (measured on Claude Code 2.1.352, 2026-12-17).
+// The command is a launcher and not a bare `jl4-lsp`, because the installer
+// links the binary into ~/.local/bin and leaves PATH alone, and Claude Code
+// answered "Executable not found in $PATH" for the bare name without it.
+const LSP_CONFIG = {
+  l4: {
+    command: "${CLAUDE_PLUGIN_ROOT}/scripts/jl4-lsp.sh",
+    extensionToLanguage: { ".l4": "l4" },
+  },
+};
+
+const LSP_LAUNCHER = `#!/bin/sh
+# Start jl4-lsp for this plugin's .lsp.json.
+#
+# GENERATED. install-l4.sh links jl4-lsp into ~/.local/bin (or $L4_PREFIX/bin)
+# and leaves PATH alone, so look there first and on PATH second.
+lsp="\${L4_PREFIX:-$HOME/.local}/bin/jl4-lsp"
+[ -x "$lsp" ] || lsp=$(command -v jl4-lsp) || {
+  echo "jl4-lsp was not found in \${L4_PREFIX:-~/.local}/bin or on PATH: run scripts/install-l4.sh from this plugin." >&2
+  exit 127
+}
+exec "$lsp" "$@"
+`;
+
 const relSpec = process.argv.includes("--l4-release")
   ? process.argv[process.argv.indexOf("--l4-release") + 1] || "latest"
   : null;
@@ -649,6 +676,13 @@ if (relSpec) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, installerScript(rel));
     fs.chmodSync(dest, 0o755);
+    const launcher = path.join(OUT, "scripts/jl4-lsp.sh");
+    fs.writeFileSync(launcher, LSP_LAUNCHER);
+    fs.chmodSync(launcher, 0o755);
+    fs.writeFileSync(
+      path.join(OUT, ".lsp.json"),
+      JSON.stringify(LSP_CONFIG, null, 2) + "\n",
+    );
     if (!quiet)
       console.log(
         `l4 binary   : scripts/install-l4.sh pinned to ${rel.tag} (${Object.keys(rel.checksums).length} platform digests embedded)`,
@@ -692,16 +726,18 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 // plugin manifests and from the marketplace entry.
 //
 // `source`: the bundle is published from a subdirectory of the repository that
-// holds its marketplace (--marketplace-root), so each entry's source is the
-// relative path from that root, "./plugins/l4-computational-law" for instance,
+// holds its marketplace (--marketplace-root), so this plugin's entry gets the
+// relative path from that root as its source,
+// "./plugins/l4-computational-law" for instance,
 // and Claude Code installs from the clone it already made to read the
 // marketplace. A `github` source made it clone a second time, over SSH with no
 // HTTPS retry (Claude Code 2.1.345), so by default anyone without a GitHub SSH
 // key could not install. Claude Code's marketplace reference gives a relative
 // path as the source for a plugin inside the marketplace's own repository
 // (https://code.claude.com/docs/en/plugins/marketplace-reference.md#relative-path-plugin-source).
-// Every entry with a repo is taken to be this plugin; an entry for a plugin
-// hosted elsewhere would have to be excluded.
+// This plugin's entry is found by its name. l4-ide's own entry fetches the
+// published bundle from legal-formalization-resources, so its source is not
+// one the published repository's marketplace can use.
 // .github/plugin/marketplace.json, which Copilot CLI reads in preference, is
 // written beside it with the same relative source: GitHub's page on creating a
 // plugin marketplace gives `./plugins/frontend-design` as an example source.

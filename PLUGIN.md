@@ -13,6 +13,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
   - **OpenAPI 3.0** schemas (`GET /deployments/{id}/openapi.json`)
   - **Query planning** for interactive questionnaires that only ask inputs that still matter
   - **Audit-grade execution traces** (`?trace=full&graphviz=true` on any evaluation)
+- **Language server** — in a bundle that carries a `.lsp.json`, Claude Code starts `jl4-lsp` for `.l4` files once `l4` is installed, so type errors come back after an edit (macOS on Apple silicon, Linux x86_64).
 - **Reference documentation** — curated deep-dives on regulative rules, builtin libraries, and traps a general-purpose LLM won't get right, all discoverable from the skill.
 
 ## Installation
