@@ -405,6 +405,12 @@ describe('Runner', () => {
     // A newer run is started (the API passed this one over).
     await claimDevRun(root, SID)
     assert.equal(await done, 'superseded')
+    // The stop refuses every write that starts after it. A renewal that had
+    // passed the fence just before is already under way (it takes long when
+    // the disk is slow) and lands. Take the snapshot once the lease's write
+    // queue has drained; nothing new joins it (see 'a write under way when
+    // the run is superseded lands' in relay.test.ts).
+    await runner.lease['writing'].catch(() => undefined)
     const events = await readEvents(stateDir)
     const leaseAfter = await lease()
     const sessionAfter = await session()
