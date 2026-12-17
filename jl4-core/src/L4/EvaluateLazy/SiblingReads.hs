@@ -315,10 +315,13 @@ instantOf st = \ case
   StartOf s -> IntMap.lookup s st.ssStarts
   Unclocked -> Nothing
 
--- | A cell's log with every instant resolved as far as it is known now.
+-- | A cell's log with every write's and read's instant resolved as far as it
+-- is known now. A change's is resolved where it is compared ('checkRead').
 resolved :: SiblingState -> CellLog -> CellLog
-resolved st cl = MkCellLog (fmap fill cl.clWrites) (map fill cl.clReads) (map fill cl.clChanges)
-  where fill a = a {acInstant = instantOf st a.acClock}
+resolved st cl = cl {clWrites = fmap (resolvedAccess st) cl.clWrites, clReads = map (resolvedAccess st) cl.clReads}
+
+resolvedAccess :: SiblingState -> Access -> Access
+resolvedAccess st a = a {acInstant = instantOf st a.acClock}
 
 -- | Whether the evaluation is inside some compound's operand. Outside every
 -- compound nothing is logged: such an access can never be a sibling's.
@@ -386,7 +389,8 @@ checkRead key cell readAll hidden site inst st
       | readAll = Nothing
       | otherwise = listToMaybe
           [ changeRefusal inst st key cell theRead c s
-          | c <- cl.clChanges, Just s <- [divergence theRead.acPath c.acPath]
+          | c0 <- cl.clChanges, let c = resolvedAccess st c0
+          , Just s <- [divergence theRead.acPath c.acPath]
           , not (earlier s c theRead) ]
     future = listToMaybe
       [ refusal inst st key cell (FutureSeen w) theRead w s
@@ -475,14 +479,16 @@ registerChange why clock cells inst st
       Just msg -> Left msg
       Nothing  -> Right st1 {ssCells = Map.insert (key, cell) cl {clChanges = theChange : cl.clChanges} st1.ssCells}
       where
-        cl = resolved st1 (Map.findWithDefault emptyLog (key, cell) st1.ssCells)
+        -- only the reads are resolved: a settle must not cost a pass over
+        -- every write of the cell
+        cl = Map.findWithDefault emptyLog (key, cell) st1.ssCells
         verb = case why of
           Settled  -> "ROR"
           Returned -> "RECALL"
         theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing
         missed = listToMaybe
           [ changeRefusal inst st1 key cell r theChange s
-          | r <- reverse cl.clReads, r.acVerb == "RECALL"
+          | r0 <- reverse cl.clReads, r0.acVerb == "RECALL", let r = resolvedAccess st1 r0
           , Just s <- [divergence r.acPath theChange.acPath]
           , not (earlier s r theChange) ]
 

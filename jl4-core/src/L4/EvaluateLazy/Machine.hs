@@ -3512,10 +3512,16 @@ rorSettled scope cell alternatives = do
   storeRef <- asks (.envLedger)
   store <- liftIO (readIORef storeRef)
   let pairs = [ (scope, i) | (i, _) <- alternatives ]
+      -- a compound opened inside another has the higher scope number, so a
+      -- path's numbers fall from the innermost out, and the walk can stop at
+      -- this ROR's own
+      droppedHere path = case dropWhile ((> scope) . fst) path of
+        pair : _ -> pair `elem` pairs
+        []       -> False
       touched = Set.toList (Set.fromList
         [ viewKey party path
         | (party, path, prov) <- storeEntries store
-        , any (any (`elem` pairs)) (pathsOf store prov) ])
+        , any droppedHere (pathsOf store prov) ])
   liftIO (writeIORef storeRef (storeDrop stamp pairs store))
   -- outside every compound there is no sibling to tell, and the list of cells,
   -- which takes a pass over the whole ledger, is never built
