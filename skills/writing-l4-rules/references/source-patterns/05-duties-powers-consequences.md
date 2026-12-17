@@ -1009,3 +1009,94 @@ Since legalese/l4-ide#1019 (merged 2026-12-12), `l4 render --format text` on `un
 Do not bend the encoding to make the printed sentence read better, which is what produces the "Not" shape above: keep the logic, and record the gap in the fork register or as a feature request.
 
 **See** entries [5.2](#e5-2) (the three questions), [5.3](#e5-3) (the prohibition) and [5.9](#e5-9) (a duty with no time); [regulative.md](../regulative.md) for `WITHIN`, `HENCE` and the anchors `THE JOIN`, `THE DEADLINE` and `THE ARMING`.
+
+---
+
+<a id="e5-13"></a>
+
+## 5.13 "pay each charge", "accepted only while the charges outstanding come to no more than …" — the running tally
+
+**If the source says**
+
+> `"A member's court booking is accepted only while the charges outstanding on the member's account come to no more than 50. The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."`
+>
+> — invented for this entry, the rules of a sports club: no real contract's wording is reproduced here
+
+**It is doing** two things over one account.
+Each charge gives the Member a duty to pay that charge, and those duties run side by side.
+The booking is gated on a balance, everything charged less everything paid, which no single charge's rule knows.
+So the duties write the account and the gate reads it ([state-ledger.md](../state-ledger.md); `unstable` only: `main` 1.7.116 rejects the three `e5-13` probes with a parse error on the line that holds `RECALL ALL`).
+
+**Write** each hire as a permission whose performance records the amount and arms the duty to pay it, the payment as a duty whose performance records what was paid, and the gate as a read of both totals.
+Number the hires: each side of a `RAND` is offered every event, so two copies of one unnumbered hire rule both take the first charge, record it twice, and the run stops with an error.
+
+```l4
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Role IS ONE OF Club, Member
+DECLARE Act IS ONE OF
+  charge HAS number IS A NUMBER, amount IS A NUMBER
+  pay HAS number IS A NUMBER, amount IS A NUMBER
+  `book a court`
+
+`outstanding limit` MEANS 50
+
+GIVEN `reading` IS A NUMBER
+GIVETH A NUMBER
+`amount outstanding` `reading` MEANS
+  (sum (RECALL ALL OFFICIAL's `amounts charged`)) MINUS (sum (RECALL ALL OFFICIAL's `amounts paid`))
+
+GIVEN `reading` IS A NUMBER
+GIVETH A BOOLEAN
+`account is within the limit` `reading` MEANS (`amount outstanding` `reading`) AT MOST `outstanding limit`
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Role Act
+`court hire` n MEANS
+  PARTY Club MAY charge n owed
+  HENCE COMMIT `amounts charged` IS owed
+        PARTY Member MUST pay n owed WITHIN 14
+        HENCE COMMIT `amounts paid` IS owed
+              FULFILLED
+
+GIVETH A DEONTIC Role Act
+`the Member's booking` MEANS
+  PARTY Member MAY `book a court`
+  HENCE IF `account is within the limit` 0
+        THEN FULFILLED
+        ELSE `the Member's booking`
+
+GIVETH A DEONTIC Role Act
+`two hires, then a booking` MEANS
+  `court hire` 1
+  RAND `court hire` 2
+  RAND `the Member's booking`
+```
+
+`owed` is a fresh name, bound to the amount the charge carries; in `pay n owed` it refers to that amount, so only payment in full matches ([regulative.md](../regulative.md), "Reference and wildcard names").
+The tally takes a parameter so that each use reads the ledger again ([state-ledger.md](../state-ledger.md), "evaluated once per temporal scope").
+With charges of 120 on 1 May 2026 and 80 on 1 June:
+
+- both paid on time, then a booking on 20 June: `FULFILLED`;
+- a booking on 10 June with the 80 unpaid: the booking has no effect, the duty to pay the 80 is owed before 15 June, and the Member may book again;
+- the 80 paid on 12 June and a booking again on 14 June: `FULFILLED`;
+- bookings on 10 and 11 June, then the 80 paid on 12 June: neither booking had effect, and the Member may still book;
+- a second charge of 40 left unpaid and a booking on 10 June: the booking is accepted, because 40 is within the limit, and the duty to pay the 40, due before 15 June, stays open;
+- 100 paid against the 120 charge alone: the payment does not match, and the duty is `DEONTIC BREACHED` at its deadline, 15 May.
+
+(Probe `entry-probes/e5-13-club-tally.l4`, `l4 run` exit 0, six traces, no lint about the rule, `unstable` build at `c9fac6b8ca`, 2026-12-17.)
+A waiting duty prints as written, `MUST pay n owed`, without the charge's number and amount.
+
+**Where this stops.**
+
+- The number of hires is fixed by the rule.
+  The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, draws `lint/sibling-ledger-read` from `l4 check` and stops at run time, because its sides read each other's records (probe `entry-probes/e5-13-tally-ror.l4`: 12 warnings, then all four traces stop with an error and `l4 run` exits 1).
+- Unnumbered hires on a `RAND` are refused too, but `l4 check` is silent there (no warning) and only the run stops: both copies record the first charge, and `l4 run` exits 1 with the error "The two sides of a RAND read each other's records" (probe `entry-probes/e5-13-tally-unnumbered.l4`).
+- A record is stamped with the time the evaluation ran, not the trace's date, so "the balance on 1 June" cannot be read from the stamps; put a date a clause needs into the recorded value.
+- A clause whose answer is a date, such as "the booking takes effect once the account is within the limit", is a different problem: the answer is the later of the booking and the day the balance came down, and that needs dates inside the records.
+- Read the first sentence first (entry [5.12](#e5-12)): "bring each machine back" makes each duty arise at its pickup; "name an operator" does not, and then the booking only times a duty that exists without it.
+
+Meng asked for this pattern on 2026-12-12 ("save the invoice-payment pattern to an l4 cookbook so future encodings can benefit from this point of reference"); the entry is decided by Claude 2026-12-17, pending Meng's review.
+
+**See** [state-ledger.md](../state-ledger.md) for `COMMIT` and `RECALL ALL`; `doc/reference/regulative/consequences.md` in the l4-ide repository, the list headed "What this does **not** promise", for which orders of reads and records a `RAND` or an `ROR` refuses.

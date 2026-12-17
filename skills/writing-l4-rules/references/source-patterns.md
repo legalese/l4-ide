@@ -172,6 +172,7 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **5.10** ["termination for breach" — the breach is a fact, the remedy is the duty](source-patterns/05-duties-powers-consequences.md#e5-10)
 - **5.11** [Reading a duty back: the `#TRACE` event block](source-patterns/05-duties-powers-consequences.md#e5-11)
 - **5.12** ["is due", "is payable", "shall be paid" — the "must be" that is somebody's "must do"](source-patterns/05-duties-powers-consequences.md#e5-12)
+- **5.13** ["pay each charge", "accepted only while the charges outstanding come to no more than …" — the running tally](source-patterns/05-duties-powers-consequences.md#e5-13)
 
 ### 6. Parties and things
 
