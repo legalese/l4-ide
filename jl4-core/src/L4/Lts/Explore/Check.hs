@@ -119,7 +119,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Optics
 
 import L4.Annotation (emptyAnno)
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), plainViewStore)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EntityInfo
@@ -357,10 +357,14 @@ type Labels = Map Text (Map Int (Either Text Bool))
 -- @NOTHING@). 'Left' when a cell is in more than one ledger, or holds a
 -- value with no literal form.
 decisionArgs :: Decision -> LedgerStore -> IO (Either Text [Expr Resolved])
-decisionArgs d store = fmap sequence $ for d.dcInputs \ i -> case cellIn store i.inCell of
+decisionArgs d store = fmap sequence $ for d.dcInputs \ i ->
+  -- NORM-LOG-SPEC N18: the latest entry is what a plain RECALL answers, so a
+  -- dropped one is left out; the whole list is what RECALL ALL answers
+  let seen = if i.inWhole then store else plainViewStore store
+  in case cellIn seen i.inCell of
   _ : _ : _ ->
     pure (Left ("the cell `" <> i.inCell <> "` is in more than one ledger here ("
-      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn store i.inCell ]
+      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn seen i.inCell ]
       <> "), and an input names a cell, not a ledger"))
   found -> do
     let entries = concatMap snd found

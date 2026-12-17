@@ -116,6 +116,13 @@ shouldMention o ws = case o of
   Stopped msg -> for_ ws \ w -> (w, w `Text.isInfixOf` msg, msg) `shouldBe` (w, True, msg)
   Ran v _     -> expectationFailure ("expected a refusal, but it ran: " <> Text.unpack v)
 
+-- | The same fixture with a @REFUSE@ that is never reached in each
+-- @LEST FULFILLED@, which keeps an @ROR@ with such a side off the in-step
+-- path (NORM-LOG-SPEC N17, card S1's held refusal not being built), so that
+-- it runs one operand after the other.
+heldBack :: Text.Text -> Text.Text
+heldBack = Text.replace "LEST FULFILLED" "LEST (IF FALSE THEN REFUSE \"never\" ELSE FULFILLED)"
+
 -- ---------------------------------------------------------------------------
 -- Alice and Bob, the issue's own file
 
@@ -683,7 +690,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
 
     it "does not order by the count of events an access inside an ROR's right operand (refused at one instant, either way round)" do
       for_ ["(`left` ROR `right`) RAND `writer`", "`writer` RAND (`left` ROR `right`)"] \ compound -> do
-        outs <- run (rorRescan compound)
+        outs <- run (heldBack (rorRescan compound))
         case outs of
           [o] -> o `shouldMention` ["read each other's records", "OFFICIAL's `x`", "at 1"]
           _ -> expectationFailure ("expected one directive, got " <> show outs)
@@ -713,16 +720,43 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       map isRefused sm `shouldBe` [False]
       map (Text.takeWhile (/= '[')) (concatMap (entriesOf "x") sm) `shouldBe` ["COMMIT `x` IS 1   ", "COMMIT `x` IS 2   "]
 
-  describe "an ROR, still run one operand after the other" do
+  describe "an ROR whose sides record runs in step (N17, N18)" do
+    it "answers a read on one side of a record the other makes, the same way round either way" do
+      for_ ["`notice` OP `possession`", "`possession` OP `notice`"] \ order -> do
+        outs <- run (notice "ROR" order noticeThenClaim)
+        (order, map isRefused outs) `shouldBe` (order, [False])
+        (order, concatMap (entriesOf "possession sought") outs) `shouldBe` (order, [])
+
+    it "skips the dropped side's record in a read on the other side of a RAND, either way round" do
+      for_ ["(`a` ROR `b`) RAND `c`", "(`b` ROR `a`) RAND `c`", "`c` RAND (`a` ROR `b`)"] \ compound -> do
+        outs <- run (rorInRand compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+        (compound, concatMap (entriesOf "c saw x") outs) `shouldBe` (compound, [])
+        (compound, concatMap (map ("RECALL skips it" `Text.isInfixOf`) . entriesOf "x") outs) `shouldBe` (compound, [True])
+
+    it "settles for the alternative fulfilled first in the trace, however it is written" do
+      for_ [rorSelf, rorSelfRecipient] \ fixture ->
+        for_ ["`reads` ROR `writes`", "`writes` ROR `reads`"] \ compound -> do
+          outs <- run (fixture compound)
+          (compound, map isRefused outs) `shouldBe` (compound, [False])
+      dated <- run rorSelfDated
+      map isRefused dated `shouldBe` [False]
+
+    it "orders an access in the ROR's right operand by the trace, as in any in-step compound" do
+      for_ ["(`left` ROR `right`) RAND `writer`", "`writer` RAND (`left` ROR `right`)"] \ compound -> do
+        outs <- run (rorRescan compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+
+  describe "an ROR held off the in-step path, run one operand after the other" do
     it "refuses an ROR whose left side read a record its right side makes earlier" do
-      outs <- run (notice "ROR" "`possession` OP `notice`" noticeThenClaim)
+      outs <- run (heldBack (notice "ROR" "`possession` OP `notice`" noticeThenClaim))
       case outs of
         [o] -> o `shouldMention` ["read each other's records", "an ROR", "over the whole trace", "what the read saw depends on which side L4 runs first", "does not do yet"]
         _ -> expectationFailure ("expected one directive, got " <> show outs)
 
     it "refuses a read on the other side of a RAND that the ROR's unrun alternative could have answered, and answers the order that runs it" do
-      refused <- run (rorInRand "(`a` ROR `b`) RAND `c`")
-      answered <- run (rorInRand "(`b` ROR `a`) RAND `c`")
+      refused <- run (heldBack (rorInRand "(`a` ROR `b`) RAND `c`"))
+      answered <- run (heldBack (rorInRand "(`b` ROR `a`) RAND `c`"))
       case (refused, answered) of
         ([r], [a']) -> do
           r `shouldMention` ["read each other's records", "`c` read OFFICIAL's `x` at 30", "`b`", "never ran", "`a`", "COMMIT, line 6"]
@@ -730,12 +764,12 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
           map (Text.takeWhile (/= '[')) (entriesOf "x" a' <> entriesOf "c saw x" a') `shouldBe` ["COMMIT `x` IS TRUE   ", "COMMIT `c saw x` IS TRUE   "]
         _ -> expectationFailure ("expected one directive each, got " <> show (refused, answered))
       -- the reader on the left of the RAND, the ROR on the right
-      swapped <- run (rorInRand "`c` RAND (`a` ROR `b`)")
+      swapped <- run (heldBack (rorInRand "`c` RAND (`a` ROR `b`)"))
       map isRefused swapped `shouldBe` [True]
 
     it "refuses a read in the fulfilled alternative that the unrun one could have answered" do
-      refused <- run (rorSelf "`reads` ROR `writes`")
-      answered <- run (rorSelf "`writes` ROR `reads`")
+      refused <- run (heldBack (rorSelf "`reads` ROR `writes`"))
+      answered <- run (heldBack (rorSelf "`writes` ROR `reads`"))
       case (refused, answered) of
         ([r], [a']) -> do
           r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 10", "`writes`", "never ran"]
@@ -743,22 +777,22 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         _ -> expectationFailure ("expected one directive each, got " <> show (refused, answered))
 
     it "names a recipient-qualified write by its printed verb, ADVISE, in the refusal" do
-      refused <- run (rorSelfRecipient "`reads` ROR `writes`")
+      refused <- run (heldBack (rorSelfRecipient "`reads` ROR `writes`"))
       case refused of
         [r] -> r `shouldMention` ["read each other's records", "`writes`", "never ran", "(ADVISE, line 6)"]
         _ -> expectationFailure ("expected one directive, got " <> show refused)
 
     it "names a dated trace's instants as dates (Time Units U4)" do
-      refused <- run rorSelfDated
+      refused <- run (heldBack rorSelfDated)
       case refused of
         [r] -> r `shouldMention` ["read each other's records", "`reads` read OFFICIAL's `x` at 2026-06-10, Wednesday", "never ran"]
         _ -> expectationFailure ("expected one directive, got " <> show refused)
 
     it "does not refuse a read made before the ROR started, nor an unrun alternative whose record nobody reads" do
       for_ ["`c` RAND `armer`", "`armer` RAND `c`"] \ compound -> do
-        outs <- run (rorLate compound)
+        outs <- run (heldBack (rorLate compound))
         (compound, map isRefused outs) `shouldBe` (compound, [False])
-      outs <- run (notice "ROR" "`notice` OP `possession`" noticeThenClaim)
+      outs <- run (heldBack (notice "ROR" "`notice` OP `possession`" noticeThenClaim))
       map isRefused outs `shouldBe` [False]
 
   describe "the check-time warning" do

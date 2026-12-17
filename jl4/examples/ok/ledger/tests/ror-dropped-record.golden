@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-dropped-record.l4:36:1-38:44:
+  FULFILLED
+  Official record:
+    COMMIT `channel` IS "online"   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+    COMMIT `channel seen` IS NOTHING   [party=Clerk, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-dropped-record.l4:41:1-43:47:
+  FULFILLED
+  Official record:
+    COMMIT `channel` IS "online"   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+    COMMIT `channel seen` IS JUST OF "online"   [party=Clerk, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-dropped-record.l4:46:1-48:44:
+  FULFILLED
+  Official record:
+    COMMIT `channel` IS "online"   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+    COMMIT `channels seen` IS LIST "online"   [party=Clerk, source=COMMIT, at=2025-01-31T15:45:30Z]

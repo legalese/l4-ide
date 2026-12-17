@@ -57,6 +57,12 @@ module L4.Evaluate.Ledger
   , storeReach
   , storeDrop
   , skipped
+  , skippedAt
+  , pathsOf
+  , plainView
+  , plainViewStore
+  , droppedMark
+  , storeEntries
   , Settle (..)
   , storeOwnLedger
   ) where
@@ -351,19 +357,63 @@ storeDrop stamp alternatives store =
   where
     here = MkSettle {stPosition = store.nextSerial, stStamp = stamp}
 
--- | Would a plain @RECALL@ skip this entry once every settle so far applies
--- (N18 follow-up, TIMESHARE)? Only when every operand that reached the
--- write lost: the path it was made on and each path it was served to passes
--- through a dropped alternative. A write made outside every @ROR@ passes
--- through none. So a path from outside every @ROR@ keeps an entry which
--- every alternative lost (ruled, CURTAINCALL, NORM-LOG-SPEC §6.1). No read
--- asks this yet (§6.2).
+-- | Does a plain @RECALL@ skip this entry, given every settle so far (N18
+-- follow-up, TIMESHARE)? Only when every operand that reached the write lost:
+-- the path it was made on and each path it was served to passes through a
+-- dropped alternative. A write made outside every @ROR@ passes through none.
+-- So a path from outside every @ROR@ keeps an entry which every alternative
+-- lost (ruled, CURTAINCALL, NORM-LOG-SPEC §6.1).
 skipped :: LedgerStore' v -> Provenance -> Bool
-skipped store prov =
+skipped store prov = skippedAt store prov.serial prov.operand
+
+-- | 'skipped', for a write known by its serial and the path it was made on.
+skippedAt :: LedgerStore' v -> Int -> [(Int, Int)] -> Bool
+skippedAt store serial operand =
   not (Map.null store.dropped)
-    && all lost (prov.operand : Map.keys (IntMap.findWithDefault Map.empty prov.serial store.reachedBy))
+    && all lost (operand : reachPaths store serial)
   where
     lost = any (`Map.member` store.dropped)
+
+reachPaths :: LedgerStore' v -> Int -> [[(Int, Int)]]
+reachPaths store serial = Map.keys (IntMap.findWithDefault Map.empty serial store.reachedBy)
+
+-- | The operand paths that hold a write: the one it was made on, and each it
+-- was served to through a shared name.
+pathsOf :: LedgerStore' v -> Provenance -> [[(Int, Int)]]
+pathsOf store prov = prov.operand : reachPaths store prov.serial
+
+-- | A ledger as a plain @RECALL@ sees it (N18): without the entries
+-- 'skipped'. A run that has dropped nothing gets its ledger back untouched.
+-- @RECALL ALL@ does not use this: it shows every entry.
+plainView :: LedgerStore' v -> Ledger' v -> Ledger' v
+plainView store led
+  | Map.null store.dropped = led
+  | otherwise = DList.fromList (filter visible (DList.toList led))
+  where
+    visible = \ case
+      Assign _ _ prov -> not (skipped store prov)
+      Fate _          -> True
+
+-- | The whole store as a plain @RECALL@ sees it ('plainView').
+plainViewStore :: LedgerStore' v -> LedgerStore' v
+plainViewStore store =
+  store
+    { ownLedgers     = Map.map (plainView store) store.ownLedgers
+    , officialLedger = plainView store store.officialLedger
+    }
+
+-- | What a listing of the ledgers puts after an entry that a plain @RECALL@
+-- skips (N18).
+droppedMark :: Text
+droppedMark = "   (its ROR side was dropped, so RECALL skips it)"
+
+-- | Every write in the store, with the ledger it is in: a party's own, or
+-- ('Nothing') the official record.
+storeEntries :: LedgerStore' v -> [(Maybe Text, Path, Provenance)]
+storeEntries store =
+  [ (Just party, path, prov)
+  | (party, led) <- Map.toList store.ownLedgers, Assign path _ prov <- DList.toList led ]
+  <> [ (Nothing, path, prov) | Assign path _ prov <- DList.toList store.officialLedger ]
 
 -- | The key used for an own write that has no enclosing acting party (a
 -- top-level @#EVAL RECORD@). Kept as the empty string so it is visually

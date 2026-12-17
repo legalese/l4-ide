@@ -33,8 +33,9 @@ ror-probes.l4:82:1-84:24:
 ror-probes.l4:87:1-88:24:
   FULFILLED
 ror-probes.l4:99:1-101:24:
-  Division by zero in the operation:
-  DIVIDED BY
+  FULFILLED
+  Ledger (P):
+    RECORD `done` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
 ror-probes.l4:108:1-110:16:
   DEONTIC BREACHED:
     party

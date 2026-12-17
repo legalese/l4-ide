@@ -5,8 +5,9 @@
 -- at the event where it happens, in either written order). The file's first
 -- commit recorded what l4 answered before N17 was built, so the S2 build's
 -- PR 3a shows as moved goldens. N17 is built there, except for an ROR whose
--- alternative could write a record, refuse, read an unknown input or hold a
--- barrier, which still runs one alternative after the other; S1's held
+-- alternative could refuse, read an unknown input or hold a barrier, which
+-- still runs one alternative after the other (one that could write a record
+-- joined the rest with N18's skip of a dropped side's records); S1's held
 -- refusal is not built. The cases come from the denotational-semantics
 -- probes d04 and d09.
 -- Card S4 of the same bench (2026-12-16, option C, CSL's answer, amending
@@ -88,11 +89,10 @@ qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
     PARTY P DOES x AT 1
 
 -- An alternative that can write a record. P fulfils the right at 1 and
--- records it; Q's act at 3 meets the left's guard, which divides by zero.
--- It answers the error, as d04 O above did before N17: an ROR whose
--- alternatives can write still runs one after the other until N18 (a losing
--- alternative's records tagged and skipped) is built, so this answer stayed
--- when d04 O's moved, and is meant to move when N18 lands.
+-- records it, which settles the choice; Q's act at 3 would meet the left's
+-- guard, which divides by zero, and is never reached. FULFILLED, as d04 O.
+-- Until N18's skip was built an ROR whose alternatives could write ran one
+-- after the other, and this answered the error.
 GIVETH A DEONTIC Party Act
 pxRecords MEANS PARTY P MUST x WITHIN 5 HENCE RECORD `done` IS TRUE HENCE FULFILLED
 
