@@ -639,6 +639,33 @@ esac
 `;
 }
 
+// Claude Code starts a language server from `.lsp.json` at the plugin root.
+// Each server config is a strict object: an unknown key, or a missing
+// `extensionToLanguage`, and no server is loaded, which `claude plugin
+// validate` does not report (measured on Claude Code 2.1.352, 2026-12-17).
+// The command is a launcher and not a bare `jl4-lsp`, because the installer
+// links the binary into ~/.local/bin and leaves PATH alone, and Claude Code
+// answered "Executable not found in $PATH" for the bare name without it.
+const LSP_CONFIG = {
+  l4: {
+    command: "${CLAUDE_PLUGIN_ROOT}/scripts/jl4-lsp.sh",
+    extensionToLanguage: { ".l4": "l4" },
+  },
+};
+
+const LSP_LAUNCHER = `#!/bin/sh
+# Start jl4-lsp for this plugin's .lsp.json.
+#
+# GENERATED. install-l4.sh links jl4-lsp into ~/.local/bin (or $L4_PREFIX/bin)
+# and leaves PATH alone, so look there first and on PATH second.
+lsp="\${L4_PREFIX:-$HOME/.local}/bin/jl4-lsp"
+[ -x "$lsp" ] || lsp=$(command -v jl4-lsp) || {
+  echo "jl4-lsp was not found in \${L4_PREFIX:-~/.local}/bin or on PATH: run scripts/install-l4.sh from this plugin." >&2
+  exit 127
+}
+exec "$lsp" "$@"
+`;
+
 const relSpec = process.argv.includes("--l4-release")
   ? process.argv[process.argv.indexOf("--l4-release") + 1] || "latest"
   : null;
@@ -649,6 +676,13 @@ if (relSpec) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, installerScript(rel));
     fs.chmodSync(dest, 0o755);
+    const launcher = path.join(OUT, "scripts/jl4-lsp.sh");
+    fs.writeFileSync(launcher, LSP_LAUNCHER);
+    fs.chmodSync(launcher, 0o755);
+    fs.writeFileSync(
+      path.join(OUT, ".lsp.json"),
+      JSON.stringify(LSP_CONFIG, null, 2) + "\n",
+    );
     if (!quiet)
       console.log(
         `l4 binary   : scripts/install-l4.sh pinned to ${rel.tag} (${Object.keys(rel.checksums).length} platform digests embedded)`,
