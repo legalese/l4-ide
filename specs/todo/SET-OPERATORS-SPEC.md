@@ -11,7 +11,7 @@
 > single-line form refused — and **corrects §0's rung-2 remedy**, which named a fix this language
 > does not use. §18.1 is RULED and BUILT: #341 (merged 2026-09-05, `febcf251a`) and #356 (merged
 > 2026-09-06, `05a706519`); the "NOT BUILT" this line said until 2026-10-07 was stale.
-> **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17 and is BUILT on branch `feat/r-not-2-tight-not`, not yet merged to `unstable` (§18.4.1).
+> **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17; it is built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17 (§18.4.1).
 > **Seed:** [`specs/roadmap/future-features.md:17`](../roadmap/future-features.md) — _"Set-theoretic syntax for UNION and INTERSECT. Sometimes set-and means logical-or."_
 > That one-liner is the whole of the prior writing on this topic. This spec expands it.
 
@@ -2179,8 +2179,8 @@ sentence that carries no meaning.
 
 ### 18.1 R-NOT-1 — `NOT`'s reach is a layout scope, and the single-line form is refused. RULED 2026-09-05.
 
-> **Reopened by §18.4 (R-NOT-2, ruled 2026-12-17, built on branch `feat/r-not-2-tight-not`).**
-> Once that merges, the layout scope and the refusal below describe `main` only, and `unstable` binds `NOT` tighter than `AND` and `OR`.
+> **Reopened by §18.4 (R-NOT-2, ruled 2026-12-17, built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17).**
+> Since #1079 merged, the layout scope and the refusal below describe `main` only, and `unstable` binds `NOT` tighter than `AND` and `OR`.
 > This section is kept as the reasoning §18.4 reopened.
 
 **Ruling (Meng, 2026-09-05, mark `accept` on rulings-bench card `D4-not-precedence`).** Option B,
@@ -2427,7 +2427,7 @@ help.
 
 ### 18.3 R-NOT-1, step 2 of 2: option B is BUILT. 2026-09-07.
 
-> **Retired on the §18.4 branch.**
+> **Retired on `unstable` by §18.4 (#1079).**
 > R-NOT-2 removes this refusal (`NotReachesConnective`, `check/not-reaches-connective`, `detectSameLineNotReach`): a one-line `NOT a AND b` has one reading there.
 > `L4.Lint.NotReach` keeps only the two annotation readers `L4.Desugar` imports.
 > The text checker `etc/check-not-precedence.mjs`, which "The linter stays" below describes, is retired with it, and so are its two CI steps.
@@ -2589,8 +2589,8 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 > **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
 > Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
-> **Status: ruled 2026-12-17; built on branch `feat/r-not-2-tight-not`, not yet merged to `unstable`; see §18.4.1 for what was built and what the build found.**
-> Until it merges, §18.1–§18.3 describe the language on both tracks; after it, they describe `main`, and `unstable` follows this section.
+> **Status: ruled 2026-12-17; built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; see §18.4.1 for what was built and what the build found.**
+> Until #1079 merged, §18.1–§18.3 described the language on both tracks; since then they describe `main`, and `unstable` follows this section.
 > This section reopens the half of R-NOT-1 that §18.1 declined (option A, "flip the precedence") in a narrower form, because the measurement behind it on 2026-09-05 has changed.
 
 **The proposal, in one line: Python's rule.**
@@ -2710,11 +2710,11 @@ _Cross-track:_
 6. Reword `doc/reference/operators/NOT.md`.
 7. Close the loop with commons.
 
-The seven steps are built on branch `feat/r-not-2-tight-not`; §18.4.1 says how, and what changed on the way.
+The seven steps are built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; §18.4.1 says how, and what changed on the way.
 
 #### 18.4.1 R-NOT-2 as built. 2026-12-17.
 
-**Status: built on branch `feat/r-not-2-tight-not`, off `origin/unstable` `c9fac6b8ca`; not merged.**
+**Status: built off `origin/unstable` `c9fac6b8ca`, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17.**
 The sections above are the proposal and the ruling.
 This one records what the build did, the figures it measured, and each choice the ruling left open.
 A choice marked "assumed, not ruled" was made by the build and was not ruled on.
@@ -2814,7 +2814,7 @@ Not changed, because they record a past state: `specs/as-built/printer-bracket.m
 
 **Step 7, commons.**
 Checkout `c70407275`, read-only, 2026-12-17: 10,884 `.l4` files, of which 7,568 contain `NOT` or `UNLESS`.
-Every file was checked with `l4 check --json`, in batches of 25, with the `l4` built from this branch, and none timed out: 69 files have an error and 1,086 have some diagnostic.
+Every file was checked with `l4 check --json`, in batches of 25, with the `l4` built from the branch of #1079, and none timed out: 69 files have an error and 1,086 have some diagnostic.
 None of them is `lint/not-reach-changed`, so M is 0 on a corpus ten times the census's, as the census found on its own.
 The prerelease `l4` (`c9fac6b8ca`) was then run on the 7,960 files that contain `NOT` or `UNLESS` or give the new `l4` a diagnostic.
 It gives the same diagnostics on all but 22 of them, and those 22 differ in one way: the prerelease refused them with `check/not-reaches-connective`, or with the `import/module-has-errors` that a refused import causes, and the new `l4` does not.
