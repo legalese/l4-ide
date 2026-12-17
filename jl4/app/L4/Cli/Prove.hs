@@ -80,7 +80,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
@@ -90,7 +90,7 @@ import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
 import qualified L4.TypeCheck as TC
-import L4.TypeCheck.Environment (falseUnique, impliesUnique, trueUnique)
+import L4.TypeCheck.Environment (dateFromDMYUnique, falseUnique, impliesUnique, trueUnique)
 
 import L4.Cli.Common
 
@@ -887,7 +887,10 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
     let values = modelValues pairs
         lifted = liftModel ob values
     case lifted of
-      Left why -> pure (Unknown why)
+      -- a model that is not a real date is not a counterexample, and is not to
+      -- be moved to the nearest date: the encoding promised there was none
+      Left (ModelNotADate v) -> pure (Defect ("the solver's model holds a date that is not a date of the calendar: " <> v))
+      Left (ModelUnreadable why) -> pure (Unknown why)
       Right binding -> do
         r <- evalAt binding
         let shown = printedValues binding
@@ -1016,7 +1019,8 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
     unsettled gu = ReachUnsettled (Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gu ])
 
   replayPremises by g gob pairs = case liftModel gob (modelValues pairs) of
-    Left why -> pure (Right (Reachable by [] (PointUnchecked why)))
+    Left (ModelNotADate v) -> pure (Left (Defect (by <> "'s model holds a date that is not a date of the calendar: " <> v)))
+    Left (ModelUnreadable why) -> pure (Right (Reachable by [] (PointUnchecked why)))
     Right binding -> do
       let shown = showBinding (printedValues binding)
           stopped msg = PointUnchecked ("the evaluator stopped at a limit there: " <> msg)
@@ -1097,6 +1101,12 @@ evalExprIn evalConfig tc importEnv ex binding = do
           -- A defect of the evaluator, which the lowering cannot model and an
           -- assertion cannot be said to raise: only errors a rule's author can
           -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+          -- DATE_FROM_DMY of a day, a month or a year that is not a whole number
+          -- stops evaluation as a type error of the evaluator's, but it is the
+          -- rule's author who can cause it, as 30 February is, and the lowering
+          -- says the call is not defined there: it counts as raising
+          | InternalEvalException (RuntimeTypeError msg) <- exc, "DATE_FROM_DMY expects integer" `Text.isPrefixOf` msg ->
+              EvRaised msg
           | InternalEvalException _ <- exc ->
               EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
@@ -1112,9 +1122,9 @@ unbar :: Text -> Text
 unbar = Text.dropAround (== '|')
 
 -- | A value of each input of an obligation, out of a solver's model.
-liftModel :: Obligation -> Map Text SExpr -> Either Text [(FreeVar, Expr Resolved)]
+liftModel :: Obligation -> Map Text SExpr -> Either ModelError [(FreeVar, Expr Resolved)]
 liftModel ob values = for ob.obFree \fv -> case Map.lookup (unbar fv.fvSymbol) values of
-  Nothing -> Left ("the solver gave no value for " <> fv.fvName)
+  Nothing -> Left (ModelUnreadable ("the solver gave no value for " <> fv.fvName))
   Just v -> (fv,) <$> liftModelValue ob fv.fvSort v
 
 -- | Values as the report prints them: exactly, so that they reproduce.
@@ -1481,6 +1491,10 @@ valueJson fields = go
     App _ c []
       | getUnique c == trueUnique -> Aeson.Bool True
       | getUnique c == falseUnique -> Aeson.Bool False
+    -- a date: its day, month and year, each a whole number (the solver's and
+    -- the check's dates are always built so)
+    App _ c [d, m, y] | getUnique c == dateFromDMYUnique ->
+      Aeson.object [ "date" .= Aeson.object [ "day" .= whole d, "month" .= whole m, "year" .= whole y ] ]
     App _ c args -> Aeson.object
       ( ("constructor" .= nameToText (getOriginal c))
       : [ "fields" .= case Map.lookup (getUnique c) fields of
@@ -1489,3 +1503,6 @@ valueJson fields = go
         | not (null args) ]
       )
     other -> Aeson.String (oneLine (prettyLayout other))
+  whole = \case
+    Lit _ (NumericLit _ q) | denominator q == 1 -> Aeson.toJSON (numerator q)
+    other -> go other

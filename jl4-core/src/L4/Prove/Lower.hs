@@ -11,9 +11,30 @@
 -- @ROUND@ is banker's rounding, both exact through @to_int@, because those are
 -- the evaluator's conventions and SMT-LIB's own @mod@ and @to_int@ are neither.
 -- Everything else is refused BY NAME ('Refusal'), and the refusal is the
--- @unknown (out of fragment: …)@ verdict R-V8 asks for: strings, dates, lists
+-- @unknown (out of fragment: …)@ verdict R-V8 asks for: strings, lists
 -- and other parametric types, transcendental functions, recursion, lambdas,
 -- local definitions with parameters, and anything regulative.
+--
+-- == Dates
+--
+-- A @DATE@ is a day, a month and a year, each a Real, as one datatype, so that a
+-- date inside a record, or returned by a rule, is a single term. The evaluator
+-- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
+-- so the encoding bounds none: a bound would turn an assertion that is false at
+-- a year before 1 into a proof. Every date the solver is free to choose, as an
+-- input or as a field of one at any depth, is made a real one ('wfDate': whole
+-- numbers, a month from 1 to 12, a day that month has in that year by the
+-- Gregorian rule), and @DATE_FROM_DMY@ is defined only where its three
+-- arguments are whole numbers that make a date, as the evaluator's is, so a
+-- point where it raises is a counterexample like any other.
+-- Dates are ordered by (year, month, day), which is the evaluator's order
+-- ('compareOp'). What is read of a day NUMBER is that and nothing else: the
+-- link between a day number and a calendar date is the slow part, and
+-- @DATE_SERIAL@, @DATE_FROM_SERIAL@, the clock, text read as a date and the
+-- ledger's questions are refused by name ('dateRefusals').
+-- A DATE is lowered only for @l4 prove@: the lowering that @l4 coverage@ and the
+-- Catala witness gate share ('lowerAtoms') refuses it, so that what they report
+-- does not move.
 --
 -- == Definedness
 --
@@ -48,6 +69,8 @@ module L4.Prove.Lower
   , lowerAtoms
   , assumesReadBy
   , liftModelValue
+  , ModelError (..)
+  , modelErrorText
   , exactValue
   , sampleValues
   , SampleValue (..)
@@ -159,7 +182,7 @@ assumesReadBy env e0 = go Set.empty Set.empty [e0] []
 -- What an obligation is
 ----------------------------------------------------------------------------
 
-data Sort = SBool | SReal | SData !Unique
+data Sort = SBool | SReal | SDate | SData !Unique
   deriving stock (Eq, Ord, Show)
 
 -- | A free variable of the obligation: one @ASSUME@ the assertion reads.
@@ -191,6 +214,9 @@ data Obligation = Obligation
     -- ^ every numeric literal reached, for R-V5's sample points
   , obReached   :: !(Set Unique)
     -- ^ every DECIDE the obligation unfolds
+  , obDates     :: ![(Integer, Integer, Integer)]
+    -- ^ every date written as @DATE_FROM_DMY@ of three whole literals (a day, a
+    -- month and a year, whether or not they make a date), for R-V5's sample points
   }
 
 -- | The symbols the script defines for the goal and its definedness, so the
@@ -243,6 +269,13 @@ data LState = LState
   , lsBound     :: !(Map Int [[(Text, SExpr)]])
     -- ^ what each group's locals were bound to, newest local first: the
     -- let-bindings that its WHERE / LET puts around its result
+  , lsDates     :: !Bool
+    -- ^ a DATE is reached, so the script declares the sort of dates and what
+    -- reads one: a script that reaches none is what it was before dates
+  , lsNoDates   :: !Bool
+    -- ^ DATE is refused ('lowerAtoms')
+  , lsDateLits  :: !(Set (Integer, Integer, Integer))
+    -- ^ the dates written with whole literal arguments
   }
 
 type L = StateT LState (Either Text)
@@ -280,9 +313,13 @@ lowerAsking env assertion written = do
   let goal = runIdentity (elaborateExprs (Identity written))
   (t, st) <- runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal) emptyState
   when (t.srt /= SBool) $ Left "the assertion is not BOOLEAN"
+  -- the types that hold a date and are chosen by the solver must not contain
+  -- themselves: what makes a date a real one is written once for each of them
+  _ <- wfPlan st
   let free = reverse st.lsFree
       commands =
         preamble st
+        <> wellFormed st
         <> [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", t.val]
            , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", t.def]
            , SList [Atom "assert", assertion]
@@ -303,6 +340,7 @@ lowerAsking env assertion written = do
     , obNonLinear = st.lsNonLinear
     , obLiterals  = Set.toList st.lsLiterals
     , obReached   = Map.keysSet st.lsFunsDone
+    , obDates     = Set.toList st.lsDateLits
     }
 
 -- | The types, among those the script declares, that have no value: one is
@@ -320,7 +358,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False Set.empty
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -376,7 +414,9 @@ preamble st =
   [ SList [Atom "set-option", Atom ":produce-models", Atom "true"]
   , SList [Atom "set-logic", Atom "ALL"]
   ]
+  <> (if st.lsDates then dateDeclarations else [])
   <> datatypes
+  <> wfDefinitions st
   <> [ SList [Atom "declare-const", Atom fv.fvSymbol, sortExpr st fv.fvSort] | fv <- reverse st.lsFree ]
   <> reverse st.lsFuns
  where
@@ -410,7 +450,7 @@ data AtomSpace = AtomSpace
 lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
 lowerAtoms env params written = do
   let atoms = elaborateExprs written
-  (ts, st) <- runStateT (go atoms) emptyState
+  (ts, st) <- runStateT (go atoms) emptyState { lsNoDates = True }
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
@@ -423,7 +463,7 @@ lowerAtoms env params written = do
           <> [ SList [Atom "check-sat"]
              , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
   pure AtomSpace
-    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone)
+    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone) []
     , asScript = script
     }
  where
@@ -443,6 +483,7 @@ sortExpr :: LState -> Sort -> SExpr
 sortExpr st = \case
   SBool   -> Atom "Bool"
   SReal   -> Atom "Real"
+  SDate   -> Atom dateSort
   SData u -> Atom (st.lsSymbols Map.! u)
 
 ----------------------------------------------------------------------------
@@ -495,7 +536,7 @@ sortOf env = \case
     | u == TC.booleanUnique -> pure SBool
     | u == TC.numberUnique  -> pure SReal
     | u == TC.stringUnique  -> refuse "out of fragment: STRING"
-    | u == TC.dateUnique    -> refuse "out of fragment: DATE"
+    | u == TC.dateUnique    -> useDates >> pure SDate
     | Just d <- Map.lookup u env.peTypes -> datatypeSort env r d
     | otherwise -> refuse ("out of fragment: the type `" <> nameOf r <> "`")
     where u = getUnique r
@@ -534,6 +575,154 @@ datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = d
       pure (CtorDef c csym (map snd fsorts) (map fst fsorts))
     modify \st -> st { lsTypes = Map.insert u defs st.lsTypes }
     pure (SData u)
+
+----------------------------------------------------------------------------
+-- Dates
+----------------------------------------------------------------------------
+
+-- | The symbols the script declares for dates. They start @l4.@, which no
+-- symbol made from an L4 name does ('userSymbol' puts @l4_@ or a longer prefix
+-- first).
+dateSort, dateCtor, dayField, monthField, yearField, validFn, wfDateFn, dateLtFn, dateLeFn :: Text
+dateSort   = "|l4.Date|"
+dateCtor   = "|l4.mkdate|"
+dayField   = "|l4.day|"
+monthField = "|l4.month|"
+yearField  = "|l4.year|"
+validFn    = "|l4.valid|"
+wfDateFn   = "|l4.wfdate|"
+dateLtFn   = "|l4.datelt|"
+dateLeFn   = "|l4.datele|"
+
+-- | Dates are in the script only when the assertion reaches one, so that a
+-- script that does not is the one it was.
+useDates :: L ()
+useDates = do
+  refused <- gets (.lsNoDates)
+  when refused $ refuse "out of fragment: DATE"
+  modify \st -> st { lsDates = True }
+
+-- | The sort of dates, and what the lowering says of them. The year is any whole
+-- number, because the evaluator's is ('wfDate'); the leap rule is the Gregorian
+-- one, on the floor-modulo of the evaluator.
+dateDeclarations :: [SExpr]
+dateDeclarations =
+  case parseSExprs (Text.unlines
+    [ "(declare-datatypes ((" <> dateSort <> " 0)) (((" <> dateCtor <> " (" <> dayField <> " Real) (" <> monthField <> " Real) (" <> yearField <> " Real)))))"
+    -- the floor-modulo of 'Modulo' written as 'Modulo' writes it: z3 4.16.0
+    -- settles "29 February is in a year that 4 divides" in 0.05 s when the leap
+    -- rule is written so, and gives no answer in 30 s when it is written with
+    -- SMT-LIB's @mod@ and the divisibility is that of a rule that calls MODULO
+    , "(define-fun |l4.fm| ((y Real) (k Real)) Real (- y (* k (to_real (to_int (/ y k))))))"
+    , "(define-fun |l4.leap| ((y Real)) Bool (let ((i (to_real (to_int y)))) (or (and (= (|l4.fm| i 4.0) 0.0) (not (= (|l4.fm| i 100.0) 0.0))) (= (|l4.fm| i 400.0) 0.0))))"
+    , "(define-fun |l4.dim| ((m Real) (y Real)) Real (ite (= m 2.0) (ite (|l4.leap| y) 29.0 28.0) (ite (or (= m 4.0) (= m 6.0) (= m 9.0) (= m 11.0)) 30.0 31.0)))"
+    -- whether DATE_FROM_DMY d m y yields a date: three whole numbers that make one
+    , "(define-fun " <> validFn <> " ((d Real) (m Real) (y Real)) Bool (and (is_int d) (is_int m) (is_int y) (>= m 1.0) (<= m 12.0) (>= d 1.0) (<= d (|l4.dim| m y))))"
+    , "(define-fun " <> wfDateFn <> " ((x " <> dateSort <> ")) Bool (" <> validFn <> " (" <> dayField <> " x) (" <> monthField <> " x) (" <> yearField <> " x)))"
+    -- the order of the evaluator's dates: by year, then month, then day
+    , "(define-fun " <> dateLtFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (or (< (" <> yearField <> " a) (" <> yearField <> " b)) (and (= (" <> yearField <> " a) (" <> yearField <> " b)) (or (< (" <> monthField <> " a) (" <> monthField <> " b)) (and (= (" <> monthField <> " a) (" <> monthField <> " b)) (< (" <> dayField <> " a) (" <> dayField <> " b)))))))"
+    , "(define-fun " <> dateLeFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (not (" <> dateLtFn <> " b a)))"
+    ]) of
+    Right cmds -> cmds
+    Left why -> error ("L4.Prove.Lower: the declarations of dates do not parse: " <> Text.unpack why)
+
+-- | The types that hold a date, directly or through a field.
+datedTypes :: Map Unique [CtorDef] -> Set Unique
+datedTypes ts = grow Set.empty
+ where
+  grow acc =
+    let acc' = Set.fromList [ u | (u, cds) <- Map.toList ts, any (any (holdsDate acc) . (.cdFields)) cds ]
+    in if acc' == acc then acc else grow acc'
+  holdsDate acc = \case
+    SDate -> True
+    SData v -> Set.member v acc
+    _ -> False
+
+-- | The types that hold a date and that a value the solver chooses can be of,
+-- each after the ones it holds, or a refusal when one holds itself: what makes
+-- a value of it well formed is written once for the type, and a type that
+-- contains itself would need that written in terms of itself.
+wfPlan :: LState -> Either Text [Unique]
+wfPlan st = reverse . snd <$> foldM (visit Set.empty) (Set.empty, []) roots
+ where
+  dated = datedTypes st.lsTypes
+  roots = nubOrd [ u | fv <- st.lsFree, SData u <- [fv.fvSort], Set.member u dated ]
+  held u = nubOrd [ v | cd <- Map.findWithDefault [] u st.lsTypes, SData v <- cd.cdFields, Set.member v dated ]
+  visit path (done, out) u
+    | Set.member u done = Right (done, out)
+    | Set.member u path = Left "out of fragment: a DATE inside a type that contains itself"
+    | otherwise = do
+        (done', out') <- foldM (visit (Set.insert u path)) (done, out) (held u)
+        Right (Set.insert u done', u : out')
+
+-- | What makes a value of this sort a real date, or a record of real dates:
+-- 'Nothing' of a sort that holds none.
+wfOf :: LState -> Sort -> SExpr -> Maybe SExpr
+wfOf st srt' e = case srt' of
+  SDate -> Just (SList [Atom wfDateFn, e])
+  SData u | Set.member u (datedTypes st.lsTypes) -> Just (SList [Atom (wfName st u), e])
+  _ -> Nothing
+
+wfName :: LState -> Unique -> Text
+wfName st u = "|l4.wf." <> Text.dropAround (== '|') (Map.findWithDefault "?" u st.lsSymbols) <> "|"
+
+-- | For each such type, a function of a value that says its dates are real. A
+-- field of a constructor is read only when the value is built by that
+-- constructor, so the claim is guarded by its tester, as a field read is.
+wfDefinitions :: LState -> [SExpr]
+wfDefinitions st = case wfPlan st of
+  Left _ -> []   -- 'lowerAsking' refuses first
+  Right us -> map define us
+ where
+  v = Atom "|l4.v|"
+  define u =
+    let cds = Map.findWithDefault [] u st.lsTypes
+        clause cd =
+          let fields = [ w | (sel, f) <- zip cd.cdSelectors cd.cdFields, Just w <- [wfOf st f (SList [Atom sel, v])] ]
+          in case cds of
+               [_] -> sAnd fields
+               _   -> sImplies (constructorTester cd.cdSymbol v) (sAnd fields)
+    in SList [ Atom "define-fun", Atom (wfName st u)
+             , SList [SList [v, sortExpr st (SData u)]], Atom "Bool", sAnd (map clause cds) ]
+
+-- | The claim that every date the solver chose is a real one: an input of the
+-- assertion that is a date, or holds one at any depth. The solver is free to
+-- choose nothing else: a date that is computed is built by @DATE_FROM_DMY@,
+-- whose definedness says it is a real one.
+wellFormed :: LState -> [SExpr]
+wellFormed st =
+  [ SList [Atom "assert", w] | fv <- reverse st.lsFree, Just w <- [wfOf st fv.fvSort (Atom fv.fvSymbol)] ]
+
+-- | What @l4 prove@ refuses by name of what reads a day number or the clock,
+-- or builds a date from text, the ledger, or another time: every built-in whose
+-- type mentions a DATE and that is not lowered, with what to say of it.
+dateRefusals :: [(Unique, Text)]
+dateRefusals =
+  [ (TC.dateSerialUnique, "DATE_SERIAL (a day number is read only where the day numbers of two dates are compared)")
+  , (TC.dateFromSerialUnique, "DATE_FROM_SERIAL (a date is built from its day, month and year only)")
+  , (TC.dateFromTextUnique, "DATEVALUE (text read as a date)")
+  , (TC.todaySerialUnique, "TODAY (it reads the clock)")
+  , (TC.rulesEffectiveDateUnique, "RULES EFFECTIVE DATE (it is the date the rules are applied at)")
+  , (TC.datetimeDateUnique, "DATETIME_DATE")
+  , (TC.datetimeFromDTZUnique, "DATETIME_FROM_DTZ")
+  , (TC.everBetweenUnique, "EVER BETWEEN (a question about the ledger over a period of time)")
+  , (TC.alwaysBetweenUnique, "ALWAYS BETWEEN (a question about the ledger over a period of time)")
+  , (TC.whenLastUnique, "WHEN LAST (a question about the ledger over a period of time)")
+  , (TC.whenNextUnique, "WHEN NEXT (a question about the ledger over a period of time)")
+  , (TC.valueAtUnique, "VALUE AT (a question about the ledger over a period of time)")
+  , (TC.evalAsOfSystemTimeUnique, "EVAL AS OF SYSTEM TIME")
+  , (TC.evalUnderValidTimeUnique, "EVAL UNDER VALID TIME")
+  , (TC.evalUnderRulesEffectiveAtUnique, "EVAL UNDER RULES EFFECTIVE AT")
+  , (TC.evalUnderRulesEncodedAtUnique, "EVAL UNDER RULES ENCODED AT")
+  , (TC.periodCountedByUnique, "PERIOD_COUNTED_BY")
+  ]
+
+-- | A day, a month and a year that are three whole numbers, as written: for a
+-- date the rule writes, to be one of the check's sample values.
+wholeLiteral :: SExpr -> Maybe Integer
+wholeLiteral e = case readRational e of
+  Just r | denominator r == 1 -> Just (numerator r)
+  _ -> Nothing
 
 ----------------------------------------------------------------------------
 -- Terms
@@ -995,6 +1184,21 @@ lowerApp env cx r args
         t <- lowerExpr env cx x
         unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
         pure (term (SList [Atom "is_int", t.val]) t.def SBool)
+    | [d, m, y] <- args, u == TC.dateFromDMYUnique = do
+        useDates
+        td <- realArg d; tm <- realArg m; ty <- realArg y
+        case (wholeLiteral td.val, wholeLiteral tm.val, wholeLiteral ty.val) of
+          (Just dn, Just mn, Just yn) -> modify \st -> st { lsDateLits = Set.insert (dn, mn, yn) st.lsDateLits }
+          _ -> pure ()
+        -- it raises unless all three are whole numbers that make a date
+        pure (term (SList [Atom dateCtor, td.val, tm.val, ty.val])
+                   (sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
+    | [x] <- args, Just field <- lookup u [ (TC.dateDayUnique, dayField), (TC.dateMonthUnique, monthField), (TC.dateYearUnique, yearField) ] = do
+        useDates
+        t <- lowerExpr env cx x
+        unless (t.srt == SDate) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-DATE")
+        pure (term (SList [Atom field, t.val]) t.def SReal)
+    | Just why <- lookup u dateRefusals = refuse ("out of fragment: " <> why)
     | u `elem` transcendental =
         refuse ("out of fragment: the transcendental function `" <> nameOf r <> "`, whose results are not in general rational")
     | otherwise = refuse ("out of fragment: a call to `" <> nameOf r <> "`")
@@ -1002,6 +1206,10 @@ lowerApp env cx r args
   isSmallVal = \case
     Atom _ -> True
     c -> isConstant c
+
+  realArg e = do
+    t <- lowerExpr env cx e
+    if t.srt == SReal then pure t else refuse "out of fragment: arithmetic on a non-NUMBER"
 
   unary x f = do
     t <- lowerExpr env cx x
@@ -1076,25 +1284,53 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
 ----------------------------------------------------------------------------
 
 -- | Turn a @get-value@ value into an L4 expression the evaluator can be given.
-liftModelValue :: Obligation -> Sort -> SExpr -> Either Text (Expr Resolved)
+liftModelValue :: Obligation -> Sort -> SExpr -> Either ModelError (Expr Resolved)
 liftModelValue ob = goV
  where
+  unreadable = Left . ModelUnreadable
   goV srt' v = case (srt', v) of
     (SBool, Atom "true")  -> Right (App emptyAnno TC.trueRef [])
     (SBool, Atom "false") -> Right (App emptyAnno TC.falseRef [])
     (SReal, _) -> case readRational v of
       Just r  -> Right (Lit emptyAnno (NumericLit emptyAnno r))
-      Nothing -> Left ("model value not a rational: " <> renderSExpr v)
+      Nothing -> unreadable ("model value not a rational: " <> renderSExpr v)
+    -- the solver's date is a day, a month and a year, and is a date of the
+    -- calendar by what the script asserts of every date it chooses: one that
+    -- is not is the encoding's defect, never to be moved to the nearest one
+    (SDate, SList [Atom c, d, m, y]) | sameSymbol c dateCtor -> do
+      parts <- for [d, m, y] \p -> case readRational p of
+        Just r -> Right r
+        Nothing -> unreadable ("model value not a rational: " <> renderSExpr p)
+      case [ numerator r | r <- parts, denominator r == 1 ] of
+        [dn, mn, yn] | validDate dn mn yn ->
+          Right (App emptyAnno TC.dateFromDMYRef [ Lit emptyAnno (NumericLit emptyAnno (fromInteger n)) | n <- [dn, mn, yn] ])
+        _ -> Left (ModelNotADate (renderSExpr v))
     (SData tyU, Atom c) -> ctor tyU c []
     (SData tyU, SList (Atom c : xs)) -> ctor tyU c xs
-    _ -> Left ("cannot read the model value " <> renderSExpr v)
+    _ -> unreadable ("cannot read the model value " <> renderSExpr v)
   -- A solver may print a symbol without the bars it was declared with; in
   -- SMT-LIB @|s|@ and @s@ are one symbol when @s@ needs no quoting.
   ctor tyU c xs = case [ cd | cd <- Map.findWithDefault [] tyU ob.obDatatypes, sameSymbol cd.cdSymbol c ] of
     [cd] | length xs == length cd.cdFields -> do
       args <- zipWithM goV cd.cdFields xs
       Right (App emptyAnno cd.cdResolved args)
-    _ -> Left ("cannot read the model value " <> c)
+    _ -> unreadable ("cannot read the model value " <> c)
+
+-- | Why a model value cannot be given to the evaluator.
+data ModelError
+  = ModelUnreadable !Text
+    -- ^ it is not a value of its sort that this reader knows
+  | ModelNotADate !Text
+    -- ^ it is a date that is not one: three numbers that make no date of the
+    -- calendar, which the script's assertions about every date the solver chooses
+    -- make impossible, so it is the encoding's defect
+  deriving stock (Eq, Show)
+
+-- | A 'ModelError' in a line of a report.
+modelErrorText :: ModelError -> Text
+modelErrorText = \case
+  ModelUnreadable why -> why
+  ModelNotADate v -> "the model's date is not a date of the calendar: " <> v
 
 sameSymbol :: Text -> Text -> Bool
 sameSymbol a b = Text.dropAround (== '|') a == Text.dropAround (== '|') b
@@ -1233,9 +1469,14 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
   goS depth = \case
     SBool -> boolValues
     SReal -> numberValues
+    SDate -> dateValues
     SData u -> memoS MapLazy.! (max 0 (min 2 depth), u)
   boolValues = Seq.fromList [leaf TC.trueRef, leaf TC.falseRef]
   numberValues = Seq.fromList [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
+  -- a date is written as the evaluator is given it: DATE_FROM_DMY of three numbers
+  dateValues = Seq.fromList [ SampleValue 1 IntSet.empty (dateExpr t) | t <- dateOrder ob.obDates ]
+  dateExpr (d, m, y) =
+    App emptyAnno TC.dateFromDMYRef [ Lit emptyAnno (NumericLit emptyAnno (fromInteger n)) | n <- [d, m, y] ]
   -- lazy: a value is made only when something asks for its sort. Every sort
   -- 'goS' is asked for is a key: a datatype is registered in 'obDatatypes' before
   -- its fields are sorted, and what 'sortOf' returns for one is that registered
@@ -1293,7 +1534,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
   -- (Decided by Claude 2026-12-04, pending Meng's review: three variants.)
   smallestOf j u = [ v | (cd, v) <- smallestCtors j Set.empty u, j < variants cd ]
   variants cd
-    | any (reaches (== SReal)) cd.cdFields = 3 :: Int
+    | any (reaches (\x -> x == SReal || x == SDate)) cd.cdFields = 3 :: Int
     | any (reaches (== SBool)) cd.cdFields = 2
     | otherwise = 1
   -- does the sort reach a sort of this kind, through fields? Each type is
@@ -1311,6 +1552,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
   smallest j seen = \case
     SBool -> [leaf (if even j then TC.trueRef else TC.falseRef)]
     SReal -> [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- take 1 (drop j numbers) ]
+    SDate -> take 1 (drop j (toList dateValues))
     SData u
       | Set.member u seen -> []
       | otherwise -> map snd (smallestCtors j seen u)

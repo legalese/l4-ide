@@ -1,0 +1,45 @@
+-- `l4 prove` over DATE, with no import: a DATE is a day, a month and a year,
+-- and every date the solver picks is a real one (1 to 12 for the month, a day
+-- that month has in that year, February by the Gregorian rule), in ANY year:
+-- the evaluator accepts every whole number as a year, so the encoding bounds
+-- none. Each #ASSERT reads a section GIVEN, so the evaluator cannot decide it.
+IMPORT prelude
+
+§ `Calendar`
+    GIVEN d IS A DATE
+          y IS A NUMBER
+
+-- refuted: the year of a date need not be at least 1 (the year 0, or before it)
+#ASSERT DATE_YEAR d AT LEAST 1
+
+-- proved: a month is one of the twelve
+#ASSERT DATE_MONTH d AT LEAST 1 AND DATE_MONTH d AT MOST 12
+
+-- proved: a day is at least 1 and at most 31
+#ASSERT DATE_DAY d AT LEAST 1 AND DATE_DAY d AT MOST 31
+
+-- proved: 29 February falls only in a year that 4 divides
+#ASSERT DATE_MONTH d EQUALS 2 AND DATE_DAY d EQUALS 29 IMPLIES DATE_YEAR d MODULO 4 EQUALS 0
+
+-- refuted: 29 February also falls in a year that 100 divides, when 400 does too
+#ASSERT DATE_MONTH d EQUALS 2 AND DATE_DAY d EQUALS 29 IMPLIES DATE_YEAR d MODULO 100 AT LEAST 1
+
+-- proved: 31 April, and 29 February in 1900, are not dates
+#ASSERT DATE_MONTH d EQUALS 4 IMPLIES DATE_DAY d AT MOST 30
+
+-- proved: a date is the date of its own day, month and year
+#ASSERT DATE_FROM_DMY (DATE_DAY d) (DATE_MONTH d) (DATE_YEAR d) EQUALS d
+
+-- refuted: 30 February is not a date in any year, so this raises wherever the
+-- solver puts y, and the evaluator must raise there too
+#ASSERT DATE_YEAR (DATE_FROM_DMY 30 2 y) EQUALS y
+
+-- refuted: at a year that is not a whole number DATE_FROM_DMY raises (and
+-- only there: it builds a date at every whole year)
+#ASSERT DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y
+
+-- proved: at a whole year it builds a date
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y
+
+-- refuted: 29 February of a year that 4 divides is not always a date: not in 1900
+#ASSERT ISINTEGER y AND y MODULO 4 EQUALS 0 IMPLIES DATE_MONTH (DATE_FROM_DMY 29 2 y) EQUALS 2
