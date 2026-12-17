@@ -20,6 +20,7 @@ module L4.Decision.BooleanDecisionQuery (
   defaultRouteBudget,
   RouteResult (..),
   planRoute,
+  planRouteWith,
 ) where
 
 import qualified Data.IntMap.Strict as IntMap
@@ -388,8 +389,14 @@ data RouteResult
 -- Each restricted formula is solved once (a BDD node is canonical). Past the
 -- budget the search stops and says so.
 planRoute :: (Ord v) => RouteBudget -> CompiledDecisionQuery v -> Map v Bool -> [[Map v Bool]] -> RouteResult
-planRoute budget compiled known questions
-  | isTerminal root = RouteDecided
+planRoute = planRouteWith Set.empty
+
+-- | 'planRoute', where a formula that depends on nothing but these variables
+-- is settled too: they stand for outcomes that are neither TRUE nor FALSE
+-- (evaluation stops), and no question asks them.
+planRouteWith :: (Ord v) => Set v -> RouteBudget -> CompiledDecisionQuery v -> Map v Bool -> [[Map v Bool]] -> RouteResult
+planRouteWith sinks budget compiled known questions
+  | settled root bdd0 = RouteDecided
   | Set.size (support root bdd0) > budget.maxSupport = RouteOverBudget
   | otherwise = case solve root (RouteState bdd0 IntMap.empty 0) of
       Just (Solved w b q, _) | q >= 0 -> RoutePlanned q w b
@@ -402,6 +409,9 @@ planRoute budget compiled known questions
       , Just idx <- [Map.lookup v compiled.vToIdx]
       ]
   (root, bdd0) = restrictMany (toIdx known) compiled.root compiled.bdd
+
+  sinkIdx = Map.keysSet (toIdx (Map.fromSet (const False) sinks))
+  settled n bdd = isTerminal n || (not (Set.null sinkIdx) && support n bdd `Set.isSubsetOf` sinkIdx)
 
   agrees answer = and [Map.lookup v known `elem` [Nothing, Just b] | (v, b) <- Map.toList answer]
 
@@ -417,7 +427,7 @@ planRoute budget compiled known questions
 
   solve :: NodeId -> RouteState -> Maybe (Solved, RouteState)
   solve n st
-    | isTerminal n = Just (Solved 0 0 (-1), st)
+    | settled n st.rsBdd = Just (Solved 0 0 (-1), st)
     | Just r <- IntMap.lookup n st.rsMemo = Just (r, st)
     | st.rsStates >= budget.maxStates = Nothing
     | otherwise =

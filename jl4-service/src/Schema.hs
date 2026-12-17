@@ -10,7 +10,7 @@ module Schema (
 ) where
 
 import Backend.Api
-import Backend.DecisionQueryPlan (QueryPlanResponse, QueryAtom, QueryOutcome, QueryImpact, QueryInput, QueryAsk, QueryChoice, QueryLane, QueryRoute, RouteNext)
+import Backend.DecisionQueryPlan (QueryPlanResponse, QueryAtom, QueryOutcome, QueryImpact, QueryInput, QueryAsk, QueryChoice, QueryLane, QueryRoute, QueryStop, RouteNext)
 import L4.FunctionSchema (Parameters (..), Parameter (..))
 import Types
 
@@ -160,6 +160,7 @@ instance ToSchema QueryInput
 instance ToSchema QueryAsk
 instance ToSchema QueryChoice
 instance ToSchema QueryLane
+instance ToSchema QueryStop
 instance ToSchema QueryRoute
 instance ToSchema QueryPlanResponse
 

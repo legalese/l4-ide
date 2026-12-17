@@ -155,6 +155,9 @@ data AskReply = MkAskReply
     -- are left to ask than these
   , settled :: Map Text Bool
     -- ^ the boxes what is given settles, by atomId, for the drawing
+  , stops :: Maybe QP.QueryStop
+    -- ^ the CONSIDER where evaluation stops, when what is given reaches one
+    -- with no WHEN for the case: the rule has no answer, and nothing is asked
   }
   deriving stock (Show)
 
@@ -165,6 +168,7 @@ instance Aeson.ToJSON AskReply where
     , "next" .= r.next
     , "open" .= r.open
     , "settled" .= r.settled
+    , "stops" .= r.stops
     ]
 
 -- | The rule's next question, given the values of some of its inputs (an
@@ -220,12 +224,16 @@ askRule src fnName values answers =
               _ -> []
             questions = nubOrdOn questionKey (routeFirst <> concatMap questionsFor (plan.ranked <> plan.stillNeeded))
             determined = plan.determined <|> value
+            -- a value worked out means evaluation did not stop
+            stops = if isJust determined then Nothing else plan.stopsAt
+            done = isJust determined || isJust stops
         pure $ Right MkAskReply
           { determined
           , value
-          , next = if isJust determined then Nothing else listToMaybe questions
-          , open = if isJust determined then [] else questions
+          , next = if done then Nothing else listToMaybe questions
+          , open = if done then [] else questions
           , settled
+          , stops
           }
   where
     mi = buildModuleInfo src.declares

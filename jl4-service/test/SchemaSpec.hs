@@ -9,7 +9,7 @@ import qualified Test.QuickCheck as Q
 import Test.QuickCheck.Instances ()
 
 import Backend.Api
-import Backend.DecisionQueryPlan (QueryAtom (..), QueryOutcome (..), QueryImpact (..), QueryInput (..), QueryAsk (..), QueryPlanResponse (..))
+import Backend.DecisionQueryPlan (QueryAtom (..), QueryOutcome (..), QueryImpact (..), QueryInput (..), QueryAsk (..), QueryPlanResponse (..), QueryStop (..))
 import L4.FunctionSchema (Parameters (..), Parameter (..))
 import ControlPlane (DeploymentStatusResponse (..))
 import qualified Data.Aeson as Aeson
@@ -306,6 +306,7 @@ instance Arbitrary QueryPlanResponse where
       <*> arbitrary
       <*> pure []
       <*> pure Nothing
+      <*> Q.oneof [pure Nothing, Just <$> (QueryStop <$> arbitrary <*> arbitrary <*> arbitrary)]
       <*> pure Nothing
 
 instance Arbitrary StateGraphInfo where

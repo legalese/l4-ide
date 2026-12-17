@@ -18,7 +18,7 @@ import qualified Data.Text.Encoding as T
 
 import L4.API (l4VisualizeByName)
 import qualified L4.Decision.Ask as Ask
-import L4.Decision.QueryPlan (QueryChoice (..), QueryLane (..))
+import L4.Decision.QueryPlan (QueryChoice (..), QueryLane (..), QueryStop (..))
 import L4.Decision.EditorQueryPlan (l4Ask)
 import L4.Parser.SrcSpan (SrcPos (..))
 import qualified L4.Viz.Ladder as CoreLadder
@@ -133,6 +133,14 @@ spec = describe "Wizard" $ do
       -- the box of the book, the call of the years, and the three cases
       Map.size r.settled `shouldBe` 5
 
+  it "says where evaluation stops for a case the rule leaves out" $ do
+    r <- ask overnight "{\"member\": {\"membership\": \"visitor\"}}" Map.empty
+    (r.determined, fmap shown r.next, map shown r.open) `shouldBe` (Nothing, Nothing, [])
+    fmap (\ st -> (st.label, st.missing)) r.stops `shouldBe` Just ("member's membership", ["visitor"])
+    (.stops) <$> ask overnight "{\"member\": {\"membership\": \"staff\"}}" Map.empty `shouldReturn` Nothing
+    walk overnight "{\"member\": {\"membership\": \"student\", \"years of membership\": 3}}"
+      `shouldReturn` (["member / membership", "member / years of membership"], Just True)
+
   it "is written in JSON as the editors read it" $ do
     r <- askJSON "the loan is allowed" mempty
     fmap (lookupKey "next") (either (const Nothing) Just r) `shouldBe` Just (Just (Aeson.object
@@ -146,6 +154,7 @@ spec = describe "Wizard" $ do
     late = "`the book came back late`"
     deposit = "`the deposit is enough`"
     readingRoom = "`may use the reading room`"
+    overnight = "`may borrow overnight`"
     borrower fields = "{\"loan\": {\"the book is rare\": true, \"the borrower\": {" <> fields <> "}}}"
     lookupKey k = \case
       Aeson.Object o -> KeyMap.lookup (Key.fromText k) o
@@ -292,4 +301,11 @@ loans = T.unlines
   , "`may use the reading room` member MEANS"
   , "        member's `holds a guest pass`"
   , "    AND `the reading room is open`"
+  , ""
+  , "GIVEN member IS A Member"
+  , "GIVETH A BOOLEAN"
+  , "`may borrow overnight` member MEANS"
+  , "    CONSIDER member's membership"
+  , "        WHEN staff THEN TRUE"
+  , "        WHEN student THEN member's `years of membership` AT LEAST 2"
   ]

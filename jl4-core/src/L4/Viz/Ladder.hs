@@ -1029,10 +1029,13 @@ translateExpr simp = go . prep
           (Just (generateAtomId functionName label refs)) armGuard binds covers body'
       pure $ VizExpr.Consider vid scr arms (Lanes.considerMissing cases ctors ann branches)
       where
-        -- The CONSIDER with each arm saying whether it is the one taken.
+        -- The CONSIDER with each arm saying whether it is the one taken, and
+        -- none taken for a case it leaves out (where the rule stops).
         laneTaken i =
           [ MkBranch ba lhs (if j == i then trueExpr else falseExpr)
           | (j, MkBranch ba lhs _) <- zip [0 :: Int ..] branches ]
+            <> [ MkBranch emptyAnno (Otherwise emptyAnno) falseExpr
+               | null [ () | MkBranch _ (Otherwise _) _ <- branches ] ]
         trueExpr = App ann TC.trueRef []
         falseExpr = App ann TC.falseRef []
 

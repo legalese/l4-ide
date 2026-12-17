@@ -69,6 +69,19 @@ spec = do
       plan expr ["a", "b", "y"] [] [lanes, yesNo "y"]
         `shouldBe` RoutePlanned 0 2 1
 
+    it "counts a formula that depends on a stop alone as settled" do
+      -- a stops evaluation (the result is s, which no question asks); else y
+      -- decides
+      let expr = BOr [BAnd [BVar ("a" :: String), BVar "s"], BAnd [BNot (BVar "a"), BVar "y"]]
+          compiled = compileDecisionQuery ["a", "y", "s"] expr
+      planRouteWith (Set.fromList ["s"]) defaultRouteBudget compiled Map.empty [yesNo "a", yesNo "y"]
+        `shouldBe` RoutePlanned 0 2 1
+      planRouteWith (Set.fromList ["s"]) defaultRouteBudget compiled (Map.fromList [("a", True)]) [yesNo "a", yesNo "y"]
+        `shouldBe` RouteDecided
+      -- without it, a stop is never settled
+      planRoute defaultRouteBudget compiled Map.empty [yesNo "a", yesNo "y"]
+        `shouldBe` RouteOverBudget
+
     it "gives up past its budget" do
       let vars = [ "v" <> show i | i <- [1 .. 12 :: Int] ]
           expr = BOr [ BAnd [BVar a, BVar b] | (a, b) <- zip vars (drop 6 vars) ]

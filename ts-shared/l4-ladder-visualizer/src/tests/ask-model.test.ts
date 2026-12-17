@@ -281,6 +281,36 @@ describe('AskModel', () => {
     expect(m.state).toEqual({ kind: 'stuck' })
   })
 
+  it('says where evaluation stops for a case the rule leaves out', async () => {
+    // the CONSIDER on the membership has no branch for a visitor
+    const { backend } = backendOf((values) => {
+      const k = at(values, kind.path)
+      return {
+        determined: null,
+        value: null,
+        next: k === undefined ? kind : null,
+        open: k === undefined ? [kind] : [],
+        settled: {},
+        stops:
+          k === 'visitor'
+            ? {
+                choiceId: 7,
+                label: "loan's `the borrower`'s membership",
+                missing: ['visitor'],
+              }
+            : null,
+      }
+    })
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer('visitor')
+    expect(m.state).toEqual({
+      kind: 'stops',
+      label: "loan's the borrower's membership",
+      missing: ['visitor'],
+    })
+  })
+
   it('shows a decline, and an error', async () => {
     const decline: QueryPlanDecline = {
       kind: 'declined',

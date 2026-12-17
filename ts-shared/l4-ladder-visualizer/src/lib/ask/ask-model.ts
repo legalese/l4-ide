@@ -83,6 +83,8 @@ export type AskState =
       wasSkipped: boolean
     }
   | { kind: 'decided'; holds: boolean }
+  /** Evaluation stops at a CONSIDER with no WHEN for the case given. */
+  | { kind: 'stops'; label: string; missing: string[] }
   /** Not decided, and nothing left that can be asked here. */
   | { kind: 'stuck' }
 
@@ -318,6 +320,12 @@ export class AskModel {
     if (!reply) return { kind: 'loading' }
     if (reply.determined !== null)
       return { kind: 'decided', holds: reply.determined }
+    if (reply.stops)
+      return {
+        kind: 'stops',
+        label: displayLabel(reply.stops.label),
+        missing: reply.stops.missing.map(displayLabel),
+      }
     // A question once answered is never asked again, whatever the reply says: asking again
     // would go round forever.
     const answered = new Set(this.#steps.map((st) => st.question.key))

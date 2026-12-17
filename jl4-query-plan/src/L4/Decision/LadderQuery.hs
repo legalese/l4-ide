@@ -5,6 +5,7 @@
 module L4.Decision.LadderQuery (
   ladderBoolExpr,
   ladderChoiceGroups,
+  ladderStops,
   ladderAtomIds,
   plannedAtomIds,
   cachedDecisionQueryFromLadder,
@@ -16,14 +17,14 @@ import Data.IntSet (IntSet)
 import qualified Data.List as List
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
-import L4.Decision.QueryPlan (CachedDecisionQuery (..), ChoiceGroup (..), ChoiceLane (..))
+import L4.Decision.QueryPlan (CachedDecisionQuery (..), ChoiceGroup (..), ChoiceLane (..), QueryStop (..))
 import qualified L4.Decision.QueryPlan as QP
 import qualified L4.Viz.Ladder as Ladder
 import L4.Viz.VizExpr (ArmGuard (..), ConsiderArm (..), ID (..), IRExpr (..), InertContext (..), Name (..))
@@ -170,18 +171,76 @@ ladderChoiceGroups = \case
         isPatternConsider = or [True | PatternGuard _ <- map (.guard) arms]
      in [group | isPatternConsider] <> concatMap ladderChoiceGroups inner
 
+-- | Where evaluation can stop: each CONSIDER that leaves cases out, and
+-- when evaluation reaches it with none of its WHENs holding, in the order
+-- evaluation meets them. Evaluation reads an AND's operands left to right
+-- and stops at the first FALSE (an OR's at the first TRUE), tries a
+-- CONSIDER's WHENs in order, and reads the result of the first that holds
+-- only; so a CONSIDER after a FALSE operand of an AND is never reached. A
+-- call's arguments are not followed: the call is one atom.
+ladderStops :: IRExpr -> [(QueryStop, BDQ.BoolExpr Int)]
+ladderStops = go BDQ.BTrue
+ where
+  boolOf x = let (e, _, _) = ladderBoolExpr x in e
+  go reach = \case
+    Not _ x -> go reach x
+    And _ xs -> concat [go (BDQ.BAnd (reach : map boolOf before)) x | (before, x) <- zip (List.inits xs) xs]
+    Or _ xs -> concat [go (BDQ.BAnd (reach : map (BDQ.BNot . boolOf) before)) x | (before, x) <- zip (List.inits xs) xs]
+    Consider cid scrutinee arms missing ->
+      let lanes = lanesOf arms missing
+          testOf l = case l.test of
+            TestAtom u _ -> Just (BDQ.BVar u)
+            TestCondition c -> Just (boolOf c)
+            TestNone -> Nothing
+          walk _ [] = []
+          walk earlier (l : rest) =
+            let notEarlier = map BDQ.BNot earlier
+                inCondition = case l.test of
+                  TestCondition c -> go (BDQ.BAnd (reach : notEarlier)) c
+                  _ -> []
+                taken = BDQ.BAnd (reach : maybeToList (testOf l) <> notEarlier)
+             in inCondition <> go taken l.arm.body <> walk (maybeToList (testOf l) <> earlier) rest
+          tests = mapMaybe testOf lanes
+          -- every lane has a test, so none may hold
+          canStop = not (null missing) && length tests == length lanes
+       in walk [] lanes
+            <> [ (QueryStop {choiceId = cid.id, label = scrutinee, missing}, BDQ.BAnd (reach : map BDQ.BNot tests))
+               | canStop
+               ]
+    _ -> []
+
+-- | The variable that stands for the result when evaluation stops at the
+-- @k@th stop: atoms are numbered from zero up, so these are below zero.
+stopVar :: Int -> Int
+stopVar k = negate (k + 1)
+
+-- | The formula with its stops: where a stop's condition holds and no
+-- earlier one's does, the result is the stop's variable; where none holds,
+-- the formula.
+withStops :: BDQ.BoolExpr Int -> [(Int, BDQ.BoolExpr Int)] -> BDQ.BoolExpr Int
+withStops f [] = f
+withStops f stops =
+  BDQ.BOr
+    ( BDQ.BAnd (f : [BDQ.BNot c | (_, c) <- stops])
+        : [ BDQ.BAnd (BDQ.BVar v : c : [BDQ.BNot c' | (_, c') <- earlier])
+          | (earlier, (v, c)) <- zip (List.inits stops) stops
+          ]
+    )
+
 -- | The query plan's cache of a ladder: its formula compiled, the atoms'
--- labels and inputs, and its CONSIDERs.
+-- labels and inputs, its CONSIDERs, and where evaluation can stop.
 cachedDecisionQueryFromLadder :: IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> CachedDecisionQuery
 cachedDecisionQueryFromLadder body deps inputRefs =
   let (boolExpr, labels, order) = ladderBoolExpr body
+      stops = zip (map stopVar [0 ..]) (ladderStops body)
    in CachedDecisionQuery
         { varLabelByUnique = labels
         , varDepsByUnique = deps
         , varInputRefsByUnique = fmap (Set.map (\ref -> QP.MkInputRef ref.rootUnique ref.path)) inputRefs
-        , compiled = BDQ.compileDecisionQuery order boolExpr
+        , compiled = BDQ.compileDecisionQuery (order <> map fst stops) (withStops boolExpr [(v, c) | (v, (_, c)) <- stops])
         , choiceGroups = ladderChoiceGroups body
         , drawnAtomIds = mempty
+        , stops = Map.fromList [(v, stop) | (v, (stop, _)) <- stops]
         }
 
 -- | 'cachedDecisionQueryFromLadder', whose atoms keep the atomIds the ladder

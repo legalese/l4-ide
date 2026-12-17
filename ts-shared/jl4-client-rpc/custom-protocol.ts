@@ -121,7 +121,17 @@ export type QueryPlanResponse = {
   note: string
   /** The CONSIDERs whose answer still matters, each asked as one question. */
   choices?: QueryChoice[]
+  /** Where evaluation stops, when the answers reach a CONSIDER with no WHEN for the case. */
+  stopsAt?: QueryStop | null
   ladder?: unknown
+}
+
+/** A CONSIDER where evaluation stops: it has no WHEN for the case given. */
+export type QueryStop = {
+  choiceId: number
+  label: string
+  /** The cases it leaves out: the case given is one of them. */
+  missing: string[]
 }
 
 /**
@@ -229,6 +239,9 @@ export type AskReply = {
   open: AskQuestion[]
   /** The boxes what is given settles, by atomId: for the decision graph. */
   settled: Record<string, boolean>
+  /** Where evaluation stops, when what is given reaches a CONSIDER with no WHEN for the case:
+   *  the rule has no answer, and nothing is asked. */
+  stops?: QueryStop | null
 }
 
 /**

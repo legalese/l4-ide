@@ -9,6 +9,7 @@ import Test.Hspec
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
+import Data.Maybe (isNothing)
 import Data.String.Interpolate (i)
 import Data.Text (Text)
 import Control.Monad.Trans.Except (runExceptT)
@@ -37,6 +38,38 @@ GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `simple and` IF a AND b
+|]
+
+-- | A CONSIDER that leaves out a case, after an operand of an AND and
+-- before one: evaluation reaches the first only when the form is signed, and
+-- the second always.
+considerOrderL4 :: Text
+considerOrderL4 = [i|
+DECLARE `Employment type` IS ONE OF
+  `full-time employee`
+  `part-time employee`
+  contractor
+  intern
+
+GIVEN `employment type` IS AN `Employment type`
+      `has signed` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `signed employee` IF
+      `has signed`
+  AND (CONSIDER `employment type`
+         WHEN `full-time employee` THEN TRUE
+         WHEN `part-time employee` THEN TRUE
+         WHEN contractor THEN FALSE)
+
+GIVEN `employment type` IS AN `Employment type`
+      `has signed` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `employee who signed` IF
+      (CONSIDER `employment type`
+         WHEN `full-time employee` THEN TRUE
+         WHEN `part-time employee` THEN TRUE
+         WHEN contractor THEN FALSE)
+  AND `has signed`
 |]
 
 -- | A CONSIDER that leaves out a case.
@@ -243,16 +276,56 @@ serviceTests = do
       let noArgs = FnArguments {fnEvalBackend = Nothing, fnArguments = Map.empty}
       sent <- either fail pure (Aeson.eitherDecode (Aeson.encode (Service.queryPlan "test" c noArgs))) :: IO Service.QueryPlanResponse
       -- one name loses its backticks; a case, two names, keeps them all, not
-      -- only the two inside
+      -- only the two inside. The contractor's lane is asked too: it answers
+      -- FALSE, where the case left out stops.
       [ a.label | a <- sent.stillNeeded ]
-        `shouldMatchList` ["is on the payroll", "`employment type` is `full-time employee`", "`employment type` is `part-time employee`"]
+        `shouldMatchList` ["is on the payroll", "`employment type` is `full-time employee`", "`employment type` is `part-time employee`", "`employment type` is contractor"]
       (svcQP c [("`employment type` is `part-time employee`", True), ("is on the payroll", True)]).determined
         `shouldBe` Just True
 
-    it "answers FALSE for the case it leaves out" do
+    it "stops at the CONSIDER for the case it leaves out, as evaluation does" do
       c <- serviceCache "is an employee" partialConsiderL4
-      let lanes = [ l.atomId | ch <- (svcQP c []).choices, l <- ch.lanes ]
-      (svcQP c [ (l, False) | l <- lanes ]).determined `shouldBe` Just False
+      let noArgs = FnArguments {fnEvalBackend = Nothing, fnArguments = Map.empty}
+          open = Service.queryPlanWith (QP.QueryPlanOptions True) "test" c noArgs
+          lanes = [ l.atomId | ch <- open.choices, l <- ch.lanes ]
+          intern = Service.queryPlanWith (QP.QueryPlanOptions True) "test" c FnArguments
+            { fnEvalBackend = Nothing
+            , fnArguments = Map.fromList [ (l, Just (FnLitBool False)) | l <- lanes ]
+            }
+      open.stopsAt `shouldBe` Nothing
+      intern.determined `shouldBe` Nothing
+      -- as sent: without backticks
+      sent <- either fail pure (Aeson.eitherDecode (Aeson.encode intern)) :: IO Service.QueryPlanResponse
+      fmap (\ st -> ([st.choiceId], st.label, st.missing)) sent.stopsAt
+        `shouldBe` Just (map (.choiceId) open.choices, "employment type", ["intern"])
+      -- nothing is left to ask
+      (intern.stillNeeded, intern.asks, intern.choices, intern.route) `shouldSatisfy` \ (a, b, ch, r) -> null a && null b && null ch && isNothing r
+
+    it "does not stop at a CONSIDER evaluation never reaches" do
+      c <- serviceCache "signed employee" considerOrderL4
+      let r = svcQP c [("has signed", False)]
+      r.determined `shouldBe` Just False
+      r.stopsAt `shouldBe` Nothing
+
+    it "asks the CONSIDER evaluation meets first, though the rest settles the rule" do
+      c <- serviceCache "employee who signed" considerOrderL4
+      let unsigned = svcQP c [("has signed", False)]
+          lanes = [ l.atomId | ch <- unsigned.choices, l <- ch.lanes ]
+      -- FALSE whatever the case, unless the case has no WHEN: evaluation
+      -- reads the CONSIDER before the form
+      unsigned.determined `shouldBe` Nothing
+      map (.label) unsigned.choices `shouldBe` ["`employment type`"]
+      (svcQP c (("has signed", False) : take 1 [ (l, True) | l <- lanes ])).determined `shouldBe` Just False
+      fmap (.missing) (svcQP c (("has signed", False) : [ (l, False) | l <- lanes ])).stopsAt `shouldBe` Just ["intern"]
+
+    it "counts a stop as an answer when it plans the route" do
+      c <- serviceCache "employee who signed" considerOrderL4
+      let noArgs = FnArguments {fnEvalBackend = Nothing, fnArguments = Map.empty}
+          r = Service.queryPlanWith (QP.QueryPlanOptions True) "test" c noArgs
+      -- the case first: a contractor or an intern settles it, a full-time or
+      -- part-time employee leaves the form
+      fmap (\ rt -> ([rt.next], rt.atMost, rt.atLeast, rt.exact)) r.route
+        `shouldBe` Just (map (QP.NextChoice . (.choiceId)) r.choices, 2, 1, True)
 
   describe "AND" do
     it "undetermined with no bindings" do

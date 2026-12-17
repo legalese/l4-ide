@@ -11,6 +11,7 @@ module L4.Decision.QueryPlan (
   QueryAsk (..),
   QueryChoice (..),
   QueryLane (..),
+  QueryStop (..),
   QueryRoute (..),
   RouteNext (..),
   QueryPlanResponse (..),
@@ -110,6 +111,11 @@ data CachedDecisionQuery = CachedDecisionQuery
   , drawnAtomIds :: !(Map Int Text)
   -- ^ the atomIds the ladder was drawn with, used in place of the plan's
   -- own; empty when the client takes the plan's
+  , stops :: !(Map Int QueryStop)
+  -- ^ the CONSIDERs evaluation can reach with no WHEN for the case, where
+  -- it stops, each by the variable that stands for the result there
+  -- ('L4.Decision.LadderQuery.ladderStops'): no question asks it, so a
+  -- result that depends on it alone is that stop
   }
 
 -- | A CONSIDER of the ladder, asked as one question.
@@ -250,6 +256,25 @@ instance ToJSON QueryChoice where
     , "missing" .= map withoutBackticks qc.missing
     ]
 
+-- | A CONSIDER where evaluation stops: it has no WHEN for the case given.
+data QueryStop = QueryStop
+  { choiceId :: !Int
+  -- ^ the id of its node in the ladder
+  , label :: !Text
+  -- ^ the scrutinee, as written
+  , missing :: ![Text]
+  -- ^ the cases it leaves out, as written: the case given is one of them
+  }
+  deriving stock (Show, Read, Eq, Generic)
+  deriving anyclass (FromJSON)
+
+instance ToJSON QueryStop where
+  toJSON qs = object
+    [ "choiceId" .= qs.choiceId
+    , "label" .= withoutBackticks qs.label
+    , "missing" .= map withoutBackticks qs.missing
+    ]
+
 data QueryLane = QueryLane
   { unique :: !Int
   , atomId :: !Text
@@ -313,6 +338,10 @@ data QueryPlanResponse = QueryPlanResponse
   -- ^ the CONSIDERs whose answer still matters
   , route :: !(Maybe QueryRoute)
   -- ^ only when asked for, and not once the result is determined
+  , stopsAt :: !(Maybe QueryStop)
+  -- ^ the CONSIDER where evaluation stops, when the answers given reach one
+  -- with no WHEN for the case: the rule then has no answer, and nothing
+  -- else is asked
   }
   deriving stock (Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
@@ -561,7 +590,32 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
         explicitBindings
         cached.choiceGroups
 
-    res = BDQ.queryDecision cached.compiled knownBindings
+    resWithStops = BDQ.queryDecision cached.compiled knownBindings
+
+    stopVars :: Set Int
+    stopVars = Map.keysSet cached.stops
+
+    -- Evaluation stops at a CONSIDER when the result depends on nothing but
+    -- the variable that stands for it.
+    stopsAt :: Maybe QueryStop
+    stopsAt = case Set.toList resWithStops.support of
+      vs@(v : _) | all (`Set.member` stopVars) vs -> Map.lookup v cached.stops
+      _ -> Nothing
+
+    -- The plan without the stops' variables, which are no question.
+    res :: BDQ.DecisionQueryResult Int
+    res =
+      let asked = Set.filter (`Set.notMember` stopVars)
+          outcome o = BDQ.QueryOutcome {determined = o.determined, support = asked o.support}
+       in BDQ.DecisionQueryResult
+            { determined = resWithStops.determined
+            , support = asked resWithStops.support
+            , ranked = filter (`Set.notMember` stopVars) resWithStops.ranked
+            , impact =
+                Map.map
+                  (\ vi -> BDQ.VarImpact {ifTrue = outcome vi.ifTrue, ifFalse = outcome vi.ifFalse})
+                  (Map.withoutKeys resWithStops.impact stopVars)
+            }
 
     atomOf :: Int -> QueryAtom
     atomOf u =
@@ -771,6 +825,7 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     noteTxt =
       "StillNeeded/ranked are boolean atoms from ladder visualization; these may be derived predicates rather than original user inputs. Bindings are matched by atom label (including dotted labels for nested fields), atom unique (as a decimal string), or atomId (a stable UUIDv5 derived from function name, atom label, and input refs). `inputs` ranks function parameters using a simple dependency-based heuristic."
         <> " `asks` ranks askable keys; for record parameters this includes projected field paths discovered via `Proj`."
+        <> " `stopsAt` names the CONSIDER where evaluation stops when the answers given reach one with no WHEN for the case; `determined` is then null."
     -- The CONSIDERs whose answer still matters, each once: a CONSIDER drawn
     -- twice has the same lanes, with the same atomIds, and one answer binds
     -- both.
@@ -852,8 +907,9 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     routeJson
       | not options.wantRoute = Nothing
       | Maybe.isJust res.determined = Nothing
+      | Maybe.isJust stopsAt = Nothing
       | otherwise =
-          case BDQ.planRoute BDQ.defaultRouteBudget cached.compiled knownBindings [answers | (_, answers, _) <- routeQuestions] of
+          case BDQ.planRouteWith stopVars BDQ.defaultRouteBudget cached.compiled knownBindings [answers | (_, answers, _) <- routeQuestions] of
             BDQ.RoutePlanned qi most least
               | (step, _, _) : _ <- drop qi routeQuestions ->
                   Just QueryRoute {next = step, atMost = most, atLeast = least, exact = True}
@@ -874,4 +930,5 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
       , note = noteTxt
       , choices = choicesJson
       , route = routeJson
+      , stopsAt
       }

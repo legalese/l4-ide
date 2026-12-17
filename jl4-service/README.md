@@ -417,7 +417,18 @@ A label that is a single name, such as `is on the payroll`, comes without its ba
 - `label` names the input, and each lane's `label` names its case, both without backticks.
 - To answer, send the chosen case's `atomId` as `true` in `arguments`, as in `{"arguments": {"fc8425a4-3cc0-5151-b21a-fa3041f46ae0": true}}`. The choice's other cases then count as `false`, and the choice leaves `choices`.
 - The input's own value, such as `"employment type": "part-time employee"`, does not answer it: the plan reads only `true` and `false` arguments.
-- `missing` lists the cases that no `WHEN` names. To choose one, send every lane's `atomId` as `false`. The plan then answers `FALSE`, but the rule has no answer for that case: evaluating it with `intern` stops with "reached a CONSIDER that has no branch for it".
+- `missing` lists the cases that no `WHEN` names. To choose one, send every lane's `atomId` as `false`.
+
+The rule has no answer for a case that no `WHEN` names: evaluating it with `intern` stops with "reached a CONSIDER that has no branch for it".
+The plan says so too. When the answers reach such a case, `determined` stays `null`, nothing more is asked, and `stopsAt` names the `CONSIDER`:
+
+```json
+"stopsAt": { "choiceId": 2, "label": "employment type", "missing": ["intern"] }
+```
+
+- `stopsAt` is `null` until the answers reach a case with no `WHEN`.
+- A `CONSIDER` that evaluation never reaches does not stop it. `AND` and `OR` are read left to right, and stop at the first operand that settles them.
+- This is also why the contractor's lane is asked about: a contractor's answer is `FALSE`, but an intern's evaluation stops.
 
 #### The next question: `?route=true`
 
@@ -436,7 +447,8 @@ adds `route`, the question to ask next and how many questions are left:
 - `next` is either `{"kind": "choice", "choiceId": …}`, an entry of `choices`, or `{"kind": "atom", "atom": {…}}`, one yes-or-no atom.
 - `atMost` is the most questions, this one included, that settle the result whatever the answers, when each question asked is the one `route` names. `atLeast` is the fewest, on the answers that settle it soonest. A choice counts as one question.
 - `exact` is `false` when the search gave up, because the result still depends on more than 40 atoms or the search went past 20000 steps. `next` is then the first ranked question, `atMost` counts every open question, and `atLeast` is `1`.
-- `route` is `null` unless the request asks for it, and once `determined` is set.
+- A case with no `WHEN` settles the route too, because evaluation stops there.
+- `route` is `null` unless the request asks for it, and once `determined` or `stopsAt` is set.
 
 A rule that may refuse to answer is not planned, whatever inputs the request gives.
 It is answered with `400` and a body that says why:

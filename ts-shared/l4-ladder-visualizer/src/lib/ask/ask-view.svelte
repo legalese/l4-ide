@@ -105,7 +105,7 @@
       >
         {#if s.kind === 'decided'}
           {s.holds ? 'Holds' : 'Does not hold'}
-        {:else if s.kind === 'declined'}
+        {:else if s.kind === 'declined' || s.kind === 'stops'}
           No answer
         {:else}
           Not decided
@@ -189,6 +189,27 @@
         </p>
         <p class="why">
           Decided after {plural(steps.length, 'answer', 'answers')}.
+        </p>
+        <div class="row">
+          {#if onshowladder}
+            <button
+              type="button"
+              class="primary"
+              onclick={() => onshowladder(model.answersForLadder())}
+              >Show on the ladder</button
+            >
+          {/if}
+          <button type="button" onclick={() => model.restart()}
+            >Start again</button
+          >
+        </div>
+      </section>
+    {:else if s.kind === 'stops'}
+      <section class="card" bind:this={card}>
+        <p class="question">The rule has no answer for this case</p>
+        <p class="why">
+          Evaluation stops where the rule considers {s.label}: it has no branch
+          for {s.missing.join(' or ')}.
         </p>
         <div class="row">
           {#if onshowladder}

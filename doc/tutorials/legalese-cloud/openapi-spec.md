@@ -111,6 +111,7 @@ Add `?route=true` to get the one question to ask next, and how many may follow:
 - `next` is a yes-or-no question (`"kind": "atom"`) or a choice from `choices` (`"kind": "choice"`).
 - `atMost` and `atLeast` count the questions left, this one included: at worst, and with the luckiest answers.
 - `choices` lists the inputs a rule picks a case of (a `CONSIDER` with a `WHEN` per case), each asked as one question. Answer one by sending the chosen case's `atomId` as `true`.
+- `stopsAt` names the `CONSIDER` when the answers reach a case it has no `WHEN` for. The rule has no answer for that case, so `determined` stays `null` and nothing more is asked.
 
 A rule that may decline to answer has no query plan: the endpoint answers with status 400, `"kind": "declined"`, and the reasons the rule may decline with ([The query plan](../../reference/control-flow/REFUSE.md#the-query-plan)).
 

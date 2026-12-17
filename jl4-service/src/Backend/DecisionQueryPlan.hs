@@ -18,6 +18,7 @@ module Backend.DecisionQueryPlan (
   QueryPlanResponse (..),
   QueryChoice (..),
   QueryLane (..),
+  QueryStop (..),
   QueryRoute (..),
   RouteNext (..),
   queryPlan,
@@ -49,7 +50,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 
 import Backend.Api (FnArguments (..), FnLiteral (..))
 import qualified L4.Decision.QueryPlan as QP
-import L4.Decision.QueryPlan (QueryAtom (..), QueryChoice (..), QueryImpact (..), QueryInput (..), QueryLane (..), QueryOutcome (..), QueryRoute (..), RouteNext (..), stripBackticks)
+import L4.Decision.QueryPlan (QueryAtom (..), QueryChoice (..), QueryImpact (..), QueryInput (..), QueryLane (..), QueryOutcome (..), QueryRoute (..), QueryStop (..), RouteNext (..), stripBackticks)
 
 data CachedDecisionQuery = CachedDecisionQuery
   { cacheKey :: !Text
@@ -222,6 +223,9 @@ data QueryPlanResponse = QueryPlanResponse
   -- ^ the CONSIDERs whose answer still matters
   , route :: !(Maybe QueryRoute)
   -- ^ only when asked for (@?route=true@), and not once the result is determined
+  , stopsAt :: !(Maybe QueryStop)
+  -- ^ the CONSIDER where evaluation stops, when the answers given reach one
+  -- with no WHEN for the case
   , ladder :: !(Maybe VizExpr.RenderAsLadderInfo)
   }
   deriving stock (Show, Generic)
@@ -261,7 +265,7 @@ queryPlanWith options name cached args =
             Just v -> flattenBoolBindings k v
         | (k, mv) <- Map.toList args.fnArguments
         ]
-    QP.QueryPlanResponse{determined, stillNeeded, ranked, inputs, asks = asksRanked, impact, impactByAtomId, note, choices, route} =
+    QP.QueryPlanResponse{determined, stillNeeded, ranked, inputs, asks = asksRanked, impact, impactByAtomId, note, choices, route, stopsAt} =
       QP.queryPlanWith options name paramsByUnique cached.core flattenedLabelBindings
 
     asksEnriched =
@@ -288,5 +292,6 @@ queryPlanWith options name cached args =
       , note
       , choices
       , route
+      , stopsAt
       , ladder = Just cached.ladderInfo
       }

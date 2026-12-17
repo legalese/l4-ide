@@ -12,7 +12,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (for_)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import qualified Data.Text.IO as T
@@ -213,11 +213,12 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       fmap (\ r -> case r.next of QP.NextAtom a -> a.atomId /= helper; QP.NextChoice _ -> True) plan.route `shouldBe` Just True
       fmap (.atMost) plan.route `shouldBe` Just 1
 
-    it "answers FALSE for a case a CONSIDER leaves out" $ do
+    it "stops at a CONSIDER for a case it leaves out, as evaluation does" $ do
       (ver, tc) <- checkSource "consider-sample" sample
       ide <- either (fail . T.unpack) pure (ideLadder ver tc "`is an employee`")
-      plan <- askPlan ver tc "`is an employee`" False (Map.fromList [ (i, False) | i <- laneAtomIds ide.body ])
-      plan.determined `shouldBe` Just False
+      plan <- askPlan ver tc "`is an employee`" True (Map.fromList [ (i, False) | i <- laneAtomIds ide.body ])
+      (plan.determined, plan.route, plan.choices) `shouldSatisfy` \ (d, r, cs) -> isNothing d && isNothing r && null cs
+      fmap (.missing) plan.stopsAt `shouldBe` Just ["intern"]
 
     it "lists with a choice the cases its CONSIDER leaves out, and none when it covers every case" $ do
       (ver, tc) <- checkSource "consider-sample" sample
@@ -545,12 +546,14 @@ askPlan ver tc rule route bindings = do
 
 -- | Follow the route from these answers through every answer to each
 -- question it asks: the questions asked on each path to a result.
-walk :: (Map.Map T.Text Bool -> IO QP.QueryPlanResponse) -> Map.Map T.Text Bool -> Int -> IO [(Int, Bool)]
+walk :: (Map.Map T.Text Bool -> IO QP.QueryPlanResponse) -> Map.Map T.Text Bool -> Int -> IO [(Int, Maybe Bool)]
 walk plan bindings asked = do
   unless (asked <= 20) $ fail "the route goes on past 20 questions"
   r <- plan bindings
   case (r.determined, r.route) of
-    (Just b, _) -> pure [(asked, b)]
+    (Just b, _) -> pure [(asked, Just b)]
+    -- evaluation stops: a result too
+    (Nothing, Nothing) | isJust r.stopsAt -> pure [(asked, Nothing)]
     (Nothing, Nothing) -> fail ("no result and no route after " <> show (Map.toList bindings))
     (Nothing, Just route) -> case route.next of
       QP.NextAtom a ->
