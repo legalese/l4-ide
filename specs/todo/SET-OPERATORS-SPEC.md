@@ -2780,6 +2780,13 @@ So there is no new warning and no new error anywhere in commons.
 Diagnostics cannot show a label that is read wrongly, which is a silent `FALSE`, so the 23 files that have a `NOT` directly before a string were also run (`l4 run`) with both: the same evaluation results and errors in all 23, 49 results in all.
 That scan finds 52 such lines, where the census (§18.4, on `b8dc0bb`, 1,009 files) counted 78 label sites by parser in 26 files; the two were not reconciled.
 An earlier run on 2,594 of these files, with a build made before the warning's last change (it now also fires when a multi-line operand is followed by a connective on its last line), gave the same diagnostics file for file.
+A diagnostic can miss a silent flip, so the parse trees were compared too (`l4 ast`, the prerelease against the built `l4`, with the final build).
+On the 534 files of `origin/unstable` that contain `NOT` or `UNLESS`, 12 trees differ: the 8 warned files and the 4 refusals.
+On 2,594 commons files (the 2,294 in which a text scan could not rule out a change, and a random 300), 9 trees differ, and each of the 9 is a file the prerelease refused with `check/not-reaches-connective`; the two largest files (`ccc-seat.l4` and `ccc-cases-seat.l4`, about 35,000 lines) were compared by hash on their own and are identical.
+On the 402 `.l4` files of `solutions` that contain `NOT` or `UNLESS`, none differs.
+On the 48 files with a label site or a bracket-label site in commons, `solutions`, Insure.4-Vietnam and the canon mirror, and on commons' `pb3-auxilio-doenca.l4` (a bare `NOT` at the end of a line over a call spread across deeper lines), none differs.
+So every parse change in what was compared is either warned or a spelling the prerelease refused.
+The corpus sweep of 2026-12-17 (`HANDBACK-corpus-not-sweep.md`, written by text) lists the same 12 sites in `l4-ide`, and none the warning misses.
 
 **The bare `UNLESS` (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled 2026-12-14).**
 `exprHead` reads a leading `UNLESS` where an expression starts (`indentedExpr` and `singleLineExpr`) as the first operator of the chain, with a placeholder where `TRUE` would stand: `UNLESS b` is `TRUE UNLESS b`.
