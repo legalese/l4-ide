@@ -714,8 +714,8 @@ Two sides that are the same obligation are not merged, so a rule that starts its
 Every side of an `ROR` is started, so a rule that starts itself again in a `LEST` on its first side, beside a second side the same event will lose, keeps that second side's duties open at every level until the event reaches them; one event that passes many of the first side's deadlines can then reach the same limit.
 Write the side that starts itself again second, and the other side is lost and let go at each level first.
 
-An `ROR` with a side that can make a record, refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
-This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); keeping a dropped side's records apart from the winner's (N18) and merging two sides that are the same obligation are not built.
+An `ROR` with a side that can refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
+This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); merging two sides that are the same obligation is not built.
 Which failures a lost `ROR` names is card S4 of the Semantics Rulings bench (option C, CSL's answer, 2026-12-16), recorded in NORM-LOG-SPEC §6.1; before it, the breach named every side's failures, left first, as a `RAND`'s does.
 
 In both, the order the operands are written in makes no difference to when, or to which failure decided it; see [When a breach happened](#when-a-breach-happened).
@@ -737,6 +737,59 @@ A combination can follow `HENCE` or `LEST`, so one event can start several dutie
 What remains to be done prints with the word the rule used between its parts, `RAND` or `ROR`.
 A part that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.
 The line shows how the parts are grouped, but it is not L4 to paste back, because an obligation's `HENCE` or `LEST` would take what follows it.
+
+### What a side of an ROR recorded
+
+A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.
+While the choice is open, a `RECALL` sees what every side has recorded so far.
+Once a side is fulfilled the choice is made, and from then on a `RECALL` does not see what a dropped side recorded.
+The entries stay in the ledger.
+`RECALL ALL` still returns them, and `l4 run`'s listing prints each with `(its ROR side was dropped, so RECALL skips it)`.
+`l4 explore` asks its properties of the same view a `RECALL` has.
+
+```l4
+DECLARE Party IS ONE OF Buyer, Courier, Clerk
+DECLARE Action IS ONE OF `pay online`, `pay at the counter`, `check the books`
+
+GIVETH A DEONTIC Party Action
+`online` MEANS
+    COMMIT `channel` IS "online" HENCE
+    PARTY Buyer MUST `pay online` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`counter` MEANS
+    PARTY Buyer MUST `pay at the counter` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`the books` MEANS
+    PARTY Clerk MUST `check the books` WITHIN 30
+    HENCE COMMIT `channel seen` IS (RECALL OFFICIAL's `channel`) HENCE FULFILLED
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+    (`online` ROR `counter`) RAND `the books`
+
+#TRACE `the sale` AT 0 WITH
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check the books` AT 5
+```
+
+The buyer paid at the counter, so the online side was dropped, and the clerk's `RECALL` answers `NOTHING`.
+Had the clerk checked at day 2, before anything settled, it would have answered `JUST OF "online"`.
+
+Four cases are easy to miss.
+
+- **A side that has failed while another is still waiting** keeps its records visible, because nothing has won yet.
+  They are skipped from the moment another side is fulfilled.
+  When every side fails, the records stay.
+- **A name used both inside and outside the `ROR`** records once, the first time it is reached.
+  The record is skipped only while every side that used the name has been dropped, so a later use from outside brings it back: a `RECALL` can find nothing and later find the record with no new write.
+- **At the event that settles the choice**, a `RECALL` on the other side of a `RAND` could be read before or after the settling, and nothing in the trace says which.
+  L4 stops with an error that names the cell and both sides.
+- **An `ROR` run one side after the other** (above) drops nothing, so a `RECALL` sees what both of its sides recorded.
+
+One limit: a contract that is evaluated in two calls, with `EVALTRACE` applied to what an earlier `EVALTRACE` left over, keeps only the waiting side of an `ROR` whose other side failed in the first call.
+No side is dropped later, so what the failed side recorded is never skipped.
 
 ## When a breach happened
 
@@ -860,11 +913,12 @@ What this does **not** promise:
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
-  An `ROR` run one side after the other (one with a side that can make a record; see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
+  An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
   A `RAND` is run in step under `#EVALTRACE`, in the REPL and in a decision-service request for a full trace too, so they give the answers `l4 run` gives; the trace then shows the `RAND`'s stream and its value but not its sides' own steps, and a part of an event that only the sides looked at prints as `(...)`.
-  An `ROR` with a side that can make a record still runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.
+  An `ROR` run one side after the other runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.
   It stops even where the `ROR`'s answer would have come out the same, as when the right side is fulfilled before the left side's read, because L4 would have to keep running the other alternative to know, and it does not do that yet.
-  Once an `ROR`'s left side is fulfilled, L4 does not run the right side at all, so a record the right side would have made is never made; written the other way round, that side would run first and could make it.
+  Once such an `ROR`'s left side is fulfilled, L4 does not run the right side at all, so a record the right side would have made is never made; written the other way round, that side would run first and could make it.
+  The same holds for any `ROR` whose first side is already fulfilled before the first event.
   So when a read on another side, in the left side itself or on the other side of a `RAND` around the `ROR`, could have seen such a record, evaluation stops with the same error, naming the side L4 did not run.
   That is a guess: L4 counts every record the unrun side could reach through the rules it uses, even one behind a branch it would never have taken, so it can stop a rule whose answer would have been the same; a read made before the `ROR` started is never stopped this way.
   `l4 explore` does not say a property holds over a step that was refused (see [`l4 explore`](explore.md)).
