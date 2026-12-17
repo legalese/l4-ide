@@ -189,7 +189,7 @@ A comparison counts as one thing for this purpose: `NOT n EQUALS 0` means `NOT (
 Two habits keep you clear of trouble:
 
 - Bracket the group you negate, `NOT (a AND b)`, so that the next reader does not have to work out where the `NOT` stops.
-- Do not rely on indentation to widen a `NOT`. Older versions of L4 let an `AND` on a later line, indented further right than the `NOT`, count as part of it. They no longer do, and L4 warns where code written that way now means something else.
+- Do not rely on indentation to widen a `NOT`. On the stable release (`main`, as of 2026-12-17), an `AND` on a later line, indented further right than the `NOT`, still counts as part of it. On `unstable` it no longer does, and `unstable` warns where code written that way now means something else.
 
 The full rule, and what the warning says, is in the [NOT reference page](../../reference/operators/logical.md#how-far-does-not-reach).
 
