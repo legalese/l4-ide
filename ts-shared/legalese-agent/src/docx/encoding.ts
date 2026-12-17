@@ -2,7 +2,6 @@
  * XML parts that aren't UTF-8, re-encoded as UTF-8 for folio. folio reads
  * every part as UTF-8 and refuses the whole file over one it can't read;
  * document-management systems often write their metadata part in UTF-16.
- * Node-free, so a browser can prepare a file for folio's editor too.
  */
 import type { ZipPackage } from './zip.js'
 
@@ -60,31 +59,4 @@ export function utf8Parts(zip: ZipPackage): Map<string, Uint8Array> {
     if (fixed) out.set(name, fixed)
   }
   return out
-}
-
-/**
- * A file folio saved from one `utf8Parts` prepared: each re-encoded part
- * folio wrote back as it was given goes back to the bytes `original` has,
- * so the save changes only what was edited. `saved` must be readable as
- * `utf8Parts` needs.
- */
-export function encodingsRestored(
-  saved: ZipPackage,
-  savedBytes: Uint8Array,
-  original: ZipPackage,
-  utf8: ReadonlyMap<string, Uint8Array>
-): Uint8Array {
-  const back = new Map<string, Uint8Array>()
-  for (const [name, fixed] of utf8) {
-    const now = saved.read(name)
-    const before = original.read(name)
-    if (now && before && sameBytes(now, fixed)) back.set(name, before)
-  }
-  return back.size > 0 ? saved.withParts(back) : savedBytes
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
-  return true
 }
