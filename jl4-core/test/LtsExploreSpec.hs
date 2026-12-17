@@ -1322,6 +1322,29 @@ lapseDaySrc = Text.unlines
 besideArmSrc :: Text.Text
 besideArmSrc = Text.replace "`beside`" "`besidearm`" (Text.replace "WITHIN 30 OF 0" "WITHIN 30 OF THE ARMING" besideSrc)
 
+-- | Only the answer's opening is written against the outset. Its deadline
+-- counts from that opening, so it is day 30, and the position the delivery is
+-- made from is first reached after day 20 (#1088).
+lateOpenSrc :: Text.Text
+lateOpenSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Registrar, Post, Body, Clerk"
+  , "DECLARE Act IS ONE OF register, deliver, answer, file"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`filing` MEANS"
+  , "  PARTY Clerk MUST file WITHIN 5"
+  , "    HENCE `filing`"
+  , "    LEST BREACH BY Clerk"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`lateopen` MEANS"
+  , "  PARTY Registrar MUST register AFTER 21 OF 0 WITHIN 3"
+  , "    HENCE `filing`"
+  , "          RAND (PARTY Post DO deliver"
+  , "                  HENCE PARTY Body MUST answer AFTER 20 OF 0 WITHIN 10 LEST BREACH BY Body)"
+  , "    LEST BREACH BY Registrar"
+  ]
+
 -- | The entry for positions merged although they differ (#1088).
 mergedClocks :: Graph -> [UntriedNote]
 mergedClocks g = [ n | n <- g.gCoverage.cvUntried, n.unWhat == "positions that differ only in the clock" ]
@@ -1674,6 +1697,11 @@ spec = describe "l4 explore" do
       it "names a day anchored to the arming of the enclosing obligation" do
         u <- namedIn besideArmSrc "besidearm" regions
         map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 30")
+
+      it "names a deadline counted from a fixed opening" do
+        forM_ [regions, regions {eoChains = True}] \ o -> do
+          u <- namedIn lateOpenSrc "lateopen" o
+          map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 30")
 
       -- the fixed day is brought into force by a lapse, beside a countdown that
       -- starts afresh: forced by then, it no longer reads as anchored

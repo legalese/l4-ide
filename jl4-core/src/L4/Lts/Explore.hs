@@ -977,7 +977,11 @@ stateKey ex pos = do
            { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
            , knPassed = or [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
            , knDated =
-               [ d | (raw, Just (Right d)) <- deadlines, dated ex.exSites.rsDatedDue raw ]
+               -- a deadline counts from its window's opening, so a fixed
+               -- opening fixes it too, although its own text is a bare WITHIN
+               -- (@AFTER 20 OF 0 WITHIN 10@ is due on day 30)
+               [ d | (raw, Just (Right d)) <- deadlines
+                   , dated ex.exSites.rsDatedDue raw || dated ex.exSites.rsDatedOpen raw ]
                  <> [ o | (raw, Just (Right o)) <- zip (obligationsOf pos) openings, dated ex.exSites.rsDatedOpen raw ]
            , knMergedByName = merged
            , knDropped = dropped

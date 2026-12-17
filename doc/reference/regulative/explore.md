@@ -713,11 +713,12 @@ These are sorted by which signal carries them.
   `--grid 1` finds 15 positions with no way to comply on the cure contract (`--until 50`) and 60 on the recurring one (`--until 40`), where the default and `--chains` find none (measured 2026-12-17; both are in [legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
   The entry counts the states where this can have happened and names the days.
   It is raised only for an arrival the run actually tried: on the cure contract the default run tries no delivery late enough, and names a chain of acts instead; under `--chains` it raises this entry.
-  A day counts as one that may be fixed when the text writes it `OF` something or `BEFORE` a date, or when the lapse of such a deadline brings it into force.
+  A day counts as one that may be fixed when the text writes it `OF` something or `BEFORE` a date, when it is the deadline of a window that opens on such a day (`AFTER 20 OF 0 WITHIN 10` fixes day 30), or when the lapse of such a deadline brings it into force.
   `OF THE ARMING` counts too: it is measured from when the enclosing obligation was armed, which at the outset is a fixed day.
   **It errs towards saying so**: it is raised where an arrival was dropped, a countdown had moved or a deadline had passed, and such a day was still ahead of the clock explored, and it does not check that anything was in fact lost.
   On the explorer's own test contracts it also fires on some where no edge is missing against `--grid 1`.
   The way out is `--grid 1` with `--until`, which keeps the clock in the state.
+  The absence of this entry is not proof that nothing was lost: "[Where the region scheme stops being exact](#silent-not-on-the-coverage-line-either)" lists the cases known, and there may be others.
 - **A norm armed behind a breach (exit 2).** The coverage line has `UNTRIED` and `(unread)`, as above: a part of the contract that the evaluator is still waiting on after a breach, and that the explorer holds no obligation for.
   Nothing was explored from it, and the state is not called terminal.
 - **A bound stopped it (exit 3).** `frontier NOT exhausted`, with the number of states left.
