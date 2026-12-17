@@ -1997,6 +1997,17 @@ datesSpec bin = describe "dates" $ do
       script `shouldSatisfy` ("(div (to_int" `isInfixOf`)
       modulo <- readFile (dir </> "dates-int-arithmetic-18-1.smt2")
       modulo `shouldSatisfy` ("(mod (to_int" `isInfixOf`)
+      -- a name for a number, `Months in a year`, is a number too
+      twelve <- readFile (dir </> "dates-int-arithmetic-21-1.smt2")
+      twelve `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      twelve `shouldNotSatisfy` ("(to_int (/" `isInfixOf`)
+    -- and so is it where `add months` of daydate.l4 reads it
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesS120Fixture, "--emit-smt", dir]
+      months <- readFile (dir </> "dates-s120-36-1.smt2")
+      months `shouldSatisfy` ("(mod (to_int" `isInfixOf`)
+      months `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      months `shouldNotSatisfy` ("(to_int (/" `isInfixOf`)
     -- a script that reaches no date writes them as it did
     withSystemTempDirectory "l4-prove-smt" \dir -> do
       Output _ _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
