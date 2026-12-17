@@ -1,0 +1,21 @@
+-- Probe for source-patterns entry 2.2, invented wording (the rules of a sports club):
+--   "A committee notice prevails over the club handbook.
+--    A posted sign prevails over the handbook only on the day it is posted."
+-- The clause orders two pairs of papers and says nothing of a notice against a sign.
+-- Four assertions: three on the pairs the clause orders, one that the open pair is refused. All four are satisfied.
+DECLARE Paper IS ONE OF `the handbook`, `a committee notice`, `a posted sign`
+
+GIVEN a IS A Paper, b IS A Paper, `it is the day the sign is posted` IS A BOOLEAN
+GIVETH A Paper
+`which paper prevails` a b `it is the day the sign is posted` MEANS
+  BRANCH
+    IF a EQUALS `a committee notice` AND b EQUALS `the handbook` THEN a
+    IF a EQUALS `the handbook` AND b EQUALS `a committee notice` THEN b
+    IF a EQUALS `a posted sign` AND b EQUALS `the handbook` THEN (IF `it is the day the sign is posted` THEN a ELSE b)
+    IF a EQUALS `the handbook` AND b EQUALS `a posted sign` THEN (IF `it is the day the sign is posted` THEN b ELSE a)
+    OTHERWISE REFUSE "the club rules do not order these two papers"
+
+#ASSERT `which paper prevails` `a committee notice` `the handbook` FALSE EQUALS `a committee notice`
+#ASSERT `which paper prevails` `a posted sign` `the handbook` TRUE EQUALS `a posted sign`
+#ASSERT `which paper prevails` `a posted sign` `the handbook` FALSE EQUALS `the handbook`
+#ASSERT REFUSED (`which paper prevails` `a posted sign` `a committee notice` TRUE)

@@ -373,6 +373,7 @@ test-suite jl4-core-test
     RefusalReportSpec
     RefuseSpec
     NlgSilentReadingSpec
+    NotTightSpec
     ImportErrorRangeSpec
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec

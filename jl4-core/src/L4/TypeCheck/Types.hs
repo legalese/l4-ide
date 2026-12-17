@@ -11,7 +11,6 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
-import L4.Lint.NotReach (NotReachSite (..))
 import L4.Lint.SiblingReads (SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
@@ -557,11 +556,6 @@ data CheckError =
     -- Severity 'SInfo': a hint, never blocking (legitimate catch-all names
     -- can trip the distance check). Arguments: the binder, the resembled
     -- constructor.
-  | NotReachesConnective NotReachSite
-    -- ^ A written @NOT@ whose operand contains a bare @AND@\/@OR@\/@IMPLIES@
-    -- on the @NOT@'s own line: @NOT a AND b@, or @NOT (a) AND b@. Both read
-    -- as @NOT (a AND b)@, which is silently not what most readers take them
-    -- to say (SET-OPERATORS-SPEC §18.1, R-NOT-1). See 'L4.Lint.NotReach'.
   | OpenedFieldCollisionAtRead OpenedFieldCollision
     -- ^ R5 (IMPLICIT-PROPS-DESIGN §11.7): a bare read of a field name that
     -- two or more record-typed binders of the same signature open. Anchored
@@ -630,6 +624,11 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NlgOmitsNoInput Text (Maybe SrcRange)
+    -- ^ A marker @%_name%@ in an @\@nlg@ sentence, which leaves an input out,
+    -- names no input of the rule, so it prints as written
+    -- (smucclaw\/l4-ide#1149; "L4.TypeCheck.Annotation"). Carries @name@ and
+    -- the marker's range.
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
@@ -1198,7 +1197,6 @@ checkErrorCode = \ case
   FixityReassociationClash {}     -> "check/fixity-reassociation-clash"
   SuspiciousBinderPattern {}      -> "lint/suspicious-binder-pattern"
   SuspiciousClausePattern {}      -> "lint/suspicious-clause-pattern"
-  NotReachesConnective {}         -> "check/not-reaches-connective"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
   OpenedFieldCollisionAtOpening {}-> "check/opened-field-collision-at-opening"
   -- TYPICALLY wave (codes decided by Claude 2026-11-23, pending Meng's review)
@@ -1227,6 +1225,8 @@ checkWarningCode = \ case
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
   NowInGuard {}                   -> "lint/now-in-provided"
+  -- smucclaw/l4-ide#1149 (code decided by Claude 2026-12-16, pending Meng's review)
+  NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
@@ -1361,6 +1361,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
   rangeOf (CheckWarning (NowInGuard _ mr)) = mr
+  rangeOf (CheckWarning (NlgOmitsNoInput _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r
@@ -1385,7 +1386,6 @@ instance HasSrcRange CheckError where
   rangeOf (RestatedSectionBinder n)         = rangeOf n
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
-  rangeOf (NotReachesConnective site)       = Just site.range
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead

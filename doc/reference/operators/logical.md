@@ -96,146 +96,98 @@ Nor does the second operand do anything outside the rule while the first is not 
 
 `NOT` turns TRUE into FALSE and FALSE into TRUE.
 In legal rules it typically encodes a negative requirement ("has no criminal record", "is not disqualified") and pairs with AND and OR to express exceptions.
-For an exception to a whole condition, see also [UNLESS](UNLESS.md): `p AND NOT q` can be written `p UNLESS q`, which often reads closer to the legal source text and sidesteps the reach question below entirely.
+For an exception to a whole condition, see also [UNLESS](UNLESS.md): `p AND NOT q` can be written `p UNLESS q`, which often reads closer to the legal source text. `UNLESS q` on its own means `NOT q`, but with `UNLESS`'s low precedence: `UNLESS a AND b` is `NOT (a AND b)`.
 
 In a trace (`#EVALTRACE`, or the reasoning a service returns), a NOT appears as itself, with its operand and that operand's value beneath it (unless the operand is written as plain `TRUE` or `FALSE`).
 
 ### How far does NOT reach?
 
-This is the one thing to know about NOT, and it catches almost everybody the first time.
-
-NOT does not simply flip the next word. It **reaches forward** and takes everything that follows it on the same line, not just the next word, but any AND, OR, IMPLIES, or comparison that comes after it. So a line like
+`NOT` takes the thing right after it, together with any comparison, arithmetic or function call that thing is part of. It does not take an `AND`, `OR`, `IMPLIES` or `UNLESS`. So
 
 ```
 NOT a AND b
 ```
 
-would mean `NOT (a AND b)`: the whole of "a and b", negated. Read it aloud and most people hear _"not-a, and b"_, which is a different rule, and the two disagree whenever `a` is FALSE.
+means `(NOT a) AND b`: "not a, and b", which is how it reads aloud. The same goes for `OR` and `IMPLIES`, and wherever the `NOT` stands in a line: `x AND NOT y AND z` means `x AND (NOT y) AND z`.
 
-Because that misreading is so easy, **L4 refuses the spelling.** A NOT followed on the same line by an AND, OR or IMPLIES is an error, and the message spells out both readings so that you can say which one you meant:
-
-```
-On one line, NOT reaches to the end of the line, so this reads as
-
-  NOT (a AND b)
-
-If that is the meaning, write those brackets in. If only
-
-  a
-
-is negated, put the brackets around the NOT and that alone:
-
-  (NOT a) AND b
-
-or move the AND to a line of its own, starting in the same
-column as the NOT or further left.
-```
-
-Say which you meant, and the error goes away:
+To negate a whole group, put brackets round the group:
 
 ```l4
--- the wide reading, spelled out: NOT applied to the whole of (a AND b)
+-- NOT takes only a
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+`not a, and b` a b MEANS NOT a AND b
+
+-- the whole of "a and b" is negated
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN
 `not both` a b MEANS NOT (a AND b)
-
--- the narrow reading: only a is negated
-GIVEN a IS A BOOLEAN, b IS A BOOLEAN
-`not a, and b` a b MEANS (NOT a) AND b
 ```
 
 **Example file:** [not-example.l4](not-example.l4)
 
-#### What stops it: where the words sit
+The placement is the one Python gives `not`: looser than comparisons and arithmetic, tighter than `and` and `or`.
+It was ruled on 2026-12-17 (R-NOT-2, [SET-OPERATORS-SPEC §18.4](../../../specs/todo/SET-OPERATORS-SPEC.md)).
+This page describes the `unstable` prerelease track.
+The stable release, `main`, has [an older rule](#an-older-rule), as of 2026-12-17.
 
-When a rule is spread over several lines, nothing is refused, and what decides is **the column each word starts in**. Compare these two, which differ only in how far the second line is indented:
+With `a` and `b` both FALSE, so that the two readings give different answers:
 
-```l4
--- AND starts to the RIGHT of NOT, so the NOT reaches over it.
--- This means: NOT (a AND b)
-GIVEN a IS A BOOLEAN, b IS A BOOLEAN
-swallowed a b MEANS
-    NOT a
-        AND b
+| what you write                     | what it means   | answer  |
+| ---------------------------------- | --------------- | ------- |
+| `NOT a AND b`                      | `(NOT a) AND b` | `FALSE` |
+| `NOT (a) AND b`                    | `(NOT a) AND b` | `FALSE` |
+| `(NOT a) AND b`                    | `(NOT a) AND b` | `FALSE` |
+| `NOT (a AND b)`                    | `NOT (a AND b)` | `TRUE`  |
+| `NOT a` / `AND b` on the next line | `(NOT a) AND b` | `FALSE` |
 
--- AND starts in the SAME column as NOT, so the NOT stops before it.
--- This means: (NOT a) AND b
-GIVEN a IS A BOOLEAN, b IS A BOOLEAN
-stopped a b MEANS
-    NOT a
-    AND b
-```
+The next line may start in any column: where it starts decides how the connectives group with one another, as [it does for any expression](#several-lines), and never whether the `NOT` takes them.
 
-The rule, in full:
+#### What `NOT` still takes
 
-> A word like AND, OR or IMPLIES **stops** the NOT when it begins at the same column as the NOT, or further left. It is **swallowed** when it begins further right. On one line, everything after the NOT is further right, so everything would be swallowed, which is why the one-line spelling is refused and you are asked to write brackets.
-
-Where the words sit on the page is what decides. There is no separate ranking that overrides it.
-
-All of it in one place, with `a` and `b` both FALSE so that the two readings give different answers:
-
-| what you write                       | what it means                                       | answer  |
-| ------------------------------------ | --------------------------------------------------- | ------- |
-| `NOT a AND b` (one line)             | **refused**: say which reading you mean             | n/a     |
-| `NOT (a) AND b` (one line)           | **refused**: the bracket closes around `a`, not NOT | n/a     |
-| `NOT (a AND b)`                      | `NOT (a AND b)`                                     | `TRUE`  |
-| `(NOT a) AND b`                      | `(NOT a) AND b`                                     | `FALSE` |
-| `NOT a` / `AND b` further right      | `NOT (a AND b)`                                     | `TRUE`  |
-| `NOT a` / `AND b` in the same column | `(NOT a) AND b`                                     | `FALSE` |
-| `NOT a` / `AND b` further left       | `(NOT a) AND b`                                     | `FALSE` |
-
-One space is enough. An AND indented a single character past the NOT is already swallowed; it has to line up with the NOT exactly, or start left of it, to stop the reach.
-
-#### Brackets around what you are negating do not help
-
-The obvious defence is to put brackets around the thing being negated. It does not work, and L4 refuses it for the same reason as the bare form: the closing bracket ends `a`, not the NOT's reach, so the NOT simply carries on past it.
-
-```l4
--- refused, exactly like NOT a AND b: it would still mean NOT (a AND b)
---     looksCareful a b MEANS NOT (a) AND b
-
--- accepted: the bracket closes around the NOT itself
-GIVEN a IS A BOOLEAN, b IS A BOOLEAN
-actuallySafe a b MEANS (NOT a) AND b
-```
-
-**Put the bracket around the NOT, not around what it negates.** This is the single most useful thing on this page.
-
-#### What is not refused
-
-- **NOT at the end of a line.** `x AND NOT y` is fine on one line: the NOT is last, and there is nothing after it to reach over.
-- **NOT over a bracketed group.** `NOT (a AND b)` is the wide reading spelled out, and it is accepted.
-- **The multi-line forms.** Over several lines the columns are visibly doing the work, and both readings are accepted; the table above says which is which.
-- **Comparisons.** `NOT n EQUALS 0` is accepted; see the next section.
-
-### Negating comparisons
-
-NOT reaches over comparisons too, so these two say the same thing, and both are accepted:
+A comparison, arithmetic and a function call are tighter than `NOT`, so the `NOT` negates all of them:
 
 ```l4
 GIVEN n IS A NUMBER
-`is not zero`       n MEANS NOT (n EQUALS 0)
+`is not zero` n MEANS NOT n EQUALS 0
 
 GIVEN n IS A NUMBER
-`is also not zero`  n MEANS NOT n EQUALS 0
+`is not three` n MEANS NOT n PLUS 1 EQUALS 4
 ```
 
-A comparison is not refused because there is nothing to misread: `(NOT n) EQUALS 0` makes no sense for a number, so the wide reading is the only one anybody means. Write the brackets anyway. They cost nothing, and they tell the next reader what you meant rather than making them work out the reach.
+Both mean what they say: `NOT (n EQUALS 0)` and `NOT ((n PLUS 1) EQUALS 4)`. A comparison on the next line, further right than the `NOT`, is part of it too. One in the `NOT`'s own column, or further left, belongs to the expression around the `NOT` instead.
 
-### Where the check runs
+`NOT` may be repeated: `NOT NOT a AND b` means `(NOT (NOT a)) AND b`.
 
-The check runs wherever a file is checked: in the editor, in `l4 check`, and in every test. The repository also ships a text checker for the same-line form,
+#### A label before the thing it negates
 
+Encoded statutes mark each paragraph with its citation, joined to it by `...` (see [Asyndetic AND and OR](README.md#asyndetic-and-and-or)):
+
+```l4
+GIVEN x IS A BOOLEAN
+`not excused` x MEANS NOT "(3)" ... x
 ```
-node etc/check-not-precedence.mjs --dir <directory>
-```
 
-which runs on every pull request over every `.l4` file in the repository, including files that no test ever type-checks. It reads one line at a time, so it sees the same-line form and nothing else. See [Troubleshooting](../errors/README.md#not-followed-by-and-or-or-implies-on-one-line) for the error as it appears and how to fix it.
+A string directly after `NOT` stays inside the `NOT`, together with everything its connective joins: this is `NOT ("(3)" ... x)`. Without that rule it would be `(NOT "(3)") ... x`, which is FALSE whatever `x` is, because a label is TRUE in an `AND`. What the connective joins runs across lines and includes a block indented under the label, so `NOT "(3)"` with `... a` and `... b` on the lines below it is `NOT ("(3)" ... a ... b)`; a bracket that opens on the `NOT`'s line and closes on later lines is one operand, and the label's node whole. The lines that follow are grouped by their layout, as they are anywhere else, so an `OR` indented under `... a` is part of that block: `NOT "(3)"` with `... a` and, further right, `OR b` below it is `NOT ("(3)" ... (a OR b))`. On the `NOT`'s own line a connective looser than the label's is outside: after `...`, which is `AND`, the `OR` in `NOT "(3)" ... x OR y` is not joined, and this is `(NOT ("(3)" ... x)) OR y`. The label may be in brackets, as in `NOT ("(3)") ... x`. The rule covers `AND`, `OR`, `IMPLIES` and `UNLESS` written between the label and its node as well, and a run of labels: `NOT "(a)" ... "(1)" ... x` is `NOT ("(a)" ... "(1)" ... x)`. A `NOT` with no label is tight.
+
+#### An older rule
+
+Before R-NOT-2, `NOT` did not rank with the other operators: it took every operator that stood to its right, wherever it stood in the line, up to a connective that began in the `NOT`'s own column or further left.
+The stable release, `main`, still reads it so, as of 2026-12-17.
+
+- On one line, `NOT a AND b` would read as `NOT (a AND b)`. From build 114 `main` refuses a `NOT` followed on its own line by `AND`, `OR` or `IMPLIES` for that reason (`check/negation-reaches-over-connective`). Builds up to 113 accept it and read it as `NOT (a AND b)`, with no message.
+- On several lines the columns decide, on `main` as before: a connective that starts further right than the `NOT` is inside it, and one that starts in the `NOT`'s column or further left is not.
+
+One thing changes meaning between the two: a `NOT a` with an `AND`, `OR`, `IMPLIES` or `UNLESS` on a later line that starts further right than the `NOT`.
+On `main` that connective is inside the `NOT`; on `unstable` it is outside.
+`unstable` warns on every such `NOT` (`lint/not-reach-changed`) and shows both readings; see [A NOT with a connective on a deeper line](../errors/README.md#a-not-with-a-connective-on-a-deeper-line).
+The warning is a one-release transition aid.
+
+To mean the same on both, write the brackets: `NOT (a AND b)` for the group, `(NOT a) AND b` for the single operand.
 
 ## IMPLIES
 
 `A IMPLIES B` is FALSE only when `A` is TRUE and `B` is FALSE. It means the same as `(NOT A) OR B`: "if A, then B".
 
-The brackets are doing real work there, and leaving them out changes the meaning. Written as `NOT A OR B`, the NOT would reach over the OR as well and you would get `NOT (A OR B)`, a different rule, which disagrees with IMPLIES on half its inputs. L4 refuses that spelling and asks for the brackets. See [How far does NOT reach?](#how-far-does-not-reach).
+It can be written `NOT A OR B`, since `NOT` takes only `A` (see [How far does NOT reach?](#how-far-does-not-reach)). Write `NOT (A OR B)` for the negation of the whole, a different rule, which disagrees with IMPLIES on half its inputs.
 
 ```l4
 GIVEN age IS A NUMBER

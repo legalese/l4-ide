@@ -1,0 +1,53 @@
+-- Probe for source-patterns entry 5.12. The wording is invented for this probe (an equipment-hire agreement):
+--   "The Hirer will bring each machine back to the depot.
+--    A machine is due back by the seventh day after pickup."
+-- Three encodings of that clause, and the traces the entry quotes.
+-- Run it with `l4 run`: it uses DATE timestamps and `WITHIN … OF`, which `unstable` reads and `main` 1.7.116 does not.
+IMPORT daydate
+
+DECLARE Role IS ONE OF Hirer, Owner, `all machines`
+DECLARE Act IS ONE OF `return the machine`, `hand over the machine`, `inspect the depot`, `be due back`
+
+-- (B) the duty carries its own time: the pickup date is an input
+GIVEN `pickup date` IS A DATE
+GIVETH A DEONTIC Role Act
+`The Hirer returns` MEANS
+  PARTY Hirer MUST `return the machine` WITHIN 7 OF `pickup date`
+
+-- (C) the chain: the pickup is an act, and the return window opens at it
+GIVETH A DEONTIC Role Act
+`The Hirer returns after the Owner hands over` MEANS
+  PARTY Owner MAY `hand over the machine`
+  HENCE PARTY Hirer MUST `return the machine` WITHIN 7
+
+-- (A) the slicing: one rule per sentence, with a thing as the party ("must be")
+GIVEN `pickup date` IS A DATE
+GIVETH A DEONTIC Role Act
+`Machines are due back` MEANS
+  PARTY `all machines` MUST `be due back` WITHIN 7 OF `pickup date`
+
+-- (B), pickup on 10 May 2026: return on 17 May is FULFILLED
+#TRACE `The Hirer returns` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `return the machine` AT (Date 17 5 2026)
+-- (B), return on 18 May is DEONTIC BREACHED
+#TRACE `The Hirer returns` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `return the machine` AT (Date 18 5 2026)
+-- (B), nobody returns the machine and the Owner inspects the depot on 20 June: DEONTIC BREACHED, party Hirer
+#TRACE `The Hirer returns` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Owner DOES `inspect the depot` AT (Date 20 6 2026)
+
+-- (C), handover on 10 May: return on 17 May is FULFILLED
+#TRACE `The Hirer returns after the Owner hands over` AT (Date 10 5 2026) WITH
+  PARTY Owner DOES `hand over the machine` AT (Date 10 5 2026)
+  PARTY Hirer DOES `return the machine` AT (Date 17 5 2026)
+-- (C), return on 18 May is DEONTIC BREACHED
+#TRACE `The Hirer returns after the Owner hands over` AT (Date 10 5 2026) WITH
+  PARTY Owner DOES `hand over the machine` AT (Date 10 5 2026)
+  PARTY Hirer DOES `return the machine` AT (Date 18 5 2026)
+
+-- (A), the only event that can be fed is one nobody performs
+#TRACE `Machines are due back` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY `all machines` DOES `be due back` AT (Date 17 5 2026)
+-- (A), nobody returns the machine and the Owner inspects the depot on 20 June: DEONTIC BREACHED, party `all machines`
+#TRACE `Machines are due back` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Owner DOES `inspect the depot` AT (Date 20 6 2026)

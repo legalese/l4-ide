@@ -112,7 +112,6 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/misattached-section-given`           | A column-1 GIVEN declares a name the declaration below it never uses.                    |
 | `check/misdelivered-implicit-supply`        | A WITH value checked against one section input would reach another of the same spelling. |
 | `check/nonassertable-on-non-definition`     | `@nonassertable` above something that is not a definition.                               |
-| `check/not-reaches-connective`              | NOT on one line reaches over an AND, OR or IMPLIES after it.                             |
 | `check/opened-field-collision-at-opening`   | An input opens a field name an earlier input already opens.                              |
 | `check/opened-field-collision-at-read`      | A bare field name that several opened inputs have, at the read.                          |
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
@@ -152,6 +151,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                       |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                        |
 | `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                        |
+| `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.               |
 | `lint/non-exhaustive-match`            | `check`  | A CONSIDER does not cover all cases.                                                       |
 | `lint/redundant-branch`                | `check`  | A CONSIDER branch that is never reached.                                                   |
 | `lint/redundant-lang-en`               | `linter` | A `@lang en` line that can go.                                                             |
@@ -170,6 +170,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
+| `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
 | `lint/sibling-ledger-read`             | `check`  | Two operands of a RAND, ROR or UPON EACH can read and write one ledger cell.               |

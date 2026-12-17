@@ -91,6 +91,7 @@ Every keyword, operator, type, directive and annotation in L4, with a one-line m
 | **NOT**                          | Negation                                                    | [AND, OR, NOT, IMPLIES](operators/logical.md)  |
 | **IMPLIES**, `=>`                | If the first is true, so is the second                      | [AND, OR, NOT, IMPLIES](operators/logical.md)  |
 | **UNLESS**                       | `a UNLESS b` is `a AND NOT b`, binding more loosely than OR | [UNLESS](operators/UNLESS.md)                  |
+| **UNLESS**, with no left operand | `UNLESS b` is `NOT b`, and negates the whole group after it | [UNLESS](operators/UNLESS.md)                  |
 | **PLUS**, `+`                    | Addition; also adds days to a date                          | [Arithmetic](operators/arithmetic/README.md)   |
 | **MINUS**, `-`                   | Subtraction                                                 | [Arithmetic](operators/arithmetic/README.md)   |
 | **TIMES**, `*`                   | Multiplication                                              | [Arithmetic](operators/arithmetic/README.md)   |

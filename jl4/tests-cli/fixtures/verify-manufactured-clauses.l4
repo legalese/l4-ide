@@ -9,8 +9,9 @@
 -- is redundant -- every input changes the answer somewhere -- so `l4 verify`
 -- must report nothing here and exit 0.
 --
--- The parentheses around `NOT a` are load-bearing: on one line, NOT reaches to
--- the end of the line, so `NOT a AND e` reads as `NOT (a AND e)`.
+-- The parentheses around `NOT a` are not needed: NOT binds tighter than AND
+-- (SET-OPERATORS-SPEC §18.4, R-NOT-2). They stay so that the file reads the
+-- same under the layout rule that came before, where `NOT a AND e` was `NOT (a AND e)`.
 
 -- The issue's rule, written as a disjunction.
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, e IS A BOOLEAN

@@ -1,0 +1,29 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+not-reach-changed.l4:131:1-28:
+  FALSE
+not-reach-changed.l4:132:1-27:
+  TRUE
+not-reach-changed.l4:133:1-32:
+  TRUE
+not-reach-changed.l4:134:1-31:
+  TRUE
+not-reach-changed.l4:135:1-32:
+  TRUE
+not-reach-changed.l4:136:1-22:
+  TRUE
+not-reach-changed.l4:137:1-21:
+  TRUE
+not-reach-changed.l4:138:1-33:
+  FALSE
+not-reach-changed.l4:139:1-23:
+  FALSE
+not-reach-changed.l4:140:1-23:
+  TRUE
+not-reach-changed.l4:141:1-23:
+  TRUE
+not-reach-changed.l4:142:1-40:
+  FALSE
+not-reach-changed.l4:143:1-28:
+  TRUE

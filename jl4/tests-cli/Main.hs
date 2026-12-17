@@ -1096,10 +1096,25 @@ renderInputTypesFixture = fixtureDir </> "render-input-types.l4"
 -- FULFILLED as a result that ends a sentence (smucclaw/l4-ide#1165).
 renderFulfilledFixture :: FilePath
 renderFulfilledFixture = fixtureDir </> "render-fulfilled.l4"
+-- A %slot% that names a constant with an @nlg wording (smucclaw/l4-ide#1142).
+renderConstantSlotFixture, renderConstantSlotHebrewFixture :: FilePath
+renderConstantSlotFixture       = fixtureDir </> "render-constant-slot.l4"
+renderConstantSlotHebrewFixture = fixtureDir </> "render-constant-slot-he.l4"
+
+-- An act's wording, and a lead-in, that name a constant of an imported file
+-- (smucclaw/l4-ide#1142, #1152).
+renderConstantActFixture, renderConstantActLib :: FilePath
+renderConstantActFixture = fixtureDir </> "render-constant-act.l4"
+renderConstantActLib     = fixtureDir </> "render-constant-act-lib.l4"
 
 -- An obligation whose action is an input.
 regulativeActionParamSource :: FilePath
 regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
+
+-- An input's @nlg wording where the input is the condition of an IF or a BRANCH
+-- (smucclaw/l4-ide#1143).
+renderConditionGlossFixture :: FilePath
+renderConditionGlossFixture = fixtureDir </> "render-condition-gloss.l4"
 
 -- An EVERY under RAND and ROR.
 everyRandSource :: FilePath
@@ -1192,6 +1207,14 @@ nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting :: FilePath
 nlgLibraryWording    = fixtureDir </> "nlg-library-wording.l4"
 libraryAliasTwoTypes = fixtureDir </> "library-alias-two-types.l4"
 renderDeepNesting = fixtureDir </> "render-deep-nesting.l4"
+
+-- A sentence that leaves an input out on purpose, `%_name%` (smucclaw/l4-ide#1149).
+renderAlikeFixture :: FilePath
+renderAlikeFixture = fixtureDir </> "render-alike.l4"
+
+renderOmitInputFixture, renderOmitInputHebrewFixture :: FilePath
+renderOmitInputFixture       = fixtureDir </> "render-omit-input.l4"
+renderOmitInputHebrewFixture = fixtureDir </> "render-omit-input-he.l4"
 
 nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload :: FilePath
 nlgOwnerMain     = fixtureDir </> "nlg-owner-main.l4"
@@ -1404,10 +1427,13 @@ coreFixtures =
   , sectionGivenImportContractChain, sectionGivenImportContractUnset
   , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
   , renderFulfilledFixture
+  , renderConstantSlotFixture, renderConstantSlotHebrewFixture
+  , renderConstantActFixture, renderConstantActLib
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
   , nlgTransTop, nlgTransMid, nlgTransDeep
+  , renderConditionGlossFixture
   , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
   , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
@@ -1429,6 +1455,7 @@ coreFixtures =
   , evalUndeterminedFixture
   , evalAliasLoopFixture, evalAliasLoopListFixture, evalAliasCycleFixture
   , refTrailingFixture, batchSingleObjectJson
+  , renderOmitInputFixture, renderOmitInputHebrewFixture, renderAlikeFixture
   , batchBlankFixture, batchBlankCsv, batchBlankIncomeCsv, batchEscapeCellsCsv
   ]
 
@@ -8046,6 +8073,106 @@ spec bin = do
       out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest nothing further is owed" `elem`)
       out `shouldSatisfy` ("party `Alpha` must not `send the notice` has  within 30 lest nothing further is owed" `elem`)
 
+  -- A constant's wording is one wording, wherever the constant is named
+  -- (smucclaw/l4-ide#1142). Each kind of constant is one row of the fixture.
+  describe "a %slot% that names a constant with an @nlg wording" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantSlotFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads an enum constructor's wording, as the party of a rule does" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has repaid the loan if balance is 0." `isInfixOf`)
+      out `shouldSatisfy` ("provides that the Customer must send the notice within one day." `isInfixOf`)
+
+    it "reads a number constant's and a value constant's wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Customer sends the notice within one day after dispatch, under the law of Singapore provides that" `isInfixOf`)
+
+    it "reads a constant that is a sentence, and leaves a constant with no wording by its name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("After one day and reminder period days, while the loan is in default provides that the Bank must send the notice." `isInfixOf`)
+
+    it "reads the constants a wording names by their wording, to any depth" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Bank answers within the period of seven days for the Customer provides that the Bank must send the notice within the period of seven days for the Customer." `isInfixOf`)
+      out `shouldSatisfy` ("The period of seven days for the Customer means 14." `isInfixOf`)
+
+    it "reads a slot inside a cycle of wordings by name, so each of its constants has one wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("Red then second colour and blue then first colour and me, self reference provides that" `isInfixOf`)
+      out `shouldSatisfy` ("Red then second colour means 1." `isInfixOf`)
+      out `shouldSatisfy` ("Blue then first colour means 2." `isInfixOf`)
+      out `shouldSatisfy` ("Me, self reference means 3." `isInfixOf`)
+
+    it "reads the same words in a slot and after WITHIN" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within red then second colour." `isInfixOf`)
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within me, self reference." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"deadline\":\"within red then second colour\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within me, self reference\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within the period of seven days for the Customer\"" `isInfixOf`)
+      Output code' sout' _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout')
+      nlgLines `shouldSatisfy` ("red then second colour" `elem`)
+      nlgLines `shouldSatisfy` ("me, self reference" `elem`)
+      nlgLines `shouldSatisfy` ("the period of seven days for the Customer" `elem`)
+
+    it "reads it in a sentence written after the head's input, and in the call of such a rule" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has settled [amount] if amount is 0." `isInfixOf`)
+      out `shouldSatisfy` ("(a) If the Customer has repaid the loan with 0: the Bank may send the notice;" `isInfixOf`)
+
+    it "reads the same words in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"sentence\":\"the Customer has repaid the loan\"" `isInfixOf`)
+      sout `shouldSatisfy`
+        ("\"sentence\":\"the Customer sends the notice within one day after dispatch, under the law of Singapore\"" `isInfixOf`)
+
+    it "reads the same words in l4 nlg, at a positional call and at a call that names its argument" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan with 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has settled 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan where `balance` is 0" `elem`)
+
+    it "reads it in the heading of a call that names its argument, in a rule's body" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The loan check if the Customer has repaid the loan where balance is 0." `isInfixOf`)
+
+    it "reads the wording of the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConstantSlotHebrewFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("\1492\1500\1511\1493\1495 \1492\1495\1494\1497\1512 \1488\1514 \1492\1492\1500\1493\1493\1488\1492 \1514\1493\1498 \1497\1493\1501 \1488\1495\1491" `isInfixOf`)
+    it "reads it in the wording of an act and in a lead-in, in every form and in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantActFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("the Customer must file the annual return within seven days. Once that is done, the Customer may pay what is due on the annual return (5)." `isInfixOf`)
+      sout `shouldSatisfy` ("When seven days have passed, the Bank must file the annual return." `isInfixOf`)
+      Output code' json _ <- runL4 bin ["render", "--format", "json", renderConstantActFixture]
+      code' `shouldBe` ExitSuccess
+      json `shouldSatisfy` ("\"action\":\"file the annual return\"" `isInfixOf`)
+      json `shouldSatisfy` ("\"action\":\"pay what is due on the annual return (5)\"" `isInfixOf`)
+      Output code'' said _ <- runL4 bin ["nlg", renderConstantActFixture]
+      code'' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') said)
+      nlgLines `shouldSatisfy` any ("when seven days have passed, party the Bank must file the annual return" `isInfixOf`)
+      nlgLines `shouldSatisfy` ("file the annual return" `elem`)
+
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]
         renderOf = runL4 bin ["render", "--format", "text", nlgHeadPlacementSource]
@@ -8848,6 +8975,87 @@ spec bin = do
       out <- rows
       out `shouldSatisfy` any ("the day 3 for the tenant" `isInfixOf`)
 
+  -- An input that is a yes-or-no question reads as its wording where it is the
+  -- condition of an IF or a BRANCH (smucclaw/l4-ide#1143).
+  describe "an input's @nlg wording read as a condition" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConditionGlossFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads the wording as the condition of an IF, with the constants it names read by theirs" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The statement duty is: if the Customer has asked for a statement, the Bank must send a statement." `isInfixOf`)
+
+    it "reads the wording as the condition of a BRANCH, and an input with none by its name" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) If the account is overdue: the Bank must send a reminder;" `isInfixOf`)
+      out `shouldSatisfy` ("(b) Otherwise, if minor: the Bank may send a statement." `isInfixOf`)
+
+    it "brackets each wording an AND joins, and a denied one inside its denial" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("3. The secured duty is: if (the loan is secured) and (it is not the case that (the loan has been repaid)), the Bank may send a reminder." `isInfixOf`)
+
+    it "reads inputs that share a wording by their names, so no condition contradicts itself" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("9. The twin duty is: if first and second is false, the Bank must send a statement." `isInfixOf`)
+
+    it "reads a condition in a line, as in a formula, with each wording in brackets" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("12. The fee equals amount + (if (the Customer is abroad or unwell) and (the Bank has agreed) then 1 else 2)." `isInfixOf`)
+
+    it "brackets the wordings under a denied AND, in text, JSON and Hebrew" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("11. The neither duty is: if it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed), the Bank must send a reminder." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed)\"" `isInfixOf`)
+      Output code2 he _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConditionGlossFixture]
+      code2 `shouldBe` ExitSuccess
+      -- "if not both (…) and (…)", in the language of the document
+      he `shouldSatisfy` ("\1488\1501 \1500\1488 \1502\1514\1511\1497\1497\1502\1497\1501 \1513\1504\1497\1492\1501: (" `isInfixOf`)
+
+    it "reads a section's inputs apart from each other, with the constants they name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("1. The shared duty is: if paid and settled is false and (the rent is waived after one month), the Bank must send a reminder." `isInfixOf`)
+      out `shouldSatisfy` ("The rent is waived after one month (yes or no)." `isInfixOf`)
+
+    it "reads the wording in a PROVIDED, on its own and in a list of conditions" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("(a) If the Customer has asked for a statement: the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+      out `shouldSatisfy` ("(1) the payment is late; and" `isInfixOf`)
+      out `shouldSatisfy` ("(2) minor." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"provided\":{\"$type\":\"leaf\",\"text\":\"the payment is late\"}" `isInfixOf`)
+      Output code' akn _ <- runL4 bin ["render", "--format", "akn", renderConditionGlossFixture]
+      code' `shouldBe` ExitSuccess
+      akn `shouldSatisfy` ("the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+
+    it "leaves an input that is not a condition, and a rule's result, as they were" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) amount is more than 100; and" `isInfixOf`)
+      out `shouldSatisfy` ("(b) secured." `isInfixOf`)
+      out `shouldSatisfy` ("The flag duty is: if the flag has been raised with [flag], the Bank may send a reminder." `isInfixOf`)
+
+    it "reads it in a rule whose words are a lead-in" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("When the loan ends, if the Customer has asked for a statement, the Bank must send a statement, provided that the Customer has asked for a statement." `isInfixOf`)
+
+    it "says the same in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"the Customer has asked for a statement\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"condition\":\"minor\"" `isInfixOf`)
+
   describe "a rule named but not called" $ do
     it "reads as its name in l4 nlg" $ do
       Output code sout _ <- runL4 bin ["nlg", nlgBareReference]
@@ -8931,6 +9139,164 @@ spec bin = do
     it "gives no two groupings the same words" $ do
       out <- rows
       length (nub out) `shouldBe` length out
+
+  -- `%_name%` says that an input is left out of the sentence on purpose, so a
+  -- call does not add it after the sentence (smucclaw/l4-ide#1149).
+  describe "a sentence that leaves an input out with %_name%" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderOmitInputFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "does not add the inputs it leaves out after the sentence, in a condition and in a party" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The deposit rule is: if the inventory has been signed, the party holding the deposit must return the deposit, provided that the tenancy has ended cleanly." `isInfixOf`)
+      out `shouldSatisfy` (not . ("with [k]" `isInfixOf`))
+
+    it "leaves out an input whose name has spaces, with the underscore inside the backticks" $ do
+      out <- renderText
+      out `shouldSatisfy` ("2. The tenancy has ended cleanly if:" `isInfixOf`)
+      out `shouldSatisfy` (not . ("keys returned]" `isInfixOf`))
+
+    it "never prints the marker of a rule under WHERE, or of a section's input" $ do
+      out <- renderText
+      out `shouldSatisfy` ("12. Outer mark if the inner test holds past one month with b." `isInfixOf`)
+      out `shouldSatisfy` ("1. The deposit is settled if paid." `isInfixOf`)
+      out `shouldSatisfy` (not . ("%_y%" `isInfixOf`))
+      out `shouldSatisfy` (not . ("%_paid% if paid" `isInfixOf`))
+      Output code sout serr <- runL4 bin ["check", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let said = sout <> serr
+      -- A rule outside the section has no input `paid` to leave out.
+      said `shouldSatisfy` ("the rule has no input `paid`, so it prints as written" `isInfixOf`)
+      said `shouldSatisfy` (not . ("no input `y`," `isInfixOf`))
+      Output code2 nlgOut _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code2 `shouldBe` ExitSuccess
+      lines (filter (/= '\r') nlgOut) `shouldSatisfy` ("the deposit is settled where `paid` is `TRUE`" `elem`)
+      lines (filter (/= '\r') nlgOut) `shouldSatisfy`
+        ("the balance `n` is cleared where `n` is 2 and `paid` is `TRUE`" `elem`)
+
+    it "still adds an input that has neither a slot nor a marker, and joins the spaces round a marker" $ do
+      out <- renderText
+      out `shouldSatisfy` ("7. Count check if [a] is counted with [c]." `isInfixOf`)
+      out `shouldSatisfy` ("9. Work check if the work, as agreed, is done." `isInfixOf`)
+
+    it "leaves a marker that names no input as the author wrote it, and warns" $ do
+      out <- renderText
+      out `shouldSatisfy` ("%_other%" `isInfixOf`)
+      out `shouldSatisfy` ("%_kk%" `isInfixOf`)
+      Output code sout serr <- runL4 bin ["check", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let said = sout <> serr
+      said `shouldSatisfy` ("lint/nlg-omits-no-input" `isInfixOf`)
+      said `shouldSatisfy` ("the rule has no input `kk`, so it prints as written" `isInfixOf`)
+      said `shouldSatisfy` ("the rule has no input `other`, so it prints as written" `isInfixOf`)
+      -- Not for a marker that names an input, and not for an input that is
+      -- itself called `_hidden`.
+      said `shouldSatisfy` (not . ("no input `k`," `isInfixOf`))
+      said `shouldSatisfy` (not . ("no input `hidden`," `isInfixOf`))
+      said `shouldSatisfy` (not . ("no input `i`," `isInfixOf`))
+
+    it "says the same in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"the inventory has been signed\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"party\":\"the party holding the deposit\"" `isInfixOf`)
+
+    it "says the same in l4 nlg, at a positional call and at a WITH call" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the tenancy has ended cleanly" `elem`)
+      nlgLines `shouldSatisfy` ("3 is counted with 1" `elem`)
+      nlgLines `shouldSatisfy`
+        ("the tenancy has ended cleanly where `keys returned` is `TRUE` and `rent paid` is `FALSE`" `elem`)
+      nlgLines `shouldSatisfy` ("`a` is counted where `a` is 3, `b` is 2 and `c` is 1" `elem`)
+
+    it "reads a slot of an input that is itself called _hidden as an ordinary slot" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the first is 1 and the second is 2" `elem`)
+      nlgLines `shouldSatisfy`
+        ("the first is `_hidden` and the second is `shown` where `_hidden` is 1 and `shown` is 2" `elem`)
+
+    it "reads the marker of the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderOmitInputHebrewFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("\1492\1495\1493\1494\1492 \1492\1505\1514\1497\1497\1501 \1499\1492\1500\1499\1492 \1488\1501:" `isInfixOf`)
+
+  describe "two different things in one rule that would read the same" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderAlikeFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+        signed who = "the inventory has been signed with " <> who
+        notSigned who = "(it is not the case that " <> signed who <> ")"
+
+    it "leaves the input out where one call is written twice" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The repeat duty is: if the inventory has been signed, if the inventory has been signed, Landlord must send a notice." `isInfixOf`)
+
+    it "reads JUST of a call or of a constant as the thing itself, not as a second one" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The signature if any means the inventory has been signed." `isInfixOf`)
+      out `shouldSatisfy` ("The fee if any means the fee." `isInfixOf`)
+
+    it "tells a call from the call inside it that it does not print" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The renewal duty is: if the lease is renewed with true and (it is not the case that the lease is renewed with the lease is renewed with true)," `isInfixOf`)
+
+    it "gives two calls their left-out inputs back, in one condition, in two branches and in JSON" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The two signatures duty is: if " <> signed "Landlord" <> " and " <> notSigned "Tenant" <> ", Landlord must return the deposit.") `isInfixOf`)
+      out `shouldSatisfy` (("(a) If " <> signed "Landlord" <> ": Landlord must return the deposit;") `isInfixOf`)
+      out `shouldSatisfy` (("(b) Otherwise, if " <> signed "Tenant" <> ": Landlord must send a notice.") `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderAlikeFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (("\"condition\":\"" <> signed "`Tenant`" <> "\"") `isInfixOf`)
+
+    it "reads by their names two rules that have one sentence and are given one input" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The two helpers duty is: if signed by Landlord and (it is not the case that countersigned by Landlord), Landlord must return the deposit." `isInfixOf`)
+
+    it "gives a call its input back beside a call that names it" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The named call duty is: if the inventory has been signed where who is Landlord and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+
+    it "reads an input by its name beside a call or an input worded as it is, but for case and a full stop" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The input and call duty is: if kept and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+      out `shouldSatisfy` ("The full stop duty is: if early and late is false," `isInfixOf`)
+
+    it "reads by their names two fields, and two constants, that have one wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The fee duty is: if paid, for the fee a and (it is not the case that paid, for the fee b) and n is first fee and n is not second fee," `isInfixOf`)
+
+    it "lists a section's input by its name where a rule reads it so" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The keys duty is: if keys back and (the meter has been read) and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+      out `shouldSatisfy` ("1. Keys back (yes or no)." `isInfixOf`)
+      out `shouldSatisfy` ("2. The meter has been read (yes or no)." `isInfixOf`)
+
+    it "does the same for the calls of one line in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderAlikeFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "the inventory has been signed with `Landlord` and not the inventory has been signed with `Tenant`"
+        , "the inventory has been signed and not the inventory has been signed"
+        , "`JUST` with the inventory has been signed"
+        ]
 
   describe "l4 render and operands that are not arithmetic" $ do
     let rows = do

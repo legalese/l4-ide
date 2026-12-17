@@ -1,0 +1,106 @@
+-- Probe for source-patterns entry 5.13. The wording is invented for this probe (the rules of a sports club):
+--   "A member's court booking is accepted only while the charges outstanding on the member's account
+--    come to no more than 50.
+--    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
+-- A running tally: each charge and each payment is COMMITted to the official record, and the booking reads the balance.
+-- Hires are numbered, so the two copies of `court hire` joined by RAND each take only their own charge.
+-- Run it with `l4 run`; the ledger is on `unstable` only. Six traces, exit 0, no lint about the rule:
+--   1: both hires paid on time, then a booking: FULFILLED
+--   2: booking on 10 June with 80 outstanding: no effect; the duty to pay the 80 and the permission to book are both still open
+--   3: 100 paid against the 120 charge: no match, DEONTIC BREACHED at the deadline, 15 May
+--   4: booking with 80 outstanding, the 80 paid on 12 June, booking again on 14 June: FULFILLED
+--   5: bookings on 10 and 11 June, then the 80 paid on 12 June: neither booking had effect, and a booking may still be made
+--   6: a second charge of 40 unpaid, booking on 10 June: the booking is accepted (40 is within the limit), and the duty to pay the 40, due before 15 June, stays open
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Role IS ONE OF Club, Member
+DECLARE Act IS ONE OF
+  charge HAS number IS A NUMBER, amount IS A NUMBER
+  pay HAS number IS A NUMBER, amount IS A NUMBER
+  `book a court`
+
+`outstanding limit` MEANS 50
+
+-- The tally: everything charged minus everything paid, read from the official record.
+-- The parameter makes each use read the ledger afresh (state-ledger.md, "evaluated once per temporal scope").
+GIVEN `reading` IS A NUMBER
+GIVETH A NUMBER
+`amount outstanding` `reading` MEANS
+  (sum (RECALL ALL OFFICIAL's `amounts charged`)) MINUS (sum (RECALL ALL OFFICIAL's `amounts paid`))
+
+GIVEN `reading` IS A NUMBER
+GIVETH A BOOLEAN
+`account is within the limit` `reading` MEANS (`amount outstanding` `reading`) AT MOST `outstanding limit`
+
+-- Each hire is a permission whose performance writes the tally and arms the duty to pay that amount.
+-- `owed` is a wildcard bound by the charge; in `pay n owed` it is a reference, so only payment of that amount matches.
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Role Act
+`court hire` n MEANS
+  PARTY Club MAY charge n owed
+  HENCE COMMIT `amounts charged` IS owed
+        PARTY Member MUST pay n owed WITHIN 14
+        HENCE COMMIT `amounts paid` IS owed
+              FULFILLED
+
+-- A booking reads the tally when it is made; over the limit it has no effect, and the Member may book again.
+GIVETH A DEONTIC Role Act
+`the Member's booking` MEANS
+  PARTY Member MAY `book a court`
+  HENCE IF `account is within the limit` 0
+        THEN FULFILLED
+        ELSE `the Member's booking`
+
+-- Two hires, one after the other, then the booking; the gate reads the tally when the booking is made.
+GIVETH A DEONTIC Role Act
+`two hires, then a booking` MEANS
+  `court hire` 1
+  RAND `court hire` 2
+  RAND `the Member's booking`
+
+-- 1: both hires paid before the booking: the gate finds nothing outstanding.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 2 80 AT (Date 1 6 2026)
+  PARTY Member DOES pay 2 80 AT (Date 10 6 2026)
+  PARTY Member DOES `book a court` AT (Date 20 6 2026)
+
+-- 2: booking with the second charge unpaid and 80 outstanding.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 2 80 AT (Date 1 6 2026)
+  PARTY Member DOES `book a court` AT (Date 10 6 2026)
+
+-- 3: a part payment does not match `pay n owed`, so the duty to pay that charge is breached at its deadline.
+#TRACE (`court hire` 1) AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 100 AT (Date 10 5 2026)
+  (WAITUNTIL (Date 20 5 2026))
+
+-- 4: the booking with 80 outstanding has no effect; the 80 is paid on time; a second booking finds the account within the limit.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 2 80 AT (Date 1 6 2026)
+  PARTY Member DOES `book a court` AT (Date 10 6 2026)
+  PARTY Member DOES pay 2 80 AT (Date 12 6 2026)
+  PARTY Member DOES `book a court` AT (Date 14 6 2026)
+
+-- 5: control: the second booking comes before the 80 is paid, so it has no effect either.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 2 80 AT (Date 1 6 2026)
+  PARTY Member DOES `book a court` AT (Date 10 6 2026)
+  PARTY Member DOES `book a court` AT (Date 11 6 2026)
+  PARTY Member DOES pay 2 80 AT (Date 12 6 2026)
+
+-- 6: a second charge of 40 left unpaid is within the limit, so the booking is accepted.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 1 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 1 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 2 40 AT (Date 1 6 2026)
+  PARTY Member DOES `book a court` AT (Date 10 6 2026)

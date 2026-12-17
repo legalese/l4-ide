@@ -1002,7 +1002,7 @@ None of this needs `unstable`: the snippets in this section check, and their ass
 
 - **Lists joined by `AND` can be satisfied from different events.** One abusive remark and another person's distress on another day would answer `TRUE`. Say in the `@desc` and the notes that the facts are read for one act and one victim, or model the act and the victim.
 - **Which noun a quality reaches is a reading.** In "old men or women", does "old" reach the women? If both readings are open, write one and register the other.
-- **A negated list needs brackets.** Write `NOT (a OR b)`. On one line `main` reads `NOT a AND NOT b` as `NOT (a AND NOT b)` with no message, so it answers `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). `unstable` refuses the line and asks for brackets.
+- **A negated list needs brackets.** Write `NOT (a OR b)`. Up to build 113, `main` read `NOT a AND NOT b` on one line as `NOT (a AND NOT b)` with no message, so it answered `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). From build 114 (2026-12-09) `main` refuses the line, as the shelf did. Since R-NOT-2 (2026-12-17) `unstable` reads it as `(NOT a) AND (NOT b)`, which is what was meant. The brackets make the line mean the same on all of them.
 - **A noun left only inside a list of qualities is assumed to exist.** `` `sent a message` `` is its own leaf for that reason. If you leave such a noun out, say on the field that a `TRUE` quality implies it, and register that.
 - **Descriptions drift.** Reread every `@desc`, caption and finding after splitting: a sentence written for the coarse form often states the narrower reading ("caused that harm").
 

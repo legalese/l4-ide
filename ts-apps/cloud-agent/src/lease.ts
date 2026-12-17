@@ -50,8 +50,8 @@ export interface WriteFence {
 
 /**
  * The run's permission to write. Armed with the lease the Sessions API
- * wrote when it created the run, then with each lease the harness writes;
- * closed for good after the final (expired) lease.
+ * wrote when it created the run, then with each lease the harness writes
+ * in time; closed for good after the final (expired) lease.
  */
 export class Fence implements WriteFence {
   private validUntil = 0
@@ -60,7 +60,8 @@ export class Fence implements WriteFence {
   private readonly now: () => number
   private readonly marginMs: number
   /** Called once, at the first refused write that wasn't after
-   *  {@link close} (the runner stops then). */
+   *  {@link close}, or the first lease write that landed after the margin
+   *  (the runner stops then). */
   onViolation: ((reason: string) => void) | undefined
 
   constructor(
@@ -78,15 +79,31 @@ export class Fence implements WriteFence {
   /** A lease valid until `expiresAt` was written (or found at boot). The
    *  latest write is what the Sessions API reads, even when it is shorter
    *  than the one before (the harness's 90 s replacing the 3 min
-   *  `starting` lease). */
+   *  `starting` lease).
+   *
+   *  Throws {@link SupersededError} when the fence was armed already and
+   *  the margin before its lease runs out has passed by now: the write
+   *  stalled and landed late. Writes should have stopped before then, but
+   *  nothing checks the fence while an idle run has no other write, so
+   *  re-arming would bring a run back that the Sessions API may have
+   *  replaced. */
   renewed(expiresAt: number): void {
-    if (!this.closed) this.validUntil = expiresAt
+    if (this.closed) return
+    if (this.validUntil > 0 && this.now() >= this.validUntil - this.marginMs) {
+      this.violate(
+        `lease: a renewal landed after the run's lease was no longer valid`
+      )
+    }
+    this.validUntil = expiresAt
   }
 
   check(what: string): void {
     if (this.closed) throw new SupersededError(`${what}: the run has ended`)
     if (this.now() < this.validUntil - this.marginMs) return
-    const reason = `${what}: the run's lease is no longer valid`
+    this.violate(`${what}: the run's lease is no longer valid`)
+  }
+
+  private violate(reason: string): never {
     if (!this.violated) {
       this.violated = true
       this.onViolation?.(reason)
@@ -181,8 +198,9 @@ export type HarnessLeaseState = Exclude<RunLeaseFile['state'], 'starting'>
 
 /**
  * Run n's lease, `state/runs/<n>.lease.json { run, taskId, state,
- * turnId?, expiresAt }`. Every write goes through the fence and
- * re-arms it; a renewal first checks that no newer run exists and stops
+ * turnId?, expiresAt }`. Every write goes through the fence first, and
+ * re-arms it when it lands in time (after the margin it stops the run
+ * instead); a renewal first checks that no newer run exists and stops
  * the run (via `onSuperseded`) when one does. Releasing writes it expired
  * instead of deleting it, then closes the fence.
  */

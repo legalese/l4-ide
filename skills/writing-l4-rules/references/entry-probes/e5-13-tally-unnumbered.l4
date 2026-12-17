@@ -1,0 +1,69 @@
+-- Probe for source-patterns entry 5.13. The wording is invented for this probe (the rules of a sports club):
+--   "A member's court booking is accepted only while the charges outstanding on the member's account
+--    come to no more than 50.
+--    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
+-- The same tally with UNNUMBERED hires: the two copies of `a hire and its payment` joined by RAND are each
+-- offered the first charge, both take it, and both record 120. Run it with `l4 run`; the ledger is on `unstable` only.
+-- The first two traces stop with the error "The two sides of a RAND read each other's records ..." and `l4 run` exits 1.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Role IS ONE OF Club, Member
+DECLARE Act IS ONE OF
+  charge HAS amount IS A NUMBER
+  pay HAS amount IS A NUMBER
+  `book a court`
+
+`outstanding limit` MEANS 50
+
+GIVEN `reading` IS A NUMBER
+GIVETH A NUMBER
+`amount outstanding` `reading` MEANS
+  (sum (RECALL ALL OFFICIAL's `amounts charged`)) MINUS (sum (RECALL ALL OFFICIAL's `amounts paid`))
+
+GIVEN `reading` IS A NUMBER
+GIVETH A BOOLEAN
+`account is within the limit` `reading` MEANS (`amount outstanding` `reading`) AT MOST `outstanding limit`
+
+GIVETH A DEONTIC Role Act
+`a hire and its payment` MEANS
+  PARTY Club MAY charge owed
+  HENCE COMMIT `amounts charged` IS owed
+        PARTY Member MUST pay owed WITHIN 14
+        HENCE COMMIT `amounts paid` IS owed
+              FULFILLED
+
+GIVETH A DEONTIC Role Act
+`the Member's booking` MEANS
+  PARTY Member MAY `book a court`
+  HENCE IF `account is within the limit` 0
+        THEN FULFILLED
+        ELSE `the Member's booking`
+
+-- Two hires, one after the other, then the booking.
+GIVETH A DEONTIC Role Act
+`two hires, then a booking` MEANS
+  `a hire and its payment`
+  RAND `a hire and its payment`
+  RAND `the Member's booking`
+
+-- Both hires paid before the booking: the gate finds nothing outstanding.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 80 AT (Date 1 6 2026)
+  PARTY Member DOES pay 80 AT (Date 10 6 2026)
+  PARTY Member DOES `book a court` AT (Date 20 6 2026)
+
+-- Booking with the second charge unpaid.
+#TRACE `two hires, then a booking` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 120 AT (Date 10 5 2026)
+  PARTY Club DOES charge 80 AT (Date 1 6 2026)
+  PARTY Member DOES `book a court` AT (Date 10 6 2026)
+
+-- A part payment does not match `pay owed`, so the duty to pay that charge is breached at its deadline.
+#TRACE `a hire and its payment` AT (Date 1 5 2026) WITH
+  PARTY Club DOES charge 120 AT (Date 1 5 2026)
+  PARTY Member DOES pay 100 AT (Date 10 5 2026)
+  (WAITUNTIL (Date 20 5 2026))
