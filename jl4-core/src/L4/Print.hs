@@ -992,12 +992,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       parensIfNeeded e1 <+> "IMPLIES" <+> parensIfNeeded e2
     Equals     _ e1 e2 ->
       parensIfNeeded e1 <+> "EQUALS" <+> parensIfNeeded e2
-    -- The operand is bracketed on the same rule as a conjunct: a bare
-    -- connective after NOT on one line -- `NOT a AND b` -- is the spelling
-    -- the checker refuses (SET-OPERATORS-SPEC §18.1), so `Not (And a b)`
-    -- must come back as `NOT (a AND b)` or the printed module no longer
-    -- checks. Comparisons stay bare: `NOT n EQUALS 0` is accepted and
-    -- means what it prints.
+    -- The operand is bracketed on the same rule as a conjunct. NOT takes
+    -- only its operand and the comparison, arithmetic or call that operand
+    -- is part of (SET-OPERATORS-SPEC §18.4, R-NOT-2), so `Not (And a b)`
+    -- must come back as `NOT (a AND b)`: bare, `NOT a AND b` is
+    -- `(NOT a) AND b`. Comparisons stay bare: `NOT n EQUALS 0` means
+    -- `NOT (n EQUALS 0)`, which is what it prints.
     Not        _ e1 ->
       "NOT" <+> parensIfOpenTailed e1
     Plus       _ e1 e2 ->
@@ -1309,10 +1309,13 @@ parensIfOpenTailed e
       Breach{}      -> True  -- open BY/BECAUSE clauses
       Refuse{}      -> False -- REFUSE plus a literal: no open tail
       Lifecycle{}   -> False -- THE plus a noun: an atom
-      -- `NOT` binds LOOSER than the connectives, not tighter: measured,
-      -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
-      -- conjunct is always bracketed — inheriting the operand's tail was not
-      -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
+      -- A negated conjunct is bracketed. Until R-NOT-2 (SET-OPERATORS-SPEC
+      -- §18.4) that was needed: `NOT` bound LOOSER than the connectives, so
+      -- `NOT TRUE AND FALSE` evaluated as `NOT (TRUE AND FALSE)`, and
+      -- `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`. `NOT` binds
+      -- tighter now and the bracket changes no meaning; it stays so that a
+      -- printed module reads the same under both rules, and so that no
+      -- printed text moves.
       Not{}         -> True
       Post{}        -> True  -- three juxtaposed arguments
       Event{}       -> True

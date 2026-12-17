@@ -140,7 +140,6 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
-import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
@@ -247,16 +246,6 @@ doCheckProgramWithDependencies checkState checkEnv program =
         -- discharge makes the binder a parameter.
         [ MkCheckErrorWithContext (RestatedSectionBinder n) None
         | n <- detectRestatedSectionBinders program
-        ]
-        ++
-        -- R-NOT-1 (SET-OPERATORS-SPEC §18.1): a NOT that reaches over a
-        -- connective on its own line -- `NOT a AND b`, `NOT (a) AND b` --
-        -- parses, checks and returns the wrong BOOLEAN for every reader who
-        -- took it as `(NOT a) AND b`. Refused here rather than in the
-        -- parser so that the rest of the module is still checked and the
-        -- message can show both readings spelled out.
-        [ MkCheckErrorWithContext (NotReachesConnective site) None
-        | site <- detectSameLineNotReach program
         ]
         ++
         -- RECORD-UPDATE-SPEC R6: around a BUT WITH there are places where,
@@ -9955,22 +9944,6 @@ prettyCheckError (MisattachedSectionGiven n mSection)       =
   , ""
   , "  \167 <heading>"
   , "      GIVEN " <> prettyLayout n <> " IS A <type>"
-  ]
-prettyCheckError (NotReachesConnective site)               =
-  [ "On one line, NOT reaches to the end of the line, so this reads as"
-  , ""
-  , "  " <> prettyLayout (Not emptyAnno site.operand)
-  , ""
-  , "If that is the meaning, write those brackets in. If only"
-  , ""
-  , "  " <> prettyLayout site.unit
-  , ""
-  , "is negated, put the brackets around the NOT and that alone:"
-  , ""
-  , "  " <> prettyLayout site.narrowed
-  , ""
-  , "or move the " <> site.connective <> " to a line of its own, starting in the same"
-  , "column as the NOT or further left."
   ]
 prettyCheckError (OpenedFieldCollisionAtRead c)              =
   [ headline <> " of this " <> siteWord c.site <> " have a field named"

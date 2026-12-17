@@ -1,0 +1,62 @@
+`oneLine` with `FALSE` and `FALSE`
+`bracketedOperand` with `FALSE` and `FALSE`
+`middle` with `TRUE`, `FALSE` and `TRUE`
+`notOr` with `TRUE` and `TRUE`
+`notImplies` with `TRUE` and `TRUE`
+`narrow` with `FALSE` and `FALSE`
+`wide` with `FALSE` and `FALSE`
+`sameColumn` with `FALSE` and `FALSE`
+`shallower` with `FALSE` and `FALSE`
+`groupThenOr` with `TRUE` and `TRUE`
+`isNotZero` with 0
+`isNotZero` with 5
+`isNotBig` with 3
+`arithmetic` with 2
+`nextLine` with 0
+`application` with `TRUE`
+`mixed` with 0 and `TRUE`
+`twice` with `TRUE`
+`exception` with `TRUE`, `FALSE` and `FALSE`
+`labelled` with `FALSE`
+`labelledAnd` with `FALSE`
+`labelledNextLine` with `FALSE`
+`labelThenAnd` with `TRUE` and `FALSE`
+`labelThenOr` with `TRUE` and `TRUE`
+`labelBlock` with `TRUE` and `FALSE`
+`labelBracket` with `FALSE` and `FALSE`
+`labelRun` with `FALSE`
+`bareNotCall` with `FALSE` and `FALSE`
+`bareNotCall` with `TRUE` and `FALSE`
+not `oneLine` with `FALSE` and `FALSE`
+not `bracketedOperand` with `FALSE` and `FALSE`
+`middle` with `TRUE`, `FALSE` and `TRUE`
+`notOr` with `TRUE` and `TRUE`
+`notImplies` with `TRUE` and `TRUE`
+not `narrow` with `FALSE` and `FALSE`
+`wide` with `FALSE` and `FALSE`
+not `sameColumn` with `FALSE` and `FALSE`
+not `shallower` with `FALSE` and `FALSE`
+`groupThenOr` with `TRUE` and `TRUE`
+not `isNotZero` with 0
+`isNotZero` with 5
+`isNotBig` with 3
+not `arithmetic` with 2
+not `nextLine` with 0
+`application` with `TRUE`
+not `mixed` with 0 and `TRUE`
+`twice` with `TRUE`
+`exception` with `TRUE`, `FALSE` and `FALSE`
+`labelled` with `FALSE`
+not `labelled` with `TRUE`
+`labelledAnd` with `FALSE`
+`labelledNextLine` with `FALSE`
+`labelThenAnd` with `TRUE` and `FALSE`
+not `labelThenAnd` with `TRUE` and `TRUE`
+`labelThenOr` with `TRUE` and `TRUE`
+`labelBlock` with `TRUE` and `FALSE`
+not `labelBlock` with `TRUE` and `TRUE`
+`labelBracket` with `FALSE` and `FALSE`
+not `labelBracket` with `TRUE` and `FALSE`
+`labelRun` with `FALSE`
+`bareNotCall` with `FALSE` and `FALSE`
+not `bareNotCall` with `TRUE` and `FALSE`
