@@ -1,7 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | @NOT@ binds tighter than @AND@, @OR@, @IMPLIES@ and @UNLESS@ and looser
--- than the comparisons (SET-OPERATORS-SPEC §18.4, R-NOT-2, ruled 2026-12-17).
+-- than the comparisons (SET-OPERATORS-SPEC §18.4, R-NOT-2, ruled 2026-12-17),
+-- and a bare @UNLESS b@ means @NOT b@ with @UNLESS@'s own precedence
+-- (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3).
 --
 -- These pin the SHAPE the parser builds, which no evaluation golden can: with
 -- the operands a golden has, two shapes often give one answer. They also pin
@@ -146,6 +148,31 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
     it "leaves a string that labels nothing alone" $
       shapeOf ["NOT \"(3)\""] `shouldReturn` "(not \"(3)\")"
 
+  describe "a bare UNLESS" $ do
+    it "is NOT" $
+      shapeOf ["UNLESS b"] `shouldReturn` "(not b)"
+
+    it "negates the whole group after it, as UNLESS has precedence 1" $ do
+      shapeOf ["UNLESS a AND b"] `shouldReturn` "(not (and a b))"
+      shapeOf ["UNLESS a OR b"] `shouldReturn` "(not (or a b))"
+      shapeOf ["UNLESS a IMPLIES b"] `shouldReturn` "(not (implies a b))"
+
+    it "groups right, as an infix UNLESS does" $
+      shapeOf ["UNLESS a UNLESS b"] `shouldReturn` "(not (and a (not b)))"
+
+    it "takes a connective on a deeper line, and at its own column" $ do
+      shapeOf ["UNLESS a", "    AND b"] `shouldReturn` "(not (and a b))"
+      shapeOf ["UNLESS a", "OR b"] `shouldReturn` "(not (or a b))"
+
+    it "ends before a connective further left" $
+      shapeOf ["    UNLESS a", "OR b"] `shouldReturn` "(or (not a) b)"
+
+    it "is the same node an infix UNLESS builds, written with TRUE" $
+      shapeOf ["TRUE UNLESS a AND b"] `shouldReturn` "(and TRUE (not (and a b)))"
+
+    it "is read only where an expression starts" $
+      shapeOf ["a UNLESS b"] `shouldReturn` "(and a (not b))"
+
   describe "the transition warning (Q3)" $ do
     it "names a connective on a deeper later line" $ do
       changes ["NOT a", "    AND b"] `shouldReturn` [(1, 2, "AND")]
@@ -196,3 +223,6 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
 
     it "is silent for a comparison, which a NOT still takes" $
       changes ["NOT n", "    EQUALS 0"] `shouldReturn` []
+
+    it "is silent for UNLESS written as a prefix" $
+      changes ["UNLESS a", "    AND b"] `shouldReturn` []

@@ -96,7 +96,7 @@ Nor does the second operand do anything outside the rule while the first is not 
 
 `NOT` turns TRUE into FALSE and FALSE into TRUE.
 In legal rules it typically encodes a negative requirement ("has no criminal record", "is not disqualified") and pairs with AND and OR to express exceptions.
-For an exception to a whole condition, see also [UNLESS](UNLESS.md): `p AND NOT q` can be written `p UNLESS q`, which often reads closer to the legal source text.
+For an exception to a whole condition, see also [UNLESS](UNLESS.md): `p AND NOT q` can be written `p UNLESS q`, which often reads closer to the legal source text. `UNLESS q` on its own means `NOT q`, but with `UNLESS`'s low precedence: `UNLESS a AND b` is `NOT (a AND b)`.
 
 In a trace (`#EVALTRACE`, or the reasoning a service returns), a NOT appears as itself, with its operand and that operand's value beneath it (unless the operand is written as plain `TRUE` or `FALSE`).
 

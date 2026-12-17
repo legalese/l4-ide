@@ -2331,10 +2331,49 @@ indentedExpr p =
   withIndent GT p $ \ _ -> do
     l <- currentLine
     -- Use mixfixChainExpr to collect linear mixfix chains before operator parsing
-    e <- mixfixChainExpr
+    (e, leading) <- exprHead True
     efs <- many (expressionCont p)
     mw <- optional (whereExpr p)
-    pure ((maybe id id mw) (combine End l e efs))
+    pure ((maybe id id mw) (combine End l e (leading ++ efs)))
+
+-- | The head of an expression: its first operand, or a bare @UNLESS b@ with
+-- no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled
+-- 2026-12-14).
+--
+-- @a UNLESS b@ is @a AND NOT b@, and a missing left operand takes the
+-- identity of @AND@, which is @TRUE@: so @UNLESS b@ is @TRUE UNLESS b@, which
+-- is @NOT b@. The head is built exactly so. It is the first operator of the
+-- chain, with a placeholder where @TRUE@ would be, and 'combine' gives it
+-- 'UNLESS''s precedence (1, 'operator') and its layout rules as it would an
+-- infix @UNLESS@ at that place. So @UNLESS a AND b@ is @NOT (a AND b)@: the
+-- negation of a whole group, written at the left margin, where 'NOT' is the
+-- tight one ('negation'). The node keeps the @UNLESS@ token, so exactprint
+-- gives back the source, and it is no written @NOT@, so 'noteNotReachChange'
+-- does not warn for it.
+--
+-- Tried only where an expression starts, never in operand position: a line
+-- that begins with @UNLESS@ after an operand is still the infix form.
+-- The flag says whether columns count ('indentedExpr') or only lines do
+-- ('singleLineExpr').
+exprHead :: Bool -> Parser (Expr Name, [Cont Expr])
+exprHead layoutMatters =
+      leadingUnless
+  <|> ((, []) <$> mixfixChainExpr)
+  where
+    leadingUnless = do
+      pos <- Lexer.indentLevel
+      op <- spacedKeyword_ TKUnless
+      l <- currentLine
+      arg <- standingAside mixfixChainOperand
+      let -- the node's own tokens and the operand 'combine' hands it, which is
+          -- all that follows the @UNLESS@ at precedence 1, not only @arg@
+          notNode r = Not (fixAnnoSrcRange (mkSimpleEpaAnno (lexToEpa op) <> mkHoleAnnoFor r)) r
+          -- never reached through 'combine': the operator ignores its left operand
+          placeholder = Lit emptyAnno (StringLit emptyAnno "")
+      pure
+        ( placeholder
+        , [MkCont (\ _ r -> notNode r) 1 AssocRight l (if layoutMatters then pos else mkPos 1) arg]
+        )
 
 whereExpr :: Pos -> Parser (Expr Name -> Expr Name)
 whereExpr p =
@@ -2378,10 +2417,10 @@ singleLineExpr :: Parser (Expr Name)
 singleLineExpr = do
   startLine <- currentLine
   -- Use mixfixChainExpr for the initial expression to collect linear mixfix chains
-  e <- mixfixChainExpr
+  (e, leading) <- exprHead False
   -- Only apply line checking to expression continuations (operators)
   efs <- many (singleLineExpressionCont startLine)
-  pure (combine End startLine e efs)
+  pure (combine End startLine e (leading ++ efs))
 
 -- | Like 'expressionCont' but only parses if:
 --   1. The operator is on the same line as the expression started, OR
