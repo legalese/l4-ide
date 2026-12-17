@@ -1891,9 +1891,9 @@ chainsLeftOut after =
 lateClockNotes :: Graph -> Map Int (Set Rational) -> Set Rational -> Map Int Rational -> [UntriedNote]
 lateClockNotes g datedAt armed late =
   [ MkUntriedNote "positions that differ only in the clock"
-      ("some were reached at a later clock than the one explored from, and are one state with it here, although a deadline or opening held there or further on is fixed at "
+      ("the graph may be missing positions here, and nothing has checked whether it is: an arrival at a later clock than the one explored was taken for the same position, while a deadline or opening that may be fixed at "
          <> Text.intercalate ", " (map prettyRatio (take 4 instants)) <> (if length instants > 4 then ", …" else "")
-         <> "; what only the later ones can no longer do is not in the graph. --grid 1 with --until keeps them apart")
+         <> " is still ahead; --grid 1 with --until keeps them apart")
       (length ahead)
   | not (null ahead) ]
   where
