@@ -781,10 +781,15 @@ lowerNode env cx = \case
     ta <- bool a
     pure (term (SList [Atom "not", ta.val]) ta.def SBool)
   Equals _ a b -> do
-    ta <- go a; tb <- go b
-    when (ta.srt /= tb.srt) $ refuse "out of fragment: EQUALS between two different types"
-    d <- equalsDefined Set.empty ta tb
-    pure (term (SList [Atom "=", ta.val, tb.val]) d SBool)
+    dates <- dayNumberOperands a b
+    case dates of
+      -- the day numbers of two dates are equal when the dates are
+      Just (da, db) -> pure (term (SList [Atom "=", da.val, db.val]) (sAnd [da.def, db.def]) SBool)
+      Nothing -> do
+        ta <- go a; tb <- go b
+        when (ta.srt /= tb.srt) $ refuse "out of fragment: EQUALS between two different types"
+        d <- equalsDefined Set.empty ta tb
+        pure (term (SList [Atom "=", ta.val, tb.val]) d SBool)
   Leq _ a b -> compareOp "<=" a b
   Geq _ a b -> compareOp ">=" a b
   Lt  _ a b -> compareOp "<" a b
@@ -884,8 +889,50 @@ lowerNode env cx = \case
     t <- go e
     if t.srt == SReal then pure t else refuse "out of fragment: arithmetic on a non-NUMBER"
   compareOp op a b = do
-    ta <- real a; tb <- real b
-    pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
+    dates <- dayNumberOperands a b
+    case dates of
+      -- the day numbers of two dates are ordered as the dates are
+      Just (da, db) -> pure (term (dateCompare op da.val db.val) (sAnd [da.def, db.def]) SBool)
+      Nothing -> do
+        ta <- real a; tb <- real b
+        pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
+
+  -- The comparison of two dates is not a built-in. daydate.l4 gives each of
+  -- @<=@, @<@, @>=@, @>@ an overload at DATE, and each is the comparison of
+  -- the two dates' day numbers: @Day a AT MOST Day b@, where @Day@ is
+  -- @DATE_SERIAL@. A day number is otherwise refused ('dateRefusals'): what
+  -- links one to a calendar date is the slow part, and is not lowered. But the
+  -- order of day numbers is the order of the dates they number (the serial is
+  -- the number of days since a fixed date, so it rises by one a day), so where
+  -- BOTH operands of a comparison are exactly the day number of a date, the
+  -- comparison is the comparison of the dates, by year, month and day. The
+  -- operands are recognised by what they ARE, and not by the name of the rule
+  -- that wraps them: @DATE_SERIAL x@, or a call of any rule whose body is
+  -- exactly @DATE_SERIAL@ of its one parameter. Anything else that reads a day
+  -- number (a sum of two, a comparison with a number) is refused by name.
+  -- (Decided by Claude 2026-12-17, pending Meng's review: this recognition,
+  -- which the brief for dates did not foresee, since it took the comparison of
+  -- two dates to be a built-in.)
+  dayNumberOperands a b = case (dayNumberOf a, dayNumberOf b) of
+    (Just x, Just y) -> do
+      useDates
+      dx <- lowerExpr env cx x
+      dy <- lowerExpr env cx y
+      unless (dx.srt == SDate && dy.srt == SDate) $
+        refuse "out of fragment: DATE_SERIAL of a non-DATE"
+      pure (Just (dx, dy))
+    _ -> pure Nothing
+  dayNumberOf = \case
+    App _ f [x]
+      | getUnique f == TC.dateSerialUnique -> Just x
+      | Just (MkDecide _ _ (MkAppForm _ _ [p] _) (App _ g [App _ q []])) <- Map.lookup (getUnique f) env.peDecides
+      , getUnique g == TC.dateSerialUnique, getUnique q == getUnique p -> Just x
+    _ -> Nothing
+  dateCompare op x y = case op of
+    "<"  -> SList [Atom dateLtFn, x, y]
+    "<=" -> SList [Atom dateLeFn, x, y]
+    ">"  -> SList [Atom dateLtFn, y, x]
+    _    -> SList [Atom dateLeFn, y, x]
   arith op a b = do
     ta <- real a; tb <- real b
     pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SReal)

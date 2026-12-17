@@ -1,0 +1,34 @@
+-- `l4 prove` over DATE: 4 U.S.C. § 2, which adds a star to the flag "on the
+-- fourth day of July next succeeding" a State's admission. Whether an
+-- admission that falls on the Fourth of July itself counts is the one thing
+-- the statute leaves to be decided, so it is an input.
+-- Each #ASSERT reads a section GIVEN, so the evaluator cannot decide it.
+IMPORT daydate
+
+GIVEN year IS A NUMBER
+GIVETH A DATE
+`the Fourth of July in` year MEANS DATE_FROM_DMY 4 7 year
+
+GIVEN admitted IS A DATE
+      `the day counts` IS A BOOLEAN
+GIVETH A DATE
+`the next Fourth of July` admitted `the day counts` MEANS
+    IF       admitted LESS THAN `the Fourth of July in` (DATE_YEAR admitted)
+          OR (    admitted EQUALS `the Fourth of July in` (DATE_YEAR admitted)
+              AND `the day counts`)
+    THEN `the Fourth of July in` (DATE_YEAR admitted)
+    ELSE `the Fourth of July in` (DATE_YEAR admitted PLUS 1)
+
+§ `4 U.S.C. § 2`
+    GIVEN `the first admission` IS A DATE
+          `the second admission` IS A DATE
+          `same day counts` IS A BOOLEAN
+
+-- proved: the star's day is on or after the admission
+#ASSERT `the next Fourth of July` `the first admission` `same day counts` AT LEAST `the first admission`
+
+-- proved: it falls in the year of the admission or the year after
+#ASSERT DATE_YEAR (`the next Fourth of July` `the first admission` `same day counts`) AT LEAST DATE_YEAR `the first admission` AND DATE_YEAR (`the next Fourth of July` `the first admission` `same day counts`) AT MOST DATE_YEAR `the first admission` PLUS 1
+
+-- refuted: an admission before the Fourth of July and one after it, in one year
+#ASSERT DATE_YEAR `the first admission` EQUALS DATE_YEAR `the second admission` IMPLIES `the next Fourth of July` `the first admission` `same day counts` EQUALS `the next Fourth of July` `the second admission` `same day counts`

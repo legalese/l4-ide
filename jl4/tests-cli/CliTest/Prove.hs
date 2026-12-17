@@ -52,12 +52,17 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
-  datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture :: FilePath
+  datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
 datesRefusedFixture  = fixtureDir </> "prove" </> "dates-refused.l4"
 datesAddMonthsInputFixture = fixtureDir </> "prove" </> "dates-add-months-input.l4"
+datesS2Fixture       = fixtureDir </> "prove" </> "dates-s2.l4"
+datesS120Fixture     = fixtureDir </> "prove" </> "dates-s120.l4"
+datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
+datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -137,6 +142,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
+           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -1822,12 +1828,16 @@ datesSpec bin = describe "dates" $ do
           [ (34, "out of fragment: DATE_FROM_SERIAL")   -- YMD is built on `Date`
           , (37, "out of fragment: DATE_SERIAL")
           , (40, "out of fragment: DATE_FROM_SERIAL")
-          , (43, "out of fragment: DATE_SERIAL")   -- the comparison reads the day numbers
-          , (46, "out of fragment: DATE_SERIAL")
+          , (43, "out of fragment: TODAY")
+          , (46, "out of fragment: RULES EFFECTIVE DATE")
           , (49, "out of fragment: DATEVALUE")
           , (52, "out of fragment: EVER BETWEEN")
           , (55, "out of fragment: a DATE inside a type that contains itself")
           , (58, "out of fragment: the type `TIME`")
+          -- a day number is read only where two of them are compared
+          , (61, "out of fragment: DATE_SERIAL")   -- d MINUS d
+          , (64, "out of fragment: DATE_FROM_SERIAL")   -- d PLUS 1
+          , (67, "out of fragment: DATE_SERIAL")   -- a rule that is a day number plus 0
           ]
     forM_ expected \(n, why) -> do
       verdictOf n sout `shouldBe` "unknown"
@@ -1877,3 +1887,44 @@ datesSpec bin = describe "dates" $ do
       Output _ sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", datesCalendarFixture]
       verdictOf 28 sout `shouldBe` "ENCODING"
       unwords (rowFor 28 sout) `shouldSatisfy` ("not a date of the calendar" `isInfixOf`)
+
+  -- The comparison of two dates is not a built-in: daydate.l4 gives each
+  -- comparison an overload at DATE that compares the day numbers of the two,
+  -- and `l4 prove` reads a comparison of two day numbers as the comparison of
+  -- the dates, by year, month and day.
+  it "proves and refutes over the order of dates, which the evaluator agrees is the order of day numbers" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOrderFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [14, 17, 20, 23, 26, 35, 38, 41] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [29, 32, 44] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 11 #ASSERT: 0 decided by evaluation, not re-proved; 11 obligations: 8 proved, 3 refuted, 0 unknown" `isInfixOf`)
+    -- a proof is checked at 64 points of three dates: the evaluator's own order
+    unwords (rowFor 17 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
+
+  -- 4 U.S.C. § 2: the Fourth of July next after a State's admission.
+  it "proves that the next Fourth of July is on or after the admission and in its year or the next, and refutes that two admissions in one year have one star day" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesS2Fixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 28 sout `shouldBe` "proved"
+    verdictOf 31 sout `shouldBe` "proved"
+    verdictOf 34 sout `shouldBe` "refuted"
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 3 #ASSERT: 0 decided by evaluation, not re-proved; 3 obligations: 2 proved, 1 refuted, 0 unknown" `isInfixOf`)
+
+  -- 4 U.S.C. § 120(b): the later of two periods' ends, and whether "until" includes the day.
+  it "refutes that whether `until` includes the day never matters, and proves what `add months` keeps" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesS120Fixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 27 sout `shouldBe` "refuted"
+    unwords (rowFor 27 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    forM_ [30, 33, 39] \n -> verdictOf n sout `shouldBe` "proved"
+
+  -- 26 CFR 1.6038-2(a)(3).
+  it "proves that no date is on or after 31 December 1982 and before 31 December 1963" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCfrFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 9 sout `shouldBe` "proved"
+    verdictOf 12 sout `shouldBe` "refuted"
+    unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)

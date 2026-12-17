@@ -56,3 +56,16 @@ GIVETH A NUMBER
 
 -- unknown: nor is the sort TIME
 #ASSERT (DATE_DAY d AT LEAST 1) AND `the hour of` t AT LEAST 0
+
+-- unknown: the days between two dates is a number made of two day numbers
+#ASSERT (DATE_DAY d AT LEAST 1) AND d MINUS d EQUALS 0
+
+-- unknown: so is the date some days after another
+#ASSERT (DATE_DAY d AT LEAST 1) AND d PLUS 1 AT LEAST d
+
+-- unknown: a rule that is a day number plus something is not a day number
+#ASSERT (DATE_DAY d AT LEAST 1) AND `the number of the day` d AT MOST `the number of the day` d
+
+GIVEN day IS A DATE
+GIVETH A NUMBER
+`the number of the day` day MEANS DATE_SERIAL day PLUS 0
