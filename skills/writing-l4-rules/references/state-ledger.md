@@ -173,6 +173,17 @@ PARTY P MUST serve WITHIN 10
 
 ---
 
+## Two limits a running tally meets
+
+**A record's stamp is the time the evaluation ran, not the trace's date.**
+In a `#TRACE` whose events are dated in May and June 2026, `l4 run` lists every `COMMIT` with `at=` the moment of the run.
+Put a date the contract needs inside the recorded value.
+
+**A read on one side of a `RAND` or an `ROR` of a record the other side makes is refused in some orders.**
+`l4 check` warns `lint/sibling-ledger-read` on an `ROR` whose sides read each other's records, and `l4 run` stops with an error when the answer would depend on which side ran first; `doc/reference/regulative/consequences.md`, the list headed "What this does **not** promise", says which orders are refused.
+Two copies of one rule joined by `RAND` are each offered every event, so both take the same event, and `l4 check` does not warn about it: number the instances (a charge number in the act) so that each copy takes only its own.
+Entry 5.13 of `source-patterns/05-duties-powers-consequences.md` is a worked tally inside these limits, and its probes in `entry-probes/` show both refusals.
+
 ## Reference files (in the l4-ide repo)
 
 - `jl4/experiments/state-ledger.l4`, `state-ledger-m45.l4` — the ledger ops (RECORD/COMMIT/RECALL).
