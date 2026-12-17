@@ -90,7 +90,7 @@ Each `#ASSERT` gets one line.
   It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
   What to do: do not rely on that assertion's line, either way.
   The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
-  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
+  Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
 The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (with how many of the proofs were vacuous, when any were) (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
