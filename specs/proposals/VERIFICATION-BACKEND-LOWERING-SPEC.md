@@ -469,6 +469,51 @@ true, and more useful, is that the library already distinguishes two of Monat's 
 default ESOP 2024 argues for. The semantics were settled before the question was asked; only the
 solver coverage is bounded.
 
+**Amendment 2026-12-17 to "Dates" above (decided by Claude 2026-12-16, pending Meng's review; built in the branch `feat/prove-dates`, not yet on `unstable`).**
+The paragraphs above are kept as they were written.
+This supersedes their first two paragraphs, as far as set out here, and corrects two statements in them.
+The claim that calendar arithmetic is "recursive, non-linear" and out of reach was half stale on 2026-12-16: `` `add months` `` (`jl4-core/libraries/daydate.l4:497`) is not recursive.
+It uses `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`, `DATE_FROM_DMY`, `FLOOR`, `MODULO`, the two-argument `` `Days in month` `` (`daydate.l4:405`) and `` `is leap year` `` (`daydate.l4:654`), all of which are in the fragment.
+What stays out is `Date` and `YMD`, which go through a day number.
+
+What is in the fragment now:
+
+1. **The sort.** A `DATE` is one SMT datatype of a day, a month and a year, not an `Int` day serial.
+   A date inside a record, or returned by a rule, is one term.
+2. **No bound on the year.** The evaluator accepts every whole number as a year: `DATE_FROM_DMY 1 1 -5000`, `1 1 0` and `31 12 100000` all evaluate (measured 2026-12-17).
+   A bound would turn an assertion that is false only at a year before 1 into a proof, so the encoding bounds none.
+3. **Every date the solver chooses is a real one**: an input, or a field of one at any depth, or of either option of a choice (guarded by its constructor's tester): a month from 1 to 12, a day that month has in that year, and the Gregorian leap rule written as `MODULO` is.
+   A date inside a type that contains itself is refused by name.
+4. **`DATE_FROM_DMY` is defined only where its three arguments are whole numbers that make a date** (`Machine.hs`, `TernaryDateFromDMY`: `expectWhole`, then `fromGregorianValid`, no clamping).
+   A point where it raises is a counterexample, as for division.
+   `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR` are the field reads.
+   The evaluator stops on a fraction as a type error, not a user error, which the replay counts as raising.
+5. **The order of dates is the order by year, month and day**, which is the evaluator's chronological order.
+   The comparison of two dates is not a built-in: `__LEQ__` and the other three have overloads at `NUMBER`, `STRING` and `BOOLEAN` only (`TypeCheck/Environment.hs`, `variants`), and the DATE overloads are `daydate.l4:812-838`, each `Day a AT MOST Day b` with `Day` the day number.
+   Where both operands of a comparison or an `EQUALS` are exactly the day number of a date (`DATE_SERIAL x`, or a call of a rule whose body is exactly `DATE_SERIAL` of its one parameter), the comparison is lowered as the comparison of the dates.
+   The serial rises by one a day (`dayNumberFromDay`, `L4.Instant`), so the two orders are one.
+   This is decided by Claude 2026-12-17, pending Meng's review; the brief took the comparison to be a built-in.
+6. **Refused by name**, each with its own reason: a day number read any other way (`DATE_SERIAL`, so also a difference of two dates or a date some days after another, which `daydate.l4:853-893` gives with `PLUS` and `MINUS` once it is imported), `DATE_FROM_SERIAL`, `DATEVALUE`, `TODAY`, `RULES EFFECTIVE DATE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, the four `EVAL ... AT` forms and `PERIOD_COUNTED_BY`; and the sorts `TIME` and `DATETIME`.
+   `Date` and `YMD` stay refused, and are refused at `DATE_FROM_SERIAL`, the head of `Date`, before the recursion guard is reached (measured 2026-12-17), so the reason a run prints names that, not the recursion.
+7. **`l4 coverage` and the Catala witness gate still refuse `DATE`**, so what they report does not move; only `l4 prove` lowers it.
+8. **A fixed statement.** The serial epoch is not `0001-01-01`: `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365, `1 1 1970` is 719527, and `1 1 0` is -1 (measured 2026-12-17; `dayNumberFromDay` is the days since 1 January of the year 0, less one).
+   "There is no date arithmetic operator at all" holds only until `daydate.l4` is imported.
+
+Measurement, z3 4.16.0, 2026-12-17, over the 28 obligation scripts that `--emit-smt` writes for the date fixtures (`jl4/tests-cli/fixtures/prove/dates-*.l4`), on a machine at a load of 65 to 96, so the CPU seconds of z3 are quoted and not the wall time.
+The brief expected the proofs about `add months` to settle in under a second, from hand-written queries (Real fields, `to_int` for `FLOOR` and `MODULO`, no year bound).
+On the script the lowering writes for `add months` that did not hold when the three fields of a date were Real, with a whole-number claim for each.
+"Adding 18 months keeps the order of two dates" (`dates-s120.l4:36`) took 8.4 s of CPU, 15 to 19 s of wall time, over the default timeout of 10 s.
+"Adding any number of months never raises the day" (`dates-add-months-input.l4:13`) gave no answer in 60 s.
+With the three fields SMT `Int`, and nothing else changed, the first takes 1.5 s of CPU and the second 0.03 s.
+All 28 scripts keep their verdict, and two answers of `dates-s120.l4` get slower (the refutation on line 27 from 0.16 s to 1.3 s, the proof on line 33 from 1.2 s to 1.7 s).
+So the fields are `Int` (a separate commit, reverted alone to get the Real fields back).
+A solver that gives no answer in `--timeout` seconds leaves an assertion `unknown (timeout after Ns)`, and never proved; the tests pin that with a solver that hangs, since z3 no longer gives no answer on the fixture that used to.
+Writing the leap rule with SMT-LIB's own `mod` made z3 give no answer in 30 s on "29 February falls only in a year that 4 divides" (`dates-calendar.l4:22`), where the rule's own `MODULO` is written as `to_int` of a quotient; the lowering writes the leap rule as `MODULO` is written, and z3 takes 0.05 s.
+
+An evaluator quirk found, and not changed here: `DATE_FROM_DMY` converts its day and month with `fromInteger` to `Int`, so `DATE_FROM_DMY 1 18446744073709551618 2020` evaluates, to 1 February 2020 (measured 2026-12-17).
+The encoding counts it as raising.
+A counterexample at such a point would be reported as an `ENCODING DEFECT`, which is loud, and cannot turn into a wrong `proved`.
+
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
 `proved` / `refuted` / `unknown (timeout after Ns)`, `unknown (non-linear: product of two

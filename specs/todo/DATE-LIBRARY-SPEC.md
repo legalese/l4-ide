@@ -220,6 +220,13 @@ real, not estimates.
   arithmetic (recursive, non-linear — rejected by Monat et al.; CUTECat falls back to
   concrete evaluation silently). Beyond day granularity, DateSAT is the adoption candidate
   (§3.2). Bears on the prospective `l4 prove` (seam S3).
+  **Amended 2026-12-17 (decided by Claude 2026-12-16, pending Meng's review; built in the branch `feat/prove-dates`, not yet on `unstable`).**
+  The text above is kept; this supersedes its middle sentence.
+  "Day-granular epoch-integer dates (linear)" are NOT what `l4 prove` covers: it refuses `DATE_SERIAL` and `DATE_FROM_SERIAL` by name, and reads a day number only where two are compared.
+  It covers the calendar triple instead: a `DATE` is a day, a month and a year, and `` `add months` `` (`daydate.l4:497`), which is not recursive, `` `is leap year` ``, the two-argument `` `Days in month` ``, `DATE_FROM_DMY`, the accessors and the order of dates are all lowered.
+  "Recursive, non-linear" was half stale: `Date` and `YMD` (`daydate.l4:76`, `:165`) are refused, but because they go through a day number, not because the rest cannot be encoded.
+  The `add months` proofs of the date fixtures settle in 0.03 s to 2 s of z3 4.16.0's CPU time, measured 2026-12-17, the number of months an input among them.
+  The measurement, the list of what is lowered and refused, and the correction of R-V7's statement of the serial epoch (it is not `0001-01-01`: `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365) are in the amendment to R-V7 in `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`.
 
 ## 5. Rulings needed
 
