@@ -141,6 +141,8 @@ Two positions are **the same state** when four things agree:
    Records made with `RECORD` and `COMMIT` go into ledgers, and `RECALL` reads them back.
    A cell that a `RECALL ALL` reads is kept with its whole history, in the order it was written.
    A cell that only a `RECALL` reads is kept as its latest entry, which is all that read can see.
+   Where an `ROR` has settled, that is the latest entry a `RECALL` does not skip ([RAND and ROR](consequences.md#rand-and-ror)), and where a `RECALL` skips every entry of the cell, the latest is kept all the same.
+   A kept entry that a `RECALL` skips is printed with `(dropped)`, in the text and in `--json`.
    A cell nothing reads is dropped from the state and named on the coverage line.
 3. **The answer of any rule with no inputs that reads a ledger**, if it has been asked.
    L4 keeps such a rule's first answer, so it is part of where the run stands.
@@ -483,7 +485,7 @@ Bob's purchase is an act in the contract, because otherwise no exploration could
 
 A property is an ordinary rule that gives a `BOOLEAN`.
 It takes the ledger cells it reads as inputs, each input named for its cell.
-An input that is a `LIST` is filled with the cell's whole history, as `RECALL ALL` would; an input that is a `MAYBE` is filled with its latest entry, as `RECALL` would.
+An input that is a `LIST` is filled with the cell's whole history, as `RECALL ALL` would; an input that is a `MAYBE` is filled with the latest entry a `RECALL` does not skip, as `RECALL` would.
 There is no property syntax, so the flag carries the property's class:
 
 | flag                             | asks                                                                                                                                                              | verdicts                                                     |

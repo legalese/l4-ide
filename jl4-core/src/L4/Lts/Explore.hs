@@ -162,7 +162,7 @@ import Control.Exception (handle, throwIO)
 
 import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.Machine (anchorInstant, pattern ValFulfilled)
 import L4.EvaluateLazy
@@ -1136,11 +1136,18 @@ projectLedger sites store = do
     Nothing -> pure (Left (name, cell))
     Just readsAll -> do
       let keepAll = readsAll || sites.rsTimeScoped
-          chosen = if keepAll then entries else lastOf entries
+          -- N18: what is kept as the latest is what a plain RECALL answers.
+          -- A dropped entry that is still kept is marked, so that two states
+          -- a RECALL tells apart are two states
+          latest = case lastOf (filter (not . skipped store . snd) entries) of
+            [] -> lastOf entries
+            es -> es
+          chosen = if keepAll then entries else latest
       texts <- for chosen \ (v, prov) -> do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
-        pure (stamped, ok)
+            marked = if skipped store prov then stamped <> " (dropped)" else stamped
+        pure (marked, ok)
       pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = map fst texts}
                   , length (filter (not . snd) texts) ))
   pure ( [ c | Right (c, _) <- kept ]

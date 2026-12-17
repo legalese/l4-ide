@@ -179,6 +179,12 @@ import L4.Evaluate.Ledger
   , storeTakeSerial
   , storeReach
   , storeDrop
+  , skippedAt
+  , pathsOf
+  , plainView
+  , storeEntries
+  , passesThrough
+  , Path
   )
 import L4.Evaluate.Operators
 import L4.Evaluate.ValueLazy
@@ -892,7 +898,17 @@ noteReach rf = do
     lookupWritten rf >>= traverse_ \ writes -> do
       path <- currentOperand
       store <- asks (.envLedger)
+      before <- liftIO (readIORef store)
       liftIO (modifyIORef' store (storeReach path writes))
+      -- N18 (CURTAINCALL): a reach from a side that was not dropped brings a
+      -- hidden record back
+      st <- readEvalRef (.siblings)
+      when (inCompound st && not (IntMap.null before.hidden)) do
+        after <- liftIO (readIORef store)
+        let back = [ viewKey party cell
+                   | (party, cell) <- IntMap.elems (IntMap.difference (IntMap.restrictKeys before.hidden writes) after.hidden) ]
+        unless (null back) $
+          siblingCheck (registerChange Returned st.ssClock st.ssClock back)
       noteCtxRead noReads {crWrites = writes}
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
@@ -2736,25 +2752,24 @@ possibleWrites env0 alt = do
   Set.toList <$> liftIO (readIORef found)
 
 -- | Should an @ROR@ alternative keep the @ROR@ off the in-step path
--- (NORM-LOG-SPEC N17)? Yes if anything reachable from it could write a
--- record ('possibleWrites'; N18's tags and settle record are built, its skip
--- of a losing alternative's records is not), could refuse, or could read an
--- input that is not
--- known (card S1's held refusal, and the order an undetermined alternative
--- takes, are not built: in step, either would end the run at the event
--- where it happens, where one after the other a fulfilled left alternative
--- answers first), or holds an @EVERY … ONCE@ barrier (its members run one
--- after another over the whole stream, so in step its breach is not known
--- until the stream ends, and an @ROR@ that re-arms itself in its other
--- alternative would keep one barrier member open per round; barrier members
--- in step are the S2 build's PR 3b). Over-approximates, as 'possibleWrites'
--- does.
+-- (NORM-LOG-SPEC N17)? Yes if anything reachable from it could refuse or
+-- could read an input that is not known (card S1's held refusal, and the
+-- order an undetermined alternative takes, are not built: in step, either
+-- would end the run at the event where it happens, where one after the other
+-- a fulfilled left alternative answers first), or holds an @EVERY … ONCE@
+-- barrier (its members run one after another over the whole stream, so in
+-- step its breach is not known until the stream ends, and an @ROR@ that
+-- re-arms itself in its other alternative would keep one barrier member open
+-- per round; barrier members in step are the S2 build's PR 3b).
+-- Over-approximates, as 'walkReachable' does. An alternative that could write
+-- a record does not hold the @ROR@ back: a plain @RECALL@ skips what a
+-- dropped alternative wrote (N18, 'plainView').
 heldBackFromStep :: Environment -> MaybeEvaluated -> Eval Bool
 heldBackFromStep env0 alt = do
   hit <- liftIO (newIORef False)
   let flag b = when b (liftIO (writeIORef hit True))
   walkReachable env0 alt
-    (\ e -> flag (not (null (Lint.writeSitesIn e)) || Lint.refusesIn e || Lint.barriersIn e))
+    (\ e -> flag (Lint.refusesIn e || Lint.barriersIn e))
     (\ v -> flag (case v of
                     ValAssumed {} -> True
                     ValTerm {}    -> True
@@ -2811,7 +2826,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
     []    -> pure Nothing
   stepOn <- asks (.operandsInStep)
   -- NORM-LOG-SPEC N17: an ROR runs in step too, unless an alternative could
-  -- write a record, refuse or read an unknown input ('heldBackFromStep')
+  -- refuse or read an unknown input, or holds a barrier ('heldBackFromStep')
   rorInStep <- case (op, rs) of
     (ValROr, [_, _]) | stepOn -> asks (.rorInStep) >>= \ case
       False -> pure False
@@ -2927,9 +2942,9 @@ startCompound env op rexpr1 rexpr2 rs appType = do
 -- an @RAND@ already lost and settled is read as breached at the end of the
 -- round, while another alternative is still open, and otherwise runs on
 -- (card S4, condition (3); 'readLostAlternatives'). Not in step, and so left to the check: an @ROR@ with an
--- alternative that could write a record (N18's skip of a losing
--- alternative's entries is not built), refuse or read an unknown input (S1's
--- held refusal is not built), or that holds a barrier ('heldBackFromStep').
+-- alternative that could refuse or read an unknown input (S1's held refusal
+-- is not built), or that holds a barrier ('heldBackFromStep'). Such an @ROR@
+-- records no dropped alternative, so a @RECALL@ sees what both sides wrote.
 -- N17's merging of identical alternatives is not built either (its fallback,
 -- option A). A barrier's members run in its own loop ('barrierNext'), and
 -- make no records.
@@ -3056,6 +3071,16 @@ lockstepSettle ls = case () of
           _                  -> pure ()
         -- after the drops, which unwind state-restoring frames of their own
         setDyn ls.lsBase
+        -- smucclaw/l4-ide#1069: an alternative never started, because one
+        -- before it was fulfilled before the first event, is held to the
+        -- check as the operand-major short cut holds it ('RBinOp1')
+        for_ [ rexpr | (_, SlotPending rexpr) <- others ] \ rexpr -> do
+          writes <- possibleWrites ls.lsEnv rexpr
+          unless (null writes) do
+            start <- peekClock ls.lsTime
+            restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock
+            siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsScope) At start) writes)
+            setDyn ls.lsBase
         rorSettled ls.lsScope ls.lsCell (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled noInstants
           (Just (case fulfilled of [0] -> LeftSide; [1] -> RightSide; _ -> BothSides)) False
@@ -3087,21 +3112,20 @@ lockstepSettle ls = case () of
             joinedStep ls.lsScope ls.lsEnv ls.lsOp (JoinBreached summary) (breachInstants r)
               (Just (if k == 0 then LeftSide else RightSide)) False
           -- still open when the stream ended: logged as 'RBinOp2' logs an
-          -- open compound, and the others are dropped as in the arm below
-          _ -> do
-            rorSettled ls.lsScope ls.lsCell ls.lsDropped
-            joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
+          -- open compound. Nothing has won, so no settle is recorded and
+          -- what the failed side wrote stays visible (RAINDELAY)
+          _ -> joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
         continueBackward v
     -- every alternative done at the end of the stream, one breached and the
-    -- other still waiting: the breached one is dropped as above
+    -- other still waiting: the breached one is left out of the answer, and
+    -- nothing has won, so no settle is recorded (RAINDELAY)
     | ValROr <- ls.lsOp
     , null ls.lsDropped
     , [SlotDone v1, SlotDone v2] <- ls.lsSlots
-    , Just (i, survivor) <- case (v1, v2) of
-        (ValBreached _, v) | stillOpen v -> Just (0, v)
-        (v, ValBreached _) | stillOpen v -> Just (1, v)
+    , Just survivor <- case (v1, v2) of
+        (ValBreached _, v) | stillOpen v -> Just v
+        (v, ValBreached _) | stillOpen v -> Just v
         _                                -> Nothing -> do
-        rorSettled ls.lsScope ls.lsCell [(i, ls.lsTaken)]
         setDyn ls.lsBase
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
         continueBackward survivor
@@ -3460,28 +3484,50 @@ waitingIn = sum . map \ case
 
 -- | Where an @ROR@ run in step settles (NORM-LOG-SPEC N17): its scope, the
 -- cell its round handed out, and the alternatives it drops, each with the
--- number of events handed out when it was dropped. It is called when a
--- fulfilled alternative settles the choice, and when the stream ends with an
--- alternative dropped and the other still open; an @ROR@ that ends breached
--- records none, so what its sides recorded stays visible (ruled,
--- PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1). A side that failed while the
--- other is still waiting when the stream ends is recorded too, against the
--- ruling that it stays visible until a side wins (RAINDELAY, §6.1); that
--- changes with the skip. N18: the dropped alternatives are recorded with the
--- log position and the stamp of the settle, not of each drop.
--- Nothing reads the record yet: an @ROR@ whose alternatives can write does
--- not run in step ('heldBackFromStep'), so none of them has written.
+-- number of events handed out when it was dropped. It is called only when a
+-- fulfilled alternative settles the choice, and records the dropped
+-- alternatives with the log position and the stamp of the settle, not of each
+-- drop (N18). From here a plain @RECALL@ skips what they wrote ('plainView').
+-- An @ROR@ that ends breached records none, so what its sides recorded stays
+-- visible (ruled, PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1); and so does one
+-- whose stream ends with a side failed and the other still waiting, until a
+-- side wins (ruled, RAINDELAY). The cells whose view changes are handed to the
+-- sibling-read check ('registerChange'): every cell with a write that a
+-- dropped alternative made or was served, so that the answer does not turn on
+-- which side reached a shared name first.
 rorSettled :: Int -> Maybe (Maybe Reference) -> [(Int, Int)] -> Eval ()
 rorSettled scope cell alternatives = do
-  stamp <- case cell of
+  (stamp, when') <- case cell of
     Just (Just e) -> peekWHNF e >>= \ case
-      Just (ValEvent _ _ t) -> peekWHNF t >>= \ case
-        Just (ValNumber n) -> pure (Just n)
-        _ -> pure Nothing
-      _ -> pure Nothing
-    _ -> pure Nothing
-  store <- asks (.envLedger)
-  liftIO (modifyIORef' store (storeDrop stamp [ (scope, i) | (i, _) <- alternatives ]))
+      Just (ValEvent _ _ t) -> do
+        stamp <- peekWHNF t >>= \ case
+          Just (ValNumber n) -> pure (Just n)
+          _ -> pure Nothing
+        (stamp,) . maybe Unclocked At <$> peekClock t
+      _ -> pure (Nothing, Unclocked)
+    -- before the first event: the compound's own clock
+    Nothing -> (Nothing,) . (.ssClock) <$> readEvalRef (.siblings)
+    Just Nothing -> pure (Nothing, Unclocked)
+  storeRef <- asks (.envLedger)
+  store <- liftIO (readIORef storeRef)
+  let pairs = [ (scope, i) | (i, _) <- alternatives ]
+      touched = Set.toList (Set.fromList
+        [ viewKey party path
+        | (party, path, prov) <- storeEntries store
+        , any (passesThrough pairs) (pathsOf store prov) ])
+  liftIO (writeIORef storeRef (storeDrop stamp pairs store))
+  -- outside every compound there is no sibling to tell, and the list of cells
+  -- is not built ('storeDrop' makes its own pass over the ledger either way)
+  st <- readEvalRef (.siblings)
+  when (inCompound st && not (null touched)) $
+    -- the choice was settled after the ROR started and no later than the
+    -- event that showed it
+    siblingCheck (registerChange Settled st.ssClock when' touched)
+
+-- | A cell as the sibling-read check names it: the ledger it is in, a party's
+-- own or ('Nothing') the official record, and its name.
+viewKey :: Maybe Text -> Path -> (LedgerKey, Text)
+viewKey party path = (maybe OfficialKey OwnKey party, Text.intercalate "'s " path)
 
 setSlot :: Int -> OperandSlot -> [OperandSlot] -> [OperandSlot]
 setSlot i x xs = [ if j == i then x else y | (j, y) <- zip [0 ..] xs ]
@@ -6803,7 +6849,7 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   -- the write. The value is printed only if it is already evaluated through
   -- and through ('peekName'): the check forces nothing.
   shown <- peekName val
-  siblingCheck (checkWrite key cell prov.source shown site)
+  siblingCheck (checkWrite key cell prov.source serial shown site)
   tellEventRouted route (Assign [cell] val prov)
   -- N18: a write made inside an ROR's alternative can be skipped once the
   -- choice settles, unless another operand reaches it through a shared name,
@@ -6845,7 +6891,8 @@ finishRead mode cellVal key site ledger = do
   cell <- expectString cellVal
   -- smucclaw/l4-ide#1069: rules 1 and 3 of the sibling-read check. The
   -- @key@ is the ledger the caller chose, keyed as a write to it is.
-  siblingCheck (checkRead key cell (mode == RecallAll) site)
+  store <- readEvalRef (.envLedger)
+  siblingCheck (checkRead key cell (mode == RecallAll) (skippedAt store) site)
   -- Bitemporal read bounds (smucclaw/l4-ide#914 §2B): RECALL reads THROUGH
   -- the ambient temporal context. @EVAL AS OF SYSTEM TIME t@ hides entries
   -- appended after t (tx > t); @EVAL UNDER VALID TIME t@ selects, among
@@ -6863,7 +6910,8 @@ finishRead mode cellVal key site ledger = do
   vtBound <- readTcValidTime
   case mode of
     RecallLast ->
-      case readCellBitemporal (Just txBound) vtBound [cell] ledger of
+      -- N18: a plain RECALL does not see what a dropped ROR side wrote
+      case readCellBitemporal (Just txBound) vtBound [cell] (plainView store ledger) of
         Just storedVal -> do
           valueRef <- allocateValue storedVal
           continueBackward (ValConstructor TypeCheck.justRef [valueRef])

@@ -592,7 +592,8 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         Right _   -> pure ()
 
   -- NORM-LOG-SPEC N18: what the machine records about who reached a write and
-  -- which alternatives a settle dropped. No read uses it yet (§6.2)
+  -- which alternatives a settle dropped. What a plain RECALL does with the
+  -- record is "RorSkipSpec"
   describe "who reached a write, and what a settle dropped (N18)" $ do
     let program defs contract events = Text.unlines $
           [ "IMPORT prelude"
@@ -660,8 +661,7 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         "left RAND right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 2", "  PARTY R DOES z AT 3" ])
         `shouldReturn` ([0], [])
 
-    -- an ROR with nothing that writes runs in step; how it ends decides
-    -- whether a dropped side is recorded
+    -- how an ROR run in step ends decides whether a dropped side is recorded
     let drops events = do
           results <- ran (program
             (def "left" [ "PARTY P MUST x WITHIN 2" ] <> def "right" [ "PARTY Q MUST y WITHIN 10" ])
@@ -670,12 +670,11 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
             [res] -> pure [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
             other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
 
-    -- this and the next pin what RAINDELAY rules against (NORM-LOG-SPEC
-    -- §6.1); both change when the skip is built
-    it "a dropped side is recorded when the trace ends with the other still open" $
-      drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` [ (0, Nothing) ]
+    -- RAINDELAY: nothing has won, so nothing is recorded
+    it "no drop is recorded when the trace ends with the other side still open" $
+      drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` []
 
-    it "a side lost only as the trace ends is recorded too" $ do
+    it "nor when a side is lost only as the trace ends" $ do
       -- the prohibition is broken by the last event, so the RAND is not yet
       -- known to be lost until the stream ends, in the round that finishes
       -- both sides
@@ -683,18 +682,17 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         ( def "left" [ "(PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 10)" ]
           <> def "right" [ "PARTY R MUST z WITHIN 10" ] )
         "left ROR right" [ "  PARTY P DOES x AT 3" ])
-      [ [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ] | res <- results ]
-        `shouldBe` [ [ (0, Nothing) ] ]
+      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [0]
 
     -- ruled: PARTICIPATIONTROPHY
     it "an ROR that ends breached records nothing" $
       drops [ "  PARTY Q DOES z AT 5", "  PARTY Q DOES z AT 20" ] `shouldReturn` []
 
-    it "an ROR whose sides can write records no drop" $ do
+    it "an ROR whose sides can write records its drop too" $ do
       results <- ran (program
         (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
         "left ROR right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ])
-      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [0]
+      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [1]
 
     it "a settle records the dropped side, the log position and the settling event's stamp" $ do
       results <- ran (program

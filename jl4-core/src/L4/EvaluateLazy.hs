@@ -94,6 +94,8 @@ import L4.Evaluate.Ledger
   , Path
   , Provenance (..)
   , emptyStore
+  , droppedMark
+  , skipped
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
@@ -780,6 +782,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         <*> pure store.nextSerial
         <*> pure store.reachedBy
         <*> pure store.dropped
+        <*> pure store.hidden
 
     -- Per row, so that one field that cannot be evaluated hides its own
     -- row's value and nothing else. The catch is at the directive boundary,
@@ -1199,7 +1202,13 @@ prettyLedger store =
     renderBlock header led =
       case DList.toList led of
         []     -> Text.empty
-        events -> "\n" <> header <> ":\n" <> Text.intercalate "\n" (map prettyLedgerEvent events)
+        events -> "\n" <> header <> ":\n" <> Text.intercalate "\n" (map line events)
+
+    -- NORM-LOG-SPEC N18: every entry is listed, and one a plain RECALL skips
+    -- says so
+    line e = case e of
+      Assign _ _ prov | skipped store prov -> prettyLedgerEvent e <> droppedMark
+      _                                    -> prettyLedgerEvent e
 
 prettyLedgerEvent :: LedgerEvent' ShownValue -> Text
 prettyLedgerEvent (Fate e) = prettyNormEntry e

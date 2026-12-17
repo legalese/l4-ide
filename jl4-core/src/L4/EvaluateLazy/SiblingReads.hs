@@ -14,11 +14,10 @@
 -- members into the same right-nested @RAND@, so their members run in step
 -- too, with or without an evaluation trace (@#EVALTRACE@, the REPL). An
 -- @ROR@ runs in step too (NORM-LOG-SPEC N17), except one with an alternative
--- that could write a record, refuse, read an unknown input or hold a barrier
+-- that could refuse, read an unknown input or hold a barrier
 -- ('L4.EvaluateLazy.Machine.heldBackFromStep'), which still runs
--- operand-major, the left operand over the whole trace and then the right;
--- so every @ROR@ whose alternatives write runs operand-major. All operands
--- share one ledger, whose entries carry no contract instant.
+-- operand-major, the left operand over the whole trace and then the right.
+-- All operands share one ledger, whose entries carry no contract instant.
 --
 -- In Hvitved's contract specification language, which L4's contract evaluator
 -- follows (@jl4/README.md@), a conjunct is a function of the trace alone
@@ -56,9 +55,9 @@
 -- matching the same event. Neither is built (no per-event snapshot, no
 -- settle-first round), so the check refuses both rather than answer in
 -- operand order; that is N10's option B, which N20 unrules only once goal A
--- is built as it says. An @ROR@ or a
--- barrier (@EVERY … ONCE ALL HAVE@) inside an operand goes over events the
--- compound has already taken (the @ROR@'s right operand, the barrier's later
+-- is built as it says. An @ROR@ run one operand after the other, or a
+-- barrier (@EVERY … ONCE ALL HAVE@), inside an operand goes over events the
+-- compound has already taken (that @ROR@'s right operand, the barrier's later
 -- members and its join), so an access inside one carries no event count for
 -- the compounds outside it ('takenOn'), and is ordered against their other
 -- operands by instant alone.
@@ -74,11 +73,13 @@
 -- cell on another side of a compound, made before or after, unless it is
 -- strictly earlier than the @ROR@'s start, from which the alternative's
 -- records would date. This is the one rule that guesses: the alternative
--- might never have made the record (assumed, not ruled). N17 and N18
--- (2026-10-26) rule what goal A does instead: every alternative steps on every
--- event, and a losing alternative's entries are kept, tagged, and skipped by
--- reads made after the choice settles; the tags and the record of who reached
--- a write and what a settle dropped are built, and the rest is not.
+-- might never have made the record (assumed, not ruled). An @ROR@ run in step
+-- does the same at the one short cut it has, an alternative fulfilled before
+-- the first event. Otherwise it does what N17 and N18 (2026-10-26) rule: every
+-- alternative steps on every event, and a losing alternative's entries are
+-- kept, tagged, and skipped by a plain @RECALL@ made after the choice settles.
+-- That changes what a read on another side of a compound sees, so it is held
+-- to the order rule too ('registerChange').
 --
 -- What it does not see, sorted by how it fails:
 --
@@ -120,6 +121,8 @@ module L4.EvaluateLazy.SiblingReads
   , setTaken
   , checkRead
   , checkWrite
+  , Change (..)
+  , registerChange
   , registerUnrun
   , siblingReadMarker
   , isSiblingReadRefusal
@@ -196,15 +199,23 @@ data Access = MkAccess
     -- ^ for a write, the value written, printed, when every part of it was
     -- already evaluated (the check forces nothing); 'Nothing' for a read, or
     -- when part of the value is still a thunk
+  , acSerial  :: !(Maybe Int)
+    -- ^ for a write, its serial in the ledger, by which a plain read's check
+    -- leaves out an entry the read does not see (N18); 'Nothing' otherwise
   }
   deriving stock Show
 
--- | Every logged write to one cell, oldest first, and every logged read of it.
+-- | Every logged write to one cell, oldest first, every logged read of it,
+-- and every change of what a plain @RECALL@ sees of it ('registerChange').
 data CellLog = MkCellLog
-  { clWrites :: !(Seq Access)
-  , clReads  :: ![Access]
+  { clWrites  :: !(Seq Access)
+  , clReads   :: ![Access]
+  , clChanges :: ![Access]
   }
   deriving stock Show
+
+emptyLog :: CellLog
+emptyLog = MkCellLog Seq.empty [] []
 
 -- | The check's state for one directive. Reset with the ledger.
 data SiblingState = MkSiblingState
@@ -269,8 +280,8 @@ setTaken s n st = st {ssTaken = IntMap.insert s n st.ssTaken}
 -- | What 'acTaken' records for an access made now on @path@: the counts of
 -- the in-step compounds the access is taking its event from at the head of
 -- their streams. Walking out from the innermost compound, that stops at the
--- first compound that is not in step (an @ROR@, whose right operand takes
--- again the events its left one took) and at the compounds a barrier is
+-- first compound that is not in step (an @ROR@ run one operand after the
+-- other, whose right operand takes again the events its left one took) and at the compounds a barrier is
 -- taking events again from ('ssBehind'). An access with no count for the
 -- compound where it parts from another is ordered by instant alone, and at
 -- one instant not at all ('earlier').
@@ -304,10 +315,13 @@ instantOf st = \ case
   StartOf s -> IntMap.lookup s st.ssStarts
   Unclocked -> Nothing
 
--- | A cell's log with every instant resolved as far as it is known now.
+-- | A cell's log with every write's and read's instant resolved as far as it
+-- is known now. A change's is resolved where it is compared ('checkRead').
 resolved :: SiblingState -> CellLog -> CellLog
-resolved st cl = MkCellLog (fmap fill cl.clWrites) (map fill cl.clReads)
-  where fill a = a {acInstant = instantOf st a.acClock}
+resolved st cl = cl {clWrites = fmap (resolvedAccess st) cl.clWrites, clReads = map (resolvedAccess st) cl.clReads}
+
+resolvedAccess :: SiblingState -> Access -> Access
+resolvedAccess st a = a {acInstant = instantOf st a.acClock}
 
 -- | Whether the evaluation is inside some compound's operand. Outside every
 -- compound nothing is logged: such an access can never be a sibling's.
@@ -347,7 +361,9 @@ earlier s a b = case (a.acInstant, b.acInstant) of
   _ -> False
 
 -- | A @RECALL@ of @cell@ in @key@'s ledger, made now. Rules 1 and 3; the read
--- is logged when nothing refuses.
+-- is logged when nothing refuses. A plain @RECALL@ does not see the entries
+-- @hidden@ picks out (N18), so the rules leave them out, and it is held to
+-- the changes of that view too ('registerChange').
 --
 -- 1. A record from the read's future: some entry the read sees was written by
 --    a sibling at an instant at or after the read's.
@@ -356,17 +372,26 @@ earlier s a b = case (a.acInstant, b.acInstant) of
 --    order of their instants (or at one instant, where no order between them
 --    is the trace's), and the read's answer depends on that order: the last
 --    entry for @RECALL@, the whole list for @RECALL ALL@.
-checkRead :: LedgerKey -> Text -> Bool -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkRead key cell readAll site inst st
+checkRead :: LedgerKey -> Text -> Bool -> (Int -> OperandPath -> Bool) -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkRead key cell readAll hidden site inst st
   | not (inCompound st) = Right st
   | otherwise =
-      case future <|> outOfOrder <|> unrunMissed inst st key cell theRead of
+      case changed <|> future <|> outOfOrder <|> unrunMissed inst st key cell theRead of
         Just msg -> Left msg
         Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault (MkCellLog Seq.empty []) (key, cell) st.ssCells)
-    writes = toList cl.clWrites
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing
+    cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
+    writes
+      | readAll = toList cl.clWrites
+      | otherwise = [ w | w <- toList cl.clWrites, not (maybe False (`hidden` w.acPath) w.acSerial) ]
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing
+    changed
+      | readAll = Nothing
+      | otherwise = listToMaybe
+          [ changeRefusal inst st key cell theRead c s
+          | c0 <- cl.clChanges, let c = resolvedAccess st c0
+          , Just s <- [divergence theRead.acPath c.acPath]
+          , not (earlier s c theRead) ]
     future = listToMaybe
       [ refusal inst st key cell (FutureSeen w) theRead w s
       | w <- writes, Just s <- [divergence theRead.acPath w.acPath]
@@ -429,6 +454,95 @@ registerUnrun scope outer clock writes inst st
       , r <- reverse cl.clReads
       , Just msg <- [unrunMissed inst st {ssUnrun = [un]} key cell r] ]
 
+-- | Why what a plain @RECALL@ sees of a cell changed (NORM-LOG-SPEC N18).
+data Change
+  = Settled
+    -- ^ an @ROR@ settled, and dropped a side whose records are in the cell
+  | Returned
+    -- ^ a side that was not dropped used a name whose record had been hidden
+    -- with the side that first used it (CURTAINCALL)
+  deriving stock (Eq, Show)
+
+-- | The plain view of these cells may have changed: an @ROR@ settled, or a
+-- hidden record came back. A @RECALL@ on another side of a compound sees a
+-- cell one way before and another after, so the two are ordered, or the run
+-- stops. Without this the order the sides of a @RAND@ are written in would
+-- decide what a @RECALL@ sees at the event where an @ROR@ settles (N19).
+--
+-- The change happened somewhere from @since@ to @upTo@: a choice can be
+-- settled by time running out, which the machine sees only at a later event,
+-- and a fulfilment carries no instant. So a plain read already made passes
+-- only if it was made while the two sides were taking an earlier event of the
+-- trace and is not dated after @upTo@ (a list of events whose stamps go
+-- backwards), or, where there is no count of events to say so, at an instant
+-- before @since@. A read still to come passes only if it is later than @upTo@
+-- ('checkRead'). Both directions refuse more than they must where the change
+-- was brought about by an act, whose instant is the event's.
+--
+-- Every cell a dropped side wrote is listed, also one whose latest record is
+-- still the same, so a run can stop where either order would have answered
+-- the same (assumed, not ruled).
+registerChange :: Change -> Clock -> Clock -> [(LedgerKey, Text)] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerChange why since upTo cells inst st
+  | not (inCompound st) = Right st
+  | otherwise = foldlM one st cells
+  where
+    one st1 (key, cell) = case missed of
+      Just msg -> Left msg
+      Nothing  -> Right st1 {ssCells = Map.insert (key, cell) cl {clChanges = theChange : cl.clChanges} st1.ssCells}
+      where
+        -- only the reads are resolved: a settle must not cost a pass over
+        -- every write of the cell
+        cl = Map.findWithDefault emptyLog (key, cell) st1.ssCells
+        verb = case why of
+          Settled  -> "ROR"
+          Returned -> "RECALL"
+        theChange = MkAccess (instantOf st1 upTo) upTo st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing
+        madeBefore s r = case (IntMap.lookup s r.acTaken, IntMap.lookup s theChange.acTaken) of
+          (Just m, Just n) -> m < n && not (datedAfter r.acInstant theChange.acInstant)
+          _ -> case (r.acInstant, instantOf st1 since) of
+            (Just x, Just y) -> x < y
+            _                -> False
+        datedAfter a b = fromMaybe False ((>) <$> a <*> b)
+        missed = listToMaybe
+          [ changeRefusal inst st1 key cell r theChange s
+          | r0 <- reverse cl.clReads, r0.acVerb == "RECALL", let r = resolvedAccess st1 r0
+          , Just s <- [divergence r.acPath theChange.acPath]
+          , not (madeBefore s r) ]
+
+-- | The message for a plain read and a change of the cell's view that L4
+-- cannot put in order: @r@ read, @c@ changed, @s@ is where their sides part.
+changeRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Access -> Int -> Text
+changeRefusal inst st key cell r c s = Text.unwords
+  [ "The two sides of " <> opName <> " " <> siblingReadMarker <> ","
+  , "so what the read saw may depend on which side L4 runs first,"
+  , "and evaluation stops here."
+  , sideName r <> " read " <> record <> at r <> site r <> ","
+  , "and " <> sideName c <> ", on the other side of the " <> op <> ", " <> what <> "."
+  , "L4 cannot tell which of the two came first."
+  , "Read the cell at an earlier or a later time, or record it outside the ROR."
+  , "(smucclaw/l4-ide#1069.)"
+  ]
+  where
+    scope = IntMap.lookup s st.ssScopes
+    op = maybe "RAND" (.scOp) scope
+    opName = (if op == "ROR" then "an " else "a ") <> op
+    onTheEvent = maybe "" (\ t -> " on the event at " <> inst t) c.acInstant
+    what
+      | c.acVerb == "ROR" = "settles an ROR" <> onTheEvent <> ", which can stop a RECALL seeing a record of that cell that a dropped side made"
+      | otherwise = "uses a name" <> onTheEvent <> " that brings back a record of that cell that an ROR had dropped"
+    sideName a = case (scope, lookup s a.acPath) of
+      (Just sc, Just 0) -> sc.scLeft
+      (Just sc, Just _) -> sc.scRight
+      _                 -> "one side"
+    record = keyName key <> " `" <> cell <> "`"
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
+    site a = maybe "" (\ rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")") a.acSite
+    keyName = \ case
+      OfficialKey -> "OFFICIAL's"
+      OwnKey ""   -> "the anonymous ledger's"
+      OwnKey p    -> p <> "'s"
+
 -- | A @RECORD@, @COMMIT@, @ATTEST@ or @ADVISE@ of @cell@ into @key@'s ledger,
 -- with @value@ ('acValue'), made now. Rules 2, 4 and 5; the write is logged
 -- when nothing refuses.
@@ -454,16 +568,16 @@ registerUnrun scope outer clock writes inst st
 --    gets the wrong last entry. So it is refused, as N10's option B refuses
 --    what goal A is not yet built to order. Equal values are not refused: the
 --    last entry has the same value either way.
-checkWrite :: LedgerKey -> Text -> Text -> Maybe Text -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkWrite key cell verb value site inst st
+checkWrite :: LedgerKey -> Text -> Text -> Int -> Maybe Text -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkWrite key cell verb serial value site inst st
   | not (inCompound st) = Right st
   | otherwise =
       case missed <|> clash of
         Just msg -> Left msg
         Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault (MkCellLog Seq.empty []) (key, cell) st.ssCells)
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value
+    cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial)
     missed = listToMaybe
       [ refusal inst st key cell PastMissed r theWrite s
       | r <- reverse cl.clReads, Just s <- [divergence r.acPath theWrite.acPath]
@@ -563,7 +677,7 @@ refusal inst st key cell rule r w s = Text.unwords $
         [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time,"
         , "each event first on the left side and then on the right,"
         , "so a read and a record made while the sides take the same event,"
-        , "or inside an ROR or an EVERY … ONCE ALL HAVE on one side, which go over events already taken,"
+        , "or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken,"
         , "come in an order that need not be the order of their instants; at one instant the trace gives them no order at all."
         ]
       else

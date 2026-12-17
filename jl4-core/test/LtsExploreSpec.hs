@@ -1369,6 +1369,31 @@ spec = describe "l4 explore" do
       g.gCoverage.cvDropped `shouldBe` [("W", "log")]
       [ (c.lcCell, c.lcKeep, c.lcValues) | s <- take 3 g.gStates, c <- s.snLedger ] `shouldBe`
         [ ("light", KeptLatest, ["TRUE"]), ("light", KeptLatest, ["FALSE"]) ]
+    -- NORM-LOG-SPEC N18: a property is asked of what a plain RECALL sees, so
+    -- the record a dropped ROR side made is not there once the choice settles
+    it "a property reads a cell as a plain RECALL does, without what a dropped ROR side wrote (N18)" $ do
+      let src = Text.unlines
+            [ "DECLARE Who IS ONE OF P, Q"
+            , "DECLARE Move IS ONE OF x, y"
+            , ""
+            , "GIVEN m IS A MAYBE BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "`m is unset` MEANS"
+            , "    CONSIDER m"
+            , "    WHEN NOTHING THEN TRUE"
+            , "    WHEN JUST b THEN FALSE"
+            , ""
+            , "GIVETH A DEONTIC Who Move"
+            , "`choice` MEANS"
+            , "    (COMMIT `m` IS TRUE HENCE PARTY P MUST x WITHIN 10)"
+            , "    ROR"
+            , "    (PARTY Q MUST y WITHIN 10)"
+            ]
+      -- the record is made as the left side is armed, so it can only be
+      -- unset in a position after the right side has won
+      (_, rs) <- checkSrc src "choice" defaultExploreOptions Nothing [ask Reachable "m is unset"]
+      map reasonOf rs `shouldBe` ["reached"]
+
     it "a cell read by RECALL ALL keeps its whole history, which never closes here: the depth bound stops it and says so" do
       g <- exploreSrc (switchSrc "RECALL ALL" "A LIST OF BOOLEAN") "switch" defaultExploreOptions {eoMaxDepth = 3} []
       -- depth 3 holds 12 states: 8 still switching, which the bound cut,
