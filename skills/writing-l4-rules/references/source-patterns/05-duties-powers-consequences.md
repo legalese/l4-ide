@@ -1097,6 +1097,6 @@ A waiting duty prints as written, `MUST pay n owed`, without the charge's number
 - A clause whose answer is a date, such as "the booking takes effect once the account is within the limit", is a different problem: the answer is the later of the booking and the day the balance came down, and that needs dates inside the records.
 - Read the first sentence first (entry [5.12](#e5-12)): "bring each machine back" makes each duty arise at its pickup; "name an operator" does not, and then the booking only times a duty that exists without it.
 
-Meng asked for this pattern on 2026-12-12 ("save the invoice-payment pattern to an l4 cookbook so future encodings can benefit from this point of reference"); the entry is decided by Claude 2026-12-17, pending Meng's review.
+Meng suggested this pattern on 2026-12-12 ("i guess once we get this right we can save the invoice-payment pattern to an l4 cookbook so future encodings can benefit from this point of reference"); the entry is decided by Claude 2026-12-17, pending Meng's review.
 
 **See** [state-ledger.md](../state-ledger.md) for `COMMIT` and `RECALL ALL`; `doc/reference/regulative/consequences.md` in the l4-ide repository, the list headed "What this does **not** promise", for which orders of reads and records a `RAND` or an `ROR` refuses.
