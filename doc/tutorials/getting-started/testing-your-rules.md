@@ -292,6 +292,7 @@ Result:
     BREACH
     BY Borrower
     BECAUSE "the loan was not repaid on time"
+    AT 30
 ```
 
 The `BECAUSE` text in the rule appears in the breach report, so write it for the person who will read it.

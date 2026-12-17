@@ -38,7 +38,7 @@
 --   not followed: the run-time check covers them.
 -- * Literal cell names only, matched by ledger kind: a @RECALL OFFICIAL's@
 --   against a @COMMIT@ or @ATTEST@, and a @RECALL@ or @RECALL p's@ against a
---   @RECORD@ or @RECORD p's@ (@NOTIFY@), by cell name, since the party is a
+--   @RECORD@ or @RECORD p's@ (@ADVISE@), by cell name, since the party is a
 --   run-time value.
 module L4.Lint.SiblingReads
   ( SiblingRead (..)
@@ -46,6 +46,8 @@ module L4.Lint.SiblingReads
   , siblingReads
     -- * For the run-time check's walk over an unrun @ROR@ alternative
   , writeSitesIn
+  , refusesIn
+  , barriersIn
   , namesIn
   , actionExprs
   , deontonExprs
@@ -289,7 +291,7 @@ qualifierOf = fmap \ case
 writeVerbOf :: Bool -> Maybe (Expr Resolved) -> Text
 writeVerbOf isOfficial mParty
   | isOfficial    = "COMMIT"
-  | isJust mParty = "NOTIFY"
+  | isJust mParty = "ADVISE"
   | otherwise     = "RECORD"
 
 -- | Every write an expression makes itself, literal cell or not, for the
@@ -303,6 +305,20 @@ writeSitesIn e =
   , let cellName = case cellE of
           Lit _ (StringLit _ c) -> Just c
           _                     -> Nothing ]
+
+-- | Does the expression hold a @REFUSE@ anywhere inside it? For the walk
+-- that keeps an @ROR@ whose alternatives could refuse off the in-step path
+-- (NORM-LOG-SPEC N17; card S1's held refusal is not built yet).
+refusesIn :: Expr Resolved -> Bool
+refusesIn e = not (null [ () | Refuse {} <- Optics.toListOf cosmosExpr e ])
+
+-- | Does the expression hold an @EVERY … ONCE …@ barrier anywhere inside
+-- it? For the same walk: a barrier runs its members one after another over
+-- the whole stream, so in an @ROR@ run in step it could not report a breach
+-- until its stream ended (NORM-LOG-SPEC N17; barrier members in step are
+-- the S2 build's PR 3b).
+barriersIn :: Expr Resolved -> Bool
+barriersIn e = not (null [ () | Regulative _ MkDeonton {join = Just JoinOnce {}} <- Optics.toListOf cosmosExpr e ])
 
 -- | The expressions an act holds (its @PROVIDED@, its arguments), for the
 -- same walk.

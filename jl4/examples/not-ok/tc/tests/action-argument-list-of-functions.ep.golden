@@ -1,0 +1,38 @@
+-- A value that holds a function is not comparable either: comparing two lists
+-- compares their elements. R7 refuses a pinned value whose type has a function
+-- type among the arguments of a type application (a LIST OF functions, a
+-- MAYBE one), with `check/action-pattern-not-comparable` alone.
+--
+-- `pipeline` is a list of functions and `maybe step` holds one. The list of
+-- numbers in the last rule is comparable, and checks.
+--
+-- The field types of a record are not read: a pinned value of a record type that
+-- has a function field is not refused here (spec "Limits of this change").
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    apply  HAS fs IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
+    try    HAS f  IS A MAYBE (FUNCTION FROM NUMBER TO NUMBER)
+    total  HAS xs IS A LIST OF NUMBER
+
+bump MEANS GIVEN x YIELD x PLUS 1
+
+pipeline MEANS LIST bump, bump
+
+`maybe step` MEANS JUST bump
+
+`some numbers` MEANS LIST 1, 2
+
+GIVETH A DEONTIC Actor Action
+`names a list of functions` MEANS
+    PARTY Buyer MUST apply pipeline WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a maybe of a function` MEANS
+    PARTY Buyer MUST try `maybe step` WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a list of numbers` MEANS
+    PARTY Buyer MUST total `some numbers` WITHIN 30 HENCE FULFILLED LEST BREACH

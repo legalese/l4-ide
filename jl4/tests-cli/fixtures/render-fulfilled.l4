@@ -1,0 +1,330 @@
+-- smucclaw/l4-ide#1165: FULFILLED is a keyword of the language, not a word of the text.
+-- A result of FULFILLED ends the sentence with no word of its own: an ELSE or
+-- OTHERWISE arm that owes nothing prints no arm, and so does a HENCE that owes
+-- nothing, or a LEST after MAY, where FULFILLED is the default. After MUST, SHANT
+-- and DO the default of a LEST is BREACH, so a LEST FULFILLED there says that
+-- missing the deadline is harmless, and the text says it. The JSON form still says
+-- which arm is fulfilled.
+IMPORT prelude
+
+DECLARE Role IS ONE OF Alpha, Beta, Gamma
+-- A constructor no rule names, with a Hebrew wording, so that a Hebrew render puts
+-- the renderer's own words in Hebrew.
+DECLARE Note IS ONE OF
+  `a note`
+    @nlg:he הערה
+DECLARE Act IS ONE OF `keep the file`, `send the notice`
+
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a conditional duty` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`several branches` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN PARTY Beta MUST `send the notice`
+    OTHERWISE FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a duty that ends either way` MEANS
+  PARTY Alpha MUST `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+-- A result of FULFILLED that is not the last of its ladder stays, in words.
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a duty that is waived first` MEANS
+  IF `the file is sensitive`
+  THEN FULFILLED
+  ELSE PARTY Alpha MUST `keep the file`
+
+-- A ladder or a CONSIDER whose results are all short reads as a table; one that
+-- ends in FULFILLED has no row for it.
+GIVETH A DEONTIC Role Act
+`the first duty` MEANS PARTY Alpha MUST `keep the file`
+
+GIVETH A DEONTIC Role Act
+`the second duty` MEANS PARTY Beta MUST `send the notice`
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a table of branches` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN `the first duty`
+    IF `the sender is a party` THEN `the second duty`
+    OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a table of cases` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN `the first duty`
+  WHEN Beta THEN `the second duty`
+  WHEN Gamma THEN `the first duty`
+  OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a short consider` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  OTHERWISE FULFILLED
+
+-- A LEST FULFILLED after MAY is the default, so it reads as no LEST; after SHANT
+-- and DO it is not, and it reads as what it says.
+GIVETH A DEONTIC Role Act
+`a permission that lapses` MEANS
+  PARTY Alpha MAY `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a prohibition that is waived` MEANS
+  PARTY Alpha SHANT `send the notice` WITHIN 30
+  LEST FULFILLED
+
+GIVETH A DEONTIC Role Act
+`a bare action that is waived` MEANS
+  PARTY Alpha DO `keep the file` WITHIN 30
+  HENCE FULFILLED
+  LEST FULFILLED
+
+-- A LEST that is written out as BREACH is the default, and changes nothing.
+GIVETH A DEONTIC Role Act
+`a duty with its breach written out` MEANS
+  PARTY Alpha MUST `keep the file` WITHIN 30
+  LEST BREACH
+
+-- Whichever way the condition goes, nothing further is owed.
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a condition that decides nothing` MEANS
+  IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED
+
+-- A contract inside another expression is written out as one sentence, which is also
+-- its leaf in the JSON form, and it loses its HENCE FULFILLED in both.
+GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
+`a contract inside an expression` MEANS
+  GIVEN due YIELD
+    PARTY Alpha MUST `keep the file` WITHIN due HENCE FULFILLED LEST BREACH
+
+-- Whatever a CONSIDER matches, or however two conditions fall, nothing further is
+-- owed, so neither the cases nor the conditions are read out.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a consider that decides nothing` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN FULFILLED
+  WHEN Beta THEN FULFILLED
+  OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`nested conditions that decide nothing` MEANS
+  IF `the file is sensitive`
+  THEN IF `the sender is a party` THEN FULFILLED ELSE FULFILLED
+  ELSE FULFILLED
+
+-- A last arm that owes nothing at any depth is left out, like a bare FULFILLED.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a last arm that decides nothing` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE CONSIDER `the role`
+       WHEN Alpha THEN FULFILLED
+       OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`two results that owe nothing` MEANS
+  IF `the file is sensitive`
+  THEN FULFILLED RAND FULFILLED
+  ELSE FULFILLED
+
+-- The sentence of a contract inside an expression says FULFILLED in words too,
+-- after THEN, after MUST's LEST, in a RAND and in a case.
+GIVETH A FUNCTION FROM NUMBER TO DEONTIC Role Act
+`results that owe nothing inside an expression` MEANS
+  GIVEN due YIELD
+    IF due GREATER THAN 1
+    THEN FULFILLED
+    ELSE (PARTY Alpha MUST `keep the file` WITHIN due LEST FULFILLED) RAND FULFILLED
+
+GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
+`a case inside an expression` MEANS
+  GIVEN who YIELD
+    CONSIDER who
+    WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+    WHEN Beta THEN FULFILLED
+    OTHERWISE FULFILLED
+
+-- With no OTHERWISE a Gamma has no answer, so the cases are listed and not read
+-- as owing nothing.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a consider with no otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN FULFILLED
+  WHEN Beta THEN FULFILLED
+
+-- Beside such cases the last arm is said: left out, each of these would be a
+-- condition over results that owe nothing.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a last arm after an open consider` MEANS
+  IF `the file is sensitive`
+  THEN CONSIDER `the role`
+       WHEN Alpha THEN FULFILLED
+       WHEN Beta THEN FULFILLED
+  ELSE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`an otherwise after an open consider` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN CONSIDER `the role`
+                                    WHEN Alpha THEN FULFILLED
+                                    WHEN Beta THEN FULFILLED
+    OTHERWISE FULFILLED
+
+GIVEN `the first role` IS A Role, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`an outer otherwise after an open consider` MEANS
+  CONSIDER `the first role`
+  WHEN Alpha THEN CONSIDER `the role`
+                  WHEN Alpha THEN FULFILLED
+                  WHEN Beta THEN FULFILLED
+  OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a ror of results that owe nothing` MEANS
+  IF `the file is sensitive`
+  THEN FULFILLED ROR FULFILLED
+  ELSE FULFILLED
+
+-- An arm that owes nothing just before a last arm that owes nothing goes with it:
+-- kept, it would name the one case in which nothing is owed and pass over the rest.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`an arm before an otherwise` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    OTHERWISE FULFILLED
+
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`a case before an otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  WHEN Beta THEN FULFILLED
+  OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`every arm but the first` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    IF `the file is sensitive` THEN (IF `the sender is a party` THEN FULFILLED ELSE FULFILLED)
+    OTHERWISE FULFILLED
+
+-- Only the arms next to the last one go: a later duty keeps the arm before it.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`an arm in the middle` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    IF `the file is sensitive` THEN PARTY Beta MUST `send the notice`
+    OTHERWISE FULFILLED
+
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN
+GIVETH A DEONTIC Role Act
+`a last arm that owes something` MEANS
+  BRANCH
+    IF `the file is sensitive` THEN PARTY Alpha MUST `keep the file`
+    IF `the sender is a party` THEN FULFILLED
+    OTHERWISE PARTY Beta MUST `send the notice`
+
+-- Left out, the last arm would leave the open CONSIDER as the last thing said.
+GIVEN `the file is sensitive` IS A BOOLEAN, `the sender is a party` IS A BOOLEAN, `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`an open consider before the last arm` MEANS
+  IF `the file is sensitive`
+  THEN PARTY Alpha MUST `keep the file`
+  ELSE IF `the sender is a party`
+       THEN CONSIDER `the role`
+            WHEN Alpha THEN FULFILLED
+            WHEN Beta THEN FULFILLED
+       ELSE FULFILLED
+
+GIVETH A FUNCTION FROM Role TO DEONTIC Role Act
+`an earlier case inside an expression` MEANS
+  GIVEN who YIELD
+    CONSIDER who
+    WHEN Beta THEN FULFILLED
+    WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+    OTHERWISE FULFILLED
+
+-- With no OTHERWISE there is no last arm to drop, so nothing beside it is.
+GIVEN `the role` IS A Role
+GIVETH A DEONTIC Role Act
+`cases with no otherwise` MEANS
+  CONSIDER `the role`
+  WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+  WHEN Beta THEN FULFILLED
+
+-- l4 nlg reads the same places the text leaves out.
+#EVAL IF TRUE THEN PARTY Alpha MUST `keep the file` ELSE FULFILLED
+#EVAL PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
+#EVAL PARTY Alpha MAY `keep the file` WITHIN 30 HENCE FULFILLED LEST FULFILLED
+#EVAL CONSIDER Alpha
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        OTHERWISE FULFILLED
+#EVAL CONSIDER Beta
+        WHEN Alpha THEN FULFILLED
+        OTHERWISE FULFILLED
+#EVAL IF TRUE THEN (IF FALSE THEN FULFILLED ELSE FULFILLED) ELSE FULFILLED
+#EVAL PARTY Alpha SHANT `send the notice` WITHIN 30 LEST FULFILLED
+#EVAL PARTY Alpha MAY `keep the file` WITHIN 30 LEST (IF FALSE THEN FULFILLED ELSE FULFILLED)
+#EVAL CONSIDER Alpha
+        WHEN Alpha THEN FULFILLED
+        WHEN Beta THEN FULFILLED
+#EVAL IF FALSE
+      THEN CONSIDER Alpha
+           WHEN Alpha THEN FULFILLED
+           WHEN Beta THEN FULFILLED
+      ELSE FULFILLED
+#EVAL BRANCH
+        IF FALSE THEN PARTY Alpha MUST `send the notice`
+        IF FALSE THEN FULFILLED
+        IF FALSE THEN (IF TRUE THEN FULFILLED ELSE FULFILLED)
+        OTHERWISE FULFILLED
+#EVAL CONSIDER Gamma
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        WHEN Beta THEN FULFILLED
+        OTHERWISE FULFILLED
+#EVAL BRANCH
+        IF FALSE THEN PARTY Alpha MUST `keep the file`
+        IF FALSE THEN FULFILLED
+        IF FALSE THEN PARTY Beta MUST `send the notice`
+        OTHERWISE FULFILLED
+#EVAL IF FALSE
+      THEN PARTY Beta MUST `send the notice`
+      ELSE IF FALSE
+           THEN CONSIDER Beta
+                WHEN Alpha THEN FULFILLED
+                WHEN Beta THEN FULFILLED
+           ELSE FULFILLED
+#EVAL CONSIDER Beta
+        WHEN Alpha THEN PARTY Alpha MUST `keep the file`
+        WHEN Beta THEN FULFILLED

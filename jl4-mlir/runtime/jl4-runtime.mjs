@@ -1071,7 +1071,10 @@ function deonticBreachToWire(b) {
   // duplicates), 'failures' (one object per failed obligation, in the same
   // order) and 'anchor' (the anchor's index into 'failures'). This runtime
   // models one obligation at a time (no RAND / EVERY), so its arrays are
-  // always the singleton of the scalar's failure, and 'anchor' is 0.
+  // always the singleton of the scalar's failure, and 'anchor' is 0. The
+  // reference adds 'provisional: true' only to a compound's breach (card S2
+  // of the Semantics Rulings bench, 2026-12-15), which never arises here, so
+  // this runtime never emits the key.
   if (b && b._deadlineMissed) {
     const d = b._deadlineMissed;
     // 'deadline' (absolute, = obligationStart + WITHIN) and 'timestamp'

@@ -1,0 +1,32 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+declared-breach-instant.l4:24:1-25:17:
+  DEONTIC BREACHED:
+    BREACH
+    BY Tenant
+    BECAUSE "rent unpaid"
+    AT 30
+declared-breach-instant.l4:28:1-29:30:
+  DEONTIC BREACHED:
+    BREACH
+    BY Tenant
+    BECAUSE "rent unpaid"
+    AT 2026-07-01, Wednesday
+declared-breach-instant.l4:32:1-33:36:
+  FULFILLED
+declared-breach-instant.l4:39:1-40:16:
+  DEONTIC BREACHED:
+    BREACH
+    AT 5
+declared-breach-instant.l4:48:1-49:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Tenant BECAUSE "no notice" AT 5
+    BY Landlord BECAUSE "no reply" AT 8
+declared-breach-instant.l4:53:1-54:36:
+  DEONTIC BREACHED:
+    BREACH
+    BY Tenant
+    BECAUSE "rent unpaid"
+    AT 30

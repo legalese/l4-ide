@@ -500,6 +500,15 @@ rorSelf compound = Text.unlines
   , "    PARTY P DOES go AT 10"
   ]
 
+-- | 'rorSelf' with the record made as a recipient-qualified @RECORD Q's@ and
+-- read as @RECALL Q's@, so the write is an ADVISE: the same refusal and the
+-- same warning, naming the write by that verb.
+rorSelfRecipient :: Text.Text -> Text.Text
+rorSelfRecipient =
+  Text.replace "RECALL OFFICIAL's `x`" "RECALL Q's `x`"
+    . Text.replace "COMMIT `x` IS TRUE" "RECORD Q's `x` IS TRUE"
+    . rorSelf
+
 -- | 'rorSelf' on a dated trace (Time Units U4): the same events on 5 and
 -- 10 June 2026, so the refusal names its instants as dates.
 rorSelfDated :: Text.Text
@@ -635,7 +644,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       -- X2: Alice reads at 65100, Bob buys at 65160, Alice reads at 65220
       for_ [("Alice, Bob" :: Text.Text, ab), ("Bob, Alice", ba)] \ (roll, outs) ->
         (roll, map (Text.takeWhile (/= '[')) (entriesOf "entries read" (outs !! 2)))
-          `shouldBe` (roll, ["NOTIFY `entries read` IS 1   ", "NOTIFY `entries read` IS 2   "])
+          `shouldBe` (roll, ["ADVISE `entries read` IS 1   ", "ADVISE `entries read` IS 2   "])
       map ledgerOf ab `shouldBe` map ledgerOf ba
 
     it "runs the distributive EVERY (no UPON EACH line) the same way, since it folds its members the same way" do
@@ -643,7 +652,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       ba <- run (distributive "Bob, Alice")
       (map isRefused ab, map isRefused ba) `shouldBe` (replicate 5 False, replicate 5 False)
       map (Text.takeWhile (/= '[')) (entriesOf "entries read" (ab !! 2))
-        `shouldBe` ["NOTIFY `entries read` IS 1   ", "NOTIFY `entries read` IS 2   "]
+        `shouldBe` ["ADVISE `entries read` IS 1   ", "ADVISE `entries read` IS 2   "]
       map ledgerOf ab `shouldBe` map ledgerOf ba
 
     it "reads the latest of two records made out of operand order (N12's probe), in either order" do
@@ -733,6 +742,12 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
           map (Text.takeWhile (/= '[')) (entriesOf "x" a') `shouldBe` ["COMMIT `x` IS TRUE   "]
         _ -> expectationFailure ("expected one directive each, got " <> show (refused, answered))
 
+    it "names a recipient-qualified write by its printed verb, ADVISE, in the refusal" do
+      refused <- run (rorSelfRecipient "`reads` ROR `writes`")
+      case refused of
+        [r] -> r `shouldMention` ["read each other's records", "`writes`", "never ran", "(ADVISE, line 6)"]
+        _ -> expectationFailure ("expected one directive, got " <> show refused)
+
     it "names a dated trace's instants as dates (Time Units U4)" do
       refused <- run rorSelfDated
       case refused of
@@ -763,6 +778,12 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       -- the alternative that makes the record comes first, so it always runs
       none <- warnings (rorInRand "(`b` ROR `a`) RAND `c`")
       none `shouldBe` []
+
+    it "names the write of a recipient-qualified RECORD by its printed verb, ADVISE" do
+      ws <- warnings (rorSelfRecipient "`reads` ROR `writes`")
+      [ (w.cell, w.readVerb, w.writeVerb) | w <- ws ] `shouldBe` [("x", "RECALL", "ADVISE")]
+      ts <- warningTexts (rorSelfRecipient "`reads` ROR `writes`")
+      ts `shouldSatisfy` all ("(ADVISE, line 6)" `Text.isInfixOf`)
 
     it "does not warn on a plain RAND or EVERY, whose operands run in step" do
       a <- warnings (dinner "`Alice's evening` RAND `Bob's evening`")

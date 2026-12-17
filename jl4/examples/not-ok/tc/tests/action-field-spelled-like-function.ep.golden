@@ -1,0 +1,47 @@
+-- A field name written as a placeholder in an action, when a function in scope
+-- has the same spelling, is `check/ambiguous-identifier`, and nothing else.
+--
+-- `sum` is a field of `pay invoice`, and `IMPORT prelude` brings in a function
+-- `sum`. `surcharge` is a field of `pay levy`, and this file defines a function
+-- `surcharge`. `amount due` is a field of `pay balance`, and this file defines a
+-- function `amount due` of a record. Each name has two meanings, the field and the
+-- function, and the checker cannot choose between them, so it says so and lists
+-- both. The note that the name "refers to" something is not written beside the
+-- error: the name has not been resolved.
+--
+-- Giving the placeholder another name makes all three rules check.
+--
+-- The golden for this file carries the position of the prelude's `sum`
+-- (`prelude.l4`, line:column), so an edit to the prelude that moves `sum`
+-- changes it.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay invoice` HAS sum IS A NUMBER
+    `pay levy`    HAS surcharge IS A NUMBER
+    `pay balance` HAS `amount due` IS A NUMBER
+
+DECLARE Invoice HAS net IS A NUMBER
+
+GIVEN x IS A NUMBER
+surcharge x MEANS x PLUS 1
+
+GIVEN inv IS AN Invoice
+GIVETH A NUMBER
+`amount due` inv MEANS inv's net TIMES 2
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a prelude function` MEANS
+    PARTY Buyer MUST `pay invoice` sum WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of this file` MEANS
+    PARTY Buyer MUST `pay levy` surcharge WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of a record` MEANS
+    PARTY Buyer MUST `pay balance` `amount due` WITHIN 30 HENCE FULFILLED LEST BREACH

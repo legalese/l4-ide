@@ -166,10 +166,12 @@ Under `RAND` both acts are required to fulfil, so both are listed; and either de
 breaches the whole, so nothing dominates breach. Under `ROR` it is the other way round: either act
 suffices to fulfil, so neither is listed; but the contract is breached only when **both**
 alternatives have been lost, so both deadlines are on every path to breach. (A single missed
-deadline under `ROR` leaves the other alternative open. `l4 run` on a `#TRACE` at that moment prints
-the lost alternative's breach `OR` the remaining obligation — the contract as a whole is not
-breached; `l4 lts` says so directly, `Standing: in progress`, and marks the lost alternative as no
-longer available.)
+deadline under `ROR` leaves the other alternative open, and the contract as a whole is not
+breached. `l4 run` on a `#TRACE` at that moment prints the remaining obligation alone, because the
+lost alternative is dropped; `l4 lts` says `Standing: in progress`. An `ROR` with an alternative
+that can make a record, refuse, read an unknown input or hold an `EVERY … ONCE ALL HAVE` still
+prints the lost alternative's breach `OR` the remaining obligation, and `l4 lts` marks the lost
+alternative as no longer available; see [RAND and ROR](consequences.md#rand-and-ror).)
 
 ### Every state, not only the ends
 

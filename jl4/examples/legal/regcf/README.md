@@ -296,8 +296,8 @@ The seven `#TRACE` directives residuate the obligation tail. Verbatim results:
 
 `advertising restriction` `an overreaching notice`, Issuer advertises at 10
   -> DEONTIC BREACHED: party Issuer who did action `advertise the terms of the offering`
-     at 10 surpassed the deadline of party Issuer who had to do obligatory action
-     MUST NOT `advertise the terms of the offering` before their deadline, which was at 10
+     at 10 violated the prohibition binding party Issuer who must not do the action
+     `advertise the terms of the offering` the violation was at 10
 
 `ongoing reporting obligation` (still reporting, 2 cycles), C-AR filed at 100
   -> PARTY Issuer

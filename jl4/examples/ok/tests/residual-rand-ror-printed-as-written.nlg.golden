@@ -1,0 +1,5 @@
+executing contract `px` and `qy10` at 0 with the following events: party `P` did `x` at 1
+executing contract `qy10` and `px` at 0 with the following events: party `P` did `x` at 1
+executing contract `px` and `qy10` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` or `qy10` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `qy10` or `px` at 0 with the following events: `WAITUNTIL` with 1

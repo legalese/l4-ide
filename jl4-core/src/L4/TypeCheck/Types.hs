@@ -71,10 +71,12 @@ data CheckState =
     , scopeMap     :: !ScopeMap
     , nlgMap       :: !NlgMap
     , descMap      :: !DescMap
-    , constBodies  :: !(Map Unique (Expr Resolved))
-      -- ^ Bodies of top-level nullary @DECIDE@/@MEANS@ constants, captured as
-      -- they are checked. Used by the rung-3 value-level actor-agreement check
-      -- to recover an action constant's actor field from its definition.
+    , constBodies  :: !(Map Unique ([Resolved], Expr Resolved))
+      -- ^ Bodies of @DECIDE@/@MEANS@ definitions, with their inputs, captured as
+      -- they are checked: every nullary one (an empty list of inputs), and the
+      -- top-level rules of this file (not those of an import). Used by the
+      -- rung-3 value-level actor-agreement check to recover an action's actor
+      -- field from its definition, and to read through a call to a rule.
     , sectionPaths :: !SectionPaths
     -- ^ For each defined 'Unique', the section stack (path from the module root
     -- down to the innermost enclosing section) at the point it was registered.
@@ -366,7 +368,7 @@ data CheckError =
     -- explorer reads it as its clock. Severity 'SInfo'.
     --
     -- Arguments: the stamp, and where it is written.
-  | ActionPatternNotComparable (Expr Name) (Type' Resolved)
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
     -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
@@ -380,7 +382,26 @@ data CheckError =
     -- placeholder as a name nothing else uses — are the same two R7 already
     -- offers for a reference that does not fit its slot.
     --
-    -- Arguments: the pinned expression as written, and its type.
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
+  | ActionPatternNotComparableHolds (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose type is not a function type
+    -- but holds one among the arguments of a type application: a @LIST OF@
+    -- functions. Comparing two lists compares their elements, and no function
+    -- can be compared. The field types of a record are not read.
+    --
+    -- Arguments: the pinned expression, as checked, and its type.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -609,6 +630,11 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NlgOmitsNoInput Text (Maybe SrcRange)
+    -- ^ A marker @%_name%@ in an @\@nlg@ sentence, which leaves an input out,
+    -- names no input of the rule, so it prints as written
+    -- (smucclaw\/l4-ide#1149; "L4.TypeCheck.Annotation"). Carries @name@ and
+    -- the marker's range.
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
@@ -1150,6 +1176,8 @@ checkErrorCode = \ case
   ActionPatternReference {}       -> "lint/action-pattern-reference"
   FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1204,6 +1232,8 @@ checkWarningCode = \ case
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
   NowInGuard {}                   -> "lint/now-in-provided"
+  -- smucclaw/l4-ide#1149 (code decided by Claude 2026-12-16, pending Meng's review)
+  NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
@@ -1319,6 +1349,8 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (FractionalTraceStamp _ r)        = r
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ArmingUnavailable e)             = rangeOf e
@@ -1336,6 +1368,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
   rangeOf (CheckWarning (NowInGuard _ mr)) = mr
+  rangeOf (CheckWarning (NlgOmitsNoInput _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r
@@ -2907,6 +2940,24 @@ speculate m = MkCheck $ \ e s ->
     )
   ]
 
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -3046,16 +3097,16 @@ softpruneWith merge m =
 --
 -- * The value is not only embedded in a larger expression. The body of a
 --   nullary @DECIDE@ is recorded in 'CheckState.constBodies', and
---   'L4.TypeCheck.subjectOfActionExpr' reads it back, by name, to find the
+--   'L4.TypeCheck.performerOfExpr' reads it back, by name, to find the
 --   actor of an action. A @WHERE@ local is checked while the rest of its
 --   definition, which reads it, is still part of the search, so two readings
 --   of an overloaded name that look alike must not be merged if that reader
---   would tell them apart. It reads the body through 'L4.TypeCheck.bodyRead'
---   and nothing else, and the key of a value ('L4.TypeCheck.headKey') is made
---   of what 'L4.TypeCheck.bodyRead' reads, down to the 'Unique's of a bare
---   name and of the arguments of an application. An outcome that recorded a
---   body since the check began is never merged ('stateKey'), whatever the
---   body is.
+--   would tell them apart. The key of a value ('L4.TypeCheck.headKey') is made
+--   of what that reader looks at of a body, down to the 'Unique's of a bare
+--   name and of the arguments of an application; the callee of a call is not
+--   in it, so two overloads that agree on every argument are merged. An outcome
+--   that recorded a body since the check began is never merged ('stateKey'),
+--   whatever the body is.
 --
 -- * The callers that read the head of the value call 'L4.TypeCheck.checkExprExact',
 --   which never merges.

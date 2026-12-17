@@ -1394,6 +1394,14 @@ residualWindow o t =
      Left te  -> foldMap (\ x -> [closingClause x]) te
      Right tv -> [ "WITHIN" <+> parensIfNeeded tv ])
 
+-- | A breach's first line. Card S2 of the Semantics Rulings bench
+-- (2026-12-15, condition 1): a breach whose decisive entries may still grow
+-- at its instant says so (the wording is assumed, not ruled).
+breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
+breachedHeader reason
+  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
+  | otherwise                             = "DEONTIC BREACHED:"
+
 -- | The result of a dated trace (Time Units card U4, accepted by Meng
 -- 2026-12-02), as the text printers show it: a residual's edges, and a
 -- breach's instants, as dates with their weekdays. Everything else prints
@@ -1408,24 +1416,77 @@ residualWindow o t =
 -- keywords that mean those instants in the source: an act AT the closing
 -- instant is in time, as one at a @BEFORE@ date is.
 prettyDatedNF :: Lazy.NF -> Text
-prettyDatedNF = docText . datedNF
+prettyDatedNF = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = renderDatedInstant, declaredAt = True }
+  , datedEdges = True
+  }
+
+-- | The result of any other trace, for the text surfaces that print a dated
+-- trace's result with 'prettyDatedNF': as 'prettyLayout' prints it, except
+-- that a declared breach says when it took effect (@BREACH BY Tenant BECAUSE
+-- "rent unpaid" AT 30@).
+--
+-- The text surfaces are the ones that share 'L4.EvaluateLazy.datedOr': @l4
+-- run@'s text, the editor message, the diagnostics @l4 run@ prints on standard
+-- error, and the REPL. @l4 run --json@'s @value@ and the state keys of @l4
+-- explore@ keep 'prettyLayout', which is 'printWithLayout' of the value and
+-- says nothing of the instant. Both are machine-readable output, and the
+-- state keys have never held a declared breach's instant, so adding it would
+-- split states that are one today. (@l4 explore@ does tell a missed deadline,
+-- or a violated prohibition, apart from another by its instant, but treats a
+-- declared breach the same whatever its instant.) That the instant goes in
+-- the text output is ruled by Meng 2026-12-15 (smucclaw/l4-ide#1167); which
+-- surfaces that covers is decided by Claude 2026-12-15, pending Meng's review.
+prettyNFText :: Lazy.NF -> Text
+prettyNFText = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = prettyRatio, declaredAt = True }
+  , datedEdges = False
+  }
+
+-- | Is this a value whose text can hold a declared breach: a breach, or a
+-- residual of two parts, one of which may be one? 'L4.EvaluateLazy.datedOr'
+-- sends these, and only these, through 'prettyNFText'; anything else prints as
+-- the caller's own printer prints it, a named-field printer included, which
+-- prints these two as 'printWithLayout' does. So a breach inside a list or a
+-- constructor says no instant: sending such a value here would print a record
+-- without its field names, which only the caller's printer has.
+carriesBreach :: Lazy.NF -> Bool
+carriesBreach = \ case
+  Lazy.MkNF Lazy.ValBreached{} -> True
+  Lazy.MkNF Lazy.ValROp{}      -> True
+  _                            -> False
+
+-- | How a residual prints, beyond what 'printWithLayout' does for any value.
+data ResidualStyle = ResidualStyle
+  { breach :: BreachStyle
+  , datedEdges :: Bool
+    -- ^ an obligation's edges as the absolute instants they stand for,
+    -- which only a dated trace's display copy has
+  }
+
+-- | A result's value as 'ResidualStyle' says. A value that is neither a
+-- breach nor a residual of two parts prints as 'printWithLayout' prints it,
+-- and, on a dated trace, an obligation's edges print as dates.
+prettyResidualNF :: ResidualStyle -> Lazy.NF -> Text
+prettyResidualNF st = docText . styledNF
  where
-  datedNF = \ case
-    Lazy.MkNF v -> datedValue v
+  styledNF = \ case
+    Lazy.MkNF v | st.datedEdges || breachOrRop v -> styledValue v
     nf          -> printWithLayout nf
-  datedValue :: Lazy.Value Lazy.NF -> Doc ann
-  datedValue = \ case
+  breachOrRop = \ case
+    Lazy.ValBreached{} -> True
+    Lazy.ValROp{}      -> True
+    _                  -> False
+  styledValue :: Lazy.Value Lazy.NF -> Doc ann
+  styledValue = \ case
     Lazy.ValBreached reason -> vcat
-      [ "DEONTIC BREACHED:"
-      , indent 2 $ printReasonForBreachWith renderDatedInstant reason
+      [ breachedHeader reason
+      , indent 2 $ printBreachWith st.breach reason
       ]
-    Lazy.ValObligation _env p a o t f l ->
+    Lazy.ValObligation _env p a o t f l | st.datedEdges ->
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ either printWithLayout datedValue l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , either printWithLayout datedValue r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin (either printWithLayout styledValue) op l r
     v -> printWithLayout v
   datedWindow
     :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
@@ -1447,6 +1508,56 @@ prettyDatedNF = docText . datedNF
     Lazy.ValDate day       -> Just (pretty (renderDatedInstant (fromInteger (dayNumberFromDay day))))
     Lazy.ValDateTime utc _ -> Just (pretty (renderDatedInstant (serialFromUTCTime utc)))
     _                      -> Nothing
+
+-- | The connective a residual prints between its two parts, as the contract
+-- was written: @RAND@ prints as @RAND@ and @ROR@ as @ROR@. Neither is @AND@ or
+-- @OR@: those join two true-or-false conditions, and a residual's parts are
+-- contracts (smucclaw/l4-ide#1167, ruled by Meng 2026-12-15). A residual of
+-- this kind is built from a @RAND@ or @ROR@ the source wrote, or, for @RAND@,
+-- from the members of an @EVERY@ that are still waiting, which run as one
+-- ('L4.EvaluateLazy.Machine.randFoldWHNF'); either way its parts are
+-- contracts, so no reading of it is a plain @AND@ or @OR@. One definition for
+-- the value printer and for 'prettyDatedNF', so the two cannot disagree.
+printRBinOp :: RBinOp -> Doc ann
+printRBinOp = \ case
+  ValROr  -> "ROR"
+  ValRAnd -> "RAND"
+
+-- | A residual of two parts, printed as its two parts with the connective
+-- between them. A part that is itself a residual of two parts is put in
+-- brackets, so that the line shows how the parts group: @(P ROR Q) RAND R@ is
+-- not @P ROR Q RAND R@, which the parser reads as @P ROR (Q RAND R)@, and a
+-- reader should not have to know the precedence of @RAND@ and @ROR@ to tell
+-- them apart. The one part left bare is the right part joined by the same
+-- connective, @P RAND Q RAND R@: @RAND@ and @ROR@ are right-associative, so
+-- that reads as the grouping it prints, and it is the chain that an @EVERY@'s
+-- waiting members make ('printRBinOp'). The same rule for the two printers
+-- that print a residual, the value printer and 'prettyResidualNF', which pass
+-- their own printer for a part. Bracketing is decided by Claude 2026-12-16,
+-- pending Meng's review (smucclaw/l4-ide#1167).
+printRJoin
+  :: (Either RExpr (Lazy.Value a) -> Doc ann)
+  -> RBinOp
+  -> Either RExpr (Lazy.Value a)
+  -> Either RExpr (Lazy.Value a)
+  -> Doc ann
+printRJoin printPart op l r = hsep
+  [ part False l
+  , printRBinOp op
+  , part True r
+  ]
+ where
+  part isRight p = case residualConnective p of
+    Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
+    _                                         -> printPart p
+  -- the connective a part joins its own parts with, if it is a residual of
+  -- two parts: one already built, or the @RAND@ or @ROR@ expression that has
+  -- not run yet
+  residualConnective = \ case
+    Left RAnd{}                 -> Just ValRAnd
+    Left ROr{}                  -> Just ValROr
+    Right (Lazy.ValROp _ o _ _) -> Just o
+    _                           -> Nothing
 
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
@@ -1888,18 +1999,15 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
     Lazy.ValBreached reason        -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a o t f l ->
       -- A run-time obligation always binds one party (phase 1: an EVERY
       -- never reaches the machine), so there is no join line to print.
       prettyObligation ("PARTY" <+> printWithLayout p) a (residualWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ printWithLayout l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , printWithLayout r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin printWithLayout op l r
     -- An armed-but-unrun EVERY prints back as the source form: it has not met
     -- an event stream yet, so its cast has not been drawn (see 'ValQuantified').
     Lazy.ValQuantified _env d -> printWithLayout d
@@ -2062,29 +2170,42 @@ instance LayoutPrinter BinOp where
     BinOpDatetimeInTz -> "DATETIME_IN_TZ"
 
 -- | A breach names every obligation that failed (R-T3, spec §6.1; per-entry
--- detail and no dedup RULED 2026-09-15). ONE failure prints exactly as it
--- always did. TWO OR MORE — both operands of a @RAND@\/@ROR@ lost, several
--- members of a barrier, or @BY LIST p, q@ — print one entry per failure, in
+-- detail and no dedup RULED 2026-09-15), except that a lost @ROR@ names only
+-- the operands that decide it (card S4, 2026-12-16). ONE failure prints
+-- exactly as it always did. TWO OR MORE — both operands of a @RAND@ lost, or
+-- of an @ROR@ lost at one instant, several members of a barrier, or
+-- @BY LIST p, q@ — print one entry per failure, in
 -- operand \/ roll order, each with its own action and deadline or its own
 -- @BECAUSE@, so a reader can see the two ways.
 --
 -- Under a missed-deadline anchor the revealing event's three lines vouch for
--- the ANCHOR only — the event at that stamp surpassed that one deadline —
--- so the anchor prints first in the singleton's own words, and the full
--- list follows under @and the breach names, in order@, a header that claims
--- nothing about when each entry was revealed (a barrier's later failures
--- are revealed by later events; the pass of 2026-09-15, round 2, found the
--- earlier @revealed the breach of@ header listing a deadline the event
--- could not have passed). Under a declared anchor there is no stamp to
--- vouch for anything: @BREACH@ followed by one @BY …@ line per entry.
+-- the ANCHOR only — the event at that stamp surpassed that one deadline, or
+-- broke that one prohibition — so the anchor prints first in the singleton's
+-- own words, and the full list follows under @and the breach names, in
+-- order@, a header that claims nothing about when each entry was revealed (a
+-- barrier's later failures are revealed by later events; the pass of
+-- 2026-09-15, round 2, found the earlier @revealed the breach of@ header
+-- listing a deadline the event could not have passed). Under a declared
+-- anchor there is no stamp to vouch for anything: @BREACH@ followed by one
+-- @BY …@ line per entry.
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
-  printWithLayout = printReasonForBreachWith prettyRatio
+  printWithLayout = printBreachWith BreachStyle { instant = prettyRatio, declaredAt = False }
 
--- | A breach's reason, its instants printed by the given renderer:
--- 'prettyRatio' everywhere ('printWithLayout'), and the date renderer for a
--- dated trace (Time Units U4, 'prettyDatedNF').
-printReasonForBreachWith :: LayoutPrinter a => (Rational -> Text) -> ReasonForBreach a -> Doc ann
-printReasonForBreachWith inst = \ case
+-- | How a breach's instants print.
+data BreachStyle = BreachStyle
+  { instant :: Rational -> Text
+    -- ^ how an instant is written: 'prettyRatio' everywhere
+    -- ('printWithLayout'), and the date renderer for a dated trace (Time
+    -- Units U4, 'prettyDatedNF')
+  , declaredAt :: Bool
+    -- ^ whether a declared breach (@BREACH BY p BECAUSE r@) says when it took
+    -- effect, @AT 30@. Only the text surfaces do ('prettyDatedNF',
+    -- 'prettyNFText'); a missed deadline and a violation always say theirs
+  }
+
+-- | A breach's reason, its instants printed as the style says.
+printBreachWith :: LayoutPrinter a => BreachStyle -> ReasonForBreach a -> Doc ann
+printBreachWith style = \ case
     DeadlineMissed ev'party ev'action ev'time blame -> vcat $
       [ "party"
       , i2 $ printWithLayout ev'party
@@ -2097,13 +2218,23 @@ printReasonForBreachWith inst = \ case
       <> together blame
       <> case blameList blame of
         _ :| [] -> []
-        fs -> "and the breach names, in order" : map (i2 . printFailure inst "") (NE.toList fs)
+        fs -> "and the breach names, in order" : map (i2 . printFailure style "") (NE.toList fs)
       where
         i2 = indent 2
         -- the singleton's six lines for a missed deadline; an anchor that is
         -- a declared breach under a missed-deadline stamp is not built by any
         -- constructor site (spec §6.1.1) but prints rather than crashes
         anchorLines = \ case
+          -- a broken prohibition is a violation at the instant of the act
+          -- that broke it, not a deadline that nobody met
+          MissedDeadline p action deadline _ | isProhibition action ->
+            [ "violated the prohibition binding party"
+            , i2 $ printWithLayout p
+            , "who must not do the action"
+            , i2 $ printProhibited action
+            , "the violation was at"
+            , i2 $ pretty (inst deadline)
+            ]
           MissedDeadline p action deadline t ->
             [ "surpassed the deadline of party"
             , i2 $ printWithLayout p
@@ -2119,14 +2250,23 @@ printReasonForBreachWith inst = \ case
                       , i2 $ pretty (inst t.effective) ]
                  else []
           f@DeclaredBreach {} ->
-            [ "revealed the breach of", i2 $ printFailure inst "" f ]
+            [ "revealed the breach of", i2 $ printFailure style "" f ]
     ExplicitBreach blame -> vcat $
       "BREACH" : case blameList blame of
-        DeclaredBreach mParty mReason _ :| [] ->
+        DeclaredBreach mParty mReason mTiming :| [] ->
           maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
           <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
-        fs -> map (printFailure inst "BY ") (NE.toList fs)
+          <> declaredInstant mTiming
+        fs -> map (printFailure style "BY ") (NE.toList fs)
     where
+      inst = style.instant
+      -- when a declared breach took effect, where the style asks for it and
+      -- the run gave the breach a clock to say it by. The effective instant,
+      -- not the observed one: when the breach took effect, not the tick that
+      -- showed it. That choice is decided by Claude 2026-12-15, pending
+      -- Meng's review (smucclaw/l4-ide#1167).
+      declaredInstant mTiming =
+        [ "AT" <+> pretty (inst t.effective) | style.declaredAt, Just t <- [mTiming] ]
       -- SEESAW (spec §6.1.2): the other entries that failed at the
       -- compound's instant — a tie, so the anchor is one of several, and
       -- no operand's position chose it. Nothing is printed for the
@@ -2134,14 +2274,37 @@ printReasonForBreachWith inst = \ case
       together blame = case blame.alsoDecisive of
         [] -> []
         is -> "and at the same instant" :
-          [ indent 2 (printFailure inst "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+          [ indent 2 (printFailure style "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+
+-- | Is this the action of a prohibition (@SHANT@, @MUST NOT@)? A failure on
+-- one is a violation, not a missed deadline: the prohibition is lost at the
+-- instant of the act that broke it ('L4.Evaluate.ValueLazy.Failure'). A
+-- broken prohibition is worded as a violation at its instant (smucclaw/
+-- l4-ide#1167, ruled by Meng 2026-12-15); the words themselves are decided
+-- by Claude 2026-12-15, pending Meng's review. A missed @MUST@ keeps its
+-- wording.
+isProhibition :: RAction Resolved -> Bool
+isProhibition a = a.modal == DMustNot
+
+-- | The action a prohibition forbids, without its @MUST NOT@, which the
+-- words around it already say: @gamble amt PROVIDED (amt GREATER THAN 100)@.
+printProhibited :: RAction Resolved -> Doc ann
+printProhibited MkAction {action, provided} =
+  hsep $ printActionPattern action : mprint "PROVIDED" provided
 
 -- | One failure of a compound breach, under a prefix (@BY @ under a declared
 -- anchor, nothing under a missed-deadline one). A party that owed an action
 -- gets its action and deadline on the lines below; a declared breach is one
 -- line, with its @BECAUSE@ if it has one; an entry that names nobody says so.
-printFailure :: LayoutPrinter a => (Rational -> Text) -> Doc ann -> Failure a -> Doc ann
-printFailure inst prefix = \ case
+printFailure :: LayoutPrinter a => BreachStyle -> Doc ann -> Failure a -> Doc ann
+printFailure style prefix = \ case
+  MissedDeadline p action deadline _ | isProhibition action -> vcat
+    [ prefix <> printWithLayout p
+    , indent 2 "who must not do the action"
+    , indent 4 $ printProhibited action
+    , indent 2 "the violation was at"
+    , indent 4 $ pretty (inst deadline)
+    ]
   MissedDeadline p action deadline _ -> vcat
     [ prefix <> printWithLayout p
     , indent 2 "who had to do obligatory action"
@@ -2149,9 +2312,14 @@ printFailure inst prefix = \ case
     , indent 2 "before their deadline, which was at"
     , indent 4 $ pretty (inst deadline)
     ]
-  DeclaredBreach mParty mReason _ ->
+  -- the effective instant, as in 'printBreachWith' (decided by Claude
+  -- 2026-12-15, pending Meng's review)
+  DeclaredBreach mParty mReason mTiming ->
     prefix <> maybe "(nobody named)" printWithLayout mParty
       <> maybe mempty (\r -> " BECAUSE" <+> printWithLayout r) mReason
+      <> (if style.declaredAt then foldMap (\t -> " AT" <+> pretty (inst t.effective)) mTiming else mempty)
+  where
+    inst = style.instant
 
 instance LayoutPrinter Lazy.NF where
   printWithLayout = \ case

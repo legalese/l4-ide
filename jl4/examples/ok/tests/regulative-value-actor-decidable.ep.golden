@@ -1,0 +1,213 @@
+-- The performer check refuses only what it can decide at check time (decided by
+-- Claude 2026-12-14, pending Meng): a party and a performer that are both known
+-- members of the party type, two different data constructors. Where either is
+-- something the check cannot see, an input of the rule, a local, a constant that
+-- is not defined as a bare constructor, a call, it says nothing: two different
+-- inputs may be equal at run time, and an input may be the very constructor the
+-- other side names. Every contract below is accepted for that reason, and every
+-- one of them was refused before it. The refusals that remain are in
+-- not-ok/tc/value-actor-decidable.l4.
+
+DECLARE Actor IS ONE OF Alice, Bob, Carol
+
+DECLARE Msg HAS
+    from IS AN Actor
+    to   IS AN Actor
+    body IS A STRING
+
+-- A rule whose inputs are listed in the order its act reads: sender first.
+GIVEN from IS AN Actor
+      to   IS AN Actor
+GIVETH A Msg
+send from to MEANS Msg OF from, to, "hi"
+
+-- An input in the performer slot may be the party.
+GIVEN x IS AN Actor
+GIVETH A DEONTIC Actor Msg
+`an input performs` x MEANS
+    PARTY Alice MUST send x Bob WITHIN 10
+
+-- An input as the party may be the performer.
+GIVEN w IS AN Actor
+GIVETH A DEONTIC Actor Msg
+`an input is the party` w MEANS
+    PARTY w MUST send Alice Bob WITHIN 10
+
+-- Two different inputs may be equal at run time.
+GIVEN p IS AN Actor
+      q IS AN Actor
+GIVETH A DEONTIC Actor Msg
+`two inputs` p q MEANS
+    PARTY p MUST send q Bob WITHIN 10
+
+-- A constant defined as a bare constructor is that constructor: Alice performs
+-- `act`, and `who` is Alice.
+who MEANS Alice
+
+act MEANS Msg OF who, Bob, "hi"
+
+GIVETH A DEONTIC Actor Msg
+`a constant performs` MEANS
+    PARTY Alice MUST act WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`a constant is the party` MEANS
+    PARTY who MUST send Alice Bob WITHIN 10
+
+#TRACE `a constant is the party` AT 0 WITH
+    AT 1 PARTY who DOES send Alice Bob
+
+-- A constant that is not a bare constructor has no value the check can see.
+GIVEN n IS A NUMBER
+GIVETH AN Actor
+pick n MEANS Alice
+
+picked MEANS pick 1
+
+GIVETH A DEONTIC Actor Msg
+`a computed party` MEANS
+    PARTY picked MUST send Bob Alice WITHIN 10
+
+-- A call in the performer slot is not skipped in favour of Bob, the recipient.
+GIVETH A DEONTIC Actor Msg
+`a call performs` MEANS
+    PARTY Alice MUST send (pick 1) Bob WITHIN 10
+
+-- EXACTLY changes nothing about that.
+GIVEN e IS AN Actor
+GIVETH A DEONTIC Actor Msg
+`exactly an input` e MEANS
+    PARTY Alice MUST EXACTLY (send e Bob) WITHIN 10
+
+-- A rule that lists its inputs recipient first. What it builds is sent by the
+-- sender, whichever order the inputs are listed or written in, and `sender`
+-- is Alice unless the call says otherwise.
+GIVEN recipient IS AN Actor
+      sender    IS AN Actor TYPICALLY Alice
+GIVETH A Msg
+`message to` recipient sender MEANS Msg sender recipient "hi"
+
+`bob writes to alice` MEANS `message to` WITH recipient IS Alice, sender IS Bob
+
+`a message to bob` MEANS `message to` WITH recipient IS Bob
+
+GIVETH A DEONTIC Actor Msg
+`bob writes` MEANS
+    PARTY Bob MUST `bob writes to alice` WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`alice writes by default` MEANS
+    PARTY Alice MUST `a message to bob` WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`alice writes, positionally` MEANS
+    PARTY Alice MUST `message to` Bob Alice WITHIN 10
+
+#TRACE `bob writes` AT 0 WITH
+    AT 1 PARTY Bob DOES `bob writes to alice`
+
+-- A rule that lists its inputs in the GIVEN order and builds its act the other
+-- way round, with no inputs written after its name. The call that leaves `sender`
+-- to its default, and the positional call, are both from Alice.
+GIVEN recipient IS AN Actor
+      sender    IS AN Actor TYPICALLY Alice
+GIVETH A Msg
+`write crossed` MEANS Msg sender recipient "x"
+
+GIVETH A DEONTIC Actor Msg
+`crossed, by default` MEANS
+    PARTY Alice MUST (`write crossed` WITH recipient IS Bob) WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`crossed, positionally` MEANS
+    PARTY Alice MUST `write crossed` Bob Alice WITHIN 10
+
+-- A rule whose body is a conditional is not read through: it is not a plain
+-- constructor application, so there is nothing to compare.
+GIVEN k IS A BOOLEAN
+      a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+`pick message` k a b MEANS IF k THEN Msg a b "x" ELSE Msg b a "x"
+
+GIVETH A DEONTIC Actor Msg
+`a conditional rule` MEANS
+    PARTY Bob MUST `pick message` TRUE Alice Bob WITHIN 10
+
+-- Nor is a rule defined by several clauses.
+DECLARE Mode IS ONE OF Plain, Crossed
+
+GIVEN m IS A Mode
+      a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+DECIDE `by mode` Plain a b IS Msg a b "x"
+DECIDE `by mode` Crossed a b IS Msg b a "x"
+
+GIVETH A DEONTIC Actor Msg
+`a rule by clauses` MEANS
+    PARTY Bob MUST `by mode` Crossed Alice Bob WITHIN 10
+
+-- An event whose performer field holds a call: the Bob after it is the
+-- recipient, and is not taken for the performer.
+GIVETH A DEONTIC Actor Msg
+`a call in an event` MEANS
+    PARTY Alice MUST send Alice Bob WITHIN 10
+
+#TRACE `a call in an event` AT 0 WITH
+    AT 1 PARTY Alice DOES Msg (pick 1) Bob "hi"
+
+-- A party type with a type parameter. When an obligation is checked, the
+-- argument of its party type has not been settled yet: a `GIVETH` names it, and
+-- the body is checked against that afterwards. So the check cannot tell a
+-- `Party NUMBER` from a `Party STRING`, and says nothing. Here `witness` is a
+-- `Party STRING`, which is not the party type of the contract, and the Second in
+-- it is not the performer: First is, in `by`.
+DECLARE Party a IS ONE OF
+    First
+    Second
+    Other HAS x IS AN a
+
+DECLARE Act HAS
+    by IS A Party NUMBER
+    to IS A Party NUMBER
+
+GIVETH A DEONTIC (Party NUMBER) Act
+`a first party acts` MEANS
+    PARTY First MUST Act First Second WITHIN 10
+
+DECLARE Witnessed HAS
+    witness IS A Party STRING
+    by      IS A Party NUMBER
+    to      IS A Party NUMBER
+
+GIVETH A DEONTIC (Party NUMBER) Witnessed
+`a first party acts before a witness` MEANS
+    PARTY First MUST Witnessed Second First Second WITHIN 10
+
+-- A constant, or a rule, declared after the obligation that names it is not read:
+-- the definitions are collected in the order of the file, as it is checked. These
+-- contracts are accepted though they are wrong when they run: `late` is Carol and
+-- the act is Alice's, `lateactor` is Alice and the party is Carol, and the rule
+-- that comes later builds an act Alice performs. Declared first, each is refused:
+-- see (1), (2) and (3) in not-ok/tc/value-actor-decidable.l4.
+GIVETH A DEONTIC Actor Msg
+`a party declared below` MEANS
+    PARTY late MUST send Alice Bob WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`a performer declared below` MEANS
+    PARTY Carol MUST send lateactor Bob WITHIN 10
+
+GIVETH A DEONTIC Actor Msg
+`a rule declared below` MEANS
+    PARTY Bob MUST `a rule that comes later` Alice Bob WITHIN 10
+
+late MEANS Carol
+
+lateactor MEANS Alice
+
+GIVEN a IS AN Actor
+      b IS AN Actor
+GIVETH A Msg
+`a rule that comes later` a b MEANS Msg a b "x"

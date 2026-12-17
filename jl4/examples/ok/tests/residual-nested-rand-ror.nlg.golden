@@ -1,0 +1,17 @@
+executing contract (`px` or `qy`) and `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` or (`qy` and `rz`) at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` and (`qy` or `rz`) at 0 with the following events: `WAITUNTIL` with 1
+executing contract (`px` and `qy`) or `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` and `qy` and `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` and `qy` and `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` or `qy` or `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract `px` or `qy` or `rz` at 0 with the following events: `WAITUNTIL` with 1
+executing contract (`px` or `qy`) and `rz` at 0 with the following events: party `P` did `x` at 2
+executing contract `px` or (`qy` and `rz`) at 0 with the following events: party `P` did `x` at 2
+executing contract `px` or (`qy` and `rz`) at 0 with the following events: `WAITUNTIL` with 1
+(`px` or `qy`) and `rz`
+`px` or (`qy` and `rz`)
+executing contract `line A` at 0 with the following events: `WAITUNTIL` with 0
+executing contract `line B` at 0 with the following events: `WAITUNTIL` with 0
+executing contract `line C` at 0 with the following events: `WAITUNTIL` with 0
+executing contract `line D` at 0 with the following events: `WAITUNTIL` with 0

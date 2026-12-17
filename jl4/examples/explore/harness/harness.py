@@ -1035,7 +1035,10 @@ class Harness:
         replay_file.write_text(text)
         r = run([self.l4.cmd[0], "run", "--fixed-now", FIXED_NOW, replay_file.name], cwd=d)
         (d / "l4-run.log").write_text(r.out + "\n--- stderr ---\n" + r.err)
-        blocks = self.run_blocks(r.out)
+        try:
+            blocks = self.run_blocks(r.out)
+        except ValueError as e:
+            return failed(f"{e}; see {d}/l4-run.log")
         kept = {(e["ledger"], e["cell"]): e["kept"] for st in g.states.values() for e in st["ledger"]}
         bad = []
         for path in paths:
@@ -1091,7 +1094,7 @@ class Harness:
                 continue
             body: list[str] = []
             j = i + 1
-            while j < len(lines) and not re.match(r"^(Ledger \(|Official record:|Trace:)", lines[j]):
+            while j < len(lines) and not re.match(r"^(Ledger \(|Ledger:$|Official record:|Trace:)", lines[j]):
                 body.append(lines[j][2:] if lines[j].startswith("  ") else lines[j])
                 j += 1
             while body and not body[-1].strip():
@@ -1099,18 +1102,38 @@ class Harness:
             ledgers: dict[str, list[tuple[str, str]]] = {}
             current = None
             for l in lines[j:]:
-                h = re.match(r"^Ledger \((.*)\):$", l)
+                h = re.match(r"^Ledger(?: \((.*)\))?:$", l)
                 if h:
-                    current = h.group(1)
+                    # a bare "Ledger:" is the anonymous own ledger (empty party key)
+                    current = h.group(1) or ""
                     continue
                 if l == "Official record:":
                     current = "OFFICIAL"
                     continue
+                if l == "Norm log:":
+                    current = "NORM LOG"  # FATE rows only, which no replay reads
+                    continue
                 if l.startswith("Trace:"):
                     break
-                e = re.match(r"^\s+(?:RECORD|COMMIT|ATTEST) `([^`]+)` IS (.*?)\s{3}\[", l)
-                if e and current:
-                    ledgers.setdefault(current, []).append((e.group(1), e.group(2)))
+                if l.strip() and not l[0].isspace():
+                    current = None  # some other section: its lines are not ledger rows
+                    continue
+                # `l4 run` prints each assignment row as RECORD (own ledger),
+                # ADVISE (a recipient-qualified RECORD; printed NOTIFY from #868
+                # until Meng's ruling of 2026-12-15, NORM-LOG-SPEC N5, renamed it)
+                # or COMMIT (official record; an ATTEST prints as COMMIT),
+                # and each norm-log row as FATE. Any other line in a ledger block
+                # (a new verb, a nested `a`'s `b` path) fails the replay by name
+                # rather than being dropped: a dropped row reads as an empty
+                # ledger and fails every replay with no word about why.
+                if current is None or not l.strip():
+                    continue
+                e = re.match(r"^\s+(RECORD|ADVISE|COMMIT) `([^`]+)` IS (.*?)\s{3}\[", l)
+                if e:
+                    if current != "NORM LOG":
+                        ledgers.setdefault(current, []).append((e.group(2), e.group(3)))
+                elif not re.match(r"^\s+FATE ", l):
+                    raise ValueError(f"l4 run printed a ledger line the harness does not read: {l.strip()!r}")
             res[int(m.group(1))] = ("\n".join(body), ledgers)
         return res
 

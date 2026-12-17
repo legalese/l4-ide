@@ -544,10 +544,10 @@ run-after.l4:526:1-529:32:
   FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 33), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:533:1-535:32:
-  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED AND FULFILLED
+  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED RAND FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 33), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:551:1-553:32:
-  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED AND FULFILLED
+  PARTY Tenant OF "Alice" MUST Sign t WITHIN 0 HENCE FULFILLED RAND FULFILLED
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 3: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 30), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 run-after.l4:555:1-558:36:
   DEONTIC BREACHED:
@@ -582,11 +582,11 @@ run-after.l4:576:1-577:36:
       Smoke OF (Customer OF "Alice")
     at
       5
-    surpassed the deadline of party
+    violated the prohibition binding party
       Customer OF "Alice"
-    who had to do obligatory action
-      MUST NOT Smoke buyer
-    before their deadline, which was at
+    who must not do the action
+      Smoke buyer
+    the violation was at
       5
 run-after.l4:579:1-581:37:
   FULFILLED
@@ -767,7 +767,7 @@ run-after.l4:692:1-694:49:
   NOTE: This window closes at 13, before it opens at 38: both edges count from THE JOIN (the obligation's own clock here) and the opening offset is the larger. Drop the anchor from the WITHIN to count it from the instant the window opens, or make the closing offset at least the opening one — so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
   NOTE: PARTY Landlord OF "Ms Ng" did Smoke theLandlord at 10, before the window opened at 38: the prohibition had not started, so this is not a violation. It stays in force until 13, before the window opens, so nothing can violate it.
 run-after.l4:710:1-712:31:
-  PARTY Tenant OF "Alice" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED AND PARTY Tenant OF "Bob" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED
+  PARTY Tenant OF "Alice" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED RAND PARTY Tenant OF "Bob" MUST Sign t AFTER 36 WITHIN -10 HENCE FULFILLED
   NOTE: This window closes at 30, before it opens at 40: the join line's WITHIN bounds each member from the arming, and the member's AFTER opens later than that, so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)
   NOTE: PARTY Tenant OF "Alice" did Sign t at 2, before the window opened at 40: the act does not count as performance. The obligation stays live, but its window closes at 30, before it opens, so no act can be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
   NOTE: PARTY Tenant OF "Bob" did Sign t at 4, before the window opened at 40: the act does not count as performance. The obligation stays live, but its window closes at 30, before it opens, so no act can be in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)

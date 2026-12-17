@@ -1907,11 +1907,16 @@ spec = describe "l4 explore" do
     it "an act in time carries no whose" do
       g <- exploreSrc soldSrc "sold" json []
       [ e | e <- edges "act" g, KM.member (Key.fromText "whose") e ] `shouldBe` []
-    it "a lost alternative of an OR is not a breach of the state: breached is false, nobody is listed, and the residual still starts with the breach" do
+    -- restated for NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): the
+    -- lost alternative is dropped, so the residual is the live one alone,
+    -- where before it still started with the breach
+    it "a lost alternative of an OR is not a breach of the state: breached is false, nobody is listed, and the residual is the live alternative alone" do
       g <- exploreSrc lostAlternativeSrc "lost" json []
-      let lost = [ s | s <- arrayOf "states" g, "DEONTIC BREACHED" `Text.isPrefixOf` maybe "" id (str "residual" s), bool "breached" s == Just False ]
+      let residual s = maybe "" id (str "residual" s)
+          lost = [ s | s <- arrayOf "states" g, "PARTY Cat MUST ship" `Text.isPrefixOf` residual s ]
       lost `shouldSatisfy` (not . null)
-      forM_ lost \ s -> strs "breach" s `shouldBe` Just []
+      forM_ lost \ s -> (bool "breached" s, strs "breach" s) `shouldBe` (Just False, Just [])
+      [ s | s <- arrayOf "states" g, "DEONTIC BREACHED" `Text.isPrefixOf` residual s, bool "breached" s == Just False ] `shouldBe` []
     it "a party the machine never forced is null, with the party as written beside it, and the breach it ends in names the value" do
       g <- exploreSrc computedPartySrc "computed" json []
       let lapsed = [ w | e <- edges "tick" g, Just (Aeson.Array ws) <- [KM.lookup (Key.fromText "whose") e], Aeson.Object w <- toList ws ]

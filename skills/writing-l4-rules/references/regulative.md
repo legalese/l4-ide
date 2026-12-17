@@ -116,6 +116,7 @@ Result:
     BREACH
     BY Seller
     BECAUSE "the goods were not delivered within 3 days"
+    AT 3
 ```
 
 Breach reasons are the thing a legal reviewer or a downstream system actually reads, so every example in this file carries one. `SKILL.md` states the same rule under "Model obligations and deadlines".
@@ -617,6 +618,7 @@ saleContract MEANS
     (WAITUNTIL 4)
 -- Result: DEONTIC BREACHED: BREACH BY Seller
 --         BECAUSE "the goods were not delivered within 3 days"
+--         AT 3
 ```
 
 ---

@@ -193,6 +193,7 @@ test-suite l4-cli-test
     CliTest.Blawx
     CliTest.Budgets
     CliTest.BuildIdentity
+    CliTest.BreachText
     CliTest.BuildVersion
     CliTest.Catala
     CliTest.Common
