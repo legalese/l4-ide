@@ -945,16 +945,23 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
         pure case r of
           -- The assertion fails there, which is what a counterexample is. Where
           -- the solver reached the failure as a raise and L4 reaches it as
-          -- FALSE, the encoding was stricter than L4 (a record is read whole,
-          -- not field by field, once it is passed to a rule: a documented limit),
-          -- which cannot hide a failure, so it is a counterexample with a note.
+          -- FALSE, the encoding was stricter than L4, which cannot hide a
+          -- failure, so it is a counterexample with a note. The one reason known
+          -- is that a record is read whole, not field by field, once it is
+          -- passed to a rule (a documented limit); where the script holds no
+          -- record, the note does not say it is that, as a wrong reason would
+          -- send a reader to look for a record that is not there.
           -- The reverse, the solver counting it defined where L4 raises, is
           -- an encoding too lenient, which could prove too much: a defect.
           -- (Decided by Claude 2026-12-04, pending Meng's review: this split of
           -- a disagreement into a refutation with a note and a defect.)
           EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
                   | Just SaysRaises <- says ->
-                      Refuted shown typed "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                      Refuted shown typed ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: "
+                        <> (if Map.null ob.obDatatypes
+                              then "this command reads it more strictly than L4 does, which cannot hide a failure"
+                              else "this command reads a record more strictly than L4 does, see the limits")
+                        <> ")")
                   | otherwise -> Refuted shown typed "the evaluator agrees: the assertion is FALSE there"
           EvRaised msg | agrees SaysRaises -> Refuted shown typed ("the evaluator agrees: the assertion raises there: " <> msg)
                        | otherwise -> mismatch ("says it raises there: " <> msg)

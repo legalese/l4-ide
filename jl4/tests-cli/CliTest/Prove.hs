@@ -818,6 +818,9 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 2
         verdictOf 6 sout `shouldBe` "refuted"
         unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+        -- no record is in the file, so the note does not blame one
+        unwords (rowFor 6 sout) `shouldSatisfy` ("this command reads it more strictly than L4 does" `isInfixOf`)
+        unwords (rowFor 6 sout) `shouldNotSatisfy` ("record" `isInfixOf`)
 
     it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
       withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
@@ -847,6 +850,8 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 4
       verdictOf 19 sout `shouldBe` "refuted"
       unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+      -- a record is in the file, and is the known reason
+      unwords (rowFor 19 sout) `shouldSatisfy` ("this command reads a record more strictly than L4 does" `isInfixOf`)
       verdictOf 22 sout `shouldBe` "ENCODING"
       unwords (rowFor 22 sout) `shouldSatisfy` ("the solver counted the assertion as undefined at x = 0, but the evaluator says it holds there" `isInfixOf`)
 
