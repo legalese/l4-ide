@@ -105,9 +105,9 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
     Map.size (snapshot ledger) `shouldBe` 0
     fmap showVal (readCell ["anything"] ledger) `shouldBe` Nothing
 
-  -- NORM-LOG-SPEC N18, option B of 2026-12-17, over hand-built stores. A path
+  -- NORM-LOG-SPEC N18 follow-up (TIMESHARE), over hand-built stores. A path
   -- is a list of (compound scope, operand index), innermost first
-  describe "which writes a settled ROR leaves for no operand (N18, option B)" $ do
+  describe "which writes a settled ROR leaves for no operand (N18 follow-up, TIMESHARE)" $ do
     let writer path = prov {operand = path, serial = 7}
         reached paths store = foldr (\ p -> storeReach p (IntSet.singleton 7)) store paths
         dropping = storeDrop Nothing [(1, 0)] emptyStore

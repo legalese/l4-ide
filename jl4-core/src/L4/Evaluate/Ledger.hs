@@ -352,7 +352,7 @@ storeDrop stamp alternatives store =
     here = MkSettle {stPosition = store.nextSerial, stStamp = stamp}
 
 -- | Would a plain @RECALL@ skip this entry once every settle so far applies
--- (N18, option B of 2026-12-17)? Only when every operand that reached the
+-- (N18 follow-up, TIMESHARE)? Only when every operand that reached the
 -- write lost: the path it was made on and each path it was served to passes
 -- through a dropped alternative. A write made outside every @ROR@ passes
 -- through none. That a path from outside every @ROR@ keeps an entry which
