@@ -1,1 +1,1 @@
-#EVAL NOT TRUE OR FALSE -- unstable refused this spelling when the page measured it and main accepts it, on purpose; since R-NOT-2 unstable reads it as (NOT TRUE) OR FALSE
+#EVAL NOT TRUE OR FALSE -- the shelf refused this when the page measured it and main up to build 112 accepted it; main refuses it from build 114, and since R-NOT-2 unstable reads it as (NOT TRUE) OR FALSE

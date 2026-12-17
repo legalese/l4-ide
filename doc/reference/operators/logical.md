@@ -126,7 +126,8 @@ GIVEN a IS A BOOLEAN, b IS A BOOLEAN
 
 The placement is the one Python gives `not`: looser than comparisons and arithmetic, tighter than `and` and `or`.
 It was ruled on 2026-12-17 (R-NOT-2, [SET-OPERATORS-SPEC §18.4](../../../specs/todo/SET-OPERATORS-SPEC.md)).
-A build made before that read `NOT` by [an older rule](#an-older-rule).
+This page describes the `unstable` prerelease track.
+The stable release, `main`, has [an older rule](#an-older-rule), as of 2026-12-17.
 
 With `a` and `b` both FALSE, so that the two readings give different answers:
 
@@ -169,11 +170,18 @@ A string directly after `NOT` stays inside the `NOT`, together with everything i
 
 #### An older rule
 
-Until R-NOT-2, `NOT` did not rank with the other operators: it took every operator that stood to its right, wherever it stood in the line, up to a connective that began in the `NOT`'s own column or further left. `NOT a AND b` on one line was refused for that reason (it would have read as `NOT (a AND b)`), and on several lines the columns decided.
+Before R-NOT-2, `NOT` did not rank with the other operators: it took every operator that stood to its right, wherever it stood in the line, up to a connective that began in the `NOT`'s own column or further left.
+The stable release, `main`, still reads it so, as of 2026-12-17.
 
-One thing in older code can change meaning: a `NOT a` with an `AND`, `OR`, `IMPLIES` or `UNLESS` on a later line that starts further right than the `NOT`. That connective used to be inside the `NOT`; now it is outside. L4 warns on every such `NOT` (`lint/not-reach-changed`) and shows both readings; see [A NOT with a connective on a deeper line](../errors/README.md#a-not-with-a-connective-on-a-deeper-line). The warning is a one-release transition aid.
+- On one line, `NOT a AND b` would read as `NOT (a AND b)`. From build 114 `main` refuses a `NOT` followed on its own line by `AND`, `OR` or `IMPLIES` for that reason (`check/negation-reaches-over-connective`). Builds up to 113 accept it and read it as `NOT (a AND b)`, with no message.
+- On several lines the columns decide, on `main` as before: a connective that starts further right than the `NOT` is inside it, and one that starts in the `NOT`'s column or further left is not.
 
-To mean the same on both rules, write the brackets: `NOT (a AND b)` for the group, `(NOT a) AND b` for the single operand.
+One thing changes meaning between the two: a `NOT a` with an `AND`, `OR`, `IMPLIES` or `UNLESS` on a later line that starts further right than the `NOT`.
+On `main` that connective is inside the `NOT`; on `unstable` it is outside.
+`unstable` warns on every such `NOT` (`lint/not-reach-changed`) and shows both readings; see [A NOT with a connective on a deeper line](../errors/README.md#a-not-with-a-connective-on-a-deeper-line).
+The warning is a one-release transition aid.
+
+To mean the same on both, write the brackets: `NOT (a AND b)` for the group, `(NOT a) AND b` for the single operand.
 
 ## IMPLIES
 

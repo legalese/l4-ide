@@ -17,9 +17,10 @@
 >   2026-09-15, A5 on 2026-09-16 — on the APPLIES bench and in chat; the marks are in §12.3.3.
 >   Nothing under §12.3 is implemented.
 > - §12.4 (**ANSWERED 2026-12-14**) rules that `UNLESS` means `AND NOT` and nothing more, which declines §6.1's "`UNLESS` with defeater semantics", and that a burden-of-proof construct, if L4 takes one on, is a construct of its own (R2).
->   Its R3, a prefix `UNLESS b` that means `NOT b`, is not built.
+>   Its R3, a prefix `UNLESS b` that means `NOT b`, is built on branch `feat/r-not-2-tight-not` and lands with that branch's pull request; it is not on `unstable` until then.
 > - §12.5 (the design: a loose `UNLESS` and a tight `NOT`) was planned by Meng by voice on 2026-12-14 and **RULED 2026-12-17**: `NOT` takes Python's placement (SET-OPERATORS-SPEC §18.4, R-NOT-2) and a leading `UNLESS` keeps precedence 1.
->   **Nothing in §12.4 or §12.5 is built.**
+>   **What §12.4 and §12.5 build, R3 and the leading `UNLESS` at precedence 1, is built on branch `feat/r-not-2-tight-not`, together with R-NOT-2's tight `NOT`.** > **It lands with that branch's pull request, and is not on `unstable` until then.**
+>   R1 and R2 build nothing.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
 > battle-tested target-side defeasibility mechanisms — and one ratified interchange standard —
@@ -1898,15 +1899,16 @@ A burden construct under R2 would attach where this `TRUE` stands.)
 Today's parser has only the infix form (`infixUnless`, precedence 1), so this is a new prefix form to build, with a regression fixture.
 Its reach is ruled in §12.5: a leading `UNLESS` keeps precedence 1.
 
-### 12.5 The design: a loose `UNLESS`, a tight `NOT`. Planned 2026-12-14; RULED 2026-12-17; NOT BUILT.
+### 12.5 The design: a loose `UNLESS`, a tight `NOT`. Planned 2026-12-14; RULED 2026-12-17; BUILT on `feat/r-not-2-tight-not`, lands with its pull request.
 
-**Status (2026-12-17): ruled, not built.**
+**Status (2026-12-17): ruled; built on `feat/r-not-2-tight-not`, and not on `unstable` until that branch's pull request lands.**
 The leading `UNLESS` at precedence 1 is built by the commit "parser: a bare UNLESS b means NOT b, with UNLESS's own precedence" on branch `feat/r-not-2-tight-not`, and lands with the pull request for R-NOT-2 (`SET-OPERATORS-SPEC.md` §18.4.1); it is not on `unstable` until that merges.
 Meng planned this design by voice on 2026-12-14.
 On 2026-12-17 he ruled the tight-`NOT` half as R-NOT-2 (`SET-OPERATORS-SPEC.md` §18.4), and ruled with the same trigger word that a leading `UNLESS` keeps precedence 1.
 The word was SKINNYJEANS, typed by Meng in the GM session at 2026-12-17T00:42:40Z.
 §18.4 records R-NOT-2's four answers and not the `UNLESS` half, so this section is where that half is recorded.
-Nothing is built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/main` have only the infix `UNLESS` (`jl4-core/src/L4/Parser.hs`, `infixUnless`), and §18.4 says "None of this is built."
+When it was ruled nothing was built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/main` had only the infix `UNLESS` (`jl4-core/src/L4/Parser.hs`, `infixUnless`), and §18.4 said "None of this is built."
+§18.4 now says the seven steps are built on the branch.
 
 **The design.**
 
@@ -1920,10 +1922,10 @@ Nothing is built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/mai
 - **R-NOT-1** (`SET-OPERATORS-SPEC.md` §18.1, RULED 2026-09-05) declined a tight `NOT`, made `NOT`'s reach a layout scope, and refused the one-line `NOT a AND b`.
   Its reason was that a flip would silently re-mean the group negations the corpus writes on purpose.
   The refusal (§18.3) is built on `unstable` and on `main`: #846 put it on `main` (merge `6fb0a08cfc`, 2026-12-05; `jl4-core/src/L4/TypeCheck.hs:193` on `origin/main` calls `detectSameLineNotReach`), and `main` has released it since build 114 (tag `l4-ide-build-114`, 2026-12-09).
-- **R-NOT-2** (§18.4, RULED 2026-12-17, not built) reopens the half that R-NOT-1 declined.
+- **R-NOT-2** (§18.4, RULED 2026-12-17, built on `feat/r-not-2-tight-not` and landing with its pull request) reopens the half that R-NOT-1 declined.
   It gives `NOT` Python's placement: tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, looser than comparisons.
   Meng's four answers were: Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 a one-release warning for a `NOT` that reached over a deeper-indented connective under the old rule; Q4 met, since #846 put the refusal on `main`.
-  Once built, it retires the one-line refusal and a `NOT` stops reaching over a deeper-indented connective (§18.4, its table and "What would make this true", step 4).
+  When it lands, it retires the one-line refusal and a `NOT` stops reaching over a deeper-indented connective (§18.4, its table and "What would make this true", step 4).
 - So this design is R-NOT-2, plus R3, plus the ruling that a leading `UNLESS` keeps precedence 1.
   R3's meaning, `UNLESS b` is `NOT b`, does not depend on R-NOT-2.
   What R-NOT-2 changes is how far `NOT` reaches, and a leading `UNLESS` reaches by its own precedence, whatever `NOT` does.
