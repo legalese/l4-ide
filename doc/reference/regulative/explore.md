@@ -324,7 +324,7 @@ Take `PARTY Post DO deliver`, which has no `WITHIN`, followed by `HENCE PARTY Bo
 The Body's deadline is fixed at day 30 whenever the letter is delivered, so delivery on day 31 leaves the Body no move that avoids the breach, and no tick leads there, because before delivery nothing has a deadline.
 The explorer therefore tries the delivery `AT 31` as well, and gets 5 states; on an `unstable` build of 2026-12-17, without this instant, it got 4 ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085)).
 A position that holds a deadline gets no such instant, whether the deadline is still ahead, has passed, or cannot be read.
-What lies further on is left to the tick, and that does not reach everything: two such cases are listed under "[Silent: not on the coverage line either](#silent-not-on-the-coverage-line-either)".
+What lies further on is left to the tick, and that does not reach everything: the coverage line names what it can of the rest, as "positions that differ only in the clock" ([below](#loud-the-exit-status-is-not-0-and-the-line-says-why)).
 
 The ties are found by running the contract, as everything else here is: the act is tried at the instants the position names, and the deadlines of the positions it leads to say, for each obligation, which moved with the act and which did not.
 It is never tried past `--until`.
@@ -363,7 +363,7 @@ A long deadline is therefore cheap under regions and expensive under a grid: `--
 **What the regions graph is.**
 It is an abstraction of contract time, and it says what it skipped.
 Two positions with the same order of deadlines and different gaps between them have different futures, so the order alone is not enough, and the only exact abstraction is the graph of every whole instant: `--grid 1`, below.
-Regions is the cheaper graph that tries to find every position the evaluator can reach, and where it knows it may not have (a chain tie, a fraction, the instant cap, a norm waiting behind a breach) the line says "UNTRIED" and never "nothing untried".
+Regions is the cheaper graph that tries to find every position the evaluator can reach, and where it knows it may not have (a chain tie, a fraction, the instant cap, a norm waiting behind a breach, positions merged across clocks) the line says "UNTRIED" and never "nothing untried".
 What `nothing untried` promises is narrower than that: every move the contract offers in a state was tried at every instant the scheme chose, and whatever was not tried is named.
 It does not promise that the graph holds every position the evaluator can reach: the scheme tries a sample of the instants and its state does not hold the clock, and the cases it is known to miss without saying so are listed under "Where the region scheme stops being exact".
 `--grid 1 --until N` is the graph of every whole instant up to a deadline or `N`, for a contract small enough.
@@ -661,7 +661,8 @@ A state with no edge of its own, one the exploration did not go past, gets no lo
 The question a lawyer often means is whether a party can be left with no way to comply.
 In NuSMV that is `SPEC EF (!breached & AX breached)`: some position is not in breach, and every step from it is; with `breached_by_` and a party, `AX` asks it of that party.
 It is true of the delivery contract in "[What the explorer tries](#what-the-explorer-tries)", because of the delivery on day 31, and of the Petitions Act model of Poland in `legalese/commons` under the literal reading of art. 7(2), but false under the purposive reading (measured 2026-12-17 with NuSMV 2.7.0).
-An answer of false is about the graph, so it is no stronger than the graph is complete ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
+An answer of false is about the graph, so it is no stronger than the graph.
+An `UNTRIED` entry says the graph is not complete, and the absence of one does not say that it is (the cases under "[Where the region scheme stops being exact](#silent-not-on-the-coverage-line-either)").
 The liveness properties that the in-process checker leaves `unknown` are for those tools to decide.
 
 A liveness property needs to know which actors are assumed to keep acting.
@@ -703,6 +704,20 @@ These are sorted by which signal carries them.
   A party that a section's `GIVEN` names is not affected, because the explorer reads the party back from the contract: `explore-actions/section-party.l4` explores to Bob's act, as its run has it.
 - **An act that applies a function local to the rule (exit 2).** `pay (f 3)`, with `f` an input of the rule or a function a `WHERE` defines, however it is applied (``pay (`twice` WITH y IS 3)``), is untried with ``the action applies `f`, a function local to the rule, which the what-if cannot supply``.
   It was untried on `unstable` too, but with the evaluator's `Internal error: f is not in scope. Please report this as a bug.` as its reason, over four lines (`jl4/tests-cli/fixtures/explore-actions/local-function.l4`, measured 2026-11-25).
+- **Positions that differ only in the clock are one state (exit 2).** The line has `UNTRIED` and `positions that differ only in the clock`.
+  Under `time by regions` the state holds no clock: it keeps the countdowns, which deadlines have passed, and the order they come in.
+  A position is explored from the earliest clock it was reached at, and a later arrival is taken for the same one.
+  That loses something when a day fixed in absolute time is still ahead, because the earlier arrival and the later one have different time left to it.
+  Take the delivery contract of "[What the explorer tries](#what-the-explorer-tries)" with a cure, `LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE`: delivery on day 31 and on day 36 print the same position, and the graph keeps day 31, after which the Body can still cure; after a delivery on day 36 it cannot.
+  A recurring duty running beside the delivery does the same, and so does a day already running beside a countdown that starts afresh.
+  `--grid 1` finds 15 positions with no way to comply on the cure contract (`--until 50`) and 60 on the recurring one (`--until 40`), where the default and `--chains` find none (measured 2026-12-17; both are in [legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
+  The entry counts the states where this can have happened and names the days.
+  It is raised only for an arrival the run actually tried: on the cure contract the default run tries no delivery late enough, and names a chain of acts instead; under `--chains` it raises this entry.
+  A day counts as one that may be fixed when the text writes it `OF` something or `BEFORE` a date, or when the lapse of such a deadline brings it into force.
+  `OF THE ARMING` counts too: it is measured from when the enclosing obligation was armed, which at the outset is a fixed day.
+  **It errs towards saying so**: it is raised where an arrival was dropped, a countdown had moved or a deadline had passed, and such a day was still ahead, and it does not check that anything was in fact lost.
+  On the explorer's own test contracts it also fires on some where no edge is missing against `--grid 1`.
+  The way out is `--grid 1` with `--until`, which keeps the clock in the state.
 - **A norm armed behind a breach (exit 2).** The coverage line has `UNTRIED` and `(unread)`, as above: a part of the contract that the evaluator is still waiting on after a breach, and that the explorer holds no obligation for.
   Nothing was explored from it, and the state is not called terminal.
 - **A bound stopped it (exit 3).** `frontier NOT exhausted`, with the number of states left.
@@ -831,13 +846,6 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   If Bob's purchase is not written into the contract, no exploration varies it, and no line says it was left out.
   The cure is to write it in, as `explore-example.l4` does.
 - **The times in a counterexample.** See above: the order is real and the clock times are the outset's.
-- **A position from which every move ends in breach, past a deadline that only the successor holds.**
-  The run without `--until` finds the one in the delivery contract under "[What the explorer tries](#what-the-explorer-tries)", and misses those of the two contracts in [legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088) (measured 2026-12-17, the same before the change that found the delivery one).
-  The first is a cure anchored to the deadline that lapsed (`LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE`): delivery on day 31 and on day 36 print the same position, the graph keeps day 31, from which the Body can still cure, and `--grid 1 --until 50` finds 15 positions with no way to comply where the default and `--chains` find none.
-  Under `--chains` no line names the miss.
-  The second is a recurring duty running beside the delivery (`RAND`): `--grid 1 --until 40` finds 60 such positions, the default and `--chains` none.
-  The default run names a chain for the recurring act, and `--chains` clears that entry.
-  Where it matters, use `--grid 1 --until N`, with N past the last deadline.
 - **Where the region scheme stops being exact.** Positions that differ only in the clock are merged under `time by regions` when the same deadlines have passed and the deadlines and openings come in the same order, and an act is tried only at the instants where something can change.
   Both are right while no guard reads the clock arithmetically, or compares it against a value the contract recorded, and the explorer does not check that none does.
   The line names the scheme and that is all it does.
@@ -852,10 +860,10 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   The explorer cannot tell the two apart without one more step of lookahead, so the note is raised for both and `--chains` clears the one that is not real: a loud false alarm, chosen over a silent miss (`own-lapse.l4` is the one that is not real).
   Checked against the enumeration of every act at every whole instant, by default and under `--chains`: the lapse of a deadline fixed at the outset (the cure of a lapse at 6 that an act ties with, including inside an `EVERY` fork and an `EVERY` barrier, a cure anchored to `THE DEADLINE`, and an act whose continuation arms the same deadline and the same cure again), and two lapses in a row from one when the act is done after the first lapse.
   Checked under `--chains` (by default the chain it needs is named, exit 2): a lapse of a deadline an act started, a recurring rent with a guarantor's cure, and an outset that is a literal date serial.
-  Not checked, and silent: (1) two lapses in a row from a deadline fixed at the outset when the act is done BEFORE the first lapse, because the tie is with the cure of the second lapse, which no state the act is tried in has seen yet; (2) a state whose text is the same at every clock although it holds an instant fixed in absolute time (a `WITHIN 10 OF 0` anchor, running or not, or the cure a lapse will arm) beside a fresh countdown: neither clock can do everything the other can, and only an earlier one is explored again; (3) a lapse whose cure reads the clock arithmetically.
-  For (1) and (2) the graph misses positions and the coverage line says `nothing untried`, by default and under `--chains`. The exception is a contract in which a chain is also left out: its note then says that `--chains` does not reach them and that `--grid 1` tries every whole instant up to a deadline or `--until`, but a contract without such a chain gets no warning. On the contracts that showed them (two lapses in a row; `WITHIN 10 OF 0` under a later branch, and the same anchor already running beside a fresh countdown; a cure armed by a lapse) `--grid 1` missed none (measured 2026-11-23), and where its window has no end it names the act whose grid points it could not finish.
+  Not checked, and silent: (1) two lapses in a row from a deadline fixed at the outset when the act is done BEFORE the first lapse, because the tie is with the cure of the second lapse, which no state the act is tried in has seen yet: an instant is never tried, so the merged-clock entry cannot see it; (2) a lapse whose cure reads the clock arithmetically.
+  For (1) the graph misses positions and the coverage line says `nothing untried`, by default and under `--chains`. The exception is a contract in which a chain is also left out: its note then says that `--chains` does not reach them and that `--grid 1` tries every whole instant up to a deadline or `--until`, but a contract without such a chain gets no warning. On the contracts that showed it `--grid 1` missed none (measured 2026-11-23).
   Two positions with one state key can be at different clocks, and a deadline anchored in absolute time prints the same at every clock, so the later one first found stood for the earlier one, which can still do more: a state reached again at an earlier clock is explored again from there.
-  The converse is not covered: a state first reached at an earlier clock and again at a later one is not explored again, and the later clock can do more when the state holds an instant fixed in absolute time that its text does not count down, beside a fresh countdown (the second gap above).
+  The converse is not covered: a state first reached at an earlier clock and again at a later one is not explored again, and the two can differ when a day fixed in absolute time is still ahead; that is the entry "[positions that differ only in the clock](#loud-the-exit-status-is-not-0-and-the-line-says-why)".
   (Read from the code, not measured, 2026-11-22: a deadline the explorer cannot read is listed as untried, so that case is loud; an opening it cannot read is left out without a word.)
   The exact graph, for a contract small enough, is `--grid 1`.
 
