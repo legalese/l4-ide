@@ -1,0 +1,104 @@
+§ `A NOT with a connective on a deeper line (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3)`
+
+-- Until R-NOT-2, a connective on a later line that started further right than
+-- a NOT was inside it. Now NOT binds tighter, so the connective is outside, and
+-- the program means something else. The parser says so.
+
+-- warned: AND further right than the NOT. Was NOT (a AND b); is (NOT a) AND b.
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+deeperAnd a b MEANS
+    NOT a
+        AND b
+
+-- warned: OR further right
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+deeperOr a b MEANS
+    NOT a
+        OR b
+
+-- warned: the operand is a bracketed group and the connective is still reached over
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+groupThenDeeper a b MEANS
+    NOT (a AND b)
+          OR b
+
+-- warned: UNLESS
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+deeperUnless a b MEANS
+    NOT a
+        UNLESS b
+
+-- warned: the NOT is not first on its line
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+inMiddle a b c MEANS
+    a AND NOT b
+              OR c
+
+-- not warned: the connective starts in the NOT's column
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+sameColumn a b MEANS
+    NOT a
+    AND b
+
+-- not warned: further left
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+shallower a b MEANS
+        NOT a
+    AND b
+
+-- not warned: brackets around the NOT
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+bracketedNot a b MEANS
+    (NOT a)
+        AND b
+
+-- not warned: the connective is inside the NOT's own brackets
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+wideSpelledOut a b MEANS
+    NOT (a
+        AND b)
+
+-- not warned: the connective is on the NOT's line (it was a check error before)
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+sameLine a b MEANS NOT a AND b
+
+-- not warned: a comparison on the next line is part of what NOT negates, as before
+GIVEN n IS A NUMBER
+comparison n MEANS
+    NOT n
+        EQUALS 0
+
+-- Each warning says which of two kinds it is. Everything above moves an
+-- operand that is not a string out of the NOT: "Value may change". Below,
+-- only quoted text moves out, and an inert string is the identity of its
+-- connective, so the value cannot change, but the tree does, and with it
+-- traces, ladder labels and `l4 render` text: "Rendering only".
+
+-- warned, rendering only
+GIVEN a IS A BOOLEAN
+inertOnly a MEANS
+    NOT a
+        ... "of the purchaser"
+
+-- warned, rendering only: a run of strings
+GIVEN a IS A BOOLEAN
+inertRun a MEANS
+    NOT a
+        ... "of the"
+        ... "purchaser"
+
+-- warned, value may change: a string, and then an operand that is not one
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+inertThenActive a b MEANS
+    NOT a
+        ... "of the purchaser"
+        ... b
+
+#EVAL deeperAnd FALSE FALSE
+#EVAL deeperOr FALSE FALSE
+#EVAL groupThenDeeper TRUE TRUE
+#EVAL deeperUnless FALSE FALSE
+#EVAL inMiddle TRUE FALSE FALSE
+#EVAL inertOnly FALSE
+#EVAL inertRun FALSE
+#EVAL inertThenActive TRUE FALSE

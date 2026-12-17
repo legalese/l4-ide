@@ -13,9 +13,9 @@ module L4.Parser.AnnotationWarning
 import Base
 import qualified Base.Text as Text
 
-import L4.Annotation (HasSrcRange (..))
+import L4.Annotation (HasSrcRange (..), emptyAnno)
 import L4.Lexer (LangTag (..))
-import L4.Parser.ResolveAnnotation (NlgWithSpan, Warning (..), WithSpan (..))
+import L4.Parser.ResolveAnnotation (NlgWithSpan, NotReachChange (..), Warning (..), WithSpan (..))
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import qualified L4.Print as Print
@@ -47,6 +47,9 @@ annotationWarningCode = \ case
   EndsBecauseAnnotationSameLine {}     -> "lint/ends-because-same-line"
   EndsBecauseAnnotationSuperseded {}   -> "lint/ends-because-superseded"
   EndsBecauseAnnotationNoLocation {}   -> "lint/annotation-without-location"
+  -- decided by Claude 2026-12-17, pending Meng's review: the transition
+  -- warning of SET-OPERATORS-SPEC §18.4 (R-NOT-2, Q3), one release only
+  NotReachChanged {}                   -> "lint/not-reach-changed"
 
 annotationWarningMessage :: Warning -> Text
 annotationWarningMessage = \ case
@@ -142,6 +145,7 @@ annotationWarningMessage = \ case
     "This @ends-because shares its line with another construct, so nothing carries it. Put it on a line of its own above the definition it is meant for."
   EndsBecauseAnnotationNoLocation _ ->
     "An @ends-because annotation has no source location. This might be an internal compiler error."
+  NotReachChanged change -> notReachChangedMessage change.payload
  where
   tagOf :: NlgWithSpan -> Text
   tagOf nlg = maybe "" (\ (MkLangTag t) -> t) (nlgLangTag nlg.payload)
@@ -184,3 +188,41 @@ annotationWarningSpan = \ case
   EndsBecauseAnnotationSameLine eb     -> Just eb.range
   EndsBecauseAnnotationSuperseded eb   -> Just eb.range
   EndsBecauseAnnotationNoLocation _    -> Nothing
+  NotReachChanged change               -> Just change.range
+
+-- | The transition warning for a tight @NOT@ (SET-OPERATORS-SPEC §18.4,
+-- R-NOT-2, Q3): what the @NOT@ negates now, what it used to negate, and the
+-- two spellings that keep each reading, and whether the value may change or
+-- only the rendering does ('valueMayChange'). Only the operand is printed;
+-- what follows the connective is not known here, and is written @…@.
+notReachChangedMessage :: NotReachChange -> Text
+notReachChangedMessage change = Text.unlines
+  [ "NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the " <> conn
+      <> " on line " <> Text.pack (show change.connectiveLine) <> " is no longer part of what this NOT negates."
+  , if change.valueMayChange
+      then "Value may change: an operand that is not a string moves out of the NOT."
+      else "Rendering only: what moves out of the NOT is quoted text, which does not change a rule's value, but a trace, a ladder diagram and `l4 render` show the NOT over less."
+  , "This NOT now negates only"
+  , ""
+  , "  " <> operand
+  , ""
+  , "and the whole reads as"
+  , ""
+  , "  (" <> negated <> ") " <> conn <> " …"
+  , ""
+  , "Until this release, a connective indented further right than its NOT was inside it, and this read as"
+  , ""
+  , "  NOT (" <> operand <> " " <> conn <> " …)"
+  , ""
+  , "If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes."
+  , "This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3)."
+  ]
+ where
+  conn = change.connective
+  -- Printed as the operand of a NOT, so that a group comes out bracketed:
+  -- @(a AND b)@, never @a AND b@.
+  negated = short (Print.prettyLayout (Not emptyAnno change.operand))
+  operand = fromMaybe negated (Text.stripPrefix "NOT " negated)
+  short t =
+    let flat = Text.unwords (Text.words t)
+    in if Text.length flat > 72 then Text.take 71 flat <> "…" else flat
