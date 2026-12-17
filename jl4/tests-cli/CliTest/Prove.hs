@@ -53,7 +53,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
-  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture :: FilePath
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -63,6 +63,7 @@ datesS2Fixture       = fixtureDir </> "prove" </> "dates-s2.l4"
 datesS120Fixture     = fixtureDir </> "prove" </> "dates-s120.l4"
 datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
 datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
+datesWrapFixture     = fixtureDir </> "prove" </> "dates-wrap.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -142,7 +143,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
-           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture
+           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture
+           , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -1945,3 +1947,28 @@ datesSpec bin = describe "dates" $ do
     verdictOf 9 sout `shouldBe` "proved"
     verdictOf 12 sout `shouldBe` "refuted"
     unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  -- The evaluator took a month or a day of 2^63 or more through `fromInteger` to
+  -- an Int, which wraps: 2^64 + 1 was 1, so DATE_FROM_DMY 1 18446744073709551617
+  -- 2020 was 1 January 2020. The lowering says it raises, as it does for any
+  -- month above 12, and now the evaluator does too.
+  it "raises, and does not wrap, at a day or a month that no Int holds" $ do
+    Output _ sout serr <- runL4 bin ["run", fixtureDir </> "date-from-dmy-wrap.l4"]
+    let out = filter (/= '\r') (sout <> serr)
+    forM_ [ "day=1, month=18446744073709551617, year=2020"
+          , "day=18446744073709551617, month=1, year=2020"
+          , "day=1, month=-18446744073709551615, year=2020" ] \invalid ->
+      out `shouldSatisfy` (("DATE_FROM_DMY produced an invalid date from " <> invalid) `isInfixOf`)
+    out `shouldNotSatisfy` ("DATE OF 1, 1, 2020" `isInfixOf`)
+    out `shouldSatisfy` ("DATE OF 31, 12, 2020" `isInfixOf`)
+    out `shouldSatisfy` ("DATE OF 1, 1, 100000000000000000000" `isInfixOf`)
+
+  it "refutes at a day or a month that no Int holds, where the evaluator and the encoding agree that the call raises" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesWrapFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [13, 16, 19] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there: DATE_FROM_DMY produced an invalid date" `isInfixOf`)
+      unwords (rowFor n sout) `shouldNotSatisfy` ("reads a record" `isInfixOf`)
+    verdictOf 22 sout `shouldBe` "proved"
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)

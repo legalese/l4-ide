@@ -511,9 +511,10 @@ So the fields are `Int` (a separate commit, reverted alone to get the Real field
 A solver that gives no answer in `--timeout` seconds leaves an assertion `unknown (timeout after Ns)`, and never proved; the tests pin that with a solver that hangs, since z3 no longer gives no answer on the fixture that used to.
 Writing the leap rule with SMT-LIB's own `mod` made z3 give no answer in 30 s on "29 February falls only in a year that 4 divides" (`dates-calendar.l4:22`), where the rule's own `MODULO` is written as `to_int` of a quotient; the lowering writes the leap rule as `MODULO` is written, and z3 takes 0.05 s.
 
-An evaluator quirk found, and not changed here: `DATE_FROM_DMY` converts its day and month with `fromInteger` to `Int`, so `DATE_FROM_DMY 1 18446744073709551618 2020` evaluates, to 1 February 2020 (measured 2026-12-17).
-The encoding counts it as raising.
-A counterexample at such a point would be reported as an `ENCODING DEFECT`, which is loud, and cannot turn into a wrong `proved`.
+An evaluator defect found, and fixed in this change: `DATE_FROM_DMY` took its day and month through `fromInteger` to an `Int`, which wraps modulo 2^64, so `DATE_FROM_DMY 1 18446744073709551617 2020` evaluated, to 1 January 2020 (measured 2026-12-17; the year is an `Integer` and does not wrap).
+The lowering says such a call raises, as it does for every month above 12, so a counterexample at one was an `ENCODING DEFECT` or a refutation with a wrong note.
+The evaluator now checks the day and the month as the Integers they are before it converts them, so the call raises like 30 February, and the lowering and the evaluator agree there.
+It could not have turned into a wrong `proved`: the encoding was the stricter of the two.
 
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
