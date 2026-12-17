@@ -411,13 +411,13 @@ describe('fs__create_file with content', () => {
     assert.equal(snap?.before, '')
   })
 
-  test('content needs fs.edit too, so it cannot bypass an ask', async () => {
+  test('creating a file is an edit, so it asks when edits do', async () => {
     assert.deepEqual(categoriesForCall('fs__create_file', { path: 'a' }), [
-      'fs.create',
+      'fs.edit',
     ])
     assert.deepEqual(
       categoriesForCall('fs__create_file', { path: 'a', content: 'x' }),
-      ['fs.create', 'fs.edit']
+      ['fs.edit']
     )
     const { d, interaction } = dispatcher({}, { 'fs.edit': 'ask' })
     interaction.autoDecision = 'deny'
@@ -784,7 +784,7 @@ describe('sensitive paths', () => {
   })
 
   test('never stays never', () => {
-    const made = dispatcher({}, { 'fs.create': 'never' })
+    const made = dispatcher({}, { 'fs.edit': 'never' })
     made.ws.requiresWriteApproval = () => true
     assert.equal(
       made.d.permissionFor(

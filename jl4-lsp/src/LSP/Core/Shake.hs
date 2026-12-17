@@ -70,6 +70,7 @@ module LSP.Core.Shake(
     IdeAction(..), runIdeAction,
 
     RecentlyVisualised (..), getMostRecentVisualisation, setMostRecentVisualisation, clearMostRecentVisualisation,
+    getRuleTab, setRuleTab, clearRuleTab,
 
     -- Exposed for testing.
     Q(..),
@@ -303,6 +304,11 @@ data ShakeExtras = ShakeExtras
     , loaderQueue :: TQueue (IO ())
       -- ^ Queue of loader actions to be run.
     , mostRecentlyVisualized :: TMVar RecentlyVisualised
+    , ruleTabs :: TVar (Map.Map (Text, Text) RecentlyVisualised)
+      -- ^ the rules drawn in tabs of their own, as a call drawn open opens
+      -- them, by their module's URI and the rule's name as drawn: what
+      -- their tabs' requests are answered from (the decision graph's own
+      -- is 'mostRecentlyVisualized')
     }
 
 data RecentlyVisualised = RecentlyVisualised
@@ -734,6 +740,7 @@ shakeOpen recorder lspSink mClientCapabilities debouncer
         -- Take one VFS snapshot at the start
         vfsVar <- newTVarIO =<< vfsSnapshot lspSink
         mostRecentlyVisualized <- newEmptyTMVarIO
+        ruleTabs <- newTVarIO Map.empty
         pure ShakeExtras{shakeRecorder = recorder, ..}
     shakeDb  <-
         shakeNewDatabase
@@ -1581,6 +1588,18 @@ setMostRecentVisualisation ideState = writeTMVar ideState.shakeExtras.mostRecent
 
 clearMostRecentVisualisation :: IdeState -> STM ()
 clearMostRecentVisualisation ideState = void $ tryTakeTMVar ideState.shakeExtras.mostRecentlyVisualized
+
+-- | A rule drawn in a tab of its own ('ruleTabs'), by its module's URI and its
+-- name as drawn.
+getRuleTab :: IdeState -> (Text, Text) -> STM (Maybe RecentlyVisualised)
+getRuleTab ideState k = Map.lookup k <$> readTVar ideState.shakeExtras.ruleTabs
+
+setRuleTab :: IdeState -> (Text, Text) -> RecentlyVisualised -> STM ()
+setRuleTab ideState k v = modifyTVar' ideState.shakeExtras.ruleTabs (Map.insert k v)
+
+-- | The tab is closed.
+clearRuleTab :: IdeState -> (Text, Text) -> STM ()
+clearRuleTab ideState k = modifyTVar' ideState.shakeExtras.ruleTabs (Map.delete k)
 
 updatePositionMapping :: IdeState -> VersionedTextDocumentIdentifier -> [TextDocumentContentChangeEvent] -> STM ()
 updatePositionMapping IdeState{shakeExtras = ShakeExtras{positionMapping}} VersionedTextDocumentIdentifier{..} changes =

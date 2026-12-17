@@ -1,13 +1,6 @@
 import { IRExpr } from '@repo/viz-expr'
 import * as VE from '@repo/viz-expr'
 
-import {
-  TrueValCSSClass,
-  FalseValCSSClass,
-  UnknownValCSSClass,
-} from '$lib/layout-ir/ladder-graph/node-styles.js'
-import type { UBoolValCSSClass } from '$lib/layout-ir/ladder-graph/node-styles.js'
-
 import { match } from 'ts-pattern'
 
 /********************************
@@ -30,7 +23,6 @@ export function toVEBoolValue(val: UBoolVal): VE.UBoolValue {
 
 interface UBoolV {
   $type: TrueVal['$type'] | FalseVal['$type'] | UnknownVal['$type']
-  getClasses(): UBoolValCSSClass[]
   toPretty(): string
 }
 
@@ -46,10 +38,6 @@ export class TrueVal implements UBoolV {
   $type: 'TrueV' = 'TrueV' as const
   constructor() {}
 
-  getClasses() {
-    return [TrueValCSSClass]
-  }
-
   toPretty() {
     return 'TRUE'
   }
@@ -58,10 +46,6 @@ export class TrueVal implements UBoolV {
 export class FalseVal implements UBoolV {
   $type: 'FalseV' = 'FalseV' as const
   constructor() {}
-
-  getClasses() {
-    return [FalseValCSSClass]
-  }
 
   toPretty() {
     return 'FALSE'
@@ -75,10 +59,6 @@ export function isUnknownVal(val: UBoolVal): val is UnknownVal {
 export class UnknownVal implements UBoolV {
   $type: 'UnknownV' = 'UnknownV' as const
   constructor() {}
-
-  getClasses() {
-    return [UnknownValCSSClass]
-  }
 
   toPretty() {
     return 'UNKNOWN'

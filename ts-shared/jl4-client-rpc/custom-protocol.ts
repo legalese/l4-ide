@@ -80,6 +80,8 @@ export interface QueryPlanRequestParams {
   fnName: string
   bindings: Record<string, boolean>
   verDocId: { uri: string; version: number }
+  /** In a rule's own tab, the rule (`l4/ruleLadder`); else the decision graph's. */
+  rule?: string
 }
 
 export type QueryAtom = {
@@ -117,7 +119,39 @@ export type QueryPlanResponse = {
   impact: Record<string, QueryImpact>
   impactByAtomId: Record<string, QueryImpact>
   note: string
+  /** The CONSIDERs whose answer still matters, each asked as one question. */
+  choices?: QueryChoice[]
+  /** Where evaluation stops, when the answers reach a CONSIDER with no WHEN for the case. */
+  stopsAt?: QueryStop | null
   ladder?: unknown
+}
+
+/** A CONSIDER where evaluation stops: it has no WHEN for the case given. */
+export type QueryStop = {
+  choiceId: number
+  label: string
+  /** The cases it leaves out: the case given is one of them. */
+  missing: string[]
+}
+
+/**
+ * A CONSIDER asked as one question. Answering it binds the atom of every
+ * lane: the chosen one's true, the others false.
+ */
+export type QueryChoice = {
+  choiceId: number
+  label: string
+  lanes: QueryLane[]
+  /** The cases the CONSIDER leaves out, as labels; one of them binds every lane false. */
+  missing?: string[]
+}
+
+export type QueryLane = {
+  unique: number
+  atomId: string
+  /** The pattern as written, or OTHERWISE. */
+  label: string
+  index: number
 }
 
 /**
@@ -142,6 +176,102 @@ export const QueryPlanRequestType = makeL4RpcRequestType<
   QueryPlanRequestParams,
   QueryPlanResponse | QueryPlanDecline
 >('l4/queryPlan')
+
+/****************************************
+    Wizard protocol extension
+*****************************************/
+
+/** What an input's value is, as Ask asks it and its value is written in JSON. */
+export type AskType =
+  | { kind: 'boolean' }
+  | { kind: 'number' }
+  | { kind: 'text' }
+  /** `"2026-12-16"` */
+  | { kind: 'date' }
+  /** `"10:30:00"` */
+  | { kind: 'time' }
+  /** `"2026-12-16T10:30:00Z"` */
+  | { kind: 'datetime' }
+  /** The case's name. */
+  | { kind: 'enum'; cases: string[] }
+  /** A case and its fields: the case's name for a case without fields, or
+   *  `{"Case": {its fields}}`. */
+  | {
+      kind: 'variant'
+      cases: { name: string; fields: { name: string; type: AskType }[] }[]
+    }
+  /** `null` for none, or the value. */
+  | { kind: 'maybe'; of: AskType }
+  | { kind: 'list'; of: AskType }
+  /** An object of the fields, by name. */
+  | { kind: 'record'; name: string; fields: { name: string; type: AskType }[] }
+  /** Any other type, as L4 prints it: its value as JSON. */
+  | { kind: 'other'; type: string }
+
+export type AskQuestion =
+  /** An input: its path (the input's name, then the fields read), how it reads, its type. */
+  | { kind: 'input'; path: string[]; label: string; type: AskType }
+  /** A box asked as it is drawn: yes or no. Its inputs are given, but it reads more. */
+  | { kind: 'box'; atomId: string; label: string }
+  /** A CONSIDER of something no input gives, asked by its cases. */
+  | { kind: 'choice'; choice: QueryChoice }
+
+export interface AskRequestParams {
+  fnName: string
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it; if the file has changed, the rule
+   *  named `fnName`. */
+  srcPos: { line: number; column: number }
+  /** The inputs given, by name; a record's fields one at a time, by name. */
+  values?: Record<string, unknown>
+  /** The answers to boxes and cases asked as they are drawn, by atomId. */
+  answers?: Record<string, boolean>
+}
+
+export type AskReply = {
+  /** The rule's answer, once what is given settles it. */
+  determined: boolean | null
+  /** The rule worked out from what is given, when that needs nothing that is not. */
+  value: boolean | null
+  /** The question to ask next: the query planner's. */
+  next: AskQuestion | null
+  /** Every question whose answer still matters, `next` first. */
+  open: AskQuestion[]
+  /** The boxes what is given settles, by atomId: for the decision graph. */
+  settled: Record<string, boolean>
+  /** Where evaluation stops, when what is given reaches a CONSIDER with no WHEN for the case:
+   *  the rule has no answer, and nothing is asked. */
+  stops?: QueryStop | null
+}
+
+/**
+ * A rule's decision graph, for a tab of its own: the rule a call drawn open calls (`call`, the
+ * call's box, in the graph of `verDocId`, or of `rule` when that graph is in a tab of its own),
+ * or, after an edit, the rule by its name as drawn (`name`, in its own document). The tab's
+ * requests then name the rule (`rule`), and are answered from this drawing. The answer is a
+ * `RenderAsLadderInfo`.
+ */
+export interface RuleLadderRequestParams {
+  verDocId: { uri: string; version: number }
+  call?: number
+  rule?: string
+  name?: string
+  simplify: boolean
+}
+
+export const RuleLadderRequestType = makeL4RpcRequestType<
+  RuleLadderRequestParams,
+  unknown
+>('l4/ruleLadder')
+
+/**
+ * The Wizard: the next question for a rule, from the inputs given so far. A rule that may refuse
+ * to answer is declined.
+ */
+export const AskRequestType = makeL4RpcRequestType<
+  AskRequestParams,
+  AskReply | QueryPlanDecline
+>('l4/ask')
 
 /****************************************
     Inspector protocol extensions

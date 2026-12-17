@@ -20,8 +20,10 @@ module L4.API
   , l4SemanticTokens
   , l4Eval
   , l4VisualizeByName
+  , editorImports
   , l4CodeLenses
   , l4EvalDirective
+  , evaluateImports
   , l4Definition
   , l4References
   ) where
@@ -45,6 +47,7 @@ import L4.TypeCheck (severity, prettyCheckErrorWithContext, applyFinalSubstituti
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext(..), Severity(..), Substitution)
 import L4.Print (prettyLayout, prettyLayoutNF, prettyTypeForDisplay, ConstructorFieldNames, extractConstructorFieldNames)
 import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), directiveLabel)
+import qualified L4.Syntax
 import L4.Diagnostic (evalResultSeverity, evalResultSuccess)
 import qualified L4.Diagnostic as Diagnostic
 import L4.Annotation (emptyAnno)
@@ -55,6 +58,7 @@ import L4.EvaluateLazy.Machine (prettyEvalException)
 import L4.TracePolicy (lspDefaultPolicy)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import qualified L4.Viz.Ladder as Ladder
+import L4.Viz.Lanes (missingCasesFrom)
 import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
 
@@ -636,6 +640,12 @@ prettyEvalResult fields  (EL.Reduction (EL.Reduced v))          = prettyLayoutNF
 --   "notFound": true  // indicates function no longer exists
 -- }
 -- @
+-- | The rules of the modules a file imports, drawn open in its ladders.
+editorImports :: TypeCheckWithDepsResult -> Map.Map L4.Syntax.Unique Ladder.Callee
+editorImports result = Ladder.importedCallees
+  [ (ri.riModuleName, ri.riUri, ri.riTypeChecked.substitution, ri.riTypeChecked.program)
+  | ri <- result.tcdResolvedImports ]
+
 l4VisualizeByName :: Text -> Text -> Int -> Text -> Bool -> Text
 l4VisualizeByName source uriText version functionName simplify =
   case checkWithImports emptyVFS source of
@@ -652,8 +662,9 @@ l4VisualizeByName source uriText version functionName simplify =
             [ "error" .= ("Type check error" :: Text)
             ]
         else
-          -- Use the URI from type checking result to ensure substitution lookup works correctly
-          case Ladder.visualizeByName result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          -- Use the URI from type checking result to ensure substitution lookup works correctly.
+          -- The editor's drawing: calls of the module's rules drawn open.
+          case fst <$> Ladder.editorLadderByName (editorImports result) (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)
@@ -676,12 +687,16 @@ l4VisualizeByName source uriText version functionName simplify =
 --     "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 },
 --     "command": {
 --       "id": "l4.visualize",
---       "title": "Visualize",
+--       "title": "Show decision graph",
 --       "arguments": [{ "uri": "...", "version": 0 }, "functionName", false]
 --     }
 --   }
 -- ]
 -- @
+--
+-- After it, on a rule exported with @\@export@ that could be deployed (the
+-- file has no type error and the export check does not refuse the rule), an
+-- "Wizard" lens, command @l4.askMe@, with the same arguments.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -692,12 +707,28 @@ l4CodeLenses source uriText version =
       -- Generate lenses even when there are type check errors/warnings
       -- (the LSP does the same — CodeLens is always shown after successful parse)
       let decides = Ladder.findAllVisualizableDecides result.tcdUri result.tcdModule result.tcdSubstitution
-          vizLenses = map (mkVizLens uriText version) decides
+          -- Deployable: no type error, and exported with nothing the export
+          -- check refuses. The browser has no deploy tab; this is the rule
+          -- its deploy would apply.
+          deployable = result.tcdSuccess && not (any ((== SError) . severity) result.tcdErrors)
+          exportedAt =
+            [ (r.start.line, r.start.column)
+            | deployable
+            , ef <- Export.withoutRefused (exportErrorsOf result) (Export.getExportedFunctions result.tcdModule)
+            , Just r <- [rangeOf ef.exportDecide]
+            ]
+          askable vd = (vd.vdStartLine, vd.vdStartCol) `elem` exportedAt
+          vizLenses = concat
+            [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
+                -- the visualize lens's arguments, and the rule's name
+                : [ mkVizLens "l4.askMe" "Wizard" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+            | vd <- decides
+            ]
           directiveLenses = collectDirectiveLenses (directiveToCodeLens uriText version) result.tcdModule
       in encodeJson (vizLenses <> directiveLenses)
   where
-    mkVizLens :: Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
-    mkVizLens uriTxt ver vd = Aeson.object
+    mkVizLens :: Text -> Text -> [Aeson.Value] -> Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
+    mkVizLens commandId title extraArgs uriTxt ver vd = Aeson.object
       [ "range" .= Aeson.object
           -- Monaco uses 1-indexed positions
           [ "startLineNumber" .= vd.vdStartLine
@@ -706,13 +737,13 @@ l4CodeLenses source uriText version =
           , "endColumn" .= vd.vdStartCol
           ]
       , "command" .= Aeson.object
-          [ "id" .= ("l4.visualize" :: Text)
-          , "title" .= ("Show decision graph" :: Text)
+          [ "id" .= commandId
+          , "title" .= title
           , "arguments" .=
-              [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
-              , Aeson.String vd.vdName
-              , Aeson.Bool False
-              ]
+              ( [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
+                , Aeson.String vd.vdName
+                , Aeson.Bool False
+                ] <> extraArgs )
           ]
       ]
 

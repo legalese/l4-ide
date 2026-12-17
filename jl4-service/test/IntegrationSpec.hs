@@ -1889,11 +1889,12 @@ spec = describe "integration" do
     -- A rule written as DECIDE clauses is the same rule as the CONSIDER it
     -- stands for, so its plan, with the ladder the plan carries, must be the
     -- same: the same inputs, the same questions, the same atoms. Compared
-    -- whole, modulo the numbering of nodes ('withoutNodeIds'), so that a clause
-    -- group drawn as one leaf that asks nothing (or one that names a generated
-    -- binding) fails. This ladder draws a CONSIDER as one box, whose atomId
-    -- hashes its printed text, so the hand-written forms below are written as
-    -- the CONSIDER the clauses read through to, nested where a table's rows are.
+    -- whole, modulo the numbering of nodes and the head as written
+    -- ('withoutNodeIds'), so that a clause group drawn as one leaf that asks
+    -- nothing (or one that names a generated binding) fails. This ladder draws a BOOLEAN CONSIDER as a lane per WHEN,
+    -- each named for its input and pattern, so the hand-written forms below are
+    -- written as the CONSIDER the clauses read through to, nested where a
+    -- table's rows are.
     describe "a BOOLEAN rule written as DECIDE clauses" do
       let noArguments = Aeson.object ["arguments" Aeson..= Aeson.object []]
           sameAsHandWritten :: Text -> Text -> Text -> SpecWith ()
@@ -2712,6 +2713,25 @@ spec = describe "integration" do
         let body = decodeObject (responseBody resp)
         lookupKey "openapi" body `shouldBe` Just (Aeson.String "3.0.0")
         lookupKey "paths" body `shouldSatisfy` Maybe.isJust
+
+    it "lists the query plan's route parameter" do
+      withServiceFromSources "openapi-route" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+        resp <- httpGet mgr (baseUrl <> "/deployments/openapi-route/openapi.json")
+        statusCode' resp `shouldBe` 200
+        let routeParams = case lookupKey "paths" (decodeObject (responseBody resp)) of
+              Just (Aeson.Object paths) ->
+                [ p
+                | (k, Aeson.Object item) <- Aeson.KeyMap.toList paths
+                , "/query-plan" `Text.isSuffixOf` Aeson.Key.toText k
+                , Just (Aeson.Object post) <- [Aeson.KeyMap.lookup "post" item]
+                , Just (Aeson.Array ps) <- [Aeson.KeyMap.lookup "parameters" post]
+                , Aeson.Object p <- toList ps
+                , Aeson.KeyMap.lookup "name" p == Just (Aeson.String "route")
+                ]
+              _ -> []
+        routeParams `shouldNotBe` []
+        [ (Aeson.KeyMap.lookup "in" p, Aeson.KeyMap.lookup "schema" p) | p <- routeParams ]
+          `shouldSatisfy` all (== (Just (Aeson.String "query"), Just (Aeson.object ["type" Aeson..= ("boolean" :: Text)])))
 
     it "says that an evaluation's 200 may be a refusal, with a reason and no result" do
       withServiceFromSources "openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
@@ -5158,12 +5178,15 @@ testOptions = Options
 
 -- | A JSON answer without the numbers the visualizer gave its nodes: the
 -- @id@ and @unique@ fields, the per-node @impact@ table keyed by them, and the
--- document version. What is left is the shape of the answer and its atom ids.
+-- document version; and without the ladder's @head@, the rule's head as written,
+-- which clauses and the CONSIDER they stand for write differently, and its
+-- @line@, where the rule starts. What is left is the shape of the answer and
+-- its atom ids.
 withoutNodeIds :: Aeson.Value -> Aeson.Value
 withoutNodeIds = \case
   Aeson.Object o ->
     Aeson.Object (Aeson.KeyMap.map withoutNodeIds
-      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId"]) o))
+      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head", "line"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
 

@@ -84,6 +84,8 @@ export function describeSessionsApiError(status: number, code: string): string {
       return 'Sign in to Legalese Cloud to use cloud sessions.'
     case 'forbidden':
       return 'Your account is not allowed to use cloud sessions.'
+    case 'session_live':
+      return 'The cloud session is running. Stop it before archiving it.'
     default:
       return `Cloud sessions request failed (HTTP ${status}${code ? `, ${code}` : ''}).`
   }
@@ -134,6 +136,9 @@ export interface SessionsApi {
   deleteSession(sid: string): Promise<void>
   /** `PATCH /sessions/:sid`: a new title for the session. */
   renameSession(sid: string, title: string): Promise<void>
+  /** `PATCH /sessions/:sid`: archive or unarchive it (409
+   *  `session_live` while its state is live). */
+  archiveSession(sid: string, archived: boolean): Promise<void>
   getEvents(
     streams: EventStreamRequest[]
   ): Promise<{ streams: Array<EventStreamResponse | EventStreamError> }>
@@ -320,6 +325,10 @@ export class SessionsApiClient implements SessionsApi {
 
   async renameSession(sid: string, title: string): Promise<void> {
     await this.request('PATCH', `/sessions/${pathId(sid)}`, null, { title })
+  }
+
+  async archiveSession(sid: string, archived: boolean): Promise<void> {
+    await this.request('PATCH', `/sessions/${pathId(sid)}`, null, { archived })
   }
 
   async deleteSession(sid: string): Promise<void> {

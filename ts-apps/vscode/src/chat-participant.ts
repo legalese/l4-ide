@@ -385,6 +385,20 @@ async function runBuiltin(
       return tools.deleteFile(args as Parameters<BuiltinTools['deleteFile']>[0])
     case 'fs__copy_file':
       return tools.copyFile(args as Parameters<BuiltinTools['copyFile']>[0])
+    case 'docx__read':
+      return tools.readDocx(args as Parameters<BuiltinTools['readDocx']>[0])
+    case 'docx__review':
+      return (
+        await tools.reviewDocx(
+          args as Parameters<BuiltinTools['reviewDocx']>[0]
+        )
+      ).output
+    case 'docx__create':
+      return (
+        await tools.createDocx(
+          args as Parameters<BuiltinTools['createDocx']>[0]
+        )
+      ).output
     case 'l4__evaluate':
       return tools.evaluate(args as Parameters<BuiltinTools['evaluate']>[0])
     case 'l4__refactor':
