@@ -7,11 +7,11 @@
 >   They drifted again as the `keywords` table grew, and the two `Lexer.hs` references in the first two bullets were re-checked on 2026-12-17 at `76a8cc3630`: the table is `:323-423` and `UNLESS` is at `:412`.
 > - §11 (defeasance by recorded act, added 2026-08-28) is likewise PROPOSED, not implemented — no power/immunity constructs and no ledger-consulting defeasible nodes exist in core.
 > - §12 (rulings, added 2026-09-05) opens with the decision of that date, in §12.1 and §12.2.
->   §12.3, §12.4 and §12.5 record later ones, listed below.
+>   §12.3, §12.4, §12.5 and §12.6 record later ones, listed below.
 >   **§12.1 is expressly provisional**: Meng's own note, quoted verbatim at the head of §12.1, says the decision and its related work are temporary and that he expects actual keywords in the long run.
 >   What §12.1 ruled is that the **first build is a derivation lint over the existing call graph, not syntax**.
->   It also declined five of §6.1's eight constructs on measurement (§12.4 declined a sixth, `UNLESS` with defeater semantics), and §12.2 narrows §10.8 S3.
->   The lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785, carried onto `unstable` on 2026-12-02 by a new pull request; neither was merged when this was written; see the status line at §12.1).
+>   It also declined five of §6.1's eight constructs on measurement (§12.4 declined a sixth, `UNLESS` with defeater semantics, and §12.6 undeclined one of the five, output modification, so five are declined now), and §12.2 narrows §10.8 S3.
+>   The lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785) and is on `unstable`: legalese/l4-ide#931 carried it there and was merged on 2026-12-03, and #785 was closed unmerged on 2026-12-04 (see the status line at §12.1).
 > - §12.3 (posed 2026-09-11 as a §11 on a branch, landed here after `unstable` grew its own §11 and §12)
 >   records rulings **A1–A5**, the five the corpus survey forces. **All five ANSWERED** — A1–A4 on
 >   2026-09-15, A5 on 2026-09-16 — on the APPLIES bench and in chat; the marks are in §12.3.3.
@@ -22,6 +22,12 @@
 >   **What §12.4 and §12.5 build, R3 and the leading `UNLESS` at precedence 1, is built, together with R-NOT-2's tight `NOT`.**
 >   Both were merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17.
 >   R1 and R2 build nothing.
+> - §12.6 (**ANSWERED 2026-12-15**) undeclines §6.1's output modification, which §12.1 had declined.
+> - §13 (added 2026-12-15) is a **measurement of statute text** (§13.1–13.2: 361 passages, labelled by
+>   language models of one family and checked by no human) followed by proposals (§13.3–13.7) and
+>   five questions for Meng (§13.8), of which Q1, Q4 and Q5 were ruled on 2026-12-15, Q3 was answered
+>   the same day (§12.6), and Q2 was ruled on 2026-12-16 (card Q2b, option D). Nothing in it is built; its companion
+>   `jl4/experiments/subject-to-semantics.l4` shows the proposals in today's L4.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
 > battle-tested target-side defeasibility mechanisms — and one ratified interchange standard —
@@ -58,6 +64,9 @@
 **Branch:** mengwong/applies-corpus-survey (§10); docs/residual-sidebar (§11, PR #318); mengwong/spec-notwithstanding (original)
 **Revised:** 2026-08-28 — added §11 (defeasance by recorded act: the discretionary override — Hohfeldian power/immunity typing, the three strengths of fiat, the ledger as defeater store, the control-effect / intuitionistic reading) plus §11 references. Same-day companions: `doc/concepts/legal-modeling/residual.md` (the residual bridge) and `paper/hohfeld-higher-order/DESIGN.md` (2026-08-28 addendum).
 **Revised:** 2026-08-28 (later, same day) — §8.7's prior-art pass **run**; findings in new §11.6.2. The §11.6.1 citations are verified and five are corrected; the claim that the received view "did not go intuitionistic" is **demoted** (iALC; MIND), and the delta narrows to the control-effect join. §8.7 discharged; §11 references extended.
+**Revised:** 2026-12-15 — added §13, the write side measured on statute text (361 passages, labelled by language models, adjudicated by one), with proposals that are not ruled: "despite a fact" as a `local` at one of three layers, ordered after-advice, and an override computed by search; plus `jl4/experiments/subject-to-semantics.l4`. Added §12.6: output modification is undeclined (ANSWERED 2026-12-15).
+**Revised:** 2026-12-16 — §13.8 records Meng's rulings of 2026-12-15 on Q1 (option C, for a fact selector only), Q4 (option B, with C left open) and Q5 (option B, with C as the channel for solver answers), and §13's status, §13.4, §13.5 and §13.6 now say so; Q2 is marked but its record waits on one question back to Meng. Added §13.9, Q4's option B specified with option C beside it, proposed.
+**Revised:** 2026-12-16 — §13.8 records Meng's ruling on card Q2b (option D, "A with provenance"), which replaced card Q2; the status header, §13's status, §12.6, §13.5, §13.8 Q4 and §13.9 now say so.
 
 ---
 
@@ -434,6 +443,8 @@ Sometimes override is implied by document structure (later provision implicitly 
 - Fewer ambiguity issues (not confused with "subject to")
 - Preferred by plain language advocates
 
+Both words also take a fact rather than a provision as their object ("notwithstanding that an appeal is pending"), which §1.2's table does not list; §13.2 measures it and §13.4 proposes its semantics.
+
 ---
 
 ## 5. Comparison with Other Formalisms
@@ -493,16 +504,16 @@ The deeper lesson for `SUBJECT TO`: legal negation/override is **never neutral**
 
 The seven semantic functions identified suggest L4 needs multiple distinct constructs, not a single overloaded keyword:
 
-| Function               | Suggested L4 Construct                                | Disposition (§12.1, 2026-09-05; Defeasibility §12.4, 2026-12-14) |
-| ---------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
-| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**                                      |
-| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**                                      |
-| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**                                      |
-| Output modification    | `QUALIFIED BY` or modifier syntax                     | **declined on measurement**                                      |
-| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**                                      |
-| Domain restriction     | Input type constraints                                | **declined on measurement**                                      |
-| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**                                   |
-| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken                                       |
+| Function               | Suggested L4 Construct                                | Disposition (§12.1, 2026-09-05; Defeasibility §12.4, 2026-12-14; Output modification §12.6, 2026-12-15) |
+| ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**                                                                             |
+| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**                                                                             |
+| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**                                                                             |
+| Output modification    | `QUALIFIED BY` or modifier syntax                     | **undeclined 2026-12-15, §12.6**                                                                        |
+| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**                                                                             |
+| Domain restriction     | Input type constraints                                | **declined on measurement**                                                                             |
+| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**                                                                          |
+| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken                                                                              |
 
 > **Amended 2026-09-05 — see §12.1.** The sentence above ("L4 needs multiple distinct constructs")
 > is not what was ruled. **Five of the eight are declined on measurement, none of the remaining
@@ -510,7 +521,10 @@ The seven semantic functions identified suggest L4 needs multiple distinct const
 > adds no construct at all.** The disposition column is the record; read it before quoting the row
 > beside it. Meng's note scoping the whole ruling as provisional is at the head of §12.1.
 >
-> **Added 2026-12-17.** The Defeasibility row's disposition dates from 2026-12-14, after the note above was written: §12.4 declined it, which makes six declined and leaves two that are not (`SUBJECT TO` / `NOTWITHSTANDING`, and `APPLIES`).
+> **Added 2026-12-17.** The Defeasibility row's disposition dates from 2026-12-14, after the note above was written: §12.4 declined it, which made six declined. §12.6 undeclined output modification on 2026-12-15 (the next note), so five are declined and three are not (output modification, `SUBJECT TO` / `NOTWITHSTANDING`, and `APPLIES`).
+
+> **Amended 2026-12-15 — see §12.6.** Output modification is undeclined, so four of the five
+> declined on 2026-09-05 remain declined.
 
 ### 6.2 Reader-Friendliness
 
@@ -600,7 +614,7 @@ Defaults, provisos, and overrides are therefore not separate features but points
 1. **Gather corpus examples:** Collect real statutory and contract examples using each pattern —
    **done for the read side, §10** (559 sites across two corpora, 2026-08-28); the write-side
    classification into the seven roles of §2.1-2.7 is still outstanding, for the reason §10.2
-   gives
+   gives. _(2026-12-15: done for statute text, as model labels that no human has checked, in §13.)_
 2. **Propose concrete syntax:** Design L4 keyword syntax for each semantic function
 3. **Define formal semantics:** Specify evaluation rules precisely
 4. **Implement prototype:** Add to L4 parser and evaluator
@@ -1534,7 +1548,7 @@ change, zero migration.** Then rule the syntax on what the lint reports.
 does not rule the syntax, and under Meng's note above it cannot.
 
 **Status: ruled 2026-09-05; BUILT 2026-10-30 as `l4 lint FILE...`, in legalese/l4-ide#785,
-carried onto `unstable` on 2026-12-02 by a new pull request (neither merged when this was written).** The pass is
+carried onto `unstable` by legalese/l4-ide#931, merged 2026-12-03; #785 was closed unmerged on 2026-12-04.** The pass is
 `jl4-core/src/L4/Lint/Override.hs`, the verb `jl4/app/L4/Cli/Lint.hs`, the page for readers
 `doc/reference/lint/overrides.md`. How it was checked: `jl4-core/test/OverrideLintSpec.hs` and
 `jl4/tests-cli/CliTest/Lint.hs`, `etc/verify-branch.sh --quick` green on #785's own branch (for the carry onto `unstable`, see its pull request), and two positive
@@ -1593,19 +1607,20 @@ taken 2026-09-05:
   (`c UNLESS d`, a `BRANCH` cascade or `IF`, a `CONSIDER` over literals) — and **not** a
   cross-provision edge. Anything else yields `Nothing`.
 
-**The six constructs declined.** Of the eight in §6.1, five were **declined on measurement** on 2026-09-05, and §6.1's table was marked in the same change so that it does not go on listing eight while §12 rules fewer.
-A sixth, `UNLESS` with defeaters, was declined on 2026-12-14 (§12.4), and its row in both tables was changed then from "separate ruling, not taken":
+**The constructs declined.** Of the eight in §6.1, five were **declined on measurement** on 2026-09-05, and §6.1's table was marked in the same change so that it does not go on listing eight while §12 rules fewer.
+A sixth, `UNLESS` with defeaters, was declined on 2026-12-14 (§12.4), and its row in both tables was changed then from "separate ruling, not taken".
+One of the five, output modification, was undeclined on 2026-12-15 (§12.6), so five are declined now:
 
-| §6.1 function        | construct                        | disposition                         |
-| -------------------- | -------------------------------- | ----------------------------------- |
-| Condition precedent  | `REQUIRES` / `GIVEN THAT`        | **declined 2026-09-05**             |
-| Output modification  | `QUALIFIED BY`                   | **declined 2026-09-05**             |
-| Domain restriction   | input type constraints           | **declined 2026-09-05**             |
-| Exception carve-out  | `EXCEPT WHEN`                    | **declined 2026-09-05**             |
-| Preservation         | `WITHOUT AFFECTING`              | **declined 2026-09-05**             |
-| Defeasibility        | `UNLESS` with defeaters          | **declined 2026-12-14, §12.4**      |
-| Applicability        | `APPLIES` (§9)                   | separate ruling, not taken here     |
-| Priority declaration | `SUBJECT TO` / `NOTWITHSTANDING` | **not ready to be spelled** (below) |
+| §6.1 function        | construct                        | disposition                                           |
+| -------------------- | -------------------------------- | ----------------------------------------------------- |
+| Condition precedent  | `REQUIRES` / `GIVEN THAT`        | **declined 2026-09-05**                               |
+| Output modification  | `QUALIFIED BY`                   | declined 2026-09-05; **undeclined 2026-12-15, §12.6** |
+| Domain restriction   | input type constraints           | **declined 2026-09-05**                               |
+| Exception carve-out  | `EXCEPT WHEN`                    | **declined 2026-09-05**                               |
+| Preservation         | `WITHOUT AFFECTING`              | **declined 2026-09-05**                               |
+| Defeasibility        | `UNLESS` with defeaters          | **declined 2026-12-14, §12.4**                        |
+| Applicability        | `APPLIES` (§9)                   | separate ruling, not taken here                       |
+| Priority declaration | `SUBJECT TO` / `NOTWITHSTANDING` | **not ready to be spelled** (below)                   |
 
 **The priority declaration is NOT ready to be spelled**, which is where this ruling departs from
 the analysis it was taken from. That analysis proposed spelling it now; its case did not survive
@@ -1642,8 +1657,8 @@ it.
 
 **What review changed.** The prior analysis recommended the annotation. This ruling declines it, on
 the probe above and on `modeBClauses`'s actual scope, and replaces "design the syntax" with "derive
-the edge, then rule the syntax on what you find". The five declined constructs were already the
-prior analysis's recommendation and are unchanged. `§10.8` Q1 and Q3 **stay OPEN** _(true when written; both answered since — §12.3.3)_; §10.9 records
+the edge, then rule the syntax on what you find". The five constructs declined on 2026-09-05 were already the
+prior analysis's recommendation and were unchanged by review. `§10.8` Q1 and Q3 **stay OPEN** _(true when written; both answered since — §12.3.3)_; §10.9 records
 the one correction to §10.8's settled findings.
 
 **Owed, and not done by the author of this change, which has no GitHub write authority:** cross-post
@@ -1948,6 +1963,391 @@ When it was ruled nothing was built: on 2026-12-17 `origin/unstable` (`c9fac6b8c
   Each follows a line that holds its left operand, so all are infix continuations.
   A prefix form would not touch them, because it would be tried only where an expression starts.
 - No compiler could be built or downloaded in the session that measured this, so nothing here was run through `l4`.
+
+---
+
+### 12.6 Output modification is undeclined. ANSWERED 2026-12-15.
+
+Meng, in chat on 2026-12-15 at 14:31 UTC, while §13 was being drafted: "If we need to revise the spec to undecline "output modification", I'm all for it."
+
+Meng's words are conditional ("if we need to").
+Asked whether this record should stay ANSWERED or become a proposal, he confirmed it, in chat at 16:14 UTC the same day: "12.6 can stay ANSWERED."
+So his words answer §13.8 Q3 (do the passages of §13.5 reopen the construct?), and the condition is taken as met.
+
+**What is ruled.**
+§12.1's decline of output modification (§2.4, written `QUALIFIED BY` in §6.5), taken on 2026-09-05, is withdrawn.
+Output modification is again a construct to be designed, and the disposition columns of §6.1 and §12.1 say so.
+
+**What is not ruled.**
+Its spelling: `QUALIFIED BY` stays a placeholder.
+Whether it is built as syntax or first as a check over existing code, as §12.1 chose for priority.
+The order of several pieces of advice that modify one result is not part of this ruling; it was ruled on 2026-12-16 under §13.8 Q2.
+Meng's note at the head of §12.1 scoped the 2026-09-05 decision and its related work, this decline included, as temporary and subject to modification once this spec is built out, with keywords expected in the long run; it is read here as covering this ruling too.
+
+**Evidence.**
+§13.5: four statute passages, found by a text search over the 361 of §13.1, in which one provision takes another provision's amount and changes it; the pilot's readers had no label for that and filed them under `PRIORITY` or `GLOBAL`.
+§12.1 says the five constructs it declined "were already the prior analysis's recommendation"; that analysis's measurement for output modification is not recorded in this spec, so no recorded measurement is overturned here.
+
+---
+
+## 13. The write side measured: what statutes do with the phrases, and the semantics that asks for
+
+> **Status: PROPOSED 2026-12-15; Q1, Q4 and Q5 RULED 2026-12-15 and Q2 RULED 2026-12-16 (§13.8); nothing here is built.**
+> §13.1–13.2 are a measurement; §13.3–13.7 are proposals, decided by Claude 2026-12-15, pending Meng's review, except where §13.8 records a ruling.
+> §13.8 lists the questions that are Meng's: Q1, Q2, Q4 and Q5 are ruled (Q2 on 2026-12-16, on card Q2b), and Q3 is answered (§12.6).
+> §13.9, added 2026-12-16, specifies Q4's option B with option C beside it, one of the two courses Meng's note on Q4 offered; it is a proposal.
+> Every count below is a label given by language models of one family (Claude), checked by no human and no other family.
+> The runnable companion is `jl4/experiments/subject-to-semantics.l4`: invented rules, no new syntax, 17 assertions that `l4 run` checks.
+
+§8 item 1 asked for real examples of each pattern, and §10 measured the read side only.
+This section measures the write side on statute text, sorts what it finds into §2's taxonomy, §9 and §11, and proposes semantics for what does not fit.
+
+### 13.1 What was measured, and what it does not show
+
+- **Phrases.** "Subject to", "notwithstanding", "despite", "without prejudice to" and "except as provided in".
+- **Stage A, 102 passages:** Singapore 58, United Kingdom 29, India 15, taken from third-party legal-search services (for Singapore, partly from six whole Acts one of them supplied).
+- **Stage B, 259 passages:** from source texts deposited in `legalese/commons` at `93cf0547b`: Singapore 87, United Kingdom 33, New Zealand 32, Australia 28, Jersey 27, United States 26, Canada 26.
+- **Readers.** Three blind readers per passage (two Sonnet 5.5, one Haiku 5.5), each given the passages in a different order and a codebook whose first seven labels are §2.1–§2.7 and whose next six are usages later work had found.
+  Stage B's codebook added one label, `FACT_NO_BAR`, which Stage A's adjudicator had proposed.
+- **Labels used below.** The codebook is kept with the passages; in short:
+  - `PRIORITY`: one provision prevails over another that is named.
+  - `GLOBAL`: the provision prevails over, or yields to, a whole instrument or an open class ("any other law").
+  - `CARVE_OUT`: cases are taken out of a rule's scope.
+  - `PROVISO`: the rule applies, and the phrase qualifies its result or how a right may be used.
+  - `SAVINGS`: the provision says that it does not limit or displace another.
+  - `STATUS`: an ordinary predicate ("goods subject to duty"), not a connective.
+  - `APPLICABILITY`: part of saying whether, or when, a named provision applies.
+  - `ACTOR_ACT`: the rule yields to an act of a named person, such as a determination or consent.
+  - `DEFEASIBLE`: a conclusion holds by default and a later finding can displace it.
+  - `DYNAMIC_PRIORITY`: which provision prevails is decided by comparing them on the facts.
+  - `FACT_NO_BAR`: a stated fact, event or pending step does not stop the rule from operating, and no competing provision is named.
+  - `CONDITION_PRECEDENT`, `SCOPE_RESTRICTION`: §2.3 and §2.6.
+  - `QUALIFIES_REACH`: the cited provisions change what a right or duty reaches in a class of case, without removing it.
+  - `OTHER`: none of these; the adjudicator then names and defines a new category.
+- **Adjudication.** Fable 5.2 read every passage on which the three readers were not unanimous, every one any reader called `OTHER`, and a random tenth of the unanimous ones as a control; it changed none of the controls (0 of 18 in Stage B).
+- **Agreement, Stage B.** The two Sonnet readers: Cohen's kappa 0.965; each against the Haiku reader: 0.643 and 0.641.
+  All three agreed on 183 passages, exactly two on 75, none on 1.
+  Stage A, with the three passages that were re-read after a text-cleaning fault was found: 0.907, 0.465 and 0.457; all three agreed on 53 of 102.
+- **Not shown.** How often any usage occurs in any statute book (the passages are a sample of convenience, and Singapore was deliberately overweighted); that a label is right in a lawyer's sense; anything about languages other than English.
+  A 60-passage set for human readers exists and has not been returned.
+- The passages and labels are kept outside this repository.
+  Every quotation of statute text below is from a deposit in `legalese/commons` at `93cf0547b`, at the path given.
+
+### 13.2 The counts
+
+Stage B, final labels by phrase:
+
+| phrase                | n   | labels                                                                    |
+| --------------------- | --- | ------------------------------------------------------------------------- |
+| subject to            | 72  | PRIORITY 34, STATUS 13, PROVISO 12, GLOBAL 8, CARVE_OUT 2, three others 1 |
+| notwithstanding       | 70  | PRIORITY 24, FACT_NO_BAR 24, GLOBAL 22                                    |
+| despite               | 63  | PRIORITY 32, FACT_NO_BAR 17, GLOBAL 13, DYNAMIC_PRIORITY 1                |
+| without prejudice to  | 31  | SAVINGS 31                                                                |
+| except as provided in | 23  | PRIORITY 20, APPLICABILITY 2, SCOPE_RESTRICTION 1                         |
+
+All 259: PRIORITY 110, GLOBAL 43, FACT_NO_BAR 41, SAVINGS 31, STATUS 13, PROVISO 12, CARVE_OUT 2, APPLICABILITY 2, and 1 each of CONDITION_PRECEDENT, ACTOR_ACT, DYNAMIC_PRIORITY, DEFEASIBLE and SCOPE_RESTRICTION.
+Stage A (102): PRIORITY 31, GLOBAL 19, SAVINGS 16, OTHER 10, STATUS 8, CARVE_OUT 6, APPLICABILITY 5, ACTOR_ACT 3, PROVISO 2, DEFEASIBLE 2.
+Nine of Stage A's ten `OTHER` passages are the usage Stage B calls `FACT_NO_BAR`: seven named so by the adjudicator, and two it named `OVERRIDE_OF_FACT` when they were re-read after a text-cleaning fault was corrected.
+The tenth is an ordinary concessive inside a description of facts.
+
+What the counts say, read with the passages:
+
+- **"Without prejudice to" did one job:** `SAVINGS` in all 44 passages (13 in Stage A, 31 in Stage B).
+- **The other four words each did several.** "Notwithstanding" split three ways almost evenly, so a construct cannot be chosen from the word.
+- **Nothing here contradicts §4.5's equivalence of "despite" and "notwithstanding":** in Stage B both take the same three main labels, though similar labels do not show the same meaning.
+  What §1.2's table does not list is that both words also take a **fact** as their object, not a provision: "notwithstanding the person’s death", "notwithstanding that the further appeal is pending" (§13.4).
+- **`PRIORITY` is not a clean class.**
+  At least three of its passages, and one `GLOBAL`, are after-advice on an amount, for which the codebook had no label (§13.5).
+- **`STATUS` is not a connective** ("goods subject to duty"), so it needs no override construct.
+  `l4 lint` says nothing about "goods subject to duty"; where a `STATUS` phrase does name another Act's section, it lists the mention as `external-instrument` under `--all` and counts it in its summary, which is not a finding.
+
+### 13.3 Every label against the advice model
+
+| label (Stage A / B)                              | home                         | advice kind (§2.8)                      | written today as, or proposed                                               | checked today by                        |
+| ------------------------------------------------ | ---------------------------- | --------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------- |
+| PRIORITY (31 / 110)                              | §2.1                         | `around`                                | a call to the other provision, negated, written by hand (§12.1's witness)   | `l4 lint`                               |
+| GLOBAL (19 / 43)                                 | §2.1 with §4.1's scope       | `around` over a class                   | proposed (§9.5): within one instrument, a conjunction over known provisions | nothing; `l4 lint` reports `open-class` |
+| FACT_NO_BAR (9 / 41)                             | none before this             | `local` (§13.4), at one of three layers | §13.4                                                                       | nothing                                 |
+| SAVINGS (16 / 31)                                | §2.5                         | identity                                | nothing, or a test that both provisions still apply                         | nothing                                 |
+| STATUS (8 / 13)                                  | not a connective             | none                                    | an ordinary predicate                                                       | not needed                              |
+| PROVISO (2 / 12)                                 | §2.4                         | `after`, or `before` on a permission    | a conjunct on the permission, or a transformed result                       | nothing                                 |
+| CARVE_OUT (6 / 2)                                | §2.2                         | `around` or `before`                    | a negated call                                                              | `l4 lint` ("except as provided in")     |
+| APPLICABILITY (5 / 2)                            | §9                           | a read, not advice                      | §9.5's projections (proposed)                                               | nothing                                 |
+| ACTOR_ACT (3 / 1)                                | §11                          | `around`, installed by an act           | a ledger `RECALL` (§11.4, proposed)                                         | nothing                                 |
+| DEFEASIBLE (2 / 1)                               | §2.7                         | `around`                                | an explicit test; `UNLESS` is not its spelling (§12.4 R1)                   | nothing                                 |
+| CONDITION_PRECEDENT (0 / 1)                      | §2.3                         | `before`                                | a conjunct                                                                  | nothing                                 |
+| DYNAMIC_PRIORITY (0 / 1)                         | §12.1's comparative override | `around` that reads both results        | a function choosing between two results                                     | out of reach of any static edge         |
+| SCOPE_RESTRICTION (0 / 1)                        | §2.6                         | `before`                                | a narrowed input                                                            | nothing                                 |
+| after-advice on an amount (no label)             | §2.4                         | `after`                                 | composition: the adjustment applied to the amount beneath it                | nothing                                 |
+| concessive (1 in A, 8 filed as FACT_NO_BAR in B) | not a connective             | none                                    | part of a predicate                                                         | not needed                              |
+
+The codebook's `QUALIFIES_REACH` was no passage's final label; readers gave it as a second choice for a few.
+
+### 13.4 "Despite a fact": one idea at three layers
+
+**The proposal.** Meng suggested in discussion (2026-12-15) that "despite X" is Reader's `local`: the rule is evaluated in an environment changed with respect to X.
+(In Haskell's Reader monad, `local f m` runs `m` with its environment changed by `f`, and the change does not outlive `m`.)
+The 50 passages labelled `FACT_NO_BAR` (9 in Stage A, 41 in Stage B) were sorted by which part of the environment changes.
+One reader did the sorting (the author of this section, a Claude model, after seeing the labels).
+A second reader, also a Claude model and blind to that sorting, agreed on 44 of the 50 (Cohen's kappa 0.82); its counts are in the column "n, second".
+Of the six disagreements, the second reader put four in valid time (two the first reader put in defeaters, one in facts, one in none), one in a provision (where the first reader's own definition also puts it), and one in none.
+
+| layer        | n   | n, second | what changes                                                                                   | in today's L4                                                                                 |
+| ------------ | --- | --------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| defeaters    | 28  | 24        | a bar that general law, an implication or another provision would raise is dropped             | nothing to drop in a closed-world encoding; the clause becomes a property that can be checked |
+| facts        | 7   | 6         | the fact falsifies a condition of the rule itself, and the rule runs with it set the other way | a call with the fact replaced                                                                 |
+| rule version | 4   | 4         | the fact is a repeal or a commencement, and the rule keeps the effect it had before            | `EVAL UNDER RULES EFFECTIVE AT`, which ships                                                  |
+| valid time   | 1   | 5         | the fact is a later change of circumstances, and the matter is decided as things stood before  | `EVAL UNDER VALID TIME` exists as a clause; not exercised here                                |
+| a provision  | 2   | 3         | the fact is another provision's conclusion, so this is `PRIORITY` written as a fact            | a negated call, as for `PRIORITY`                                                             |
+| none         | 8   | 8         | an ordinary concessive inside a description; no rule is shielded                               | part of a predicate                                                                           |
+
+Witnesses, quoted from the deposits:
+
+- **Defeaters.** Value Added Tax Act 1994 s 85B(1) (`subjects/uk/value-added-tax-act-1994/registers/source-bundle/ukpga-1994-23.txt`): "Where a party makes a further appeal, notwithstanding that the further appeal is pending, value added tax … shall be payable or repayable in accordance with the determination of the tribunal or court against which the further appeal is made."
+  The suspension it denies is not stated in subsection (1), so an encoding of subsection (1) alone has no defeater to drop.
+  The rest of the section does hold exceptions while the further appeal is pending.
+  Under subsection (3), subsection (1) shall not apply where, on an application by HMRC, the tribunal or court considers it necessary for the protection of the revenue.
+  Under subsections (4) to (6), on the original appellant's application and where financial extremity might result, HMRC or the tribunal or court may decide how much is paid or repaid, require security, or stay the requirement to pay or repay.
+  Subsection (7) ends all of these when the further appeal is determined.
+  So the clause's claim is checkable with those named exceptions set aside: **turning the fact on never turns the conclusion off.**
+  The companion file's §2a checks exactly that over every case, and the same check fails on a second encoding that writes the suspension in, which is its positive control.
+  The check is one-sided: a rule that never concludes passes it, so §2a also asserts that the rule concludes in a case where the fact holds; and a rule that bars by its own condition (the Newfoundland and Labrador definition below) passes it too, so choosing the layer stays with the encoder.
+- **The body may still read the fact.** Social Security (Contributions) (Jersey) Order 1975 (`subjects/je/social-security-contributions-order-1975/registers/source-bundle/ro_6108.txt`): contributions "may be paid notwithstanding the person’s death".
+  The death is the rule's own antecedent, so masking the fact would break the rule; only the defeaters keyed on it may go.
+  The second reader put this passage in valid time (the entitlement is fixed as it stood immediately before the death); on either reading the death stays in the antecedent.
+- **Facts.** Income and Employment Support Act (Newfoundland and Labrador), section 15 (`subjects/ca/nl/income-and-employment-support-act/registers/source-bundle/SNL2002-cI-0.1-selected.txt`): "'live in the province' means physically present in the province, but an applicant or a recipient may, for a purpose prescribed in the regulations, be temporarily absent from the province and, notwithstanding that absence, he or she is still considered to live in the province".
+  Here the bar is the definition's own condition, not a separate defeater, so dropping defeaters does not reach it; running the definition with presence set to true does (companion §2b).
+- **Rule version.** Interpretation Act 1978 s 19(2) (`subjects/uk/interpretation-act-1978/registers/source-bundle/ukpga-1978-30.txt`): "An Act may continue to be cited by the short title authorised by any enactment notwithstanding the repeal of that enactment."
+  That is a `local` on the rule-version axis, and L4 ships it, dynamically scoped by ruling (`TEMPORAL-RULE-VERSION-DESIGN.md` §1.4.3); companion §2c runs it.
+- **A provision.** Australian Citizenship Act 2007 (`subjects/au/australian-citizenship-act-2007/registers/source-bundle/C2007A00020.txt`): the Minister may refuse "despite the person being eligible to become an Australian citizen again under subsection 29(2) or (3)".
+  The fact is that subsection's conclusion, so the clause is `PRIORITY` over it, and `l4 lint` could check it if the eligibility were encoded.
+- **No connective.** High Court of Australia Act 1979, compilation endnote (`subjects/au/high-court-of-australia-act-1979/registers/source-bundle/C2004A02147.txt`): "If, despite the misdescription, the amendment can be given effect as intended, …".
+  Nothing is shielded: the sentence states one condition, that the amendment can be given effect as intended, and "despite" only notes that it is misdescribed.
+
+**What follows, proposed.**
+Neither "mask the fact" nor "drop the defeaters" covers all the passages alone: masking breaks the Jersey order, and dropping defeaters misses the Newfoundland definition.
+Both are `local`, at different layers, and so, proposed, would be "notwithstanding section 3" (drop a named defeater) and "notwithstanding any other law" (drop a class), which §13.8 Q1's condition (ii) leaves with `around` for now.
+Seen from the provision that yields, dropping it from the prevailing provision's defeaters is §2.8's `around` declining `proceed()`, which is how §13.3 files `PRIORITY` and `GLOBAL`: one edge seen from its two ends.
+Only the 50 fact passages were sorted and run as `local`; the `PRIORITY` and `GLOBAL` passages were not.
+So one construct with two parameters, a **selector** (a provision, a class of provisions, or a fact) and a **layer** (the defeaters, the facts, or time, meaning the rule version or the valid time), would cover `PRIORITY`, `GLOBAL`, the fact usages and the repeal savings.
+That was put to Meng as §13.8 Q1, and the ruling (2026-12-15) takes it for a fact selector only: one semantic core, `local` at one of the three layers, with spellings later.
+For a provision or a class selector, §2.8's `around` stays the stated semantics until a companion section shows a `PRIORITY` and a `GLOBAL` passage elaborating through `local`.
+In a closed-world encoding the defeater layer is mostly a checked property rather than a computation, because the bar it drops is usually general law that the encoding does not hold.
+
+### 13.5 After-advice on an amount, and why stacked advice needs an order
+
+The codebook had no label for a provision that takes another provision's amount and changes it, so the readers filed these under `PRIORITY` or `GLOBAL`.
+A text search for words that change an amount ("reduced by", "adjusted as", and the like) over all 361 passages found four in Stage B:
+
+- Ontario Regulation 134/98 s 55(1.2) (`subjects/ca/on/ontario-works-act-1997/registers/source-bundle/O.-Reg.-134-98.txt`): "Despite paragraph 7 of subsection (1), the maximum amount payable under that paragraph shall be reduced by any amount paid under paragraph 7 of subsection 44 (1) of Ontario Regulation 222/98 …" (labelled `PRIORITY`).
+- South Carolina Code s 12-6-1170(C)(1) (`subjects/us/sc/south-carolina-code-of-laws-title-12-chapter-6-south-carolina/registers/source-bundle/sc-code-title-12-chapter-6-income-tax-act.txt`): "Notwithstanding any other provision of this section, … the deduction allowed by this section must be reduced by the amount the taxpayer deducts pursuant to Section 12-6-1171" (`PRIORITY`).
+- California Welfare and Institutions Code (`subjects/us/ca/welfare-and-institutions-code-division-9-part-3-chapter-2/registers/source-bundle/ca-wic-div9-part3-ch2-arts5-6-foster-care-computation-payment-of-aid-2026-10.lines.txt`): "Notwithstanding any other law, the maximum aid payments in effect on July 1, 2009, … shall be reduced by 8 percent" (`GLOBAL`).
+- Newfoundland and Labrador Income Tax Act, 2000 (`subjects/ca/nl/income-tax-act-2000/registers/source-bundle/SNL2000-cI-1.1-selected.txt`): "Notwithstanding section 6.1, the amounts referred to in paragraphs (1)(a) to (d) … shall be adjusted as prescribed in that section for the 2022 taxation year" (`PRIORITY`).
+
+A search finds only the wordings it looks for, so four is a floor, not a count.
+
+**One piece of advice is plain composition.**
+Meng's example (2026-12-15): A1, "Parking fees are $2 an hour on weekdays and $3 an hour on weekends, subject to rule A2"; A2, "If, on a public holiday, the usual hourly parking fee would be an odd number, then increase it by one dollar."
+"The usual hourly parking fee" is A2's name for what §2.8 calls `proceed()`, the result beneath A2, and the woven rule is A2 applied to A1 (companion §1).
+
+**Two pieces of advice on one result need an order, which the text may or may not state.**
+Add A3, "A senior pays half the hourly parking fee."
+With A2 outermost a senior pays 1.5 on a weekend holiday, and with A3 outermost 2; the two weavings disagree in 2 of the 8 cases, and the companion asserts all of it.
+The order also decides whether A2 is defined at all: "odd number" presupposes a whole number, the prelude's `odd 1.5` is an evaluation error rather than `FALSE`, and with A3 beneath A2 the fee A2 reads can be 1.5.
+Ruled 2026-12-16 (§13.8 Q2, option D): the compiler chooses no order; the encoding states one, per provision or per result, by a policy line, by a claim that the two commute, or as a search over stated candidates, and marks each order as from the text or as the encoder's choice.
+`HOMOICONICITY-SPEC.md` Q3 ("Effect Ordering", written for automatic effects on obligations, in a spec that is itself OPEN) recommends "Require confluence where possible; specify priority for non-confluent cases. Compiler should warn about potential non-confluence."
+Neither sets a default order; option D does not prefer confluence where it is possible, takes a stated order and a claim that the two commute as equally good, and marks where each order comes from.
+Over finite inputs, commuting is checked by enumeration, as the companion does; over `NUMBER`, `l4 prove` decides it: in a probe it refuted commuting for a surcharge and a halving (fee 3, holiday, senior) and proved that a 0.92 discount and a halving commute for every number, and it refuses `DATE`.
+Some statutes state the order themselves: the California Welfare and Institutions Code stacks reductions on one amount and gives each its base, "… as reduced by subdivisions (a) and (b) of Section 11450.01, shall be reduced by 2.7 percent …" (`subjects/us/ca/welfare-and-institutions-code-division-9-part-3-chapter-2/registers/source-bundle/ca-wic-div9-part3-ch2-arts5-6-foster-care-computation-payment-of-aid-2026-10.lines.txt`).
+How often the order is left unstated was not measured.
+
+**"Otherwise" reads the result without this provision.**
+Drafters write the result without the present provision as "would otherwise", "not otherwise" or "apart from this section":
+
+- State Development Act 2025 (WA) (`subjects/au/wa/state-development-act-2025/registers/source-bundle/mrdoc_49491.txt`): "Subsection (1) applies despite any provision of the designated Act that would otherwise limit the matters to which regard may be had in making the designated decision."
+- Maryland Code, Tax–General title 10, subtitle 8 (`subjects/us/md/annotated-code-of-maryland-tax-general-article-title-10-income/registers/source-bundle/tax-general-title-10-subtitle-8-returns.txt`): "a nonresident individual who is not otherwise required to file a return shall file a return if …".
+- Protection from Eviction Act 1977 s 4(3) (`subjects/uk/protection-from-eviction-act-1977/registers/source-bundle/ukpga-1977-43.txt`): "Without prejudice to any power of the court apart from this section to postpone the operation or suspend the execution of an order for possession, …".
+
+Inside one instrument a compiler could produce "this result with every advice except this provision's" as an ordinary named function, under the materialising design rule §2.9 sets for amendments (a rule, not a build).
+With an order declared, that equals `proceed()` only when this provision is outermost on the result: with A3 outermost, A2's `proceed()` is A1 alone, while every advice except A2's is A3 over A1.
+Statutes also name a level by the provision they leave out, which `proceed()` cannot say: the Old Age Security Act (Canada) reads the amount of a full monthly pension "calculated without regard to subsection 7(5)", and IRC s 56(a)(5) reads "the deduction allowable under section 169 (without regard to section 291)".
+In the commons deposits at `93cf0547b`, 45 lines in 20 files say "without regard to [sub]section N" and 102 lines in 29 files "apart from [sub]section N" (line counts, not classified; the first with "section" in the singular only; the first has no lines in the Singapore deposits and the second has two, without which it is 100 lines in 27 files); §13.1's five phrases did not include these idioms.
+It could instead be evaluated as a `local` over which advice is in force, as `EVAL UNDER RULES EFFECTIVE AT` is over the rule version; that would inherit the limits that pin's ruling lists (it cannot cover a closure's body, an obligation's deadline, or values past its depth), whose warnings are ruled but not built.
+The Western Australian section reads another Act, so it is §9.5's first escape and needs `HOMOICONICITY-SPEC.md` R10.
+Ruled 2026-12-15 (§13.8 Q4): derived, first-order names for a result without named modifications, produced and materialised by the compiler inside one instrument, with reads across instruments left to R10; the set of modifications in force as a value rules can pass around stays open, not ruled out.
+
+**Output modification is undeclined.**
+§12.1 declined `QUALIFIED BY` (output modification) on 2026-09-05, "on measurement", and this spec does not record that measurement.
+Meng wrote on 2026-12-15 that if the spec needs revising to undecline it he is "all for it", and confirmed the same day that the record of that, §12.6, stays ANSWERED.
+
+### 13.6 An override computed by search
+
+Meng's second example (2026-12-15), in his words: "Should Pv be true, then the override value of Q shall be computed under parameters given by the least set of changes to the parameters under B1 necessary for Pv to be false. If there are multiple least sets of changes then the override value is the value of Q under the majority of individual override values. If there is no majority then Q remains at its previous value Qv."
+B1 is the rules and parameters that give the predicate P its value Pv, and Qv is Q's value under them.
+
+- **What it needs.** P and Q as functions of the parameters (L4 has function values, so within one instrument no reflection over rules is needed); a search over parameter settings for those that make P false and are least changed; a vote over the values Q takes at the winners; and `proceed()` as the fallback, which is Qv.
+- **It does not regress.** It fires only where Pv is true, and in every setting it evaluates Q under, P is false, so it does not fire there.
+  Where P is already false the least change is no change, so the search alone would return Qv too; the guard is a shortcut, not a defence against regress.
+- **Over a finite space, the solver is enumeration.** The companion's §3 runs it in plain L4 over three Booleans: three least changes, Q values 20, 10 and 10, override 10 (the majority, not the first value found); with 10, 20 and 30 there is no majority and Q keeps its value.
+- **What the text leaves open, and an encoding must fix:** whether "least" counts changes or compares sets by inclusion; what one change of a `NUMBER` or `DATE` parameter is, since without a measure of distance there is no least one; which parameters may change; and whether the majority is over change sets or over distinct values.
+- **Over infinite domains, evaluation does not call a solver** (ruled 2026-12-15, §13.8 Q5).
+  The encoding states a measure of distance and bounds that make the search finite, or a solver's answer enters as recorded data with its provenance, which the evaluator checks setting by setting but cannot check to be least or complete.
+  L4's `l4 prove` uses an SMT solver, but as a command run beside evaluation, not from inside it, and it gives a verdict on an assertion, not a least change.
+
+### 13.7 Where the verification boundary falls, proposed
+
+§2.9 says `before`, `after` and `around` advice treat the provision they wrap as a black box, and that only amendment needs its code.
+Two things in this section need more than a black box:
+
+- dropping "the defeaters keyed on a fact" needs to know which defeaters read the fact, which is a question about the call graph that `l4 lint` already builds;
+- "would otherwise" with several pieces of advice needs the advice on one result listed and ordered.
+
+Inside one instrument both could be answered at compile time: the first from the call graph `l4 lint` already builds, the second only once advice is declared, which is what this section proposes.
+§9.5 and R10's closing paragraph list three escapes to `HOMOICONICITY-SPEC.md` R10: open quantification across instruments, application with modification (_mutatis mutandis_), and rules created at run time.
+The second sits on the line: inside one instrument it is a materialised rewrite, and across instruments it needs R10.
+So the boundary that matters is between what the compiler can resolve and what only the run time can, not between a provision's outside and its inside.
+That restates §2.9's design rule (materialise, then check again) and widens it from amendments to advice.
+
+### 13.8 Questions for Meng
+
+1. **Q1. One construct or several?** A `local`-shaped construct with a selector (provision, class, fact) and a layer (defeaters, facts, or time), covering `PRIORITY`, `GLOBAL`, the fact usages and repeal savings (§13.4); or a construct per usage.
+   **ANSWERED 2026-12-15 (UTC):** card Q1, option C scoped to facts, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): one semantic core, `local` at one of three layers (defeaters, facts, time), for "despite" or "notwithstanding" followed by a fact, with spellings on a later card; conditions: (i) an elaboration target in the spec, not syntax; (ii) for a provision or class selector, §2.8's `around` stays the stated semantics until a companion section shows a `PRIORITY` and a `GLOBAL` passage through `local`, agreeing with the call encoding `l4 lint` reads; (iii) the encoder chooses and records the layer, and the defeater-layer check carries a non-vacuity control (the rule concludes in some case with the fact on); (iv) the valid-time layer stays provisional until a reader from another model family, or a human, settles its count (1 against 5); (v) before any spelling, the spec says how this core relates to `WITH` (R9) and to the `EVAL` pins; (vi) output modification (§12.6) and provisos stay separate, as `after` and `before` advice; Meng's note: "Some surface syntax might be useful for set-theoretic operations like “notwithstanding sections 12, 13, and 14, …”".
+   Owed under it: the companion section of (ii); the reader of (iv); the text of (v), before any spelling.
+   Condition (iii)'s control is in the companion for its one defeater-layer check (§2a).
+   Meng's note is input to the spellings card; it names a set of provisions as the selector, which condition (ii) leaves with `around` for now, so it does not widen the ruling (this reading decided by Claude 2026-12-16, pending Meng's review).
+2. **Q2. Must advice on one result be ordered, or shown to commute,** as `HOMOICONICITY-SPEC.md` Q3 recommends for automatic effects (§13.5)?
+   **ANSWERED 2026-12-16 (UTC):** card Q2b, option D, chosen by Meng from the card's options without opening its recommendation (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): "A with provenance: the compiler chooses no order; the encoding states one, per provision or per result, by a policy line that names its rule, its direction and its source, by a claim that the two commute, or as a search over stated candidates; and it marks each order “from the text”, with a citation, or “encoder’s choice, text silent”."; no note.
+   Card Q2b replaced card Q2, whose mark (accept, with option B selected, against a printed recommendation of option A, modified) could be recorded as neither; Q2 is retired, and its mark stays in the store.
+   Meng's note on Q2: "This is where “Lex posterior” and “Lex specialis” get realized. We count the cardinality of the non-wildcard terms of a pattern-matching: that’s specificity. Ordering gives us posterior. So does date of amendment."
+   Under option D the maxims the note names are policies an encoding may state, each naming its rule, its direction and its source, and not orders the compiler applies of its own accord (this reading of the note decided by Claude 2026-12-16, pending Meng's review).
+   The card recommended option D with seven further conditions; Meng marked D without opening the recommendation, so they are not part of the ruling, and they stand as the design, decided by Claude 2026-12-16, pending Meng's review:
+   (i) two modifications of one result inside one instrument must be ordered by one or more of these, which may combine where a statute declares part of the order and leaves the rest to a search: (a) per provision, as statutes do ("as reduced by …"), or once per result, with the compiler checking that the two agree; (b) by a policy line that names its rule, its direction (which modification is outermost) and its source; (c) by a claim that they commute, checked by enumeration or `l4 prove`, with an evaluation error counting as a disagreement, and reported as an unchecked claim where it cannot be checked (`DATE`, or no answer); or (d) as a search over stated candidates, within Q5's bounds;
+   (ii) every stated order, policy and candidate set is marked “from the text” or “encoder’s choice, text silent”, and quotes the words it rests on; a lint lists all of them, for an independent test pass to attack, and for a policy marked “text silent” it lists each pair the policy orders that enumeration or `l4 prove` has not shown to commute;
+   (iii) a policy may rank by subsumption or by a count of terms, named as such, and neither ranks a guard that reads the result beneath it;
+   (iv) no policy reaches across instruments, which stay with R10;
+   (v) composition written by hand stays legal;
+   (vi) the requirement is a lint finding first, as §12.1 chose, and the construct refuses once it is built;
+   (vii) where the statute is silent, the encoder's order also goes in the fork register, with the other order beside it.
+3. **Q3. Do the after-advice passages reopen output modification**, declined on 2026-09-05 (§12.1, §13.5)?
+   **ANSWERED 2026-12-15, see §12.6:** output modification is undeclined.
+4. **Q4. Is the weave a value the drafter can name** (to write "the fee with all advice except A2"), or something only the compiler sees?
+   Ruling A4 (§12.3.3) kept the read side first-order ("I thought we might go higher order but that seems risky"); a derived name, like a section's label, would fit that ruling more easily than a weave passed around as a value.
+   **ANSWERED 2026-12-15 (UTC):** card Q4, option B, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): derived, first-order names for a result without named modifications, produced and materialised by the compiler inside one instrument; conditions: (i) an unnamed "otherwise" or "apart from this section" means every other provision's modification on that result, which equals `proceed()` only for the outermost provision, and the compiler flags the phrase in a provision that is not outermost; (ii) a named exclusion ("without regard to subsection 7(5)") gets one derived name per result and set of excluded provisions, spelled on a later card; (iii) B is the single-instrument elaboration of the core Q1 rules, not a second mechanism, and presupposes the declared order of Q2; (iv) reads across instruments stay with R10; Meng's note: "Let’s leave the door open to C in the future. Or do the design work now to spec B vs C and see how the red team feels about it."
+   So option C (the set of modifications in force as a value rules can pass around) stays open, and nothing built for B may rule it out (this reading of the note decided by Claude 2026-12-16, pending Meng's review).
+   Owed under it: the spellings of (ii); the order (iii) presupposes is the one the encoding states under Q2's ruling (option D).
+5. **Q5. May evaluation call a solver** (§13.6 over numbers), or is that left to `l4 prove` beside it?
+   **ANSWERED 2026-12-15 (UTC):** card Q5, option B for evaluation with C as the channel for solver answers, accepted by Meng (Override Semantics Rulings, <https://claude.ai/artifact/NNoNQybHZPpAeRsVJT9LyK>, collection `l4-override-semantics-1216`): evaluation does not call a solver, consistent with DU3b, R-V5 and R-V6; conditions: (i) over finite domains a B3-like rule is enumeration in L4, as in the companion; (ii) over numbers or dates the encoding states a measure of distance and bounds that make the search finite, or a solver's answer enters as recorded data (`ATTEST` / `RECALL`, with solver, version and script hash as its provenance), which the evaluator checks setting by setting (each recorded setting makes P false), though it cannot check that the set is least or complete; (iii) a solver-computed least change is not built, and `l4 prove` does not give one; Meng's note: "As proposed: B and C."
+   Not built: anything that writes a solver's answer into a run, and, for a recorded solver answer, a typed wrapper like §11.4's and a trace rule like its "a fiat answer is never silent".
+
+Next for the measurement, needing no ruling: a codebook v3 that adds after-advice on an amount, splits `FACT_NO_BAR` by layer, moves concessives out of the connectives, and fixes tie-break rules for the three boundaries on which readers split (`PRIORITY` against `CARVE_OUT`; "this section" as the target; subordinate legislation as the target); and a reader from another model family, or a human, for §13.4's sorting.
+
+### 13.9 Naming a level of the weave: option B specified, with option C beside it
+
+> **Status: PROPOSED 2026-12-16, decided by Claude, pending Meng's review; nothing here is built.**
+> Q4 is ruled option B, with option C left open (§13.8); Meng's note on the ruling offered two courses, leaving C open or specifying B and C side by side now and putting them to a red team; this section takes the second.
+> The red team ran on 2026-12-16; its findings are folded in, and summarised at the end.
+> Its statute quotations are from deposits in `legalese/commons` at `93cf0547b`; its counts are line counts by regular expression, not classified passages.
+
+**The reads to serve.**
+Take a result R with a base provision and modifications M1 … Mn on it, in an order (stated by the encoding, §13.8 Q2).
+Statutes read R at five kinds of level, and some also make the order a thing to be found from the data:
+
+1. **The result beneath this provision**: `proceed()`, which A2 calls "the usual hourly parking fee" (§13.5).
+2. **The result with every modification but this one**: "apart from this section", "would otherwise" (§13.5; condition (i) of Q4).
+3. **The result without a named set of provisions.**
+   Old Age Security Act (Canada), "calculated without regard to subsection 7(5)"; IRC s 56(a)(5), "(without regard to section 291)" (§13.5).
+   The excluded provision need not act on R itself.
+   Income Tax Act (Canada) s 18.2(1), in a formula (`subjects/ca/income-tax-act/registers/source-bundle/R.S.C.-1985-c.-1-5th-Supp..txt`), reads "the taxpayer’s taxable income for the year (determined without regard to subsection (2), paragraphs 12(1)(l.2) and 111(1)(a.1) and clause 95(2)(f.11)(ii)(D))", and paragraph 12(1)(l.2) is an amount included in income from a business or property, which taxable income reaches only through the computation of income.
+   A read can also combine forms.
+   IRC s 23(b)(2)(A) (`subjects/us/internal-revenue-code-of-1986/registers/source-bundle/usc26-ch1-schA-ptIV-sptA-C.txt`) reduces "the amount allowable as a credit under subsection (a) for any taxable year (determined without regard to subsection (c))", by a ratio taken of "the amount so allowable (determined without regard to this paragraph but with regard to paragraph (1))".
+   The first parenthetical, read from inside the paragraph that reduces the credit, must mean, if the paragraph is not to read its own result, the credit beneath this paragraph and also without subsection (c); the second writes out "without this paragraph" and names one provision to keep in, which in B, where every provision not excluded is in, changes nothing.
+   The set can be written with ranges and gaps, which is the set-theoretic syntax Meng's note on Q1 asks about.
+   Taxation (Cross-border Trade) Act 2018 s 9(2) (`subjects/uk/taxation-cross-border-trade-act-2018/registers/source-bundle/ukpga-2018-22.txt`): "The reference here to the customs tariff in its standard form is to the tariff as it has effect without regard to any provision made under any of sections 10 to 15 or section 19(4)."
+   Sections 10(5), 12(4) and 19(7) of that Act exclude any provision made under "any of section 9, sections 11 to 15 or section 19(4)", "any of sections 9 to 11, sections 13 to 15 or section 19(4)" and "any of sections 9 to 15".
+   The list of powers is ss 9 to 15 and 19(4) (s 8(8)), and each of the four definitions excludes every power in it but its own: read 3, with the set being the whole list less its own power.
+   There both R and the excluded set lie outside the Act: the tariff is made by regulations under s 8(1), and so is every provision made under the listed powers.
+4. **The result without the provisions that have some effect.**
+   Canada Pension Plan s 58(5) (`subjects/ca/canada-pension-plan/registers/source-bundle/R.S.C.-1985-c.-C-8.txt`): the pension "shall be calculated without regard to any provision of the provincial pension plan referred to in that subsection that reduces the pensions of contributors who have reached sixty-five years of age …".
+   The set is chosen by what its members do, and its members are in another instrument.
+5. **The result without one amendment.**
+   42 U.S.C. 402(i) (Social Security Act s 202(i); `subjects/us/social-security-act/registers/source-bundle/usc42-ch7-schII.txt`): "such individual’s primary insurance amount (as determined without regard to the amendments made by section 2201 of the Omnibus Budget Reconciliation Act of 1981, relating to the repeal of the minimum benefit provisions)".
+   On its face this removes one set of amendments and keeps every other, so it differs from `EVAL UNDER RULES EFFECTIVE AT` a date before them wherever a later amendment changes the same computation.
+6. **The modifications applied in an order the data picks.**
+   Income Tax Act 2007 (UK) ss 27(2) and 28(2) (`subjects/uk/income-tax-act-2007/registers/source-bundle/ukpga-2007-3.txt`): "Deduct the tax reductions in the order which will result in the greatest reduction in the taxpayer's liability to income tax for the tax year"; s 25(2) deducts reliefs and allowances "in the way which will result in the greatest reduction".
+   Sections 27 and 28 then fix part of the order: s 27(3), "Subsection (2) is subject to subsections (4) to (6)", where (4) and (5) put the reductions under a listed set of provisions in the order of the list and (6) puts two kinds of foreign tax relief after every other; and s 28(3), "subject to subsections (4) and (5)".
+   Section 25(2) is likewise made subject to a list of other provisions (s 25(3)).
+   Florida Statutes s 196.031(8) (`subjects/us/fl/the-2026-florida-statutes-title-xiv-chapter-196-exemption/registers/source-bundle/fla-stat-ch196.txt`): after two named exemptions, the other homestead exemptions "shall then be applied in the order that results in the lowest taxable value".
+   So the order is partly declared and the rest is found by a search over the orders that respect the declared part, as §13.6's least change is found by a search over settings; §13.8 Q2's ruling (option D) admits an order stated as a search over stated candidates; that a declared part and a search for the rest may combine is its design condition (i), not ruled.
+
+Crude counts over the deposits' source texts: "without regard to any (other) provision" 11 lines in 7 files; "without regard to the (or any) amendment(s) (or modification(s)) made by" 6 lines in 4 files; "as if the amendment (or section, provision, subsection) had not been made (or enacted, or in force)" 68 lines in 45 files, one of them in a Singapore deposit (a floor, since the expression admits few determiners and nouns), of which 11 of the first 12 read are transitional provisions keeping the earlier text for earlier cases, like a pin to the day before the amendment.
+Of the first count's 11 lines, one is about a contract's terms and one matches "provisional", which leaves 9 about law; 8 of those 9 exclude provisions outside the instrument that holds R (regulations made under a power, another plan, other law), and only one is inside it.
+
+**Option B, as specified here.**
+
+- **Universe.** Inside one compilation the compiler holds, for each result, its base, its modifications, and the constraint on their order: a fixed order, or a rule that finds one (read 6).
+- **Two scopes of exclusion.** Reads 1 and 2 remove modifications on R only: read 1 is R without this provision and every one outside it on R, which is `proceed()`, and read 2 is R without this provision on R, as Q4's condition (i) words it ("every other provision's modification on that result").
+  Read 3 removes its members wherever they act in R's computation, its call cone: on R itself, and on every result that R's computation calls, transitively, because Income Tax Act (Canada) s 18.2(1) excludes a provision that acts only inside income.
+  That the named exclusion reaches the whole cone and the unnamed one only R is decided by Claude 2026-12-16, pending Meng's review; the two agree whenever no member of S acts on a result R calls, as in the Old Age Security Act, whose subsection 7(5) increases the pension itself.
+  The compiler derives a cone exclusion by cloning each result in the cone under a name keyed on the result and S, removing the members of S from each clone's modifications, and pointing every call at the clones.
+  A combined read such as IRC s 23(b)(2)(A)'s is R without this provision on R and S across the cone.
+  Only cited names are derived: one per cited pair of a result and a set, with its cone.
+  Q4's condition (iii) asks that B elaborate the core Q1 rules; evaluating R where the members of S are off would be Q1's `local` with a provision as its selector, which Q1's condition (ii) has not yet granted (it keeps provision and class selectors with `around` until a companion section shows them through `local`), so the two rulings meet here, and that companion section is what would join them.
+- **Materialised.** Each clone is emitted as ordinary L4, typechecked again, shown in traces and listed.
+  Because the clones redirect calls inside the bodies of other results, this is a source-to-source rewrite in §2.9's sense rather than boundary advice, so a derived function is read with the call graph of §13.7, not in isolation.
+- **Limits of the specification.** Where the cone passes through a function value, the compiler cannot see which provisions it reaches, so the derivation is refused there; a cone that leaves the instrument is outside B by Q4's ruling (condition (iv)).
+  The modifications are output modifications (`after` advice); input modifications (`before`) are not specified here.
+- **Sets are spelled, not computed.** Ranges, unions, "every one in this list but this provision", and a comprehension such as "any provision of this Part that …" (as §9.5 expands "anything in this Part") are a spelling over labels the compiler knows, resolved at compile time; the spelling is the later card's, and Meng's note on Q1 is its input.
+- **Order found from the data.** Read 6 needs a second kind of derived function: the best order over the known modifications, emitted as an ordinary L4 search over the orders that respect any order the text declares (at most n!), as the companion's §3 does for §13.6's least change.
+- **Checks**, each a lint finding or an error, decided when it is built (for the order itself, §13.8 Q2's design condition (vi) proposes a lint finding first and a refusal once the construct is built):
+  - (a) a set S none of whose members acts in its scope (R itself for reads 1 and 2, the cone for read 3) is flagged, since excluding it changes nothing and suggests a misread; a member of a range that acts nowhere is not, since ranges are written wide;
+  - (b) a modification in R's cone that reads `R without S` while not itself in S reads a result that contains itself, and is refused, by adding these edges to the graph of §9.3 and §9.6 (proposed, not built), which is to be acyclic as well as stratified in its negative edges; the message names the combined form, "without this provision and S", which IRC s 23(b)(2)(A)'s first parenthetical leaves implicit;
+  - (c) an unnamed "otherwise" in a provision that is not outermost on its result is flagged (Q4 condition (i));
+  - (d) each derived function is concrete, so a presupposition it can break, like A2's "odd" over a halved fee, can be checked for it alone: by enumeration over finite inputs, or by `l4 prove` over `NUMBER`.
+- **Read 4** is R10's on its facts, since the members are in a provincial plan.
+  Inside one instrument, a set chosen by what its members do is a compile-time class if provisions are marked with what they do; a case-by-case reading (skip a member wherever it lowers the amount) would also skip members that lower it for reasons the text does not name.
+- **Read 5** needs the amendment and the text before it in the compilation, since an amendment is a rewrite materialised under §2.9, not advice; an encoding of the consolidated text holds neither.
+- **What B cannot do.**
+  It cannot exclude members it does not know at compile time: provisions of another instrument, and regulations made later, are R10's (Q4 condition (iv)), and by the counts above that is most of what "without regard to any provision" excludes.
+  A known member switched off at run time, such as one suspended by a recorded act, is not this case: that is Q1's core at the defeater layer, a guard on a known node.
+  It has no rule that takes the excluded set as an argument; on the passages found inside one instrument each states its own set, so that costs nothing there, and the four standard-form definitions, where one function of a set would help, lie across instruments.
+
+**Option C, as specified here.**
+
+- **New kinds of value**: a set of provisions, and an environment, the provisions in force, under which a computation can be evaluated; that would be Q1's `local` with a provision selector computed from data, a selector Q1's ruling has not yet extended to provisions.
+  A weave, the ordered modifications in force on one result, is that environment seen from one result; under the call-cone definition above a weave per result could not say "off in every result it calls", so the value C needs is the environment.
+- **Operations**: evaluate a result under an environment; `without` and `only` a set; union, difference and ranges over sets; membership; filtering provisions by a predicate, which serves read 4; and an order found by search, which serves read 6 without a second derived kind.
+- **Types.** Every modification in force on R has the type of a modification on R; C must also decide whether removing a provision that acts nowhere in R's computation is an error or does nothing.
+- **Evaluation.** Like `EVAL UNDER RULES EFFECTIVE AT`, dynamically scoped, so it inherits the limits §13.5 lists for that pin (a closure's body, an obligation's deadline, values past its depth), whose warnings are ruled but not built; so where B refuses (a function value in the cone), C would evaluate, and could read the provision as still in force with no warning, which is the silent failure B's refusal avoids.
+- **What C adds over B inside one compilation**: sets computed from the inputs, and one mechanism where B needs a derived kind per idiom.
+- **What C costs.**
+  A4 (§12.3.3), ruling how the applicability read is spelled, records that both readings offered "reject the higher-order forms (`` `s 27`'s `applies` ``, or `applies` taking the provision as a value)"; C's sets of provisions are values of that kind used for another read, so C reopens for these reads the question A4 closed for its own, and a label used as a value needs a spelling distinct from the label used as the read A4 ruled.
+  Where the excluded set is written out, C folds to B's derived function and keeps B's exact graph; where it is computed from the inputs, check (b) needs a conservative over-approximation (every set the expression could yield) or a run-time check, and the call graph `l4 lint` builds does not see those edges.
+  A cycle that escapes both is loud, not a wrong answer: two functions that call each other stop with `eval/too-many-steps` and exit 1 on this branch's build (a probe run 2026-12-16; an older installed build stopped with `eval/stack-overflow`), and the evaluator also has a loop detector (`BlackholeForced`, reported as `eval/infinite-loop`, `jl4-core/src/L4/EvaluateLazy/Exceptions.hs`).
+  For a computed set the family of environments is finite (at most 2ⁿ subsets of the known provisions) and can be enumerated or checked on request, but no single function is materialised for a reader, and check (d) must cover the family rather than one function.
+  Across instruments, members the compiler cannot enumerate ("any other written law", regulations made later) still need R10, §9.5's first escape; whether a named provision of an imported instrument can be read statically is §9.9's open item 5, which this section does not settle.
+
+**After the red team, as proposed:** build B first.
+Inside one compilation, B serves reads 1 and 2 on R, read 3 across the call cone, and read 6 with a search over orders; what C adds there is sets computed from the inputs, for which the red team found no passage inside one instrument, and one mechanism in place of several derived kinds.
+C's value would be the environment of provisions in force, Q1's `local` made first-class for provision selectors, which Q1's ruling has not yet reached; across instruments, where most of the counted exclusions sit, both wait on R10.
+The call cone and read 6's search were added after the red team, and the two scopes after the review of that rewrite, so none of them has been put to a red team; and whether Q4's condition (iii) is met by an order that is partly declared and partly searched rests on §13.8 Q2's design condition (i), which is not ruled.
+A middle course offered to the red team, B with compile-time set arguments, is dropped: on the passages found each site states its own set, and an order is not a set.
+
+**Keeping the door to C open while building B**, proposed:
+
+1. Name each derived function by its result and, for each excluded provision, the scope it is excluded in (on R, or across the cone), so that a later C can read an exclusion across the cone as R evaluated under an environment without those provisions, and an exclusion on R as R's weave less them.
+2. Keep, per result, its modifications and the constraint on their order, and per derived function each provision it switches off with that provision's scope, since one read can use both (IRC s 23(b)(2)(A)), so that a later value is built from the same data; derive every name, `proceed()` included, from them.
+3. Give a derived function the trace an environment would have: the provisions switched off, and on each result the modifications applied, in order.
+
+One constraint passes to the spelling card: whether a label inside S is quoted, so that a bare label keeps the meaning A4 gave it (the read); the red team on C's side asked to reserve that form now, and the one on B's side held that deciding it now pays part of C's cost in advance.
+
+**Red team, 2026-12-16.**
+Two agents (Sonnet 5.5) attacked the first draft of this section, one against B and one arguing C's side, and a third checked its facts; both red teams returned "weakens", and their objections are taken above.
+A second review of the rewrite found six more errors, corrected in the same change: the call cone had broken the equality of reads 1 and 2 with `proceed()` (hence the two scopes), the standard-form gloss was inverted, a witness moved to R10 was still offered to B, the Income Tax Act 2007 quotations had dropped the subsections that fix part of the order, the text claimed more of Q1's ruling than it grants, and this paragraph claimed more than had been done.
+Against B: B pruned only R's own modifications, which Income Tax Act (Canada) s 18.2(1) shows is wrong; the Taxation (Cross-border Trade) Act, the draft's main witness for read 3, lies across instruments; and check (b) refused IRC s 23(b)(2)(A)'s combined read.
+For C: the draft missed read 6, an order found from the data; it rested two of C's costs on rules that say less than it claimed (A4 is about the spelling of the applicability read, and §2.9 asks materialisation of rewriting only); and a cycle C's checks miss fails loudly, not silently.
+C's best case, as that red team put it, abridged: statutes compute which provisions are in force, and their order, from the facts; B meets each idiom with a new derived kind, while C is one mechanism, and for written-out sets it folds to B's derived functions, so B becomes C's compile-time fragment.
+That red team still found B the right first build, and no passage inside one instrument where the data picks the set of known members and a guard on each member cannot do it.
+The checks also corrected the count of standard-form definitions (four, not three) and the reading of the first count (9 lines about law, not 10).
 
 ---
 
