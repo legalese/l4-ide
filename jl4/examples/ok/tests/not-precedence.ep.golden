@@ -1,0 +1,293 @@
+§ `NOT binds tighter than AND, OR, IMPLIES and UNLESS (SET-OPERATORS-SPEC §18.4, R-NOT-2)`
+
+-- NOT sits where Python's `not` does (ruled 2026-12-17): tighter than AND, OR,
+-- IMPLIES, UNLESS, RAND and ROR, and looser than the comparisons, arithmetic
+-- and function application. The first reading of every row below is the one
+-- the words give most readers.
+--
+-- Operands are chosen so that the two readings of a row differ. With a = FALSE
+-- and b = FALSE, (NOT a) AND b is FALSE and NOT (a AND b) is TRUE.
+
+-- ---------------------------------------------------------------------------
+-- NOT on a line with a connective: the tight reading. Until R-NOT-2 the first
+-- three of these were check errors (R-NOT-1, SET-OPERATORS-SPEC §18.3).
+-- ---------------------------------------------------------------------------
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+oneLine a b MEANS NOT a AND b
+
+-- a bracket around what is negated changes nothing: NOT is already tight
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+bracketedOperand a b MEANS NOT (a) AND b
+
+-- NOT in the middle of a line
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+middle a b c MEANS a AND NOT b AND c
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notOr a b MEANS NOT a OR b
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+notImplies a b MEANS NOT a IMPLIES b
+
+-- the brackets that make the narrow reading explicit still mean the same
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+narrow a b MEANS (NOT a) AND b
+
+-- ---------------------------------------------------------------------------
+-- To negate a group, bracket the group.
+-- ---------------------------------------------------------------------------
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+wide a b MEANS NOT (a AND b)
+
+-- ---------------------------------------------------------------------------
+-- Several lines: the connective is outside the NOT wherever it starts. What
+-- the column still decides is how the connectives group with one another.
+-- ---------------------------------------------------------------------------
+
+-- AND in the NOT's column
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+sameColumn a b MEANS
+    NOT a
+    AND b
+
+-- AND further left than the NOT
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+shallower a b MEANS
+        NOT a
+    AND b
+
+-- NOT over a bracketed group, then a connective on the next line
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+groupThenOr a b MEANS
+    NOT (a AND b)
+    OR b
+
+-- ---------------------------------------------------------------------------
+-- What NOT still takes: comparisons, arithmetic and application.
+-- ---------------------------------------------------------------------------
+
+GIVEN n IS A NUMBER
+isNotZero n MEANS NOT n EQUALS 0
+
+GIVEN n IS A NUMBER
+isNotBig n MEANS NOT n GREATER THAN 10
+
+GIVEN n IS A NUMBER
+arithmetic n MEANS NOT n PLUS 1 EQUALS 3
+
+-- a comparison on the next line, further right than the NOT, is negated too
+GIVEN n IS A NUMBER
+nextLine n MEANS
+    NOT n
+        EQUALS 0
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+flip x MEANS NOT x
+
+GIVEN a IS A BOOLEAN
+application a MEANS NOT flip a
+
+-- the comparison is inside the NOT and the connective is outside it
+GIVEN n IS A NUMBER, b IS A BOOLEAN
+mixed n b MEANS NOT n EQUALS 0 AND b
+
+-- NOT of NOT
+GIVEN a IS A BOOLEAN
+twice a MEANS NOT NOT a
+
+-- UNLESS is the loose negation: it is unchanged
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+exception a b c MEANS a OR b UNLESS c
+
+-- ---------------------------------------------------------------------------
+-- The label idiom of encoded statutes stays inside the NOT, together with
+-- everything the label's connective joins (R-NOT-2, Q2 (b), and Meng's ruling
+-- UMBRELLA of 2026-12-17): NOT ("(3)" ... x). Without that rule
+-- `NOT "(3)" ... x` would read as (NOT "(3)") ... x, and an inert label is
+-- TRUE in an AND, so that is FALSE whatever x is. A NOT with no label is tight.
+-- ---------------------------------------------------------------------------
+
+GIVEN x IS A BOOLEAN
+labelled x MEANS NOT "(3)" ... x
+
+-- the same, with the label's connective spelled AND
+GIVEN x IS A BOOLEAN
+labelledAnd x MEANS
+    NOT "(3)" AND x
+
+-- and with the label's connective on the next line, further right than the NOT
+GIVEN x IS A BOOLEAN
+labelledNextLine x MEANS
+    TRUE
+    AND NOT "(3)"
+            ... x
+
+-- the label's connective joins what follows it on the NOT's line, AND and the
+-- connectives tighter than AND: this is NOT ("(3)" ... (x AND y))
+GIVEN x IS A BOOLEAN, y IS A BOOLEAN
+labelThenAnd x y MEANS NOT "(3)" ... x AND y
+
+-- ... but not a looser one on the NOT's own line: OR is outside,
+-- (NOT ("(3)" ... x)) OR y (assumed, not ruled: the ruling does not say, and
+-- the old rule refused this line)
+GIVEN x IS A BOOLEAN, y IS A BOOLEAN
+labelThenOr x y MEANS NOT "(3)" ... x OR y
+
+-- a block of deeper lines under the label: NOT ("(3)" ... x ... y)
+GIVEN x IS A BOOLEAN, y IS A BOOLEAN
+labelBlock x y MEANS
+    NOT "(3)"
+        ... x
+        ... y
+
+-- a bracket opened on the NOT's line and closed on deeper lines is the one
+-- node the label labels: NOT ("(3)" ... (x OR y))
+GIVEN x IS A BOOLEAN, y IS A BOOLEAN
+labelBracket x y MEANS
+        TRUE
+    AND NOT "(3)" ... (
+            x
+        OR  y )
+
+-- a run of labels: NOT ("(a)" ... ("(1)" ... x))
+GIVEN x IS A BOOLEAN
+labelRun x MEANS NOT "(a)" ... "(1)" ... x
+
+-- a bare NOT at the end of a line, over a call whose arguments are on deeper
+-- lines, with no connective outside the bracket: NOT (`either holds` a b)
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+GIVETH A BOOLEAN
+`either holds` a b MEANS a OR b
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+bareNotCall a b MEANS
+        TRUE
+    AND (NOT
+            `either holds` a
+                b)
+
+-- ---------------------------------------------------------------------------
+-- The label heads one chain, grouped by layout as the old scope grouped it:
+-- a connective on a LATER line, right of the NOT, is in the chain whatever
+-- its precedence. A label may be in brackets. (Found by the semantics review
+-- of 2026-12-17: a first draft grouped the chain by precedence alone.)
+-- ---------------------------------------------------------------------------
+
+-- an AND left of the UNLESS and right of the NOT groups as
+-- NOT (("(3)" UNLESS a) AND b)
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+labelUnlessLayout a b MEANS
+  NOT "(3)" UNLESS a
+        AND b
+
+-- an OR indented under the label's block is part of the block, whatever its
+-- precedence (UMBRELLA): NOT ("(3)" ... (a OR b))
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+labelBlockOr a b MEANS
+  NOT "(3)"
+    ... a
+        OR b
+
+GIVEN a IS A BOOLEAN
+labelBracketed a MEANS NOT ("(3)") ... a
+
+-- ---------------------------------------------------------------------------
+-- A WHERE further right than the NOT belongs to the NOT's operand, as it did
+-- under the layout scope: the names it binds are read by the operand only.
+-- ---------------------------------------------------------------------------
+
+-- the WHERE is further right than the NOT, so it belongs to the NOT's
+-- operand: the first wz is the outer one, the second reads b
+wz MEANS TRUE
+
+GIVEN b IS A BOOLEAN
+whereInside b MEANS
+  wz AND NOT wz
+          WHERE wz MEANS b
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+whereThenAnd a b MEANS
+  NOT x
+    WHERE x MEANS a
+  AND b
+
+#EVAL oneLine FALSE FALSE
+#EVAL bracketedOperand FALSE FALSE
+#EVAL middle TRUE FALSE TRUE
+#EVAL notOr TRUE TRUE
+#EVAL notImplies TRUE TRUE
+#EVAL narrow FALSE FALSE
+#EVAL wide FALSE FALSE
+#EVAL sameColumn FALSE FALSE
+#EVAL shallower FALSE FALSE
+#EVAL groupThenOr TRUE TRUE
+#EVAL isNotZero 0
+#EVAL isNotZero 5
+#EVAL isNotBig 3
+#EVAL arithmetic 2
+#EVAL nextLine 0
+#EVAL application TRUE
+#EVAL mixed 0 TRUE
+#EVAL twice TRUE
+#EVAL exception TRUE FALSE FALSE
+#EVAL labelled FALSE
+#EVAL labelledAnd FALSE
+#EVAL labelledNextLine FALSE
+#EVAL labelThenAnd TRUE FALSE
+#EVAL labelThenOr TRUE TRUE
+#EVAL labelBlock TRUE FALSE
+#EVAL labelBracket FALSE FALSE
+#EVAL labelRun FALSE
+#EVAL bareNotCall FALSE FALSE
+#EVAL bareNotCall TRUE FALSE
+#EVAL labelUnlessLayout TRUE FALSE
+#EVAL labelBlockOr FALSE TRUE
+#EVAL labelBracketed FALSE
+#EVAL whereInside FALSE
+#EVAL whereInside TRUE
+#EVAL whereThenAnd FALSE TRUE
+
+-- the rows above, as assertions
+#ASSERT NOT (oneLine FALSE FALSE)
+#ASSERT NOT (bracketedOperand FALSE FALSE)
+#ASSERT middle TRUE FALSE TRUE
+#ASSERT notOr TRUE TRUE
+#ASSERT notImplies TRUE TRUE
+#ASSERT NOT (narrow FALSE FALSE)
+#ASSERT wide FALSE FALSE
+#ASSERT NOT (sameColumn FALSE FALSE)
+#ASSERT NOT (shallower FALSE FALSE)
+#ASSERT groupThenOr TRUE TRUE
+#ASSERT NOT (isNotZero 0)
+#ASSERT isNotZero 5
+#ASSERT isNotBig 3
+#ASSERT NOT (arithmetic 2)
+#ASSERT NOT (nextLine 0)
+#ASSERT application TRUE
+#ASSERT NOT (mixed 0 TRUE)
+#ASSERT twice TRUE
+#ASSERT exception TRUE FALSE FALSE
+#ASSERT labelled FALSE
+#ASSERT NOT (labelled TRUE)
+#ASSERT labelledAnd FALSE
+#ASSERT labelledNextLine FALSE
+#ASSERT labelThenAnd TRUE FALSE
+#ASSERT NOT (labelThenAnd TRUE TRUE)
+#ASSERT labelThenOr TRUE TRUE
+#ASSERT labelBlock TRUE FALSE
+#ASSERT NOT (labelBlock TRUE TRUE)
+#ASSERT labelBracket FALSE FALSE
+#ASSERT NOT (labelBracket TRUE FALSE)
+#ASSERT labelRun FALSE
+#ASSERT bareNotCall FALSE FALSE
+#ASSERT NOT (bareNotCall TRUE FALSE)
+#ASSERT labelUnlessLayout TRUE FALSE
+#ASSERT NOT (labelBlockOr FALSE TRUE)
+#ASSERT labelBracketed FALSE
+#ASSERT whereInside FALSE
+#ASSERT NOT (whereInside TRUE)
+#ASSERT whereThenAnd FALSE TRUE
+#ASSERT NOT (whereThenAnd TRUE TRUE)

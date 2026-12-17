@@ -239,6 +239,11 @@ data PState = PState
     -- 'Maybe', so that a second declaration does not silently overwrite the
     -- first. Only the tags are kept; 'overriddenLangWarnings' reports a
     -- conflict from the token stream, which has each line's range.
+  , notReachChanges :: [Resolve.WithSpan Resolve.NotReachChange]
+    -- ^ The transition warnings of 'noteNotReachChange', most recent first.
+    -- A lookahead keeps what its parser adds, so one @NOT@ may be recorded
+    -- more than once if the parser reads its text twice; 'notReachWarnings'
+    -- reads each span once.
   }
   deriving stock (Show, Eq, Generic)
   deriving (Semigroup, Monoid) via Generically PState
@@ -248,6 +253,18 @@ addNlg n s = over #nlgs (n:) s
 
 addLang :: LangTag -> PState -> PState
 addLang l s = over #langs (l:) s
+
+addNotReachChange :: Resolve.WithSpan Resolve.NotReachChange -> PState -> PState
+addNotReachChange c s = over #notReachChanges (c:) s
+
+-- | The transition warnings for a tight @NOT@ ('notOperand'), in source
+-- order, one per @NOT@.
+notReachWarnings :: PState -> [Resolve.Warning]
+notReachWarnings pstate =
+  fmap Resolve.NotReachChanged
+    . List.nubOrdOn (.range)
+    . List.sortOn (.range)
+    $ pstate.notReachChanges
 
 addRef :: Ref -> PState -> PState
 addRef ref s = over #refs (ref:) s
@@ -2314,10 +2331,49 @@ indentedExpr p =
   withIndent GT p $ \ _ -> do
     l <- currentLine
     -- Use mixfixChainExpr to collect linear mixfix chains before operator parsing
-    e <- mixfixChainExpr
+    (e, leading) <- exprHead True
     efs <- many (expressionCont p)
     mw <- optional (whereExpr p)
-    pure ((maybe id id mw) (combine End l e efs))
+    pure ((maybe id id mw) (combine End l e (leading ++ efs)))
+
+-- | The head of an expression: its first operand, or a bare @UNLESS b@ with
+-- no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled
+-- 2026-12-14).
+--
+-- @a UNLESS b@ is @a AND NOT b@, and a missing left operand takes the
+-- identity of @AND@, which is @TRUE@: so @UNLESS b@ is @TRUE UNLESS b@, which
+-- is @NOT b@. The head is built exactly so. It is the first operator of the
+-- chain, with a placeholder where @TRUE@ would be, and 'combine' gives it
+-- 'UNLESS''s precedence (1, 'operator') and its layout rules as it would an
+-- infix @UNLESS@ at that place. So @UNLESS a AND b@ is @NOT (a AND b)@: the
+-- negation of a whole group, written at the left margin, where 'NOT' is the
+-- tight one ('negation'). The node keeps the @UNLESS@ token, so exactprint
+-- gives back the source, and it is no written @NOT@, so 'noteNotReachChange'
+-- does not warn for it.
+--
+-- Tried only where an expression starts, never in operand position: a line
+-- that begins with @UNLESS@ after an operand is still the infix form.
+-- The flag says whether columns count ('indentedExpr') or only lines do
+-- ('singleLineExpr').
+exprHead :: Bool -> Parser (Expr Name, [Cont Expr])
+exprHead layoutMatters =
+      leadingUnless
+  <|> ((, []) <$> mixfixChainExpr)
+  where
+    leadingUnless = do
+      pos <- Lexer.indentLevel
+      op <- spacedKeyword_ TKUnless
+      l <- currentLine
+      arg <- standingAside mixfixChainOperand
+      let -- the node's own tokens and the operand 'combine' hands it, which is
+          -- all that follows the @UNLESS@ at precedence 1, not only @arg@
+          notNode r = Not (fixAnnoSrcRange (mkSimpleEpaAnno (lexToEpa op) <> mkHoleAnnoFor r)) r
+          -- never reached through 'combine': the operator ignores its left operand
+          placeholder = Lit emptyAnno (StringLit emptyAnno "")
+      pure
+        ( placeholder
+        , [MkCont (\ _ r -> notNode r) 1 AssocRight l (if layoutMatters then pos else mkPos 1) arg]
+        )
 
 whereExpr :: Pos -> Parser (Expr Name -> Expr Name)
 whereExpr p =
@@ -2361,10 +2417,10 @@ singleLineExpr :: Parser (Expr Name)
 singleLineExpr = do
   startLine <- currentLine
   -- Use mixfixChainExpr for the initial expression to collect linear mixfix chains
-  e <- mixfixChainExpr
+  (e, leading) <- exprHead False
   -- Only apply line checking to expression continuations (operators)
   efs <- many (singleLineExpressionCont startLine)
-  pure (combine End startLine e efs)
+  pure (combine End startLine e (leading ++ efs))
 
 -- | Like 'expressionCont' but only parses if:
 --   1. The operator is on the same line as the expression started, OR
@@ -3553,14 +3609,234 @@ cellLit =
       attachAnno (StringLit emptyAnno <$> annoEpa (spacedToken (#_TIdentifiers % #_TQuoted) "quoted cell name"))
   <|> stringLit
 
+-- | @NOT@ binds tighter than @AND@, @OR@, @IMPLIES@, @UNLESS@, @RAND@ and
+-- @ROR@, and looser than the comparisons, arithmetic and application
+-- (SET-OPERATORS-SPEC §18.4, R-NOT-2, ruled 2026-12-17; Python's placement).
+-- So @NOT a AND b@ is @(NOT a) AND b@, and @NOT n EQUALS 0@ is
+-- @NOT (n EQUALS 0)@. See 'notOperand' for the operand, and for the label
+-- idiom that stays inside it.
+--
+-- Until R-NOT-2 the operand was a layout scope ('indentedExpr' on the @NOT@'s
+-- column): every operator to the right of the @NOT@, of any precedence, was
+-- inside it (§18.1). 'noteNotReachChange' warns where that made a difference.
 negation :: Parser (Expr Name)
 negation = do
   current <- Lexer.indentLevel
-  attachAnno $
+  notLine <- currentLine
+  e <- attachAnno $
     Not emptyAnno
       <$  annoLexeme (spacedKeyword_ TKNot)
       <*  optional (annoLexeme (spacedKeyword_ TKOf))
-      <*> annoHole (indentedExpr current)
+      <*> annoHole (notOperand notLine current)
+  noteNotReachChange current e
+  pure e
+
+-- | The loosest precedence ('operator') that a @NOT@'s operand contains: the
+-- comparisons, @FOLLOWED BY@ and arithmetic. Everything looser (@AND@, @OR@,
+-- @IMPLIES@, @UNLESS@, @RAND@, @ROR@) is left to the expression the @NOT@ is
+-- in, which sees @NOT a@ as one operand.
+notOperandPrio :: Prio
+notOperandPrio = 4
+
+-- | An 'operator' of at least the given precedence.
+operatorAtLeast :: Prio -> Parser (Prio, Assoc, Expr Name -> Expr Name -> Expr Name)
+operatorAtLeast minPrio = do
+  r@(prio, _, _) <- operator
+  guard (prio >= minPrio)
+  pure r
+
+-- | What a @NOT@ negates: an operand chain whose operators are all at least
+-- as tight as the comparisons ('operandChain'), grouped by 'combine' under
+-- the same layout rules as any expression. Its continuations must sit right
+-- of the @NOT@'s column ('cont'), so a comparison on a later line at or left
+-- of the @NOT@ is not negated, as before. A @WHERE@ further right than the
+-- @NOT@ belongs to the operand, as it did under the layout scope: the names it
+-- binds are read by the operand and by nothing else, so @z AND NOT z@ with
+-- @WHERE z MEANS b@ under the @NOT@ reads the outer @z@ in the first operand.
+-- (A first draft left every @WHERE@ to the enclosing expression, which moved
+-- those names out of the operand: silent.)
+--
+-- The label idiom of encoded statutes, @NOT "(3)" ... x@, keeps its meaning
+-- @NOT ("(3)" AND x)@ (R-NOT-2, Q2 (b)): see 'labelledOperand'. @notLine@ is
+-- the line of the @NOT@ keyword.
+notOperand :: Pos -> Pos -> Parser (Expr Name)
+notOperand notLine p =
+  withIndent GT p $ \ _ -> do
+    e <- labelledOperand notLine p <|> tightOperand mixfixChainExpr p
+    mw <- optional (whereExpr p)
+    pure (maybe id id mw e)
+
+-- | An operand chain, in the sense of 'notOperand', from the given head.
+tightOperand :: Parser (Expr Name) -> Pos -> Parser (Expr Name)
+tightOperand = operandChain notOperandPrio
+
+-- | A head and continuations whose operators have at least the given
+-- precedence, grouped by 'combine'. Each continuation must sit right of the
+-- given column ('cont').
+operandChain :: Prio -> Parser (Expr Name) -> Pos -> Parser (Expr Name)
+operandChain minPrio headP p = do
+  l <- currentLine
+  e <- headP
+  efs <- many (cont (operatorAtLeast minPrio) mixfixChainOperand p)
+  pure (combine End l e efs)
+
+-- | A string label directly after @NOT@, the connective that joins it to what
+-- it labels, and everything that connective joins: @NOT "(3)" ... x@ is
+-- @NOT ("(3)" ... x)@, as it was when the operand was a layout scope (R-NOT-2,
+-- Q2 (b), the house style of @doc/concepts/reviewing/reviewing-encoded-law.md@
+-- and the seven sites of @regcf-denovo.l4@).
+--
+-- Ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at
+-- 01:32:48Z), on Q2 (b): the node a label labels is everything the label's
+-- connective joins, across lines, including a block indented under the label.
+-- The label heads ONE operator chain, grouped by 'combine' under the same
+-- layout rules as any expression, so that the grouping is the one the layout
+-- scope gave it: @NOT "(3)" UNLESS a@ with an @AND b@ on a deeper line, left
+-- of the @UNLESS@, is @NOT (("(3)" UNLESS a) AND b)@, and @NOT "(3)"@ with
+-- @... a@ and @... b@ on deeper lines is @NOT ("(3)" AND a AND b)@.
+--
+-- What goes into the chain: every continuation right of the @NOT@ whose
+-- connective is at least as tight as the label's own, and every continuation
+-- on a LATER line than the @NOT@, whatever its precedence: an @OR b@ indented
+-- under @... a@ is part of the block the label heads. A looser connective on
+-- the @NOT@'s own line is outside: @NOT "(3)" ... x OR y@ is
+-- @(NOT ("(3)" ... x)) OR y@ (the old scope refused that line). A @NOT@ with no
+-- label is tight. This is the one place the ruling is read, so that it can be
+-- reverted on its own.
+--
+-- A label is an inert string, true in an @AND@ and false in an @OR@
+-- ('L4.TypeCheck.setInertContext'), so @(NOT "(3)") ... x@ is not an error:
+-- it is @FALSE@, and silent. That is why the rule covers every connective
+-- that joined a label under the old scope and not only the ellipsis
+-- (assumed, not ruled: the ruling spells the idiom with @...@, and the old
+-- 'L4.Lint.NotReach' let a label through before @AND@, @OR@, @IMPLIES@ and
+-- @UNLESS@ as well), and a label in brackets, as that lint did. The
+-- connective may be on a later line, deeper than the @NOT@, as in
+-- @cp-g5-falsidade-documental.l4@ in commons; the node may be a bracket that
+-- runs onto deeper lines. A run of labels is read the same way:
+-- @NOT "(a)" ... "(1)" ... x@ is @NOT ("(a)" ... ("(1)" ... x))@.
+labelledOperand :: Pos -> Pos -> Parser (Expr Name)
+labelledOperand notLine p = try do
+  l <- currentLine
+  lbl <- labelHead
+  joint@MkCont{_prio = labelPrio} <- cont labelConnective mixfixChainOperand p
+  more <- many (cont (connectiveFrom labelPrio) mixfixChainOperand p)
+  pure (combine End l lbl (joint : more))
+  where
+    labelConnective = do
+      r@(prio, _, _) <- operator
+      guard (prio < notOperandPrio)
+      pure r
+    -- as tight as the label's connective, or on a later line than the NOT
+    connectiveFrom labelPrio = do
+      line <- currentLine
+      r@(prio, _, _) <- operator
+      guard (prio >= labelPrio || unPos line > unPos notLine)
+      pure r
+
+-- | The label: a string, or a string in brackets (the old lint took
+-- @NOT ("(3)") ... x@ for the same idiom).
+labelHead :: Parser (Expr Name)
+labelHead =
+      attachAnno (Lit emptyAnno <$> annoHole stringLit)
+  <|> try (paren labelHead)
+
+-- | The transition warning of R-NOT-2 (Q3): the written @NOT@ just parsed is
+-- followed by a connective that starts on a later line than the @NOT@ and
+-- further right than it. Under the layout rule that connective was inside the
+-- @NOT@; now it is outside, and the program means something else without a
+-- diagnostic. The next token is all that is looked at, so nothing is parsed
+-- twice. "A later line" is a later line than the @NOT@ keyword's, not than the
+-- end of its operand: a connective on the @NOT@'s own line was refused by the
+-- check this replaces ('L4.Lint.NotReach', before R-NOT-2), so it changes
+-- nothing that ever checked, and one on a later line was not refused.
+--
+-- A @NOT@ whose operand ends in a @WHERE@ is not warned. The layout scope ended
+-- at its @WHERE@, so a connective after it was never inside the @NOT@, and
+-- the reading has not changed (a review found the warning false there).
+noteNotReachChange :: Pos -> Expr Name -> Parser ()
+noteNotReachChange current e = case e of
+  Not _ (Where {}) -> pure ()
+  Not _ operand
+    | Just r <- rangeOf e -> do
+        mnext <- optional (try (lookAhead (spaceOrAnnotations *> anySingle)))
+        case mnext of
+          Just tok
+            -- a ditto (@^@) under a connective is that connective: 'computedPayload'
+            | isConnectiveToken (computedPayload tok)
+            , tok.range.start.line > r.start.line
+            , tok.range.start.column > unPos current -> do
+                inert <- onlyInertStrings current
+                modify' $ addNotReachChange $
+                  Resolve.WithSpan
+                    (MkSrcSpan r.start tok.range.end)
+                    (Resolve.MkNotReachChange operand (displayTokenType (computedPayload tok)) tok.range.start.line (not inert))
+          _ -> pure ()
+  _ -> pure ()
+
+isConnectiveToken :: TokenType -> Bool
+isConnectiveToken = \ case
+  TKeywords k -> k `elem` [TKAnd, TKOr, TKImplies, TKUnless, TKRAnd, TKROr]
+  TOperators o -> o `elem` [TAnd, TOr, TImplies]
+  TSymbols s -> s `elem` [TEllipsis, TEllipsisOr]
+  _ -> False
+
+-- | Is all that the old scope would have taken after a @NOT@'s operand a run of
+-- connectives of ONE family, each followed by a quoted string, and then the end
+-- of that scope? Then only inert strings move out of the @NOT@: a string is the
+-- identity of its connective (true in an @AND@, false in an @OR@), so the
+-- rule's value cannot change, though the tree does. It is not so where the
+-- strings meet a connective that is not an identity for them: @UNLESS@ negates
+-- its right operand, so an inert string under it is not inert, and a run that
+-- mixes @AND@ and @OR@ (@.. "s1" ... "s2"@) has strings that are true in one
+-- and false in the other. Those, @IMPLIES@, @RAND@ and @ROR@ are 'False'.
+-- Read off the tokens (a connective, a string, and the token after it),
+-- looking ahead and consuming nothing, and a doubtful case is 'False', which
+-- warns that the value may change. The scope ends at a token on a later line in
+-- the @NOT@'s column or left of it, at a bracket or a comma that closes it, or
+-- at @THEN@, @ELSE@ or @WHERE@.
+onlyInertStrings :: Pos -> Parser Bool
+onlyInertStrings current = fromMaybe False <$> optional (try (lookAhead (go Nothing)))
+  where
+    next = spaceOrAnnotations *> anySingle
+    go family = do
+      conn <- next
+      guard (isConnectiveToken (computedPayload conn) && conn.range.start.column > unPos current)
+      f <- maybe Applicative.empty pure (connectiveFamily (computedPayload conn))
+      guard (maybe True (== f) family)
+      str <- next
+      guard (isStringToken (computedPayload str))
+      after <- optional (try (lookAhead next))
+      case after of
+        Nothing -> pure True
+        Just t
+          | isConnectiveToken (computedPayload t) && t.range.start.column > unPos current -> go (Just f)
+          | endsScope str t -> pure True
+          | otherwise -> pure False
+    isStringToken = \ case
+      TLiterals TStringLit {} -> True
+      _ -> False
+    endsScope str t =
+      (t.range.start.line > str.range.end.line && t.range.start.column <= unPos current)
+        || case computedPayload t of
+             TSymbols sym -> sym `elem` [TPClose, TComma]
+             TKeywords k -> k `elem` [TKThen, TKElse, TKWhere]
+             _ -> False
+
+-- | The connectives for which an inert string is the identity: @AND@ and its
+-- spellings are one family, @OR@ and its spellings the other.
+data ConnectiveFamily = AndFamily | OrFamily
+  deriving stock (Eq)
+
+connectiveFamily :: TokenType -> Maybe ConnectiveFamily
+connectiveFamily = \ case
+  TKeywords TKAnd -> Just AndFamily
+  TOperators TAnd -> Just AndFamily
+  TSymbols TEllipsis -> Just AndFamily
+  TKeywords TKOr -> Just OrFamily
+  TOperators TOr -> Just OrFamily
+  TSymbols TEllipsisOr -> Just OrFamily
+  _ -> Nothing
 
 lam :: Parser (Expr Name)
 lam = do
@@ -4726,6 +5002,7 @@ execNlgParserForTokens p uri input ts =
       , nonassertables = []
       , endsBecauses = []
       , langs = []
+      , notReachChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 
@@ -4778,7 +5055,7 @@ execParserForTokensWith memoise hints p file input ts =
         naWarnings = fmap Resolve.renderNonassertableWarning naS.nonassertableWarnings
         ebWarnings = fmap Resolve.renderEndsBecauseWarning ebS.endsBecauseWarnings
       in
-        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings, pstate)
+        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate, pstate)
   where
     env = Env
       { moduleUri = file
@@ -4796,6 +5073,7 @@ execParserForTokensWith memoise hints p file input ts =
       , nonassertables = []
       , endsBecauses = []
       , langs = []
+      , notReachChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 

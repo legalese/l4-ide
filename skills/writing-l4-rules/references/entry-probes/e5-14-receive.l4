@@ -1,0 +1,45 @@
+-- Probe for source-patterns entry 5.14. The wording is invented for this probe (a bakery supplying a caterer):
+--   "The Bakery must receive payment for each order from the Caterer within 14 days after delivery."
+-- The subject of the sentence is the beneficiary.
+-- The act that makes the sentence true is the Caterer's, so the duty is the Caterer's.
+-- Run it with `l4 run`: the traces use DATE timestamps and `WITHIN … OF`, which `unstable` reads and `main` 1.7.116 does not.
+IMPORT daydate
+
+DECLARE Role IS ONE OF Bakery, Caterer
+DECLARE Act IS ONE OF `pay for the order`, `receive payment`, `deliver the order`
+
+-- (A) the duty is the payer's: whose act makes the sentence true? The Caterer's
+GIVEN `delivery date` IS A DATE
+GIVETH A DEONTIC Role Act
+`The Caterer pays` MEANS
+  PARTY Caterer MUST `pay for the order` WITHIN 14 OF `delivery date`
+
+-- (B) the shape the grammar suggests: the subject of the sentence is the party
+GIVEN `delivery date` IS A DATE
+GIVETH A DEONTIC Role Act
+`The Bakery receives` MEANS
+  PARTY Bakery MUST `receive payment` WITHIN 14 OF `delivery date`
+
+-- (A), delivery on 10 May 2026, the Caterer pays on 20 May: FULFILLED
+#TRACE `The Caterer pays` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Caterer DOES `pay for the order` AT (Date 20 5 2026)
+-- (A), the Caterer pays on 25 May: DEONTIC BREACHED, "surpassed the deadline of party Caterer"
+#TRACE `The Caterer pays` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Caterer DOES `pay for the order` AT (Date 25 5 2026)
+-- (A), nobody pays and the Bakery does something else on 1 June: DEONTIC BREACHED, party Caterer
+#TRACE `The Caterer pays` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Bakery DOES `deliver the order` AT (Date 1 6 2026)
+
+-- (B), the Caterer pays on 20 May: the payment is not an event this rule can see
+#TRACE `The Bakery receives` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Caterer DOES `pay for the order` AT (Date 20 5 2026)
+-- (B), the Caterer pays on 20 May and the Bakery does something else on 1 June: what is breached, and by whom
+#TRACE `The Bakery receives` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Caterer DOES `pay for the order` AT (Date 20 5 2026)
+  PARTY Bakery DOES `deliver the order` AT (Date 1 6 2026)
+-- (B), nobody pays and the Bakery does something else on 1 June: the breach is named on the Bakery
+#TRACE `The Bakery receives` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Bakery DOES `deliver the order` AT (Date 1 6 2026)
+-- (B), the only event that fulfils it is one the Bakery performs itself, whatever the Caterer did
+#TRACE `The Bakery receives` (Date 10 5 2026) AT (Date 10 5 2026) WITH
+  PARTY Bakery DOES `receive payment` AT (Date 20 5 2026)

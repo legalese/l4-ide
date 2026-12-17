@@ -32,7 +32,7 @@ agree — Z3 _proves_ the don't-care, Espresso _eliminates_ it.
 | Tool                  | Needed for                   | Install                                                                    | Used here                               |
 | --------------------- | ---------------------------- | -------------------------------------------------------------------------- | --------------------------------------- |
 | `python3`             | steps 2–4                    | (system)                                                                   | 3.x                                     |
-| `l4`                  | step 1                       | `github.com/smucclaw/l4-ide` (or the VS Code extension's _Install L4 CLI_) | jl4 CLI                                 |
+| `l4`                  | step 1                       | `github.com/legalese/l4-ide` (or the VS Code extension's _Install L4 CLI_) | jl4 CLI                                 |
 | `uv` _or_ global `z3` | step 2                       | `astral.sh/uv` — then z3 is fetched per-run via `uv run --with z3-solver`  | uv 0.9.x; z3 4.16.0                     |
 | `espresso`            | step 3 _(optional)_          | `./build-espresso.sh` — clone + `make` of the modern rehost                | classabbyamp/espresso-logic @ `8526513` |
 | `rsvg-convert`        | step 4 _(optional, for PNG)_ | `brew install librsvg`                                                     | 2.61.x                                  |

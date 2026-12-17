@@ -1,0 +1,70 @@
+-- Probe for source-patterns entry 5.15. The wording is invented for this probe (a seed merchant):
+--   (S) "The Merchant's order form must always offer at least two ways to receive the seeds:
+--        collection from the yard, delivery to an address, or another way agreed in writing."
+--   (T) "If the way the Customer chose to receive the seeds becomes unavailable,
+--        the Merchant must, within 3 days, offer the Customer at least two ways to receive them."
+-- (S) is a requirement on the set-up: the form shows the right terms or it does not, and no party acts at any moment.
+-- Its check is a function of a record of the offer, run on the offer, with no trace in it.
+-- (T) is a duty: a party, an act, a trigger and a stated time.
+-- It reads the same function in a PROVIDED guard.
+-- Run it with `l4 run`: four #ASSERTs, all satisfied, then six traces (three for (T), three for (S) written as a duty).
+-- Numbers only, so `main` 1.7.116 reads this file too.
+IMPORT prelude
+
+DECLARE Way IS ONE OF
+  `collection from the yard`
+  `delivery to an address`
+  `another way agreed in writing`
+
+DECLARE Offer HAS
+  ways IS A LIST OF Way
+
+GIVEN offer IS AN Offer
+GIVETH A BOOLEAN
+`the offer complies` offer MEANS
+  count (nub (offer's ways)) AT LEAST 2
+
+-- (S) a collection and a delivery: complies
+#ASSERT `the offer complies` (Offer WITH ways IS LIST `collection from the yard`, `delivery to an address`)
+-- a collection and another way agreed in writing: complies
+#ASSERT `the offer complies` (Offer WITH ways IS LIST `collection from the yard`, `another way agreed in writing`)
+-- one way only: does not comply (only "at least two" catches it)
+#ASSERT NOT (`the offer complies` (Offer WITH ways IS LIST `collection from the yard`))
+-- the same way twice: two entries, one way, does not comply (only `nub` catches it)
+#ASSERT NOT (`the offer complies` (Offer WITH ways IS LIST `collection from the yard`, `collection from the yard`))
+
+DECLARE Role IS ONE OF Merchant, Customer
+DECLARE Act IS ONE OF
+  `make an offer` HAS offer IS AN Offer
+
+-- (T) the duty to make the offer, with the time the sentence gives, and the guard that calls the function
+GIVETH A DEONTIC Role Act
+`The Merchant offers new ways` MEANS
+  PARTY Merchant MUST `make an offer` made PROVIDED `the offer complies` made WITHIN 3
+
+-- (T), a compliant offer on day 1: FULFILLED
+#TRACE `The Merchant offers new ways` AT 0 WITH
+  PARTY Merchant DOES `make an offer` (Offer WITH ways IS LIST `collection from the yard`, `delivery to an address`) AT 1
+-- (T), an offer of one way on day 1, then time passes to day 10: the offer is not an event the rule recognises, and the breach reads as silence
+#TRACE `The Merchant offers new ways` AT 0 WITH
+  PARTY Merchant DOES `make an offer` (Offer WITH ways IS LIST `collection from the yard`) AT 1
+  (WAITUNTIL 10)
+-- (T), no offer by day 10: DEONTIC BREACHED, "surpassed the deadline of party Merchant"
+#TRACE `The Merchant offers new ways` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- (S) written as a duty: the same guard and no time, because the sentence gives none
+GIVETH A DEONTIC Role Act
+`The order form offers` MEANS
+  PARTY Merchant MUST `make an offer` made PROVIDED `the offer complies` made
+
+-- (S) as a duty, the only way to fulfil it is an event in which the Merchant "makes an offer": FULFILLED
+#TRACE `The order form offers` AT 0 WITH
+  PARTY Merchant DOES `make an offer` (Offer WITH ways IS LIST `collection from the yard`, `delivery to an address`) AT 1
+-- (S) as a duty, a non-compliant form is an event the rule does not recognise: still waiting at day 100, no breach, no verdict
+#TRACE `The order form offers` AT 0 WITH
+  PARTY Merchant DOES `make an offer` (Offer WITH ways IS LIST `collection from the yard`) AT 1
+  (WAITUNTIL 100)
+-- (S) as a duty, with nothing done: still waiting at day 100
+#TRACE `The order form offers` AT 0 WITH
+  (WAITUNTIL 100)

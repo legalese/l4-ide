@@ -5,7 +5,7 @@
 #   bash reproduce.sh
 #
 # Prereqs (all optional except python3 — steps SKIP cleanly if a tool is absent):
-#   • l4   CLI            — the L4 model evaluation        (github.com/smucclaw/l4-ide)
+#   • l4   CLI            — the L4 model evaluation        (github.com/legalese/l4-ide)
 #   • uv   OR global z3   — the Z3 surplusage proof        (uv: astral.sh/uv)
 #   • espresso (optional) — genuine Berkeley minimiser; falls back to bundled
 #                           Quine–McCluskey (stdlib).  Build: ./build-espresso.sh

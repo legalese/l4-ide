@@ -39,7 +39,7 @@ l4 check part-3-charity-test.l4    # typecheck: does the model hold together?
 l4 run   part-3-charity-test.l4    # typecheck, then run every worked example
 ```
 
-The `l4` binary comes from the [L4 repository](https://github.com/smucclaw/l4-ide). It needs the standard
+The `l4` binary comes from the [L4 repository](https://github.com/legalese/l4-ide). It needs the standard
 library on its path:
 
 ```sh

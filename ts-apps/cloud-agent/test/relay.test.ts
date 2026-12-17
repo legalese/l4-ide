@@ -649,6 +649,106 @@ describe('Run records', () => {
     assert.deepEqual(stopped, ['run 2 exists'])
     assert.deepEqual(await read(1), before)
   })
+
+  test('a write under way when the run is superseded lands; the ones queued behind it are refused', async () => {
+    let now = 10_000
+    await claim(1, now)
+    const fence = new Fence({ now: () => now })
+    fence.renewed(
+      ((await checkRun(dir, 1, now)) as { validUntil: number }).validUntil
+    )
+    let slow = false
+    let underWay!: () => void
+    const entered = new Promise<void>((r) => (underWay = r))
+    let letGo!: () => void
+    const gate = new Promise<void>((r) => (letGo = r))
+    const lease = new RunLease(dir, 1, 'task-a', fence, silent, {
+      now: () => now,
+      // What the runner does on a newer run: the fence closes.
+      onSuperseded: () => fence.close(),
+      writeFile: async (file, data) => {
+        if (slow) {
+          underWay()
+          await gate
+        }
+        await writeFile(file, data)
+      },
+    })
+    await lease.start() // valid until 100_000
+    slow = true
+    now = 20_000
+    // This renewal passes the fence, then waits in the write (a stalled fsync).
+    const renewal = lease.renew()
+    await entered
+    // A state change joins the queue behind it, not yet past the fence.
+    const queued = lease.set('waiting', 't1').then(
+      () => 'landed' as const,
+      (err: unknown) => err
+    )
+    await claim(2, now)
+    now = 30_000
+    await lease.renew() // finds run 2 and stops the run
+    letGo()
+    await renewal
+    // The write already under way landed (its expiresAt is its own start,
+    // 20 000 + 90 000, and its state the one before the change); the
+    // queued one met the closed fence.
+    assert.ok((await queued) instanceof SupersededError)
+    assert.deepEqual(await read(1), {
+      run: 1,
+      taskId: 'task-a',
+      state: 'running',
+      expiresAt: 110_000,
+    })
+  })
+
+  test('a renewal that lands after the lease it replaces ran out does not bring the fence back', async () => {
+    let now = 10_000
+    await claim(1, now)
+    const violations: string[] = []
+    const fence = new Fence({
+      now: () => now,
+      onViolation: (why) => violations.push(why),
+    })
+    fence.renewed(
+      ((await checkRun(dir, 1, now)) as { validUntil: number }).validUntil
+    )
+    let slow = false
+    let underWay!: () => void
+    const entered = new Promise<void>((r) => (underWay = r))
+    let letGo!: () => void
+    const gate = new Promise<void>((r) => (letGo = r))
+    const lease = new RunLease(dir, 1, 'task-a', fence, silent, {
+      now: () => now,
+      writeFile: async (file, data) => {
+        if (slow) {
+          underWay()
+          await gate
+        }
+        await writeFile(file, data)
+      },
+    })
+    await lease.start() // valid until 100_000: writes stop at 85_000
+    slow = true
+    now = 40_000
+    // This renewal passes the fence (its lease would run to 130_000), then
+    // stalls in the write: a mount that hangs. Idle, nothing else writes, so
+    // nothing checks the fence while it waits.
+    const renewal = lease.renew()
+    await entered
+    const queued = lease.renew()
+    // The old lease ran out at 100_000, so the Sessions API may start run 2.
+    now = 105_000
+    letGo()
+    await renewal
+    await queued
+    // The write landed (it cannot be recalled) but is too late to count: the
+    // fence stays shut, and the renewal queued behind it is refused.
+    assert.equal(violations.length, 1)
+    assert.match(violations[0]!, /landed after the run's lease/)
+    assert.throws(() => fence.check('events'), SupersededError)
+    assert.equal((await read(1)).expiresAt, 130_000)
+  })
 })
 
 describe('SessionJson and safe reads', () => {

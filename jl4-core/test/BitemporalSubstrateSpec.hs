@@ -68,7 +68,7 @@ d = fromGregorian
 entry :: Text -> Rational -> UTCTime -> Maybe Day -> LedgerEvent
 entry cell n tx vt =
   Assign [cell] (ValNumber n)
-    MkProvenance { party = "t", source = "RECORD", txTime = tx, vtFrom = vt, writeCtx = initialTemporalContext tx, operand = [] }
+    MkProvenance { party = "t", source = "RECORD", txTime = tx, vtFrom = vt, writeCtx = initialTemporalContext tx, operand = [], serial = 0 }
 
 -- 'WHNF' has no 'Eq' (it can contain 'Reference's); the literal numbers we
 -- store contain none, so their 'Show' is total and stable.
@@ -183,8 +183,8 @@ spec = describe "bitemporal ledger fold (#914 §2B)" $ do
 
   describe "effectiveVt" $ do
     it "an explicit valid-from wins" $
-      effectiveVt MkProvenance { party = "t", source = "RECORD", txTime = tx1, vtFrom = Just (d 2020 5 5), writeCtx = initialTemporalContext tx1, operand = [] }
+      effectiveVt MkProvenance { party = "t", source = "RECORD", txTime = tx1, vtFrom = Just (d 2020 5 5), writeCtx = initialTemporalContext tx1, operand = [], serial = 0 }
         `shouldBe` d 2020 5 5
     it "a contemporaneous write is valid from its (UTC) transaction day" $
-      effectiveVt MkProvenance { party = "t", source = "RECORD", txTime = tx2, vtFrom = Nothing, writeCtx = initialTemporalContext tx2, operand = [] }
+      effectiveVt MkProvenance { party = "t", source = "RECORD", txTime = tx2, vtFrom = Nothing, writeCtx = initialTemporalContext tx2, operand = [], serial = 0 }
         `shouldBe` d 2026 6 1

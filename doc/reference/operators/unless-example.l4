@@ -138,3 +138,29 @@ DECIDE `has system access` IF
          `is employee`
   OR     `contractor`
   UNLESS `been terminated`
+
+--------------------------------------------------------------------------------
+-- UNLESS with nothing before it
+--------------------------------------------------------------------------------
+
+-- A bare UNLESS is NOT, with UNLESS's own low precedence: it negates the whole
+-- group that follows it. (NOT binds tighter: NOT a AND b is (NOT a) AND b.)
+
+-- UNLESS TRUE = NOT TRUE = FALSE
+DECIDE bare_unless IF UNLESS TRUE
+#ASSERT NOT bare_unless
+
+-- UNLESS TRUE AND FALSE = NOT (TRUE AND FALSE) = TRUE
+DECIDE bare_unless_group IF UNLESS TRUE AND FALSE
+#ASSERT bare_unless_group
+
+-- ... while NOT TRUE AND FALSE = (NOT TRUE) AND FALSE = FALSE
+DECIDE not_group IF NOT TRUE AND FALSE
+#ASSERT NOT not_group
+
+-- On several lines, a connective in UNLESS's column or further right is inside
+-- the group, and one further left ends it: NOT (TRUE OR TRUE) = FALSE
+DECIDE bare_unless_lines IF
+  UNLESS TRUE
+  OR     TRUE
+#ASSERT NOT bare_unless_lines

@@ -61,7 +61,9 @@ The Sessions API decides who runs a session, and starts it with
   git, workspace files, added files, the lease) goes through one fence:
   allowed only while the last lease written is valid by this clock for 15 s
   more. A failed or late renewal stops all writes before the lease runs out,
-  and the API creates run n+1 only after it has. On a refused write, or a
+  and the API creates run n+1 only after it has. A renewal that stalls and
+  lands after that margin has passed does not re-arm the fence: it stops the
+  run, even when nothing else was writing. On a refused write, or a
   newer run found, the harness stops at once: no flush, no final lease, no
   git; it ends the key chain and exits 1 ("superseded").
 - **A normal exit** writes the lease expired as its very last write, then

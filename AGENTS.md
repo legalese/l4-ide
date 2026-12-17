@@ -23,7 +23,7 @@ Older source comments and specs cite these numbered sections under the name `CLA
 
 ## 1. Repositories, branches and releases
 
-File issues in `smucclaw/l4-ide`. Push feature branches and open PRs against `legalese/l4-ide:unstable`. Use descriptive commit subjects such as `docs: explain CLI exports`. Describe what changed, report checks and link any upstream issue. Check CI after about ten minutes and address failures and feedback.
+File issues in `legalese/l4-ide`. Issues filed before 2026-12-17 were in `smucclaw/l4-ide` and are cited with that prefix, because their numbers overlap those of `legalese/l4-ide`. Push feature branches and open PRs against `legalese/l4-ide:unstable`. Use descriptive commit subjects such as `docs: explain CLI exports`. Describe what changed, report checks and link any issue. Check CI after about ten minutes and address failures and feedback.
 
 Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in separate PRs. For a stable extension, service and LSP release, dispatch `main-tag.yml` on `main`. The workflow creates its own tag. A tag pushed by hand runs nothing. Standalone `l4` and `jl4-lsp` prereleases ship from `unstable` through `legalese/prereleases`. Anything merged to `unstable` can reach users at the next prerelease, so “not released yet” is no defence for a known defect. State which release track you mean. [Release model](specs/todo/RELEASE-MODEL-SPEC.md)
 
@@ -53,9 +53,9 @@ The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-p
 Meng ruled on 2026-09-26 that it is not shipped in the plugin, which was then published as `legalese/l4-plugin`.
 The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
 
-### 1.1 Closing upstream issues
+### 1.1 Closing resolved issues
 
-After merge, close resolved issues manually in `smucclaw/l4-ide` with a comment naming the merged PR. GitHub’s default-branch auto-close does not cover this workflow.
+After merge, close resolved issues manually in `legalese/l4-ide` with a comment naming the merged PR, because pull requests merge into `unstable` and GitHub’s closing keywords fire only on the default branch, `main`.
 
 ### 1.2 Optional external tools
 

@@ -21,7 +21,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Double equals sign](#double-equals-sign)
 - [Curly quotes and dashes from a word processor](#curly-quotes-and-dashes-from-a-word-processor)
 - [GIVEN at column 1 meant for the section](#given-at-column-1-meant-for-the-section)
-- [NOT followed by AND, OR or IMPLIES on one line](#not-followed-by-and-or-or-implies-on-one-line)
+- [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
 
 **Types**
 
@@ -447,25 +447,27 @@ DECLARE Applicant
 
 ---
 
-### NOT followed by AND, OR or IMPLIES on one line
+### A NOT with a connective on a deeper line
 
-**Error:**
+**Warning:**
 
 ```
-On one line, NOT reaches to the end of the line, so this reads as
-
-  NOT (`has a permit` AND `paid the fee`)
-
-If that is the meaning, write those brackets in. If only
+NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the AND on line 5 is no longer part of what this NOT negates.
+Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+This NOT now negates only
 
   `has a permit`
 
-is negated, put the brackets around the NOT and that alone:
+and the whole reads as
 
-  (NOT `has a permit`) AND `paid the fee`
+  (NOT `has a permit`) AND …
 
-or move the AND to a line of its own, starting in the same
-column as the NOT or further left.
+Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+  NOT (`has a permit` AND …)
+
+If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
 ```
 
 **What you wrote:**
@@ -473,22 +475,26 @@ column as the NOT or further left.
 ```l4
 GIVEN `has a permit` IS A BOOLEAN
       `paid the fee` IS A BOOLEAN
-DECIDE `must apply` IF NOT `has a permit` AND `paid the fee`
+DECIDE `must apply` IF
+    NOT `has a permit`
+        AND `paid the fee`
 ```
 
-**What went wrong:** `NOT` has no place in the ranking of the other operators. It reaches forward and takes everything after it on its line, so the rule above would mean "it is not the case that (they have a permit and paid the fee)" — while most people read it as "they have no permit, and they paid the fee". The two disagree whenever the person has no permit. Rather than return the wrong answer silently, L4 stops and asks which you meant. Brackets around the first thing alone, `NOT (`has a permit`) AND …`, do not change this: that bracket closes around `has a permit`, not around the `NOT`, and the spelling is refused too.
+**What went wrong:** nothing went wrong in the file, which is still checked and run. What changed is the meaning of the `NOT`. `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR` now ([How far does NOT reach?](../operators/logical.md#how-far-does-not-reach)), so the rule above means "they have no permit, and they paid the fee". Until that change the `AND` on the next line, because it started further right than the `NOT`, was inside it, and the same lines meant "it is not the case that (they have a permit and paid the fee)". The two disagree whenever the person has no permit, and no error told you, so L4 says so here, once for each `NOT` it changed.
+
+The second line of the message says which of two kinds the change is. "Value may change" means that something other than a run of quoted strings moved out of the `NOT`, as above. "Rendering only" means that only quoted strings, such as a label written `... "of the purchaser"`, moved out, joined by one kind of connective, all `AND`-like or all `OR`-like: an inert string is true under an `AND` and false under an `OR`, so the rule's value cannot change, but the tree does, and a trace, a ladder diagram and `l4 render` show the `NOT` over less. A string after `UNLESS`, `IMPLIES`, `RAND` or `ROR`, or a run that mixes `AND` and `OR`, is not that, and is "Value may change". A connective written as a ditto (`^`) is named as the connective it copies.
 
 **How to fix it:** say which reading you meant.
 
 ```l4
--- the whole of "has a permit and paid the fee" is negated
+-- the whole of "has a permit and paid the fee" is negated: what the lines used to mean
 DECIDE `must apply` IF NOT (`has a permit` AND `paid the fee`)
 
--- only "has a permit" is negated
+-- only "has a permit" is negated: what they mean now, with the warning gone
 DECIDE `must apply` IF (NOT `has a permit`) AND `paid the fee`
 ```
 
-Or move the `AND` to its own line. Over several lines nothing is refused, and the columns decide: an `AND` that starts in the same column as the `NOT`, or further left, stops the `NOT`; one that starts further right is reached over. `x AND NOT y` on one line is always fine, because the `NOT` is last and there is nothing after it to reach over. Comparisons are not refused either: `NOT n EQUALS 0` has only one sensible reading. See [How Far Does NOT Reach?](../operators/logical.md#how-far-does-not-reach).
+A connective in the `NOT`'s own column, or further left, never was inside it, so it draws no warning. Nor does one on the `NOT`'s own line, which was an error until this change, or a comparison, which a `NOT` takes as before. Code that reads the same under both rules, with the brackets written, keeps doing so.
 
 ---
 

@@ -67,6 +67,8 @@ An actor may only perform its own actions.
 
 To make the Contractor the performer, build a second act with the Contractor in the first slot —
 one action type carries both directions.
+The same check stops the rule that puts the recipient in the `PARTY` slot because the sentence's subject is the recipient ("the Contractor must receive …"), on `unstable`: `main` 1.7.116 answers `Check succeeded.` for this page's snippet (run 2026-12-17).
+Entry [5.14](05-duties-powers-consequences.md#e5-14) says what to do for that sentence.
 
 **See** [`doc/concepts/legal-modeling/actors-and-actions.md`](../../../../doc/concepts/legal-modeling/actors-and-actions.md)
 for the whole of the performer canon, including the two construction styles and what the actor check
