@@ -1052,7 +1052,9 @@ jobs:
         with:
           ghc-version: "9.10.2"
           cabal-version: "latest"
-          cabal-update: true
+          # "Configure the build" updates the index, with a retry. The action's
+          # own update is a single attempt that fails this step.
+          cabal-update: false
 
       # ---- Merge-queue warm start (artifact route, 2026-08-09) ---------------
       # GitHub scopes cache READS to {the run's own ref, the default branch},
@@ -1222,7 +1224,17 @@ jobs:
 
       - name: Configure the build
         run: |
-          cabal update
+          # Retry, as in "Build WASM binary". This is the job's only index update:
+          # the setup step's is off. -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::cabal update failed 4 times"
+              exit 1
+            fi
+            echo "cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           cabal configure --enable-tests --disable-documentation
           cabal build all --dry-run
 
