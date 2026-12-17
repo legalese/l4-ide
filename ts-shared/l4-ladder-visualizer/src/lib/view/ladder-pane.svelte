@@ -122,7 +122,12 @@
 
   const lamp = $derived.by(() => {
     void version
-    return lampOf(model.shownVerdict, model.questionsLeft, model.declined)
+    return lampOf(
+      model.shownVerdict,
+      model.questionsLeft,
+      model.declined,
+      model.stopsAt
+    )
   })
 
   const scene: LookScene | undefined = $derived.by(() => {

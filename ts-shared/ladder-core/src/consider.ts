@@ -7,7 +7,8 @@
  * which gives the same answers on every complete assignment.
  *
  * A CONSIDER takes exactly one lane. The lanes are the arms in source order, then the cases
- * it has no branch for (`And.lane === "missing"`), whose result is FALSE.
+ * it has no branch for (`And.lane === "missing"`), whose result is FALSE. Evaluation itself
+ * stops at such a case; `stopsFor` says when it does.
  *
  *  - `"pattern"` (CONSIDER … WHEN …): a lane is taken when its chip is TRUE. The chips
  *    exclude each other, so one TRUE chip rules out every other lane, and when every lane

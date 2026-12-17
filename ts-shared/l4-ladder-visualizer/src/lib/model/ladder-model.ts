@@ -9,7 +9,7 @@
  * Dagre.
  *
  * It is framework-free: no runes. It owns the answers, the folds and their undo history, and
- * derives what the view draws (`moot`, `shownVerdict`, `questionsLeft`); the
+ * derives what the view draws (`moot`, `shownVerdict`, `questionsLeft`, `stopsAt`); the
  * Svelte view holds one and calls `recompute()` after a change. That keeps the logic testable
  * without a browser. A CONSIDER's case chips are answered as one question: picking a case
  * rules the others out (`answer`).
@@ -27,12 +27,13 @@ import type {
   Unique,
   VersionedDocId,
 } from '@repo/viz-expr'
-import { fromVizFunDecl, verdictFor } from '@repo/ladder-core'
+import { fromVizFunDecl, stopsFor, verdictFor } from '@repo/ladder-core'
 import type {
   DecodedViz,
   FunDecl,
   IRExpr,
   NodeId,
+  Stop,
   UBoolValue,
   Verdict,
 } from '@repo/ladder-core'
@@ -397,11 +398,15 @@ export class LadderModel {
     if (this.#declined !== undefined) return undefined
     const a = this.#analysis
     if (!a) return undefined
+    const stop = this.#stop()
+    if (stop.value === 'TrueV') return 0
     const keys = new Set<string>()
     for (const u of a.stillNeeded) {
       const c = this.#considerByUnique.get(u)
       keys.add(c === undefined ? `u${u}` : `c${c}`)
     }
+    // a CONSIDER evaluation may stop at is worth asking, though the rest settles the result
+    for (const c of stop.open) keys.add(`c${c.id}`)
     return keys.size
   }
 
@@ -421,12 +426,47 @@ export class LadderModel {
         for (const chip of this.decoded.chipsByConsider.get(irId.id) ?? [])
           out.add(chip)
       }
+    for (const c of this.#stop().open) {
+      out.delete(c.id)
+      for (const chip of this.decoded.chipsByConsider.get(c.id) ?? [])
+        out.delete(chip)
+    }
     return out
   }
 
-  /** The verdict, unless the rule is declined. */
+  /**
+   * The verdict, unless the rule is declined or evaluation may stop at a CONSIDER with no
+   * branch for the case: once it surely stops there is none, and while it may, a verdict the
+   * picture settles is not settled.
+   */
   get shownVerdict(): Verdict | undefined {
-    return this.#declined === undefined ? this.verdict : undefined
+    if (this.#declined !== undefined) return undefined
+    const stop = this.#stop()
+    if (stop.value === 'TrueV') return undefined
+    if (stop.value === 'UnknownV') return 'Undetermined'
+    return this.verdict
+  }
+
+  /**
+   * Where evaluation stops, once it surely does: the CONSIDER's scrutinee and the cases left
+   * that it has no branch for, as the editor shows them. Undefined while it may not, and for
+   * a declined rule.
+   */
+  get stopsAt(): { scrutinee: string; missing: string[] } | undefined {
+    if (this.#declined !== undefined) return undefined
+    const at = this.#stop().at
+    return at
+      ? {
+          scrutinee: displayLabel(at.consider.consider?.scrutinee ?? ''),
+          missing: at.missing.map(displayLabel),
+        }
+      : undefined
+  }
+
+  /** Whether evaluation stops at a CONSIDER with no branch for the case (`stopsFor`), read
+   *  off the values the picture draws. */
+  #stop(): Stop {
+    return stopsFor(this.decoded.fn, this.valuation, this.#answeredWhole())
   }
 
   /** Seed the per-Unique assignment from the inline per-node values (the decoder's `valuation`).
@@ -657,10 +697,7 @@ export class LadderModel {
   /** The evaluator's tree and the analyzer for the calls answered as a whole now (folded,
    *  with an answer): built again only when those change. */
   #machinery(): { expr: Expr; analyzer: PartialEvalAnalyzer } {
-    const whole = new Set<NodeId>()
-    for (const [node, atom] of this.#openedAtomByNode)
-      if (this.#foldSet.has(node) && this.#assignment.getCall(atom))
-        whole.add(node)
+    const whole = this.#answeredWhole()
     const key = [...whole].join(',')
     if (this.#built?.key !== key) {
       const body = opened(this.#wireBody, whole)
@@ -671,6 +708,15 @@ export class LadderModel {
       }
     }
     return this.#built
+  }
+
+  /** The calls drawn open that are answered as a whole now: folded, with an answer. */
+  #answeredWhole(): Set<NodeId> {
+    const whole = new Set<NodeId>()
+    for (const [node, atom] of this.#openedAtomByNode)
+      if (this.#foldSet.has(node) && this.#assignment.getCall(atom))
+        whole.add(node)
+    return whole
   }
 
   /* ------------------------------------------------------------------ readouts */

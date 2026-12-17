@@ -11,9 +11,19 @@ export interface Lamp {
 export function lampOf(
   verdict: Verdict | undefined,
   questionsLeft: number | undefined,
-  declined?: string
+  declined?: string,
+  stopsAt?: { readonly missing: readonly string[] }
 ): Lamp {
   if (declined !== undefined) return { tone: 'unk', label: 'no answer' }
+  // evaluation stops at a CONSIDER with no branch for the case: the rule gives no answer
+  if (stopsAt)
+    return {
+      tone: 'unk',
+      label: 'no answer',
+      ...(stopsAt.missing.length > 0
+        ? { detail: `no branch for ${stopsAt.missing.join(' or ')}` }
+        : {}),
+    }
   switch (verdict) {
     case 'Holds':
       return { tone: 'yes', label: 'holds' }

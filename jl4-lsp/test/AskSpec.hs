@@ -141,6 +141,18 @@ spec = describe "Wizard" $ do
     walk overnight "{\"member\": {\"membership\": \"student\", \"years of membership\": 3}}"
       `shouldReturn` (["member / membership", "member / years of membership"], Just True)
 
+  it "says where evaluation stops in the browser too" $ do
+    reply <- l4Ask loans "file:///ask-loans.l4" overnight "{\"member\": {\"membership\": \"visitor\"}}" "{}"
+    r <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 reply)) :: IO Aeson.Value
+    let stops = lookupKey "stops" r
+    (stops >>= lookupKey "label", stops >>= lookupKey "missing", lookupKey "open" r, lookupKey "determined" r)
+      `shouldBe`
+        ( Just (Aeson.String "member's membership")
+        , Just (Aeson.toJSON ["visitor" :: T.Text])
+        , Just (Aeson.toJSON ([] :: [Aeson.Value]))
+        , Just Aeson.Null
+        )
+
   it "is written in JSON as the editors read it" $ do
     r <- askJSON "the loan is allowed" mempty
     fmap (lookupKey "next") (either (const Nothing) Just r) `shouldBe` Just (Just (Aeson.object

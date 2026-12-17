@@ -1,9 +1,10 @@
 /**
  * The three-valued reading of a ladder tree: every node's value under a valuation, the
- * lanes of a CONSIDER and the outcome over them, and the verdict the picture shows.
+ * lanes of a CONSIDER and the outcome over them, the verdict the picture shows, and whether
+ * evaluation stops at a case a CONSIDER has no branch for.
  */
 import type { IRExpr, FunDecl, NodeId, And, Or, UBoolValue } from "./types.js";
-import { considerOutcome, and3 } from "./consider.js";
+import { considerOutcome, and3, not3 } from "./consider.js";
 import type { ConsiderOutcome } from "./consider.js";
 import type { Verdict } from "@repo/boolean-analysis";
 
@@ -171,4 +172,127 @@ export function verdictFor(
     : req === "FalseV"
       ? "InBreach"
       : "Undetermined";
+}
+
+const or3 = (a: UBoolValue, b: UBoolValue): UBoolValue =>
+  a === "TrueV" || b === "TrueV"
+    ? "TrueV"
+    : a === "FalseV" && b === "FalseV"
+      ? "FalseV"
+      : "UnknownV";
+
+/** Whether evaluation stops at a CONSIDER with no branch for the case at hand (`stopsFor`). */
+export interface Stop {
+  /** TRUE: it surely stops. FALSE: it surely does not. Unknown: that depends on answers not
+   *  given yet. */
+  readonly value: UBoolValue;
+  /** Where it stops, once that is sure: the CONSIDER and the cases left that it has no
+   *  branch for. */
+  readonly at?: { readonly consider: Or; readonly missing: readonly string[] };
+  /** The CONSIDERs it may still stop at, while that depends on answers not given yet. */
+  readonly open: readonly Or[];
+}
+
+/**
+ * Whether evaluation stops under `valuation`, as L4 evaluates: left to right, an AND stops at
+ * its first FALSE part and an OR at its first TRUE one, so a part is reached only when every
+ * part before it leaves the result open. A CONSIDER reached with every case it names ruled
+ * out stops the evaluation, because it has no branch for the case at hand. The picture's
+ * values (`nodeValues`) count such a lane as FALSE, so `verdictFor` alone would call the rule
+ * failed where the evaluator says no answer.
+ *
+ * `answeredWhole` names call panels answered as one box: their insides are not evaluated,
+ * so they are not looked into.
+ */
+export function stopsFor(
+  fn: FunDecl,
+  valuation: ReadonlyMap<NodeId, UBoolValue>,
+  answeredWhole: ReadonlySet<NodeId> = new Set(),
+): Stop {
+  const values = nodeValues(fn.body, valuation);
+  const val = (e: IRExpr): UBoolValue => values.get(e.id) ?? "UnknownV";
+  let at: Stop["at"];
+  const open: Or[] = [];
+
+  /** Does evaluating `parts` one after another stop? `passes` says, from a part's value,
+   *  whether evaluation goes on to the next part: on TRUE in an AND, on FALSE in an OR. */
+  const series = (
+    parts: readonly IRExpr[],
+    reach: UBoolValue,
+    passes: (v: UBoolValue) => UBoolValue,
+  ): UBoolValue => {
+    let stops: UBoolValue = "FalseV";
+    for (const part of parts.filter(isOperative)) {
+      stops = or3(stops, walk(part, reach));
+      reach = and3(reach, passes(val(part)));
+    }
+    return stops;
+  };
+  const onTrue = (v: UBoolValue) => v;
+
+  const considerStops = (e: Or, reach: UBoolValue): UBoolValue => {
+    const { lanes, outcome } = considerOf(e, values);
+    const condition = e.consider?.kind === "condition";
+    let stops: UBoolValue = "FalseV";
+    let noneBefore: UBoolValue = "TrueV";
+    let ruledOut: UBoolValue = "TrueV";
+    lanes.forEach((lane, i) => {
+      if (lane.lane === "missing") return;
+      const guard = lane.args[0];
+      if (condition && guard && isOperative(guard)) {
+        stops = or3(stops, walk(guard, and3(reach, noneBefore)));
+        noneBefore = and3(noneBefore, not3(val(guard)));
+      }
+      const taken = outcome.taken[i] ?? "UnknownV";
+      stops = or3(
+        stops,
+        series(lane.args.slice(1), and3(reach, taken), onTrue),
+      );
+      ruledOut = and3(ruledOut, not3(taken));
+    });
+    const missing = lanes.filter((l) => l.lane === "missing");
+    if (missing.length === 0) return stops;
+    const here = and3(reach, ruledOut);
+    if (here === "TrueV" && at === undefined)
+      at = {
+        consider: e,
+        missing: missing
+          .filter((l) => outcome.taken[lanes.indexOf(l)] !== "FalseV")
+          .map((l) => caseOf(l)),
+      };
+    if (here === "UnknownV") open.push(e);
+    return or3(stops, here);
+  };
+
+  const walk = (e: IRExpr, reach: UBoolValue): UBoolValue => {
+    if (reach === "FalseV" || answeredWhole.has(e.id)) return "FalseV";
+    switch (e.$type) {
+      case "And":
+        return series(e.args, reach, onTrue);
+      case "Or":
+        return e.consider
+          ? considerStops(e, reach)
+          : series(e.args, reach, not3);
+      case "Not":
+        return walk(e.negand, reach);
+      case "Implies":
+        return or3(
+          walk(e.scope, reach),
+          walk(e.requirement, and3(reach, val(e.scope))),
+        );
+      default:
+        return "FalseV";
+    }
+  };
+
+  const value = walk(fn.body, "TrueV");
+  return { value, ...(value === "TrueV" && at ? { at } : {}), open };
+}
+
+/** The case a lane with no branch stands for, as its chip or keyword says it. */
+function caseOf(lane: And): string {
+  const g = lane.args[0];
+  if (!g) return "";
+  if (g.$type === "InertE") return g.text;
+  return "label" in g ? (g.label ?? "") : "";
 }

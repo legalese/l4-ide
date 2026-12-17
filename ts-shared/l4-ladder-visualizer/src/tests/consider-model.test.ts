@@ -1,7 +1,9 @@
 /** LadderModel with a CONSIDER: picking a case, undo, answers by atomId, moot boxes, declining. */
 import { describe, expect, it } from 'vitest'
+import type { UBoolValue } from '@repo/ladder-core'
 import { LadderModel } from '../lib/model/ladder-model.js'
-import { deps, sickLeave } from './fixtures.js'
+import { lampOf } from '../lib/view/verdict.js'
+import { deps, internLeftOut, sickLeave } from './fixtures.js'
 
 // ids in the fixture
 const SERVED = 3
@@ -129,5 +131,57 @@ describe('LadderModel: CONSIDER', () => {
     expect(m.shownVerdict).toBeUndefined()
     expect(m.questionsLeft).toBeUndefined()
     expect(m.moot.size).toBe(0)
+  })
+})
+
+describe('LadderModel: a case the CONSIDER has no branch for', () => {
+  async function leftOut(answers: Array<[string, UBoolValue]>) {
+    const m = new LadderModel(internLeftOut, deps)
+    m.applyAnswers(new Map(answers))
+    await m.recompute()
+    return m
+  }
+  const lamp = (m: LadderModel) =>
+    lampOf(m.shownVerdict, m.questionsLeft, m.declined, m.stopsAt)
+
+  it('says evaluation stops there, as the Wizard does', async () => {
+    // the Wizard hands over every case it names as FALSE
+    const m = await leftOut([
+      ['atom-20', 'FalseV'],
+      ['atom-21', 'FalseV'],
+    ])
+    expect(m.verdict).toBe('Fails')
+    expect(m.stopsAt).toEqual({
+      scrutinee: 'employment type',
+      missing: ['intern'],
+    })
+    expect(m.shownVerdict).toBeUndefined()
+    expect(m.questionsLeft).toBe(0)
+    expect(lamp(m)).toEqual({
+      tone: 'unk',
+      label: 'no answer',
+      detail: 'no branch for intern',
+    })
+  })
+
+  it('settles nothing on a FALSE after the CONSIDER, which is reached first', async () => {
+    const m = await leftOut([['atom-12', 'FalseV']])
+    expect(m.verdict).toBe('Fails')
+    expect(m.stopsAt).toBeUndefined()
+    expect(m.shownVerdict).toBe('Undetermined')
+    // the CONSIDER is still worth asking, and is not faded
+    expect(m.questionsLeft).toBe(1)
+    expect(m.moot.has(5)).toBe(false)
+    expect(lamp(m).label).toBe('not decided')
+  })
+
+  it('decides as before once a case with a branch is picked', async () => {
+    const m = await leftOut([
+      ['atom-20', 'TrueV'],
+      ['atom-21', 'FalseV'],
+      ['atom-12', 'TrueV'],
+    ])
+    expect(m.stopsAt).toBeUndefined()
+    expect(m.shownVerdict).toBe('Holds')
   })
 })

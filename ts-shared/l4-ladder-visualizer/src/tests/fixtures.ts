@@ -86,6 +86,30 @@ export const sickLeave: VizFunDecl = {
   ]),
 }
 
+/**
+ * (CONSIDER type: full-time → TRUE, part-time → two days; no branch for intern)
+ * AND certificate. The CONSIDER comes first, so evaluation always reaches it.
+ */
+export const internLeftOut: VizFunDecl = {
+  $type: 'FunDecl',
+  id: iid(1),
+  name: nm('is entitled to paid sick leave', 1),
+  params: [nm('worker', 2)],
+  body: and(2, [
+    {
+      $type: 'Consider',
+      id: iid(4),
+      scrutinee: 'employment type',
+      missing: ['intern'],
+      arms: [
+        arm(5, 20, 'full-time', trueE(6)),
+        arm(7, 21, 'part-time', ubool(8, 11, 'works 2 days a week')),
+      ],
+    },
+    ubool(12, 12, 'has a medical certificate'),
+  ]),
+}
+
 // never actually invoked (no App leaves); present only to satisfy the constructor.
 export const deps = {
   l4Connection: {

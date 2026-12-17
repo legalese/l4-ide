@@ -8,6 +8,7 @@ import {
   considerOutcome,
   fromVizFunDecl,
   nodeValues,
+  stopsFor,
   verdictFor,
 } from "../src/index.js";
 import type { And, NodeId, Or, UBoolValue } from "../src/index.js";
@@ -229,6 +230,101 @@ test("adapter: cases with no branch get a lane each, FALSE and unpickable", () =
     ),
     "Fails",
   );
+});
+
+/* ------------------------------------------------------------ where evaluation stops */
+
+// full-time and part-time have a branch; contractor and intern have none
+const partialSw: VizConsider = {
+  ...sw,
+  arms: sw.arms.slice(0, 2),
+  missing: ["contractor", "intern"],
+};
+// ids of its own: the adapter test counts the ids made up here
+const hasSigned: VizIRExpr = {
+  $type: "UBoolVar",
+  id: { id: 9000 },
+  name: { unique: 9000, label: "has signed" },
+  value: "UnknownV",
+  canInline: false,
+  atomId: "atom:has signed",
+};
+const ruleOf = (body: VizIRExpr) => fromVizFunDecl({ ...fun, body }).fn;
+const both = (op: "And" | "Or", args: VizIRExpr[]): VizIRExpr =>
+  ({ $type: op, id: id(), args }) as VizIRExpr;
+const ruledOut: Array<[NodeId, UBoolValue]> = [
+  [chipIds[0]!, F],
+  [chipIds[1]!, F],
+];
+
+test("stops: a CONSIDER with every case it names ruled out stops evaluation", () => {
+  const fn = ruleOf(partialSw);
+  const open = stopsFor(fn, new Map());
+  assert.equal(open.value, U);
+  assert.deepEqual(
+    open.open.map((c) => c.id),
+    [sw.id.id],
+  );
+  assert.equal(stopsFor(fn, new Map([[chipIds[0]!, T]])).value, F);
+  const stop = stopsFor(fn, new Map(ruledOut));
+  assert.equal(stop.value, T);
+  assert.equal(stop.at?.consider.id, sw.id.id);
+  assert.deepEqual(stop.at?.missing, ["contractor", "intern"]);
+  // the picture alone counts the lanes with no branch as FALSE
+  assert.equal(verdictFor(fn, new Map(ruledOut)), "Fails");
+});
+
+test("stops: with one case left out, ruling out the rest is that case", () => {
+  const fn = ruleOf({ ...sw, arms: sw.arms.slice(0, 3), missing: ["intern"] });
+  const stop = stopsFor(
+    fn,
+    new Map([...ruledOut, [chipIds[2]!, F]] as Array<[NodeId, UBoolValue]>),
+  );
+  assert.equal(stop.value, T);
+  assert.deepEqual(stop.at?.missing, ["intern"]);
+});
+
+test("stops: only when evaluation reaches the CONSIDER, left to right", () => {
+  const signedFirst = ruleOf(both("And", [hasSigned, partialSw]));
+  const signed = (v: UBoolValue): Array<[NodeId, UBoolValue]> => [
+    [hasSigned.id.id, v],
+  ];
+  // not signed: the AND is FALSE before the CONSIDER is reached
+  assert.equal(
+    stopsFor(signedFirst, new Map([...signed(F), ...ruledOut])).value,
+    F,
+  );
+  assert.equal(
+    stopsFor(signedFirst, new Map([...signed(U), ...ruledOut])).value,
+    U,
+  );
+  assert.equal(
+    stopsFor(signedFirst, new Map([...signed(T), ...ruledOut])).value,
+    T,
+  );
+  // the CONSIDER first: it is reached whatever the signing, so FALSE there settles nothing
+  const considerFirst = ruleOf(both("And", [partialSw, hasSigned]));
+  assert.equal(verdictFor(considerFirst, new Map(signed(F))), "Fails");
+  assert.equal(stopsFor(considerFirst, new Map(signed(F))).value, U);
+  assert.equal(
+    stopsFor(considerFirst, new Map([...signed(F), ...ruledOut])).value,
+    T,
+  );
+  // an OR is left at its first TRUE part
+  const orSigned = ruleOf(both("Or", [hasSigned, partialSw]));
+  assert.equal(
+    stopsFor(orSigned, new Map([...signed(T), ...ruledOut])).value,
+    F,
+  );
+  assert.equal(
+    stopsFor(orSigned, new Map([...signed(F), ...ruledOut])).value,
+    T,
+  );
+});
+
+test("stops: a call answered as one box is not looked into", () => {
+  const fn = ruleOf(partialSw);
+  assert.equal(stopsFor(fn, new Map(ruledOut), new Set([fn.body.id])).value, F);
 });
 
 /* ------------------------------------------------------------ the values */

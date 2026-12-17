@@ -19,6 +19,8 @@ use it. It also holds the _Wizard_, which asks a rule's questions one at a time.
 | A dashed frame headed by code         | A call of another rule in the file, drawn open             |
 | The circle at the end                 | The answer so far: _holds_, _does not hold_, _not decided_ |
 
+When the rule stops at a case a `CONSIDER` has no branch for, the circle says _no answer_.
+
 The header bar shows the rule's head as written, as code, in the editor's colours.
 
 ## Using it

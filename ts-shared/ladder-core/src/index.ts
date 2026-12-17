@@ -2,7 +2,14 @@
  *  IR (`viz-adapter.ts`), and its three-valued reading (`values.ts`, `consider.ts`). No DOM:
  *  the drawing itself is the visualizer's. */
 export * from "./types.js";
-export { nodeValues, lanesOf, considerOf, verdictFor } from "./values.js";
+export {
+  nodeValues,
+  lanesOf,
+  considerOf,
+  verdictFor,
+  stopsFor,
+} from "./values.js";
+export type { Stop } from "./values.js";
 export { considerOutcome, and3, not3 } from "./consider.js";
 export type { ConsiderKind, ConsiderOutcome } from "./consider.js";
 /** The verdict vocabulary is defined once, in `@repo/boolean-analysis`, and re-exported here
