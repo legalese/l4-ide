@@ -39,7 +39,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 
 ## Encoding an Act or a Contract From Scratch
 
-This is the "I have a statute and I want it in L4" path. **The encoding is written by you and an AI coding assistant working together** — there is no script that reads a PDF and emits L4, and this repository does not pretend otherwise. What the repository provides is the language, the checker that tells you the moment you have written something it cannot mean, and — once an encoding exists — a pipeline that carries it out to every projection with a receipt for each one.
+This is the "I have a statute and I want it in L4" path. **The encoding is written by you and an AI coding assistant working together** — there is no script that reads a PDF and emits L4, and this repository does not pretend otherwise. What the repository provides is the language and the checker that tells you the moment you have written something it cannot mean.
 
 ### What you need before you start
 
@@ -49,7 +49,7 @@ This is the "I have a statute and I want it in L4" path. **The encoding is writt
 | 2   | [Claude Code](https://claude.com/claude-code) and a clone of this repository | The authoring skills live in `.claude/skills/` and load automatically when Claude Code starts in the clone. Nothing to install.          |
 | 3   | The source text                                                              | The statute, regulation or contract, fetched from its authoritative source. Encode from the fetched text, never from memory.             |
 
-Items 4 and 5 — Node.js ≥ 24 and GraphViz (`dot`) — are for the **pipeline**, and you do not need them on day one. They matter once the encoding exists and you want the projections and diagrams. **Claude Code can install any of these for you**; ask it to, rather than working through a toolchain by hand.
+Node.js ≥ 24 and GraphViz (`dot`) are not needed on day one. They matter once the encoding exists and you want the projections and diagrams. **Claude Code can install any of these for you**; ask it to, rather than working through a toolchain by hand.
 
 ### Getting an `l4`: download it
 
@@ -94,28 +94,11 @@ Two skills load on a request of that shape. **`encoding-a-subject`** is the work
 
 From there it is the ordinary loop: draft a provision, `l4 check` it, add `#EVAL` assertions for the examples the source itself gives you, run them, and move on. Encode the source's own worked examples first — they are the only tests whose expected answers you did not invent.
 
-### When the encoding exists, the pipeline picks it up
+### When the encoding exists
 
-Only once there is an encoding does `etc/go/go.sh` become useful, and this is the right order: the pipeline **validates and projects an encoding**, it does not produce one.
-The pipeline is Legalese's private repository `legalese/l4-pipeline`; with access, clone it into `etc/go/` of this checkout, which ignores that directory.
-Register your body of law as a subject, and every later stage is scoped to it:
-
-```bash
-etc/go/go.sh new-subject sg-tax \
-  --citation "Income Tax Act 1947" \
-  --source-url "https://sso.agc.gov.sg/Act/ITA1947"
-
-etc/go/go.sh doctor --subject sg-tax     # what will run, and what will not, before spending time
-etc/go/go.sh plan   --subject sg-tax     # the declared stages, in order, executing nothing
-```
-
-Then, in Claude Code, the whole thing is one line — the name of the law, followed by `go`:
-
-```
-> Singapore Income Tax Act: go
-```
-
-That phrasing is the trigger for the `running-the-l4-pipeline` skill, which dispatches the driver and supplies the judgements no script can make. It carries the encoding through provenance capture, an amendment sweep, ambiguity forks, an adversarial gate, tests, and out to the projections — stopping at a human gate before anything outward-facing, and writing a hash-chained receipt for every stage. See [reviewing encoded law](doc/concepts/reviewing/reviewing-encoded-law.md) for what that run asks of you and what it hands back.
+Legalese also has a separate tool, its `go` pipeline, which is not part of this repository.
+It takes a _finished_ encoding, checks it, projects it to DMN, BPMN, a web wizard and so on, and writes a conversion report.
+It validates and projects an encoding; it does not produce one.
 
 ## L4 Commons
 
