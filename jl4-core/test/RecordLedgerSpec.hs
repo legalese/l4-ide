@@ -648,8 +648,11 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         [ "  PARTY P DOES x AT 1", "  PARTY Q DOES x AT 2", "  PARTY Q DOES y AT 20", "  PARTY R DOES z AT 21" ])
         `shouldReturn` ([0, 0], [[1], [1, 0]])
 
-    it "a write outside every compound is not tracked" $
-      sides (program shared "`shared tail`" [ "  PARTY R DOES z AT 1" ]) `shouldReturn` ([], [])
+    it "a write outside every compound is not tracked, though it is served again" $
+      -- the second 'rate' is served the first one's value
+      sides (Text.unlines
+        [ "GIVETH A NUMBER", "rate MEANS (RECORD `m` IS 1) PLUS 0", "", "#EVAL rate PLUS rate" ])
+        `shouldReturn` ([], [])
 
     it "a write inside a RAND and no ROR is not tracked" $
       sides (program
@@ -669,6 +672,17 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
 
     it "a dropped side is recorded when the trace ends with the other still open" $
       drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` [ (0, Nothing) ]
+
+    it "a side lost only as the trace ends is recorded too" $ do
+      -- the prohibition is broken by the last event, so the RAND is not yet
+      -- known to be lost until the stream ends, in the round that finishes
+      -- both sides
+      results <- ran (program
+        ( def "left" [ "(PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 10)" ]
+          <> def "right" [ "PARTY R MUST z WITHIN 10" ] )
+        "left ROR right" [ "  PARTY P DOES x AT 3" ])
+      [ [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ] | res <- results ]
+        `shouldBe` [ [ (0, Nothing) ] ]
 
     it "an ROR that ends breached records nothing" $
       drops [ "  PARTY Q DOES z AT 5", "  PARTY Q DOES z AT 20" ] `shouldReturn` []

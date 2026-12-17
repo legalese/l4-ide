@@ -355,7 +355,9 @@ storeDrop stamp alternatives store =
 -- (N18, option B of 2026-12-17)? Only when every operand that reached the
 -- write lost: the path it was made on and each path it was served to passes
 -- through a dropped alternative. A write made outside every @ROR@ passes
--- through none. No read asks this yet (NORM-LOG-SPEC §6.2).
+-- through none. That a path from outside every @ROR@ keeps an entry which
+-- every alternative lost is assumed, not ruled, pending CURTAINCALL
+-- (NORM-LOG-SPEC §6.1). No read asks this yet (§6.2).
 skipped :: LedgerStore' v -> Provenance -> Bool
 skipped store prov =
   not (Map.null store.dropped)

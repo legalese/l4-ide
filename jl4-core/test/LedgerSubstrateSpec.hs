@@ -24,7 +24,8 @@ import L4.Evaluate.Ledger
   , storeDrop
   , storeReach
   )
-import L4.Evaluate.ValueLazy (Value (..), WHNF)
+import L4.Evaluate.ValueLazy (Reference (..), Value (..), WHNF)
+import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupWritten, registerWritten)
 import L4.TemporalContext (initialTemporalContext)
 import L4.EvaluateLazy
   ( Eval
@@ -119,7 +120,7 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
 
     it "a write also reached by a path that was not dropped is kept" $ do
       skipped (reached [[(1, 1)]] dropping) (writer [(1, 0)]) `shouldBe` False
-      -- from outside every compound too
+      -- from outside every compound too: assumed, not ruled, pending CURTAINCALL
       skipped (reached [[]] dropping) (writer [(1, 0)]) `shouldBe` False
 
     it "a write is skipped when every path that reached it was dropped" $
@@ -141,4 +142,22 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
           resettled = storeDrop (Just 5) [(1, 0)] settled {nextSerial = 12}
       fmap Map.toList (IntMap.lookup 7 again.reachedBy) `shouldBe` Just [([(1, 1)], 3)]
       Map.toList resettled.dropped `shouldBe` [((1, 0), MkSettle {stPosition = 9, stStamp = Just 2})]
+
+  -- NORM-LOG-SPEC N18: the thunks a write came through, found by the whole
+  -- address and the pointer
+  it "forgetting a thunk's writes takes that thunk, not another at its address" $ do
+    result <- runEvalAction cfg $ do
+      a <- allocateValue celsiusZero
+      b <- allocateValue absoluteZero
+      let twin = MkReference a.address b.pointer
+      registerWritten a (IntSet.singleton 3)
+      forgetWritten twin
+      kept <- lookupWritten a
+      missed <- lookupWritten twin
+      forgetWritten a
+      gone <- lookupWritten a
+      pure (kept, missed, gone)
+    case result of
+      Left e -> expectationFailure ("unexpected Eval exception: " <> show e)
+      Right seen -> seen `shouldBe` (Just (IntSet.singleton 3), Nothing, Nothing)
 

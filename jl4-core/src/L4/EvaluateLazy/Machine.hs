@@ -25,6 +25,11 @@ module L4.EvaluateLazy.Machine
 , tryOutsideCountedBudgets
 , budgetSpent
 , moduleRules
+-- * NORM-LOG-SPEC N18: the thunks a ledger write came through (exported for their test)
+, allocateValue
+, registerWritten
+, lookupWritten
+, forgetWritten
 , runStoppedAt
 , noteRunStopped
 , tickLimits
@@ -3458,7 +3463,9 @@ waitingIn = sum . map \ case
 -- number of events handed out when it was dropped. It is called when a
 -- fulfilled alternative settles the choice, and when the stream ends with an
 -- alternative dropped and the other still open; an @ROR@ that ends breached
--- records none. N18: the dropped alternatives are recorded with the log
+-- records none. That a side dropped while the other is still open counts as
+-- lost is assumed, not ruled, pending PARTICIPATIONTROPHY (NORM-LOG-SPEC
+-- §6.1). N18: the dropped alternatives are recorded with the log
 -- position and the stamp of the settle, not of each drop.
 -- Nothing reads the record yet: an @ROR@ whose alternatives can write does
 -- not run in step ('heldBackFromStep'), so none of them has written.
@@ -9481,9 +9488,9 @@ evalRef rf = do
       join $ pokeThunk rf \tid -> \ case
         thunk@(WHNF val) ->
           -- Another thread finished it between our read and the atomic poke.
-          (thunk, notForced >> whnfConfig val)
+          (thunk, notForced >> noteReach rf >> whnfConfig val)
         thunk@(WHNFWhen fp val e env)
-          | validFor tc fp -> (thunk, notForced >> noteCtxRead fp >> whnfConfig val)
+          | validFor tc fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
           | otherwise ->
               -- Stale for the current temporal context: re-force under it.
               -- The cache this poke displaced travels on the UpdateThunk
