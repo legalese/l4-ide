@@ -632,6 +632,8 @@ None of this is an error; the cases below return an answer that reads more firml
 `--emit DIR` writes the graph for model checkers, one set of files per contract explored.
 For `explore-example.l4` and one property it writes `explore_example.aut` (Aldebaran, which mCRL2 reads), `explore_example.tla` with `explore_example.cfg` and one `.cfg` per property (TLC), `explore_example.smv` (NuSMV), `explore_example.dot` and `explore_example.pnml` (a Petri net, for TAPAAL).
 The properties named become the models' predicates and properties, each the set of states the evaluator labelled true, so a checker never interprets L4.
+The files carry no label for a breached state: their labels are the acts, the ticks and `terminal`, so a breached terminal state and a fulfilled one look alike to a checker, and the `breached` and `breach` that `--json` gives each state are not in them.
+A question about a breach is therefore asked of `--json`, and not of the emitted model ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085), gap 2; measured 2026-12-17 on that issue's contract with `--until 31`: the `.aut`, `.pnml`, `.smv`, `.tla`, `.cfg` and `.dot` files it writes do not mention a breach).
 The liveness properties that the in-process checker leaves `unknown` are for those tools to decide.
 
 A liveness property needs to know which actors are assumed to keep acting.
@@ -801,6 +803,17 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   If Bob's purchase is not written into the contract, no exploration varies it, and no line says it was left out.
   The cure is to write it in, as `explore-example.l4` does.
 - **The times in a counterexample.** See above: the order is real and the clock times are the outset's.
+- **A breach after a deadline that the act's successor holds, when the act has no deadline of its own and there is no `--until`.**
+  With no live deadline and no `--until`, an act is tried only at the first instant its window is open and the one after it (the section "What the explorer tries"), so the position that the act reaches by being done later is never in the graph.
+  Take `PARTY Post DO deliver`, which has no `WITHIN`, followed by `HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body`: the Body's deadline is fixed at day 30 whenever the letter is delivered, so delivery on day 31 leaves the Body no move that avoids the breach.
+  The run without `--until` tries the delivery `AT 0` only and explores 4 states.
+  It shows the breach that the Body brings on itself by not answering by day 30, and it never shows delivery on day 31.
+  Nothing says that this region was left out.
+  The coverage line says `instants: 2 acts tried at 7 instants (1 tie, 2 gaps)`, which is true, and `UNTRIED 1: time runs out on deliver (no WITHIN: the obligation has no deadline to tick past)`, which is about the lapse of a deadline that delivery does not have.
+  The exit status is 2 for that entry alone, and it stays 2 under `--until` and under `--grid 1`, so it does not tell you whether the region was reached.
+  Pass `--until` past the latest deadline: `--until 31` adds the delivery `AT 31`, from which both of the Body's moves, the answer and the tick, end in `BREACH BY Body`, and gives 5 states.
+  Add `--grid 1` for every whole day: 65 states, and the delivery on day 31 is the only position from which no move avoids the breach.
+  Measured 2026-12-17 on the contract of [legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085), gap 1, which asks for the explorer to try one instant past each tie it finds, or for the coverage line to say that the instants past the tie were not tried.
 - **Where the region scheme stops being exact.** Positions that differ only in the clock are merged under `time by regions` when the same deadlines have passed and the deadlines and openings come in the same order, and an act is tried only at the instants where something can change.
   Both are right while no guard reads the clock arithmetically, or compares it against a value the contract recorded, and the explorer does not check that none does.
   The line names the scheme and that is all it does.
