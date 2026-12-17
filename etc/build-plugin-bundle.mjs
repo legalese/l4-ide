@@ -301,7 +301,7 @@ if (MROOT) {
   const mine = {
     ...mkt,
     plugins: (mkt.plugins ?? []).map(({ version, ...entry }) =>
-      entry.source?.repo ? { ...entry, source: PLUGIN_SOURCE } : entry,
+      entry.name === BUNDLE_NAME ? { ...entry, source: PLUGIN_SOURCE } : entry,
     ),
   };
   for (const dest of [
@@ -726,16 +726,18 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 // plugin manifests and from the marketplace entry.
 //
 // `source`: the bundle is published from a subdirectory of the repository that
-// holds its marketplace (--marketplace-root), so each entry's source is the
-// relative path from that root, "./plugins/l4-computational-law" for instance,
+// holds its marketplace (--marketplace-root), so this plugin's entry gets the
+// relative path from that root as its source,
+// "./plugins/l4-computational-law" for instance,
 // and Claude Code installs from the clone it already made to read the
 // marketplace. A `github` source made it clone a second time, over SSH with no
 // HTTPS retry (Claude Code 2.1.345), so by default anyone without a GitHub SSH
 // key could not install. Claude Code's marketplace reference gives a relative
 // path as the source for a plugin inside the marketplace's own repository
 // (https://code.claude.com/docs/en/plugins/marketplace-reference.md#relative-path-plugin-source).
-// Every entry with a repo is taken to be this plugin; an entry for a plugin
-// hosted elsewhere would have to be excluded.
+// This plugin's entry is found by its name. l4-ide's own entry fetches the
+// published bundle from legal-formalization-resources, so its source is not
+// one the published repository's marketplace can use.
 // .github/plugin/marketplace.json, which Copilot CLI reads in preference, is
 // written beside it with the same relative source: GitHub's page on creating a
 // plugin marketplace gives `./plugins/frontend-design` as an example source.
