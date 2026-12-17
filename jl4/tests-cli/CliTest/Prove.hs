@@ -1903,11 +1903,13 @@ datesSpec bin = describe "dates" $ do
   it "proves and refutes over the order of dates, which the evaluator agrees is the order of day numbers" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOrderFixture]
     code `shouldBe` ExitFailure 2
-    forM_ [14, 17, 20, 23, 26, 35, 38, 41] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [14, 17, 20, 23, 26, 35, 38, 41, 49] \n -> verdictOf n sout `shouldBe` "proved"
     forM_ [29, 32, 44] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-    sout `shouldSatisfy` ("coverage: 11 #ASSERT: 0 decided by evaluation, not re-proved; 11 obligations: 8 proved, 3 refuted, 0 unknown" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 12 #ASSERT: 0 decided by evaluation, not re-proved; 12 obligations: 9 proved, 3 refuted, 0 unknown" `isInfixOf`)
+    -- a rule of the file that builds a date inside a condition is not refused by the safety check
+    unwords (rowFor 49 sout) `shouldSatisfy` ("proved" `isInfixOf`)
     -- a proof is checked at 64 points of three dates: the evaluator's own order
     unwords (rowFor 17 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
 
@@ -1922,16 +1924,16 @@ datesSpec bin = describe "dates" $ do
     sout `shouldSatisfy` ("coverage: 3 #ASSERT: 0 decided by evaluation, not re-proved; 3 obligations: 2 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   -- 4 U.S.C. § 120(b): the later of two periods' ends, and whether "until" includes the day.
-  -- Line 36, that `add months` keeps the order of two dates, took z3 4.16.0 about
-  -- 12 s with the three fields of a date Real, against the default 10 s, and
-  -- 1.7 s with them Int (measured 2026-12-17); it is given 60 s here so that a
-  -- loaded machine does not turn a proof into a timeout.
+  -- Line 36, that `add months` keeps the order of two dates, took z3 4.16.0 8.4 s
+  -- of CPU time with the three fields of a date Real, and 1.5 s with them Int
+  -- (measured 2026-12-17, on a loaded machine); it is given 60 s here so that a
+  -- slow machine, or a z3 slower than that one, does not turn a proof into a timeout.
   it "refutes that whether `until` includes the day never matters, and proves what `add months` keeps" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesS120Fixture]
     code `shouldBe` ExitFailure 2
     verdictOf 27 sout `shouldBe` "refuted"
     unwords (rowFor 27 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-    forM_ [30, 33, 36, 39] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [30, 33, 36, 39, 42] \n -> verdictOf n sout `shouldBe` "proved"
 
   -- 26 CFR 1.6038-2(a)(3).
   it "proves that no date is on or after 31 December 1982 and before 31 December 1963" $ withZ3 $ do

@@ -384,9 +384,9 @@ It never offers 30 February as a counterexample; if its solver ever did, the lin
 
 **What it proves and refutes.**
 
-- The order of dates (`AT LEAST`, `AT MOST`, `LESS THAN`, `GREATER THAN`) and `EQUALS`.
+- `EQUALS` of two dates, and their order (`AT LEAST`, `AT MOST`, `LESS THAN`, `GREATER THAN`).
   Two dates compare by year, then month, then day.
-  Comparing dates needs `IMPORT daydate`, as it does for `l4 run`.
+  The order needs `IMPORT daydate`, as it does for `l4 run`: the comparisons of dates are `daydate`'s.
 - `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY`.
 - Rules built from those, including the rules of `daydate`: `` `add months` ``, `` `add years` ``, `` `the later of` ``, `` `the earlier of` ``, `` `is leap year` `` and `` `Days in month` ``, so an assertion about a deadline "18 months after" a date can be proved for every date.
 

@@ -617,8 +617,11 @@ proveWith opts evalConfig = do
           MkModule _ entryUri _ = tc.module'
           -- the calls of DATE_FROM_DMY in this file, by where they are: the safety
           -- analysis's L6 names one by its range (see 'classify')
+          -- (a walk down every expression: the fold finds those a declaration holds
+          -- and not those inside them, and a call is as often inside a condition as a body)
           dateCalls = Set.fromList
-            [ rg | e@(App _ c _) <- _foldNodeType (: []) tc.module' :: [Expr Resolved]
+            [ rg | top <- _foldNodeType (: []) tc.module' :: [Expr Resolved]
+                 , e@(App _ c _) <- Safety.universeExpr top
                  , getUnique c == dateFromDMYUnique, Just rg <- [rangeOf e] ]
           lowered = [ (r, e, classify entryUri env outcomes safety dateCalls r e) | (r, e) <- asserts ]
       case opts.proveEmitSmt of

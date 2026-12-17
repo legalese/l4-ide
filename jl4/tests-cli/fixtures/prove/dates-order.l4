@@ -43,7 +43,19 @@ IMPORT daydate
 -- refuted: a rule of this file that compares two dates in its own way is read as it is written
 #ASSERT (`in an earlier year than` a b) EQUALS (a LESS THAN b)
 
+-- proved: a rule of this file that builds a date from a number inside a condition, where
+-- the safety check that runs first would refuse it were it not told that the lowering
+-- says where DATE_FROM_DMY makes no date
+#ASSERT `the earlier of a date and its Fourth of July` a AT MOST a
+
 GIVEN x IS A DATE
       y IS A DATE
 GIVETH A BOOLEAN
 `in an earlier year than` x y MEANS DATE_YEAR x LESS THAN DATE_YEAR y
+
+GIVEN x IS A DATE
+GIVETH A DATE
+`the earlier of a date and its Fourth of July` x MEANS
+    IF x LESS THAN DATE_FROM_DMY 4 7 (DATE_YEAR x)
+    THEN x
+    ELSE DATE_FROM_DMY 4 7 (DATE_YEAR x)

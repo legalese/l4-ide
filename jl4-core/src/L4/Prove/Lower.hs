@@ -21,9 +21,10 @@
 -- a record, or returned by a rule, is a single term. Its three fields are
 -- whole numbers (SMT @Int@), read as Reals where a rule reads them ('dayField'
 -- and the other accessors do the cast): z3 4.16.0 proves "adding 18 months keeps
--- the order of two dates" about `add months` in 1.7 s with the fields so, and in
--- 12 s with the three fields Real and a whole-number claim for each
--- (measured 2026-12-17, on the script the lowering writes for dates-s120.l4:36).
+-- the order of two dates" about `add months` in 1.5 s of CPU time with the
+-- fields so, and in 8.4 s with the three fields Real and a whole-number claim
+-- for each (measured 2026-12-17, on the script the lowering writes for
+-- dates-s120.l4:36, with a load of 65 to 96 on the machine).
 -- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
@@ -928,15 +929,17 @@ lowerNode env cx = \case
   -- (Decided by Claude 2026-12-17, pending Meng's review: this recognition,
   -- which the brief for dates did not foresee, since it took the comparison of
   -- two dates to be a built-in.)
-  dayNumberOperands a b = case (dayNumberOf a, dayNumberOf b) of
-    (Just x, Just y) -> do
-      useDates
-      dx <- lowerExpr env cx x
-      dy <- lowerExpr env cx y
-      unless (dx.srt == SDate && dy.srt == SDate) $
-        refuse "out of fragment: DATE_SERIAL of a non-DATE"
-      pure (Just (dx, dy))
-    _ -> pure Nothing
+  dayNumberOperands a b = do
+    noDates <- gets (.lsNoDates)
+    case (dayNumberOf a, dayNumberOf b) of
+      (Just x, Just y) | not noDates -> do
+        useDates
+        dx <- lowerExpr env cx x
+        dy <- lowerExpr env cx y
+        unless (dx.srt == SDate && dy.srt == SDate) $
+          refuse "out of fragment: DATE_SERIAL of a non-DATE"
+        pure (Just (dx, dy))
+      _ -> pure Nothing
   dayNumberOf = \case
     App _ f [x]
       | getUnique f == TC.dateSerialUnique -> Just x
@@ -1222,7 +1225,16 @@ lowerApp env cx r args
 
   -- The checker resolves an infix operator to a call of its built-in; read it
   -- back as the operator, so there is one lowering of each.
-  builtin
+  -- Where DATE is refused ('lowerAtoms'), a built-in of dates is refused as any
+  -- other call is, as it was before dates were lowered: what `l4 coverage` and
+  -- the Catala witness gate report does not move.
+  builtin = do
+    noDates <- gets (.lsNoDates)
+    if noDates && u `elem` (TC.dateFromDMYUnique : TC.dateDayUnique : TC.dateMonthUnique : TC.dateYearUnique : map fst dateRefusals)
+      then refuse ("out of fragment: a call to `" <> nameOf r <> "`")
+      else lowerBuiltin
+
+  lowerBuiltin
     | [a, b] <- args, Just op <- lookup u binaryOps = lowerExpr env cx (op emptyAnno a b)
     | [a] <- args, u == TC.notUnique = lowerExpr env cx (Not emptyAnno a)
     | u `elem` [TC.ltStringUnique, TC.leqStringUnique, TC.gtStringUnique, TC.geqStringUnique] =

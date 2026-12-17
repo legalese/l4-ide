@@ -37,3 +37,6 @@ GIVETH A BOOLEAN
 
 -- proved: the day of the month never grows (clamping only lowers it)
 #ASSERT DATE_DAY (`add months` `the first date` 18) AT MOST DATE_DAY `the first date`
+
+-- proved: adding years is adding twelve times as many months
+#ASSERT `add years` `the first date` 1 AT LEAST `the first date`
