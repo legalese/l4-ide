@@ -48,6 +48,7 @@ shape = \ case
   Lit _ (StringLit _ t)  -> "\"" <> t <> "\""
   Lit _ (NumericLit _ n) | denominator n == 1 -> Text.pack (show (numerator n))
   Lit _ (NumericLit _ n) -> Text.pack (show (fromRational n :: Double))
+  Where _ e _    -> "(where " <> shape e <> ")"
   App _ n []     -> nameToText n
   App _ n args   -> "(" <> nameToText n <> " " <> Text.unwords (fmap shape args) <> ")"
   _              -> "?"
@@ -129,8 +130,38 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
       shapeOf ["NOT \"(3)\" ... x AND y"] `shouldReturn` "(not (and \"(3)\" (and x y)))"
       shapeOf ["NOT \"(3)\" .. x OR y"] `shouldReturn` "(not (or \"(3)\" (or x y)))"
 
-    it "does not take a connective looser than the label's" $
+    it "does not take a connective looser than the label's, on the NOT's own line" $
       shapeOf ["NOT \"(3)\" ... x OR y"] `shouldReturn` "(or (not (and \"(3)\" x)) y)"
+
+    -- Found by the semantics review of 2026-12-17: the label's chain is
+    -- grouped by 'combine', by layout, as the old scope grouped it, and not
+    -- as a label joined to the rest by precedence alone.
+    it "groups a looser connective after the label by layout, as the old scope did" $ do
+      -- an AND left of the UNLESS and right of the NOT: (label UNLESS a) AND b
+      shapeOf ["NOT \"(3)\" UNLESS a", "        AND b"]
+        `shouldReturn` "(not (and (and \"(3)\" (not a)) b))"
+
+    it "takes a looser connective indented under the label's block (UMBRELLA)" $ do
+      -- the OR is part of the block the label's ... joins, by layout and not by precedence
+      shapeOf ["NOT \"(3)\"", "    ... a", "        OR b"]
+        `shouldReturn` "(not (and \"(3)\" (or a b)))"
+      shapeOf ["NOT \"(3)\" ... a", "            OR b"]
+        `shouldReturn` "(not (and \"(3)\" (or a b)))"
+
+    it "takes a label in brackets" $ do
+      shapeOf ["NOT (\"(3)\") ... a"] `shouldReturn` "(not (and \"(3)\" a))"
+      shapeOf ["NOT ((\"(3)\")) ... a"] `shouldReturn` "(not (and \"(3)\" a))"
+
+    it "leaves a bracketed operand that is not a string tight" $
+      shapeOf ["NOT (a) ... b"] `shouldReturn` "(and (not a) b)"
+
+  describe "a WHERE under a NOT" $ do
+    it "belongs to the NOT's operand, as under the layout scope" $ do
+      shapeOf ["z AND NOT z", "          WHERE z MEANS b"] `shouldReturn` "(and z (not (where z)))"
+      shapeOf ["NOT x", "  WHERE x MEANS a", "AND b"] `shouldReturn` "(and (not (where x)) b)"
+
+    it "is read by the operand and not by the expression round it" $
+      shapeOf ["NOT x AND y", "  WHERE x MEANS a"] `shouldReturn` "(where (and (not x) y))"
 
     it "takes a block of deeper lines under the label" $
       shapeOf ["NOT \"(3)\"", "    ... a", "    ... b"] `shouldReturn` "(not (and \"(3)\" (and a b)))"
@@ -213,6 +244,25 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
     it "is silent for a connective in the NOT's column, or further left" $ do
       changes ["NOT a", "AND b"] `shouldReturn` []
       changes ["    NOT a", "AND b"] `shouldReturn` []
+
+    it "names a connective that is a ditto, as the connective it copies" $ do
+      changes ["NOT (a AND b)", "       ^   c"] `shouldReturn` [(1, 2, "AND")]
+      kinds ["NOT (a AND b)", "       ^   c"] `shouldReturn` [True]
+
+    it "says value may change for UNLESS, which negates the string after it" $ do
+      kinds ["NOT a", "    UNLESS \"(x)\""] `shouldReturn` [True]
+      kinds ["NOT a", "    ... \"s\"", "    UNLESS \"(x)\""] `shouldReturn` [True]
+
+    it "says value may change for a run that mixes AND and OR" $ do
+      kinds ["NOT a", "    .. \"s1\" ... \"s2\""] `shouldReturn` [True]
+      kinds ["NOT a", "    ... \"s1\"", "    .. \"s2\""] `shouldReturn` [True]
+
+    it "says rendering only for a run of one family" $ do
+      kinds ["NOT a", "    .. \"s1\"", "    .. \"s2\""] `shouldReturn` [False]
+      kinds ["NOT a", "    ... \"s1\"", "    AND \"s2\""] `shouldReturn` [False]
+
+    it "says value may change for IMPLIES, RAND and ROR followed by a string" $ do
+      kinds ["NOT a", "    IMPLIES \"s\""] `shouldReturn` [True]
 
     it "is silent where the connective is inside brackets of its own" $ do
       changes ["NOT (a", "    AND b)"] `shouldReturn` []

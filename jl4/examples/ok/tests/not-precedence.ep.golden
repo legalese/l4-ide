@@ -125,12 +125,14 @@ labelledNextLine x MEANS
     AND NOT "(3)"
             ... x
 
--- the label's connective joins what follows it, AND and the connectives
--- tighter than AND: this is NOT ("(3)" ... (x AND y))
+-- the label's connective joins what follows it on the NOT's line, AND and the
+-- connectives tighter than AND: this is NOT ("(3)" ... (x AND y))
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
 labelThenAnd x y MEANS NOT "(3)" ... x AND y
 
--- ... but not a looser one: OR is outside, (NOT ("(3)" ... x)) OR y
+-- ... but not a looser one on the NOT's own line: OR is outside,
+-- (NOT ("(3)" ... x)) OR y (assumed, not ruled: the ruling does not say, and
+-- the old rule refused this line)
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
 labelThenOr x y MEANS NOT "(3)" ... x OR y
 
@@ -167,6 +169,51 @@ bareNotCall a b MEANS
             `either holds` a
                 b)
 
+-- ---------------------------------------------------------------------------
+-- The label heads one chain, grouped by layout as the old scope grouped it:
+-- a connective on a LATER line, right of the NOT, is in the chain whatever
+-- its precedence. A label may be in brackets. (Found by the semantics review
+-- of 2026-12-17: a first draft grouped the chain by precedence alone.)
+-- ---------------------------------------------------------------------------
+
+-- an AND left of the UNLESS and right of the NOT groups as
+-- NOT (("(3)" UNLESS a) AND b)
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+labelUnlessLayout a b MEANS
+  NOT "(3)" UNLESS a
+        AND b
+
+-- an OR indented under the label's block is part of the block, whatever its
+-- precedence (UMBRELLA): NOT ("(3)" ... (a OR b))
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+labelBlockOr a b MEANS
+  NOT "(3)"
+    ... a
+        OR b
+
+GIVEN a IS A BOOLEAN
+labelBracketed a MEANS NOT ("(3)") ... a
+
+-- ---------------------------------------------------------------------------
+-- A WHERE further right than the NOT belongs to the NOT's operand, as it did
+-- under the layout scope: the names it binds are read by the operand only.
+-- ---------------------------------------------------------------------------
+
+-- the WHERE is further right than the NOT, so it belongs to the NOT's
+-- operand: the first wz is the outer one, the second reads b
+wz MEANS TRUE
+
+GIVEN b IS A BOOLEAN
+whereInside b MEANS
+  wz AND NOT wz
+          WHERE wz MEANS b
+
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+whereThenAnd a b MEANS
+  NOT x
+    WHERE x MEANS a
+  AND b
+
 #EVAL oneLine FALSE FALSE
 #EVAL bracketedOperand FALSE FALSE
 #EVAL middle TRUE FALSE TRUE
@@ -196,6 +243,12 @@ bareNotCall a b MEANS
 #EVAL labelRun FALSE
 #EVAL bareNotCall FALSE FALSE
 #EVAL bareNotCall TRUE FALSE
+#EVAL labelUnlessLayout TRUE FALSE
+#EVAL labelBlockOr FALSE TRUE
+#EVAL labelBracketed FALSE
+#EVAL whereInside FALSE
+#EVAL whereInside TRUE
+#EVAL whereThenAnd FALSE TRUE
 
 -- the rows above, as assertions
 #ASSERT NOT (oneLine FALSE FALSE)
@@ -231,3 +284,10 @@ bareNotCall a b MEANS
 #ASSERT labelRun FALSE
 #ASSERT bareNotCall FALSE FALSE
 #ASSERT NOT (bareNotCall TRUE FALSE)
+#ASSERT labelUnlessLayout TRUE FALSE
+#ASSERT NOT (labelBlockOr FALSE TRUE)
+#ASSERT labelBracketed FALSE
+#ASSERT whereInside FALSE
+#ASSERT NOT (whereInside TRUE)
+#ASSERT whereThenAnd FALSE TRUE
+#ASSERT NOT (whereThenAnd TRUE TRUE)

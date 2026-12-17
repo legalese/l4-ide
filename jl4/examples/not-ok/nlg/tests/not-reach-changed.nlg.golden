@@ -6,6 +6,10 @@
 `inertOnly` with `FALSE`
 `inertRun` with `FALSE`
 `inertThenActive` with `TRUE` and `FALSE`
+`inertUnless` with `TRUE`
+`inertMixed` with `FALSE`
+`inertOrRun` with `FALSE`
+`dittoConnective` with `FALSE`, `FALSE` and `FALSE`
 
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: not-reach-changed.l4
@@ -15,8 +19,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the AND on line 11 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the AND on line 11 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       a
@@ -39,8 +43,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the OR on line 17 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the OR on line 17 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       a
@@ -63,8 +67,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the OR on line 23 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the OR on line 23 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       (a AND b)
@@ -87,8 +91,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the UNLESS on line 29 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the UNLESS on line 29 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       a
@@ -111,8 +115,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the OR on line 35 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the OR on line 35 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       b
@@ -135,7 +139,7 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the ... on line 81 is no longer part of what this NOT negates.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the ... on line 81 is no longer part of what this NOT negates.
     Rendering only: what moves out of the NOT is quoted text, which does not change a rule's value, but a trace, a ladder diagram and `l4 render` show the NOT over less.
     This NOT now negates only
 
@@ -159,7 +163,7 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the ... on line 87 is no longer part of what this NOT negates.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the ... on line 87 is no longer part of what this NOT negates.
     Rendering only: what moves out of the NOT is quoted text, which does not change a rule's value, but a trace, a ladder diagram and `l4 render` show the NOT over less.
     This NOT now negates only
 
@@ -183,8 +187,8 @@ File: not-reach-changed.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/not-reach-changed
   Message:
-    NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the ... on line 94 is no longer part of what this NOT negates.
-    Value may change: an operand that is not a string moves out of the NOT.
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the ... on line 94 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
     This NOT now negates only
 
       a
@@ -196,6 +200,102 @@ File: not-reach-changed.l4
     Until this release, a connective indented further right than its NOT was inside it, and this read as
 
       NOT (a ... …)
+
+    If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+    This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
+
+File: not-reach-changed.l4
+  Hidden: no
+  Range: 101:5-102:15
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/not-reach-changed
+  Message:
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the UNLESS on line 102 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+    This NOT now negates only
+
+      a
+
+    and the whole reads as
+
+      (NOT a) UNLESS …
+
+    Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+      NOT (a UNLESS …)
+
+    If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+    This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
+
+File: not-reach-changed.l4
+  Hidden: no
+  Range: 108:5-109:11
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/not-reach-changed
+  Message:
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the .. on line 109 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+    This NOT now negates only
+
+      a
+
+    and the whole reads as
+
+      (NOT a) .. …
+
+    Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+      NOT (a .. …)
+
+    If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+    This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
+
+File: not-reach-changed.l4
+  Hidden: no
+  Range: 114:5-115:11
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/not-reach-changed
+  Message:
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the .. on line 115 is no longer part of what this NOT negates.
+    Rendering only: what moves out of the NOT is quoted text, which does not change a rule's value, but a trace, a ladder diagram and `l4 render` show the NOT over less.
+    This NOT now negates only
+
+      a
+
+    and the whole reads as
+
+      (NOT a) .. …
+
+    Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+      NOT (a .. …)
+
+    If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+    This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
+
+File: not-reach-changed.l4
+  Hidden: no
+  Range: 121:5-122:13
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/not-reach-changed
+  Message:
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the AND on line 122 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+    This NOT now negates only
+
+      (a AND b)
+
+    and the whole reads as
+
+      (NOT (a AND b)) AND …
+
+    Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+      NOT ((a AND b) AND …)
 
     If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
     This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).

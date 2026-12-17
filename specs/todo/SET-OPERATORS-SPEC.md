@@ -2724,12 +2724,23 @@ The bare-`UNLESS` ones are in one commit of their own; the rest are in the parse
 A `NOT`'s operand is a head followed by continuations whose operator has precedence 4 or tighter in `operator`: the comparisons, `FOLLOWED BY` and arithmetic (`notOperandPrio`).
 Everything looser (`AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND`, `ROR`) is left to the expression the `NOT` is in, which sees `NOT a` as one operand.
 The continuations keep `cont`'s guard that they sit right of the `NOT`'s column, so a comparison on a later line at or left of the `NOT` is still not negated, as before.
-Assumed, not ruled: a `WHERE` after a `NOT`'s operand now belongs to the enclosing expression, which took it for the whole already.
+A `WHERE` in a column right of the `NOT` stays in the `NOT`'s operand, as it did under the layout scope (`notOperand` ends with `optional (whereExpr p)`): the names it binds are read by the operand and by nothing else.
+A first draft left every `WHERE` to the enclosing expression, and a semantics review of 2026-12-17 found that this moved names out of the operand, silently: `z AND NOT z` with `WHERE z MEANS b` on a deeper line, beside a top-level `z MEANS TRUE`, was `TRUE` for `f FALSE` and became `FALSE`, because the `WHERE` then also bound the first `z`.
+`NOT x` with `WHERE x MEANS a` on a deeper line, followed by `AND b`, was a parse error.
+Both are rows of `NotTightSpec` and of `ok/not-precedence.l4`.
+A `WHERE` that is not right of the `NOT` belongs to the expression round it, as before.
 
 **Q2 (b), the label idiom, and UMBRELLA.**
 `labelledOperand` reads a string directly after `NOT`, the connective that joins it, and everything that connective joins, and builds the same `NOT ("(3)" AND x)` tree as before.
-"Everything it joins" is the ruling of 2026-12-17 (UMBRELLA, in the ruling at the head of §18.4): a chain of every operator at least as tight as the label's own connective, across lines, including a block indented under the label.
-After `...` that is `AND` and everything tighter, so `NOT "(3)"` with `... a` and `... b` on deeper lines is `NOT ("(3)" AND a AND b)`, `NOT "(3)" ... x AND y` is `NOT ("(3)" AND (x AND y))`, and `NOT "(3)" ... x OR y` is `(NOT ("(3)" AND x)) OR y`, because `OR` is looser than `...`.
+"Everything it joins" is the ruling of 2026-12-17 (UMBRELLA, in the ruling at the head of §18.4): across lines, including a block indented under the label.
+The label heads one operator chain, and the chain is grouped by `combine`, under the layout rules that group any expression, so that the grouping is the one the layout scope gave it.
+A first draft grouped the chain by precedence alone (every operator at least as tight as the label's own connective), and a semantics review of 2026-12-17 found three silent differences from the old scope, which `labelledOperand` now reads as follows.
+A continuation on a later line than the `NOT`, in a column right of it, is in the chain whatever its connective: `NOT "(3)"` with `... a` on a deeper line and an `OR b` indented under it is `NOT ("(3)" AND (a OR b))`, because the `OR` is part of the block the `...` joins, by layout and not by precedence.
+`NOT "(3)" UNLESS a` with an `AND b` on a later line, left of the `UNLESS` and right of the `NOT`, is `NOT (("(3)" UNLESS a) AND b)`, as the old scope grouped it.
+After `...` that is `AND` and everything tighter, so `NOT "(3)"` with `... a` and `... b` on deeper lines is `NOT ("(3)" AND a AND b)`, and `NOT "(3)" ... x AND y` is `NOT ("(3)" AND (x AND y))`.
+Assumed, not ruled: on the `NOT`'s own line, a connective looser than the label's own is outside the chain, so `NOT "(3)" ... x OR y` is `(NOT ("(3)" AND x)) OR y`.
+The ruling does not say, and the prerelease refused that line.
+A label may be in brackets, `NOT ("(3)") ... a`, which the old lint took for the same idiom; the first draft read it as a tight `NOT` and gave a silent `FALSE`.
 A bracket that opens on the `NOT`'s line and closes on deeper lines is one operand, so it is the label's node whole.
 A run of labels is read the same way: `NOT "a" ... "b" ... x` is `NOT ("a" ... ("b" ... x))`.
 A `NOT` with no label is tight.
@@ -2751,13 +2762,25 @@ The canon mirror's `regcf-denovo.l4` (the 7 sites) keeps every golden.
 After a written `NOT`'s operand, the next token is looked at, and nothing is parsed twice.
 If it is a connective, starts on a later line than the `NOT` keyword and in a column right of it, the `NOT` is recorded in the parser state, and `execParserForTokensWith` reports it once per `NOT`.
 The message prints the operand and both readings, and says that putting brackets round the `NOT` silences it.
-It also says which of two kinds the site is, read off the tokens after the operand (`onlyInertStrings`): "Value may change" when an operand that is not a string moves out of the `NOT`, and "Rendering only" when only quoted strings do, as in `NOT x` with `... "of the purchaser"` on a deeper line.
-An inert string is the identity of its connective, so the rule's value cannot change, but the tree does, and with it traces, ladder labels and `l4 render` text.
+It also says which of two kinds the site is, read off the tokens after the operand (`onlyInertStrings`): "Value may change" when anything but a run of quoted strings moves out of the `NOT`, and "Rendering only" when only quoted strings do, joined by one kind of connective, as in `NOT x` with `... "of the purchaser"` on a deeper line.
+An inert string is the identity of its connective, true in an `AND` and false in an `OR`, so the rule's value cannot change, but the tree does, and with it traces, ladder labels and `l4 render` text.
+It is not so for a string under `UNLESS`, which negates its right operand (`NOT a` with `UNLESS "(x)"` on a deeper line was `TRUE` for `a = TRUE` and is `FALSE`), nor for a run that mixes the two (`NOT a` with `.. "s1" ... "s2"`, `FALSE` for every input before and `TRUE` after), nor under `IMPLIES`, `RAND` or `ROR`; the semantics review found that the first draft called the first two "Rendering only".
 A doubtful case is "Value may change".
+The connective may be a ditto: `NOT (a AND b)` with `^   c` under the `AND` was not warned in the first draft, because the token is a copy (`TCopy (Just AND)`) and was tested as written; it is now read through `computedPayload`, and named as the connective it copies.
+The message names every connective the warning fires for: AND, OR, IMPLIES, UNLESS, RAND and ROR (the two ellipses and `&&`, `||` and `=>` are spellings of these).
 It is built from the same facts the census used: a connective is "reached over" under the old rule exactly when it was right of the `NOT`'s column, and on the `NOT`'s own line the old rule was an error, so there is nothing to warn about.
 One case the old refusal let through is warned too, because it changes meaning in the same silent way: a multi-line operand followed on its last line by a connective, `NOT (a` ⏎ `OR b) AND c`.
 Assumed, not ruled: the code `lint/not-reach-changed` and the message (decided by Claude 2026-12-17, pending Meng's review).
 Assumed, not ruled: "for one release" is not enforced by the build; removing `noteNotReachChange`, `NotReachChanged` and the code is the end of it.
+
+**A `NOT` in a one-line directive.**
+`#EVAL NOT FALSE` with `AND FALSE` on the next line, right of the `NOT`, was `NOT (FALSE AND FALSE)`, that is `TRUE`, under the layout scope.
+It is now `parse/unexpected-AND`, with no transition warning, and it cannot be made to read as `(NOT FALSE) AND FALSE` with `lint/not-reach-changed`.
+`#EVAL`, `#EVALTRACE`, `#CHECK`, `#CONTRACT` and `#ASSERT` read their expression with `singleLineExpr`, which takes an operator only on the line the expression began on, or after a `# ` marker (`singleLineExpressionCont`); `#EVAL TRUE` with `AND FALSE` on the next line is the same parse error in the prerelease.
+The `NOT`'s layout scope was the one way an operand of a directive could reach a later line, so the new error is the directive's own line rule applied, and not a new rule; to make the directive read a later line would change that rule for every directive.
+A parse error discards the parser's warnings, so none can accompany it.
+It is loud, and the fix is the one the error names: put the `AND` on the line or begin the line with `# `.
+No file in `l4-ide`, commons or a private corpus has this shape: the differentials below show no new parse error.
 
 **Step 1, the in-repo M sites.**
 Run on `origin/unstable` `c9fac6b8ca`, the built `l4` and the prerelease `l4` differ on 12 of the 534 `.l4` files that contain `NOT` or `UNLESS`, and on no other.
@@ -2777,8 +2800,8 @@ Its premise, that a one-line `NOT a AND b` is a trap, is what this section ends,
 Its remainder, files nothing type-checks, is the 187 files §18.3 measured; those are not covered now.
 
 **Step 5, fixtures.**
-`ok/not-precedence.l4` pins every row of this section's table with operands that tell the readings apart, the label rows included: a label before a connective, a looser connective left outside, a block of deeper lines under a label, a bracket that opens on the `NOT`'s line and closes on deeper lines, a run of labels, and a bare `NOT` at the end of a line over a call spread across deeper lines.
-`not-ok/nlg/not-reach-changed.l4` pins the warning, with both kinds and the cases that draw none; it is under `not-ok/nlg/` because that is the one place whose golden prints parser warnings, which an `ok/` golden does not.
+`ok/not-precedence.l4` pins every row of this section's table with operands that tell the readings apart, the label rows included: a label before a connective, a looser connective left outside on the `NOT`'s line, a looser connective indented under a label's block (inside, by layout), an `AND` left of an `UNLESS` after a label, a label in brackets, a block of deeper lines under a label, a bracket that opens on the `NOT`'s line and closes on deeper lines, a run of labels, a `WHERE` under a `NOT`, and a bare `NOT` at the end of a line over a call spread across deeper lines.
+`not-ok/nlg/not-reach-changed.l4` pins the warning, with both kinds (9 "Value may change" and 3 "Rendering only" in its golden), a string under `UNLESS`, a mixed run, a ditto connective, and the cases that draw none; it is under `not-ok/nlg/` because that is the one place whose golden prints parser warnings, which an `ok/` golden does not.
 `jl4-core/test/NotTightSpec.hs` pins the shape the parser builds and where the warning is, which no evaluation golden can.
 The two `not-ok/tc` refusal fixtures are removed.
 
@@ -2803,6 +2826,7 @@ An earlier run on 2,594 of these files, with a build made before the warning's l
 A diagnostic can miss a silent flip, so the parse trees were compared too (`l4 ast`, the prerelease against the built `l4`, with the final build).
 On the 534 files of `origin/unstable` that contain `NOT` or `UNLESS`, 12 trees differ: the 8 warned files and the 4 refusals.
 On 2,594 commons files (the 2,294 in which a text scan could not rule out a change, and a random 300), 9 trees differ, and each of the 9 is a file the prerelease refused with `check/not-reaches-connective`; the two largest files (`ccc-seat.l4` and `ccc-cases-seat.l4`, about 35,000 lines) were compared by hash on their own and are identical.
+This was run again, with the build of the commit that answered the semantics review (2026-12-17, the label chain, `WHERE`, brackets and ditto): the same 9 differ, the 534 files' `l4 check --json` diagnostics are unchanged from the build before it, and `ccc-cases-seat.l4` (which the prerelease did not finish within the script's 300 s) has the same hash under both binaries when given longer.
 On the 402 `.l4` files of a private corpus that contain `NOT` or `UNLESS`, none differs.
 On the 48 files with a label site or a bracket-label site in commons, two private corpora and the canon mirror, and on commons' `pb3-auxilio-doenca.l4` (a bare `NOT` at the end of a line over a call spread across deeper lines), none differs.
 So every parse change in what was compared is either warned or a spelling the prerelease refused.

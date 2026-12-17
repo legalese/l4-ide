@@ -1,127 +1,153 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-not-precedence.l4:170:1-26:
+not-precedence.l4:217:1-26:
   FALSE
-not-precedence.l4:171:1-35:
+not-precedence.l4:218:1-35:
   FALSE
-not-precedence.l4:172:1-29:
+not-precedence.l4:219:1-29:
   TRUE
-not-precedence.l4:173:1-22:
+not-precedence.l4:220:1-22:
   TRUE
-not-precedence.l4:174:1-27:
+not-precedence.l4:221:1-27:
   TRUE
-not-precedence.l4:175:1-25:
+not-precedence.l4:222:1-25:
   FALSE
-not-precedence.l4:176:1-23:
+not-precedence.l4:223:1-23:
   TRUE
-not-precedence.l4:177:1-29:
+not-precedence.l4:224:1-29:
   FALSE
-not-precedence.l4:178:1-28:
+not-precedence.l4:225:1-28:
   FALSE
-not-precedence.l4:179:1-28:
+not-precedence.l4:226:1-28:
   TRUE
-not-precedence.l4:180:1-18:
+not-precedence.l4:227:1-18:
   FALSE
-not-precedence.l4:181:1-18:
+not-precedence.l4:228:1-18:
   TRUE
-not-precedence.l4:182:1-17:
+not-precedence.l4:229:1-17:
   TRUE
-not-precedence.l4:183:1-19:
+not-precedence.l4:230:1-19:
   FALSE
-not-precedence.l4:184:1-17:
+not-precedence.l4:231:1-17:
   FALSE
-not-precedence.l4:185:1-23:
+not-precedence.l4:232:1-23:
   TRUE
-not-precedence.l4:186:1-19:
+not-precedence.l4:233:1-19:
   FALSE
-not-precedence.l4:187:1-17:
+not-precedence.l4:234:1-17:
   TRUE
-not-precedence.l4:188:1-33:
+not-precedence.l4:235:1-33:
   TRUE
-not-precedence.l4:189:1-21:
+not-precedence.l4:236:1-21:
   TRUE
-not-precedence.l4:190:1-24:
+not-precedence.l4:237:1-24:
   TRUE
-not-precedence.l4:191:1-29:
+not-precedence.l4:238:1-29:
   TRUE
-not-precedence.l4:192:1-30:
+not-precedence.l4:239:1-30:
   TRUE
-not-precedence.l4:193:1-28:
+not-precedence.l4:240:1-28:
   TRUE
-not-precedence.l4:194:1-28:
+not-precedence.l4:241:1-28:
   TRUE
-not-precedence.l4:195:1-31:
+not-precedence.l4:242:1-31:
   TRUE
-not-precedence.l4:196:1-21:
+not-precedence.l4:243:1-21:
   TRUE
-not-precedence.l4:197:1-30:
+not-precedence.l4:244:1-30:
   TRUE
-not-precedence.l4:198:1-29:
+not-precedence.l4:245:1-29:
   FALSE
-not-precedence.l4:201:1-34:
+not-precedence.l4:246:1-35:
+  TRUE
+not-precedence.l4:247:1-30:
+  FALSE
+not-precedence.l4:248:1-27:
+  TRUE
+not-precedence.l4:249:1-24:
+  TRUE
+not-precedence.l4:250:1-23:
+  FALSE
+not-precedence.l4:251:1-30:
+  TRUE
+not-precedence.l4:254:1-34:
   assertion satisfied
-not-precedence.l4:202:1-43:
+not-precedence.l4:255:1-43:
   assertion satisfied
-not-precedence.l4:203:1-31:
+not-precedence.l4:256:1-31:
   assertion satisfied
-not-precedence.l4:204:1-24:
+not-precedence.l4:257:1-24:
   assertion satisfied
-not-precedence.l4:205:1-29:
+not-precedence.l4:258:1-29:
   assertion satisfied
-not-precedence.l4:206:1-33:
+not-precedence.l4:259:1-33:
   assertion satisfied
-not-precedence.l4:207:1-25:
+not-precedence.l4:260:1-25:
   assertion satisfied
-not-precedence.l4:208:1-37:
+not-precedence.l4:261:1-37:
   assertion satisfied
-not-precedence.l4:209:1-36:
+not-precedence.l4:262:1-36:
   assertion satisfied
-not-precedence.l4:210:1-30:
+not-precedence.l4:263:1-30:
   assertion satisfied
-not-precedence.l4:211:1-26:
+not-precedence.l4:264:1-26:
   assertion satisfied
-not-precedence.l4:212:1-20:
+not-precedence.l4:265:1-20:
   assertion satisfied
-not-precedence.l4:213:1-19:
+not-precedence.l4:266:1-19:
   assertion satisfied
-not-precedence.l4:214:1-27:
+not-precedence.l4:267:1-27:
   assertion satisfied
-not-precedence.l4:215:1-25:
+not-precedence.l4:268:1-25:
   assertion satisfied
-not-precedence.l4:216:1-25:
+not-precedence.l4:269:1-25:
   assertion satisfied
-not-precedence.l4:217:1-27:
+not-precedence.l4:270:1-27:
   assertion satisfied
-not-precedence.l4:218:1-19:
+not-precedence.l4:271:1-19:
   assertion satisfied
-not-precedence.l4:219:1-35:
+not-precedence.l4:272:1-35:
   assertion satisfied
-not-precedence.l4:220:1-23:
+not-precedence.l4:273:1-23:
   assertion satisfied
-not-precedence.l4:221:1-28:
+not-precedence.l4:274:1-28:
   assertion satisfied
-not-precedence.l4:222:1-26:
+not-precedence.l4:275:1-26:
   assertion satisfied
-not-precedence.l4:223:1-31:
+not-precedence.l4:276:1-31:
   assertion satisfied
-not-precedence.l4:224:1-32:
+not-precedence.l4:277:1-32:
   assertion satisfied
-not-precedence.l4:225:1-37:
+not-precedence.l4:278:1-37:
   assertion satisfied
-not-precedence.l4:226:1-30:
+not-precedence.l4:279:1-30:
   assertion satisfied
-not-precedence.l4:227:1-30:
+not-precedence.l4:280:1-30:
   assertion satisfied
-not-precedence.l4:228:1-35:
+not-precedence.l4:281:1-35:
   assertion satisfied
-not-precedence.l4:229:1-33:
+not-precedence.l4:282:1-33:
   assertion satisfied
-not-precedence.l4:230:1-38:
+not-precedence.l4:283:1-38:
   assertion satisfied
-not-precedence.l4:231:1-23:
+not-precedence.l4:284:1-23:
   assertion satisfied
-not-precedence.l4:232:1-32:
+not-precedence.l4:285:1-32:
   assertion satisfied
-not-precedence.l4:233:1-37:
+not-precedence.l4:286:1-37:
+  assertion satisfied
+not-precedence.l4:287:1-37:
+  assertion satisfied
+not-precedence.l4:288:1-38:
+  assertion satisfied
+not-precedence.l4:289:1-29:
+  assertion satisfied
+not-precedence.l4:290:1-26:
+  assertion satisfied
+not-precedence.l4:291:1-31:
+  assertion satisfied
+not-precedence.l4:292:1-32:
+  assertion satisfied
+not-precedence.l4:293:1-37:
   assertion satisfied

@@ -27,6 +27,12 @@
 `labelRun` with `FALSE`
 `bareNotCall` with `FALSE` and `FALSE`
 `bareNotCall` with `TRUE` and `FALSE`
+`labelUnlessLayout` with `TRUE` and `FALSE`
+`labelBlockOr` with `FALSE` and `TRUE`
+`labelBracketed` with `FALSE`
+`whereInside` with `FALSE`
+`whereInside` with `TRUE`
+`whereThenAnd` with `FALSE` and `TRUE`
 not `oneLine` with `FALSE` and `FALSE`
 not `bracketedOperand` with `FALSE` and `FALSE`
 `middle` with `TRUE`, `FALSE` and `TRUE`
@@ -60,3 +66,10 @@ not `labelBracket` with `TRUE` and `FALSE`
 `labelRun` with `FALSE`
 `bareNotCall` with `FALSE` and `FALSE`
 not `bareNotCall` with `TRUE` and `FALSE`
+`labelUnlessLayout` with `TRUE` and `FALSE`
+not `labelBlockOr` with `FALSE` and `TRUE`
+`labelBracketed` with `FALSE`
+`whereInside` with `FALSE`
+not `whereInside` with `TRUE`
+`whereThenAnd` with `FALSE` and `TRUE`
+not `whereThenAnd` with `TRUE` and `TRUE`

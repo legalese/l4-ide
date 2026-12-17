@@ -180,11 +180,12 @@ data NotReachChange = MkNotReachChange
   , connectiveLine :: Int
     -- ^ The line the connective is on.
   , valueMayChange :: Bool
-    -- ^ 'True' when something that is not a string moves out of the @NOT@, so
-    -- the rule's value may change. 'False' when only quoted strings do: an
-    -- inert string is the identity of its connective, so the value cannot
-    -- change, but the tree does, and with it traces, ladder labels and
-    -- @l4 render@ text. Read off the tokens, so a doubtful case is 'True'.
+    -- ^ 'True' when something that is not a run of quoted strings under one
+    -- @AND@ or one @OR@ moves out of the @NOT@, so the rule's value may
+    -- change. 'False' when only such strings do: an inert string is the
+    -- identity of its connective, so the value cannot change, but the tree
+    -- does, and with it traces, ladder labels and @l4 render@ text. Read off
+    -- the tokens, so a doubtful case is 'True'.
   }
   deriving stock (Show, Eq, Generic)
 
