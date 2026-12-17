@@ -3464,10 +3464,11 @@ waitingIn = sum . map \ case
 -- fulfilled alternative settles the choice, and when the stream ends with an
 -- alternative dropped and the other still open; an @ROR@ that ends breached
 -- records none, so what its sides recorded stays visible (ruled,
--- PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1). That a side that failed while
--- the other is still waiting when the stream ends counts as lost is assumed,
--- not ruled (§6.1). N18: the dropped alternatives are recorded with the log
--- position and the stamp of the settle, not of each drop.
+-- PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1). A side that failed while the
+-- other is still waiting when the stream ends is recorded too, against the
+-- ruling that it stays visible until a side wins (RAINDELAY, §6.1); that
+-- changes with the skip. N18: the dropped alternatives are recorded with the
+-- log position and the stamp of the settle, not of each drop.
 -- Nothing reads the record yet: an @ROR@ whose alternatives can write does
 -- not run in step ('heldBackFromStep'), so none of them has written.
 rorSettled :: Int -> Maybe (Maybe Reference) -> [(Int, Int)] -> Eval ()

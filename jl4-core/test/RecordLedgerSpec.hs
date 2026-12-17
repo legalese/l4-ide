@@ -670,7 +670,8 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
             [res] -> pure [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
             other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
 
-    -- this and the next pin an assumption, not a ruling (NORM-LOG-SPEC §6.1)
+    -- this and the next pin what RAINDELAY rules against (NORM-LOG-SPEC
+    -- §6.1); both change when the skip is built
     it "a dropped side is recorded when the trace ends with the other still open" $
       drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` [ (0, Nothing) ]
 
