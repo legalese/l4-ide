@@ -1,0 +1,9 @@
+-- Probe for source-patterns entry 5.12, invented wording: the chain shape, to see the sentence the renderer prints.
+--   l4 render --format text e5-12-chain-render.l4
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `return the machine`, `hand over the machine`
+
+GIVETH A DEONTIC Role Act
+`The Hirer returns after the Owner hands over` MEANS
+  PARTY Owner MAY `hand over the machine`
+  HENCE PARTY Hirer MUST `return the machine` WITHIN 7

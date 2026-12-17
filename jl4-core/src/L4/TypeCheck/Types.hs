@@ -624,6 +624,11 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NlgOmitsNoInput Text (Maybe SrcRange)
+    -- ^ A marker @%_name%@ in an @\@nlg@ sentence, which leaves an input out,
+    -- names no input of the rule, so it prints as written
+    -- (smucclaw\/l4-ide#1149; "L4.TypeCheck.Annotation"). Carries @name@ and
+    -- the marker's range.
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
@@ -1220,6 +1225,8 @@ checkWarningCode = \ case
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
   NowInGuard {}                   -> "lint/now-in-provided"
+  -- smucclaw/l4-ide#1149 (code decided by Claude 2026-12-16, pending Meng's review)
+  NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
@@ -1354,6 +1361,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
   rangeOf (CheckWarning (NowInGuard _ mr)) = mr
+  rangeOf (CheckWarning (NlgOmitsNoInput _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r

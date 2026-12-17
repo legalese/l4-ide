@@ -1,0 +1,21 @@
+-- Probe for source-patterns entry 5.12, invented wording:
+--   "The party that cancels the hire must pay the cancellation fee within 3 days."
+-- The party is named by what it does, so it is an input of type Role, not a value of Role.
+-- Run it with `l4 run`: the traces use DATE timestamps, which `unstable` reads and `main` does not.
+IMPORT daydate
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `pay the cancellation fee`, `refund the deposit`
+
+GIVEN canceller IS A Role
+GIVETH A DEONTIC Role Act
+`the cancelling party pays` canceller MEANS
+  PARTY canceller MUST `pay the cancellation fee` WITHIN 3
+
+-- the Hirer cancels and pays the fee on day 2: FULFILLED
+#TRACE `the cancelling party pays` Hirer AT (Date 1 5 2026) WITH
+  PARTY Hirer DOES `pay the cancellation fee` AT (Date 3 5 2026)
+
+-- the Hirer cancels and only the Owner acts: DEONTIC BREACHED, "surpassed the deadline of party Hirer"
+#TRACE `the cancelling party pays` Hirer AT (Date 1 5 2026) WITH
+  PARTY Owner DOES `refund the deposit` AT (Date 3 5 2026)
+  (WAITUNTIL (Date 10 5 2026))

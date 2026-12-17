@@ -1,0 +1,22 @@
+@lang he
+
+-- A constant's wording in a slot follows the document's language
+-- (smucclaw/l4-ide#1142).
+
+DECLARE Party IS ONE OF
+  Lender
+    @nlg:en the Bank
+    @nlg:he הבנק
+  Borrower
+    @nlg:en the Customer
+    @nlg:he הלקוח
+
+@nlg:en one day
+@nlg:he יום אחד
+`grace period` MEANS 1
+
+GIVEN balance IS A NUMBER
+GIVETH A BOOLEAN
+@nlg:en %Borrower% has repaid the loan within %`grace period`%
+@nlg:he %Borrower% החזיר את ההלוואה תוך %`grace period`%
+`the loan is repaid` MEANS balance EQUALS 0
