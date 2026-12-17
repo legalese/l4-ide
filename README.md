@@ -31,6 +31,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
 - **Try the web editor:** <https://play.legalese.com/>
 - **Get the `l4` command line:** the VS Code extension's **L4: Install L4 CLI** command puts the `l4` that ships with it on your `PATH`
+- **Browse encoded law:** [L4 Commons](#l4-commons) — a public corpus of L4 encodings of existing legal text
 - **Learn L4:** [Foundation Course](https://legalese.com/l4/courses/foundation) — no prior programming experience required
 - **Deploy your L4 projects to Legalese Cloud:** [Deploy your rules](https://legalese.com/l4/tutorials/deploying-rules/exporting-rules-for-deployment) — publish rules as APIs that apps and AI agents can call
 - **Full documentation:** [legalese.com/l4](https://legalese.com/l4)
@@ -42,6 +43,23 @@ Stable builds are the VS Code extension, released from `main` under tags named `
 Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64 and the Claude Code plugin.
 Newer work lands first on the `unstable` branch.
 Standalone `l4` and `jl4-lsp` archives for Linux x64, macOS Apple Silicon and Windows x64 are built from `unstable`, not from `main`, and published on the [prereleases shelf](https://github.com/legalese/prereleases/releases); they can have features that this branch does not.
+
+## Writing Rules With an AI Coding Assistant
+
+The `writing-l4-rules` skill teaches Claude Code the language: how to write rules, check them with `l4 check` and run them with `l4 run`.
+It is the only skill in this repository.
+It lives in `plugins/l4-computational-law/` and installs as a Claude Code plugin, as that folder's [README](plugins/l4-computational-law/README.md) explains, and `.claude/skills/` links to it, so it also loads when Claude Code starts in a clone of this repository.
+The workflow for encoding a whole Act, regulation or contract is the `encoding-a-subject` skill, which comes with Commons, below.
+
+## L4 Commons
+
+[L4 Commons](https://github.com/legalese/commons) is a public corpus of L4 encodings of existing legal text: statutes, regulations and standard-form contracts.
+Each entry carries citations back to its source, scenario tests, and a register of the places where the text can reasonably be read two ways.
+At 17 December 2026 it holds 1,216 subjects with at least one L4 encoding, across 16 jurisdiction codes (the EU counts as one), plus contract forms and comparative, doctrinal and religious-law subjects.
+That is counted as its README counts: a subject is a directory holding `subject.json`, and it counts once it has an `.l4` file under `encodings/`.
+None is yet marked reviewed by a domain expert.
+The encodings and tooling are licensed [Apache-2.0](https://github.com/legalese/commons/blob/main/LICENSE), and the legal text each one quotes carries its own terms, recorded per subject.
+Commons checks its encodings with the newest main release of `l4`, the one in the current VS Code extension, and its `encoding-a-subject` skill is the workflow for contributing one.
 
 ## Repository Layout
 
@@ -112,6 +130,28 @@ L4 ships with foundational libraries for building legal and commercial applicati
 - [Currency](https://legalese.com/l4/reference/libraries/currency) — ISO 4217 currency codes with integer minor-unit storage
 - [Legal Persons](https://legalese.com/l4/reference/libraries/legal-persons) — individuals, corporations, partnerships, LLCs, trusts
 - [Holdings](https://legalese.com/l4/reference/libraries/holdings) — debt and equity ownership: cap tables, vesting, convertible notes and SAFEs, liquidation preferences
+
+## How L4 Compares With Law in Lean
+
+Lean 4 describes itself as "an open-source programming language and proof assistant" ([lean-lang.org](https://lean-lang.org)).
+In 2026 a number of projects have used it to put law into machine-checkable form.
+Lexifina, whose [global-law](https://github.com/lexifina/global-law) describes itself as "The world's law in git", publishes Lean 4 encodings such as [lean-us-law](https://github.com/lexifina/lean-us-law), which writes the federal law of the United States "in Lean 4, so that a proof checker can check what the text says about itself and find where it fails".
+Other projects have followed that approach for other countries: [lean-canadian-law](https://github.com/richardsondx/lean-canadian-law) calls itself "the Canadian version of what Lexifina did for the United States".
+The independent [Lean Law Map](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
+
+The two approaches are built for different jobs.
+
+- **Lean** is a general-purpose proof assistant.
+  Its law projects range from whole corpora encoded as structured data, whose cross-references Lean's kernel checks, to Lean models of rules, such as the tax systems in [lean-tax-models](https://github.com/lexifina/lean-tax-models).
+- **L4** is a typed, layout-sensitive language for executable legal rules, written to be read by lawyers.
+  A rule is run on the facts of a case, and the result can come with a trace; rules can also be drawn as ladder diagrams and put into prose with `@nlg` text.
+  L4 has regulative rules with deadlines and consequences (`MUST … WITHIN … HENCE … LEST`) and a decision service that exposes rules as REST and MCP endpoints.
+
+L4's own limits are these.
+L4 does not check that an encoding says what its source says: a domain expert reading it against the source turns an encoding from `draft` to `reviewed`, and Commons' `encoding-a-subject` skill says nothing automated substitutes for that.
+And `l4 prove` asks an SMT solver whether an assertion can fail; the evaluator replays each counterexample it finds.
+
+For who is formalising law and how, see the list [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources), which Legalese maintains and appears in, and the survey [Comparing formal readings of law](https://github.com/legalese/legal-formalization-resources/blob/main/surveys/comparing-formal-readings-of-law.md#9-neighbours-in-the-proof-assistant-world), whose section 9 covers the Lean projects.
 
 ## Real-World Impact
 
