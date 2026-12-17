@@ -640,8 +640,28 @@ None of this is an error; the cases below return an answer that reads more firml
 `--emit DIR` writes the graph for model checkers, one set of files per contract explored.
 For `explore-example.l4` and one property it writes `explore_example.aut` (Aldebaran, which mCRL2 reads), `explore_example.tla` with `explore_example.cfg` and one `.cfg` per property (TLC), `explore_example.smv` (NuSMV), `explore_example.dot` and `explore_example.pnml` (a Petri net, for TAPAAL).
 The properties named become the models' predicates and properties, each the set of states the evaluator labelled true, so a checker never interprets L4.
-The files carry no label for a breached state: their labels are the acts, the ticks and `terminal`, so a breached terminal state and a fulfilled one look alike to a checker, and the `breached` and `breach` that `--json` gives each state are not in them.
-A question about a breach is therefore asked of `--json`, and not of the emitted model ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085), gap 2; measured 2026-12-17 on that issue's contract with `--until 31`: the `.aut`, `.pnml`, `.smv`, `.tla`, `.cfg` and `.dot` files it writes do not mention a breach).
+Every file also says which states are in breach, and which of those blame each party, with the `breached` and `breach` that `--json` gives each state.
+The names are `breached` and, for a party the breach names, `breached_by_` and the party, spelled as an identifier (`breached_by_Body`).
+In that spelling every run of characters other than ASCII letters and digits is one `_`, so `podmiot właściwy` is `breached_by_podmiot_w_a_ciwy`, and two parties spelled alike (`A-B` and `A B`) are told apart by a `_2` on the second.
+The comment beside each name in `.tla`, `.smv` and `.pnml` says which party it is; read it before writing a property.
+A party that no breach names has no name of its own, so a property that mentions one is refused by the checker as unknown.
+In `.tla`, `.smv` and `.pnml`, `breached` is there even when nothing is breached, so "never breached" can be asked of any of them.
+
+| file | how a state in breach says so | to ask whether a breach can be reached |
+| --- | --- | --- |
+| `.tla` | `breached` and `breached_by_Body` are operators, the set of states | in a module that `EXTENDS` the emitted one, define `NeverBreached == ~ breached` and check it as an `INVARIANT` |
+| `.smv` | the same names are `DEFINE`s | `SPEC AG !breached`, or `SPEC EF breached_by_Body` |
+| `.pnml` | each name is a place, marked exactly while the net is on such a state | `EF breached_by_Body >= 1` |
+| `.aut` | a self-loop on each such state, labelled `breached` and `breached by Body` | match the label, after whatever renaming your tool needs for the other labels |
+| `.dot` | the node says `breached by Body` under its number | read it |
+
+The labels in `.aut` are not moves.
+A state with no edge of its own, one the exploration did not go past, gets no loop even when it is in breach, so that mCRL2 still reports it as a deadlock; the headers of the `.tla` and `.smv` files list those states.
+
+The question a lawyer often means is whether a party can be left with no way to comply.
+In NuSMV that is `SPEC EF (!breached & AX breached)`: some position is not in breach, and every step from it is; with `breached_by_` and a party, `AX` asks it of that party.
+It is true of the delivery contract in "[What the explorer tries](#what-the-explorer-tries)", because of the delivery on day 31, and of the Petitions Act model of Poland in `legalese/commons` under the literal reading of art. 7(2), but false under the purposive reading (measured 2026-12-17 with NuSMV 2.7.0).
+An answer of false is about the graph, so it is no stronger than the graph is complete ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
 The liveness properties that the in-process checker leaves `unknown` are for those tools to decide.
 
 A liveness property needs to know which actors are assumed to keep acting.

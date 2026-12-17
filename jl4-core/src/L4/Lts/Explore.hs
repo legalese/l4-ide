@@ -2665,12 +2665,14 @@ graphDot g = Text.unlines $
   , "  label=" <> quote (g.gStart.stName <> " " <> startText g.gStart) <> ";"
   , "  node [shape=circle];"
   ]
-  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
+  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId <> maybe "" breachText s.snBlame) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
      | s <- g.gStates ]
   <> [ "  s" <> textShow t.tnFrom <> " -> s" <> textShow t.tnTo <> " [label=" <> quote t.tnLabel <> "];"
      | t <- g.gTransitions ]
   <> [ "  // " <> coverageLine g.gCoverage, "}" ]
   where
+    -- a state in breach says so under its number, and whom the breach names
+    breachText parties = "\nbreached" <> (if null parties then "" else " by " <> Text.intercalate ", " (map oneLine parties))
     quote t = "\"" <> Text.concatMap escape t <> "\""
     escape = \ case
       '"'  -> "\\\""

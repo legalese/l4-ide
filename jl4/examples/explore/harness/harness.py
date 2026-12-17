@@ -429,6 +429,18 @@ class Harness:
         return (int(m.group(1)), int(m.group(2)), int(m.group(3))), edges
 
     @staticmethod
+    def breach_loops(g: Graph) -> set[tuple[int, str, int]]:
+        """The self-loops the .aut has beside the graph's edges: what the JSON's `breached` and `breach` say of each
+        state that has an edge. A state with none gets no loop, so that it stays a deadlock."""
+        loops: set[tuple[int, str, int]] = set()
+        sources = {a for a, _, _ in g.edges}
+        for i, st in g.states.items():
+            if st["breached"] and i in sources:
+                loops.add((i, "breached", i))
+                loops |= {(i, "breached by " + " ".join(p.split()).replace('"', "'"), i) for p in st["breach"]}
+        return loops
+
+    @staticmethod
     def write_aut(path: Path, init: int, nstates: int, edges: list[tuple[int, str, int]]) -> None:
         path.write_text(f"des ({init},{len(edges)},{nstates})\n" + "".join(f'({a},"{l}",{b})\n' for a, l, b in edges))
 
@@ -464,9 +476,13 @@ class Harness:
             emitted = g.emit / f"{g.base}.aut"
             (init, ntrans, nstates), edges = self.read_aut(emitted.read_text())
             # the .aut is the graph: the same edges as the explorer's JSON, so the bisimulation is about the graph the checks saw
-            same = set(edges) == g.edges and nstates == len(g.states) and init == 0
+            loops = self.breach_loops(g)
+            same = set(edges) == g.edges | loops and nstates == len(g.states) and init == 0
             self.check("bisim", f"{s}: {emitted.name} is the explored graph", same,
                        f"{nstates} states, {ntrans} transitions" if same else "its edges are not the JSON's")
+            # a label of breach is a fact about a state and not a move, and no reference has one
+            edges = [e for e in edges if e not in loops]
+            ntrans = len(edges)
             unmapped = sorted({l for _, l, _ in edges if l not in names})
             self.check("bisim", f"{s}: every label of the graph has a reference label in labels.tsv ({fx['labels']})", not unmapped,
                        f"{len({l for _, l, _ in edges})} labels" if not unmapped else "unmapped: " + "; ".join(unmapped))
@@ -533,7 +549,7 @@ class Harness:
             r = run([str(Path(self.mcrl2.cmd[0]) / "ltsinfo"), str(g.emit / f"{g.base}.aut")])
             ns = re.search(r"Number of states: (\d+)\.", r.err + r.out)
             nt = re.search(r"Number of transitions: (\d+)\.", r.err + r.out)
-            ok = r.code == 0 and ns is not None and nt is not None and (int(ns.group(1)), int(nt.group(1))) == (len(g.states), len(g.edges))
+            ok = r.code == 0 and ns is not None and nt is not None and (int(ns.group(1)), int(nt.group(1))) == (len(g.states), len(g.edges) + len(self.breach_loops(g)))
             self.check("bisim", name, ok, f"{ns.group(1)} states, {nt.group(1)} transitions" if ns and nt else f"exit {r.code}: {(r.err + r.out).strip()[:200]}", "bisim")
 
     # -- 3. the models' own tables -------------------------------------------
