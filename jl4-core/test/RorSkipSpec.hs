@@ -247,7 +247,7 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
 
   -- where there is no count of events (here a reader inside an ROR that runs
   -- one side after the other), a read already made at the settle passes only
-  -- if it is dated before the ROR started; one made afterwards, and dated
+  -- if it is dated before the ROR that settles started; one made afterwards, and dated
   -- after the settling event, passes and skips
   it "stops a read with no count of events made before a later settle, and passes one made after" $ do
     let stopper = ("stopper", "PARTY S MUST go WITHIN 4 HENCE FULFILLED LEST (IF FALSE THEN REFUSE \"never\" ELSE (PARTY S MUST go WITHIN 0))")

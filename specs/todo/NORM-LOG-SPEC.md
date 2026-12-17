@@ -655,7 +655,7 @@ Three things the rulings did not say (assumed, not ruled):
 
 - The listing marks the skipped entries and does not otherwise print an entry's tag.
 - A settle, or a later use of a shared name that brings a record back, may change what a cell shows, and is held to the sibling-read check (N19), so the order a `RAND` is written in cannot decide what a `RECALL` sees.
-  A plain `RECALL` on another side of a compound, already made, passes only if it was made while the sides were taking an earlier event and is not dated after the event of the change; with no count of events (inside a barrier, or an `ROR` held off the in-step path) only if it is dated before the `ROR` started (for a record brought back, before the use that brought it).
+  A plain `RECALL` on another side of a compound, already made, passes only if it was made while the sides were taking an earlier event and is not dated after the event of the change; with no count of events (inside a barrier, or an `ROR` held off the in-step path) only if it is dated before the `ROR` that settles started (for a record brought back, before the use that brought it).
   One still to come passes only if it is later than the event of the change.
   Every cell a dropped side wrote counts, also one whose latest record stays the same, so a run can stop where either order would have answered alike.
 - The check-time warning of N10 no longer fires for an `ROR` that runs in step.
