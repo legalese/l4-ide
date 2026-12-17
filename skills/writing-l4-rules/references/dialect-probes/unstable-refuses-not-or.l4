@@ -1,1 +1,1 @@
-#EVAL NOT TRUE OR FALSE -- NOT-REACH-OK: unstable refuses this spelling and main accepts it, on purpose
+#EVAL NOT TRUE OR FALSE -- unstable refused this spelling when the page measured it and main accepts it, on purpose; since R-NOT-2 unstable reads it as (NOT TRUE) OR FALSE

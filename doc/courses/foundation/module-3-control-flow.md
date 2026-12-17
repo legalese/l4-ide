@@ -152,14 +152,16 @@ DECIDE `the rule holds` IF `has a permit` IMPLIES `paid the fee`
 
 When two of these words appear in the same rule, the tighter one is worked out first. From tightest to loosest:
 
-1. `AND` (tightest)
-2. `OR`
-3. `IMPLIES` (loosest)
+1. `NOT` (tightest)
+2. `AND`
+3. `OR`
+4. `IMPLIES` (loosest)
 
 This means:
 
 ```l4
 a OR b AND c        -- means: a OR (b AND c)
+NOT a AND b         -- means: (NOT a) AND b
 ```
 
 Use parentheses to say something different:
@@ -168,52 +170,28 @@ Use parentheses to say something different:
 (a OR b) AND c      -- clear: OR first, then AND
 ```
 
-### NOT is the exception, and it will surprise you
+### NOT takes only what comes right after it
 
-`NOT` is not on that list, because it does not work that way at all. It is not "tighter" or "looser" than AND — instead it **reaches forward and swallows everything after it on the line**:
-
-```l4
-NOT a AND b         -- would mean: NOT (a AND b)   <-- NOT the other reading!
-```
-
-Most people read that as "not-a, and b". It is not. The `NOT` would take the `AND b` along with it — so L4 **refuses this line**, and tells you both spellings:
-
-```
-On one line, NOT reaches to the end of the line, so this reads as
-
-  NOT (a AND b)
-
-If that is the meaning, write those brackets in. If only
-
-  a
-
-is negated, put the brackets around the NOT and that alone:
-
-  (NOT a) AND b
-
-or move the AND to a line of its own, starting in the same
-column as the NOT or further left.
-```
-
-Putting brackets around what you are negating does not rescue it, because the closing bracket is not what stops the reach, and that spelling is refused too:
+Read `NOT a AND b` aloud and you hear "not-a, and b". That is what it means: the `NOT` negates `a` and nothing else.
 
 ```l4
-NOT (a) AND b       -- refused: it would STILL mean NOT (a AND b)
+NOT a AND b         -- means: (NOT a) AND b
 ```
 
-The form that works puts the brackets around the `NOT` itself:
+To negate the whole of "a and b", put brackets round it:
 
 ```l4
-(NOT a) AND b       -- accepted: it means what it looks like
-NOT (a AND b)       -- accepted: the wide reading, spelled out
+NOT (a AND b)       -- the wide reading, spelled out
 ```
 
-Two habits keep you out of trouble:
+A comparison counts as one thing for this purpose: `NOT n EQUALS 0` means `NOT (n EQUALS 0)`.
 
-- Put `NOT` at the **end** of a line whenever you can — `a AND NOT b` is fine, because there is nothing left for the `NOT` to swallow.
-- Otherwise, **bracket the `NOT`**, not the thing it negates.
+Two habits keep you clear of trouble:
 
-The full rule, including what happens when a rule runs over several lines, is in the [NOT reference page](../../reference/operators/logical.md#how-far-does-not-reach).
+- Bracket the group you negate, `NOT (a AND b)`, so that the next reader does not have to work out where the `NOT` stops.
+- Do not rely on indentation to widen a `NOT`. Older versions of L4 let an `AND` on a later line, indented further right than the `NOT`, count as part of it. They no longer do, and L4 warns where code written that way now means something else.
+
+The full rule, and what the warning says, is in the [NOT reference page](../../reference/operators/logical.md#how-far-does-not-reach).
 
 ---
 

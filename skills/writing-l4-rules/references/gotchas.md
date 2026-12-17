@@ -760,7 +760,7 @@ Write the function out:
 map (GIVEN x YIELD `add` 1 x) xs
 ```
 
-Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`) — both now fail with a message that explains the problem.
+Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`, which read as `NOT (FALSE AND FALSE)`). The first now fails with a message that explains the problem. The second stopped being a trap when R-NOT-2 (2026-12-17) made `NOT` bind tighter than `AND` and `OR`: that line reads as `(NOT FALSE) AND FALSE`, and `l4` warns where a `NOT` with a connective on a deeper line used to mean the other thing.
 
 ---
 
