@@ -1,18 +1,18 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-ror-probes.l4:45:1-47:24:
+ror-probes.l4:46:1-48:24:
   Division by zero in the operation:
   DIVIDED BY
-ror-probes.l4:50:1-52:24:
+ror-probes.l4:51:1-53:24:
   Division by zero in the operation:
   DIVIDED BY
-ror-probes.l4:60:1-62:24:
+ror-probes.l4:61:1-63:24:
   FULFILLED
-ror-probes.l4:64:1-66:24:
+ror-probes.l4:65:1-67:24:
   The model refuses to answer:
     not modelled
-ror-probes.l4:71:1-72:17:
+ror-probes.l4:72:1-73:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -26,11 +26,11 @@ ror-probes.l4:71:1-72:17:
       MUST y
     before their deadline, which was at
       10
-ror-probes.l4:75:1-77:24:
+ror-probes.l4:76:1-78:24:
   FULFILLED
-ror-probes.l4:82:1-84:24:
+ror-probes.l4:83:1-85:24:
   FULFILLED
-ror-probes.l4:87:1-88:24:
+ror-probes.l4:88:1-89:24:
   FULFILLED
 ror-probes.l4:99:1-101:24:
   FULFILLED

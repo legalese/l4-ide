@@ -1,0 +1,31 @@
+-- reader-first.l4 with ROR in place of RAND, and nothing that keeps the ROR
+-- off the in-step path. Both sides take each event, so the notice given at 10
+-- fulfils `notice` and settles the choice there; `possession` is dropped, and
+-- the act at 400 is nobody's. FULFILLED, the same written either way round,
+-- and l4 check does not warn. (smucclaw/l4-ide#1069; NORM-LOG-SPEC N17, N18)
+
+DECLARE Party IS ONE OF Landlord
+DECLARE Act IS ONE OF `gives notice`, `seeks possession`
+
+GIVETH A DEONTIC Party Act
+`notice` MEANS
+    PARTY Landlord
+    MAY `gives notice`
+    WITHIN 100
+    HENCE COMMIT `notice given` IS TRUE HENCE FULFILLED
+    LEST FULFILLED
+
+GIVETH A DEONTIC Party Act
+`possession` MEANS
+    PARTY Landlord
+    MAY `seeks possession` PROVIDED (RECALL OFFICIAL's `notice given`) EQUALS JUST TRUE
+    WITHIN 1000
+    HENCE COMMIT `possession sought` IS TRUE HENCE FULFILLED
+    LEST FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the tenancy` MEANS `possession` ROR `notice`
+
+#TRACE `the tenancy` AT 0 WITH
+    PARTY Landlord DOES `gives notice` AT 10
+    PARTY Landlord DOES `seeks possession` AT 400
