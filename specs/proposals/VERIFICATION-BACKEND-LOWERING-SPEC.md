@@ -469,7 +469,7 @@ true, and more useful, is that the library already distinguishes two of Monat's 
 default ESOP 2024 argues for. The semantics were settled before the question was asked; only the
 solver coverage is bounded.
 
-**Amendment 2026-12-17 to "Dates" above (decided by Claude 2026-12-16, pending Meng's review; built in the branch `feat/prove-dates`, not yet on `unstable`).**
+**Amendment 2026-12-17 to "Dates" above (decided by Claude 2026-12-16, pending Meng's review; built on the branch `feat/prove-dates`, dated 2026-12-17).**
 The paragraphs above are kept as they were written.
 This supersedes their first two paragraphs, as far as set out here, and corrects two statements in them.
 The claim that calendar arithmetic is "recursive, non-linear" and out of reach was half stale on 2026-12-16: `` `add months` `` (`jl4-core/libraries/daydate.l4:497`) is not recursive.
@@ -500,13 +500,13 @@ What is in the fragment now:
 8. **A fixed statement.** The serial epoch is not `0001-01-01`: `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365, `1 1 1970` is 719527, and `1 1 0` is -1 (measured 2026-12-17; `dayNumberFromDay` is the days since 1 January of the year 0, less one).
    "There is no date arithmetic operator at all" holds only until `daydate.l4` is imported.
 
-Measurement, z3 4.16.0, 2026-12-17, over the 28 obligation scripts that `--emit-smt` writes for the date fixtures (`jl4/tests-cli/fixtures/prove/dates-*.l4`), on a machine at a load of 65 to 96, so the CPU seconds of z3 are quoted and not the wall time.
+Measurement, z3 4.16.0, 2026-12-17, over the 28 obligation scripts that `--emit-smt` wrote for `dates-calendar`, `dates-cfr`, `dates-records`, `dates-s2` and `dates-s120.l4` in `jl4/tests-cli/fixtures/prove/` as they then stood (assertions and fixtures were added after), on a machine at a load of 65 to 96, so the CPU seconds of z3 are quoted and not the wall time.
 The brief expected the proofs about `add months` to settle in under a second, from hand-written queries (Real fields, `to_int` for `FLOOR` and `MODULO`, no year bound).
 On the script the lowering writes for `add months` that did not hold when the three fields of a date were Real, with a whole-number claim for each.
 "Adding 18 months keeps the order of two dates" (`dates-s120.l4:36`) took 8.4 s of CPU, 15 to 19 s of wall time, over the default timeout of 10 s.
 "Adding any number of months never raises the day" (`dates-add-months-input.l4:13`) gave no answer in 60 s.
 With the three fields SMT `Int`, and nothing else changed, the first takes 1.5 s of CPU and the second 0.03 s.
-All 28 scripts keep their verdict, and two answers of `dates-s120.l4` get slower (the refutation on line 27 from 0.16 s to 1.3 s, the proof on line 33 from 1.2 s to 1.7 s).
+All 28 keep their verdict, and two answers of `dates-s120.l4` get slower (the refutation on line 27 from 0.16 s to 1.3 s, the proof on line 33 from 1.2 s to 1.7 s).
 So the fields are `Int` (a separate commit, reverted alone to get the Real fields back).
 A solver that gives no answer in `--timeout` seconds leaves an assertion `unknown (timeout after Ns)`, and never proved; the tests pin that with a solver that hangs, since z3 no longer gives no answer on the fixture that used to.
 Writing the leap rule with SMT-LIB's own `mod` made z3 give no answer in 30 s on "29 February falls only in a year that 4 divides" (`dates-calendar.l4:22`), where the rule's own `MODULO` is written as `to_int` of a quotient; the lowering writes the leap rule as `MODULO` is written, and z3 takes 0.05 s.
