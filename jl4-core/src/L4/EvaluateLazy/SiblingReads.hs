@@ -463,15 +463,25 @@ data Change
     -- with the side that first used it (CURTAINCALL)
   deriving stock (Eq, Show)
 
--- | The plain view of these cells changes here, now. A @RECALL@ on another
--- side of a compound sees a cell one way before the change and another after
--- it, so the two are held to the rule for a read and a record: refuse if a
--- plain read already made is not 'earlier' than the change, and remember the
--- change for the reads still to come. Without this the order the sides of a
--- @RAND@ are written in would decide what a @RECALL@ sees at the event where
--- an @ROR@ settles (N19).
-registerChange :: Change -> Clock -> [(LedgerKey, Text)] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-registerChange why clock cells inst st
+-- | The plain view of these cells may have changed: an @ROR@ settled, or a
+-- hidden record came back. A @RECALL@ on another side of a compound sees a
+-- cell one way before and another after, so the two are ordered, or the run
+-- stops. Without this the order the sides of a @RAND@ are written in would
+-- decide what a @RECALL@ sees at the event where an @ROR@ settles (N19).
+--
+-- The change happened somewhere from @since@ to @upTo@: a choice can be
+-- settled by time running out, which the machine sees only at a later event,
+-- and a fulfilment carries no instant. So a plain read already made passes
+-- only if it was made while the two sides were taking an earlier event of the
+-- trace, or, where there is no count of events to say so, at an instant before
+-- @since@. A read still to come passes only if it is later than @upTo@
+-- ('checkRead').
+--
+-- Every cell a dropped side wrote is listed, also one whose latest record is
+-- still the same, so a run can stop where either order would have answered
+-- the same (assumed, not ruled).
+registerChange :: Change -> Clock -> Clock -> [(LedgerKey, Text)] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerChange why since upTo cells inst st
   | not (inCompound st) = Right st
   | otherwise = foldlM one st cells
   where
@@ -485,33 +495,39 @@ registerChange why clock cells inst st
         verb = case why of
           Settled  -> "ROR"
           Returned -> "RECALL"
-        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing
+        theChange = MkAccess (instantOf st1 upTo) upTo st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing
+        madeBefore s r = case (IntMap.lookup s r.acTaken, IntMap.lookup s theChange.acTaken) of
+          (Just m, Just n) -> m < n
+          _ -> case (r.acInstant, instantOf st1 since) of
+            (Just x, Just y) -> x < y
+            _                -> False
         missed = listToMaybe
           [ changeRefusal inst st1 key cell r theChange s
           | r0 <- reverse cl.clReads, r0.acVerb == "RECALL", let r = resolvedAccess st1 r0
           , Just s <- [divergence r.acPath theChange.acPath]
-          , not (earlier s r theChange) ]
+          , not (madeBefore s r) ]
 
--- | The message for a plain read and a change of the cell's view that the
--- trace does not order: @r@ read, @c@ changed, @s@ is where their sides part.
+-- | The message for a plain read and a change of the cell's view that L4
+-- cannot put in order: @r@ read, @c@ changed, @s@ is where their sides part.
 changeRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Access -> Int -> Text
 changeRefusal inst st key cell r c s = Text.unwords
   [ "The two sides of " <> opName <> " " <> siblingReadMarker <> ","
-  , "so what the read saw depends on which side L4 runs first, not on when records are made,"
+  , "so what the read saw may depend on which side L4 runs first,"
   , "and evaluation stops here."
   , sideName r <> " read " <> record <> at r <> site r <> ","
-  , "and " <> sideName c <> ", on the other side of the " <> op <> "," <> at c <> " " <> what <> "."
-  , "Nothing in the trace puts the one before the other."
-  , "Read the cell before or after that event, or record it outside the ROR."
+  , "and " <> sideName c <> ", on the other side of the " <> op <> ", " <> what <> "."
+  , "L4 cannot tell which of the two came first."
+  , "Read the cell before or after, at another event, or record it outside the ROR."
   , "(smucclaw/l4-ide#1069.)"
   ]
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
     opName = (if op == "ROR" then "an " else "a ") <> op
+    onTheEvent = maybe "" (\ t -> " on the event at " <> inst t) c.acInstant
     what
-      | c.acVerb == "ROR" = "settles an ROR, which stops a RECALL seeing a record of that cell that a dropped side made"
-      | otherwise = "uses a name that brings back a record of that cell that an ROR had dropped"
+      | c.acVerb == "ROR" = "settles an ROR" <> onTheEvent <> ", which can stop a RECALL seeing a record of that cell that a dropped side made"
+      | otherwise = "uses a name" <> onTheEvent <> " that brings back a record of that cell that an ROR had dropped"
     sideName a = case (scope, lookup s a.acPath) of
       (Just sc, Just 0) -> sc.scLeft
       (Just sc, Just _) -> sc.scRight

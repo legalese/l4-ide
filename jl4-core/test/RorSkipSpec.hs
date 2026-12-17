@@ -58,17 +58,31 @@ refusedWith ws = \ case
 
 -- ---------------------------------------------------------------------------
 
--- | A module of named contracts, one compound over them, and one trace.
-program :: [(Text.Text, Text.Text)] -> Text.Text -> [Text.Text] -> Text.Text
-program rules compound events = Text.unlines $
+-- | Named contracts over four parties and four acts.
+rules :: [(Text.Text, Text.Text)] -> [Text.Text]
+rules named =
   [ "DECLARE Party IS ONE OF P, Q, R, S"
   , "DECLARE Act IS ONE OF x, y, z, go"
   ]
-  <> concatMap rule (rules <> [("whole", compound)])
-  <> [ "#TRACE `whole` AT 0 WITH" ]
-  <> map ("    " <>) events
+  <> concatMap rule named
   where
     rule (name, body) = [ "GIVETH A DEONTIC Party Act", "`" <> name <> "` MEANS " <> body ]
+
+-- | A module of named contracts, one compound over them, and one trace.
+program :: [(Text.Text, Text.Text)] -> Text.Text -> [Text.Text] -> Text.Text
+program named compound events = Text.unlines $
+  rules (named <> [("whole", compound)])
+  <> [ "#TRACE `whole` AT 0 WITH" ]
+  <> map ("    " <>) events
+
+-- | 'program' on a dated trace that starts on 1 June 2026.
+datedProgram :: [(Text.Text, Text.Text)] -> Text.Text -> [(Text.Text, Int)] -> Text.Text
+datedProgram named compound events = Text.unlines $
+  rules (named <> [("whole", compound)])
+  <> [ "#TRACE `whole` AT " <> day 1 <> " WITH" ]
+  <> [ "    " <> act <> " AT " <> day d | (act, d) <- events ]
+  where
+    day d = "(DATE_FROM_DMY " <> Text.pack (show (d :: Int)) <> " 6 2026)"
 
 -- | Records @m@ as it is armed, and then waits on P.
 writer :: Text.Text -> (Text.Text, Text.Text)
@@ -182,18 +196,74 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
         o <- run (program ([writer "2", winner] <> readers) compound ["PARTY R DOES z AT 5"])
         (compound, entries "m" o) `shouldBe` (compound, [("COMMIT `m` IS 1", False)])
 
-    -- not built: a residual handed to a second evaluation holds only the
-    -- waiting side, so no settle follows and nothing is skipped (§6.2)
-    it "is never skipped once the waiting side has been handed to a second evaluation" $ do
-      let twoCalls = Text.unlines
-            [ "DECLARE Party IS ONE OF P, Q, R"
-            , "DECLARE Act IS ONE OF x, y, z"
-            , "GIVETH A DEONTIC Party Act"
-            , "`whole` MEANS (COMMIT `m` IS 1 HENCE PARTY P MUST x WITHIN 2) ROR (PARTY Q MUST y WITHIN 10)"
-            , "#EVAL EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R z 5)) 5 (LIST EVENT Q y 7)"
-            ]
+
+  -- not built: what the first call returns is a new value, and its ROR is a
+  -- new one, so nothing recorded in the first call is skipped in the second,
+  -- whether or not a side had failed by then (§6.2)
+  it "skips nothing recorded in an earlier call, when a contract is evaluated in two" $
+    -- at 5 the first side has failed; at 1 both are still open
+    for_ ["5", "1"] \ at -> do
+      let twoCalls = Text.unlines $
+            rules [ writer "2", winner, ("whole", "`writer` ROR `winner`") ]
+            <> [ "#EVAL EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R x " <> at <> ")) " <> at <> " (LIST EVENT Q y 7)" ]
       o <- run twoCalls
-      entries "m" o `shouldBe` [("COMMIT `m` IS 1", False)]
+      (at, entries "m" o) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
+
+  describe "a choice settled by time running out, which L4 sees only at a later event" $ do
+    let lapsers = [ "PARTY Q MAY y WITHIN 5", "PARTY Q SHANT y WITHIN 5" ]
+        -- reads in its LEST, as of its own deadline at 7
+        late = ("reader", "PARTY R MUST z WITHIN 7 LEST COMMIT `saw` IS (RECALL OFFICIAL's `m`) HENCE FULFILLED")
+        compounds =
+          [ c | ror <- both "ROR" "`writer`" "`lapser`", c <- both "RAND" ("(" <> ror <> ")") "`reader`" ]
+        go lapser events compound =
+          run (program [writer "10", ("lapser", lapser), late] compound events)
+
+    it "stops when one event shows both the lapse and the deadline of the read, in every written order" $
+      for_ lapsers \ lapser -> for_ compounds \ compound -> do
+        o <- go lapser ["PARTY S DOES go AT 20"] compound
+        refusedWith ["read each other's records", "OFFICIAL's `m`", "settles an ROR on the event at 20"] o
+
+    it "answers once an earlier event, on which nobody acts, has shown the lapse" $
+      for_ lapsers \ lapser -> for_ compounds \ compound -> do
+        o <- go lapser ["PARTY S DOES go AT 6", "PARTY S DOES go AT 20"] compound
+        (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
+
+  it "stops a read made as the compound is armed, when the ROR settles before the first event" $ do
+    let armed = ("reader", "COMMIT `saw` IS (RECALL OFFICIAL's `m`) HENCE PARTY R MUST z WITHIN 30")
+        done = ("done", "COMMIT `k` IS 2 HENCE FULFILLED")
+    for_ [ c | ror <- both "ROR" "`writer`" "`done`", c <- both "RAND" ("(" <> ror <> ")") "`reader`" ] \ compound -> do
+      o <- run (program [writer "10", done, armed] compound ["PARTY R DOES z AT 3"])
+      refusedWith ["read each other's records", "OFFICIAL's `m`"] o
+
+  describe "on a dated trace" $ do
+    it "skips the dropped side's record in a read on a later day" $
+      for_ besideReader \ compound -> do
+        o <- run (datedProgram [writer "10", winner, reader "reader" "R MUST z" "saw" plainM] compound
+                    [("PARTY Q DOES y", 5), ("PARTY R DOES z", 8)])
+        (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
+
+    it "stops a read made on the event that settles, naming its date" $
+      for_ besideReader \ compound -> do
+        o <- run (datedProgram [writer "10", winner, reader "reader" "Q MUST y" "saw" plainM] compound
+                    [("PARTY Q DOES y", 5)])
+        refusedWith ["read each other's records", "settles an ROR on the event at 2026-06-05"] o
+
+  it "a name the winning side reaches too keeps its record (TIMESHARE)" $ do
+    let note = ("note", "COMMIT `m` IS 1 HENCE FULFILLED")
+        a = ("a", "PARTY P MUST x WITHIN 10 HENCE `note`")
+        b = ("b", "PARTY Q MUST y WITHIN 10 HENCE (`note` RAND (PARTY S MUST go WITHIN 20))")
+    for_ [ c | ror <- both "ROR" "`a`" "`b`", c <- both "RAND" ("(" <> ror <> ")") "`reader`" ] \ compound -> do
+      o <- run (program [note, a, b, reader "reader" "R MUST z" "saw" plainM] compound
+                  ["PARTY Q DOES y AT 2", "PARTY P DOES x AT 3", "PARTY R DOES z AT 5"])
+      (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
+
+  -- over-refusal, by design (assumed, not ruled): the dropped side's record is
+  -- older than the one that stands, so either order would have answered 2
+  it "stops a read at the settling event even where the latest record does not change" $ do
+    let late = ("c", "PARTY R MUST z WITHIN 10 HENCE COMMIT `m` IS 2 HENCE PARTY Q MUST y WITHIN 10 HENCE COMMIT `saw` IS (RECALL OFFICIAL's `m`) HENCE FULFILLED")
+    for_ (both "RAND" "(`writer` ROR `winner`)" "`c`") \ compound -> do
+      o <- run (program [writer "10", winner, late] compound ["PARTY R DOES z AT 2", "PARTY Q DOES y AT 5"])
+      refusedWith ["read each other's records", "may depend"] o
 
   describe "a side never started, because one before it was fulfilled at once" $ do
     let compounds ror = both "RAND" ("(" <> ror <> ")") "`reader`"

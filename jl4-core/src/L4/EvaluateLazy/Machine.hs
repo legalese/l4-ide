@@ -179,11 +179,11 @@ import L4.Evaluate.Ledger
   , storeTakeSerial
   , storeReach
   , storeDrop
-  , skipped
   , skippedAt
   , pathsOf
   , plainView
   , storeEntries
+  , passesThrough
   , Path
   )
 import L4.Evaluate.Operators
@@ -903,13 +903,12 @@ noteReach rf = do
       -- N18 (CURTAINCALL): a reach from a side that was not dropped brings a
       -- hidden record back
       st <- readEvalRef (.siblings)
-      when (inCompound st && not (Map.null before.dropped)) do
+      when (inCompound st && not (IntMap.null before.hidden)) do
         after <- liftIO (readIORef store)
         let back = [ viewKey party cell
-                   | (party, cell, prov) <- storeEntries before, IntSet.member prov.serial writes
-                   , skipped before prov, not (skipped after prov) ]
+                   | (party, cell) <- IntMap.elems (IntMap.difference (IntMap.restrictKeys before.hidden writes) after.hidden) ]
         unless (null back) $
-          siblingCheck (registerChange Returned st.ssClock back)
+          siblingCheck (registerChange Returned st.ssClock st.ssClock back)
       noteCtxRead noReads {crWrites = writes}
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
@@ -3512,22 +3511,18 @@ rorSettled scope cell alternatives = do
   storeRef <- asks (.envLedger)
   store <- liftIO (readIORef storeRef)
   let pairs = [ (scope, i) | (i, _) <- alternatives ]
-      -- a compound opened inside another has the higher scope number, so a
-      -- path's numbers fall from the innermost out, and the walk can stop at
-      -- this ROR's own
-      droppedHere path = case dropWhile ((> scope) . fst) path of
-        pair : _ -> pair `elem` pairs
-        []       -> False
       touched = Set.toList (Set.fromList
         [ viewKey party path
         | (party, path, prov) <- storeEntries store
-        , any droppedHere (pathsOf store prov) ])
+        , any (passesThrough pairs) (pathsOf store prov) ])
   liftIO (writeIORef storeRef (storeDrop stamp pairs store))
   -- outside every compound there is no sibling to tell, and the list of cells,
   -- which takes a pass over the whole ledger, is never built
   st <- readEvalRef (.siblings)
   when (inCompound st && not (null touched)) $
-    siblingCheck (registerChange Settled when' touched)
+    -- the choice was settled after the ROR started and no later than the
+    -- event that showed it
+    siblingCheck (registerChange Settled st.ssClock when' touched)
 
 -- | A cell as the sibling-read check names it: the ledger it is in, a party's
 -- own or ('Nothing') the official record, and its name.

@@ -728,7 +728,7 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         (order, concatMap (entriesOf "possession sought") outs) `shouldBe` (order, [])
 
     it "skips the dropped side's record in a read on the other side of a RAND, either way round" do
-      for_ ["(`a` ROR `b`) RAND `c`", "(`b` ROR `a`) RAND `c`", "`c` RAND (`a` ROR `b`)"] \ compound -> do
+      for_ ["(`a` ROR `b`) RAND `c`", "(`b` ROR `a`) RAND `c`", "`c` RAND (`a` ROR `b`)", "`c` RAND (`b` ROR `a`)"] \ compound -> do
         outs <- run (rorInRand compound)
         (compound, map isRefused outs) `shouldBe` (compound, [False])
         (compound, concatMap (entriesOf "c saw x") outs) `shouldBe` (compound, [])

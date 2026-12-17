@@ -782,6 +782,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         <*> pure store.nextSerial
         <*> pure store.reachedBy
         <*> pure store.dropped
+        <*> pure store.hidden
 
     -- Per row, so that one field that cannot be evaluated hides its own
     -- row's value and nothing else. The catch is at the directive boundary,

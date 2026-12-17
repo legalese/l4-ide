@@ -358,9 +358,7 @@ type Labels = Map Text (Map Int (Either Text Bool))
 -- value with no literal form.
 decisionArgs :: Decision -> LedgerStore -> IO (Either Text [Expr Resolved])
 decisionArgs d store = fmap sequence $ for d.dcInputs \ i ->
-  -- NORM-LOG-SPEC N18: the latest entry is what a plain RECALL answers, so a
-  -- dropped one is left out; the whole list is what RECALL ALL answers
-  let seen = if i.inWhole then store else plainViewStore store
+  let seen = seenBy i store
   in case cellIn seen i.inCell of
   _ : _ : _ ->
     pure (Left ("the cell `" <> i.inCell <> "` is in more than one ledger here ("
@@ -381,6 +379,12 @@ decisionArgs d store = fmap sequence $ for d.dcInputs \ i ->
     lastOf xs = case reverse xs of
       (x : _) -> [x]
       []      -> []
+
+-- | The ledgers as an input reads them (NORM-LOG-SPEC N18): its latest entry
+-- is what a plain @RECALL@ answers, so a dropped one is left out; the whole
+-- list is what @RECALL ALL@ answers.
+seenBy :: Input -> LedgerStore -> LedgerStore
+seenBy i store = if i.inWhole then store else plainViewStore store
 
 -- | The ledgers that hold a cell, with its entries in recorded order: the
 -- official record first, then each party's own, as 'projectLedger' reads
@@ -449,7 +453,7 @@ labelGraph rig props g = do
       [ "the cell `" <> i.inCell <> "` is in more than one ledger across the states explored ("
           <> Text.intercalate ", " [ l <> "'s" | l <- ls ] <> "), and an input names a cell, not a ledger"
       | i <- d.dcInputs
-      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ]
+      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ]
       , length ls > 1 ]
 
 ----------------------------------------------------------------------------
@@ -512,7 +516,7 @@ checkGraph opts rig msource g props = do
       { crProperty = p
       , crVerdict = v
       , crReads =
-          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ])
+          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ])
           | d <- decisionsOf p, i <- d.dcInputs ]
       }
   pure (results, labels)
