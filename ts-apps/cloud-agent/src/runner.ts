@@ -78,7 +78,8 @@ export const CLOUD_PERMISSIONS: Record<PermissionCategory, PermissionValue> =
 
 /** `error`: something nothing handled (main.ts); exit as cleanly as
  *  the budget allows. `superseded`: a newer run exists, or this run's
- *  lease couldn't be kept; stopped without writing. */
+ *  lease couldn't be kept; stopped (see {@link Runner} for what can
+ *  still land after that). */
 export type ExitReason =
   | 'idle'
   | 'stop'
@@ -209,9 +210,21 @@ type Phase = 'new' | 'running' | 'stopping' | 'stopped'
  * read commands every second, run turns one at a time through the shared
  * {@link ChatService}, append events, and exit after 10 idle minutes, on
  * `stop`, on SIGTERM, or when the chain can't be renewed (parking).
- * Every write goes through one {@link Fence}; when it refuses one (a
- * newer run, a lease that couldn't be kept) the runner stops at once,
- * writing nothing more.
+ * Every write goes through one {@link Fence}, checked when the write
+ * starts; when it refuses one (a newer run, a lease that couldn't be
+ * kept) the runner stops at once and no write that checks the fence
+ * starts after that. A write already past the fence can still land:
+ * - the lease, `session.json`, `commands.done` and the event log are each
+ *   written through a queue, so at most one write of each is under way.
+ *   An event batch is checked before its first step, before each segment
+ *   append and before `head.json`: an append under way can land, but
+ *   `head.json` is then refused;
+ * - others pass the fence once, with no queue: for example a workspace
+ *   operation (checked per operation), a git child process (checked when
+ *   it is spawned; the stop does not kill it), the bundle rename and the
+ *   removal of an add-files batch;
+ * - one write is not checked at all: the event log's removal of a
+ *   leftover next segment when a segment rolls over.
  */
 export class Runner {
   readonly events: EventLog
@@ -406,8 +419,11 @@ export class Runner {
 
   /**
    * A newer run exists, or this run's lease lapsed: stop at once.
-   * No flush, no final lease, no git, no session.json — nothing more is
-   * written; the key chain is ended (a network call) and jl4-lsp stopped.
+   * No flush, no final lease, no git, no session.json: no write that
+   * checks the fence starts after this. Writes already past the fence, and
+   * the event log's unchecked rollover removal, can still land (see
+   * {@link Runner}). The key chain is ended (a network call) and jl4-lsp
+   * stopped.
    */
   private supersede(why: string): void {
     if (this.supersededWhy !== null) return

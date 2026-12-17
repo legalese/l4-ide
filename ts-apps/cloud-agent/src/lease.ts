@@ -50,8 +50,8 @@ export interface WriteFence {
 
 /**
  * The run's permission to write. Armed with the lease the Sessions API
- * wrote when it created the run, then with each lease the harness writes;
- * closed for good after the final (expired) lease.
+ * wrote when it created the run, then with each lease the harness writes
+ * in time; closed for good after the final (expired) lease.
  */
 export class Fence implements WriteFence {
   private validUntil = 0
@@ -60,7 +60,8 @@ export class Fence implements WriteFence {
   private readonly now: () => number
   private readonly marginMs: number
   /** Called once, at the first refused write that wasn't after
-   *  {@link close} (the runner stops then). */
+   *  {@link close}, or the first lease write that landed after the margin
+   *  (the runner stops then). */
   onViolation: ((reason: string) => void) | undefined
 
   constructor(
@@ -197,8 +198,9 @@ export type HarnessLeaseState = Exclude<RunLeaseFile['state'], 'starting'>
 
 /**
  * Run n's lease, `state/runs/<n>.lease.json { run, taskId, state,
- * turnId?, expiresAt }`. Every write goes through the fence and
- * re-arms it; a renewal first checks that no newer run exists and stops
+ * turnId?, expiresAt }`. Every write goes through the fence first, and
+ * re-arms it when it lands in time (after the margin it stops the run
+ * instead); a renewal first checks that no newer run exists and stops
  * the run (via `onSuperseded`) when one does. Releasing writes it expired
  * instead of deleting it, then closes the fence.
  */
