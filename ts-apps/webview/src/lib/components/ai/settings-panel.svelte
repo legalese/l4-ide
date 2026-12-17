@@ -876,7 +876,7 @@
     margin: 0;
   }
   button.toggle:focus-visible {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .toggle .knob {
@@ -913,7 +913,7 @@
     border: 0;
   }
   .pref-row:focus-within .toggle {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .loading {

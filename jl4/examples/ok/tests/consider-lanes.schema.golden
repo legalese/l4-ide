@@ -1,0 +1,86 @@
+{
+    "$defs": {
+        "Employment type": {
+            "enum": [
+                "full-time employee",
+                "part-time employee",
+                "contractor",
+                "intern"
+            ],
+            "type": "string"
+        },
+        "Medical certificate": {
+            "properties": {
+                "covers every day of the absence": {
+                    "type": "boolean"
+                },
+                "is signed by a registered doctor": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "is signed by a registered doctor",
+                "covers every day of the absence"
+            ],
+            "type": "object"
+        },
+        "Worker": {
+            "properties": {
+                "certificate": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Medical certificate"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "employment type": {
+                    "$ref": "#/$defs/Employment type"
+                },
+                "had the certificate waived by the employer": {
+                    "type": "boolean"
+                },
+                "has served at least 3 months": {
+                    "type": "boolean"
+                },
+                "has used up this year's sick leave": {
+                    "type": "boolean"
+                },
+                "is paid": {
+                    "type": "boolean"
+                },
+                "was seen by the company doctor": {
+                    "type": "boolean"
+                },
+                "works at least 20 hours a week": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "employment type",
+                "has served at least 3 months",
+                "works at least 20 hours a week",
+                "is paid",
+                "was seen by the company doctor",
+                "had the certificate waived by the employer",
+                "has used up this year's sick leave"
+            ],
+            "type": "object"
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Check whether a worker can take paid sick leave",
+    "properties": {
+        "worker": {
+            "$ref": "#/$defs/Worker",
+            "description": " The worker who is off sick"
+        }
+    },
+    "required": [
+        "worker"
+    ],
+    "title": "is entitled to paid sick leave",
+    "type": "object"
+}

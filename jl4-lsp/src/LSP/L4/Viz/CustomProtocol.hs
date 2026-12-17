@@ -9,8 +9,10 @@ module LSP.L4.Viz.CustomProtocol where
 
 import qualified Base.Text as T
 import Data.Aeson (FromJSON(..), ToJSON(..), object, (.:), (.:?), (.!=), (.=), withObject)
+import qualified Data.Aeson as Aeson
 import Data.Map (Map)
-import GHC.Generics (Generic)
+import GHC.Generics (Generic, Generically (..))
+import L4.Parser.SrcSpan (SrcPos)
 import Data.Proxy (Proxy(..))
 import GHC.TypeLits  (Symbol, KnownSymbol, symbolVal)
 import Language.LSP.Protocol.Types as LSP
@@ -30,6 +32,9 @@ data EvalAppRequestParams = EvalAppRequestParams
     -}
   , args     :: [V.UBoolValue]
   , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , rule     :: Maybe T.Text
+    -- ^ in a rule's own tab, the rule ('RuleLadderRequestParams'); else the
+    -- decision graph's
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
@@ -60,6 +65,8 @@ instance FromJSON EvalAppResult where
 data InlineExprsRequestParams = InlineExprsRequestParams
   { uniques  :: [Int]
   , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , rule     :: Maybe T.Text
+    -- ^ as 'EvalAppRequestParams' has it
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
@@ -78,9 +85,63 @@ data QueryPlanRequestParams = QueryPlanRequestParams
   { fnName   :: T.Text
   , bindings :: Map T.Text Bool
   , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , rule     :: Maybe T.Text
+    -- ^ as 'EvalAppRequestParams' has it
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON, ToJSON)
+
+------------------------------------------------------
+-- l4/ask Request Params
+------------------------------------------------------
+
+-- | The Wizard, by a rule's inputs: the rule (where it starts, and its name), the
+-- values given so far (by input name, a record's fields by name) and the
+-- answers to the boxes asked as they are drawn (by atomId).
+data AskRequestParams = AskRequestParams
+  { fnName   :: T.Text
+  , verDocId :: LSP.VersionedTextDocumentIdentifier
+  , srcPos   :: SrcPos
+  , values   :: Aeson.Object
+  , answers  :: Map T.Text Bool
+  }
+  deriving stock (Eq, Show, Generic)
+
+instance FromJSON AskRequestParams where
+  parseJSON = withObject "AskRequestParams" \ o -> do
+    fnName <- o .: "fnName"
+    verDocId <- o .: "verDocId"
+    Generically srcPos <- o .: "srcPos"
+    values <- o .:? "values" .!= mempty
+    answers <- o .:? "answers" .!= mempty
+    pure AskRequestParams {fnName, verDocId, srcPos, values, answers}
+
+------------------------------------------------------
+-- l4/ruleLadder Request Params
+------------------------------------------------------
+
+-- | A rule's decision graph, for a tab of its own. Opened from a call drawn
+-- open in a decision graph: the graph's document, the call's box ('call'),
+-- and the graph's rule if it is itself in a tab of its own ('rule'). Drawn
+-- again after an edit: the rule's own document and its name as drawn
+-- ('name').
+data RuleLadderRequestParams = RuleLadderRequestParams
+  { verDocId :: LSP.VersionedTextDocumentIdentifier
+  , call     :: Maybe Int
+  , rule     :: Maybe T.Text
+  , name     :: Maybe T.Text
+  , simplify :: Bool
+  }
+  deriving stock (Eq, Show, Generic)
+
+instance FromJSON RuleLadderRequestParams where
+  parseJSON = withObject "RuleLadderRequestParams" \ o ->
+    RuleLadderRequestParams
+      <$> o .: "verDocId"
+      <*> o .:? "call"
+      <*> o .:? "rule"
+      <*> o .:? "name"
+      <*> o .:? "simplify" .!= False
 
 ------------------------------------------------------
 -- l4/exportDocument and l4/exportPlan Request Params
@@ -150,6 +211,12 @@ type InlineExprsMethodName = "l4/inlineExprs"
 type QueryPlanMethodName :: Symbol
 type QueryPlanMethodName = "l4/queryPlan"
 
+type AskMethodName :: Symbol
+type AskMethodName = "l4/ask"
+
+type RuleLadderMethodName :: Symbol
+type RuleLadderMethodName = "l4/ruleLadder"
+
 type ExportDocumentMethodName :: Symbol
 type ExportDocumentMethodName = "l4/exportDocument"
 
@@ -167,6 +234,8 @@ class KnownSymbol a => CustomMethod (a :: Symbol) where
 instance CustomMethod EvalAppMethodName
 instance CustomMethod InlineExprsMethodName
 instance CustomMethod QueryPlanMethodName
+instance CustomMethod AskMethodName
+instance CustomMethod RuleLadderMethodName
 instance CustomMethod ExportDocumentMethodName
 instance CustomMethod ExportPlanMethodName
 
@@ -175,9 +244,11 @@ instance CustomMethod ExportPlanMethodName
 ------------------------------------------------------
 
 class (GHC.Records.HasField "verDocId" params VersionedTextDocumentIdentifier,
+       GHC.Records.HasField "rule" params (Maybe T.Text),
        FromJSON params)
       => LadderRequestParams params
 
 instance LadderRequestParams EvalAppRequestParams
 instance LadderRequestParams InlineExprsRequestParams
 instance LadderRequestParams QueryPlanRequestParams
+instance LadderRequestParams RuleLadderRequestParams

@@ -51,6 +51,72 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
+/** Answers for the ladder to take over, by atomId (from the Wizard's "Show on the ladder"). */
+export interface LadderAnswersMessage {
+  answers: Record<string, boolean>
+}
+
+export const ApplyLadderAnswers: RequestType<
+  LadderAnswersMessage,
+  RenderAsLadderResponse
+> = {
+  method: 'applyLadderAnswers',
+}
+
+/** A rule's decision graph, in a tab of its own (`l4/ruleLadder`): the tab's requests name
+ *  the rule, so that they are answered from its drawing. */
+export const RenderRuleTab: RequestType<
+  RenderAsLadderInfo,
+  RenderAsLadderResponse
+> = {
+  method: 'renderRuleTab',
+}
+
+/** The mark after a call's name in a decision graph: open the rule it calls in a tab of its
+ *  own. `call` is the call's box; `rule` the graph's rule when it is itself in a tab of its
+ *  own. */
+export interface OpenCallInTabMessage {
+  verDocId: { uri: string; version: number }
+  call: number
+  rule?: string
+}
+
+export const OpenCallInTab: NotificationType<OpenCallInTabMessage> = {
+  method: 'openCallInTab',
+}
+
+/*************************************************************
+                     Wizard
+**************************************************************/
+
+/** The rule the Wizard asks about, sent to the Wizard tab when it opens and after each edit. */
+export interface AskMeInfo {
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it. */
+  srcPos: { line: number; column: number }
+  /** The rule's name as its ladder has it: what `l4/queryPlan` takes. */
+  fnName: string
+  /** The `@export` text, or the rule's name. */
+  title: string
+  /** The parameters' `@desc`. */
+  params: { name: string; desc: string }[]
+}
+
+export const ShowAskMe: RequestType<AskMeInfo, RenderAsLadderResponse> = {
+  method: 'showAskMe',
+}
+
+/** From the Ask tab: open the rule's ladder with these answers. */
+export interface AskShowOnLadderMessage {
+  verDocId: { uri: string; version: number }
+  srcPos: { line: number; column: number }
+  answers: Record<string, boolean>
+}
+
+export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
+  method: 'askShowOnLadder',
+}
+
 /*************************************************************
             Render Directive Result in Inspector Panel
                 Request and Response

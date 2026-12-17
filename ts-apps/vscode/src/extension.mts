@@ -24,7 +24,10 @@ import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import { Messenger } from 'vscode-messenger'
 import {
   RenderAsLadder,
+  ApplyLadderAnswers,
+  OpenCallInTab,
   WebviewFrontendIsReadyNotification,
+  RequestRevealLocation,
   AddInspectorResult,
   SyncInspectorResults,
   ToggleSimplify,
@@ -35,6 +38,8 @@ import {
   type SrcPos,
 } from 'jl4-client-rpc'
 import { cmdRenderResult } from './commands.js'
+import { AskMePanel, cmdAskMe } from './ask-panel.js'
+import { RuleTabs } from './rule-tabs.js'
 import {
   EMBEDDED_LIBRARY_SCHEME,
   embeddedLibraryProvider,
@@ -79,6 +84,8 @@ import { VsCodeEditorContext } from './ai/editor-context.js'
 import { SettingsPermissionPolicy } from './ai/vscode-permissions.js'
 import { WebviewUserInteraction } from './ai/vscode-user-interaction.js'
 import { createCloudSessions } from './cloud/vscode-cloud.js'
+import { colorSettings } from './theme-colors.js'
+import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
 
 /***********************************************
@@ -131,6 +138,11 @@ function initializeWebviewMessenger(
     outputChannel.appendLine(`Ext: got frontend is ready notification!`)
   })
 
+  // -- A Cmd/Ctrl-click on the decision graph's head: show the rule in its file
+  webviewMessenger.onNotification(RequestRevealLocation, (params) =>
+    revealLocation(params.uri, params.line)
+  )
+
   // -- Listen for LSP client relay requests from webview
   // This generic relay handles all custom LSP requests from the webview,
   // including l4/queryPlan, l4/evalApp, l4/inlineExprs, etc.
@@ -166,6 +178,19 @@ function initializeWebviewMessenger(
   })
 
   return webviewMessenger
+}
+
+/** The document a server command's arguments name: a versioned id, or a URI string. */
+function docUriOfArgs(args: unknown[]): vscode.Uri | undefined {
+  const a = args[0]
+  if (typeof a === 'string') return vscode.Uri.parse(a)
+  if (
+    a &&
+    typeof a === 'object' &&
+    typeof (a as { uri?: unknown }).uri === 'string'
+  )
+    return vscode.Uri.parse((a as { uri: string }).uri)
+  return undefined
 }
 
 /***************************************
@@ -287,6 +312,63 @@ export async function activate(context: ExtensionContext) {
     panelManager
   )
 
+  // A call drawn open in a decision graph: the rule it calls, in a tab of its own
+  const ruleTabs = new RuleTabs(
+    context,
+    () => client,
+    outputChannel,
+    () => panelManager.getPanel()?.viewColumn
+  )
+  webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
+
+  // The Wizard tab ("Wizard" lens). "Show on the ladder" draws the rule, then hands the ladder
+  // the answers.
+  const askMePanel = new AskMePanel(
+    context,
+    () => client,
+    outputChannel,
+    async (verDocId, srcPos, answers) => {
+      const doc = vscode.workspace.textDocuments.find(
+        (d) => d.uri.toString() === verDocId.uri
+      )
+      const current = doc
+        ? code2ProtocolConverter.asVersionedTextDocumentIdentifier(doc)
+        : verDocId
+      await vscode.commands.executeCommand(
+        'l4.visualize',
+        current,
+        srcPos,
+        false
+      )
+      if (!panelManager.getPanel()) return
+      await webviewMessenger.sendRequest(
+        ApplyLadderAnswers,
+        vizWebviewFrontend,
+        {
+          answers,
+        }
+      )
+    }
+  )
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      cmdAskMe,
+      async (
+        verDocId: { uri: string; version: number },
+        srcPos: { line: number; column: number },
+        fnName: string
+      ) => {
+        try {
+          await askMePanel.open(verDocId, srcPos, fnName)
+        } catch (e) {
+          outputChannel.appendLine(
+            `[wizard] Could not open the Wizard: ${e instanceof Error ? e.message : String(e)}`
+          )
+        }
+      }
+    )
+  )
+
   // Track open inspector sections so we can push live updates when the file changes.
   // Key: directiveId (e.g. "file:///foo.l4:42:1")
   // Value: info needed to re-request the result from the LSP
@@ -323,13 +405,16 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        if (editor) {
+        // From a webview (the Wizard's "Show on the ladder") no text editor is active: the
+        // document is the one the arguments name.
+        const docUri = editor?.document.uri ?? docUriOfArgs(args)
+        if (docUri) {
           // why do we copy the args via .slice(0)?
           // No clue, the sample does it.
           // Maybe to avoid accidental mutation?
           if (args.length === 0) {
             args = args.slice(0)
-            args.push(editor.document.uri.toString())
+            args.push(docUri.toString())
           }
 
           outputChannel.appendLine('')
@@ -357,7 +442,7 @@ export async function activate(context: ExtensionContext) {
           const ladderInfo: RenderAsLadderInfo = decode(responseFromLangServer)
           lastVizArgs = args
 
-          await panelManager.render(context, editor.document.uri)
+          await panelManager.render(context, docUri)
           webviewMessenger.registerWebviewPanel(panelManager.getPanel())
           await panelManager.getWebviewFrontendIsReadyPromise()
 
@@ -390,6 +475,8 @@ export async function activate(context: ExtensionContext) {
           code2ProtocolConverter.asVersionedTextDocumentIdentifier(
             event.document
           )
+        askMePanel.documentChanged(verDocId)
+        ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
       },
     },
@@ -508,10 +595,18 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh token colors in webviews when the user changes their color theme
+  // Refresh token colors in webviews when the user changes their color theme,
+  // or their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
+      ruleTabs.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s))) {
+        panelManager.refreshTokenColors()
+        ruleTabs.refreshTokenColors()
+      }
     })
   )
 
@@ -807,6 +902,18 @@ export async function activate(context: ExtensionContext) {
     outputChannel
   )
 
+  // The "Show deploy preview" lens: the sidebar's Deploy tab, on that rule's card.
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      'l4.showDeployPreview',
+      async (_verDocId: unknown, exportName: string) => {
+        await sidebarProvider.revealSidebar()
+        await sidebarProvider.waitUntilReady()
+        sidebarProvider.showDeployPreview(exportName)
+      }
+    )
+  )
+
   context.subscriptions.push(
     registerAiChatHandlers({
       messenger: sidebarMessenger,
@@ -942,10 +1049,15 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh sidebar token colors on theme change (alongside panels)
+  // Refresh sidebar token colors on theme change (alongside panels), and when
+  // the user changes their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       sidebarProvider.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s)))
+        sidebarProvider.refreshTokenColors()
     })
   )
 

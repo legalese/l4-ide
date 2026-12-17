@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Messenger } from 'vscode-messenger-webview'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
   import {
@@ -784,6 +784,23 @@
   // Key format: "deploymentId/functionName" for deploy tab, "preview/functionName" for preview tab
   let expandedCards: Set<string> = $state(new Set())
 
+  // The "Show deploy preview" lens names a rule: open its card once the Deploy tab lists it.
+  let deployPreviewFor: string | null = $state(null)
+  $effect(() => {
+    const name = deployPreviewFor
+    if (name === null || activeTab !== 'preview') return
+    if (!functions.some((f) => f.name === name)) return
+    deployPreviewFor = null
+    const next = new Set(expandedCards)
+    next.add('.local/' + name)
+    expandedCards = next
+    void tick().then(() =>
+      document
+        .querySelector(`.tool-card[data-export="${CSS.escape(name)}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    )
+  })
+
   function isCardExpanded(key: string): boolean {
     return expandedCards.has(key)
   }
@@ -1469,6 +1486,12 @@
 
       if (msg?.type === 'l4-sidebar-switch-tab') {
         activeTab = msg.tab as typeof activeTab
+      }
+
+      if (msg?.type === 'l4-sidebar-show-deploy-preview') {
+        activeTab = 'preview'
+        deployView = 'preview'
+        deployPreviewFor = String(msg.name)
       }
 
       if (msg?.type === 'l4-sidebar-visibility') {
@@ -3270,7 +3293,7 @@
   }
   .render-tray-format:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   /* Matches the deployment Integrate popover's install buttons. */
   .render-tray-cta {
@@ -3350,7 +3373,7 @@
     opacity: 1;
   }
   .render-check:focus-within .toggle {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .visually-hidden {
@@ -3392,7 +3415,7 @@
   }
   .ai-prefs-input:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   .ai-policy-row {
     display: flex;
