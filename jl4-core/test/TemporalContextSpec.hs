@@ -95,6 +95,7 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
         , crRuleValidTime = NotRead
         , crLedgerWrite = False
         , crLedgerRead = False
+        , crWrites = mempty
         }
 
   it "hasReads distinguishes empty from non-empty" $ do
@@ -156,6 +157,7 @@ validForSpec = describe "validFor" $ do
             , crRuleValidTime = NotRead
             , crLedgerWrite = False
             , crLedgerRead = False
+            , crWrites = mempty
             }
         withTz = ambient { tcDocumentTimezone = Just "Etc/UTC" }
     validFor withTz fp `shouldBe` True

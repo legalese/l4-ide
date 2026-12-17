@@ -130,6 +130,7 @@ import qualified Base.Text as Text
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Data.IntMap.Strict as IntMap
+import qualified Data.IntSet as IntSet
 import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
@@ -170,6 +171,9 @@ import L4.Evaluate.Ledger
   , storeAppendOfficial
   , storeAppendOwn
   , storeOwnLedger
+  , storeTakeSerial
+  , storeReach
+  , storeDrop
   )
 import L4.Evaluate.Operators
 import L4.Evaluate.ValueLazy
@@ -680,6 +684,14 @@ data EvalState =
       -- binder's @TYPICALLY@, which 'L4.Discharge' turns into a definition,
       -- and any default a caller filled at the root. Static for the run.
       -- 'evalDecide' registers each one's reference in 'presumable'.
+    , writtenThunks :: !(IORef (Map.Map Address (IORef Thunk, IntSet.IntSet)))
+                                     -- ^ NORM-LOG-SPEC N18: the thunks whose
+                                     -- force made, or was served, a ledger
+                                     -- write inside a compound's operand, with
+                                     -- the writes' serials, by address: the
+                                     -- module too, because each module's
+                                     -- addresses count from 0 ('noteReach');
+                                     -- per directive
     , presumable :: !(IORef (IntMap (IORef Thunk, Presumed)))
       -- ^ References whose first force means a default took effect. Filled
       -- by 'evalDecide' (from 'presumableDefs') and by the JSON decoder (a
@@ -836,6 +848,36 @@ notePresumedForce rf = do
       when (ptr == rf.pointer) do
         liftIO $ modifyIORef' pRef (IntMap.delete (addressNumber rf.address))
         tellPresumed p rf
+
+-- | NORM-LOG-SPEC N18: remember a thunk whose force made, or was served,
+-- ledger writes inside a compound's operand. A written force is cached as a
+-- plain 'WHNF', so without this a later evaluation served its value would
+-- leave no trace of having reached the writes.
+registerWritten :: Reference -> IntSet.IntSet -> Eval ()
+registerWritten rf writes = do
+  wRef <- asks (.writtenThunks)
+  liftIO $ modifyIORef' wRef (Map.insert rf.address (rf.pointer, writes))
+
+lookupWritten :: Reference -> Eval (Maybe IntSet.IntSet)
+lookupWritten rf = do
+  m <- readEvalRef (.writtenThunks)
+  pure $ case Map.lookup rf.address m of
+    Just (ptr, writes) | ptr == rf.pointer -> Just writes
+    _                                      -> Nothing
+
+-- | Called where 'evalRef' serves a value it already has: if that value came
+-- with ledger writes, the operand evaluating now has reached them (N18), and
+-- so has any thunk it is forcing. The map is empty for almost every run, and
+-- the 'Map.null' test is all such a run pays.
+noteReach :: Reference -> Eval ()
+noteReach rf = do
+  m <- readEvalRef (.writtenThunks)
+  unless (Map.null m) $
+    lookupWritten rf >>= traverse_ \ writes -> do
+      path <- currentOperand
+      store <- asks (.envLedger)
+      liftIO (modifyIORef' store (storeReach path writes))
+      noteCtxRead noReads {crWrites = writes}
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
 -- Plain text: rendered where it is raised, from what the machine has in
@@ -1090,7 +1132,7 @@ tellFate e = do
   when (mutant == MutantOfficial) do
     now <- asks (.evalTime)
     here <- getTemporalContext
-    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here, operand = e.neOperand}
+    let prov = MkProvenance {party = "", source = "COMMIT", txTime = now, vtFrom = Nothing, writeCtx = here, operand = e.neOperand, serial = -1}
     liftIO (modifyIORef' store (storeAppendOfficial (Assign ["norm log"] (ValNumber 1) prov)))
 
 -- | A lifecycle with its parent link replaced. A constructor call, because
@@ -2679,8 +2721,9 @@ possibleWrites env0 alt = do
 
 -- | Should an @ROR@ alternative keep the @ROR@ off the in-step path
 -- (NORM-LOG-SPEC N17)? Yes if anything reachable from it could write a
--- record (N18, which tags and skips a losing alternative's records, is not
--- built; 'possibleWrites'), could refuse, or could read an input that is not
+-- record ('possibleWrites'; N18's tags and settle record are built, its skip
+-- of a losing alternative's records is not), could refuse, or could read an
+-- input that is not
 -- known (card S1's held refusal, and the order an undetermined alternative
 -- takes, are not built: in step, either would end the run at the event
 -- where it happens, where one after the other a fulfilled left alternative
@@ -2742,9 +2785,9 @@ operandLabel side = \ case
 -- as simultaneous with every other, so the check errs towards refusing.
 --
 -- A @RAND@ applied to a time and a stream runs its operands in step
--- ('lockstepNext'), with or without an evaluation trace; an @ROR@ still runs
--- them one after the other: NORM-LOG-SPEC N17 and N18 rule how an @ROR@ runs
--- under goal A, and that is not built.
+-- ('lockstepNext'), with or without an evaluation trace. So does an @ROR@
+-- (NORM-LOG-SPEC N17), unless an alternative holds it back
+-- ('heldBackFromStep').
 startCompound :: Environment -> RBinOp -> MaybeEvaluated -> MaybeEvaluated -> [Reference] -> Maybe (Type' Resolved) -> Machine Config
 startCompound env op rexpr1 rexpr2 rs appType = do
   clock <- case rs of
@@ -2868,8 +2911,8 @@ startCompound env op rexpr1 rexpr2 rs appType = do
 -- an @RAND@ already lost and settled is read as breached at the end of the
 -- round, while another alternative is still open, and otherwise runs on
 -- (card S4, condition (3); 'readLostAlternatives'). Not in step, and so left to the check: an @ROR@ with an
--- alternative that could write a record (N18, which tags and skips a losing
--- alternative's entries, is not built), refuse or read an unknown input (S1's
+-- alternative that could write a record (N18's skip of a losing
+-- alternative's entries is not built), refuse or read an unknown input (S1's
 -- held refusal is not built), or that holds a barrier ('heldBackFromStep').
 -- N17's merging of identical alternatives is not built either (its fallback,
 -- option A). A barrier's members run in its own loop ('barrierNext'), and
@@ -2997,7 +3040,7 @@ lockstepSettle ls = case () of
           _                  -> pure ()
         -- after the drops, which unwind state-restoring frames of their own
         setDyn ls.lsBase
-        rorSettled ls.lsScope (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
+        rorSettled ls.lsScope ls.lsCell (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled noInstants
           (Just (case fulfilled of [0] -> LeftSide; [1] -> RightSide; _ -> BothSides)) False
         continueBackward ValFulfilled
@@ -3040,7 +3083,7 @@ lockstepSettle ls = case () of
         (ValBreached _, v) | stillOpen v -> Just (0, v)
         (v, ValBreached _) | stillOpen v -> Just (1, v)
         _                                -> Nothing -> do
-        rorSettled ls.lsScope [(i, ls.lsTaken)]
+        rorSettled ls.lsScope ls.lsCell [(i, ls.lsTaken)]
         setDyn ls.lsBase
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
         continueBackward survivor
@@ -3397,14 +3440,23 @@ waitingIn = sum . map \ case
   Lockstep inner -> sum [ waitingIn po.poFrames | SlotPaused po <- inner.lsSlots ]
   _ -> 0
 
--- | Where an @ROR@ settles (NORM-LOG-SPEC N17): its scope, and the
--- alternatives it drops, each with the number of events handed out when it
--- was dropped. Nothing is done here yet; N18 (a losing alternative's
--- records tagged and skipped by later reads) records the settle here, and
--- until it is built an @ROR@ whose alternatives can write does not run in
--- step ('heldBackFromStep').
-rorSettled :: Int -> [(Int, Int)] -> Eval ()
-rorSettled _ _ = pure ()
+-- | Where an @ROR@ run in step settles (NORM-LOG-SPEC N17): its scope, the
+-- cell its round handed out, and the alternatives it drops, each with the
+-- number of events handed out when it was dropped. N18: the dropped
+-- alternatives are recorded with the log position and the event's stamp.
+-- Nothing reads the record yet: an @ROR@ whose alternatives can write does
+-- not run in step ('heldBackFromStep'), so none of them has written.
+rorSettled :: Int -> Maybe (Maybe Reference) -> [(Int, Int)] -> Eval ()
+rorSettled scope cell alternatives = do
+  stamp <- case cell of
+    Just (Just e) -> peekWHNF e >>= \ case
+      Just (ValEvent _ _ t) -> peekWHNF t >>= \ case
+        Just (ValNumber n) -> pure (Just n)
+        _ -> pure Nothing
+      _ -> pure Nothing
+    _ -> pure Nothing
+  store <- asks (.envLedger)
+  liftIO (modifyIORef' store (storeDrop stamp [ (scope, i) | (i, _) <- alternatives ]))
 
 setSlot :: Int -> OperandSlot -> [OperandSlot] -> [OperandSlot]
 setSlot i x xs = [ if j == i then x else y | (j, y) <- zip [0 ..] xs ]
@@ -4488,6 +4540,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     -- consuming thunk inherits the dependency.
     mine <- swapCtxReads noReads
     noteCtxRead (saved <> mine)
+    unless (IntSet.null mine.crWrites) $ registerWritten rf mine.crWrites
     if mine.crLedgerWrite
       -- STATE-AS-LEDGER write poison (see 'noteLedgerWrite'): this force
       -- APPENDED to the ledger, so re-forcing is NOT a deterministic replay
@@ -6692,6 +6745,8 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   ctx     <- getTemporalContext
   mParty  <- getCurrentParty
   path    <- currentOperand
+  ledgerRef <- asks (.envLedger)
+  serial  <- liftIO (atomicModifyIORef' ledgerRef storeTakeSerial)
   let prov = MkProvenance
         { party    = fromMaybe "" mParty
         , source   = if isOfficial then "COMMIT"
@@ -6700,6 +6755,7 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
         , vtFrom   = mVt
         , writeCtx = ctx
         , operand  = path
+        , serial
         }
       -- ADVISE: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes
@@ -6720,6 +6776,9 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   shown <- peekName val
   siblingCheck (checkWrite key cell prov.source shown site)
   tellEventRouted route (Assign [cell] val prov)
+  -- N18: a write made inside an operand can be reached again by another
+  -- through a shared name, so the force that made it is remembered
+  unless (null path) $ noteCtxRead noReads {crWrites = IntSet.singleton serial}
   case mHence of
     Nothing    -> continueBackward val          -- M1: terminal / expression use
     Just hence -> continueExpr env hence        -- M5: become the deontic continuation
@@ -9234,6 +9293,7 @@ snapshotRef d memo r
       r' <- allocateValue v
       -- a pinned copy of a default is still that default (W8's event)
       lookupPresumable r >>= traverse_ (registerPresumable r')
+      lookupWritten r >>= traverse_ (registerWritten r')
       let memo' = Map.insert r.address r' memo
       (memo'', v') <- snapshotVal (d - 1) memo' v
       liftIO (writeIORef r'.pointer (WHNF v'))
@@ -9366,7 +9426,7 @@ evalRef rf = do
   -- (or stale) thunks take the atomic path below.
   thunk0 <- readThunk rf
   case thunk0 of
-    WHNF val -> whnfConfig val
+    WHNF val -> noteReach rf >> whnfConfig val
     WHNFWhen fp val _ _ -> do
       -- Lock-free serve: the fingerprint and the context are both
       -- effectively thread-local reads; a mismatch merely routes through
@@ -9374,7 +9434,7 @@ evalRef rf = do
       -- span, so a consuming thunk INHERITS the dependency.
       tc <- getTemporalContext
       if validFor tc fp
-        then noteCtxRead fp >> whnfConfig val
+        then noteCtxRead fp >> noteReach rf >> whnfConfig val
         else forceIt
     Unevaluated{} -> forceIt
   where

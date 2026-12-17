@@ -53,12 +53,21 @@ module L4.Evaluate.Ledger
   , storeAppendOwn
   , storeAppendOfficial
   , storeAppendNorm
+  , storeTakeSerial
+  , storeReach
+  , storeDrop
+  , skipped
+  , Settle (..)
   , storeOwnLedger
   ) where
 
 import Base
 import qualified Base.DList as DList
 import qualified Base.Map as Map
+import qualified Data.IntMap.Strict as IntMap
+import qualified Data.IntSet as IntSet
+import Data.IntMap.Strict (IntMap)
+import Data.IntSet (IntSet)
 
 import Data.Time (Day, UTCTime, utctDay)
 
@@ -104,8 +113,11 @@ data Provenance =
       -- ^ NORM-LOG-SPEC N18: the operand path of the write, a list of
       -- (compound scope, operand index), innermost first; empty outside
       -- every compound. A @RECORD@ reached through a shared name is written
-      -- once, by whichever operand reaches it first, so this names that one
-      -- only. Nothing reads it yet
+      -- once, by whichever operand reaches it first, so this names that one;
+      -- the store's 'reachedBy' names the others
+    , serial :: !Int
+      -- ^ which write of the directive this is, from 0 in the order they
+      -- were made; -1 for the test writer's ('tellFate')
     }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -280,6 +292,19 @@ data LedgerStore' v =
       -- neither a party's nor the official record. 'Fate' entries only, and
       -- empty unless the norm log writer is on. @RECALL@ reads the two
       -- ledgers above and never this one.
+    , nextSerial     :: !Int
+      -- ^ the serial the next write takes
+    , reachedBy      :: !(IntMap (Map [(Int, Int)] Int))
+      -- ^ NORM-LOG-SPEC N18: for a write made inside a compound's operand and
+      -- later served to another evaluation through a shared name, the operand
+      -- paths that evaluation was on, by the write's serial, each with the
+      -- log position at which it first did: the number of writes made by
+      -- then. A shared name writes once, so these are the only record that
+      -- others reached it
+    , dropped        :: !(Map (Int, Int) Settle)
+      -- ^ N18: the @ROR@ alternatives, as (scope, operand index), that a
+      -- settled choice dropped, and when. An @ROR@ run one side after the
+      -- other records none
     }
   deriving stock (Show, Generic, Functor, Foldable, Traversable)
 
@@ -291,7 +316,50 @@ type LedgerStore = LedgerStore' WHNF
 -- | The empty store: no party has recorded anything, and the official record
 -- is empty.
 emptyStore :: LedgerStore
-emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger
+emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger 0 IntMap.empty Map.empty
+
+-- | When a choice dropped an alternative (N18).
+data Settle = MkSettle
+  { stPosition :: !Int
+    -- ^ the log position: the number of writes made by then
+  , stStamp    :: !(Maybe Rational)
+    -- ^ the stamp of the event that settled it, when one did and it is a
+    -- number already; 'Nothing' at the end of a stream
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
+
+-- | Take the next write serial.
+storeTakeSerial :: LedgerStore' v -> (LedgerStore' v, Int)
+storeTakeSerial store = (store {nextSerial = store.nextSerial + 1}, store.nextSerial)
+
+-- | Note that an evaluation on this operand path was served these writes
+-- through a shared name (N18). The first time a path reaches a write is the
+-- one kept.
+storeReach :: [(Int, Int)] -> IntSet -> LedgerStore' v -> LedgerStore' v
+storeReach path writes store =
+  store {reachedBy = IntSet.foldl' add store.reachedBy writes}
+  where
+    add m n = IntMap.insertWith (\ _ old -> Map.insertWith (\ _ kept -> kept) path store.nextSerial old) n (Map.singleton path store.nextSerial) m
+
+-- | Note the @ROR@ alternatives a settled choice dropped (N18), and when.
+storeDrop :: Maybe Rational -> [(Int, Int)] -> LedgerStore' v -> LedgerStore' v
+storeDrop stamp alternatives store =
+  store {dropped = foldr (\ a -> Map.insertWith (\ _ kept -> kept) a here) store.dropped alternatives}
+  where
+    here = MkSettle {stPosition = store.nextSerial, stStamp = stamp}
+
+-- | Would a plain @RECALL@ skip this entry once every settle so far applies
+-- (N18, option B of 2026-12-17)? Only when every operand that reached the
+-- write lost: the path it was made on and each path it was served to passes
+-- through a dropped alternative. A write made outside every @ROR@ passes
+-- through none. No read asks this yet (NORM-LOG-SPEC §6.2).
+skipped :: LedgerStore' v -> Provenance -> Bool
+skipped store prov =
+  not (Map.null store.dropped)
+    && all lost (prov.operand : Map.keys (IntMap.findWithDefault Map.empty prov.serial store.reachedBy))
+  where
+    lost = any (`Map.member` store.dropped)
 
 -- | The key used for an own write that has no enclosing acting party (a
 -- top-level @#EVAL RECORD@). Kept as the empty string so it is visually

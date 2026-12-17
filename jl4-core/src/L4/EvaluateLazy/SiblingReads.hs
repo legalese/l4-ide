@@ -77,7 +77,8 @@
 -- might never have made the record (assumed, not ruled). N17 and N18
 -- (2026-10-26) rule what goal A does instead: every alternative steps on every
 -- event, and a losing alternative's entries are kept, tagged, and skipped by
--- reads made after the choice settles; that is not built.
+-- reads made after the choice settles; the tags and the record of who reached
+-- a write and what a settle dropped are built, and the rest is not.
 --
 -- What it does not see, sorted by how it fails:
 --

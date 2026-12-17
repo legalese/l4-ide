@@ -32,7 +32,9 @@
 -- 'execEvalModuleWithEnv', which wraps every directive in 'withFreshLedger'.
 module RecordLedgerSpec (spec) where
 
+import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Strict as Map
+import Data.List (sort)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
@@ -51,6 +53,7 @@ import L4.Evaluate.Ledger
   ( LedgerEvent' (..)
   , LedgerStore' (..)
   , Provenance (..)
+  , Settle (..)
   , readCellAll
   , snapshot
   )
@@ -586,6 +589,73 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
       in case checkWithImports vfs clashSrc of
         Left errs -> expectationFailure ("expected FOR ALL + identifier `all` to still type-check, got: " <> show errs)
         Right _   -> pure ()
+
+  -- NORM-LOG-SPEC N18: what the machine records about who reached a write and
+  -- which alternatives a settle dropped. No read uses it yet (§6.2)
+  describe "who reached a write, and what a settle dropped (N18)" $ do
+    let program defs contract events = Text.unlines $
+          [ "IMPORT prelude"
+          , "DECLARE Person IS ONE OF P, Q, R"
+          , "DECLARE Action IS ONE OF x, y, z"
+          , ""
+          ]
+          <> defs
+          <> [ "#TRACE " <> contract <> " AT 0 WITH" ]
+          <> events
+        def name body = [ "GIVETH A DEONTIC Person Action", name <> " MEANS" ] <> map ("  " <>) body <> [ "" ]
+        shared = def "`shared tail`" [ "RECORD `m` IS 1", "PARTY R MUST z WITHIN 3" ]
+        via = def "`by way of`" [ "`shared tail`" ]
+        through name party act next = def name [ "PARTY " <> party <> " MUST " <> act <> " WITHIN 10 HENCE " <> next ]
+        ran source =
+          case checkWithImports vfs source of
+            Left errs -> expectationFailure ("typecheck failed: " <> show errs) >> pure []
+            Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+        -- the one write of the run, as the operand sides of its path and of
+        -- each path that reached it, innermost first
+        sides source = ran source >>= \case
+          [res] -> do
+            let writes = [ p | Assign _ _ p <- concatMap (foldr (:) []) (Map.elems res.ledger.ownLedgers) ]
+            case writes of
+              [p] -> pure
+                ( map snd p.operand
+                , sort [ map snd path | path <- Map.keys (IntMap.findWithDefault Map.empty p.serial res.ledger.reachedBy) ] )
+              _ -> expectationFailure ("expected one write, got " <> show (length writes)) >> pure ([], [])
+          other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure ([], [])
+        twoSides l r = program
+          (shared <> via <> through "left" "P" "x" l <> through "right" "Q" "y" r)
+          "left ROR right"
+          -- the left side misses its z (due at 4) before the right one acts
+          [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ]
+
+    it "a name both sides use writes once, and the other side is noted as reaching it" $
+      sides (twoSides "`shared tail`" "`shared tail`") `shouldReturn` ([0], [[1]])
+
+    it "so is a side that reaches it through a second name, whichever side goes the long way" $ do
+      sides (twoSides "`by way of`" "`shared tail`") `shouldReturn` ([0], [[1]])
+      sides (twoSides "`shared tail`" "`by way of`") `shouldReturn` ([0], [[1]])
+      sides (twoSides "`by way of`" "`by way of`") `shouldReturn` ([0], [[1]])
+
+    it "a name that only passed a write on notes the next that reads it" $ do
+      let winner = def "right" [ "PARTY Q MUST y WITHIN 30 HENCE `by way of`" ]
+      sides (program
+        (shared <> via <> through "left" "P" "x" "`shared tail`" <> through "middle" "Q" "x" "`by way of`" <> winner)
+        "(left ROR middle) ROR right"
+        [ "  PARTY P DOES x AT 1", "  PARTY Q DOES x AT 2", "  PARTY Q DOES y AT 20", "  PARTY R DOES z AT 21" ])
+        `shouldReturn` ([0, 0], [[1], [1, 0]])
+
+    it "a write outside every compound is not tracked" $
+      sides (program shared "`shared tail`" [ "  PARTY R DOES z AT 1" ]) `shouldReturn` ([], [])
+
+    it "a settle records the dropped side, the log position and the settling event's stamp" $ do
+      results <- ran (program
+        (def "`first step`" [ "RECORD `k` IS 1", "PARTY R MUST z WITHIN 10 HENCE `the choice`" ]
+          <> def "`the choice`" [ "(PARTY P MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 5)" ])
+        "`first step`" [ "  PARTY R DOES z AT 1", "  PARTY Q DOES y AT 2" ])
+      case results of
+        [res] ->
+          [ (snd a, st.stPosition, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
+            `shouldBe` [ (0, 1, Just 2) ]
+        other -> expectationFailure ("expected one result, got " <> show (length other))
 
   where
     provenances ledger = [ p | Assign _ _ p <- foldr (:) [] ledger ]

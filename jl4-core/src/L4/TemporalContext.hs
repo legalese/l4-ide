@@ -16,6 +16,8 @@ where
 
 import Base
 import qualified Base.Text as Text
+import qualified Data.IntSet as IntSet
+import Data.IntSet (IntSet)
 import Data.Time (Day, UTCTime (..), secondsToDiffTime)
 
 -- | Multi-axis temporal context carried during evaluation.
@@ -180,23 +182,29 @@ data CtxReads = MkCtxReads
     -- 'validFor'; it exists so read-ness propagates through the Semigroup
     -- and future work can key on it (e.g. a ledger version in the
     -- fingerprint).
+  , crWrites :: !IntSet
+    -- ^ NORM-LOG-SPEC N18: the serials of the ledger writes, made inside a
+    -- compound's operand, that the force made or was served. It decides
+    -- nothing about caching ('hasReads' ignores it and so does 'validFor'):
+    -- the @UpdateThunk@ arm remembers the thunk, so that a later serve of its
+    -- value is counted as that operand reaching the writes.
   }
   deriving stock (Eq, Show)
 
 instance Semigroup CtxReads where
-  MkCtxReads a b v rv w r <> MkCtxReads a' b' v' rv' w' r' =
-    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r')
+  MkCtxReads a b v rv w r s <> MkCtxReads a' b' v' rv' w' r' s' =
+    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r') (s <> s')
 
 instance Monoid CtxReads where
   mempty = noReads
 
 -- | The empty fingerprint: no axis was read.
 noReads :: CtxReads
-noReads = MkCtxReads NotRead NotRead NotRead NotRead False False
+noReads = MkCtxReads NotRead NotRead NotRead NotRead False False IntSet.empty
 
 -- | Did this force observe the temporal context at all?
 hasReads :: CtxReads -> Bool
-hasReads r = r /= noReads
+hasReads r = r {crWrites = IntSet.empty} /= noReads
 
 -- | Is a cached value tagged with these observations still valid under the
 -- given context? 'NotRead' axes are ignored; a 'ReadEq' axis must match the
