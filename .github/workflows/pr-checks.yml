@@ -2132,7 +2132,19 @@ jobs:
       - name: Build WASM binary
         run: |
           source ~/.ghc-wasm/env
-          wasm32-wasi-cabal update
+          # cabal tries hackage.haskell.org first, then the mirrors Hackage lists, and
+          # reports only the last failure. On 2026-12-17 neither mirror was serving,
+          # so one failure at the first server failed this step. Retry with longer
+          # waits; -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            wasm32-wasi-cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::wasm32-wasi-cabal update failed 4 times"
+              exit 1
+            fi
+            echo "wasm32-wasi-cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
       # Every step below used to repeat `find dist-newstyle -name jl4-wasm.wasm
