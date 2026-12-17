@@ -135,8 +135,8 @@ GIVEN p IS A BOOLEAN
       r IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `perm3 — negation over a group` IF
-    NOT     p
-        AND q
+    NOT (   p
+        AND q )
     OR      r
 
 GIVEN p IS A BOOLEAN TYPICALLY TRUE

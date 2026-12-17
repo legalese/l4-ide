@@ -25,8 +25,9 @@ GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 
 -- These are logically equivalent.
--- NOTE the brackets around the NOT: without them the NOT would reach over
--- the OR as well, giving NOT (a OR b), which is a different rule entirely.
+-- NOTE the brackets around the NOT are not needed on unstable, where NOT binds
+-- tighter than OR, so NOT a OR b means the same. Keep them for main, which
+-- refuses NOT a OR b on one line.
 `implies version` a b MEANS a IMPLIES b
 `or version` a b MEANS (NOT a) OR b
 
