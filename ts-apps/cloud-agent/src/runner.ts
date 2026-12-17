@@ -366,6 +366,9 @@ export class Runner {
     }
     this.fence.renewed(verdict.validUntil)
     await this.lease.start()
+    // shutdown() or supersede() ran while this was starting, and found
+    // nothing running to stop: don't go on to 'running'.
+    if (this.stopRequested()) return this.endBeforeStart()
     this.phase = 'running'
     try {
       await this.events.open()
@@ -401,6 +404,34 @@ export class Runner {
     }
     this.pollTimer = setInterval(() => void this.tick(), this.pollMs)
     void this.tick()
+    return this.stopped
+  }
+
+  /** Whether shutdown() or supersede() ran since the harness was built. */
+  private stopRequested(): boolean {
+    return this.phase !== 'new'
+  }
+
+  /**
+   * The start is abandoned: the lease {@link run} wrote is written expired,
+   * as a shutdown's last write, and jl4-lsp is stopped. Nothing else was
+   * opened or started; the key chain is ended by the caller, as for any
+   * early exit. A supersede ends its own run, and writes nothing.
+   */
+  private async endBeforeStart(): Promise<ExitReason> {
+    if (this.supersededWhy === null) {
+      this.opts.logger.info(
+        `shutting down before the run began (${this.exitReason})`
+      )
+      await waitFor(
+        this.lease
+          .release()
+          .catch((err) => this.opts.logger.error('lease release failed', err)),
+        2_000
+      )
+      await waitFor(this.opts.l4.dispose?.() ?? Promise.resolve(), 500)
+      this.phase = 'stopped'
+    }
     return this.stopped
   }
 

@@ -443,6 +443,61 @@ describe('Runner', () => {
     assert.throws(() => fence.check('events'))
   })
 
+  test('a shutdown asked for while the run is starting ends it before it runs', async () => {
+    // A SIGTERM that lands after the signal handlers are installed and
+    // before run() reaches 'running' finds nothing to stop. The start must
+    // then not go on: no events, no session.json update, no key chain, no
+    // plugin, no commands, and the lease it wrote is left expired.
+    class ShutdownWhileStarting extends Fence {
+      onFirstRenewal: (() => void) | undefined
+      // run() arms the fence after its checks and before its first lease.
+      override renewed(expiresAt: number): void {
+        super.renewed(expiresAt)
+        const f = this.onFirstRenewal
+        this.onFirstRenewal = undefined
+        f?.()
+      }
+    }
+    const fence = new ShutdownWhileStarting()
+    const calls: string[] = []
+    const runner = build({
+      fence,
+      plugins: [
+        {
+          name: 'probe',
+          start: async () => {
+            calls.push('start')
+          },
+          beforeExit: async () => {
+            calls.push('beforeExit')
+          },
+        },
+      ],
+    })
+    fence.onFirstRenewal = () => void runner.shutdown('sigterm')
+    // A queued message: a harness that went on to run would start its turn.
+    await sendCommand(root, SID, { type: 'message', turnId: 't1', text: 'go' })
+    const done = runner.run()
+    try {
+      assert.equal(await done, 'sigterm')
+      await new Promise((r) => setTimeout(r, 150))
+      assert.equal((await session()).status, 'new')
+      assert.deepEqual(await readEvents(stateDir), [])
+      assert.equal(aiServer.requests.length, 0)
+      assert.deepEqual(calls, [])
+      assert.equal(chain.started, 0)
+      assert.equal(l4.disposed, true)
+      const l = await lease()
+      assert.equal(l.taskId, 'task-1')
+      assert.ok((l.expiresAt as number) <= Date.now())
+      assert.throws(() => fence.check('events'))
+    } finally {
+      // Without the fix the runner is running by now.
+      await runner.shutdown('stop')
+      await done.catch(() => undefined)
+    }
+  })
+
   test('parks at start when the first renewal fails', async () => {
     chain.ok = false
     const calls: string[] = []
