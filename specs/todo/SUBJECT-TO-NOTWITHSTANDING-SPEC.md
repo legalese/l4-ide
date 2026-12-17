@@ -1605,7 +1605,7 @@ taken 2026-09-05:
   (`c UNLESS d`, a `BRANCH` cascade or `IF`, a `CONSIDER` over literals) — and **not** a
   cross-provision edge. Anything else yields `Nothing`.
 
-**The six constructs declined.** Of the eight in §6.1, five were **declined on measurement** on 2026-09-05, and §6.1's table was marked in the same change so that it does not go on listing eight while §12 rules fewer.
+**The constructs declined.** Of the eight in §6.1, five were **declined on measurement** on 2026-09-05, and §6.1's table was marked in the same change so that it does not go on listing eight while §12 rules fewer.
 A sixth, `UNLESS` with defeaters, was declined on 2026-12-14 (§12.4), and its row in both tables was changed then from "separate ruling, not taken".
 One of the five, output modification, was undeclined on 2026-12-15 (§12.6), so five are declined now:
 
@@ -1655,8 +1655,8 @@ it.
 
 **What review changed.** The prior analysis recommended the annotation. This ruling declines it, on
 the probe above and on `modeBClauses`'s actual scope, and replaces "design the syntax" with "derive
-the edge, then rule the syntax on what you find". The five declined constructs were already the
-prior analysis's recommendation and are unchanged. `§10.8` Q1 and Q3 **stay OPEN** _(true when written; both answered since — §12.3.3)_; §10.9 records
+the edge, then rule the syntax on what you find". The five constructs declined on 2026-09-05 were already the
+prior analysis's recommendation and were unchanged by review. `§10.8` Q1 and Q3 **stay OPEN** _(true when written; both answered since — §12.3.3)_; §10.9 records
 the one correction to §10.8's settled findings.
 
 **Owed, and not done by the author of this change, which has no GitHub write authority:** cross-post
