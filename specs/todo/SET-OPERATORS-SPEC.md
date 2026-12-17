@@ -11,7 +11,7 @@
 > single-line form refused — and **corrects §0's rung-2 remedy**, which named a fix this language
 > does not use. §18.1 is RULED and BUILT: #341 (merged 2026-09-05, `febcf251a`) and #356 (merged
 > 2026-09-06, `05a706519`); the "NOT BUILT" this line said until 2026-10-07 was stale.
-> **§18.4 (2026-10-07) proposes R-NOT-2**, Python's precedence for `NOT`; it is proposed, not ruled.
+> **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17 and is not yet built.
 > **Seed:** [`specs/roadmap/future-features.md:17`](../roadmap/future-features.md) — _"Set-theoretic syntax for UNION and INTERSECT. Sometimes set-and means logical-or."_
 > That one-liner is the whole of the prior writing on this topic. This spec expands it.
 
@@ -2571,12 +2571,12 @@ the XOR snippet (`OR NOT x AND y`) in a fenced block; `jl4/app/L4/Cli/Verify.hs`
 **Still owed.** The canon mirror site (§18.2, unchanged). Closing smucclaw/l4-ide#943 by hand when
 this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md` §1.1).
 
-### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, NOT RULED.
+### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, RULED 2026-12-17.
 
-> **Status: proposed, not ruled, not built.**
-> Nothing in the language has changed.
+> **Ruling (Meng, 2026-12-17, by trigger word in the GM session, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
+> Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
+> **Status: ruled, not yet built.** Until the build lands, §18.1–§18.3 describe the language on both tracks.
 > This section reopens the half of R-NOT-1 that §18.1 declined (option A, "flip the precedence") in a narrower form, because the measurement behind it on 2026-09-05 has changed.
-> It is ruled when Meng marks it; until then §18.1–§18.3 describe the language.
 
 **The proposal, in one line: Python's rule.**
 `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, and looser than the comparisons (`EQUALS`, `<`, `>`, `AT LEAST`, `AT MOST`, …), arithmetic and function application.
@@ -2665,9 +2665,10 @@ _Loud:_
 _Cross-track:_
 
 - `main` never received #356's refusal. So `NOT a AND b` on one line still means `NOT (a AND b)` in the released extension, and would change meaning when the extension next ships from a tree with this proposal.
+  Corrected 2026-12-17: that was true when written. #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
 - That change runs toward what `main`'s own documentation already says, but it is silent. If the order matters, it is: port the refusal to `main` and release it first, so that every such site is an error for one release before it changes meaning (§1 of `CLAUDE.md` on the two tracks).
 
-**Open questions (Meng's).**
+**Open questions (Meng's), all four answered as recommended on 2026-12-17; see the ruling at the head of this section.**
 
 1. **Python's placement or C's?** Recommended: Python's. C's rule makes 72 commons sites ill-typed and buys nothing: `NOT n EQUALS 0` has one sensible reading.
 2. **The label idiom.** (a) Rewrite the 78 commons sites, and any in-repo ones, to `NOT ("(3)" ... x)`. (b) A parser rule: a string label directly after `NOT` stays inside its operand, together with the node it labels. Recommended: (b). The idiom is house style (`doc/concepts/reviewing/reviewing-encoded-law.md`), and (a) asks every encoder to remember a bracket that exists only to satisfy precedence.
