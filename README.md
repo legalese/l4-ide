@@ -55,11 +55,11 @@ The workflow for encoding a whole Act, regulation or contract is the `encoding-a
 
 [L4 Commons](https://github.com/legalese/commons) is a public corpus of L4 encodings of existing legal text: statutes, regulations and standard-form contracts.
 Each entry carries citations back to its source, scenario tests, and a register of the places where the text can reasonably be read two ways.
-At 17 December 2026 it holds 1,216 subjects with at least one L4 encoding, across 16 jurisdiction codes (the EU counts as one), plus contract forms and comparative, doctrinal and religious-law subjects.
-That is counted as its README counts: a subject is a directory holding `subject.json`, and it counts once it has an `.l4` file under `encodings/`.
+At 17 December 2026 it holds 1,215 subjects with at least one L4 encoding, across 16 jurisdiction codes (the EU counts as one), plus contract forms and comparative, doctrinal and religious-law subjects.
+A subject here is a directory holding `subject.json`, counted once it has an `.l4` file under `encodings/` (measured at Commons `829ea47cc`).
 None is yet marked reviewed by a domain expert.
 The encodings and tooling are licensed [Apache-2.0](https://github.com/legalese/commons/blob/main/LICENSE), and the legal text each one quotes carries its own terms, recorded per subject.
-Commons checks its encodings with the newest main release of `l4`, the one in the current VS Code extension, and its `encoding-a-subject` skill is the workflow for contributing one.
+Commons' `encoding-a-subject` skill is the workflow for contributing an encoding, and it checks encodings with the newest `main` release of `l4`, the one in the current VS Code extension.
 
 ## Repository Layout
 
@@ -137,7 +137,7 @@ Lean 4 describes itself as "an open-source programming language and proof assist
 In 2026 a number of projects have used it to put law into machine-checkable form.
 Lexifina, whose [global-law](https://github.com/lexifina/global-law) describes itself as "The world's law in git", publishes Lean 4 encodings such as [lean-us-law](https://github.com/lexifina/lean-us-law), which writes the federal law of the United States "in Lean 4, so that a proof checker can check what the text says about itself and find where it fails".
 Other projects have followed that approach for other countries: [lean-canadian-law](https://github.com/richardsondx/lean-canadian-law) calls itself "the Canadian version of what Lexifina did for the United States".
-The independent [Lean Law Map, a world atlas of law in Lean 4](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
+The [Lean Law Map, a world atlas of law in Lean 4](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
 
 The two approaches are built for different jobs.
 
