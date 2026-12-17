@@ -1,5 +1,4 @@
 import { sveltekit } from '@sveltejs/kit/vite'
-import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vitest/config'
 
 /** This folder as the start of a glob: in a glob a backslash escapes (so Windows' `C:\…` never
@@ -10,7 +9,7 @@ const here = import.meta.dirname
   .replace(/[*?[\]{}()!@+|]/g, '\\$&')
 
 export default defineConfig({
-  plugins: [tailwindcss(), sveltekit()],
+  plugins: [sveltekit()],
   ssr: {
     noExternal: ['@xyflow/svelte'],
   },
