@@ -19,34 +19,44 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 
 - **REST APIs** — Expose functions as HTTP endpoints with `@export` annotations
 - **AI tool integration** — MCP server for Claude, Cursor, and VS Code Copilot; WebMCP for in-browser agents
-- **Interactive visualizations** — Ladder diagrams and evaluation traces rendered via GraphViz
-- **Audit-grade explainability** — Every evaluation produces a trace you can follow from the top-level question down to the deciding condition
+- **Interactive visualizations** — Ladder diagrams of decisions in the editor, and evaluation traces as GraphViz diagrams
+- **Audit-grade explainability** — Any evaluation can return a trace you can follow from the top-level question down to the deciding condition
+- **Natural-language text** — `@nlg` wording lets a rule be put into prose, one wording per language (`l4 nlg`)
 - **Test suites** — Golden-file tests and assertions
+- **Solver checks** — `l4 verify` looks for unsatisfiable rules and dead branches, `l4 prove` asks an SMT solver whether an assertion can fail, and `l4 coverage` lists every combination of conditions a decision has
 - **Generated schemas** — OpenAPI 3.0 specs and JSON schemas for integration
 
 ## Getting Started
 
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
 - **Try the web editor:** <https://play.legalese.com/>
+- **Get the `l4` command line:** the VS Code extension's **L4: Install L4 CLI** command puts the `l4` that ships with it on your `PATH`
 - **Learn L4:** [Foundation Course](https://legalese.com/l4/courses/foundation) — no prior programming experience required
 - **Deploy your L4 projects to Legalese Cloud:** [Deploy your rules](https://legalese.com/l4/tutorials/deploying-rules/exporting-rules-for-deployment) — publish rules as APIs that apps and AI agents can call
 - **Full documentation:** [legalese.com/l4](https://legalese.com/l4)
+
+## Releases
+
+This is the stable line.
+Stable builds are the VS Code extension, released from `main` under tags named `l4-ide-build-<n>` on this repository's [releases page](https://github.com/legalese/l4-ide/releases).
+Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64 and the Claude Code plugin.
+Newer work lands first on the `unstable` branch.
+Standalone `l4` and `jl4-lsp` archives for Linux x64, macOS Apple Silicon and Windows x64 are built from `unstable`, not from `main`, and published on the [prereleases shelf](https://github.com/legalese/prereleases/releases); they can have features that this branch does not.
 
 ## Repository Layout
 
 **Haskell (Cabal):**
 
-| Package                                   | Purpose                                                  |
-| ----------------------------------------- | -------------------------------------------------------- |
-| [jl4-core](jl4-core/)                     | Core language (parser, typechecker, evaluator)           |
-| [jl4](jl4/)                               | CLI tool and JSON schema generator                       |
-| [jl4-lsp](jl4-lsp/)                       | Language Server Protocol for IDE support                 |
-| [jl4-repl](jl4-repl/)                     | Interactive REPL                                         |
-| [jl4-service](jl4-service/)               | REST API for decision evaluation                         |
-| [jl4-query-plan](jl4-query-plan/)         | Query planning utilities                                 |
-| [jl4-actus-analyzer](jl4-actus-analyzer/) | Static analyzer classifying L4 contracts by ACTUS / FIBO |
-| [jl4-wasm](jl4-wasm/)                     | WebAssembly build of L4 for browser/Node.js              |
-| [jl4-mlir](jl4-mlir/)                     | MLIR/WASM compiler backend: L4 → `.wasm` decision binary |
+| Package                           | Purpose                                                  |
+| --------------------------------- | -------------------------------------------------------- |
+| [jl4-core](jl4-core/)             | Core language (parser, typechecker, evaluator)           |
+| [jl4](jl4/)                       | CLI tool and JSON schema generator                       |
+| [jl4-lsp](jl4-lsp/)               | Language Server Protocol for IDE support                 |
+| [jl4-repl](jl4-repl/)             | Interactive REPL                                         |
+| [jl4-service](jl4-service/)       | REST API for decision evaluation                         |
+| [jl4-query-plan](jl4-query-plan/) | Query planning utilities                                 |
+| [jl4-wasm](jl4-wasm/)             | WebAssembly build of L4 for browser/Node.js              |
+| [jl4-mlir](jl4-mlir/)             | MLIR/WASM compiler backend: L4 → `.wasm` decision binary |
 
 **TypeScript (npm workspaces + Turborepo):**
 
@@ -60,7 +70,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 
 ## VS Code Extension
 
-Provides syntax highlighting, type checking, inline evaluation, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
+Provides syntax highlighting, type checking, inline evaluation, ladder-diagram views of rules, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
 
 ## Building From Source
 
@@ -71,7 +81,7 @@ npm ci && npm run build  # TypeScript
 
 See [AGENTS.md](AGENTS.md) for repository conventions and workflow, and [dev-start.sh](dev-start.sh) for running services locally.
 
-**Requirements:** GHC 9.10.2, Cabal 3.10+, Node.js ≥ 20, and GraphViz (`dot`). Nix users can run `nix-shell nix/shell.nix` for a ready environment.
+**Requirements:** GHC 9.10.2, Cabal 3.10+, Node.js ≥ 24, and GraphViz (`dot`). Nix users can run `nix-shell nix/shell.nix` for a ready environment.
 
 ## The REPL
 
@@ -85,7 +95,8 @@ The REPL provides live evaluation, module reloading (`:load`, `:reload`), query 
 
 ## Trace Visualization
 
-Every tool in this repo can render an L4 evaluation as a GraphViz diagram:
+The CLI, the REPL and the decision service can each render an L4 evaluation as a GraphViz diagram.
+`l4 trace` renders the trace of each `#EVALTRACE` directive in a file:
 
 - **CLI:** `l4 trace myfile.l4 > trace.dot`, then `dot -Tsvg trace.dot > trace.svg` (or `l4 trace myfile.l4 --format svg -o out/` to generate SVG files directly)
 - **REPL:** `:trace <expression>`, or `:tracefile traces/session` to capture numbered `.dot` files
@@ -100,7 +111,7 @@ L4 ships with foundational libraries for building legal and commercial applicati
 - [Jurisdiction](https://legalese.com/l4/reference/libraries/jurisdiction) — ISO 3166 country codes, US states, Canadian provinces, EU
 - [Currency](https://legalese.com/l4/reference/libraries/currency) — ISO 4217 currency codes with integer minor-unit storage
 - [Legal Persons](https://legalese.com/l4/reference/libraries/legal-persons) — individuals, corporations, partnerships, LLCs, trusts
-- [Holdings](https://legalese.com/l4/reference/libraries/holdings) — ownership structures and beneficial ownership
+- [Holdings](https://legalese.com/l4/reference/libraries/holdings) — debt and equity ownership: cap tables, vesting, convertible notes and SAFEs, liquidation preferences
 
 ## Real-World Impact
 
@@ -114,7 +125,7 @@ L4 has been piloted with organizations in both public and private sectors:
 ## Community
 
 - **[Discord](https://discord.gg/Q7a7NSEdNy)** — chat with the community
-- **[GitHub Issues](https://github.com/legalese/l4-ide/issues)** — report bugs, request features
+- **[GitHub Issues](https://github.com/smucclaw/l4-ide/issues)** — report bugs, request features (this project's issues are filed in `smucclaw/l4-ide`)
 - **[Legalese](https://legalese.com)** — professional implementation services
 
 L4 is published under the [Apache-2.0 License](LICENSE).
