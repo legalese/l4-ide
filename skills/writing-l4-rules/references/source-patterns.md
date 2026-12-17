@@ -173,6 +173,9 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **5.11** [Reading a duty back: the `#TRACE` event block](source-patterns/05-duties-powers-consequences.md#e5-11)
 - **5.12** ["is due", "is payable", "shall be paid" — the "must be" that is somebody's "must do"](source-patterns/05-duties-powers-consequences.md#e5-12)
 - **5.13** ["pay each charge", "accepted only while the charges outstanding come to no more than …" — the running tally](source-patterns/05-duties-powers-consequences.md#e5-13)
+- **5.14** ["must receive", "is to be paid", "shall be given" — the beneficiary is the subject, the duty is the giver's](source-patterns/05-duties-powers-consequences.md#e5-14)
+- **5.15** ["must offer", "must provide", "must make available" — the standing offer is a check on the terms, and the act of offering is a duty](source-patterns/05-duties-powers-consequences.md#e5-15)
+- **5.16** ["must not be required to" — a route that avoids the act, not a prohibition](source-patterns/05-duties-powers-consequences.md#e5-16)
 
 ### 6. Parties and things
 
