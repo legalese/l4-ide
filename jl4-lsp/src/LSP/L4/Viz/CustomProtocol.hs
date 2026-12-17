@@ -95,7 +95,7 @@ data QueryPlanRequestParams = QueryPlanRequestParams
 -- l4/ask Request Params
 ------------------------------------------------------
 
--- | "Ask me" by a rule's inputs: the rule (where it starts, and its name), the
+-- | The Wizard, by a rule's inputs: the rule (where it starts, and its name), the
 -- values given so far (by input name, a record's fields by name) and the
 -- answers to the boxes asked as they are drawn (by atomId).
 data AskRequestParams = AskRequestParams

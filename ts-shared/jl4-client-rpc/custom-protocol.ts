@@ -168,7 +168,7 @@ export const QueryPlanRequestType = makeL4RpcRequestType<
 >('l4/queryPlan')
 
 /****************************************
-    Ask me protocol extension
+    Wizard protocol extension
 *****************************************/
 
 /** What an input's value is, as Ask asks it and its value is written in JSON. */
@@ -252,7 +252,7 @@ export const RuleLadderRequestType = makeL4RpcRequestType<
 >('l4/ruleLadder')
 
 /**
- * Ask me: the next question for a rule, from the inputs given so far. A rule that may refuse
+ * The Wizard: the next question for a rule, from the inputs given so far. A rule that may refuse
  * to answer is declined.
  */
 export const AskRequestType = makeL4RpcRequestType<

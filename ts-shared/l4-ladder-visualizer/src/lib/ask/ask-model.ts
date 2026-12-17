@@ -1,5 +1,5 @@
 /**
- * Ask me: the rule's inputs, one at a time, in the order that settles the rule soonest.
+ * The Wizard: the rule's inputs, one at a time, in the order that settles the rule soonest.
  *
  * The backend (`l4/ask`) takes the values given so far, works out every condition they settle,
  * and says which question its query plan asks next, and which still matter. A question is an

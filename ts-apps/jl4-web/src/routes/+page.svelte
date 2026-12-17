@@ -187,14 +187,14 @@
   let errorMessage: string | undefined = $state(undefined)
 
   /***********************************
-          The ladder and Ask me
+          The ladder and the Wizard
   ************************************/
 
   let backendApi: LadderBackendApi
   let ladderInfo: RenderAsLadderInfo | undefined
   let ladderModel: LadderModel | undefined = $state.raw()
   let ladderError: string | undefined = $state()
-  /** Answers to hand the next ladder drawn (Ask me's "Show on the ladder"). */
+  /** Answers to hand the next ladder drawn (the Wizard's "Show on the ladder"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
   /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */
@@ -256,7 +256,7 @@
     showVisualizer = true
   }
 
-  /** An edit: Ask me works its route out again on the new text, keeping its answers. */
+  /** An edit: the Wizard works its route out again on the new text, keeping its answers. */
   const followAskEdit = debounce((verDocId: VersionedDocId) => {
     const rule = askRule
     if (!rule || !askModel || rule.verDocId.uri !== verDocId.uri) return

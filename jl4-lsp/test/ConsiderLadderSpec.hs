@@ -1,7 +1,7 @@
 {-# LANGUAGE LambdaCase, OverloadedRecordDot, PatternSynonyms, TupleSections #-}
 -- | A BOOLEAN CONSIDER, IF … ELSE and BRANCH drawn as lanes, the first that
 -- matches taken: the same in the editor's ladder and the core one, planned as
--- one question per CONSIDER, with a route to the answer; Ask me, which
+-- one question per CONSIDER, with a route to the answer; the Wizard, which
 -- follows the route, alike in the editor and the browser; and the lenses that
 -- open them.
 module ConsiderLadderSpec (spec) where
@@ -530,8 +530,8 @@ atomsOf = \ case
 -- Query plans
 -- ----------------------------------------------------------------------------
 
--- | The query plan for a rule as the editor draws it, with the route Ask me
--- follows when asked for.
+-- | The query plan for a rule as the editor draws it, with the route the
+-- Wizard follows when asked for.
 askPlan :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> Bool -> Map.Map T.Text Bool -> IO QP.QueryPlanResponse
 askPlan ver tc rule route bindings = do
   d <- maybe (fail ("no rule " <> T.unpack rule)) pure (ruleNamed tc rule)

@@ -803,7 +803,7 @@ handlers evalConfig slots proofs recorder =
                     , Ladder.prettyPrintVizError vizError
                     ]
 
-    -- "Ask me": the next questions for a rule, from the inputs given so far.
+    -- The Wizard: the next questions for a rule, from the inputs given so far.
     -- Planned from the current type check; nothing drawn is read or kept.
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.AskMethodName)) $ \ide params -> do
         let failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}

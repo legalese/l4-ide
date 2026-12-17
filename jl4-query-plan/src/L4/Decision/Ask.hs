@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
--- | Ask me: a rule's inputs, asked one at a time, in the order the query
+-- | The Wizard: a rule's inputs, asked one at a time, in the order the query
 -- planner says settles the rule soonest.
 --
 -- The questions are the rule's inputs, and the fields of a record input the

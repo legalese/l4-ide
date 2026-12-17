@@ -355,7 +355,7 @@ decideNodeStartsAtPos pos d = Just pos == do
   node <- rangeOfNode d
   pure node.start
 
--- | The rule "Ask me" asks about, in this type check: the top-level DECIDE
+-- | The rule the Wizard asks about, in this type check: the top-level DECIDE
 -- that starts at the position, or, when an edit has moved it, the only one of
 -- that name (as the lens gives it, with or without backticks).
 askedDecide :: SrcPos -> Text -> TypeCheckResult -> Maybe (Decide Resolved)
@@ -370,7 +370,7 @@ askedDecide srcPos fnName tc =
     stripTicks fnName == rawNameToText (rawName (getActual n))
   stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
 
--- | "Ask me" by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
+-- | The Wizard, by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
 -- finds, or its decline if it may refuse to answer. The boxes are worked out
 -- with the inputs given in the module's own evaluation environment.
 askedInputs
@@ -394,7 +394,7 @@ askedInputs evalConfig evalEnv srcPos fnName values answers tc =
 askEvaluationMicroseconds :: Int
 askEvaluationMicroseconds = 3000000
 
--- | What "Ask me" reads a rule of this type check with ('Ask.AskSource').
+-- | What the Wizard reads a rule of this type check with ('Ask.AskSource').
 askSourceOf :: EL.EvalConfig -> EL.Environment -> TypeCheckResult -> Ask.AskSource
 askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   { module' = tc.module'

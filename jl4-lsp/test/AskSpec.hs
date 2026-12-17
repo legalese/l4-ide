@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot #-}
--- | Ask me ('Ask.askRule'): a rule's inputs, and the fields of the records it
+-- | The Wizard ('Ask.askRule'): a rule's inputs, and the fields of the records it
 -- reads, asked one at a time by their types, in the order the query planner
 -- says settles the rule soonest, until it is settled. Each answer is checked
 -- by working the rule's conditions out with the values given.
@@ -32,7 +32,7 @@ import CheckSource (checkSourceEvaluated)
 import Test.Hspec
 
 spec :: Spec
-spec = describe "Ask me" $ do
+spec = describe "Wizard" $ do
   (src, askJSON, editor) <- runIO do
     (ver, tc, cfg, env) <- checkSourceEvaluated [] "ask-loans" loans
     let source = askSourceOf cfg env tc
