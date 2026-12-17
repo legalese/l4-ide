@@ -747,6 +747,11 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         outs <- run (rorRescan compound)
         (compound, map isRefused outs) `shouldBe` (compound, [False])
 
+    it "is not warned about" do
+      a <- warnings (notice "ROR" "`possession` OP `notice`" noticeThenClaim)
+      b <- warnings (rorInRand "(`a` ROR `b`) RAND `c`")
+      (a <> b) `shouldBe` []
+
   describe "an ROR held off the in-step path, run one operand after the other" do
     it "refuses an ROR whose left side read a record its right side makes earlier" do
       outs <- run (heldBack (notice "ROR" "`possession` OP `notice`" noticeThenClaim))
@@ -797,26 +802,26 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
 
   describe "the check-time warning" do
     it "warns on an ROR whose operands can reach a read and a write of one cell" do
-      ws <- warnings (notice "ROR" "`possession` OP `notice`" noticeThenClaim)
+      ws <- warnings (heldBack (notice "ROR" "`possession` OP `notice`" noticeThenClaim))
       [ (w.op, w.cell, prettyLayout <$> w.readerSide.rule, prettyLayout <$> w.writerSide.rule) | w <- ws ]
         `shouldBe` [("ROR", "notice given", Just "possession", Just "notice")]
-      ts <- warningTexts (notice "ROR" "`possession` OP `notice`" noticeThenClaim)
+      ts <- warningTexts (heldBack (notice "ROR" "`possession` OP `notice`" noticeThenClaim))
       ts `shouldSatisfy` all ("may read each other's records" `Text.isInfixOf`)
 
     it "warns on a RAND one side of which makes, in an ROR's later alternative, a record the other side reads" do
-      ws <- warnings (rorInRand "(`a` ROR `b`) RAND `c`")
+      ws <- warnings (heldBack (rorInRand "(`a` ROR `b`) RAND `c`"))
       [ (w.op, w.cell, prettyLayout <$> w.readerSide.rule, isJust w.unrunRor) | w <- ws ]
         `shouldBe` [("RAND", "x", Just "c", True)]
-      ts <- warningTexts (rorInRand "(`a` ROR `b`) RAND `c`")
+      ts <- warningTexts (heldBack (rorInRand "(`a` ROR `b`) RAND `c`"))
       ts `shouldSatisfy` all ("later alternative of the ROR" `Text.isInfixOf`)
       -- the alternative that makes the record comes first, so it always runs
-      none <- warnings (rorInRand "(`b` ROR `a`) RAND `c`")
+      none <- warnings (heldBack (rorInRand "(`b` ROR `a`) RAND `c`"))
       none `shouldBe` []
 
     it "names the write of a recipient-qualified RECORD by its printed verb, ADVISE" do
-      ws <- warnings (rorSelfRecipient "`reads` ROR `writes`")
+      ws <- warnings (heldBack (rorSelfRecipient "`reads` ROR `writes`"))
       [ (w.cell, w.readVerb, w.writeVerb) | w <- ws ] `shouldBe` [("x", "RECALL", "ADVISE")]
-      ts <- warningTexts (rorSelfRecipient "`reads` ROR `writes`")
+      ts <- warningTexts (heldBack (rorSelfRecipient "`reads` ROR `writes`"))
       ts `shouldSatisfy` all ("(ADVISE, line 6)" `Text.isInfixOf`)
 
     it "does not warn on a plain RAND or EVERY, whose operands run in step" do
