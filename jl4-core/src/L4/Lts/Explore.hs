@@ -1893,7 +1893,7 @@ lateClockNotes g datedAt armed late =
   [ MkUntriedNote "positions that differ only in the clock"
       ("the graph may be missing positions here, and nothing has checked whether it is: an arrival at a later clock than the one explored was taken for the same position, while a deadline or opening that may be fixed at "
          <> Text.intercalate ", " (map prettyRatio (take 4 instants)) <> (if length instants > 4 then ", …" else "")
-         <> " is still ahead; --grid 1 with --until keeps them apart")
+         <> " was still ahead at the clock explored; --grid 1 with --until keeps them apart")
       (length ahead)
   | not (null ahead) ]
   where

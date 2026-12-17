@@ -715,7 +715,7 @@ These are sorted by which signal carries them.
   It is raised only for an arrival the run actually tried: on the cure contract the default run tries no delivery late enough, and names a chain of acts instead; under `--chains` it raises this entry.
   A day counts as one that may be fixed when the text writes it `OF` something or `BEFORE` a date, or when the lapse of such a deadline brings it into force.
   `OF THE ARMING` counts too: it is measured from when the enclosing obligation was armed, which at the outset is a fixed day.
-  **It errs towards saying so**: it is raised where an arrival was dropped, a countdown had moved or a deadline had passed, and such a day was still ahead, and it does not check that anything was in fact lost.
+  **It errs towards saying so**: it is raised where an arrival was dropped, a countdown had moved or a deadline had passed, and such a day was still ahead of the clock explored, and it does not check that anything was in fact lost.
   On the explorer's own test contracts it also fires on some where no edge is missing against `--grid 1`.
   The way out is `--grid 1` with `--until`, which keeps the clock in the state.
 - **A norm armed behind a breach (exit 2).** The coverage line has `UNTRIED` and `(unread)`, as above: a part of the contract that the evaluator is still waiting on after a breach, and that the explorer holds no obligation for.
