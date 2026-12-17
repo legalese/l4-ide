@@ -8,7 +8,7 @@
 export type NodeId = number;
 
 /**
- * Semantic identity of a proposition, mirror of viz-expr's `Unique` (TODO §E1 / S1).
+ * Semantic identity of a proposition, mirror of viz-expr's `Unique`.
  *
  * Distinct from `NodeId`, and the distinction is load-bearing: `NodeId` is POSITIONAL
  * (every drawn box has its own), while `Unique` is SEMANTIC — two `UBoolVar` leaves that
@@ -23,7 +23,7 @@ export type Unique = number;
 export type UBoolValue = "TrueV" | "FalseV" | "UnknownV";
 
 /**
- * Provenance of a leaf's value (DESIGN §22) — orthogonal to the T/F/U value AND to
+ * Provenance of a leaf's value — orthogonal to the T/F/U value AND to
  * the render State. `given` = user-/data-supplied (grounded); `default` = riding a
  * TYPICALLY presumption the user hasn't confirmed (rebuttable, tentative). Models
  * the `Left`/`Right` of `Either (Maybe Bool) (Maybe Bool)`: Left (a default) ⇒
@@ -39,7 +39,7 @@ export interface Leaf {
   readonly label: string;
   readonly atomId?: string;
   /**
-   * Semantic identity (§E1/S1). Set for `UBoolVar` only — the leaves the IDE evaluator
+   * Semantic identity. Set for `UBoolVar` only — the leaves the IDE evaluator
    * addresses by `Unique`. `App` is eval-addressed by `atomId` (via `evalApp`), and
    * `TrueE`/`FalseE` are constants, so neither carries one. The invariant is
    * `leaf.unique !== undefined ⟺ leaf ∈ DecodedViz.nodesByUnique`, which lets a caller
@@ -75,7 +75,7 @@ export interface ChipCase {
 
 /**
  * Inert (grammatical scaffolding) — the identity of its context (TRUE under AND,
- * FALSE under OR), so it carries NO current and renders UNBOXED (DESIGN §17).
+ * FALSE under OR), so it carries NO current and renders UNBOXED.
  * This is the one primitive behind PrePost headings, "any of the following",
  * "… or …" connectives, and inert-style verbatim prose. Position decides render:
  * leading inert in an OR -> heading above the stack; inert in a series -> rides
@@ -89,8 +89,7 @@ export interface Inert {
 }
 
 /**
- * OPTIONAL human name for a subtree (see DESIGN §16 / answer to "does the IR need
- * a way to label a subtree?"). Today the wire IR has NO such field on And/Or;
+ * OPTIONAL human name for a subtree. Today the wire IR has NO such field on And/Or;
  * absent => the core synthesizes a label. When present (e.g. fed from the L4
  * DECIDE/Where name a subtree was inlined from, via a NamedExpr wrapper), folding
  * shows something legible like "there is a deception".
@@ -152,7 +151,7 @@ export interface Not {
 }
 
 /**
- * Material implication — the SEAM between scope and requirement (DESIGN §25).
+ * Material implication — the SEAM between scope and requirement.
  *
  * `P IMPLIES Q` is NOT sugar for `NOT P OR Q`. That expansion is truth-functionally
  * perfect and SHAPE-DESTROYING: a statute has a SCOPE ("does this bite me?") and a
@@ -161,7 +160,7 @@ export interface Not {
  * the very sin `logic-not-flowcharts.md` convicts flowcharts of, so the ladder gets
  * a real node.
  *
- * Renders as ONE PATH — `[scope] ══MUST══▶ [requirement]` — with **two sinks** (§25.4):
+ * Renders as ONE PATH — `[scope] ══MUST══▶ [requirement]` — with **two sinks**:
  * the requirement's verdict throws a CHANGEOVER, lighting a green coil (complies) or
  * a red one (in breach). Vacuity needs no ink at all: if the scope does not conduct,
  * no current leaves it and NEITHER lamp lights. That is N/A, and the reader can see
@@ -177,14 +176,14 @@ export interface Implies {
   readonly scope: IRExpr;
   readonly requirement: IRExpr;
   /**
-   * The connective AS THE DRAFTER WROTE IT — §17's argument for inert prose, applied
-   * to the operator (§25e). From real L4 this is `'IMPLIES'` or `'=>'`, the two ways
+   * The connective AS THE DRAFTER WROTE IT, for the same reason the ladder shows
+   * prose verbatim. From real L4 this is `'IMPLIES'` or `'=>'`, the two ways
    * the language spells the constitutive conditional; the picture does not get to
    * invent a register the source did not use. Absent ⇒ the renderer's own '⇒'.
    *
    * Deliberately NOT `'MUST'`: there is no constitutive MUST in L4. MUST is the
    * regulative deontic keyword (`PARTY p MUST …`), whose consequent is a whole
-   * transition system rather than a coil — a different diagram entirely (§25.5).
+   * transition system rather than a coil — a different diagram entirely.
    */
   readonly seam?: string;
   readonly label?: string;

@@ -1,5 +1,5 @@
 /**
- * A1 adapter tests — decode a wire-IR `FunDecl` (the `@repo/viz-expr` shape the LSP
+ * Adapter tests — decode a wire-IR `FunDecl` (the `@repo/viz-expr` shape the LSP
  * emits) into ladder-core's IR + valuation side-channel. Run: `npm test` (tsx --test)
  * in ladder-core.
  *

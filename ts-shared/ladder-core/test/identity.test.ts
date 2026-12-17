@@ -1,5 +1,5 @@
 /**
- * §E1/S1 — the decoded tree must carry the semantic identity the IDE evaluator keys on.
+ * The decoded tree must carry the semantic identity the IDE evaluator keys on.
  *
  * Before this, `viz-adapter` said outright "the `unique` is dropped" — which was fine while
  * ladder-core only ever produced pictures, and fatal the moment it has to feed an evaluator

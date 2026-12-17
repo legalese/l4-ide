@@ -1,9 +1,9 @@
 /**
- * LadderModel: the ladder's state, without the old LIR graph (DESIGN §11 "Replace").
+ * LadderModel: the ladder's state, without the old LIR graph.
  *
  * The old renderer built its evaluator and partial-eval from a tree that `expandImplies` had
  * already flattened, so the IMPLIES seam was gone before evaluation and the header could only
- * ever say "evaluates to TRUE" (the §25f category error). This model feeds the raw wire
+ * ever say "evaluates to TRUE", whether the rule was met or never applied. This model feeds the raw wire
  * `FunDecl` to the same `Evaluator` and `PartialEvalAnalyzer` (both carry `Implies` and
  * `Consider` arms), so the seam survives to the verdict, and `look` lays it out instead of
  * Dagre.
@@ -50,7 +50,7 @@ import {
 import type { Expr } from '../eval/type.js'
 import type { L4Connection } from '../l4-connection.js'
 
-/** Which elicitation cue a box should wear (DESIGN §19; the ink half of Step 6). */
+/** Which elicitation cue a box should wear. */
 export type ElicitationMark = 'next' | 'needed'
 
 /** A label as the editor shows it: the backticks that quote L4 names go, and a label written
@@ -218,7 +218,7 @@ export interface LadderModelDeps {
 }
 
 export class LadderModel {
-  /** The decoded ladder tree + identity index + lifted valuation/provenance (Step 1). */
+  /** The decoded ladder tree + identity index + lifted valuation/provenance. */
   readonly decoded: DecodedViz
   /** The RAW wire body — seam intact, never `expandImplies`d. */
   readonly #wireBody: VizExpr
@@ -429,7 +429,7 @@ export class LadderModel {
     return this.#declined === undefined ? this.verdict : undefined
   }
 
-  /** Seed the per-Unique assignment from the inline per-node values (Step 1's `valuation`).
+  /** Seed the per-Unique assignment from the inline per-node values (the decoder's `valuation`).
    *  The assignment must be DENSE — every atom present, defaulting to `UnknownV` — because the
    *  evaluator reads `assignment.get(unique)` unconditionally and a hole would surface downstream
    *  as `undefined.$type` (matching the old LIR's `getInitialValue` seeding). A repeated
@@ -487,7 +487,7 @@ export class LadderModel {
   /** Cycle a leaf's value (T→F→U→T) on every copy of its proposition and return whether
    *  anything changed. The next value is read off the clicked node's own Unique (its first).
    *  The caller awaits `recompute()` afterwards. `App` leaves have no Unique (they eval on
-   *  the backend), so a click on one is a no-op here — Step 6 routes it through `evalApp`. */
+   *  the backend), so a click on one is a no-op here; the evaluator asks for its value through `evalApp`. */
   cycleValue(nodeId: NodeId): boolean {
     const uniques = this.#uniquesOfProposition(nodeId)
     if (uniques.length === 0) return false
@@ -678,7 +678,7 @@ export class LadderModel {
   /** Positional T/F/U per node, projected from the eval result. `intermediate` is keyed by the
    *  wire `IRId` object (`{ id }`), whose `.id` IS the ladder `NodeId` (`fromVizFunDecl` preserves
    *  it) — so this is a value-type conversion plus an unwrap, not a lookup. Before the first
-   *  `recompute()`, falls back to the inline valuation Step 1 lifted. */
+   *  `recompute()`, falls back to the inline valuation the decoder lifted. */
   get valuation(): Map<NodeId, UBoolValue> {
     if (!this.#evalResult) return new Map(this.decoded.valuation)
     const out = new Map<NodeId, UBoolValue>()
@@ -688,15 +688,15 @@ export class LadderModel {
   }
 
   /**
-   * The verdict for the header — NOT the raw truth value (§25f). This is the PICTURE's verdict
-   * (`verdictFor`, Kleene), so the header says exactly what the ladder draws. It is SOUND: every
+   * The verdict for the header — NOT the raw truth value, which is TRUE for a rule that never
+   * applied. This is the PICTURE's verdict (`verdictFor`, Kleene), so the header says exactly
+   * what the ladder draws. It is SOUND: every
    * definite verdict is correct. It is not COMPLETE: on a tautological/contradictory subformula
    * with an unknown atom it is conservatively `Undetermined` where the wizard's ROBDD would
-   * settle (the Step 1 adversarial review found this). That is the right trade for a header sat
-   * on the ladder — but if a later step wants the header to match the wizard sidebar EXACTLY, the
-   * sharper verdict is available off the query engine when the tree is App-free. Tracked as a
-   * follow-up; not worth a redundant BDD compile here until the sidebar integration (Step 6)
-   * makes any divergence visible.
+   * settle. That is the right trade for a header sat on the ladder — but if the header ever has
+   * to match the wizard EXACTLY, the sharper verdict is available off the query engine when the
+   * tree is App-free. Not worth a redundant BDD compile here while nothing shows the two side by
+   * side.
    */
   get verdict(): Verdict {
     return verdictFor(this.decoded.fn, this.valuation)
@@ -720,13 +720,13 @@ export class LadderModel {
     return marks
   }
 
-  /** The partial-eval analysis, for the "Still Needed" sidebar (reused as-is in Step 4). */
+  /** The partial-eval analysis. */
   get analysis(): PartialEvalAnalysis | null {
     return this.#analysis
   }
 
   /** True once the function's value is settled. Note this is NOT the verdict: a settled TRUE
-   *  can still be `NotApplicable` (§25f), which is why the header reads `verdict`, not this. */
+   *  can still be `NotApplicable` (a vacuous TRUE), which is why the header reads `verdict`, not this. */
   get isDetermined(): boolean {
     return this.#analysis?.isDetermined ?? false
   }

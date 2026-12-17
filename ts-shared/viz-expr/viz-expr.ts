@@ -171,8 +171,7 @@ export interface Not extends IRNode {
 }
 
 /**
- * Material implication — the SEAM between a rule's scope and its requirement
- * (ladder DESIGN §25).
+ * Material implication — the SEAM between a rule's scope and its requirement.
  *
  * Emphatically NOT sugar for `Not scope Or requirement`. That expansion is
  * truth-functionally perfect and shape-destroying: it discards the scope /
@@ -189,8 +188,8 @@ export interface Implies extends IRNode {
   readonly $type: 'Implies'
   readonly scope: IRExpr
   readonly requirement: IRExpr
-  /** The connective AS THE DRAFTER WROTE IT: `'IMPLIES'` or `'=>'`. §17's argument
-   *  for inert prose, applied to the operator — the picture does not get to invent
+  /** The connective AS THE DRAFTER WROTE IT: `'IMPLIES'` or `'=>'`. Like prose,
+   *  the operator is shown as written — the picture does not get to invent
    *  a register the source did not use. (Never `'MUST'`: there is no constitutive
    *  MUST in L4. MUST is regulative, and the ladder does not draw those.) */
   readonly seam: string
@@ -421,7 +420,7 @@ export const UBoolVar: Schema.Schema<UBoolVar> = Schema.Struct({
   /**
    * The atom's BOOLEAN `TYPICALLY` default, if it refers to a boolean binder
    * that declared one (`TRUE`/`FALSE`); otherwise `null`/absent. Populated by
-   * the Haskell ladder builder. A rebuttable presumption (§22): drives both the
+   * the Haskell ladder builder. A rebuttable presumption: drives both the
    * tentative rendering and the question-ordering prior. Only boolean binders
    * contribute — a numeric/string `TYPICALLY` is never a probability over a
    * derived comparison, so it never appears here. See `typicallyBridge`.
@@ -538,7 +537,7 @@ function maxNodeId(e: IRExpr): number {
  * This is a LOSSY rewrite, and deliberately so — it is the escape hatch for
  * consumers that have no seam of their own and must render or compile something
  * anyway (chiefly the original ladder visualizer, whose LIR predates `Implies`).
- * What it loses is precisely what DESIGN §25 is about: after this runs, a rule that
+ * What it loses is precisely what the seam is for: after this runs, a rule that
  * never reached the case and a rule the case satisfies are the same TRUE, and no
  * downstream picture can tell them apart. If you are drawing, prefer the seam.
  *

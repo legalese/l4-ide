@@ -1,6 +1,6 @@
 /**
- * LadderModel (E1 Step 3). The load-bearing claim: feeding the RAW wire FunDecl to the existing
- * Evaluator + PartialEvalAnalyzer keeps the IMPLIES seam alive to the verdict — the §25f fix,
+ * LadderModel. The load-bearing claim: feeding the RAW wire FunDecl to the existing
+ * Evaluator + PartialEvalAnalyzer keeps the IMPLIES seam alive to the verdict,
  * end-to-end, WITHOUT `expandImplies`. So the sharp tests are the two the old header could not
  * express: a vacuous scope reads `NotApplicable` (not "TRUE"), and a met requirement under an
  * unknown scope stays `Undetermined` (not settled).
@@ -64,7 +64,7 @@ const SCOPE = 3
 const REQUIREMENT = 6
 
 describe('LadderModel — the seam survives to the verdict', () => {
-  it('scope FALSE ⇒ NotApplicable, and the function value is a vacuous TRUE (§25f)', async () => {
+  it('scope FALSE ⇒ NotApplicable, and the function value is a vacuous TRUE', async () => {
     const m = mk()
     m.setValue(4, 'FalseV') // upper = false ⇒ scope AND is false
     await m.recompute()

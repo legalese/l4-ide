@@ -1,14 +1,14 @@
 /**
- * `verdictFor` — the six-row table (§E1/S9, DESIGN §25f).
+ * `verdictFor` — the six-row table.
  *
  * verdictFor is the PICTURE's verdict: it reads the three-valued node values the ladder draws.
  * On every determinate input it agrees row-for-row with `BooleanDecisionQuery.verdictOf`
- * (Haskell) and `boolean-analysis`' `verdictOf` (TS) — the §25f rows are all there, so the
+ * (Haskell) and `boolean-analysis`' `verdictOf` (TS) — the vacuous rows are all there, so the
  * header never commits the N/A-vs-complies error. The two rows a `NOT scope OR requirement`
  * expansion cannot express — `NotApplicable` (vacuously TRUE, rule never bit) and
  * `Undetermined`-with-met-requirement — are pinned below.
  *
- * It is SOUND but NOT COMPLETE relative to the ROBDD (found by the Step 1 adversarial review):
+ * It is SOUND but NOT COMPLETE relative to the ROBDD (found by an adversarial review):
  * on a tautological/contradictory subformula with an unknown atom (`a ∨ ¬a`, `a ∧ ¬a`) the
  * Kleene `nodeValue` leaves the subtree `UnknownV` while the ROBDD reduces it, so verdictFor is
  * conservatively `Undetermined` where `verdictOf` settles. The last `describe` block pins that
@@ -138,7 +138,7 @@ test("a single-leaf function is a degenerate no-seam case, not a crash", () => {
   assert.equal(verdictFor(soloFn, val({})), "Undetermined");
 });
 
-/* ---- SOUND, not COMPLETE: the boundary the Step 1 adversarial review found ---- */
+/* ---- SOUND, not COMPLETE: the boundary an adversarial review found ---- */
 // `nodeValue` is Kleene three-valued and evaluates each occurrence independently, so it does
 // NOT recognise `a ∨ ¬a` / `a ∧ ¬a` while `a` is unknown — the ROBDD in `verdictOf` does. These
 // pin verdictFor's CONSERVATIVE answer as INTENDED: it matches the grey the ladder draws, and

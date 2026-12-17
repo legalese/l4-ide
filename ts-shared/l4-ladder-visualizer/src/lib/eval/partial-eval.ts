@@ -175,7 +175,7 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
       return { ...o, args: filtered }
     })
     .with({ $type: 'Implies' }, (i): IRExpr => {
-      // The seam (ladder DESIGN §25), restricted classically — this function computes a
+      // The IMPLIES seam, restricted classically — this function computes a
       // VALUE, and `¬scope ∨ requirement` is the value. Note the first branch: a FALSE
       // scope collapses the rule to TRUE. That is sound, and it is also precisely the
       // collapse that loses "the rule never bit you" — see `expandImplies`.
@@ -384,7 +384,7 @@ export class PartialEvalAnalyzer {
     }
 
     // v2 question ordering: read per-atom priors from boolean TYPICALLY defaults
-    // (the shared extraction; §8) and hand them to the info-gain ranker. Absent
+    // (the shared extraction, `typicallyBridge`) and hand them to the info-gain ranker. Absent
     // priors default to 0.5, so this is a no-op for modules without TYPICALLY.
     const { weights } = typicallyBridge(expr)
     this.#compiled = compileDecisionQuery(expr, varOrder, weights)

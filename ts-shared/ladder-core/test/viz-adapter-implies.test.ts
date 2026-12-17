@@ -1,6 +1,6 @@
-/** The WIRE path for the seam (DESIGN §25a).
+/** The WIRE path for the IMPLIES seam.
  *
- * §25b–d built the seam inside ladder-core, from hand-made nodes. This pins the part
+ * Inside ladder-core the seam is a node of its own. This pins the part
  * that makes it reachable from real L4: an `Implies` arriving over the wire from the
  * Haskell ladder builder must land as a REAL `Implies` in the tree — read as a scope and
  * a requirement — and not as the `NOT scope OR requirement` that every other consumer of
@@ -99,6 +99,6 @@ test("expandImplies is the LOSSY escape hatch, and mints non-colliding ids", () 
   };
   walk(out);
 
-  // …and the loss is exactly the thing §25 exists to prevent: after this rewrite the
+  // …and the loss is exactly the thing the seam exists to prevent: after this rewrite the
   // vacuous case is indistinguishable from compliance. Nothing downstream can recover it.
 });

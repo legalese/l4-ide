@@ -1,12 +1,11 @@
 /**
- * viz-adapter — the P2 bridge from the LSP wire IR (`@repo/viz-expr`) into
- * ladder-core's local `IRExpr` (DESIGN §11 "Keep" — consume the existing protocol
- * as-is; TODO §A1). The two IRs are deliberately near-identical (P0 kept a local
- * mirror), so this is a mechanical, positional-identity-preserving map plus a
+ * viz-adapter — the bridge from the LSP wire IR (`@repo/viz-expr`) into
+ * ladder-core's local `IRExpr`, consuming the existing protocol as-is. The two IRs
+ * are deliberately near-identical, so this is a mechanical, positional-identity-preserving map plus a
  * side-channel that lifts each leaf's `value` into a `valuation` map.
  *
  * It also lifts each `UBoolVar`'s TYPICALLY default into a second side-channel,
- * `provenance` (TODO §B): a leaf whose wire `typically` is a CONCRETE
+ * `provenance`: a leaf whose wire `typically` is a CONCRETE
  * boolean (true OR false) rides a rebuttable presumption and is marked `default`;
  * `null`/absent leaves the node unset (absent reads as `given`). The
  * wire schema is `optional(NullOr(Boolean))`, so a non-presumed atom arrives as
@@ -20,18 +19,16 @@
  *
  * The three shape differences, reconciled here:
  *  1. ids — wire `IRId {id:number}` -> ladder `NodeId` (bare number). Identity is
- *     PRESERVED (A2: "atomId identity is preserved"; the same holds for node ids,
- *     which the positional `valuation`/`states`/`foldSet` keys depend on).
+ *     PRESERVED (for atomIds and node ids alike; node ids are what the positional `valuation`/`states`/`foldSet` keys depend on).
  *  2. names — wire `Name {unique,label}` -> ladder's flat `label:string`. The
- *     `unique` is dropped (ladder keys leaves by `atomId`, DESIGN §15.2).
+ *     `unique` stays on the leaf and goes into the identity index.
  *  3. values — wire leaves carry an inline `value`; ladder leaves do not. Each
  *     `UBoolVar.value` is lifted OUT into the returned `valuation` map (keyed by
  *     node id, positional). `TrueE`/`FalseE` keep their inherent value in the
  *     kernel (`nodeValue`), so they need no valuation entry.
  *
- * `App` (DESIGN §23 / TODO §D) maps to a ladder `App` LEAF carrying its `atomId`
- * and the `fnName` label. Rendering its interior ("drawn open") is D1's job; A1
- * only needs the leaf to exist and to be eval-addressable by `atomId`.
+ * `App` maps to a ladder `App` LEAF carrying its `atomId` and the `fnName` label,
+ * eval-addressable by `atomId` — unless it is drawn open (CALLS, below).
  *
  * CALLS. A call leaf (a `UBoolVar` with `canInline`, or an `App` of a rule of the module)
  * may carry `expansion`: the callee's body with the actual arguments substituted, which the
@@ -64,7 +61,7 @@ import type {
 } from "./types.js";
 
 /**
- * The identity index a decoded tree needs to be driven by the IDE evaluator (§E1/S1).
+ * The identity index a decoded tree needs to be driven by the IDE evaluator.
  *
  * `unique`/`atomId` are keyed per drawn node (`NodeId`); the inverses are PLURAL because
  * one proposition can occupy several positions — `nodesByUnique.get(u)` is every box that
@@ -92,7 +89,7 @@ export interface DecodedIdentity {
 }
 
 /** The result of decoding a wire `FunDecl`: the ladder tree, the valuation/provenance
- *  side-channels lifted from inline leaf fields, and the identity index (§E1/S1). */
+ *  side-channels lifted from inline leaf fields, and the identity index. */
 export interface DecodedViz extends DecodedIdentity {
   readonly fn: FunDecl;
   /** Positional (keyed by node id) T/F/U lifted from `UBoolVar.value`. */
@@ -100,7 +97,7 @@ export interface DecodedViz extends DecodedIdentity {
   /** Positional (keyed by node id) provenance lifted from `UBoolVar.typically`;
    *  a node is present here as `"default"` iff its wire `typically` key was present. */
   readonly provenance: Map<NodeId, Provenance>;
-  /** Positional VALUES of those presumptions — §22's `Left`. A reader lays them under
+  /** Positional VALUES of those presumptions. A reader lays them under
    *  `valuation` without overwriting it. */
   readonly defaults: Map<NodeId, UBoolValue>;
 }
@@ -320,7 +317,7 @@ export function callLabel(wire: string): string {
  * the atomId index under that id — a folded `is creditworthy a` is the same proposition as
  * every other copy of that call — but NOT into the unique index, which holds leaves only
  * (`Leaf.unique`'s invariant), and the call leaf's own `value`/`typically` are not lifted:
- * a valuation entry on a group is an OVERRIDE (DESIGN §19) and would pin the panel.
+ * a valuation entry on a group is an OVERRIDE and would pin the panel.
  */
 function callPanel(
   id: NodeId,
@@ -358,8 +355,8 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         $type: "And",
         id: e.id.id,
         args: e.args.map((a) => convert(a, sink)),
-        // wire And/Or carry no name today; when a NamedExpr wrapper lands
-        // (viz-expr.ts ~L198, TODO §G5) its name becomes `label`.
+        // wire And/Or carry no name today; if the wire IR gains a name wrapper,
+        // its name becomes `label`.
       };
       return node;
     }
@@ -380,7 +377,7 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
       return node;
     }
     case "Implies": {
-      // The seam (DESIGN §25), carried through intact. This is the one place the
+      // The IMPLIES seam, carried through intact. This is the one place the
       // new renderer earns its keep over the old one: every other consumer of the
       // wire IR has to flatten this to `NOT scope OR requirement` and lose the
       // scope/requirement split. The ladder keeps it and draws two sinks.
@@ -408,13 +405,12 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
       // `value`. Presence-of-a-boolean, not truthiness, decides provenance.
       if (e.typically === true || e.typically === false) {
         provenance.set(e.id.id, "default");
-        // …and lift the PAYLOAD too, into `defaults` — the `Left` half of §22's
-        // `Either (Maybe Bool) (Maybe Bool)`. Provenance alone says a presumption was
+        // …and lift the PAYLOAD too, into `defaults`. Provenance alone says a presumption was
         // DECLARED here; only the value says what it presumes, and without it a reader
         // has nothing to lay under an unanswered leaf.
         sink.defaults.set(e.id.id, e.typically ? "TrueV" : "FalseV");
       }
-      // §E1/S1: carry the semantic identity the evaluator keys on. `unique` and the
+      // Carry the semantic identity the evaluator keys on. `unique` and the
       // unique-maps are UBoolVar-only; `atomId` also indexes App below.
       sink.uniqueByNode.set(e.id.id, e.name.unique);
       sink.atomIdByNode.set(e.id.id, e.atomId);
@@ -431,8 +427,7 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
     case "App": {
       if (sink.calls === "expand" && e.expansion)
         return callPanel(e.id.id, e.fnName.label, e.atomId, e.expansion, sink);
-      // §23 membrane leaf. Args are literal/value children rendered "drawn open"
-      // (D1); A1 keeps the leaf flat but preserves `atomId` for eval addressing
+      // A call not drawn open stays a flat leaf, keeping `atomId` for eval addressing
       // and the predicate name as the label. Addressed by `atomId` (via `evalApp`),
       // NOT by `unique` — so it is in the atomId index but not the unique one.
       sink.atomIdByNode.set(e.id.id, e.atomId);

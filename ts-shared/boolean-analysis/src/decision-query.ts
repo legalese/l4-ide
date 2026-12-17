@@ -12,7 +12,7 @@ export type Determined = boolean | null
  * function's truth value and stays exactly that; for a seam it CANNOT be turned into a
  * verdict, because a vacuous case and a compliant one both make `NOT scope OR
  * requirement` TRUE. Reporting that TRUE as "complies" is the N/A-vs-complies category
- * error the ladder fixes with two lamps (DESIGN §25.3) — and this type is those two
+ * error the ladder fixes with two lamps — and this type is those two
  * lamps, in the wizard.
  *
  * Mirror of `Verdict` in `BooleanDecisionQuery.hs`.
@@ -196,7 +196,7 @@ export function compileDecisionQuery(
         // HOLDS, `NOT scope OR requirement` is exactly the proposition — so this is
         // right, as far as it goes. What it cannot do is say WHY it holds: a case the
         // rule never reached and a case that complies both make it TRUE. That is why
-        // `roots` keeps the two sides whole alongside this (DESIGN §25.3).
+        // `roots` keeps the two sides whole alongside this.
         .with({ $type: 'Implies' }, (i) =>
           bdd.apply('or', bdd.neg(compile(i.scope)), compile(i.requirement))
         )
@@ -280,7 +280,7 @@ export function compileDecisionQuery(
   // Only a TOP-LEVEL seam has a verdict to report: it is the rule's own
   // scope/requirement split. A seam buried inside an `And` is just a subterm — and the
   // ladder's translator never emits one anyway, since it peels exactly the outermost
-  // implication (DESIGN §25a).
+  // implication.
   const roots: Roots = {
     fn: compile(expr),
     seam:

@@ -184,7 +184,7 @@ describe('TYPICALLY priors — cross-runtime parity fixture', () => {
   })
 })
 
-// The seam, in the planner (DESIGN §25.3, §25.7). The verdict table here is the SAME
+// The IMPLIES seam, in the planner. The verdict table here is the SAME
 // table `verdictFor` implements in ladder-core, and the same one asserted in
 // BooleanDecisionQuerySpec.hs — deliberately, because a wizard and a diagram that
 // disagreed about a case would be lying to the same user.

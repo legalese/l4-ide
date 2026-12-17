@@ -129,7 +129,7 @@ export const Evaluator: LadderEvaluator = {
           }
         })
         .with({ $type: 'Implies' }, async (expr) => {
-          // The seam (ladder DESIGN §25). The VALUE is the classical one — three-valued
+          // The IMPLIES seam. The VALUE is the classical one — three-valued
           // `¬scope ∨ requirement` — and this evaluator returns a value, so that is all
           // it can say. It is the PICTURE that must not stop there: a vacuous TRUE means
           // "the rule never bit", not "complies", and telling those apart is what
