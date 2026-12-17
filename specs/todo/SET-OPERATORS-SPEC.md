@@ -2573,9 +2573,10 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 
 ### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, RULED 2026-12-17.
 
-> **Ruling (Meng, 2026-12-17, by trigger word in the GM session, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
+> **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
-> **Status: ruled, not yet built.** Until the build lands, §18.1–§18.3 describe the language on both tracks.
+> **Status: ruled, not yet built.**
+> Until the build lands, §18.1–§18.3 describe the language on both tracks.
 > This section reopens the half of R-NOT-1 that §18.1 declined (option A, "flip the precedence") in a narrower form, because the measurement behind it on 2026-09-05 has changed.
 
 **The proposal, in one line: Python's rule.**
@@ -2611,6 +2612,7 @@ Both halves of that have changed.
 - **Readers, writers and the released docs already expect the tight reading.**
   The one file in commons that wrote `NOT` before a connective on one line meant the narrow reading at every one of its 46 sites (`tools/comply4/laws/acd-cases.l4`, legalese/commons#6).
   And `main`, which the VS Code extension ships from, still says on `doc/reference/operators/NOT.md:45` that "NOT binds tighter than AND and OR", over a binary that does the opposite.
+  Corrected 2026-12-17: that was true when written; `origin/main` no longer has `NOT.md`, and `git grep 'binds tighter than AND' origin/main -- doc` finds nothing.
 
 **The census.**
 A throwaway variant of `L4.Lint.NotReach` reports every written `NOT` whose unbracketed operand's top node would bind differently: an `AND`/`OR`/`IMPLIES` on the `NOT`'s line (S), one on a later, deeper line (M), a comparison (C), or the label idiom (L).
@@ -2665,7 +2667,8 @@ _Loud:_
 _Cross-track:_
 
 - `main` never received #356's refusal. So `NOT a AND b` on one line still means `NOT (a AND b)` in the released extension, and would change meaning when the extension next ships from a tree with this proposal.
-  Corrected 2026-12-17: that was true when written. #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
+  Corrected 2026-12-17: that was true when written.
+  #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
 - That change runs toward what `main`'s own documentation already says, but it is silent. If the order matters, it is: port the refusal to `main` and release it first, so that every such site is an error for one release before it changes meaning (§1 of `CLAUDE.md` on the two tracks).
 
 **Open questions (Meng's), all four answered as recommended on 2026-12-17; see the ruling at the head of this section.**

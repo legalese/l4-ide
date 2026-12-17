@@ -1875,7 +1875,7 @@ No burden of proof, presumption or exception-to-a-default reading attaches to th
 Meng's reasons, in substance: he will not give a single keyword connotations it does not state; C-style and Perl-style languages define `unless` plainly and get away with it; and a lawyer who reads more into it is "making liberal use of their imagination".
 Review raised two points against, recorded here and not adopted: in Perl and Ruby `unless` is a conditional ("if not"), not an infix `AND NOT`, so the precedent is close but not exact; and in legal drafting "unless" often allocates the burden of proving the exception to whoever relies on it, so drafters may still need a way to mark that (R2).
 
-None of this bars a backend from rendering `c UNLESS d` as a base rule plus an exception, where its target language has exceptions.
+Reading by Claude, 2026-12-17, not ruled: none of this bars a backend from rendering `c UNLESS d` as a base rule plus an exception, where its target language has exceptions.
 The shipped Catala Mode B does: `modeBClauses` (`jl4-core/src/L4/Catala/Lower.hs:1838`) lists the `c UNLESS d` shape in its Haddock (`:1828-1831`), and a harness checks that both renderings agree on every truth assignment (`CatEqv`, `jl4-core/src/L4/Catala/IR.hs:354`).
 Blawx Mode B is specified to do the same for the same shape (`BLAWX-EXPORT-SPEC.md` §4.3, `:451`), and is not built: R6 ships Mode A first (`:1274`), and `jl4-core/src/L4/Blawx/` and `jl4/app/L4/Cli/Blawx.hs` hold no Mode B and no `--idiomatic-defeat` flag (grep, 2026-12-17).
 Both are renderings of the one `AND NOT`, chosen by the backend, and not a meaning of the keyword.
@@ -1903,6 +1903,7 @@ Its reach is ruled in §12.5: a leading `UNLESS` keeps precedence 1.
 **Status (2026-12-17): ruled, not built.**
 Meng planned this design by voice on 2026-12-14.
 On 2026-12-17 he ruled the tight-`NOT` half as R-NOT-2 (`SET-OPERATORS-SPEC.md` §18.4), and ruled with the same trigger word that a leading `UNLESS` keeps precedence 1.
+The word was SKINNYJEANS, typed by Meng in the GM session at 2026-12-17T00:42:40Z.
 §18.4 records R-NOT-2's four answers and not the `UNLESS` half, so this section is where that half is recorded.
 Nothing is built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/main` have only the infix `UNLESS` (`jl4-core/src/L4/Parser.hs`, `infixUnless`), and §18.4 says "None of this is built."
 
@@ -1932,7 +1933,7 @@ Nothing is built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/mai
   `etc/check-not-precedence.mjs --dir .` reports 14 one-line findings in 9 files, the sites legalese/commons#97, #106 and #109 bracket.
   A scan for a `NOT` whose operand reaches a deeper connective on a later line, outside any bracket (§18.4's silent "M" sites), finds 1 candidate, and it is a false hit: `mccpa-minor-cases.l4:329`, where the `NOT`'s operand ends at `THEN`.
   So R-NOT-2's "no silent change in Commons" still holds, on a corpus ten times larger.
-- This repository at `60f9d01` (2,295 tracked `.l4` files by `git ls-tree`; the session that measured counted 2,297): the same scan finds 15 candidates in 13 files.
+- This repository at `60f9d01` (2,297 tracked `.l4` files: `git ls-tree -r -z --name-only 60f9d01`, which also counts two file names that plain `ls-tree` quotes because they are not ASCII): the same scan finds 15 candidates in 13 files.
   §18.4's census was taken at `3bce21d7d`, when the tree held 1,208 `.l4` files, and found 12 sites in 11 files: 10 by the parser, and 2 by a text scan of files that do not parse.
   So the two counts are of different trees and by different instruments, and the difference between 15 and 12 is not explained.
   §18.4 calibrated its scan on the files that do parse: it found 9 of the parser's 10 sites, with 2 false hits, so the scan's error runs both ways.
