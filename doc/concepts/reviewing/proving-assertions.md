@@ -409,7 +409,7 @@ Everything else that reads one is `unknown`, with its name:
 - a date held in a type that contains itself.
 
 **When the solver takes too long.**
-A solver can run out of time on a question about months, though z3 4.16.0 settled each of the date examples in L4's own tests in a few seconds (measured 2026-12-17), including `add months` with the number of months itself an input.
+A solver can run out of time on a question about months, though z3 4.8.12 (the one Ubuntu 24.04 packages), 4.13.0 and 4.16.0 each settled every date example in L4's own tests in a few seconds (measured 2026-12-18), including `add months` with the number of months itself an input.
 Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
 Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
 

@@ -19,7 +19,7 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_, when)
+import Control.Monad (forM_)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
@@ -53,7 +53,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
-  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture :: FilePath
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -64,6 +64,7 @@ datesS120Fixture     = fixtureDir </> "prove" </> "dates-s120.l4"
 datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
 datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
 datesWrapFixture     = fixtureDir </> "prove" </> "dates-wrap.l4"
+datesIntArithmeticFixture = fixtureDir </> "prove" </> "dates-int-arithmetic.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -143,7 +144,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
-           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture
+           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -1853,11 +1854,10 @@ datesSpec bin = describe "dates" $ do
       verdictOf n sout `shouldBe` "unknown"
       unwords (rowFor n sout) `shouldSatisfy` (why `isInfixOf`)
 
-  -- `add months` of a number of months that is an input. z3 4.16.0 settles it in
-  -- under a second with the fields of a date Int, and did not in 60 s with them
-  -- Real (measured 2026-12-17), so what a solver that gives no answer in time
-  -- leaves it is pinned with one that hangs; the real z3 is held to proved
-  -- (or, on a machine or a z3 too slow for it, to a timeout) and never to refuted.
+  -- `add months` of a number of months that is an input. z3 4.8.12, 4.13.0 and
+  -- 4.16.0 each settle it in under a second (measured 2026-12-18), so the real
+  -- z3 is held to proved. What a solver that gives no answer in time leaves it is
+  -- pinned with one that hangs.
   it "reports `add months` of an input number of months as unknown with a timeout, and never as proved, when the solver gives no answer" $
     withStubSolvers [("z3", Hangs)] \_ env -> do
       Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", "--timeout", "1", datesAddMonthsInputFixture]
@@ -1865,11 +1865,10 @@ datesSpec bin = describe "dates" $ do
       verdictOf 13 sout `shouldBe` "unknown"
       unwords (rowFor 13 sout) `shouldSatisfy` ("timeout after 1s" `isInfixOf`)
 
-  it "settles `add months` of an input number of months with z3, as proved or, if z3 is too slow, as a timeout" $ withZ3 $ do
-    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesAddMonthsInputFixture]
-    let row = unwords (rowFor 13 sout)
-    verdictOf 13 sout `shouldSatisfy` (`elem` ["proved", "unknown"])
-    when (verdictOf 13 sout == "unknown") $ row `shouldSatisfy` ("timeout after 60s" `isInfixOf`)
+  it "proves `add months` of an input number of months with z3" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesAddMonthsInputFixture]
+    code `shouldBe` ExitSuccess
+    verdictOf 13 sout `shouldBe` "proved"
 
   it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
@@ -1934,10 +1933,12 @@ datesSpec bin = describe "dates" $ do
     sout `shouldSatisfy` ("coverage: 3 #ASSERT: 0 decided by evaluation, not re-proved; 3 obligations: 2 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   -- 4 U.S.C. § 120(b): the later of two periods' ends, and whether "until" includes the day.
-  -- Line 36, that `add months` keeps the order of two dates, took z3 4.16.0 8.4 s
-  -- of CPU time with the three fields of a date Real, and 1.5 s with them Int
-  -- (measured 2026-12-17, on a loaded machine); it is given 60 s here so that a
-  -- slow machine, or a z3 slower than that one, does not turn a proof into a timeout.
+  -- Line 36, that `add months` keeps the order of two dates, gave z3 4.8.12 no
+  -- answer in 60 s until the dates of a script and the FLOORs and MODULOs beside
+  -- them were written in the Ints; it now takes z3 4.8.12, 4.13.0 and 4.16.0
+  -- under half a second, and the slowest of the fixture's, the refutation on line
+  -- 27, takes 4.16.0 under 3 s of CPU time (measured 2026-12-18). The 60 s here is
+  -- slack for a loaded machine.
   it "refutes that whether `until` includes the day never matters, and proves what `add months` keeps" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesS120Fixture]
     code `shouldBe` ExitFailure 2
@@ -1977,3 +1978,30 @@ datesSpec bin = describe "dates" $ do
       unwords (rowFor n sout) `shouldNotSatisfy` ("reads a record" `isInfixOf`)
     verdictOf 22 sout `shouldBe` "proved"
     sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- Where a script reaches a date, a FLOOR of a quotient by a whole number and a
+  -- MODULO by one are written in the Ints (z3 4.8.12 gives no answer on dates
+  -- otherwise); the two identities change neither a value nor where one raises,
+  -- which these pin below zero and at numbers that are no whole number.
+  it "writes FLOOR and MODULO by a whole number in the Ints where a script reaches a date, with the values and the raises as they were" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesIntArithmeticFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [15, 18, 21, 24, 27] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [30, 33] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    unwords (rowFor 30 sout) `shouldSatisfy` ("fractional number" `isInfixOf`)
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesIntArithmeticFixture, "--emit-smt", dir]
+      script <- readFile (dir </> "dates-int-arithmetic-15-1.smt2")
+      script `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      modulo <- readFile (dir </> "dates-int-arithmetic-18-1.smt2")
+      modulo `shouldSatisfy` ("(mod (to_int" `isInfixOf`)
+    -- a script that reaches no date writes them as it did
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
+      scripts <- listDirectory dir
+      forM_ scripts \f -> do
+        script <- readFile (dir </> f)
+        script `shouldNotSatisfy` ("(div (to_int" `isInfixOf`)
+        script `shouldNotSatisfy` ("(mod (to_int" `isInfixOf`)

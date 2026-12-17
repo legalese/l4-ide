@@ -20,11 +20,15 @@
 -- A @DATE@ is a day, a month and a year, as one datatype, so that a date inside
 -- a record, or returned by a rule, is a single term. Its three fields are
 -- whole numbers (SMT @Int@), read as Reals where a rule reads them ('dayField'
--- and the other accessors do the cast): z3 4.16.0 proves "adding 18 months keeps
--- the order of two dates" about `add months` in 1.5 s of CPU time with the
--- fields so, and in 8.4 s with the three fields Real and a whole-number claim
--- for each (measured 2026-12-17, on the script the lowering writes for
--- dates-s120.l4:36, with a load of 65 to 96 on the machine).
+-- and the other accessors do the cast). What the script says of a date itself
+-- (that it is a real one, and the order of two) is said of the Ints, never
+-- through the casts, and where a script reaches a date, a FLOOR of a quotient by
+-- a whole number and a MODULO by one are written in the Ints too
+-- ('positiveIntegerConstant'): a solver that reads dates through @to_real@ and
+-- @to_int@ of a quotient mixes two arithmetics, and z3 4.8.12, the one Ubuntu
+-- 24.04 packages, then gives no answer in 60 s on six of the date fixtures'
+-- obligation scripts and takes 10.7 s on a seventh; written so, it settles every
+-- script of the date fixtures in at most 0.2 s (measured 2026-12-18).
 -- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
@@ -318,7 +322,13 @@ lowerSatisfiable env = lowerAsking env (SList [Atom "and", Atom definedSymbol, A
 lowerAsking :: ProveEnv -> SExpr -> Expr Resolved -> Either Text Obligation
 lowerAsking env assertion written = do
   let goal = runIdentity (elaborateExprs (Identity written))
-  (t, st) <- runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal) emptyState
+      lower = runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal)
+  once <- lower emptyState
+  -- A script that reaches a date writes a FLOOR of a quotient and a MODULO by a
+  -- constant in the Ints, from its first line to its last ('positiveIntegerConstant'):
+  -- whether it reaches one is known only at the end, so it is lowered again.
+  -- A script that reaches none is what it was.
+  (t, st) <- if (snd once).lsDates then lower emptyState { lsDates = True } else pure once
   when (t.srt /= SBool) $ Left "the assertion is not BOOLEAN"
   -- the types that hold a date and are chosen by the solver must not contain
   -- themselves: what makes a date a real one is written once for each of them
@@ -614,8 +624,13 @@ useDates = do
   modify \st -> st { lsDates = True }
 
 -- | The sort of dates, and what the lowering says of them. The year is any whole
--- number, because the evaluator's is ('wfDate'); the leap rule is the Gregorian
--- one, on the floor-modulo of the evaluator.
+-- number, because the evaluator's is; the leap rule is the Gregorian one, on
+-- SMT-LIB's @mod@, which is floor-modulo for a divisor above zero, as the
+-- evaluator's is, and so a year before zero is read as it is. Everything the
+-- script says of a date is said of its Int fields, not through the casts to
+-- Real that a rule's reading of them does ('dayField'), and a rule's own leap
+-- test is written as this one is ('positiveIntegerConstant'): the two must
+-- meet in one arithmetic, or z3 gives no answer about them.
 dateDeclarations :: [SExpr]
 dateDeclarations =
   case parseSExprs (Text.unlines
@@ -624,23 +639,72 @@ dateDeclarations =
     , "(define-fun " <> dayField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.dayI| x)))"
     , "(define-fun " <> monthField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.monthI| x)))"
     , "(define-fun " <> yearField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.yearI| x)))"
-    -- the floor-modulo of 'Modulo' written as 'Modulo' writes it: z3 4.16.0
-    -- settles "29 February is in a year that 4 divides" in 0.05 s when the leap
-    -- rule is written so, and gives no answer in 30 s when it is written with
-    -- SMT-LIB's @mod@ and the divisibility is that of a rule that calls MODULO
-    , "(define-fun |l4.fm| ((y Real) (k Real)) Real (- y (* k (to_real (to_int (/ y k))))))"
-    , "(define-fun |l4.leap| ((y Real)) Bool (let ((i (to_real (to_int y)))) (or (and (= (|l4.fm| i 4.0) 0.0) (not (= (|l4.fm| i 100.0) 0.0))) (= (|l4.fm| i 400.0) 0.0))))"
-    , "(define-fun |l4.dim| ((m Real) (y Real)) Real (ite (= m 2.0) (ite (|l4.leap| y) 29.0 28.0) (ite (or (= m 4.0) (= m 6.0) (= m 9.0) (= m 11.0)) 30.0 31.0)))"
+    , "(define-fun |l4.leap| ((y Int)) Bool (or (and (= (mod y 4) 0) (not (= (mod y 100) 0))) (= (mod y 400) 0)))"
+    , "(define-fun |l4.dim| ((m Int) (y Int)) Int (ite (= m 2) (ite (|l4.leap| y) 29 28) (ite (or (= m 4) (= m 6) (= m 9) (= m 11)) 30 31)))"
+    , "(define-fun |l4.validI| ((d Int) (m Int) (y Int)) Bool (and (<= 1 m) (<= m 12) (<= 1 d) (<= d (|l4.dim| m y))))"
     -- whether DATE_FROM_DMY d m y yields a date: three whole numbers that make one
-    , "(define-fun " <> validFn <> " ((d Real) (m Real) (y Real)) Bool (and (is_int d) (is_int m) (is_int y) (>= m 1.0) (<= m 12.0) (>= d 1.0) (<= d (|l4.dim| m y))))"
+    , "(define-fun " <> validFn <> " ((d Real) (m Real) (y Real)) Bool (and (is_int d) (is_int m) (is_int y) (|l4.validI| (to_int d) (to_int m) (to_int y))))"
     -- every date the solver chooses: its fields are whole numbers already
-    , "(define-fun " <> wfDateFn <> " ((x " <> dateSort <> ")) Bool (and (>= (|l4.monthI| x) 1) (<= (|l4.monthI| x) 12) (>= (|l4.dayI| x) 1) (<= (" <> dayField <> " x) (|l4.dim| (" <> monthField <> " x) (" <> yearField <> " x)))))"
+    , "(define-fun " <> wfDateFn <> " ((x " <> dateSort <> ")) Bool (|l4.validI| (|l4.dayI| x) (|l4.monthI| x) (|l4.yearI| x)))"
     -- the order of the evaluator's dates: by year, then month, then day
-    , "(define-fun " <> dateLtFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (or (< (" <> yearField <> " a) (" <> yearField <> " b)) (and (= (" <> yearField <> " a) (" <> yearField <> " b)) (or (< (" <> monthField <> " a) (" <> monthField <> " b)) (and (= (" <> monthField <> " a) (" <> monthField <> " b)) (< (" <> dayField <> " a) (" <> dayField <> " b)))))))"
+    , "(define-fun " <> dateLtFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (or (< (|l4.yearI| a) (|l4.yearI| b)) (and (= (|l4.yearI| a) (|l4.yearI| b)) (or (< (|l4.monthI| a) (|l4.monthI| b)) (and (= (|l4.monthI| a) (|l4.monthI| b)) (< (|l4.dayI| a) (|l4.dayI| b)))))))"
     , "(define-fun " <> dateLeFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (not (" <> dateLtFn <> " b a)))"
     ]) of
     Right cmds -> cmds
     Left why -> error ("L4.Prove.Lower: the declarations of dates do not parse: " <> Text.unpack why)
+
+-- | The whole number at least 1 that an expression is written as: a literal, or
+-- a name for one (a rule with no inputs whose body is a literal, or another such
+-- name, as @`Months in a year`@ in daydate.l4 is). Where a script reaches a date,
+-- a FLOOR of a quotient by such a number and a MODULO by one are written in the
+-- Ints, by two identities that hold of every real @a@ and every whole @k@ at
+-- least 1, so that neither the value nor the definedness of the term changes:
+-- @floor (a / k) = (floor a) div k@, and
+-- @a mod k = (a - floor a) + ((floor a) mod k)@
+-- (the floor-modulo of 'Modulo'; SMT-LIB's @mod@ agrees with it where the
+-- divisor is above zero). A divisor that is not such a number, or a script with
+-- no date in it, is written as before. (Decided by Claude 2026-12-18, pending
+-- Meng's review.)
+positiveIntegerConstant :: ProveEnv -> Expr Resolved -> Maybe Integer
+positiveIntegerConstant env = go (8 :: Int)
+ where
+  -- the count stops a name that is written as itself
+  go left e
+    | left == 0 = Nothing
+    | otherwise = case e of
+        Lit _ (NumericLit _ q) | denominator q == 1, q >= 1 -> Just (numerator q)
+        App _ r []
+          | Just (MkDecide _ _ (MkAppForm _ _ [] _) body) <- Map.lookup (getUnique r) env.peDecides ->
+              go (left - 1) body
+        _ -> Nothing
+
+-- | The two sides and the divisor of a quotient whose divisor is such a number.
+quotientByConstant :: ProveEnv -> Expr Resolved -> Maybe (Expr Resolved, Expr Resolved, Integer)
+quotientByConstant env = \case
+  DividedBy _ a b -> withConstant a b
+  App _ r [a, b] | getUnique r == TC.divideUnique -> withConstant a b
+  _ -> Nothing
+ where
+  withConstant a b = (a, b,) <$> positiveIntegerConstant env b
+
+-- | An SMT-LIB @Int@ literal that is not below zero.
+intLit :: Integer -> SExpr
+intLit = Atom . Text.pack . show
+
+-- | Put a term in place of a name in the term that reads it, bound once where
+-- it is not already a name or a number, so that a long term is written once.
+bindOnce :: SExpr -> (SExpr -> SExpr) -> L SExpr
+bindOnce v f
+  | isName v = pure (f v)
+  | otherwise = do
+      k <- gets ((+ 1) . (.lsFresh))
+      modify \st -> st { lsFresh = k }
+      let sym = "|l4.q" <> Text.pack (show k) <> "|"
+      pure (SList [Atom "let", SList [SList [Atom sym, v]], f (Atom sym)])
+ where
+  isName = \case
+    Atom _ -> True
+    c -> isConstant c
 
 -- | The types that hold a date, directly or through a field.
 datedTypes :: Map Unique [CtorDef] -> Set Unique
@@ -825,10 +889,18 @@ lowerNode env cx = \case
                 (sAnd [ta.def, tb.def, nonZero tb.val]) SReal)
   Modulo _ a b -> do
     ta <- real a; tb <- real b
+    dates <- gets (.lsDates)
     -- floor-modulo, sign follows the divisor, as Haskell's 'mod' (R-V7)
-    let q = SList [Atom "to_real", SList [Atom "to_int", SList [Atom "/", ta.val, tb.val]]]
-    pure (term (SList [Atom "-", ta.val, SList [Atom "*", tb.val, q]])
-                (sAnd [ta.def, tb.def, isInt ta.val, isInt tb.val, nonZero tb.val]) SReal)
+    value <- case positiveIntegerConstant env b of
+      -- in the Ints where the script reaches a date ('positiveIntegerConstant')
+      Just k | dates -> bindOnce ta.val \x ->
+        let whole = SList [Atom "to_int", x]
+            fraction = SList [Atom "-", x, SList [Atom "to_real", whole]]
+        in SList [Atom "+", fraction, SList [Atom "to_real", SList [Atom "mod", whole, intLit k]]]
+      _ -> do
+        let q = SList [Atom "to_real", SList [Atom "to_int", SList [Atom "/", ta.val, tb.val]]]
+        pure (SList [Atom "-", ta.val, SList [Atom "*", tb.val, q]])
+    pure (term value (sAnd [ta.def, tb.def, isInt ta.val, isInt tb.val, nonZero tb.val]) SReal)
   Percent _ a -> do
     ta <- real a
     pure (term (SList [Atom "/", ta.val, realLit 100]) ta.def SReal)
@@ -1245,7 +1317,15 @@ lowerApp env cx r args
         refuse "out of fragment: comparison of STRINGs"
     | u `elem` [TC.ltBoolUnique, TC.leqBoolUnique, TC.gtBoolUnique, TC.geqBoolUnique] =
         refuse "out of fragment: an ordering comparison of BOOLEANs"
-    | [x] <- args, u == TC.floorUnique = unary x \v -> SList [Atom "to_real", SList [Atom "to_int", v]]
+    | [x] <- args, u == TC.floorUnique = do
+        dates <- gets (.lsDates)
+        case quotientByConstant env x of
+          -- in the Ints where the script reaches a date ('positiveIntegerConstant')
+          Just (a, b, k) | dates -> do
+            ta <- realArg a; tb <- realArg b
+            pure (term (SList [Atom "to_real", SList [Atom "div", SList [Atom "to_int", ta.val], intLit k]])
+                       (sAnd [ta.def, tb.def, SList [Atom "not", SList [Atom "=", tb.val, realLit 0]]]) SReal)
+          _ -> unary x \v -> SList [Atom "to_real", SList [Atom "to_int", v]]
     | [x] <- args, u == TC.ceilingUnique = unary x \v ->
         SList [Atom "-", SList [Atom "to_real", SList [Atom "to_int", SList [Atom "-", v]]]]
     | [x] <- args, u == TC.roundUnique = do

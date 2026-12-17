@@ -1,8 +1,8 @@
 -- `l4 prove` over `add months` where the number of months is itself an input.
--- With the three fields of a date as SMT Ints, z3 4.16.0 proves the claim below
--- in under a second (measured 2026-12-17). With them Real it gave no answer in
--- 60 s. A solver that gives no answer in time leaves the claim unknown, with a
--- timeout, and never proved: the tests pin that with a solver that hangs.
+-- z3 4.8.12, 4.13.0 and 4.16.0 each prove the claim below in under a second
+-- (measured 2026-12-18); z3 4.8.12 gave no answer in 60 s on the script as it
+-- was written before. A solver that gives no answer in time leaves the claim
+-- unknown, never proved: the tests pin that with a solver that hangs.
 IMPORT daydate
 
 § `A month count that is an input`

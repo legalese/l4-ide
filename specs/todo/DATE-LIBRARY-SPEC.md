@@ -225,7 +225,7 @@ real, not estimates.
   "Day-granular epoch-integer dates (linear)" are NOT what `l4 prove` covers: it refuses `DATE_SERIAL` and `DATE_FROM_SERIAL` by name, and reads a day number only where two are compared.
   It covers the calendar triple instead: a `DATE` is a day, a month and a year, and `` `add months` `` (`daydate.l4:497`), which is not recursive, `` `is leap year` ``, the two-argument `` `Days in month` ``, `DATE_FROM_DMY`, the accessors and the order of dates are all lowered.
   "Recursive, non-linear" was half stale: `Date` and `YMD` (`daydate.l4:76`, `:165`) are refused, but because they go through a day number, not because the rest cannot be encoded.
-  The `add months` proofs of the date fixtures settle in 0.03 s to 2 s of z3 4.16.0's CPU time, measured 2026-12-17, the number of months an input among them.
+  The `add months` proofs of the date fixtures settle in under 0.2 s of CPU time on z3 4.8.12 (the one CI's Ubuntu packages) and under 2 s on 4.16.0, measured 2026-12-18, the number of months an input among them.
   The measurement, the list of what is lowered and refused, and the correction of R-V7's statement of the serial epoch (it is not `0001-01-01`: `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365) are in the amendment to R-V7 in `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`.
 
 ## 5. Rulings needed
