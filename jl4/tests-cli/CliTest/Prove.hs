@@ -995,10 +995,11 @@ spec bin = describe "l4 prove" $ do
 
     -- Every clause of the analysis that `l4 prove` can print, each reached
     -- through a local that nothing uses (the lowering never sees it), except L2,
-    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6,
-    -- L7, L12, TERMINATES, REFUSE (its own and a callee's), PURE (POST, FETCH,
-    -- ENV, JSONDECODE, and the ledger's RECORD and RECALL), L9 and DETERMINISTIC.
-    -- Not here: L1, L3, L4 and TOTAL, which the lowering
+    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6
+    -- (the TIME constructor), L7, L12, TERMINATES, REFUSE (its own and a
+    -- callee's), PURE (POST, FETCH, ENV, JSONDECODE, and the ledger's RECORD
+    -- and RECALL), L9 and DETERMINISTIC.
+    -- Not here: L1, L3, L4 and TOTAL, and L6 for DATE_FROM_DMY, which the lowering
     -- encodes and the report leaves out, L8, which the checker rejects, and L11,
     -- which needs a table of constructor fields that this command does not give
     -- the analysis. A clause added to the analysis needs a rule here.
@@ -1778,11 +1779,13 @@ datesSpec bin = describe "dates" $ do
   it "proves and refutes over a DATE with no bound on the year, and the evaluator agrees at each counterexample" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCalendarFixture]
     code `shouldBe` ExitFailure 2
-    forM_ [16, 19, 22, 28, 31, 42] \n -> verdictOf n sout `shouldBe` "proved"
-    forM_ [13, 25, 35, 39, 45] \n -> do
+    forM_ [16, 19, 22, 28, 31, 42, 55] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [13, 25, 35, 39, 45, 58] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
-    sout `shouldSatisfy` ("coverage: 11 #ASSERT: 0 decided by evaluation, not re-proved; 11 obligations: 6 proved, 5 refuted, 0 unknown" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 13 #ASSERT: 0 decided by evaluation, not re-proved; 13 obligations: 7 proved, 6 refuted, 0 unknown" `isInfixOf`)
+    -- a rule of the file that builds a date from a number is not refused by the safety check
+    unwords (rowFor 58 sout) `shouldSatisfy` ("the assertion raises there: DATE_FROM_DMY expects integer year" `isInfixOf`)
     -- "every date's year is at least 1" is false only at a year before 1
     unwords (rowFor 13 sout) `shouldSatisfy` ("counterexample: d = DATE_FROM_DMY OF" `isInfixOf`)
     Output _ jout _ <- runL4 bin ["prove", "--solver", "z3", datesCalendarFixture, "--json"]

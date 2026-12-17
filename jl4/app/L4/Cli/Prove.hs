@@ -602,7 +602,12 @@ proveWith opts evalConfig = do
           safety = safetyIssues tc
           ownDecides = Set.fromList [ getUnique r | MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) tc.module' ]
           MkModule _ entryUri _ = tc.module'
-          lowered = [ (r, e, classify entryUri env outcomes safety r e) | (r, e) <- asserts ]
+          -- the calls of DATE_FROM_DMY in this file, by where they are: the safety
+          -- analysis's L6 names one by its range (see 'classify')
+          dateCalls = Set.fromList
+            [ rg | e@(App _ c _) <- _foldNodeType (: []) tc.module' :: [Expr Resolved]
+                 , getUnique c == dateFromDMYUnique, Just rg <- [rangeOf e] ]
+          lowered = [ (r, e, classify entryUri env outcomes safety dateCalls r e) | (r, e) <- asserts ]
       case opts.proveEmitSmt of
         Just dir -> do
           let cannotWrite (e :: IOException) = do
@@ -678,8 +683,8 @@ proveWith opts evalConfig = do
 -- | Is this @#ASSERT@ an obligation, and if so, its lowering.
 classify
   :: NormalizedUri -> ProveEnv -> Map SrcRange EvalDirectiveValue -> Map Unique [Safety.SafetyIssue]
-  -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
-classify entryUri env outcomes safety mr e = case outcome of
+  -> Set SrcRange -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
+classify entryUri env outcomes safety dateCalls mr e = case outcome of
   Just (Assertion Holds) -> Left (Decided False False "by evaluation: assertion satisfied")
   Just (Assertion Fails) -> Left (Decided True False "by evaluation: assertion failed")
   Just (Assertion a@(FailsBecause _)) -> Left (Decided True False ("by evaluation: " <> oneLine (prettyAssertionOutcome a)))
@@ -722,12 +727,19 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- R-V4: analyzeSafety's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
   -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise.
+  -- refusals otherwise. L6, a date or time built from a value that may not make
+  -- one, is such a side condition for DATE_FROM_DMY, whose lowering is defined
+  -- only where the call makes a date (the same clause for the TIME and DATETIME
+  -- constructors, which the lowering refuses, stays a refusal): the issue is
+  -- told by the range of the call, which is the range of a DATE_FROM_DMY of
+  -- this file ('dateCalls'). Without this, no rule of this file that builds a
+  -- date from a number could be proved at all.
   refusalsIn ob =
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
     , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 
 -- | What the safety analysis found, in the words of a rule author. The analysis
