@@ -1,8 +1,8 @@
--- `l4 prove` writes a FLOOR of a quotient by a whole number and a MODULO by one in
--- SMT Ints where the script reaches a date, by two identities that hold of every
--- number: floor (a / k) = (floor a) div k, and a mod k = (a - floor a) + ((floor a)
--- mod k). This pins that neither the value nor the point at which it raises moves:
--- numbers below zero and numbers that are no whole number are among the claims.
+-- `l4 prove` writes a FLOOR of a quotient and a MODULO in SMT Ints where the script
+-- reaches a date and the divisor is a literal or a name for one, by two identities
+-- that hold of every number a and whole k of 1 or more: floor (a / k) = (floor a)
+-- div k, and a mod k = (a - floor a) + ((floor a) mod k). This pins that neither a
+-- value nor where it raises moves: claims include numbers below zero and not whole.
 -- Each #ASSERT reads a section GIVEN, and each mentions the date d, so that the
 -- script is one that reaches a date.
 IMPORT daydate

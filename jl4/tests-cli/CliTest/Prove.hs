@@ -1979,10 +1979,11 @@ datesSpec bin = describe "dates" $ do
     verdictOf 22 sout `shouldBe` "proved"
     sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
-  -- Where a script reaches a date, a FLOOR of a quotient by a whole number and a
-  -- MODULO by one are written in the Ints (z3 4.8.12 gives no answer on dates
-  -- otherwise); the two identities change neither a value nor where one raises,
-  -- which these pin below zero and at numbers that are no whole number.
+  -- Where a script reaches a date, a FLOOR of a quotient by a literal or a name
+  -- for one, and a MODULO by one, are written in the Ints (with only the dates
+  -- said in Ints, z3 4.8.12 gave no answer in 30 s on six of the date fixtures'
+  -- obligation scripts); the two identities change neither a value nor where one
+  -- raises, which these pin below zero and at numbers that are no whole number.
   it "writes FLOOR and MODULO by a whole number in the Ints where a script reaches a date, with the values and the raises as they were" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesIntArithmeticFixture]
     code `shouldBe` ExitFailure 2

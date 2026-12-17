@@ -23,12 +23,14 @@
 -- and the other accessors do the cast). What the script says of a date itself
 -- (that it is a real one, and the order of two) is said of the Ints, never
 -- through the casts, and where a script reaches a date, a FLOOR of a quotient by
--- a whole number and a MODULO by one are written in the Ints too
--- ('positiveIntegerConstant'): a solver that reads dates through @to_real@ and
--- @to_int@ of a quotient mixes two arithmetics, and z3 4.8.12, the one Ubuntu
--- 24.04 packages, then gives no answer in 60 s on six of the date fixtures'
--- obligation scripts and takes 10.7 s on a seventh; written so, it settles every
--- script of the date fixtures in at most 0.2 s (measured 2026-12-18).
+-- a whole number, and a MODULO by one, are written in the Ints too where the
+-- number is a literal or a name for one ('positiveIntegerConstant'). As the
+-- scripts were written before, saying what a date is and the order of two through
+-- @to_real@, and such a quotient as @to_int@, z3 4.8.12, the one Ubuntu 24.04
+-- packages, gave no answer in 60 s on six of the date fixtures' obligation
+-- scripts and took 10.7 s on a seventh; written as now, it settles every script
+-- of the date fixtures in at most 0.2 s (measured 2026-12-18, on the arm64 build
+-- of that package).
 -- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
@@ -324,8 +326,8 @@ lowerAsking env assertion written = do
   let goal = runIdentity (elaborateExprs (Identity written))
       lower = runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal)
   once <- lower emptyState
-  -- A script that reaches a date writes a FLOOR of a quotient and a MODULO by a
-  -- constant in the Ints, from its first line to its last ('positiveIntegerConstant'):
+  -- A script that reaches a date writes a FLOOR of a quotient and a MODULO, by a
+  -- literal or a name for one, in the Ints throughout ('positiveIntegerConstant'):
   -- whether it reaches one is known only at the end, so it is lowered again.
   -- A script that reaches none is what it was.
   (t, st) <- if (snd once).lsDates then lower emptyState { lsDates = True } else pure once
@@ -628,9 +630,12 @@ useDates = do
 -- SMT-LIB's @mod@, which is floor-modulo for a divisor above zero, as the
 -- evaluator's is, and so a year before zero is read as it is. Everything the
 -- script says of a date is said of its Int fields, not through the casts to
--- Real that a rule's reading of them does ('dayField'), and a rule's own leap
--- test is written as this one is ('positiveIntegerConstant'): the two must
--- meet in one arithmetic, or z3 gives no answer about them.
+-- Real that a rule's reading of them does ('dayField'). A rule's own leap test
+-- is written with @mod@ too where its divisors are literals or names for them
+-- ('positiveIntegerConstant'); where a divisor is not (a parameter, a WHERE
+-- local, a sum), the test stays @to_int@ of a quotient beside this @mod@. z3
+-- 4.16.0 and 4.13.0 answered three such tests of divisibility by 4 at once, one
+-- of each of those divisors (measured 2026-12-18); on 4.8.12 none is measured.
 dateDeclarations :: [SExpr]
 dateDeclarations =
   case parseSExprs (Text.unlines
