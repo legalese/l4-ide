@@ -94,6 +94,33 @@ inertThenActive a b MEANS
         ... "of the purchaser"
         ... b
 
+-- warned, value may change: UNLESS negates its right operand, so a string
+-- under it is not inert
+GIVEN a IS A BOOLEAN
+inertUnless a MEANS
+    NOT a
+        UNLESS "(x)"
+
+-- warned, value may change: strings under an OR and then an AND are not inert
+-- under one connective
+GIVEN a IS A BOOLEAN
+inertMixed a MEANS
+    NOT a
+        .. "s1" ... "s2"
+
+-- warned, rendering only: a run of strings under one OR
+GIVEN a IS A BOOLEAN
+inertOrRun a MEANS
+    NOT a
+        .. "s1"
+        .. "s2"
+
+-- warned: the connective is a ditto, the caret under the AND
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+dittoConnective a b c MEANS
+    NOT (a AND b)
+           ^   c
+
 #EVAL deeperAnd FALSE FALSE
 #EVAL deeperOr FALSE FALSE
 #EVAL groupThenDeeper TRUE TRUE
@@ -102,3 +129,7 @@ inertThenActive a b MEANS
 #EVAL inertOnly FALSE
 #EVAL inertRun FALSE
 #EVAL inertThenActive TRUE FALSE
+#EVAL inertUnless TRUE
+#EVAL inertMixed FALSE
+#EVAL inertOrRun FALSE
+#EVAL dittoConnective FALSE FALSE FALSE

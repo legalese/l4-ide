@@ -452,8 +452,8 @@ DECLARE Applicant
 **Warning:**
 
 ```
-NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the AND on line 5 is no longer part of what this NOT negates.
-Value may change: an operand that is not a string moves out of the NOT.
+NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the AND on line 5 is no longer part of what this NOT negates.
+Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
 This NOT now negates only
 
   `has a permit`
@@ -480,9 +480,9 @@ DECIDE `must apply` IF
         AND `paid the fee`
 ```
 
-**What went wrong:** nothing went wrong in the file, which is still checked and run. What changed is the meaning of the `NOT`. `NOT` binds tighter than `AND`, `OR`, `IMPLIES` and `UNLESS` now ([How far does NOT reach?](../operators/logical.md#how-far-does-not-reach)), so the rule above means "they have no permit, and they paid the fee". Until that change the `AND` on the next line, because it started further right than the `NOT`, was inside it, and the same lines meant "it is not the case that (they have a permit and paid the fee)". The two disagree whenever the person has no permit, and no error told you, so L4 says so here, once for each `NOT` it changed.
+**What went wrong:** nothing went wrong in the file, which is still checked and run. What changed is the meaning of the `NOT`. `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR` now ([How far does NOT reach?](../operators/logical.md#how-far-does-not-reach)), so the rule above means "they have no permit, and they paid the fee". Until that change the `AND` on the next line, because it started further right than the `NOT`, was inside it, and the same lines meant "it is not the case that (they have a permit and paid the fee)". The two disagree whenever the person has no permit, and no error told you, so L4 says so here, once for each `NOT` it changed.
 
-The second line of the message says which of two kinds the change is. "Value may change" means an operand that is not a string moved out of the `NOT`, as above. "Rendering only" means that only quoted strings, such as a label written `... "of the purchaser"`, moved out: an inert string is true under an `AND` and false under an `OR`, so the rule's value cannot change, but the tree does, and a trace, a ladder diagram and `l4 render` show the `NOT` over less.
+The second line of the message says which of two kinds the change is. "Value may change" means that something other than a run of quoted strings moved out of the `NOT`, as above. "Rendering only" means that only quoted strings, such as a label written `... "of the purchaser"`, moved out, joined by one kind of connective, all `AND`-like or all `OR`-like: an inert string is true under an `AND` and false under an `OR`, so the rule's value cannot change, but the tree does, and a trace, a ladder diagram and `l4 render` show the `NOT` over less. A string after `UNLESS`, `IMPLIES`, `RAND` or `ROR`, or a run that mixes `AND` and `OR`, is not that, and is "Value may change". A connective written as a ditto (`^`) is named as the connective it copies.
 
 **How to fix it:** say which reading you meant.
 

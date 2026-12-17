@@ -3622,11 +3622,12 @@ cellLit =
 negation :: Parser (Expr Name)
 negation = do
   current <- Lexer.indentLevel
+  notLine <- currentLine
   e <- attachAnno $
     Not emptyAnno
       <$  annoLexeme (spacedKeyword_ TKNot)
       <*  optional (annoLexeme (spacedKeyword_ TKOf))
-      <*> annoHole (notOperand current)
+      <*> annoHole (notOperand notLine current)
   noteNotReachChange current e
   pure e
 
@@ -3648,16 +3649,22 @@ operatorAtLeast minPrio = do
 -- as tight as the comparisons ('operandChain'), grouped by 'combine' under
 -- the same layout rules as any expression. Its continuations must sit right
 -- of the @NOT@'s column ('cont'), so a comparison on a later line at or left
--- of the @NOT@ is not negated, as before. A @WHERE@ is left to the enclosing
--- expression, which takes it for the whole.
+-- of the @NOT@ is not negated, as before. A @WHERE@ further right than the
+-- @NOT@ belongs to the operand, as it did under the layout scope: the names it
+-- binds are read by the operand and by nothing else, so @z AND NOT z@ with
+-- @WHERE z MEANS b@ under the @NOT@ reads the outer @z@ in the first operand.
+-- (A first draft left every @WHERE@ to the enclosing expression, which moved
+-- those names out of the operand: silent.)
 --
 -- The label idiom of encoded statutes, @NOT "(3)" ... x@, keeps its meaning
--- @NOT ("(3)" AND x)@ (R-NOT-2, Q2 (b)): see 'labelledOperand'.
-notOperand :: Pos -> Parser (Expr Name)
-notOperand p =
-  withIndent GT p $ \ _ ->
-        labelledOperand p
-    <|> tightOperand mixfixChainExpr p
+-- @NOT ("(3)" AND x)@ (R-NOT-2, Q2 (b)): see 'labelledOperand'. @notLine@ is
+-- the line of the @NOT@ keyword.
+notOperand :: Pos -> Pos -> Parser (Expr Name)
+notOperand notLine p =
+  withIndent GT p $ \ _ -> do
+    e <- labelledOperand notLine p <|> tightOperand mixfixChainExpr p
+    mw <- optional (whereExpr p)
+    pure (maybe id id mw e)
 
 -- | An operand chain, in the sense of 'notOperand', from the given head.
 tightOperand :: Parser (Expr Name) -> Pos -> Parser (Expr Name)
@@ -3682,11 +3689,20 @@ operandChain minPrio headP p = do
 -- Ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at
 -- 01:32:48Z), on Q2 (b): the node a label labels is everything the label's
 -- connective joins, across lines, including a block indented under the label.
--- So the labelled node is a chain of every operator at least as tight as the
--- label's own ('operandChain'): after @...@ that is @AND@ and everything
--- tighter, and @NOT "(3)"@ with @... a@ and @... b@ on deeper lines is
--- @NOT ("(3)" AND a AND b)@. A @NOT@ with no label is tight. This is the one
--- place the ruling is read, so that it can be reverted on its own.
+-- The label heads ONE operator chain, grouped by 'combine' under the same
+-- layout rules as any expression, so that the grouping is the one the layout
+-- scope gave it: @NOT "(3)" UNLESS a@ with an @AND b@ on a deeper line, left
+-- of the @UNLESS@, is @NOT (("(3)" UNLESS a) AND b)@, and @NOT "(3)"@ with
+-- @... a@ and @... b@ on deeper lines is @NOT ("(3)" AND a AND b)@.
+--
+-- What goes into the chain: every continuation right of the @NOT@ whose
+-- connective is at least as tight as the label's own, and every continuation
+-- on a LATER line than the @NOT@, whatever its precedence: an @OR b@ indented
+-- under @... a@ is part of the block the label heads. A looser connective on
+-- the @NOT@'s own line is outside: @NOT "(3)" ... x OR y@ is
+-- @(NOT ("(3)" ... x)) OR y@ (the old scope refused that line). A @NOT@ with no
+-- label is tight. This is the one place the ruling is read, so that it can be
+-- reverted on its own.
 --
 -- A label is an inert string, true in an @AND@ and false in an @OR@
 -- ('L4.TypeCheck.setInertContext'), so @(NOT "(3)") ... x@ is not an error:
@@ -3694,17 +3710,36 @@ operandChain minPrio headP p = do
 -- that joined a label under the old scope and not only the ellipsis
 -- (assumed, not ruled: the ruling spells the idiom with @...@, and the old
 -- 'L4.Lint.NotReach' let a label through before @AND@, @OR@, @IMPLIES@ and
--- @UNLESS@ as well). The connective may be on a later line, deeper than the
--- @NOT@, as in @cp-g5-falsidade-documental.l4@ in commons; the node may be a
--- bracket that runs onto deeper lines. A run of labels is read the same way:
+-- @UNLESS@ as well), and a label in brackets, as that lint did. The
+-- connective may be on a later line, deeper than the @NOT@, as in
+-- @cp-g5-falsidade-documental.l4@ in commons; the node may be a bracket that
+-- runs onto deeper lines. A run of labels is read the same way:
 -- @NOT "(a)" ... "(1)" ... x@ is @NOT ("(a)" ... ("(1)" ... x))@.
-labelledOperand :: Pos -> Parser (Expr Name)
-labelledOperand p = try do
-  lbl <- attachAnno (Lit emptyAnno <$> annoHole stringLit)
-  (prio, _, op) <- withIndent GT p \ _ -> operator
-  guard (prio < notOperandPrio)
-  r <- operandChain prio (standingAside mixfixChainOperand) p
-  pure (op lbl r)
+labelledOperand :: Pos -> Pos -> Parser (Expr Name)
+labelledOperand notLine p = try do
+  l <- currentLine
+  lbl <- labelHead
+  joint@MkCont{_prio = labelPrio} <- cont labelConnective mixfixChainOperand p
+  more <- many (cont (connectiveFrom labelPrio) mixfixChainOperand p)
+  pure (combine End l lbl (joint : more))
+  where
+    labelConnective = do
+      r@(prio, _, _) <- operator
+      guard (prio < notOperandPrio)
+      pure r
+    -- as tight as the label's connective, or on a later line than the NOT
+    connectiveFrom labelPrio = do
+      line <- currentLine
+      r@(prio, _, _) <- operator
+      guard (prio >= labelPrio || unPos line > unPos notLine)
+      pure r
+
+-- | The label: a string, or a string in brackets (the old lint took
+-- @NOT ("(3)") ... x@ for the same idiom).
+labelHead :: Parser (Expr Name)
+labelHead =
+      attachAnno (Lit emptyAnno <$> annoHole stringLit)
+  <|> try (paren labelHead)
 
 -- | The transition warning of R-NOT-2 (Q3): the written @NOT@ just parsed is
 -- followed by a connective that starts on a later line than the @NOT@ and
@@ -3722,14 +3757,15 @@ noteNotReachChange current e = case e of
         mnext <- optional (try (lookAhead (spaceOrAnnotations *> anySingle)))
         case mnext of
           Just tok
-            | isConnectiveToken tok.payload
+            -- a ditto (@^@) under a connective is that connective: 'computedPayload'
+            | isConnectiveToken (computedPayload tok)
             , tok.range.start.line > r.start.line
             , tok.range.start.column > unPos current -> do
                 inert <- onlyInertStrings current
                 modify' $ addNotReachChange $
                   Resolve.WithSpan
                     (MkSrcSpan r.start tok.range.end)
-                    (Resolve.MkNotReachChange operand (displayPosToken tok) tok.range.start.line (not inert))
+                    (Resolve.MkNotReachChange operand (displayTokenType (computedPayload tok)) tok.range.start.line (not inert))
           _ -> pure ()
   _ -> pure ()
 
@@ -3741,28 +3777,35 @@ isConnectiveToken = \ case
   _ -> False
 
 -- | Is all that the old scope would have taken after a @NOT@'s operand a run of
--- connectives each followed by a quoted string, and then the end of that
--- scope? Then only inert strings move out of the @NOT@: a string is the
--- identity of its connective, so the rule's value cannot change, though the
--- tree does. Read off the tokens (a connective, a string, and the token after
--- it), looking ahead and consuming nothing, and a doubtful case is 'False',
--- which warns that the value may change. The scope ends at a token on a later
--- line in the @NOT@'s column or left of it, at a bracket or a comma that
--- closes it, or at @THEN@, @ELSE@ or @WHERE@.
+-- connectives of ONE family, each followed by a quoted string, and then the end
+-- of that scope? Then only inert strings move out of the @NOT@: a string is the
+-- identity of its connective (true in an @AND@, false in an @OR@), so the
+-- rule's value cannot change, though the tree does. It is not so where the
+-- strings meet a connective that is not an identity for them: @UNLESS@ negates
+-- its right operand, so an inert string under it is not inert, and a run that
+-- mixes @AND@ and @OR@ (@.. "s1" ... "s2"@) has strings that are true in one
+-- and false in the other. Those, @IMPLIES@, @RAND@ and @ROR@ are 'False'.
+-- Read off the tokens (a connective, a string, and the token after it),
+-- looking ahead and consuming nothing, and a doubtful case is 'False', which
+-- warns that the value may change. The scope ends at a token on a later line in
+-- the @NOT@'s column or left of it, at a bracket or a comma that closes it, or
+-- at @THEN@, @ELSE@ or @WHERE@.
 onlyInertStrings :: Pos -> Parser Bool
-onlyInertStrings current = fromMaybe False <$> optional (try (lookAhead go))
+onlyInertStrings current = fromMaybe False <$> optional (try (lookAhead (go Nothing)))
   where
     next = spaceOrAnnotations *> anySingle
-    go = do
+    go family = do
       conn <- next
-      guard (isConnectiveToken conn.payload && conn.range.start.column > unPos current)
+      guard (isConnectiveToken (computedPayload conn) && conn.range.start.column > unPos current)
+      f <- maybe Applicative.empty pure (connectiveFamily (computedPayload conn))
+      guard (maybe True (== f) family)
       str <- next
-      guard (isStringToken str.payload)
+      guard (isStringToken (computedPayload str))
       after <- optional (try (lookAhead next))
       case after of
         Nothing -> pure True
         Just t
-          | isConnectiveToken t.payload && t.range.start.column > unPos current -> go
+          | isConnectiveToken (computedPayload t) && t.range.start.column > unPos current -> go (Just f)
           | endsScope str t -> pure True
           | otherwise -> pure False
     isStringToken = \ case
@@ -3770,10 +3813,25 @@ onlyInertStrings current = fromMaybe False <$> optional (try (lookAhead go))
       _ -> False
     endsScope str t =
       (t.range.start.line > str.range.end.line && t.range.start.column <= unPos current)
-        || case t.payload of
-             TSymbols s -> s `elem` [TPClose, TComma]
+        || case computedPayload t of
+             TSymbols sym -> sym `elem` [TPClose, TComma]
              TKeywords k -> k `elem` [TKThen, TKElse, TKWhere]
              _ -> False
+
+-- | The connectives for which an inert string is the identity: @AND@ and its
+-- spellings are one family, @OR@ and its spellings the other.
+data ConnectiveFamily = AndFamily | OrFamily
+  deriving stock (Eq)
+
+connectiveFamily :: TokenType -> Maybe ConnectiveFamily
+connectiveFamily = \ case
+  TKeywords TKAnd -> Just AndFamily
+  TOperators TAnd -> Just AndFamily
+  TSymbols TEllipsis -> Just AndFamily
+  TKeywords TKOr -> Just OrFamily
+  TOperators TOr -> Just OrFamily
+  TSymbols TEllipsisOr -> Just OrFamily
+  _ -> Nothing
 
 lam :: Parser (Expr Name)
 lam = do

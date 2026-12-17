@@ -197,10 +197,10 @@ annotationWarningSpan = \ case
 -- what follows the connective is not known here, and is written @…@.
 notReachChangedMessage :: NotReachChange -> Text
 notReachChangedMessage change = Text.unlines
-  [ "NOT binds tighter than AND, OR, IMPLIES and UNLESS, so the " <> conn
+  [ "NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the " <> conn
       <> " on line " <> Text.pack (show change.connectiveLine) <> " is no longer part of what this NOT negates."
   , if change.valueMayChange
-      then "Value may change: an operand that is not a string moves out of the NOT."
+      then "Value may change: what moves out of the NOT is more than quoted text under one AND or one OR."
       else "Rendering only: what moves out of the NOT is quoted text, which does not change a rule's value, but a trace, a ladder diagram and `l4 render` show the NOT over less."
   , "This NOT now negates only"
   , ""
