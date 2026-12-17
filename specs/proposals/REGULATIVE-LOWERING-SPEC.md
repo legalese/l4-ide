@@ -265,6 +265,13 @@ The representatives are **regions**: every recorded event time and every live de
 The boundaries are not optional: the fixture's tie rule (Bob's purchase recorded at _t_ blocks Alice's purchase at _t_) lives at exactly _t_ = 360, TAPAAL's D1 window is the closed interval [360, 480], and both mCRL2 and TAPAAL found the same-second ordering question at 360; a scheme that fires acts only at `clock + 1` never visits _t_ = _r_ and would miss all three (buy-blocker, 2026-10-25; the Petri probe's `explicit_timed.py` enumerated exactly these regions, cross-checked 70/70).
 This is sound when guards compare times only against recorded event times and deadlines, as `permission at` does.
 A fixed grid (`--grid n`) is the fallback for a guard that reads the clock arithmetically (an interest accrual), on the stated condition that every event time and deadline in the fixture is a multiple of _n_: the example's times happen to be multiples of 30, which is the only reason two probes' 30-second grids hit its boundaries.
+**The instant after the last, 2026-12-17 (legalese/l4-ide#1085).**
+Until this date the explorer did not take it when the last instant was a tie with a deadline that only the act's successor holds: it took the instant after the act's window opened, which lies before that tie.
+It now takes one whole instant past the last instant at which anything can change, in a position that holds no deadline and with no `--until`.
+No such instant is taken in a position that holds a deadline: what lies further on is left to the tick, and an extra act past it would add an edge that carries the effect of the lapse.
+This withholds only the extra instant: a position whose deadline has already passed still tries its acts at its clock, as before.
+The tick does not reach everything: legalese/l4-ide#1088 has two contracts where only `--grid 1` finds the position from which every move ends in breach.
+That narrowing is assumed, not ruled.
 The coverage line says which scheme was used.
 **Assumed, not ruled.**
 The explorer therefore keeps the clock out of the state (§4.1) except where a live deadline reads it, and treats "Alice waits" as the tick candidate.

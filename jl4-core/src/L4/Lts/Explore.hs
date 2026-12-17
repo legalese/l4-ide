@@ -83,6 +83,10 @@
 -- would expire the deadline first and the edge would carry the act's name for
 -- the deadline's effect, so a later instant is reached by the tick past the
 -- deadline and then the act, which is the same position with honest labels.
+-- A deadline that only the act's successor holds has no tick to take: in a
+-- position that holds no deadline, with no @--until@, the act is also tried
+-- once past the last instant at which anything can change. What a lapse
+-- behind such a deadline arms can still be missed (legalese/l4-ide#1088).
 module L4.Lts.Explore
   ( -- * Where an exploration starts
     Start (..)
@@ -1268,6 +1272,11 @@ data Window = MkWindow
     -- act is never tried past it, because the machine would expire the
     -- deadline first and the edge would carry the act's name for the
     -- deadline's effect. 'Nothing': no live deadline and no bound
+  , wnDue        :: !Bool
+    -- ^ the position holds a deadline, live, passed or unreadable, so no
+    -- instant past the last boundary is added here: what lies past it is left
+    -- to the tick, where there is one (legalese/l4-ide#1088 has what that
+    -- misses)
   , wnOpen       :: !(Maybe Rational)
     -- ^ the instant the act's own window opens, when the obligation has an
     -- opening edge and its instant is known: before it the act is a nullity
@@ -1324,8 +1333,10 @@ instance Monoid InstantStats where
 -- what happens next, and the tie @t + w = d@ is a case of its own: it is where
 -- two deadlines fall together, and a breach names both parties. So the
 -- instants are the clock; the limit; the act's own opening; every other
--- opening between the clock and the limit; every tie; and one whole instant
--- inside each gap between two of those that has one. Only whole instants
+-- opening between the clock and the limit; every tie; one whole instant
+-- inside each gap between two of those that has one; and, when the position
+-- holds no deadline and there is no --until, one whole instant past the last
+-- of them. Only whole instants
 -- are tried, and the clock where the position stands (contract time is
 -- discrete, T2; the clock is a fraction after a fractional start or after
 -- time passes a fractional deadline).
@@ -1413,7 +1424,29 @@ regionInstants ex w probe = go Map.empty
             , let rep = fromInteger (floor x + 1)
             , rep < y
             , not (any (\ t -> t > x && t < y) (Map.keys tried)) ]
-          wanted = filter (`Map.notMember` tried) (critical <> gapReps)
+          -- With no deadline held and no --until there is no tick to carry
+          -- the act past the last instant at which anything can change, so
+          -- the act is tried there itself. That instant can be a deadline
+          -- only the successor holds (legalese/l4-ide#1085): done after it,
+          -- the act arms an obligation that is already past its deadline.
+          -- A position that holds a deadline gets no such extra instant. A
+          -- tick takes a live or passed one (an unreadable one is named
+          -- untried), and the act is tried again from the state the tick leads
+          -- to; trying it past the last boundary here as well would add edges
+          -- that carry the effect of the lapse under the act's name. (An act
+          -- is still tried at the clock of a position whose deadline has
+          -- already passed, as before.) The tick does not reach everything
+          -- (legalese/l4-ide#1088).
+          -- The boundaries are the named instants, not the instants tried, or
+          -- the search would chase its own last one up to the cap.
+          lastChange = maximum (c : lo : w.wnOtherOpens <> filter inRange early <> ties)
+          beyond =
+            [ fromInteger (floor lastChange + 1)
+            | isNothing w.wnLimit
+            , not w.wnDue
+            , not (any (> lastChange) critical)
+            , not (any (> lastChange) (Map.keys tried)) ]
+          wanted = filter (`Map.notMember` tried) (critical <> gapReps <> beyond)
           room = max 0 (cap - Map.size tried)
           (now, cutOff) = splitAt room wanted
       if null now
@@ -1458,10 +1491,11 @@ regionInstants ex w probe = go Map.empty
 -- tried past the earliest live deadline, and the deadline the first act
 -- starts is that one: a later act's tie is in reach only if the first act was
 -- done early enough, so the sum of both offsets is a boundary of the first
--- act's instants. An act that starts no deadline adds no such boundary: what
--- it leaves behind is a lower bound on the clock, so trying it early reaches
--- everything trying it later does (the offset 0 stays bare, for a deadline
--- fixed in absolute time that only its successor holds).
+-- act's instants. An act that starts no deadline adds no such sum. What tells
+-- its instants apart is the fixed instants themselves (the offset 0 stays bare,
+-- for a deadline fixed in absolute time that only its successor holds) and,
+-- with no deadline and no --until, the region past the last of them
+-- ('regionInstants').
 chainOffsets :: [Rational] -> [Rational] -> [Rational]
 chainOffsets own following = nubOrd (own <> [ o + x | o <- own, o > 0, x <- following ])
 
@@ -2297,6 +2331,7 @@ windowOf ex node pos label live lives own = do
     , wnLabel = label
     , wnClock = c
     , wnLimit = limit
+    , wnDue = any (isJust . snd . snd) lives
     , wnOpen = case ownOpen of
         Just (Right o) -> Just o
         _              -> Nothing
