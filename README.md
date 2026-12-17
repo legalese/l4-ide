@@ -137,7 +137,7 @@ Lean 4 describes itself as "an open-source programming language and proof assist
 In 2026 a number of projects have used it to put law into machine-checkable form.
 Lexifina, whose [global-law](https://github.com/lexifina/global-law) describes itself as "The world's law in git", publishes Lean 4 encodings such as [lean-us-law](https://github.com/lexifina/lean-us-law), which writes the federal law of the United States "in Lean 4, so that a proof checker can check what the text says about itself and find where it fails".
 Other projects have followed that approach for other countries: [lean-canadian-law](https://github.com/richardsondx/lean-canadian-law) calls itself "the Canadian version of what Lexifina did for the United States".
-The independent [Lean Law Map](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
+The independent [Lean Law Map, a world atlas of law in Lean 4](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
 
 The two approaches are built for different jobs.
 
@@ -161,6 +161,36 @@ L4 has been piloted with organizations in both public and private sectors:
 - **Insurance policy analysis** — formalized contracts from major global providers, uncovering payout-formula ambiguities linked to significant claims leakage.
 - **Legislative drafting** — working with government drafting offices on rules-as-code initiatives.
 - **Commercial agreements** — transformed complex fee schedules and payment terms into L4, served via REST for enterprise integration.
+
+## Background Reading
+
+**Published papers.**
+All are in SMU's Institutional Knowledge repository (InK):
+
+- Meng Weng Wong, "Rules as code: Seven levels of digitisation", 2020; a report, not a peer-reviewed paper. [SMU InK](https://ink.library.smu.edu.sg/sol_research/3093)
+- Guido Governatori and Meng Weng Wong, "Defeasible semantics for L4", 2023. [SMU InK](https://ink.library.smu.edu.sg/cclaw/5)
+- Seng Joe Watt, Oliver Goodenough and Meng Weng Wong, "Deontics and time in contracts: An executable semantics for the L4 DSL", JURIX 2023. [SMU InK](https://ink.library.smu.edu.sg/sol_research/4367)
+- Avishkar Mahajan, Martin Strecker, Seng Joe Watt and Meng Weng Wong, "Compliance through model checking", WAICOM 2022. [SMU InK](https://ink.library.smu.edu.sg/cclaw/3)
+- How Khang Lim, Avishkar Mahajan, Martin Strecker and Meng Weng Wong, "Automating defeasible reasoning in law with answer set programming", 2022. [SMU InK](https://ink.library.smu.edu.sg/cclaw/1)
+- Avishkar Mahajan, Martin Strecker and Meng Weng Wong, "User guided abductive proof generation for answer set programming queries", 2022. [SMU InK](https://ink.library.smu.edu.sg/sol_research/3995)
+- Aarne Ranta, Inari Listenmaa, Jerrold Soh and Meng Weng Wong, "An end-to-end pipeline from law text to logical formulas", 2022. [SMU InK](https://ink.library.smu.edu.sg/sol_research/4041)
+- Inari Listenmaa, Maryam Hanafiah, Regina Cheong and Andreas Källberg, "Towards CNL-based verbalization of computational contracts", 2021. [SMU InK](https://ink.library.smu.edu.sg/cclaw/2)
+
+The [Centre for Computational Law collection (2022-2025) on InK](https://ink.library.smu.edu.sg/cclaw/) lists more, including work that is not about L4.
+
+**Drafts.**
+The posts and papers below are drafts, and neither series is published.
+Both live on the `unstable` branch, not on `main`.
+
+- The blog is a series of ten draft posts, [blog/posts/](https://github.com/legalese/l4-ide/tree/unstable/blog/posts) (index: [blog/README.md](https://github.com/legalese/l4-ide/blob/unstable/blog/README.md)).
+  Each post's front matter says `status: draft`, and each opens by saying it is a draft.
+- The papers in preparation are a faceted series about L4, each facet aimed at a different venue, [paper/](https://github.com/legalese/l4-ide/tree/unstable/paper) (index: [paper/README.md](https://github.com/legalese/l4-ide/blob/unstable/paper/README.md)).
+  They are work in progress.
+
+**Related thinking.**
+Michael Bommarito has written two posts on what it takes to put statutes into executable form:
+[what it would mean to compile the law](https://michaelbommarito.com/blog/compiling-the-law/) (7 December 2026) sets out five levels of putting law into a computer, from official source text (his Level 0) to disputed facts, judgment and legal weight (his Level 4), and [what compiling the law actually looks like](https://michaelbommarito.com/blog/what-compiling-the-law-actually-looks-like/) (11 December 2026) is a worked report on compiling Titles 1 to 5 of the US Code.
+His "Level 4" and the L4 language share only a name.
 
 ## Community
 
