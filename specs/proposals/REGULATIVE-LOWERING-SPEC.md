@@ -277,8 +277,9 @@ The state holds no clock, so an arrival at a later clock than the one explored i
 The coverage line now says so, as an `UNTRIED` entry (exit 2), for the states where an arrival was dropped with a countdown moved or a deadline passed and such a day ahead: one written `OF` something, or `BEFORE`, or armed by the lapse of such a deadline.
 It errs towards naming, it does not remove the loss, and it does not see an instant that was never tried.
 Keying the state so that the two stay apart is still to do.
-How readily to name is put to Meng (2026-12-18, not yet ruled): the rule above, or one that does not count `THE ARMING` and `THE JOIN`, which warns far less often and misses more.
-Until then the rule above stands, assumed, not ruled.
+How readily to name: the louder rule above, decided by GM 2026-12-18 on Meng's direction, assumed, not ruled.
+The narrower one, which does not count `THE ARMING` and `THE JOIN`, warned on fewer graphs and found none of the four in the repository's examples that were missing edges.
+Meng, 2026-12-17T20:52:40Z: "The 1096 question is an example of a question you should trust your instincts on and not block on me".
 The coverage line says which scheme was used.
 **Assumed, not ruled.**
 The explorer therefore keeps the clock out of the state (§4.1) except where a live deadline reads it, and treats "Alice waits" as the tick candidate.
