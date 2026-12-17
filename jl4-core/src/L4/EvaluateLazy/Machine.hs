@@ -3463,9 +3463,10 @@ waitingIn = sum . map \ case
 -- number of events handed out when it was dropped. It is called when a
 -- fulfilled alternative settles the choice, and when the stream ends with an
 -- alternative dropped and the other still open; an @ROR@ that ends breached
--- records none. That a side dropped while the other is still open counts as
--- lost is assumed, not ruled, pending PARTICIPATIONTROPHY (NORM-LOG-SPEC
--- §6.1). N18: the dropped alternatives are recorded with the log
+-- records none, so what its sides recorded stays visible (ruled,
+-- PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1). That a side that failed while
+-- the other is still waiting when the stream ends counts as lost is assumed,
+-- not ruled (§6.1). N18: the dropped alternatives are recorded with the log
 -- position and the stamp of the settle, not of each drop.
 -- Nothing reads the record yet: an @ROR@ whose alternatives can write does
 -- not run in step ('heldBackFromStep'), so none of them has written.

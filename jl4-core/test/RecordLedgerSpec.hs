@@ -670,6 +670,7 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
             [res] -> pure [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
             other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
 
+    -- this and the next pin an assumption, not a ruling (NORM-LOG-SPEC §6.1)
     it "a dropped side is recorded when the trace ends with the other still open" $
       drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` [ (0, Nothing) ]
 
@@ -684,6 +685,7 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
       [ [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ] | res <- results ]
         `shouldBe` [ [ (0, Nothing) ] ]
 
+    -- ruled: PARTICIPATIONTROPHY
     it "an ROR that ends breached records nothing" $
       drops [ "  PARTY Q DOES z AT 5", "  PARTY Q DOES z AT 20" ] `shouldReturn` []
 

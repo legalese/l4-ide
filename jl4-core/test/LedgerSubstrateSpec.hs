@@ -120,7 +120,7 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
 
     it "a write also reached by a path that was not dropped is kept" $ do
       skipped (reached [[(1, 1)]] dropping) (writer [(1, 0)]) `shouldBe` False
-      -- from outside every compound too: assumed, not ruled, pending CURTAINCALL
+      -- from outside every compound too: ruled, CURTAINCALL
       skipped (reached [[]] dropping) (writer [(1, 0)]) `shouldBe` False
 
     it "a write is skipped when every path that reached it was dropped" $
