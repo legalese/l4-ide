@@ -2767,6 +2767,7 @@ An inert string is the identity of its connective, true in an `AND` and false in
 It is not so for a string under `UNLESS`, which negates its right operand (`NOT a` with `UNLESS "(x)"` on a deeper line was `TRUE` for `a = TRUE` and is `FALSE`), nor for a run that mixes the two (`NOT a` with `.. "s1" ... "s2"`, `FALSE` for every input before and `TRUE` after), nor under `IMPLIES`, `RAND` or `ROR`; the semantics review found that the first draft called the first two "Rendering only".
 A doubtful case is "Value may change".
 The connective may be a ditto: `NOT (a AND b)` with `^   c` under the `AND` was not warned in the first draft, because the token is a copy (`TCopy (Just AND)`) and was tested as written; it is now read through `computedPayload`, and named as the connective it copies.
+A `NOT` whose operand ends in a `WHERE` is not warned: `NOT x` with `WHERE x MEANS a` and then `AND b` on deeper lines has the same tree on the prerelease, where the `WHERE` ended the `NOT`'s scope, so the `AND` was never inside the `NOT` and the warning's claim of an old reading `NOT (x AND …)` was false (a re-review found it; `afterWhere` in `not-ok/nlg/not-reach-changed.l4` and a row of `NotTightSpec`).
 The message names every connective the warning fires for: AND, OR, IMPLIES, UNLESS, RAND and ROR (the two ellipses and `&&`, `||` and `=>` are spellings of these).
 It is built from the same facts the census used: a connective is "reached over" under the old rule exactly when it was right of the `NOT`'s column, and on the `NOT`'s own line the old rule was an error, so there is nothing to warn about.
 One case the old refusal let through is warned too, because it changes meaning in the same silent way: a multi-line operand followed on its last line by a connective, `NOT (a` ⏎ `OR b) AND c`.
@@ -2776,6 +2777,7 @@ Assumed, not ruled: "for one release" is not enforced by the build; removing `no
 **A `NOT` in a one-line directive.**
 `#EVAL NOT FALSE` with `AND FALSE` on the next line, right of the `NOT`, was `NOT (FALSE AND FALSE)`, that is `TRUE`, under the layout scope.
 It is now `parse/unexpected-AND`, with no transition warning, and it cannot be made to read as `(NOT FALSE) AND FALSE` with `lint/not-reach-changed`.
+This input is not the same as `#EVAL TRUE` with `AND FALSE` on the next line, which the prerelease refuses too: here the `NOT`'s layout scope carried the directive onto the next line on the prerelease, which gave `TRUE`, and the new `l4` refuses it, loudly.
 `#EVAL`, `#EVALTRACE`, `#CHECK`, `#CONTRACT` and `#ASSERT` read their expression with `singleLineExpr`, which takes an operator only on the line the expression began on, or after a `# ` marker (`singleLineExpressionCont`); `#EVAL TRUE` with `AND FALSE` on the next line is the same parse error in the prerelease.
 The `NOT`'s layout scope was the one way an operand of a directive could reach a later line, so the new error is the directive's own line rule applied, and not a new rule; to make the directive read a later line would change that rule for every directive.
 A parse error discards the parser's warnings, so none can accompany it.

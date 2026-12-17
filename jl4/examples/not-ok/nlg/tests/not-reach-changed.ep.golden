@@ -121,6 +121,13 @@ dittoConnective a b c MEANS
     NOT (a AND b)
            ^   c
 
+-- not warned: the WHERE ended the old scope, so the AND was never inside the NOT
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN
+afterWhere a b MEANS
+    NOT x
+      WHERE x MEANS a
+      AND b
+
 #EVAL deeperAnd FALSE FALSE
 #EVAL deeperOr FALSE FALSE
 #EVAL groupThenDeeper TRUE TRUE
@@ -133,3 +140,4 @@ dittoConnective a b c MEANS
 #EVAL inertMixed FALSE
 #EVAL inertOrRun FALSE
 #EVAL dittoConnective FALSE FALSE FALSE
+#EVAL afterWhere FALSE TRUE
