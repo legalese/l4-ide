@@ -245,49 +245,65 @@ describe('Runner', () => {
     )
     const runner = build()
     const done = runner.run()
-    await sendCommand(root, SID, {
-      type: 'message',
-      turnId: 't1',
-      text: 'Draft it',
-    })
-    await waitUntil(
-      async () =>
-        (await readEvents(stateDir)).some((e) => e.type === 'ask-user'),
-      5_000,
-      'ask-user'
-    )
-    assert.equal((await lease()).state, 'waiting')
-    const ask = (await readEvents(stateDir)).find(
-      (e) => e.type === 'ask-user'
-    ) as CloudEvent & {
-      callId: string
-      turnId: string
-      conversationId: string
+    try {
+      await sendCommand(root, SID, {
+        type: 'message',
+        turnId: 't1',
+        text: 'Draft it',
+      })
+      await waitUntil(
+        async () =>
+          (await readEvents(stateDir)).some((e) => e.type === 'ask-user'),
+        5_000,
+        'ask-user'
+      )
+      // The event and the lease are separate files, each written through its
+      // own queue (temp file, fsync, rename) the moment the question is
+      // asked, with no order between them: the event can be published while
+      // the lease still says `busy`. Wait for the lease, bounded.
+      await waitUntil(
+        async () => (await lease()).state === 'waiting',
+        5_000,
+        "the lease to say 'waiting' after the ask-user event"
+      )
+      const ask = (await readEvents(stateDir)).find(
+        (e) => e.type === 'ask-user'
+      ) as CloudEvent & {
+        callId: string
+        turnId: string
+        conversationId: string
+      }
+      assert.deepEqual(
+        [ask.callId, ask.turnId, ask.conversationId],
+        ['ask1', 't1', 'conv2']
+      )
+      await sendCommand(root, SID, {
+        type: 'answer',
+        callId: 'ask1',
+        answer: '2026',
+      })
+      await waitUntil(
+        async () => (await readEvents(stateDir)).some((e) => e.type === 'done'),
+        5_000,
+        'done'
+      )
+      const toolResult = aiServer.chatRequests()[1]!.body.messages as Array<{
+        role: string
+        content: string
+      }>
+      assert.match(toolResult[0]!.content, /2026/)
+      await sendCommand(root, SID, { type: 'stop' })
+      assert.equal(await done, 'stop')
+      const t = types(await readEvents(stateDir))
+      assert.ok(t.includes('state:waiting'))
+      assert.equal(t.at(-1), 'state:sleeping')
+    } finally {
+      // Whatever failed above, end the runner before afterEach removes its
+      // folder: left running it keeps writing there (ENOENT, reported
+      // against a later test or the whole file).
+      await runner.shutdown('stop')
+      await done.catch(() => undefined)
     }
-    assert.deepEqual(
-      [ask.callId, ask.turnId, ask.conversationId],
-      ['ask1', 't1', 'conv2']
-    )
-    await sendCommand(root, SID, {
-      type: 'answer',
-      callId: 'ask1',
-      answer: '2026',
-    })
-    await waitUntil(
-      async () => (await readEvents(stateDir)).some((e) => e.type === 'done'),
-      5_000,
-      'done'
-    )
-    const toolResult = aiServer.chatRequests()[1]!.body.messages as Array<{
-      role: string
-      content: string
-    }>
-    assert.match(toolResult[0]!.content, /2026/)
-    await sendCommand(root, SID, { type: 'stop' })
-    assert.equal(await done, 'stop')
-    const t = types(await readEvents(stateDir))
-    assert.ok(t.includes('state:waiting'))
-    assert.equal(t.at(-1), 'state:sleeping')
   })
 
   test('parks when the key chain ends, keeping queued commands for later', async () => {
