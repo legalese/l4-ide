@@ -88,6 +88,7 @@
 <div class="tool-card" class:expanded data-export={func.name}>
   <button
     class="card-header"
+    class:nav-link={onReveal !== undefined}
     onclick={(e: MouseEvent) => {
       if ((e.metaKey || e.ctrlKey) && onReveal) onReveal()
       else toggle()
@@ -97,7 +98,7 @@
     {#if func.srcLine}
       <span class="source-location">{func.srcLine}:</span>
     {/if}
-    <span class="func-name">{func.name}</span>
+    <span class="func-name nav-name">{func.name}</span>
     {#if func.isDefault}
       <span class="badge default-badge">DEFAULT</span>
     {/if}

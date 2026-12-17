@@ -424,6 +424,7 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <span
       class="head"
+      class:nav={onreveal !== undefined}
       title={model.head}
       role="presentation"
       onclick={(e) => {
@@ -715,6 +716,12 @@
     text-overflow: ellipsis;
     white-space: pre;
     min-width: 0;
+  }
+  /* while Cmd or Ctrl is held (`nav-key` on the page, set by the app), the head shows the
+     click goes to the rule, as the editor's go-to-definition does */
+  :global(:root.nav-key) .head.nav:hover {
+    cursor: pointer;
+    text-decoration: underline;
   }
   .head .keyword,
   .head .directive {

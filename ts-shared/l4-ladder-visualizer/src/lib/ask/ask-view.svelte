@@ -281,6 +281,9 @@
 
 <style>
   .l4-ask {
+    /* the theme's light or dark, so native controls (a date field's calendar icon and
+       picker, a list's menu) match it, as in the decision graph */
+    color-scheme: light;
     --ask-bg: var(--vscode-editor-background, #ffffff);
     --ask-ink: var(--vscode-editor-foreground, #1f2328);
     --ask-muted: var(--vscode-descriptionForeground, #6e7781);
@@ -301,6 +304,10 @@
     font-size: 13px;
     color: var(--ask-ink);
     background: var(--ask-bg);
+  }
+  :global(body.vscode-dark) .l4-ask,
+  :global(body.vscode-high-contrast:not(.vscode-high-contrast-light)) .l4-ask {
+    color-scheme: dark;
   }
   .column {
     max-width: 580px;

@@ -3293,7 +3293,7 @@
   }
   .render-tray-format:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   /* Matches the deployment Integrate popover's install buttons. */
   .render-tray-cta {
@@ -3373,7 +3373,7 @@
     opacity: 1;
   }
   .render-check:focus-within .toggle {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .visually-hidden {
@@ -3415,7 +3415,7 @@
   }
   .ai-prefs-input:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   .ai-policy-row {
     display: flex;

@@ -243,11 +243,10 @@
       rgba(128, 128, 128, 0.25)
     );
   }
-  /* Focus rings are crimson, as everywhere in the webview (app.css):
-     VS Code sets --vscode-focusBorder (blue) on <html> itself, so the
-     variable can't be rebranded and isn't used here. */
+  /* Focus rings are in the text's colour, as everywhere in the webview
+     (app.css). */
   .new-session:focus-visible {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .new-session svg {
@@ -278,7 +277,7 @@
     cursor: pointer;
   }
   .section-head:focus-visible {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: -1px;
   }
   .chevron {
@@ -346,7 +345,7 @@
     background: var(--vscode-list-hoverBackground);
   }
   .row-main:focus-visible {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: -1px;
   }
   .row-text {
@@ -435,7 +434,7 @@
     color: var(--vscode-errorForeground, #d7263d);
   }
   .row-action:focus-visible {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: -1px;
   }
 </style>

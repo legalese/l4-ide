@@ -36,7 +36,9 @@
   role="presentation"
 >
   <span class="pat">{data.pattern}</span>{#if data.binds}<span class="bind"
-      >&nbsp;{data.binds}</span
+      >{#each data.binds.split(' ') as name, i (i)}&nbsp;<span class="name"
+          >{name}</span
+        >{/each}</span
     >{/if}{#if data.covers}<span class="cov">&nbsp;·&nbsp;{data.covers}</span
     >{/if}
 </div>
@@ -70,6 +72,9 @@
   }
   .bind {
     font-weight: 400;
+  }
+  /* each name underlined, not the space before it */
+  .bind .name {
     text-decoration: underline dotted;
     text-underline-offset: 3px;
   }
