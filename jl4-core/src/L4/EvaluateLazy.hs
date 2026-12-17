@@ -394,6 +394,7 @@ withFreshLedger m = do
   freshParty <- liftIO (newIORef Nothing)
   freshNotes <- liftIO (newIORef mempty)
   freshPresumed <- liftIO (newIORef emptyPresumedLog)
+  freshWritten <- liftIO (newIORef Map.empty)
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshMuted <- liftIO (newIORef 0)
@@ -401,7 +402,7 @@ withFreshLedger m = do
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -776,6 +777,9 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         <$> traverse (traverse showEvent) store.ownLedgers
         <*> traverse showEvent store.officialLedger
         <*> traverse showEvent store.normLedger
+        <*> pure store.nextSerial
+        <*> pure store.reachedBy
+        <*> pure store.dropped
 
     -- Per row, so that one field that cannot be evaluated hides its own
     -- row's value and nothing else. The catch is at the directive boundary,
@@ -1861,6 +1865,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   -- LED: the display pass's own budget, stopped until it forces a row
   displaySteps   <- newIORef (-1)
   presumable <- newIORef IntMap.empty
+  writtenThunks <- newIORef Map.empty
   instantSupply <- newIORef 0
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
@@ -1890,7 +1895,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , presume = evalConfig.presumeDefaults
     , requestRecord = evalConfig.requestRecord
       -- filled by 'withDefaultsKnown' for a module run
-    , presumableDefs = Map.empty, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
+    , presumableDefs = Map.empty, writtenThunks, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
     , answerInJust = evalConfig.answerInJust, maxFrameDepth
     , tracePostprocessor = evalConfig.tracePostprocessor
     }

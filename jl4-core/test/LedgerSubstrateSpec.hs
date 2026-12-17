@@ -7,16 +7,25 @@
 -- last-write-wins and the empty-ledger base case.
 module LedgerSubstrateSpec (spec) where
 
+import qualified Data.IntMap.Strict as IntMap
+import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 
 import L4.Evaluate.Ledger
   ( Ledger
   , LedgerEvent' (..)
+  , LedgerStore' (..)
   , Provenance (..)
+  , Settle (..)
+  , emptyStore
   , readCell
+  , skipped
   , snapshot
+  , storeDrop
+  , storeReach
   )
-import L4.Evaluate.ValueLazy (Value (..), WHNF)
+import L4.Evaluate.ValueLazy (Reference (..), Value (..), WHNF)
+import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupWritten, registerWritten)
 import L4.TemporalContext (initialTemporalContext)
 import L4.EvaluateLazy
   ( Eval
@@ -35,7 +44,7 @@ fixedNow :: UTCTime
 fixedNow = UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0)
 
 prov :: Provenance
-prov = MkProvenance { party = "tester", source = "LedgerSubstrateSpec", txTime = fixedNow, vtFrom = Nothing, writeCtx = initialTemporalContext fixedNow, operand = [] }
+prov = MkProvenance { party = "tester", source = "LedgerSubstrateSpec", txTime = fixedNow, vtFrom = Nothing, writeCtx = initialTemporalContext fixedNow, operand = [], serial = 0 }
 
 -- 273.15 K = 0 degrees Celsius. 'ValNumber' needs no 'Reference', so it is a
 -- valid 'WHNF' (= 'Value Reference') for any element type.
@@ -95,3 +104,60 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
     ledger <- run currentLedger
     Map.size (snapshot ledger) `shouldBe` 0
     fmap showVal (readCell ["anything"] ledger) `shouldBe` Nothing
+
+  -- NORM-LOG-SPEC N18 follow-up (TIMESHARE), over hand-built stores. A path
+  -- is a list of (compound scope, operand index), innermost first
+  describe "which writes a settled ROR leaves for no operand (N18 follow-up, TIMESHARE)" $ do
+    let writer path = prov {operand = path, serial = 7}
+        reached paths store = foldr (\ p -> storeReach p (IntSet.singleton 7)) store paths
+        dropping = storeDrop Nothing [(1, 0)] emptyStore
+
+    it "nothing is skipped while nothing is dropped" $
+      skipped (reached [[(1, 1)]] emptyStore) (writer [(1, 0)]) `shouldBe` False
+
+    it "a write on a dropped path is skipped" $
+      skipped dropping (writer [(1, 0)]) `shouldBe` True
+
+    it "a write also reached by a path that was not dropped is kept" $ do
+      skipped (reached [[(1, 1)]] dropping) (writer [(1, 0)]) `shouldBe` False
+      -- from outside every compound too: ruled, CURTAINCALL
+      skipped (reached [[]] dropping) (writer [(1, 0)]) `shouldBe` False
+
+    it "a write is skipped when every path that reached it was dropped" $
+      skipped (reached [[(1, 1)]] (storeDrop Nothing [(1, 1)] dropping)) (writer [(1, 0)]) `shouldBe` True
+
+    it "a write outside every compound is never skipped" $
+      skipped dropping (writer []) `shouldBe` False
+
+    it "a path inside a dropped alternative is dropped with it" $
+      skipped dropping (writer [(2, 1), (1, 0)]) `shouldBe` True
+
+    it "another write's reaches do not count" $
+      skipped (storeReach [(1, 1)] (IntSet.singleton 8) dropping) (writer [(1, 0)]) `shouldBe` True
+
+    it "a path keeps the position it first reached a write at, and an alternative its first settle" $ do
+      let first = storeReach [(1, 1)] (IntSet.singleton 7) emptyStore {nextSerial = 3}
+          again = storeReach [(1, 1)] (IntSet.singleton 7) first {nextSerial = 9}
+          settled = storeDrop (Just 2) [(1, 0)] again
+          resettled = storeDrop (Just 5) [(1, 0)] settled {nextSerial = 12}
+      fmap Map.toList (IntMap.lookup 7 again.reachedBy) `shouldBe` Just [([(1, 1)], 3)]
+      Map.toList resettled.dropped `shouldBe` [((1, 0), MkSettle {stPosition = 9, stStamp = Just 2})]
+
+  -- NORM-LOG-SPEC N18: the thunks a write came through, found by the whole
+  -- address and the pointer
+  it "forgetting a thunk's writes takes that thunk, not another at its address" $ do
+    result <- runEvalAction cfg $ do
+      a <- allocateValue celsiusZero
+      b <- allocateValue absoluteZero
+      let twin = MkReference a.address b.pointer
+      registerWritten a (IntSet.singleton 3)
+      forgetWritten twin
+      kept <- lookupWritten a
+      missed <- lookupWritten twin
+      forgetWritten a
+      gone <- lookupWritten a
+      pure (kept, missed, gone)
+    case result of
+      Left e -> expectationFailure ("unexpected Eval exception: " <> show e)
+      Right seen -> seen `shouldBe` (Just (IntSet.singleton 3), Nothing, Nothing)
+

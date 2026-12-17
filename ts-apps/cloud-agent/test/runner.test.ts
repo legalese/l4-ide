@@ -245,49 +245,65 @@ describe('Runner', () => {
     )
     const runner = build()
     const done = runner.run()
-    await sendCommand(root, SID, {
-      type: 'message',
-      turnId: 't1',
-      text: 'Draft it',
-    })
-    await waitUntil(
-      async () =>
-        (await readEvents(stateDir)).some((e) => e.type === 'ask-user'),
-      5_000,
-      'ask-user'
-    )
-    assert.equal((await lease()).state, 'waiting')
-    const ask = (await readEvents(stateDir)).find(
-      (e) => e.type === 'ask-user'
-    ) as CloudEvent & {
-      callId: string
-      turnId: string
-      conversationId: string
+    try {
+      await sendCommand(root, SID, {
+        type: 'message',
+        turnId: 't1',
+        text: 'Draft it',
+      })
+      await waitUntil(
+        async () =>
+          (await readEvents(stateDir)).some((e) => e.type === 'ask-user'),
+        5_000,
+        'ask-user'
+      )
+      // The event and the lease are separate files, each written through its
+      // own queue (temp file, fsync, rename) the moment the question is
+      // asked, with no order between them: the event can be published while
+      // the lease still says `busy`. Wait for the lease, bounded.
+      await waitUntil(
+        async () => (await lease()).state === 'waiting',
+        5_000,
+        "the lease to say 'waiting' after the ask-user event"
+      )
+      const ask = (await readEvents(stateDir)).find(
+        (e) => e.type === 'ask-user'
+      ) as CloudEvent & {
+        callId: string
+        turnId: string
+        conversationId: string
+      }
+      assert.deepEqual(
+        [ask.callId, ask.turnId, ask.conversationId],
+        ['ask1', 't1', 'conv2']
+      )
+      await sendCommand(root, SID, {
+        type: 'answer',
+        callId: 'ask1',
+        answer: '2026',
+      })
+      await waitUntil(
+        async () => (await readEvents(stateDir)).some((e) => e.type === 'done'),
+        5_000,
+        'done'
+      )
+      const toolResult = aiServer.chatRequests()[1]!.body.messages as Array<{
+        role: string
+        content: string
+      }>
+      assert.match(toolResult[0]!.content, /2026/)
+      await sendCommand(root, SID, { type: 'stop' })
+      assert.equal(await done, 'stop')
+      const t = types(await readEvents(stateDir))
+      assert.ok(t.includes('state:waiting'))
+      assert.equal(t.at(-1), 'state:sleeping')
+    } finally {
+      // Whatever failed above, end the runner before afterEach removes its
+      // folder: left running it keeps writing there (ENOENT, reported
+      // against a later test or the whole file).
+      await runner.shutdown('stop')
+      await done.catch(() => undefined)
     }
-    assert.deepEqual(
-      [ask.callId, ask.turnId, ask.conversationId],
-      ['ask1', 't1', 'conv2']
-    )
-    await sendCommand(root, SID, {
-      type: 'answer',
-      callId: 'ask1',
-      answer: '2026',
-    })
-    await waitUntil(
-      async () => (await readEvents(stateDir)).some((e) => e.type === 'done'),
-      5_000,
-      'done'
-    )
-    const toolResult = aiServer.chatRequests()[1]!.body.messages as Array<{
-      role: string
-      content: string
-    }>
-    assert.match(toolResult[0]!.content, /2026/)
-    await sendCommand(root, SID, { type: 'stop' })
-    assert.equal(await done, 'stop')
-    const t = types(await readEvents(stateDir))
-    assert.ok(t.includes('state:waiting'))
-    assert.equal(t.at(-1), 'state:sleeping')
   })
 
   test('parks when the key chain ends, keeping queued commands for later', async () => {
@@ -389,6 +405,12 @@ describe('Runner', () => {
     // A newer run is started (the API passed this one over).
     await claimDevRun(root, SID)
     assert.equal(await done, 'superseded')
+    // The stop refuses every write that starts after it. A renewal that had
+    // passed the fence just before is already under way (it takes long when
+    // the disk is slow) and lands. Take the snapshot once the lease's write
+    // queue has drained; nothing new joins it (see 'a write under way when
+    // the run is superseded lands' in relay.test.ts).
+    await runner.lease['writing'].catch(() => undefined)
     const events = await readEvents(stateDir)
     const leaseAfter = await lease()
     const sessionAfter = await session()
@@ -425,6 +447,61 @@ describe('Runner', () => {
     assert.ok(order.lastIndexOf('events') < order.lastIndexOf('lease'))
     assert.ok(((await lease()).expiresAt as number) <= Date.now())
     assert.throws(() => fence.check('events'))
+  })
+
+  test('a shutdown asked for while the run is starting ends it before it runs', async () => {
+    // A SIGTERM that lands after the signal handlers are installed and
+    // before run() reaches 'running' finds nothing to stop. The start must
+    // then not go on: no events, no session.json update, no key chain, no
+    // plugin, no commands, and the lease it wrote is left expired.
+    class ShutdownWhileStarting extends Fence {
+      onFirstRenewal: (() => void) | undefined
+      // run() arms the fence after its checks and before its first lease.
+      override renewed(expiresAt: number): void {
+        super.renewed(expiresAt)
+        const f = this.onFirstRenewal
+        this.onFirstRenewal = undefined
+        f?.()
+      }
+    }
+    const fence = new ShutdownWhileStarting()
+    const calls: string[] = []
+    const runner = build({
+      fence,
+      plugins: [
+        {
+          name: 'probe',
+          start: async () => {
+            calls.push('start')
+          },
+          beforeExit: async () => {
+            calls.push('beforeExit')
+          },
+        },
+      ],
+    })
+    fence.onFirstRenewal = () => void runner.shutdown('sigterm')
+    // A queued message: a harness that went on to run would start its turn.
+    await sendCommand(root, SID, { type: 'message', turnId: 't1', text: 'go' })
+    const done = runner.run()
+    try {
+      assert.equal(await done, 'sigterm')
+      await new Promise((r) => setTimeout(r, 150))
+      assert.equal((await session()).status, 'new')
+      assert.deepEqual(await readEvents(stateDir), [])
+      assert.equal(aiServer.requests.length, 0)
+      assert.deepEqual(calls, [])
+      assert.equal(chain.started, 0)
+      assert.equal(l4.disposed, true)
+      const l = await lease()
+      assert.equal(l.taskId, 'task-1')
+      assert.ok((l.expiresAt as number) <= Date.now())
+      assert.throws(() => fence.check('events'))
+    } finally {
+      // Without the fix the runner is running by now.
+      await runner.shutdown('stop')
+      await done.catch(() => undefined)
+    }
   })
 
   test('parks at start when the first renewal fails', async () => {

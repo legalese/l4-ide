@@ -1,6 +1,7 @@
 module TemporalContextSpec (spec) where
 
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import qualified Data.IntSet as IntSet
 import L4.TemporalContext
   ( CtxReads (..)
   , EvalClause (..)
@@ -95,10 +96,14 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
         , crRuleValidTime = NotRead
         , crLedgerWrite = False
         , crLedgerRead = False
+        , crWrites = mempty
         }
 
   it "hasReads distinguishes empty from non-empty" $ do
     hasReads noReads `shouldBe` False
+    -- NORM-LOG-SPEC N18: the writes a force was served decide nothing about
+    -- caching, so a force with nothing else must not look like a read
+    hasReads noReads {crWrites = IntSet.singleton 0} `shouldBe` False
     hasReads sysOnly `shouldBe` True
     hasReads tzOnly `shouldBe` True
 
@@ -156,6 +161,7 @@ validForSpec = describe "validFor" $ do
             , crRuleValidTime = NotRead
             , crLedgerWrite = False
             , crLedgerRead = False
+            , crWrites = mempty
             }
         withTz = ambient { tcDocumentTimezone = Just "Etc/UTC" }
     validFor withTz fp `shouldBe` True
