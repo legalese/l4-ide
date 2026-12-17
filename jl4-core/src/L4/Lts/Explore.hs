@@ -351,6 +351,12 @@ data ReadSites = MkReadSites
     -- ^ the rules with no inputs whose answer depends on a ledger read,
     -- directly or through another rule: the main module's, and those of the
     -- modules it imports that it reaches by name ('reachableRules')
+  , rsDatedDue   :: !(Set SrcRange)
+    -- ^ the obligations (by their action's place in the source) whose deadline
+    -- may be fixed in absolute time: @BEFORE date@, or @WITHIN d OF …@
+  , rsDatedOpen  :: !(Set SrcRange)
+    -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
+    -- operand is not a literal number, which may be a date
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
@@ -375,9 +381,22 @@ readSitesOf main imported = MkReadSites
       [ (u, nameToText n)
       | (Def u n, [], _) <- rules
       , Set.member u readers ]
+  , rsDatedDue = Set.fromList
+      [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
+  , rsDatedOpen = Set.fromList
+      [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
+    datedDue = \ case
+      MkBefore _ _ -> True
+      MkDeadline _ _ anchor -> isJust anchor
+    -- every anchor counts, the three lifecycle ones too: @OF THE ARMING@
+    -- counts from when the ENCLOSING obligation was armed, which at the outset
+    -- is a fixed day (a review found the miss when it was left out)
+    datedOpen (MkOpening _ offset anchor) = isJust anchor || case offset of
+      Lit _ (NumericLit _ _) -> False
+      _ -> True
     everyExpr = concatMap exprsOf (main : imported)
     -- every name in the modules, however it is spelt, as 'readers' below
     scoped r = getUnique r `elem` [TypeCheck.evalAsOfSystemTimeUnique, TypeCheck.evalUnderValidTimeUnique]
@@ -846,6 +865,16 @@ data KeyNotes = MkKeyNotes
   , knAnswersByForm :: ![Text]
     -- ^ ledger-reading rules with no inputs whose answer has no literal
     -- form (a function, say), compared by its printed form
+  , knHeld          :: ![Maybe Rational]
+    -- ^ the instants of the live deadlines, then of the openings, obligation by
+    -- obligation in the residual's order, so that two positions with one key
+    -- line up. The key keeps their order and which have passed, not the instants
+  , knPassed        :: !Bool
+    -- ^ the clock has passed a live deadline
+  , knDated         :: ![Rational]
+    -- ^ the instants of the live deadlines and openings the source writes
+    -- against something ('rsDatedDue', 'rsDatedOpen'): the ones that may be
+    -- fixed in absolute time, however the obligation came into force
   }
 
 -- | Everything one exploration shares.
@@ -870,6 +899,16 @@ data Explorer = MkExplorer
     -- ('chainsLeftOut')
   , exRecords    :: !(IORef [ActRecord])
     -- ^ every act whose instants were chosen, newest first
+  , exHeld       :: !(IORef (Map Int [Maybe Rational]))
+    -- ^ per state, 'knHeld' of the earliest visit queued ('acBest')
+  , exLate       :: !(IORef (Map Int Rational))
+    -- ^ the states reached again at a later clock, and dropped, where the two
+    -- visits may differ ('lateClockNotes'), each with the clock explored
+  , exDated      :: !(IORef (Map Int (Set Rational)))
+    -- ^ per state, 'knDated' of every visit
+  , exArmed      :: !(IORef (Set Rational))
+    -- ^ the instants a lapse of a dated deadline armed: fixed too, though the
+    -- source writes them as a bare @WITHIN@
   }
 
 -- | One act in one state, as its instants were chosen, and what its probes
@@ -935,11 +974,17 @@ stateKey ex pos = do
       waiting = waitingLines True pos [ d | (_, d) <- deadlines ] openings
   pure ( MkStateKey {skResidual = residual <> waitingText waiting, skLedger = cells, skCafs = map (second fst) cafs, skClock = clock}
        , MkKeyNotes
-           { knMergedByName = merged
+           { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
+           , knPassed = or [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
+           , knDated =
+               [ d | (raw, Just (Right d)) <- deadlines, dated ex.exSites.rsDatedDue raw ]
+                 <> [ o | (raw, Just (Right o)) <- zip (obligationsOf pos) openings, dated ex.exSites.rsDatedOpen raw ]
+           , knMergedByName = merged
            , knDropped = dropped
            , knUnspellable = unspellable
            , knAnswersByForm = [ name | (name, (_, False)) <- cafs ] } )
   where
+    dated sites raw = maybe False (`Set.member` sites) (rangeOf raw.roAction)
     -- A rule whose answer is a contract is keyed by the contract's printed
     -- source form: its own RECALLs run under events, not when it is forced,
     -- and a rule that chose one contract or another by a RECALL prints
@@ -1608,8 +1653,9 @@ data Node = MkNode
     -- clock than the one explored from: it is explored again, for the acts
     -- and instants the later clock no longer allows. A key says nothing of
     -- how far the clock is from a deadline that is anchored in absolute time,
-    -- so two positions with one key can differ in what is still possible; the
-    -- earlier clock allows all the later one does
+    -- so two positions with one key can differ in what is still possible, in
+    -- either direction. Only an earlier clock is explored again; what a later
+    -- one may have had is named ('lateClockNotes')
   }
 
 -- | What one try of one candidate came to.
@@ -1680,6 +1726,10 @@ newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> Re
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
   records <- newIORef []
+  held <- newIORef Map.empty
+  late <- newIORef Map.empty
+  datedAt <- newIORef Map.empty
+  armed <- newIORef Set.empty
   let rig = rig0 {rigModule = withoutDirectives rig0.rigModule}
   pure MkExplorer
     { exOptions = opts
@@ -1690,6 +1740,10 @@ newExplorerWith hint opts sites rig0 start = do
     , exClosed = exploreClosed rig sites cache
     , exHint = hint
     , exRecords = records
+    , exHeld = held
+    , exLate = late
+    , exDated = datedAt
+    , exArmed = armed
     }
 
 -- | Explore a contract from its outset. 'Left' when the outset itself
@@ -1719,12 +1773,16 @@ exploreFrom opts sites rig0 start = case opts.eoTime of
         Left e -> pure (Left e)
         Right g -> do
           records <- readIORef ex.exRecords
+          late <- readIORef ex.exLate
+          datedAt <- readIORef ex.exDated
+          armed <- readIORef ex.exArmed
           let (pools, cut) = pathPools g records
               after = actPools g records pools
               missing = (if opts.eoChains then [] else chainsLeftOut after)
                 <> [ MkUntriedNote "ties through chains of acts"
                        "the sums of offsets along the paths of acts were too many to list (20000 for one state), so the ties through the ones left out were not searched" 1
                    | cut ]
+                <> lateClockNotes g datedAt armed late
           pure (Right (g {gCoverage = g.gCoverage {cvUntried = g.gCoverage.cvUntried <> missing}}, hintsOf after))
     -- The ties an act is tried at depend on the offsets of the acts that can
     -- follow it, which a state only learns by exploring them. So with
@@ -1821,6 +1879,44 @@ chainsLeftOut after =
     acts = nubOrd [ l | (_, l, _) <- short ]
     instants = nubOrd (sort (concatMap (\ (_, _, ts) -> ts) short))
 
+-- | The positions the graph cannot tell apart although they may differ
+-- (legalese/l4-ide#1088). A state is explored from the earliest clock it was
+-- reached at, and an arrival at a later clock is taken for the same position.
+-- That can lose something when a day fixed in absolute time is still ahead:
+-- the two visits have different time left to it, and the later one is then a
+-- different position. Named here: the states with a dropped later arrival
+-- whose live deadlines had moved or already passed, where such a day, held in
+-- that state or in one reachable from it, is not before the explored clock.
+--
+-- A day counts as one that may be fixed when the source writes the deadline or
+-- opening against something, @OF …@ or @BEFORE@ ('knDated'), or when the lapse
+-- of such a deadline armed it ('exArmed', counted wherever it is in the graph).
+-- It errs towards naming: what an anchor names may itself move with the clock,
+-- and nothing checks that anything was lost. What it does not see: a day that no
+-- position of the graph holds, and an instant that was never tried, such as
+-- the tie with the cure of a second lapse in a row.
+lateClockNotes :: Graph -> Map Int (Set Rational) -> Set Rational -> Map Int Rational -> [UntriedNote]
+lateClockNotes g datedAt armed late =
+  [ MkUntriedNote "positions that differ only in the clock"
+      ("the graph may be missing positions here, and nothing has checked whether it is: an arrival at a later clock than the one explored was taken for the same position, while a deadline or opening that may be fixed at "
+         <> Text.intercalate ", " (map prettyRatio (take 4 instants)) <> (if length instants > 4 then ", …" else "")
+         <> " was still ahead at the clock explored; --grid 1 with --until keeps them apart")
+      (length ahead)
+  | not (null ahead) ]
+  where
+    ahead = [ fs | (j, c) <- Map.toList late
+                 , let fs = Set.filter (>= c) (armed <> Map.findWithDefault Set.empty j reachable)
+                 , not (Set.null fs) ]
+    instants = Set.toAscList (Set.unions ahead)
+    -- per state, the dated instants held there or anywhere after it
+    reachable = close datedAt
+    close m =
+      let m' = foldl' (\ acc t -> Map.insertWith Set.union t.tnFrom (Map.findWithDefault Set.empty t.tnTo acc) acc) m g.gTransitions
+      in if m' == m then m else close m'
+
+noteDated :: Explorer -> Int -> KeyNotes -> IO ()
+noteDated ex j notes = modifyIORef' ex.exDated (Map.insertWith Set.union j (Set.fromList notes.knDated))
+
 -- | One exploration, with the hint its 'Explorer' carries.
 exploreWith :: Explorer -> IO (Either Text Graph)
 exploreWith ex = do
@@ -1841,6 +1937,8 @@ exploreWith ex = do
               <> ", so no act could fire and every property would hold of the one state"))
       Just _ -> do
         (key0, notes0) <- stateKey ex pos0
+        modifyIORef' ex.exHeld (Map.insert 0 notes0.knHeld)
+        noteDated ex 0 notes0
         let node0 = MkNode {ndId = 0, ndDepth = 0, ndEvents = [], ndPos = pos0, ndRe = False}
             acc0 = noteKey notes0 MkAccum
               { acSeen = Map.singleton key0 0
@@ -2047,6 +2145,16 @@ record ex node acc = \ case
       Just j -> do
         let acc1 = addEdge (noteKey notes acc) (Just event) info (MkTransition node.ndId label j kind)
             earlier = maybe False (pos'.posClock <) (Map.lookup j acc.acBest)
+        -- an arrival at a later clock is dropped here. Where a deadline has
+        -- moved since the visit explored, or has passed, the two can differ
+        -- ('lateClockNotes')
+        noteDated ex j notes
+        held <- Map.findWithDefault [] j <$> readIORef ex.exHeld
+        case Map.lookup j acc.acBest of
+          Just c | pos'.posClock > c, notes.knHeld /= held || notes.knPassed ->
+            modifyIORef' ex.exLate (Map.insert j c)
+          _ -> pure ()
+        when earlier $ modifyIORef' ex.exHeld (Map.insert j notes.knHeld)
         pure if not earlier then acc1
           else if node.ndDepth + 1 < ex.exOptions.eoMaxDepth
             then acc1
@@ -2063,6 +2171,8 @@ record ex node acc = \ case
             let j = acc.acNext
                 events = node.ndEvents <> [event]
                 new = MkNode {ndId = j, ndDepth = node.ndDepth + 1, ndEvents = events, ndPos = pos', ndRe = False}
+            modifyIORef' ex.exHeld (Map.insert j notes.knHeld)
+            noteDated ex j notes
             pure $ addEdge (noteKey notes acc
               { acSeen = Map.insert key j acc.acSeen
               , acBest = Map.insert j pos'.posClock acc.acBest
@@ -2244,6 +2354,11 @@ expand ex node = do
           , arTried = Set.singleton t, arFixed = []
           , arOffsets = [ h.heldAt - d | h <- new, movesH h ]
           , arLearnedFixed = [ h.heldAt | h <- new, anchoredH h || not (movesH h) ] } :)
+        -- what the lapse of a fixed deadline arms is fixed too ('lateClockNotes')
+        datedHere <- Map.findWithDefault Set.empty node.ndId <$> readIORef ex.exDated
+        armedSoFar <- readIORef ex.exArmed
+        when (Set.member d datedHere || Set.member d armedSoFar) $
+          modifyIORef' ex.exArmed (<> Set.fromList [ h.heldAt | h <- new ])
         pure [ h.heldAt | h <- new ]
       tickMove cand = case cand.cdKind of
         TickPast d _ -> let cand' = retimed d cand in tick (tickLabel cand' d) d cand'

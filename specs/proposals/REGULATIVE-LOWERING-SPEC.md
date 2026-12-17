@@ -272,6 +272,13 @@ No such instant is taken in a position that holds a deadline: what lies further 
 This withholds only the extra instant: a position whose deadline has already passed still tries its acts at its clock, as before.
 The tick does not reach everything: legalese/l4-ide#1088 has two contracts where only `--grid 1` finds the position from which every move ends in breach.
 That narrowing is assumed, not ruled.
+**Merged clocks are named, 2026-12-17 (legalese/l4-ide#1088).**
+The state holds no clock, so an arrival at a later clock than the one explored is taken for the same position, although a day fixed in absolute time may be still ahead and the two then differ.
+The coverage line now says so, as an `UNTRIED` entry (exit 2), for the states where an arrival was dropped with a countdown moved or a deadline passed and such a day ahead: one written `OF` something, or `BEFORE`, or armed by the lapse of such a deadline.
+It errs towards naming, it does not remove the loss, and it does not see an instant that was never tried.
+Keying the state so that the two stay apart is still to do.
+How readily to name is put to Meng (2026-12-18, not yet ruled): the rule above, or one that does not count `THE ARMING` and `THE JOIN`, which warns far less often and misses more.
+Until then the rule above stands, assumed, not ruled.
 The coverage line says which scheme was used.
 **Assumed, not ruled.**
 The explorer therefore keeps the clock out of the state (§4.1) except where a live deadline reads it, and treats "Alice waits" as the tick candidate.

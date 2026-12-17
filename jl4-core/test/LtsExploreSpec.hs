@@ -1288,6 +1288,50 @@ graphViews ex g = do
 besidesUnread :: Graph -> [UntriedNote]
 besidesUnread g = [ n | n <- g.gCoverage.cvUntried, not ("(unread)" `Text.isPrefixOf` n.unWhat) ]
 
+-- | A day fixed at the outset held beside a fresh countdown, after an act whose
+-- instant decides how the two stand (#1088).
+anchorBesideSrc :: Text.Text
+anchorBesideSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Pat, Cleo, Sam"
+  , "DECLARE Act IS ONE OF tell, pay, file, sell"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`anchorbeside` MEANS"
+  , "  PARTY Pat MAY tell WITHIN 20"
+  , "    HENCE     (PARTY Cleo MAY pay WITHIN 5 LEST (PARTY Cleo MAY file WITHIN 3))"
+  , "         RAND (PARTY Sam MAY sell WITHIN 10 OF 0)"
+  ]
+
+-- | A day fixed at the outset that comes into force only when a countdown
+-- lapses, after an act whose instant moves that countdown (#1088).
+lapseDaySrc :: Text.Text
+lapseDaySrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Clerk, Body"
+  , "DECLARE Act IS ONE OF deliver, file, pay"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`ticktrap` MEANS"
+  , "  PARTY Post MAY deliver WITHIN 40"
+  , "    HENCE PARTY Clerk MUST file WITHIN 5 HENCE FULFILLED"
+  , "      LEST (PARTY Body MUST pay WITHIN 20 OF 0 HENCE FULFILLED LEST BREACH BY Body)"
+  , "           RAND (PARTY Body SHANT pay WITHIN 3 HENCE FULFILLED LEST BREACH BY Body)"
+  ]
+
+-- | 'besideSrc' with the Body's day written from the arming of the delivery's
+-- obligation, which is the outset (#1088).
+besideArmSrc :: Text.Text
+besideArmSrc = Text.replace "`beside`" "`besidearm`" (Text.replace "WITHIN 30 OF 0" "WITHIN 30 OF THE ARMING" besideSrc)
+
+-- | The entry for positions merged although they differ (#1088).
+mergedClocks :: Graph -> [UntriedNote]
+mergedClocks g = [ n | n <- g.gCoverage.cvUntried, n.unWhat == "positions that differ only in the clock" ]
+
+-- | Complete but for the norms armed behind a breach and the positions merged
+-- although they differ.
+completeBesidesUnreadAndMerged :: Graph -> Bool
+completeBesidesUnreadAndMerged g =
+  besidesUnread g == mergedClocks g && null g.gCoverage.cvRefused && null g.gCoverage.cvStops && g.gCoverage.cvBeyondClock == 0
+
 -- | Complete but for the norms armed behind a breach.
 completeBesidesUnread :: Graph -> Bool
 completeBesidesUnread g = null (besidesUnread g) && null g.gCoverage.cvRefused && null g.gCoverage.cvStops && g.gCoverage.cvBeyondClock == 0
@@ -1620,9 +1664,60 @@ spec = describe "l4 explore" do
             gridFound <- trappedIn (nameOf src) src grid1 {eoUntil = Just horizon}
             (regionsFound, chainsFound) `shouldBe` (0, 0)
             gridFound `shouldSatisfy` (> 0)
+            -- and the miss is named: by the chain note or the merged-clock
+            -- entry by default, and by the merged-clock entry under --chains
+            d <- exploreSrc src (nameOf src) regions []
+            coverageComplete d.gCoverage `shouldBe` False
+            c <- exploreSrc src (nameOf src) regions {eoChains = True} []
+            mergedClocks c `shouldSatisfy` (not . null)
           nameOf src = if "`beside`" `Text.isInfixOf` src then "beside" else "cure"
       missed "a cure anchored to the deadline that lapsed" cureSrc 50
       missed "a recurring duty beside the act" besideSrc 40
+
+      let namedIn src name opts = mergedClocks <$> exploreSrc src name opts []
+      it "names the instant, and no number in what it left out" do
+        [u] <- namedIn besideSrc "beside" regions
+        u.unWhat `shouldBe` "positions that differ only in the clock"
+        u.unWhy `shouldSatisfy` Text.isInfixOf "fixed at 30"
+        u.unWhy `shouldSatisfy` Text.isInfixOf "--grid 1"
+
+      -- found by this entry: read as complete before it, and missing edges
+      -- that --grid 1 has (a relative duty beside two fixed prohibitions)
+      it "names a run that read as complete and was not (capShift)" do
+        u <- namedIn capShiftSrc "rc" regions {eoMaxInstants = 5}
+        u `shouldSatisfy` (not . null)
+
+      -- the day is held by the position itself, beside a countdown that moves
+      -- with the clock: under --chains this run read as complete
+      it "names a day held here beside a countdown (anchorbeside)" do
+        forM_ [regions, regions {eoChains = True}] \ o -> do
+          u <- namedIn anchorBesideSrc "anchorbeside" o
+          map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 10")
+
+      -- OF THE ARMING counts from the outset here, so the day is fixed at 30
+      -- whenever the delivery comes
+      it "names a day anchored to the arming of the enclosing obligation" do
+        u <- namedIn besideArmSrc "besidearm" regions
+        map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 30")
+
+      -- the fixed day is brought into force by a lapse, beside a countdown that
+      -- starts afresh: forced by then, it no longer reads as anchored
+      it "names a fixed day that only a lapse brings into force (ticktrap)" do
+        u <- namedIn lapseDaySrc "ticktrap" regions {eoChains = True}
+        map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 20")
+
+      it "says nothing where no later arrival can lose anything" do
+        -- (not the anchored contract: it writes OF THE ARMING, so it is named,
+        -- although it loses nothing that was found)
+        forM_ [ (successorHeldSrc, "late"), (successorHeldWindowSrc, "latewindow")
+              , (cascadeSrc 8 10 4, "cascade"), (clocksSrc 3 5 7, "clocks") ] \ (src, name) ->
+          forM_ [regions, regions {eoChains = True}] \ o -> do
+            u <- namedIn src name o
+            map (.unWhy) u `shouldBe` []
+
+      it "says nothing on a grid, where the clock is in the state" do
+        u <- namedIn besideSrc "beside" grid1 {eoUntil = Just 40}
+        map (.unWhy) u `shouldBe` []
 
     describe "the second review's findings (2026-11-23)" do
       -- a deadline started by a lapse is on the chain, searched with --chains
@@ -1661,8 +1756,10 @@ spec = describe "l4 explore" do
           g <- exploreSrc capShiftSrc "rc" regions {eoMaxInstants = k} []
           let caps = [ n | n <- g.gCoverage.cvUntried, "PARTY B DOES b" `Text.isInfixOf` n.unWhat, "instant cap" `Text.isInfixOf` n.unWhat ]
           map (.unWhy) caps `shouldSatisfy` any (Text.isInfixOf expected)
+        -- complete but for what every run of it says: norms behind a breach,
+        -- and positions merged although they differ in the clock (#1088)
         full <- exploreSrc capShiftSrc "rc" regions {eoMaxInstants = 5} []
-        completeBesidesUnread full `shouldBe` True
+        completeBesidesUnreadAndMerged full `shouldBe` True
       it "a state reached again says the larger shortfall of the instant cap, which its earlier clock has (cap-re)" do
         g <- exploreSrc capReSrc "rc" regions {eoMaxInstants = 2} []
         let caps = [ n | n <- g.gCoverage.cvUntried, "PARTY B DOES b" `Text.isInfixOf` n.unWhat, "instant cap" `Text.isInfixOf` n.unWhat ]
@@ -1674,7 +1771,7 @@ spec = describe "l4 explore" do
         coverageComplete capped.gCoverage `shouldBe` False
         coverageLine capped.gCoverage `shouldSatisfy` Text.isInfixOf "past the instant cap"
         roomy <- exploreSrc capReSrc "rc" regions {eoMaxInstants = 4} []
-        completeBesidesUnread roomy `shouldBe` True
+        completeBesidesUnreadAndMerged roomy `shouldBe` True
       -- the tallies are per state: a state reached again adds what the first visit
       -- did not find and repeats nothing
       it "the chain note counts states, not the records of their visits: no more than the states in which the act is tried" do
