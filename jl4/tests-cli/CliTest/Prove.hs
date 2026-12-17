@@ -19,7 +19,7 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, when)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
@@ -1843,15 +1843,23 @@ datesSpec bin = describe "dates" $ do
       verdictOf n sout `shouldBe` "unknown"
       unwords (rowFor n sout) `shouldSatisfy` (why `isInfixOf`)
 
-  -- `add months` with a number of months that is an input: z3 4.16.0 does not
-  -- settle it in 60 s (measured 2026-12-17). A timeout is unknown and never
-  -- proved. Only z3 is asked (an installed cvc5 would get its own timeout and
-  -- might answer).
-  it "reports `add months` of an input number of months as unknown with a timeout, and never as proved" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "3", datesAddMonthsInputFixture]
-    code `shouldBe` ExitFailure 3
-    verdictOf 12 sout `shouldBe` "unknown"
-    unwords (rowFor 12 sout) `shouldSatisfy` ("timeout after 3s" `isInfixOf`)
+  -- `add months` of a number of months that is an input. z3 4.16.0 settles it in
+  -- under a second with the fields of a date Int, and did not in 60 s with them
+  -- Real (measured 2026-12-17), so what a solver that gives no answer in time
+  -- leaves it is pinned with one that hangs; the real z3 is held to proved
+  -- (or, on a machine or a z3 too slow for it, to a timeout) and never to refuted.
+  it "reports `add months` of an input number of months as unknown with a timeout, and never as proved, when the solver gives no answer" $
+    withStubSolvers [("z3", Hangs)] \_ env -> do
+      Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", "--timeout", "1", datesAddMonthsInputFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 13 sout `shouldBe` "unknown"
+      unwords (rowFor 13 sout) `shouldSatisfy` ("timeout after 1s" `isInfixOf`)
+
+  it "settles `add months` of an input number of months with z3, as proved or, if z3 is too slow, as a timeout" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesAddMonthsInputFixture]
+    let row = unwords (rowFor 13 sout)
+    verdictOf 13 sout `shouldSatisfy` (`elem` ["proved", "unknown"])
+    when (verdictOf 13 sout == "unknown") $ row `shouldSatisfy` ("timeout after 60s" `isInfixOf`)
 
   it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
@@ -1874,7 +1882,7 @@ datesSpec bin = describe "dates" $ do
   -- R-V5: a date that is not a date is the encoding's defect, and is never moved
   -- to the nearest date. The stub says the solver found 30 February 2020.
   it "reports a solver model that holds a date that is no date as an ENCODING DEFECT, and exits 4" $
-    withStubSolvers [("z3", Says "sat\n((|l4_d| (|l4.mkdate| 30.0 2.0 2020.0)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+    withStubSolvers [("z3", Says "sat\n((|l4_d| (|l4.mk| 30 2 2020)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
       Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", datesCalendarFixture]
       code `shouldBe` ExitFailure 4
       verdictOf 13 sout `shouldBe` "ENCODING"
@@ -1882,7 +1890,7 @@ datesSpec bin = describe "dates" $ do
 
   it "reports a model of the premises that holds a date that is no date as an ENCODING DEFECT too" $
     withStubSolvers
-      [ ("z3", ByPosition [("whether the premises of the #ASSERT at", Says "sat\n((|l4_d| (|l4.mkdate| 31.0 4.0 2020.0)))" 0)]
+      [ ("z3", ByPosition [("whether the premises of the #ASSERT at", Says "sat\n((|l4_d| (|l4.mk| 31 4 2020)))" 0)]
                           (Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0)) ] \_ env -> do
       Output _ sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", datesCalendarFixture]
       verdictOf 28 sout `shouldBe` "ENCODING"
@@ -1914,12 +1922,16 @@ datesSpec bin = describe "dates" $ do
     sout `shouldSatisfy` ("coverage: 3 #ASSERT: 0 decided by evaluation, not re-proved; 3 obligations: 2 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   -- 4 U.S.C. § 120(b): the later of two periods' ends, and whether "until" includes the day.
+  -- Line 36, that `add months` keeps the order of two dates, took z3 4.16.0 about
+  -- 12 s with the three fields of a date Real, against the default 10 s, and
+  -- 1.7 s with them Int (measured 2026-12-17); it is given 60 s here so that a
+  -- loaded machine does not turn a proof into a timeout.
   it "refutes that whether `until` includes the day never matters, and proves what `add months` keeps" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesS120Fixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesS120Fixture]
     code `shouldBe` ExitFailure 2
     verdictOf 27 sout `shouldBe` "refuted"
     unwords (rowFor 27 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-    forM_ [30, 33, 39] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [30, 33, 36, 39] \n -> verdictOf n sout `shouldBe` "proved"
 
   -- 26 CFR 1.6038-2(a)(3).
   it "proves that no date is on or after 31 December 1982 and before 31 December 1963" $ withZ3 $ do

@@ -1,12 +1,13 @@
 -- `l4 prove` over `add months` where the number of months is itself an input.
--- z3 4.16.0 does not settle this in 60 s (measured 2026-12-17), so it is
--- reported unknown with a timeout, never proved. Run with `--solver z3` and a
--- short `--timeout`: an installed cvc5 would be given its own full timeout.
+-- With the three fields of a date as SMT Ints, z3 4.16.0 proves the claim below
+-- in under a second (measured 2026-12-17). With them Real it gave no answer in
+-- 60 s. A solver that gives no answer in time leaves the claim unknown, with a
+-- timeout, and never proved: the tests pin that with a solver that hangs.
 IMPORT daydate
 
 § `A month count that is an input`
     GIVEN d IS A DATE
           n IS A NUMBER
 
--- unknown (timeout): true, but not provable in seconds
+-- proved: clamping only lowers the day, however many months are added
 #ASSERT DATE_DAY (`add months` d n) AT MOST DATE_DAY d

@@ -17,8 +17,14 @@
 --
 -- == Dates
 --
--- A @DATE@ is a day, a month and a year, each a Real, as one datatype, so that a
--- date inside a record, or returned by a rule, is a single term. The evaluator
+-- A @DATE@ is a day, a month and a year, as one datatype, so that a date inside
+-- a record, or returned by a rule, is a single term. Its three fields are
+-- whole numbers (SMT @Int@), read as Reals where a rule reads them ('dayField'
+-- and the other accessors do the cast): z3 4.16.0 proves "adding 18 months keeps
+-- the order of two dates" about `add months` in 1.7 s with the fields so, and in
+-- 12 s with the three fields Real and a whole-number claim for each
+-- (measured 2026-12-17, on the script the lowering writes for dates-s120.l4:36).
+-- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
 -- a year before 1 into a proof. Every date the solver is free to choose, as an
@@ -583,9 +589,13 @@ datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = d
 -- | The symbols the script declares for dates. They start @l4.@, which no
 -- symbol made from an L4 name does ('userSymbol' puts @l4_@ or a longer prefix
 -- first).
-dateSort, dateCtor, dayField, monthField, yearField, validFn, wfDateFn, dateLtFn, dateLeFn :: Text
+dateSort, dateCtor, dateMake, dayField, monthField, yearField, validFn, wfDateFn, dateLtFn, dateLeFn :: Text
 dateSort   = "|l4.Date|"
-dateCtor   = "|l4.mkdate|"
+-- the constructor, which a model value is read by; a date is BUILT by 'dateMake',
+-- which takes three Reals (it says nothing of a day that is no whole number:
+-- 'validFn' does, where the lowering builds one)
+dateCtor   = "|l4.mk|"
+dateMake   = "|l4.mkdate|"
 dayField   = "|l4.day|"
 monthField = "|l4.month|"
 yearField  = "|l4.year|"
@@ -608,7 +618,11 @@ useDates = do
 dateDeclarations :: [SExpr]
 dateDeclarations =
   case parseSExprs (Text.unlines
-    [ "(declare-datatypes ((" <> dateSort <> " 0)) (((" <> dateCtor <> " (" <> dayField <> " Real) (" <> monthField <> " Real) (" <> yearField <> " Real)))))"
+    [ "(declare-datatypes ((" <> dateSort <> " 0)) (((" <> dateCtor <> " (|l4.dayI| Int) (|l4.monthI| Int) (|l4.yearI| Int)))))"
+    , "(define-fun " <> dateMake <> " ((d Real) (m Real) (y Real)) " <> dateSort <> " (" <> dateCtor <> " (to_int d) (to_int m) (to_int y)))"
+    , "(define-fun " <> dayField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.dayI| x)))"
+    , "(define-fun " <> monthField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.monthI| x)))"
+    , "(define-fun " <> yearField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.yearI| x)))"
     -- the floor-modulo of 'Modulo' written as 'Modulo' writes it: z3 4.16.0
     -- settles "29 February is in a year that 4 divides" in 0.05 s when the leap
     -- rule is written so, and gives no answer in 30 s when it is written with
@@ -618,7 +632,8 @@ dateDeclarations =
     , "(define-fun |l4.dim| ((m Real) (y Real)) Real (ite (= m 2.0) (ite (|l4.leap| y) 29.0 28.0) (ite (or (= m 4.0) (= m 6.0) (= m 9.0) (= m 11.0)) 30.0 31.0)))"
     -- whether DATE_FROM_DMY d m y yields a date: three whole numbers that make one
     , "(define-fun " <> validFn <> " ((d Real) (m Real) (y Real)) Bool (and (is_int d) (is_int m) (is_int y) (>= m 1.0) (<= m 12.0) (>= d 1.0) (<= d (|l4.dim| m y))))"
-    , "(define-fun " <> wfDateFn <> " ((x " <> dateSort <> ")) Bool (" <> validFn <> " (" <> dayField <> " x) (" <> monthField <> " x) (" <> yearField <> " x)))"
+    -- every date the solver chooses: its fields are whole numbers already
+    , "(define-fun " <> wfDateFn <> " ((x " <> dateSort <> ")) Bool (and (>= (|l4.monthI| x) 1) (<= (|l4.monthI| x) 12) (>= (|l4.dayI| x) 1) (<= (" <> dayField <> " x) (|l4.dim| (" <> monthField <> " x) (" <> yearField <> " x)))))"
     -- the order of the evaluator's dates: by year, then month, then day
     , "(define-fun " <> dateLtFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (or (< (" <> yearField <> " a) (" <> yearField <> " b)) (and (= (" <> yearField <> " a) (" <> yearField <> " b)) (or (< (" <> monthField <> " a) (" <> monthField <> " b)) (and (= (" <> monthField <> " a) (" <> monthField <> " b)) (< (" <> dayField <> " a) (" <> dayField <> " b)))))))"
     , "(define-fun " <> dateLeFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (not (" <> dateLtFn <> " b a)))"
@@ -1238,7 +1253,7 @@ lowerApp env cx r args
           (Just dn, Just mn, Just yn) -> modify \st -> st { lsDateLits = Set.insert (dn, mn, yn) st.lsDateLits }
           _ -> pure ()
         -- it raises unless all three are whole numbers that make a date
-        pure (term (SList [Atom dateCtor, td.val, tm.val, ty.val])
+        pure (term (SList [Atom dateMake, td.val, tm.val, ty.val])
                    (sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
     | [x] <- args, Just field <- lookup u [ (TC.dateDayUnique, dayField), (TC.dateMonthUnique, monthField), (TC.dateYearUnique, yearField) ] = do
         useDates
