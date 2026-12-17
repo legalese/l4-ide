@@ -264,6 +264,10 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
     it "says value may change for IMPLIES, RAND and ROR followed by a string" $ do
       kinds ["NOT a", "    IMPLIES \"s\""] `shouldReturn` [True]
 
+    it "is silent after an operand that ends in a WHERE, which ended the old scope" $ do
+      changes ["NOT x", "  WHERE x MEANS a", "  AND b"] `shouldReturn` []
+      changes ["NOT x", "  WHERE x MEANS a", "AND b"] `shouldReturn` []
+
     it "is silent where the connective is inside brackets of its own" $ do
       changes ["NOT (a", "    AND b)"] `shouldReturn` []
       changes ["(NOT a)", "    AND b"] `shouldReturn` []

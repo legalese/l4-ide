@@ -3750,8 +3750,13 @@ labelHead =
 -- end of its operand: a connective on the @NOT@'s own line was refused by the
 -- check this replaces ('L4.Lint.NotReach', before R-NOT-2), so it changes
 -- nothing that ever checked, and one on a later line was not refused.
+--
+-- A @NOT@ whose operand ends in a @WHERE@ is not warned. The layout scope ended
+-- at its @WHERE@, so a connective after it was never inside the @NOT@, and
+-- the reading has not changed (a review found the warning false there).
 noteNotReachChange :: Pos -> Expr Name -> Parser ()
 noteNotReachChange current e = case e of
+  Not _ (Where {}) -> pure ()
   Not _ operand
     | Just r <- rangeOf e -> do
         mnext <- optional (try (lookAhead (spaceOrAnnotations *> anySingle)))

@@ -10,6 +10,7 @@
 `inertMixed` with `FALSE`
 `inertOrRun` with `FALSE`
 `dittoConnective` with `FALSE`, `FALSE` and `FALSE`
+`afterWhere` with `FALSE` and `TRUE`
 
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: not-reach-changed.l4
