@@ -56,6 +56,7 @@ Run one session with the brief, the sources, the encoding and its `NOTES.md`, an
 > Rank the entries by who would be treated differently if the gap were read one way or the other.
 > Say which gaps the encoding already records and which it does not.
 
+Where the encoding has duties, add two questions to the prompt: for each `MUST`, does the named party perform the act ([5.14](../../writing-l4-rules/references/source-patterns/05-duties-powers-consequences.md#e5-14)), and is any "must not be required to" a property of the routes and not a `SHANT` ([5.16](../../writing-l4-rules/references/source-patterns/05-duties-powers-consequences.md#e5-16))?
 The output is a list for the person who owns the source, not a list of defects in the encoding.
 A gap in the source is a finding about the source.
 

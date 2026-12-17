@@ -1,0 +1,70 @@
+-- Probe for source-patterns entry 5.16: the clauses of e5-16-route.l4 (a ferry operator, invented), marked so that `l4 explore` can assert that a route avoiding A can be completed.
+--   "... The Passenger must not be required to accept a replacement sailing."
+-- Each step that matters writes a marker to the official record, and a property reads the markers.
+-- The two sides of an ROR write two different cells: written to one cell with different values, the sides stop the evaluation (smucclaw/l4-ide#1069) and `l4 explore` exits 2.
+-- Run with `unstable` only: the state ledger is not on `main` 1.7.116, whose `l4 check` stops at `COMMIT` with parse/unexpected-IS.
+--   l4 explore e5-16-route-explore.l4 --contract 'remedy, a replacement sailing or the refund' --reachable 'refunded without a replacement sailing'
+--       exit 0, witness: the Operator refunds
+--   l4 explore e5-16-route-explore.l4 --contract 'remedy, a replacement sailing only, as a permission' --reachable 'refunded without a replacement sailing'
+--       exit 4, "no state of the 5 states explored satisfies it"
+--   l4 explore e5-16-route-explore.l4 --contract 'remedy, a refund only after a replacement sailing' --reachable 'refunded without a replacement sailing'
+--       exit 4: the refund is reachable but never without the replacement sailing before it
+--   the same contract with --reachable 'refunded' holds (exit 0): without the second marker the property passes a contract that requires A
+--   l4 explore e5-16-route-explore.l4 --contract 'remedy, a replacement sailing or a refund the Operator may give' --reachable 'refunded without a replacement sailing'
+--       "Checks (1): 1 holds", with the refund as the witness, and exit 2 because the run is partial (UNTRIED 1: time runs out on `refund the fare`, which has no WITHIN)
+--       reachable is not owed: the refund is only permitted, and the verdict passes it
+-- `l4 state-graph --dominators` on this marked file answers differently from the unmarked e5-16-route.l4: the map stops at a COMMIT.
+-- `l4 run` on this file evaluates the one #TRACE below and exits 0.
+IMPORT prelude
+
+DECLARE Role IS ONE OF Operator, Passenger
+DECLARE Act IS ONE OF
+  `refund the fare`
+  `take a place on a replacement sailing`
+  `carry the passenger on the replacement sailing`
+
+-- a property is a BOOLEAN rule whose inputs are named for the ledger cells it reads
+GIVEN `the fare was refunded` IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`refunded` MEANS count `the fare was refunded` AT LEAST 1
+
+GIVEN `the fare was refunded` IS A LIST OF BOOLEAN
+      `a replacement sailing was taken` IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`refunded without a replacement sailing` MEANS
+  count `the fare was refunded` AT LEAST 1 AND count `a replacement sailing was taken` EQUALS 0
+
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing or the refund` MEANS
+  (PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+   HENCE COMMIT `a replacement sailing was taken` IS TRUE
+         PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Operator MUST `refund the fare` WITHIN 14
+       HENCE COMMIT `the fare was refunded` IS TRUE
+             FULFILLED)
+
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing only, as a permission` MEANS
+  PARTY Passenger MAY `take a place on a replacement sailing` WITHIN 7
+  HENCE COMMIT `a replacement sailing was taken` IS TRUE
+        PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30
+
+GIVETH A DEONTIC Role Act
+`remedy, a refund only after a replacement sailing` MEANS
+  PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+  HENCE COMMIT `a replacement sailing was taken` IS TRUE
+        PARTY Operator MUST `refund the fare` WITHIN 14
+        HENCE COMMIT `the fare was refunded` IS TRUE
+              FULFILLED
+
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing or a refund the Operator may give` MEANS
+  (PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+   HENCE COMMIT `a replacement sailing was taken` IS TRUE
+         PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Operator MAY `refund the fare`
+       HENCE COMMIT `the fare was refunded` IS TRUE
+             FULFILLED)
+
+#TRACE `remedy, a replacement sailing or the refund` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 3
