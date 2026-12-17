@@ -251,7 +251,7 @@ His "Level 4" and the L4 language share only a name.
 ## Community
 
 - **[Discord](https://discord.gg/Q7a7NSEdNy)** — chat with the community
-- **[GitHub Issues](https://github.com/smucclaw/l4-ide/issues)** — report bugs, request features (this project's issues are filed in `smucclaw/l4-ide`; see [AGENTS.md](AGENTS.md#1-repositories-branches-and-releases))
+- **[GitHub Issues](https://github.com/legalese/l4-ide/issues)** — report bugs, request features
 - **[Legalese](https://legalese.com)** — professional implementation services
 
 L4 is published under the [Apache-2.0 License](LICENSE).
