@@ -469,6 +469,72 @@ true, and more useful, is that the library already distinguishes two of Monat's 
 default ESOP 2024 argues for. The semantics were settled before the question was asked; only the
 solver coverage is bounded.
 
+**Amendment 2026-12-17 to "Dates" above (decided by Claude 2026-12-16, pending Meng's review; built on the branch `feat/prove-dates`, dated 2026-12-17).**
+The paragraphs above are kept as they were written.
+This supersedes their first two paragraphs, as far as set out here, and corrects two statements in them.
+The claim that calendar arithmetic is "recursive, non-linear" and out of reach was half stale on 2026-12-16: `` `add months` `` (`jl4-core/libraries/daydate.l4:497`) is not recursive.
+It uses `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`, `DATE_FROM_DMY`, `FLOOR`, `MODULO`, the two-argument `` `Days in month` `` (`daydate.l4:405`) and `` `is leap year` `` (`daydate.l4:654`), all of which are in the fragment.
+What stays out is `Date` and `YMD`, which go through a day number.
+
+What is in the fragment now:
+
+1. **The sort.** A `DATE` is one SMT datatype of a day, a month and a year, not an `Int` day serial.
+   A date inside a record, or returned by a rule, is one term.
+2. **No bound on the year.** The evaluator accepts every whole number as a year: `DATE_FROM_DMY 1 1 -5000`, `1 1 0` and `31 12 100000` all evaluate (measured 2026-12-17).
+   A bound would turn an assertion that is false only at a year before 1 into a proof, so the encoding bounds none.
+3. **Every date the solver chooses is a real one**: an input, or a field of one at any depth, or of either option of a choice (guarded by its constructor's tester): a month from 1 to 12, a day that month has in that year, and the Gregorian leap rule written with SMT-LIB's `mod`, as a `MODULO` by a literal or a name for one is (see the amendment of 2026-12-18 below).
+   A date inside a type that contains itself is refused by name.
+4. **`DATE_FROM_DMY` is defined only where its three arguments are whole numbers that make a date** (`Machine.hs`, `TernaryDateFromDMY`: `expectWhole`, then `fromGregorianValid`, no clamping).
+   A point where it raises is a counterexample, as for division.
+   `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR` are the field reads.
+   The evaluator stops on a fraction as a type error, not a user error, which the replay counts as raising.
+5. **The order of dates is the order by year, month and day**, which is the evaluator's chronological order.
+   The comparison of two dates is not a built-in: `__LEQ__` and the other three have overloads at `NUMBER`, `STRING` and `BOOLEAN` only (`TypeCheck/Environment.hs`, `variants`), and the DATE overloads are `daydate.l4:812-838`, each `Day a AT MOST Day b` with `Day` the day number.
+   Where both operands of a comparison or an `EQUALS` are exactly the day number of a date (`DATE_SERIAL x`, or a call of a rule whose body is exactly `DATE_SERIAL` of its one parameter), the comparison is lowered as the comparison of the dates.
+   The soundness rests on `DATE_SERIAL` being strictly increasing in (year, month, day) order on valid dates, as the number of days since a fixed date is (`dayNumberFromDay`, `L4.Instant`): one day later is one more, so the order of day numbers is the order of the dates, and equal day numbers mean equal triples.
+   Only the comparisons `<`, `<=`, `>`, `>=` and `EQUALS` (with `NOT` for "is not", since L4 has no operator for it) are recognised, and only where both operands are the day number of a date; a rule that has the shape of a comparison with another operator in it (a `PLUS` of a day number, a `MINUS` of two) is refused by name.
+   This is decided by Claude 2026-12-17, pending Meng's review; the brief took the comparison to be a built-in.
+6. **Refused by name**, each with its own reason: a day number read any other way (`DATE_SERIAL`, so also a difference of two dates or a date some days after another, which `daydate.l4:853-893` gives with `PLUS` and `MINUS` once it is imported), `DATE_FROM_SERIAL`, `DATEVALUE`, `TODAY`, `RULES EFFECTIVE DATE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, the four `EVAL ... AT` forms and `PERIOD_COUNTED_BY`; and the sorts `TIME` and `DATETIME`.
+   `Date` and `YMD` stay refused, and are refused at `DATE_FROM_SERIAL`, the head of `Date`, before the recursion guard is reached (measured 2026-12-17), so the reason a run prints names that, not the recursion.
+7. **`l4 coverage` and the Catala witness gate still refuse `DATE`**, so what they report does not move; only `l4 prove` lowers it.
+8. **A fixed statement.** The serial epoch is not `0001-01-01`: `DATE_SERIAL (DATE_FROM_DMY 1 1 1)` is 365, `1 1 1970` is 719527, and `1 1 0` is -1 (measured 2026-12-17; `dayNumberFromDay` is the days since 1 January of the year 0, less one).
+   "There is no date arithmetic operator at all" holds only until `daydate.l4` is imported.
+
+Measurement, z3 4.16.0, 2026-12-17, over the 28 obligation scripts that `--emit-smt` wrote for `dates-calendar`, `dates-cfr`, `dates-records`, `dates-s2` and `dates-s120.l4` in `jl4/tests-cli/fixtures/prove/` as they then stood (assertions and fixtures were added after), on a machine at a load of 65 to 96, so the CPU seconds of z3 are quoted and not the wall time.
+The brief expected the proofs about `add months` to settle in under a second, from hand-written queries (Real fields, `to_int` for `FLOOR` and `MODULO`, no year bound).
+On the script the lowering writes for `add months` that did not hold when the three fields of a date were Real, with a whole-number claim for each.
+"Adding 18 months keeps the order of two dates" (`dates-s120.l4:36`) took 8.4 s of CPU, 15 to 19 s of wall time, over the default timeout of 10 s.
+"Adding any number of months never raises the day" (`dates-add-months-input.l4:13`) gave no answer in 60 s.
+With the three fields SMT `Int`, and nothing else changed, the first takes 1.5 s of CPU and the second 0.03 s.
+All 28 keep their verdict, and two answers of `dates-s120.l4` get slower (the refutation on line 27 from 0.16 s to 1.3 s, the proof on line 33 from 1.2 s to 1.7 s).
+So the fields are `Int`.
+A solver that gives no answer in `--timeout` seconds leaves an assertion `unknown (timeout after Ns)`, and never proved; the tests pin that with a solver that hangs, since z3 no longer gives no answer on the fixture that used to.
+With the three fields Real, writing the leap rule with SMT-LIB's own `mod` while a rule's own `MODULO` was written as `to_int` of a quotient made z3 4.16.0 give no answer in 30 s on "29 February falls only in a year that 4 divides" (`dates-calendar.l4:22`); written as the rule's `MODULO` was, it took 0.05 s.
+Since 2026-12-18 both are written with `mod`, where the rule's divisor is a literal or a name for one (below).
+
+**Amendment 2026-12-18 to the measurement above (decided by Claude 2026-12-18, pending Meng's review): z3 4.8.12.**
+CI installs z3 from apt, which on Ubuntu 24.04 is 4.8.12, and the measurement above was taken on 4.16.0 only.
+On the scripts as they then stood, z3 4.8.12 gave no answer in 60 s on `dates-calendar.l4:22` and `:25`, `dates-s120.l4:27`, `:36` and `:39`, and `dates-add-months-input.l4:13`, and took 10.7 s, over the default 10 s, on `dates-records.l4:42` (the arm64 build of Ubuntu's package, run inside an Ubuntu 24.04 container; CI's is amd64).
+The lowering now writes a script that reaches a date so that it mixes the arithmetics of Int and Real less:
+
+1. What the script says of dates it says of the Int fields: a date the solver chooses is a real one by the leap rule and month lengths written in Ints (`|l4.validI|`), and two dates are ordered by comparing the fields themselves, not through the casts to Real.
+2. A `FLOOR` of a quotient by a whole number and a `MODULO` by one are written with SMT-LIB's `div` and `mod`, by two identities that hold of every real `a` and every whole `k` at least 1: `floor (a / k) = (floor a) div k`, and `a mod k = (a - floor a) + ((floor a) mod k)`. The number must be a literal or a name for one (`` `Months in a year` ``). A script that reaches no date is written as it was.
+
+Both changes are needed, as far as prototypes of each showed, made by rewriting the emitted scripts: with (1) alone six obligation scripts had no answer in 30 s on 4.8.12, and with (2) alone, in a simpler form that is right for whole numbers only and tried on nine of the harder scripts, `dates-s120.l4:36` had none.
+Not reached by the rewrite, and unmeasured on 4.8.12: `CEILING` and `ROUND` of a quotient, and a `FLOOR` of a quotient or a `MODULO` whose divisor is not a literal or a name for one (a parameter, a `WHERE` local, an expression such as `2 PLUS 2`, or a chain of more than seven names).
+In a script that reaches a date those still go through `to_int` of the quotient (of its negation for `CEILING`, of it plus a half for `ROUND`).
+z3 4.16.0 and 4.13.0 answered three tests of divisibility by 4 written so, beside the `mod` of the date declarations, at once: the divisor as `2 PLUS 2`, as a `WHERE` local and as a parameter (measured 2026-12-18).
+The encoding is sound as before.
+The identities change neither the value of a term nor where it raises, since `to_int` is floor and, for a divisor above zero, SMT-LIB's `div` and `mod` are floor-division and floor-modulo, and the definedness terms are unchanged.
+The declarations of a date say the same as before: the same conditions for a real date and the same order by year, month and day, on the same fields.
+Because whether a script reaches a date is known only at its end, such an obligation is lowered twice, the second time writing those two forms throughout.
+Measured 2026-12-18 on 79 scripts that `--emit-smt` writes for the date fixtures (54 obligations and 25 premises), CPU seconds of z3: 4.8.12 at most 0.13 s, 4.13.0 (an x86_64 build under Rosetta) about 0.5 s at most, 4.16.0 about 2.2 s at most (the refutation on `dates-s120.l4:27`, 0.74 s before), and the three give the same verdict on each; the 66 scripts of the fixtures there were before keep their verdicts on 4.13.0 and 4.16.0, old against new.
+
+An evaluator defect found, and fixed in this change: `DATE_FROM_DMY` took its day and month through `fromInteger` to an `Int`, which wraps modulo 2^64, so `DATE_FROM_DMY 1 18446744073709551617 2020` evaluated, to 1 January 2020 (measured 2026-12-17; the year is an `Integer` and does not wrap).
+The lowering says such a call raises, as it does for every month above 12, so a counterexample at one was an `ENCODING DEFECT` or a refutation with a wrong note.
+The evaluator now checks the day and the month as the Integers they are before it converts them, so the call raises like 30 February, and the lowering and the evaluator agree there.
+It could not have turned into a wrong `proved`: the encoding was the stricter of the two.
+
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
 `proved` / `refuted` / `unknown (timeout after Ns)`, `unknown (non-linear: product of two

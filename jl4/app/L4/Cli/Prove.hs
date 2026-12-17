@@ -80,7 +80,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
@@ -90,7 +90,7 @@ import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
 import qualified L4.TypeCheck as TC
-import L4.TypeCheck.Environment (falseUnique, impliesUnique, trueUnique)
+import L4.TypeCheck.Environment (dateFromDMYUnique, falseUnique, impliesUnique, trueUnique)
 
 import L4.Cli.Common
 
@@ -110,12 +110,25 @@ proveBound =
     , "  is listed with the evaluator's answer and is not proved again."
     , ""
     , "  `proved' is relative to the fragment: BOOLEAN, NUMBER (exact"
-    , "  rationals), records and enumerations, IF / BRANCH / CONSIDER, the"
-    , "  arithmetic and comparison operators, ROUND / FLOOR / CEILING (exact),"
-    , "  and calls to other DECIDEs, which are unfolded. A point at which the"
-    , "  assertion would RAISE (a division by zero, say) counts against it."
-    , "  STRING, DATE, LIST, MAYBE, recursion, lambdas, transcendental"
-    , "  functions and regulative rules are refused by name, as unknown."
+    , "  rationals), DATE (below), records and enumerations, IF / BRANCH /"
+    , "  CONSIDER, the arithmetic and comparison operators, ROUND / FLOOR /"
+    , "  CEILING (exact), and calls to other DECIDEs, which are unfolded. A"
+    , "  point at which the assertion would RAISE (a division by zero, say)"
+    , "  counts against it. STRING, LIST, MAYBE, recursion, lambdas,"
+    , "  transcendental functions and regulative rules are refused by name,"
+    , "  as unknown."
+    , ""
+    , "  A DATE is a day, a month and a year of the Gregorian calendar, in ANY"
+    , "  year (L4's dates have no first or last one, so none is assumed): every"
+    , "  date the solver chooses is a real one, and DATE_FROM_DMY raises, which"
+    , "  counts against the assertion, unless its three arguments are whole"
+    , "  numbers that make a date. DATE_DAY, DATE_MONTH, DATE_YEAR, EQUALS and"
+    , "  the comparisons of daydate.l4 (read by year, month and day) are"
+    , "  lowered, and so are rules built from them, `add months` among them."
+    , "  A day number (DATE_SERIAL, DATE_FROM_SERIAL, so also `Date`, `YMD`, a"
+    , "  difference of two dates or a date some days after another), the clock"
+    , "  (TODAY), text read as a date, the ledger's questions and the sorts"
+    , "  TIME and DATETIME are refused by name, as unknown."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
@@ -602,7 +615,15 @@ proveWith opts evalConfig = do
           safety = safetyIssues tc
           ownDecides = Set.fromList [ getUnique r | MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) tc.module' ]
           MkModule _ entryUri _ = tc.module'
-          lowered = [ (r, e, classify entryUri env outcomes safety r e) | (r, e) <- asserts ]
+          -- the calls of DATE_FROM_DMY in this file, by where they are: the safety
+          -- analysis's L6 names one by its range (see 'classify')
+          -- (a walk down every expression: the fold finds those a declaration holds
+          -- and not those inside them, and a call is as often inside a condition as a body)
+          dateCalls = Set.fromList
+            [ rg | top <- _foldNodeType (: []) tc.module' :: [Expr Resolved]
+                 , e@(App _ c _) <- Safety.universeExpr top
+                 , getUnique c == dateFromDMYUnique, Just rg <- [rangeOf e] ]
+          lowered = [ (r, e, classify entryUri env outcomes safety dateCalls r e) | (r, e) <- asserts ]
       case opts.proveEmitSmt of
         Just dir -> do
           let cannotWrite (e :: IOException) = do
@@ -678,8 +699,8 @@ proveWith opts evalConfig = do
 -- | Is this @#ASSERT@ an obligation, and if so, its lowering.
 classify
   :: NormalizedUri -> ProveEnv -> Map SrcRange EvalDirectiveValue -> Map Unique [Safety.SafetyIssue]
-  -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
-classify entryUri env outcomes safety mr e = case outcome of
+  -> Set SrcRange -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
+classify entryUri env outcomes safety dateCalls mr e = case outcome of
   Just (Assertion Holds) -> Left (Decided False False "by evaluation: assertion satisfied")
   Just (Assertion Fails) -> Left (Decided True False "by evaluation: assertion failed")
   Just (Assertion a@(FailsBecause _)) -> Left (Decided True False ("by evaluation: " <> oneLine (prettyAssertionOutcome a)))
@@ -722,12 +743,19 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- R-V4: analyzeSafety's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
   -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise.
+  -- refusals otherwise. L6, a date or time built from a value that may not make
+  -- one, is such a side condition for DATE_FROM_DMY, whose lowering is defined
+  -- only where the call makes a date (the same clause for the TIME and DATETIME
+  -- constructors, which the lowering refuses, stays a refusal): the issue is
+  -- told by the range of the call, which is the range of a DATE_FROM_DMY of
+  -- this file ('dateCalls'). Without this, no rule of this file that builds a
+  -- date from a number could be proved at all.
   refusalsIn ob =
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
     , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 
 -- | What the safety analysis found, in the words of a rule author. The analysis
@@ -887,7 +915,10 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
     let values = modelValues pairs
         lifted = liftModel ob values
     case lifted of
-      Left why -> pure (Unknown why)
+      -- a model that is not a real date is not a counterexample, and is not to
+      -- be moved to the nearest date: the encoding promised there was none
+      Left (ModelNotADate v) -> pure (Defect ("the solver's model holds a date that is not a date of the calendar: " <> v))
+      Left (ModelUnreadable why) -> pure (Unknown why)
       Right binding -> do
         r <- evalAt binding
         let shown = printedValues binding
@@ -914,16 +945,23 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
         pure case r of
           -- The assertion fails there, which is what a counterexample is. Where
           -- the solver reached the failure as a raise and L4 reaches it as
-          -- FALSE, the encoding was stricter than L4 (a record is read whole,
-          -- not field by field, once it is passed to a rule: a documented limit),
-          -- which cannot hide a failure, so it is a counterexample with a note.
+          -- FALSE, the encoding was stricter than L4, which cannot hide a
+          -- failure, so it is a counterexample with a note. The one reason known
+          -- is that a record is read whole, not field by field, once it is
+          -- passed to a rule (a documented limit); where the script holds no
+          -- record, the note does not say it is that, as a wrong reason would
+          -- send a reader to look for a record that is not there.
           -- The reverse, the solver counting it defined where L4 raises, is
           -- an encoding too lenient, which could prove too much: a defect.
           -- (Decided by Claude 2026-12-04, pending Meng's review: this split of
           -- a disagreement into a refutation with a note and a defect.)
           EvFalse | Just SaysHolds <- says -> mismatch "says it is FALSE there"
                   | Just SaysRaises <- says ->
-                      Refuted shown typed "the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: this command reads a record more strictly than L4 does, see the limits)"
+                      Refuted shown typed ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising: "
+                        <> (if Map.null ob.obDatatypes
+                              then "this command reads it more strictly than L4 does, which cannot hide a failure"
+                              else "this command reads a record more strictly than L4 does, see the limits")
+                        <> ")")
                   | otherwise -> Refuted shown typed "the evaluator agrees: the assertion is FALSE there"
           EvRaised msg | agrees SaysRaises -> Refuted shown typed ("the evaluator agrees: the assertion raises there: " <> msg)
                        | otherwise -> mismatch ("says it raises there: " <> msg)
@@ -1016,7 +1054,8 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
     unsettled gu = ReachUnsettled (Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gu ])
 
   replayPremises by g gob pairs = case liftModel gob (modelValues pairs) of
-    Left why -> pure (Right (Reachable by [] (PointUnchecked why)))
+    Left (ModelNotADate v) -> pure (Left (Defect (by <> "'s model holds a date that is not a date of the calendar: " <> v)))
+    Left (ModelUnreadable why) -> pure (Right (Reachable by [] (PointUnchecked why)))
     Right binding -> do
       let shown = showBinding (printedValues binding)
           stopped msg = PointUnchecked ("the evaluator stopped at a limit there: " <> msg)
@@ -1097,6 +1136,12 @@ evalExprIn evalConfig tc importEnv ex binding = do
           -- A defect of the evaluator, which the lowering cannot model and an
           -- assertion cannot be said to raise: only errors a rule's author can
           -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+          -- DATE_FROM_DMY of a day, a month or a year that is not a whole number
+          -- stops evaluation as a type error of the evaluator's, but it is the
+          -- rule's author who can cause it, as 30 February is, and the lowering
+          -- says the call is not defined there: it counts as raising
+          | InternalEvalException (RuntimeTypeError msg) <- exc, "DATE_FROM_DMY expects integer" `Text.isPrefixOf` msg ->
+              EvRaised msg
           | InternalEvalException _ <- exc ->
               EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
@@ -1112,9 +1157,9 @@ unbar :: Text -> Text
 unbar = Text.dropAround (== '|')
 
 -- | A value of each input of an obligation, out of a solver's model.
-liftModel :: Obligation -> Map Text SExpr -> Either Text [(FreeVar, Expr Resolved)]
+liftModel :: Obligation -> Map Text SExpr -> Either ModelError [(FreeVar, Expr Resolved)]
 liftModel ob values = for ob.obFree \fv -> case Map.lookup (unbar fv.fvSymbol) values of
-  Nothing -> Left ("the solver gave no value for " <> fv.fvName)
+  Nothing -> Left (ModelUnreadable ("the solver gave no value for " <> fv.fvName))
   Just v -> (fv,) <$> liftModelValue ob fv.fvSort v
 
 -- | Values as the report prints them: exactly, so that they reproduce.
@@ -1481,6 +1526,10 @@ valueJson fields = go
     App _ c []
       | getUnique c == trueUnique -> Aeson.Bool True
       | getUnique c == falseUnique -> Aeson.Bool False
+    -- a date: its day, month and year, each a whole number (the solver's and
+    -- the check's dates are always built so)
+    App _ c [d, m, y] | getUnique c == dateFromDMYUnique ->
+      Aeson.object [ "date" .= Aeson.object [ "day" .= whole d, "month" .= whole m, "year" .= whole y ] ]
     App _ c args -> Aeson.object
       ( ("constructor" .= nameToText (getOriginal c))
       : [ "fields" .= case Map.lookup (getUnique c) fields of
@@ -1489,3 +1538,6 @@ valueJson fields = go
         | not (null args) ]
       )
     other -> Aeson.String (oneLine (prettyLayout other))
+  whole = \case
+    Lit _ (NumericLit _ q) | denominator q == 1 -> Aeson.toJSON (numerator q)
+    other -> go other

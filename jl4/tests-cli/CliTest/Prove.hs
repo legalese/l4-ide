@@ -25,6 +25,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Char (isDigit)
+import Data.Foldable (toList)
 import Data.List (find, isInfixOf, isPrefixOf, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
@@ -50,8 +51,20 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture :: FilePath
+  vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
+  datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
+datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
+datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
+datesRefusedFixture  = fixtureDir </> "prove" </> "dates-refused.l4"
+datesAddMonthsInputFixture = fixtureDir </> "prove" </> "dates-add-months-input.l4"
+datesS2Fixture       = fixtureDir </> "prove" </> "dates-s2.l4"
+datesS120Fixture     = fixtureDir </> "prove" </> "dates-s120.l4"
+datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
+datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
+datesWrapFixture     = fixtureDir </> "prove" </> "dates-wrap.l4"
+datesIntArithmeticFixture = fixtureDir </> "prove" </> "dates-int-arithmetic.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -130,6 +143,9 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
            , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
+           , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
+           , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
+           , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -803,6 +819,9 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 2
         verdictOf 6 sout `shouldBe` "refuted"
         unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+        -- no record is in the file, so the note does not blame one
+        unwords (rowFor 6 sout) `shouldSatisfy` ("this command reads it more strictly than L4 does" `isInfixOf`)
+        unwords (rowFor 6 sout) `shouldNotSatisfy` ("record" `isInfixOf`)
 
     it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
       withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
@@ -832,6 +851,8 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 4
       verdictOf 19 sout `shouldBe` "refuted"
       unwords (rowFor 19 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+      -- a record is in the file, and is the known reason
+      unwords (rowFor 19 sout) `shouldSatisfy` ("this command reads a record more strictly than L4 does" `isInfixOf`)
       verdictOf 22 sout `shouldBe` "ENCODING"
       unwords (rowFor 22 sout) `shouldSatisfy` ("the solver counted the assertion as undefined at x = 0, but the evaluator says it holds there" `isInfixOf`)
 
@@ -988,10 +1009,11 @@ spec bin = describe "l4 prove" $ do
 
     -- Every clause of the analysis that `l4 prove` can print, each reached
     -- through a local that nothing uses (the lowering never sees it), except L2,
-    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6,
-    -- L7, L12, TERMINATES, REFUSE (its own and a callee's), PURE (POST, FETCH,
-    -- ENV, JSONDECODE, and the ledger's RECORD and RECALL), L9 and DETERMINISTIC.
-    -- Not here: L1, L3, L4 and TOTAL, which the lowering
+    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6
+    -- (the TIME constructor), L7, L12, TERMINATES, REFUSE (its own and a
+    -- callee's), PURE (POST, FETCH, ENV, JSONDECODE, and the ledger's RECORD
+    -- and RECALL), L9 and DETERMINISTIC.
+    -- Not here: L1, L3, L4 and TOTAL, and L6 for DATE_FROM_DMY, which the lowering
     -- encodes and the report leaves out, L8, which the checker rejects, and L11,
     -- which needs a table of constructor fields that this command does not give
     -- the analysis. A clause added to the analysis needs a rule here.
@@ -1035,6 +1057,7 @@ spec bin = describe "l4 prove" $ do
 
   secondSolverSpec bin
   premisesSpec bin
+  datesSpec bin
 
 -- | smucclaw/l4-ide#1098: where z3 gives no answer, cvc5 is asked the same
 -- question. second-holds.l4 and second-fails.l4 have their one #ASSERT on
@@ -1760,3 +1783,237 @@ premisesSpec bin = do
  where
   toList' = foldr (:) []
   nubJson = foldr (\x acc -> if x `elem` acc then acc else x : acc) []
+
+-- | DATE (specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md, R-V7 as
+-- amended): a date is a day, a month and a year, every date the solver
+-- chooses is a real one in ANY year, and what the lowering cannot say of a
+-- date it refuses by name.
+datesSpec :: FilePath -> Spec
+datesSpec bin = describe "dates" $ do
+  it "proves and refutes over a DATE with no bound on the year, and the evaluator agrees at each counterexample" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCalendarFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [16, 19, 22, 28, 31, 42, 55] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [13, 25, 35, 39, 45, 58] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 13 #ASSERT: 0 decided by evaluation, not re-proved; 13 obligations: 7 proved, 6 refuted, 0 unknown" `isInfixOf`)
+    -- a rule of the file that builds a date from a number is not refused by the safety check
+    unwords (rowFor 58 sout) `shouldSatisfy` ("the assertion raises there: DATE_FROM_DMY expects integer year" `isInfixOf`)
+    -- "every date's year is at least 1" is false only at a year before 1
+    unwords (rowFor 13 sout) `shouldSatisfy` ("counterexample: d = DATE_FROM_DMY OF" `isInfixOf`)
+    Output _ jout _ <- runL4 bin ["prove", "--solver", "z3", datesCalendarFixture, "--json"]
+    let year = case jsonAt ["witness"] (recordAt 13 (jsonRecords jout)) of
+          Aeson.Array ws | [w] <- toList ws -> jsonAt ["value", "date", "year"] w
+          _ -> Aeson.Null
+    year `shouldSatisfy` \case Aeson.Number n -> n <= 0; _ -> False
+    jsonAt ["value", "date", "month"] (case jsonAt ["witness"] (recordAt 13 (jsonRecords jout)) of
+      Aeson.Array ws | [w] <- toList ws -> w
+      _ -> Aeson.Null) `shouldSatisfy` \case Aeson.Number n -> n >= 1 && n <= 12; _ -> False
+
+  it "counts as raising the points at which DATE_FROM_DMY has no date to give, a fraction among them, and the evaluator raises there" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesCalendarFixture]
+    -- 30 February in any year
+    unwords (rowFor 35 sout) `shouldSatisfy` ("the assertion raises there: DATE_FROM_DMY produced an invalid date from day=30, month=2" `isInfixOf`)
+    -- a year that is not a whole number: the only way this one fails
+    unwords (rowFor 39 sout) `shouldSatisfy` ("the assertion raises there: DATE_FROM_DMY expects integer year" `isInfixOf`)
+    unwords (rowFor 39 sout) `shouldNotSatisfy` ("report this as a bug" `isInfixOf`)
+    -- a century year that 400 does not divide is not a leap year
+    unwords (rowFor 45 sout) `shouldSatisfy` ("the assertion raises there: DATE_FROM_DMY produced an invalid date from day=29, month=2" `isInfixOf`)
+
+  it "holds the dates of a record two deep, and of either option of a choice, to be dates" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesRecordsFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [39, 45, 51] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [42, 48] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  it "refuses by name what it cannot say of a date, each as unknown, and exits 3" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesRefusedFixture]
+    code `shouldBe` ExitFailure 3
+    let expected =
+          [ (34, "out of fragment: DATE_FROM_SERIAL")   -- YMD is built on `Date`
+          , (37, "out of fragment: DATE_SERIAL")
+          , (40, "out of fragment: DATE_FROM_SERIAL")
+          , (43, "out of fragment: TODAY")
+          , (46, "out of fragment: RULES EFFECTIVE DATE")
+          , (49, "out of fragment: DATEVALUE")
+          , (52, "out of fragment: EVER BETWEEN")
+          , (55, "out of fragment: a DATE inside a type that contains itself")
+          , (58, "out of fragment: the type `TIME`")
+          -- a day number is read only where two of them are compared
+          , (61, "out of fragment: DATE_SERIAL")   -- d MINUS d
+          , (64, "out of fragment: DATE_FROM_SERIAL")   -- d PLUS 1
+          , (67, "out of fragment: DATE_SERIAL")   -- a rule that is a day number plus 0
+          -- the shape of a comparison of two dates, with another operator inside it
+          , (75, "out of fragment: DATE_SERIAL")   -- a day number plus 1 at most a day number
+          , (78, "out of fragment: DATE_SERIAL")   -- a difference of two day numbers at most 0
+          ]
+    forM_ expected \(n, why) -> do
+      verdictOf n sout `shouldBe` "unknown"
+      unwords (rowFor n sout) `shouldSatisfy` (why `isInfixOf`)
+
+  -- `add months` of a number of months that is an input. z3 4.8.12, 4.13.0 and
+  -- 4.16.0 each settle it in under a second (measured 2026-12-18), so the real
+  -- z3 is held to proved. What a solver that gives no answer in time leaves it is
+  -- pinned with one that hangs.
+  it "reports `add months` of an input number of months as unknown with a timeout, and never as proved, when the solver gives no answer" $
+    withStubSolvers [("z3", Hangs)] \_ env -> do
+      Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", "--timeout", "1", datesAddMonthsInputFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 13 sout `shouldBe` "unknown"
+      unwords (rowFor 13 sout) `shouldSatisfy` ("timeout after 1s" `isInfixOf`)
+
+  it "proves `add months` of an input number of months with z3" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesAddMonthsInputFixture]
+    code `shouldBe` ExitSuccess
+    verdictOf 13 sout `shouldBe` "proved"
+
+  it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", datesCalendarFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "dates-calendar-13-1.smt2")
+      script `shouldSatisfy` ("(declare-datatypes ((|l4.Date| 0))" `isInfixOf`)
+      -- nothing bounds the year of a date the solver chooses
+      script `shouldSatisfy` ("(assert (|l4.wfdate| |l4_d|))" `isInfixOf`)
+      script `shouldNotSatisfy` ("1789" `isInfixOf`)
+      script `shouldNotSatisfy` ("2150" `isInfixOf`)
+
+  it "leaves a script that reaches no date as it was" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", numbersFixture, "--emit-smt", dir]
+      script <- readFile (dir </> "numbers-12-1.smt2")
+      script `shouldNotSatisfy` ("l4.Date" `isInfixOf`)
+      script `shouldNotSatisfy` ("l4.leap" `isInfixOf`)
+
+  -- R-V5: a date that is not a date is the encoding's defect, and is never moved
+  -- to the nearest date. The stub says the solver found 30 February 2020.
+  it "reports a solver model that holds a date that is no date as an ENCODING DEFECT, and exits 4" $
+    withStubSolvers [("z3", Says "sat\n((|l4_d| (|l4.mk| 30 2 2020)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", datesCalendarFixture]
+      code `shouldBe` ExitFailure 4
+      verdictOf 13 sout `shouldBe` "ENCODING"
+      unwords (rowFor 13 sout) `shouldSatisfy` ("not a date of the calendar" `isInfixOf`)
+
+  it "reports a model of the premises that holds a date that is no date as an ENCODING DEFECT too" $
+    withStubSolvers
+      [ ("z3", ByPosition [("whether the premises of the #ASSERT at", Says "sat\n((|l4_d| (|l4.mk| 31 4 2020)))" 0)]
+                          (Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0)) ] \_ env -> do
+      Output _ sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", datesCalendarFixture]
+      verdictOf 28 sout `shouldBe` "ENCODING"
+      unwords (rowFor 28 sout) `shouldSatisfy` ("not a date of the calendar" `isInfixOf`)
+
+  -- The comparison of two dates is not a built-in: daydate.l4 gives each
+  -- comparison an overload at DATE that compares the day numbers of the two,
+  -- and `l4 prove` reads a comparison of two day numbers as the comparison of
+  -- the dates, by year, month and day.
+  it "proves and refutes over the order of dates, which the evaluator agrees is the order of day numbers" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOrderFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [14, 17, 20, 23, 26, 35, 38, 41, 49, 53] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [29, 32, 44] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 13 #ASSERT: 0 decided by evaluation, not re-proved; 13 obligations: 10 proved, 3 refuted, 0 unknown" `isInfixOf`)
+    -- a rule of the file that builds a date inside a condition is not refused by the safety check
+    unwords (rowFor 49 sout) `shouldSatisfy` ("proved" `isInfixOf`)
+    -- a proof is checked at 64 points of three dates: the evaluator's own order
+    unwords (rowFor 17 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
+
+  -- 4 U.S.C. § 2: the Fourth of July next after a State's admission.
+  it "proves that the next Fourth of July is on or after the admission and in its year or the next, and refutes that two admissions in one year have one star day" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesS2Fixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 28 sout `shouldBe` "proved"
+    verdictOf 31 sout `shouldBe` "proved"
+    verdictOf 34 sout `shouldBe` "refuted"
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 3 #ASSERT: 0 decided by evaluation, not re-proved; 3 obligations: 2 proved, 1 refuted, 0 unknown" `isInfixOf`)
+
+  -- 4 U.S.C. § 120(b): the later of two periods' ends, and whether "until" includes the day.
+  -- Line 36, that `add months` keeps the order of two dates, gave z3 4.8.12 no
+  -- answer in 60 s until the dates of a script and the FLOORs and MODULOs beside
+  -- them were written in the Ints; it now takes z3 4.8.12, 4.13.0 and 4.16.0
+  -- under half a second, and the slowest of the fixture's, the refutation on line
+  -- 27, takes 4.16.0 under 3 s of CPU time (measured 2026-12-18). The 60 s here is
+  -- slack for a loaded machine.
+  it "refutes that whether `until` includes the day never matters, and proves what `add months` keeps" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", "--timeout", "60", datesS120Fixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 27 sout `shouldBe` "refuted"
+    unwords (rowFor 27 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    forM_ [30, 33, 36, 39, 42] \n -> verdictOf n sout `shouldBe` "proved"
+
+  -- 26 CFR 1.6038-2(a)(3).
+  it "proves that no date is on or after 31 December 1982 and before 31 December 1963" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCfrFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 9 sout `shouldBe` "proved"
+    verdictOf 12 sout `shouldBe` "refuted"
+    unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  -- The evaluator took a month or a day of 2^63 or more through `fromInteger` to
+  -- an Int, which wraps: 2^64 + 1 was 1, so DATE_FROM_DMY 1 18446744073709551617
+  -- 2020 was 1 January 2020. The lowering says it raises, as it does for any
+  -- month above 12, and now the evaluator does too.
+  it "raises, and does not wrap, at a day or a month that no Int holds" $ do
+    Output _ sout serr <- runL4 bin ["run", fixtureDir </> "date-from-dmy-wrap.l4"]
+    let out = filter (/= '\r') (sout <> serr)
+    forM_ [ "day=1, month=18446744073709551617, year=2020"
+          , "day=18446744073709551617, month=1, year=2020"
+          , "day=1, month=-18446744073709551615, year=2020" ] \invalid ->
+      out `shouldSatisfy` (("DATE_FROM_DMY produced an invalid date from " <> invalid) `isInfixOf`)
+    out `shouldNotSatisfy` ("DATE OF 1, 1, 2020" `isInfixOf`)
+    out `shouldSatisfy` ("DATE OF 31, 12, 2020" `isInfixOf`)
+    out `shouldSatisfy` ("DATE OF 1, 1, 100000000000000000000" `isInfixOf`)
+
+  it "refutes at a day or a month that no Int holds, where the evaluator and the encoding agree that the call raises" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesWrapFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [13, 16, 19] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there: DATE_FROM_DMY produced an invalid date" `isInfixOf`)
+      unwords (rowFor n sout) `shouldNotSatisfy` ("reads a record" `isInfixOf`)
+    verdictOf 22 sout `shouldBe` "proved"
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- Where a script reaches a date, a FLOOR of a quotient by a literal or a name
+  -- for one, and a MODULO by one, are written in the Ints (with only the dates
+  -- said in Ints, z3 4.8.12 gave no answer in 30 s on six of the date fixtures'
+  -- obligation scripts); the two identities change neither a value nor where one
+  -- raises, which these pin below zero and at numbers that are no whole number.
+  it "writes FLOOR and MODULO by a whole number in the Ints where a script reaches a date, with the values and the raises as they were" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesIntArithmeticFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [15, 18, 21, 24, 27] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [30, 33] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    unwords (rowFor 30 sout) `shouldSatisfy` ("fractional number" `isInfixOf`)
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesIntArithmeticFixture, "--emit-smt", dir]
+      script <- readFile (dir </> "dates-int-arithmetic-15-1.smt2")
+      script `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      modulo <- readFile (dir </> "dates-int-arithmetic-18-1.smt2")
+      modulo `shouldSatisfy` ("(mod (to_int" `isInfixOf`)
+      -- a name for a number, `Months in a year`, is a number too
+      twelve <- readFile (dir </> "dates-int-arithmetic-21-1.smt2")
+      twelve `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      twelve `shouldNotSatisfy` ("(to_int (/" `isInfixOf`)
+    -- and so is it where `add months` of daydate.l4 reads it
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesS120Fixture, "--emit-smt", dir]
+      months <- readFile (dir </> "dates-s120-36-1.smt2")
+      months `shouldSatisfy` ("(mod (to_int" `isInfixOf`)
+      months `shouldSatisfy` ("(div (to_int" `isInfixOf`)
+      months `shouldNotSatisfy` ("(to_int (/" `isInfixOf`)
+    -- a script that reaches no date writes them as it did
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
+      scripts <- listDirectory dir
+      forM_ scripts \f -> do
+        script <- readFile (dir </> f)
+        script `shouldNotSatisfy` ("(div (to_int" `isInfixOf`)
+        script `shouldNotSatisfy` ("(mod (to_int" `isInfixOf`)

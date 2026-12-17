@@ -319,6 +319,9 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 
 **Rule of thumb:** never compute "N months before X" by subtracting months from `X`. Either **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
 
+If you want [`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) to reason about a rule's dates, build them with `DATE_FROM_DMY day month year` and compare them with `daydate`'s comparisons (`AT MOST`, `LESS THAN` and so on).
+`YMD` and `Date day month year` go through a day number, which it does not read, so an assertion that reaches either is `unknown`.
+
 ---
 
 ## Genitive field access with `'s`

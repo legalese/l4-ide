@@ -8602,7 +8602,13 @@ runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dInt <- expectWhole "DATE_FROM_DMY expects integer day" dNum
   mInt <- expectWhole "DATE_FROM_DMY expects integer month" mNum
   yInt <- expectWhole "DATE_FROM_DMY expects integer year" yNum
-  case Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) of
+  -- The month and the day are Ints to Data.Time, and 'fromInteger' to an Int
+  -- wraps modulo 2^64: the month 2^64 + 1 was January. A month outside 1 to 12 and a
+  -- day outside 1 to 31 are no month and no day, whatever Int they would wrap to,
+  -- so they are checked as the Integers they are, before they are converted.
+  -- (The year is an Integer to Data.Time, and does not wrap.)
+  let monthAndDayCouldBe = mInt >= 1 && mInt <= 12 && dInt >= 1 && dInt <= 31
+  case if monthAndDayCouldBe then Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) else Nothing of
     Just day -> continueBackward (ValDate day)
     Nothing ->
       userException $ UserError $

@@ -118,6 +118,14 @@ For a number the list is, in this order:
 5. the midpoint between each two neighbouring numbers written.
 
 A number is tried as it is written: `5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5.
+For a date the list is, in this order:
+
+1. a leap day (29 February 2000) and a day of the year 0;
+2. the dates your rule writes as `DATE_FROM_DMY` of three whole numbers, in an order that spreads across their whole range, and then the day before and the day after each of them, counted across the ends of months and years;
+3. the days either side of the ends that a calendar gets wrong: 28 and 29 February of a leap year and 1 March after them, 28 February and 1 March of a year that is not one, 31 December and 1 January, the years 1900 (not a leap year) and 2000 (one), and years at or before zero.
+
+These are the values of an input that is a date, or a field that is one.
+A date that a rule computes from a number input takes whatever value that number's list gives it.
 For a true-or-false value the list is both values.
 For a choice, its options take turns, so every option has had a value before any has a second.
 A record's fields are combined into the record's own values the way inputs are combined into points, with up to 256 combinations of fields.
@@ -316,6 +324,7 @@ A `value` is typed:
 - a true-or-false value is `true` or `false`;
 - a number is an exact fraction in lowest terms, `{"num": 1, "den": 3}`, with the sign on `num`; a whole number has `"den": 1`; it is never a decimal;
   `num` and `den` are integers of any size, which some readers of JSON round: JavaScript's `JSON.parse` turns an integer larger than 2<sup>53</sup> into the nearest number it can hold, so read them with a parser that keeps big integers if your values can be that large;
+- a date is `{"date": {"day": 4, "month": 7, "year": 2027}}`: its three parts are whole numbers, plain JSON integers and not fractions, and the year can be zero or negative;
 - a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key.
 
 In `premises`, `satisfiable` is `true` when the premises held at a sample point (then the other keys are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say.
@@ -356,12 +365,60 @@ Within one run, two scripts that would land on one name stop the run with an err
 The files are standard SMT-LIB2, the solvers' common text format, so any SMT-LIB2 solver can read them; every name from your file is prefixed (`|l4_price|`), so none can collide with a name the solver reserves for itself, such as `pi`.
 Choice names are spelled in letters, digits and a few marks only, and so are record type names where they build a record, because cvc5 1.1.2 cannot read a quoted name in the question of which choice a value holds: `` `pale blue` `` appears as `l4C_pale_u20_blue`, with the space as its character code in hexadecimal, and when two types each have a choice called `red`, one of them appears as `l4C_red_2`.
 
+## Dates
+
+`l4 prove` reasons about dates as L4 has them: days of the Gregorian calendar, in every year.
+L4 takes any whole number as a year, so 1 January of the year 0, of the year -5000 and of the year 100000 are all dates, and `l4 prove` assumes no first year and no last one.
+So an assertion that is false only before the year 1 is refuted, with a date in the year 0 or earlier as the counterexample:
+
+```l4
+§ `Years`
+    GIVEN d IS A DATE
+
+#ASSERT DATE_YEAR d AT LEAST 1
+```
+
+Every date that `l4 prove` picks as an input is a real one: a month from 1 to 12, a day that month has in that year, and 29 February only in a leap year (the Gregorian rule: 4 divides the year and 100 does not, or 400 does; years before 0 follow the same rule).
+That holds for a date that is a section `GIVEN`, for a date held in a record however deep, and for a date held in an option of a choice.
+It never offers 30 February as a counterexample; if its solver ever did, the line would say `ENCODING DEFECT` and not `refuted`.
+
+**What it proves and refutes.**
+
+- `EQUALS` of two dates, and their order (`AT LEAST`, `AT MOST`, `LESS THAN`, `GREATER THAN`).
+  Two dates compare by year, then month, then day.
+  The order needs `IMPORT daydate`, as it does for `l4 run`: the comparisons of dates are `daydate`'s.
+- `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY`.
+- Rules built from those, including the rules of `daydate`: `` `add months` ``, `` `add years` ``, `` `the later of` ``, `` `the earlier of` ``, `` `is leap year` `` and `` `Days in month` ``, so an assertion about a deadline "18 months after" a date can be proved for every date.
+
+`DATE_FROM_DMY` makes a date only from three whole numbers that make one.
+30 February, a day 0, a month 13, and a day, month or year that is a fraction all stop L4 with an error, and a point where it stops counts against an assertion, as every error does.
+So `DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y` is refuted at `y = 0.5`, and the line says that the assertion raises there; `ISINTEGER y IMPLIES …` is proved.
+
+Two statutes make complete examples, both in L4's own tests: the next Fourth of July after a State's admission, in 4 U.S.C. § 2 ([dates-s2.l4](../../../jl4/tests-cli/fixtures/prove/dates-s2.l4)), and the later of two periods' ends, in 4 U.S.C. § 120(b) ([dates-s120.l4](../../../jl4/tests-cli/fixtures/prove/dates-s120.l4)).
+In the second, "a day is within the period whether or not `until` includes the last day" is refuted, on the last day, and "adding 18 months never moves a date earlier" is proved.
+
+**What it refuses, by name.**
+A day number counts days from a fixed day, and turning one into a day, a month and a year, or back, is arithmetic that solvers do slowly.
+So `l4 prove` does not read a day number as a number; it reads one only to compare two dates, which is what the comparisons in `daydate` do.
+Everything else that reads one is `unknown`, with its name:
+
+- `DATE_SERIAL`, `DATE_FROM_SERIAL`, and so `Date` and `YMD`, the days between two dates (`a MINUS b`) and the date some days after another (`a PLUS 3`);
+- the clock, `TODAY`, and `RULES EFFECTIVE DATE`;
+- text read as a date (`DATEVALUE`) and the ledger's questions about a period of time (`EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`);
+- the types `TIME` and `DATETIME`;
+- a date held in a type that contains itself.
+
+**When the solver takes too long.**
+A solver can run out of time on a question about months, though z3 4.8.12 (the one Ubuntu 24.04 packages), 4.13.0 and 4.16.0 each settled every date example in L4's own tests in a few seconds (measured 2026-12-18), including `add months` with the number of months itself an input.
+Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
+Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
+
 ## Limits
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
-- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), dates, lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), dates (in any year; see [Dates](#dates)), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
+- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), day numbers, the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
 - **A proof about a recursive type covers its finite values.**
