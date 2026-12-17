@@ -1,21 +1,25 @@
-> **Status (re-audited 2026-08-28):** OPEN — analysis-only; none of the proposed override constructs are implemented.
+> **Status (re-audited 2026-08-28; the `Lexer.hs` references and the §12 bullets below updated 2026-12-17):** OPEN — analysis-only; none of the proposed override constructs are implemented.
 >
-> - `SUBJECT TO`/`NOTWITHSTANDING`/`DESPITE`/`EXCEPT WHEN`/`WITHOUT AFFECTING` are not lexer keywords (the `keywords` table is `jl4-core/src/L4/Lexer.hs:245-332`) and appear nowhere in core; no priority-graph or defeater machinery.
-> - Only `UNLESS` exists as a keyword (`Lexer.hs:330`) but without the defeasibility semantics §6.1 proposes, and §12.4 (ANSWERED 2026-12-14) rules that it never gets them: `UNLESS` is strictly `AND NOT`. "Next Steps" items 2-5 remain unstarted.
+> - `SUBJECT TO`/`NOTWITHSTANDING`/`DESPITE`/`EXCEPT WHEN`/`WITHOUT AFFECTING` are not lexer keywords (the `keywords` table is `jl4-core/src/L4/Lexer.hs:323-423`) and appear nowhere in core; no priority-graph or defeater machinery.
+> - Only `UNLESS` exists as a keyword (`Lexer.hs:412`) but without the defeasibility semantics §6.1 proposes, and §12.4 (ANSWERED 2026-12-14) rules that it never gets them: `UNLESS` is strictly `AND NOT`. "Next Steps" items 2-5 remain unstarted.
 > - §9 (`APPLIES`, added 2026-08-16) is likewise PROPOSED, not implemented — `APPLIES` is not a lexer keyword, and no per-provision applicability projections are derived anywhere in core.
 > - §10 (corpus survey, added 2026-08-28) is a **measurement of existing corpora**, not a proposal; it discharges "Next Steps" item 1 for the read side. The line references above were re-verified on that date; the 2026-07-03 audit's `Lexer.hs:230-299`/`:298` had drifted.
+>   They drifted again as the `keywords` table grew, and the two `Lexer.hs` references in the first two bullets were re-checked on 2026-12-17 at `76a8cc3630`: the table is `:323-423` and `UNLESS` is at `:412`.
 > - §11 (defeasance by recorded act, added 2026-08-28) is likewise PROPOSED, not implemented — no power/immunity constructs and no ledger-consulting defeasible nodes exist in core.
-> - §12 (rulings, added 2026-09-05) records the one decision taken so far. **It is expressly
->   provisional** — Meng's own note, quoted verbatim at the head of §12.1, says the decision and its
->   related work are temporary and that he expects actual keywords in the long run. What was ruled
->   is that the **first build is a derivation lint over the existing call graph, not syntax**; five
->   of §6.1's eight constructs are declined on measurement; and §10.8 S3 is narrowed by §12.2. The
->   lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785, carried onto `unstable` on
->   2026-12-02 by a new pull request; neither was merged when this was written; see the status line at §12.1).
+> - §12 (rulings, added 2026-09-05) opens with the decision of that date, in §12.1 and §12.2.
+>   §12.3, §12.4 and §12.5 record later ones, listed below.
+>   **§12.1 is expressly provisional**: Meng's own note, quoted verbatim at the head of §12.1, says the decision and its related work are temporary and that he expects actual keywords in the long run.
+>   What §12.1 ruled is that the **first build is a derivation lint over the existing call graph, not syntax**.
+>   It also declined five of §6.1's eight constructs on measurement (§12.4 declined a sixth, `UNLESS` with defeater semantics), and §12.2 narrows §10.8 S3.
+>   The lint is **built** (2026-10-30, as `l4 lint`, in legalese/l4-ide#785, carried onto `unstable` on 2026-12-02 by a new pull request; neither was merged when this was written; see the status line at §12.1).
 > - §12.3 (posed 2026-09-11 as a §11 on a branch, landed here after `unstable` grew its own §11 and §12)
 >   records rulings **A1–A5**, the five the corpus survey forces. **All five ANSWERED** — A1–A4 on
 >   2026-09-15, A5 on 2026-09-16 — on the APPLIES bench and in chat; the marks are in §12.3.3.
 >   Nothing under §12.3 is implemented.
+> - §12.4 (**ANSWERED 2026-12-14**) rules that `UNLESS` means `AND NOT` and nothing more, which declines §6.1's "`UNLESS` with defeater semantics", and that a burden-of-proof construct, if L4 takes one on, is a construct of its own (R2).
+>   Its R3, a prefix `UNLESS b` that means `NOT b`, is not built.
+> - §12.5 (the design: a loose `UNLESS` and a tight `NOT`) was planned by Meng by voice on 2026-12-14 and **RULED 2026-12-17**: `NOT` takes Python's placement (SET-OPERATORS-SPEC §18.4, R-NOT-2) and a leading `UNLESS` keeps precedence 1.
+>   **Nothing in §12.4 or §12.5 is built.**
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
 > battle-tested target-side defeasibility mechanisms — and one ratified interchange standard —
@@ -487,22 +491,24 @@ The deeper lesson for `SUBJECT TO`: legal negation/override is **never neutral**
 
 The seven semantic functions identified suggest L4 needs multiple distinct constructs, not a single overloaded keyword:
 
-| Function               | Suggested L4 Construct                                | Disposition (2026-09-05, §12.1) |
-| ---------------------- | ----------------------------------------------------- | ------------------------------- |
-| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**     |
-| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**     |
-| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**     |
-| Output modification    | `QUALIFIED BY` or modifier syntax                     | **declined on measurement**     |
-| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**     |
-| Domain restriction     | Input type constraints                                | **declined on measurement**     |
-| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**  |
-| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken      |
+| Function               | Suggested L4 Construct                                | Disposition (§12.1, 2026-09-05; Defeasibility §12.4, 2026-12-14) |
+| ---------------------- | ----------------------------------------------------- | ---------------------------------------------------------------- |
+| Priority declaration   | `SUBJECT TO` / `NOTWITHSTANDING` as explicit priority | **not ready to be spelled**                                      |
+| Exception carve-out    | `EXCEPT WHEN` clause                                  | **declined on measurement**                                      |
+| Condition precedent    | `REQUIRES` or `GIVEN THAT`                            | **declined on measurement**                                      |
+| Output modification    | `QUALIFIED BY` or modifier syntax                     | **declined on measurement**                                      |
+| Preservation           | `WITHOUT AFFECTING`                                   | **declined on measurement**                                      |
+| Domain restriction     | Input type constraints                                | **declined on measurement**                                      |
+| Defeasibility          | `UNLESS` with defeater semantics                      | **declined 2026-12-14, §12.4**                                   |
+| Applicability citation | `APPLIES` — reads the woven result (§9)               | separate ruling, not taken                                       |
 
 > **Amended 2026-09-05 — see §12.1.** The sentence above ("L4 needs multiple distinct constructs")
 > is not what was ruled. **Five of the eight are declined on measurement, none of the remaining
 > three is being built as syntax, and the first build is a derivation lint over the call graph that
 > adds no construct at all.** The disposition column is the record; read it before quoting the row
 > beside it. Meng's note scoping the whole ruling as provisional is at the head of §12.1.
+>
+> **Added 2026-12-17.** The Defeasibility row's disposition dates from 2026-12-14, after the note above was written: §12.4 declined it, which makes six declined and leaves two that are not (`SUBJECT TO` / `NOTWITHSTANDING`, and `APPLIES`).
 
 ### 6.2 Reader-Friendliness
 
@@ -1585,9 +1591,8 @@ taken 2026-09-05:
   (`c UNLESS d`, a `BRANCH` cascade or `IF`, a `CONSIDER` over literals) — and **not** a
   cross-provision edge. Anything else yields `Nothing`.
 
-**The five constructs declined now.** Of the eight in §6.1, five are **declined on measurement**,
-and §6.1's table is marked in the same change so that it does not go on listing eight while §12
-rules fewer:
+**The six constructs declined.** Of the eight in §6.1, five were **declined on measurement** on 2026-09-05, and §6.1's table was marked in the same change so that it does not go on listing eight while §12 rules fewer.
+A sixth, `UNLESS` with defeaters, was declined on 2026-12-14 (§12.4), and its row in both tables was changed then from "separate ruling, not taken":
 
 | §6.1 function        | construct                        | disposition                         |
 | -------------------- | -------------------------------- | ----------------------------------- |
@@ -1870,9 +1875,17 @@ No burden of proof, presumption or exception-to-a-default reading attaches to th
 Meng's reasons, in substance: he will not give a single keyword connotations it does not state; C-style and Perl-style languages define `unless` plainly and get away with it; and a lawyer who reads more into it is "making liberal use of their imagination".
 Review raised two points against, recorded here and not adopted: in Perl and Ruby `unless` is a conditional ("if not"), not an infix `AND NOT`, so the precedent is close but not exact; and in legal drafting "unless" often allocates the burden of proving the exception to whoever relies on it, so drafters may still need a way to mark that (R2).
 
+None of this bars a backend from rendering `c UNLESS d` as a base rule plus an exception, where its target language has exceptions.
+The shipped Catala Mode B does: `modeBClauses` (`jl4-core/src/L4/Catala/Lower.hs:1838`) lists the `c UNLESS d` shape in its Haddock (`:1828-1831`), and a harness checks that both renderings agree on every truth assignment (`CatEqv`, `jl4-core/src/L4/Catala/IR.hs:354`).
+Blawx Mode B is specified to do the same for the same shape (`BLAWX-EXPORT-SPEC.md` §4.3, `:451`), and is not built: R6 ships Mode A first (`:1274`), and `jl4-core/src/L4/Blawx/` and `jl4/app/L4/Cli/Blawx.hs` hold no Mode B and no `--idiomatic-defeat` flag (grep, 2026-12-17).
+Both are renderings of the one `AND NOT`, chosen by the backend, and not a meaning of the keyword.
+
 **R2. If L4 takes on burden of proof, it does so with a construct of its own.**
 A new keyword or directive, not a connotation of `UNLESS`, and not inferred from the shape of a rule.
-The theory exists on the PROLEG bridge (`jl4-proleg/docs/burden-of-proof.md`, `L4.Proleg.Burden`), and three-valued evaluation over `MAYBE BOOLEAN` exists in `negation-as-failure`; what is missing is the surface construct and a ruling on its spelling.
+The theory exists on the PROLEG bridge (`jl4-proleg/docs/burden-of-proof.md`, `L4.Proleg.Burden`).
+The library does not have three-valued connectives: `jl4-core/libraries/negation-as-failure.l4` has only `holds`, `naf` and `presumed`, each taking a `MAYBE BOOLEAN` to a `BOOLEAN` (`:16-35`).
+`knot`, `kand` and `kor` are a pattern to copy, in `jl4/examples/ok/negation-as-failure-examples.l4:92-118`, and `doc/reference/libraries/negation-as-failure.md:65-66` says they "will not be added" to the library, because the evaluator itself is to carry an unknown input through `AND`, `OR` and `NOT` (#526).
+What is missing is the surface construct and a ruling on its spelling.
 A burden construct needs "not proven" kept apart from `FALSE`, or it adopts negation as failure everywhere (§5.6).
 §5.6's requirement stands: an override construct should be able to carry the burden allocation; that construct is the R2 one, not `UNLESS`.
 
@@ -1880,34 +1893,54 @@ A burden construct needs "not proven" kept apart from `FALSE`, or it adopts nega
 Where `UNLESS` is the only Boolean operator, with no left operand, it means `NOT`: `UNLESS b` is `NOT b`.
 This is not a special case.
 `a UNLESS b` is `a AND NOT b`, and a missing left operand takes the identity of `AND`, which is `TRUE`, just as an empty conjunction is `TRUE` and an empty disjunction `FALSE`; so `UNLESS b` is `TRUE AND NOT b`, which is `NOT b`.
-(The burden-of-proof note makes the same move: its §4.2, "the identity is the presumption", is the value a monoid falls back on when nothing is given. A burden construct under R2 would attach where this `TRUE` stands.)
+(The burden-of-proof note makes the same move: its §4.2, "the identity is the presumption", is the value a monoid falls back on when nothing is given.
+A burden construct under R2 would attach where this `TRUE` stands.)
 Today's parser has only the infix form (`infixUnless`, precedence 1), so this is a new prefix form to build, with a regression fixture.
+Its reach is ruled in §12.5: a leading `UNLESS` keeps precedence 1.
 
-### 12.5 The planned design: a loose `UNLESS`, a tight `NOT`. PLANNED 2026-12-14, NOT RULED.
+### 12.5 The design: a loose `UNLESS`, a tight `NOT`. Planned 2026-12-14; RULED 2026-12-17; NOT BUILT.
 
-**Status: planned by Meng on 2026-12-14, by voice; not ruled; nothing built.**
-It is recorded here because it joins R3 to the `NOT` question; the `NOT` half is owned by `SET-OPERATORS-SPEC.md` §18, and it is ruled there or nowhere.
+**Status (2026-12-17): ruled, not built.**
+Meng planned this design by voice on 2026-12-14.
+On 2026-12-17 he ruled the tight-`NOT` half as R-NOT-2 (`SET-OPERATORS-SPEC.md` §18.4), and ruled with the same trigger word that a leading `UNLESS` keeps precedence 1.
+§18.4 records R-NOT-2's four answers and not the `UNLESS` half, so this section is where that half is recorded.
+Nothing is built: on 2026-12-17 `origin/unstable` (`c9fac6b8ca`) and `origin/main` have only the infix `UNLESS` (`jl4-core/src/L4/Parser.hs`, `infixUnless`), and §18.4 says "None of this is built."
 
 **The design.**
 
-- A leading `UNLESS` keeps `UNLESS`'s low precedence, so `UNLESS a AND b` is `NOT (a AND b)`: the negation of a whole group, written at the left margin.
-- `NOT` then binds tightly, so `NOT a AND b` is `(NOT a) AND b`, as most readers take it.
-- Together they give both readings a spelling with no special case for a `NOT` at the start of a line, which Meng rejected the same day as confusing and as damage to the parsing rules.
+- A leading `UNLESS` keeps `UNLESS`'s low precedence, 1, so `UNLESS a AND b` is `NOT (a AND b)`: the negation of a whole group, written at the left margin.
+  By the same rule `UNLESS a OR b` is `NOT (a OR b)`.
+- `NOT` binds tightly, in Python's placement, so `NOT a AND b` is `(NOT a) AND b`, as most readers take it.
+- Together they give both readings a spelling with no special case for a `NOT` at the start of a line, which Meng rejected on 2026-12-14 as confusing and as damage to the parsing rules.
 
 **How this meets what is already recorded.**
 
-- **R-NOT-1** (`SET-OPERATORS-SPEC.md` §18.1, RULED 2026-09-05) declined a tight `NOT`, made `NOT`'s reach a layout scope, and refused the one-line `NOT a AND b`. That refusal is built on `unstable` (§18.3) and not on `main`. Its reason was that a flip would silently re-mean the group negations the corpus writes on purpose.
-- **R-NOT-2** (§18.4, PROPOSED 2026-10-07, NOT RULED) is the tight-`NOT` half of this design already, in Python's placement: tighter than `AND`, `OR`, `IMPLIES` and `UNLESS`, looser than comparisons, with "`UNLESS` stays the loose negation" in its table. It carries a parser census and four questions (placement, the `NOT "(3)" ... x` label idiom, a one-release transition warning, and the order across `main` and `unstable`), each with a recommendation.
-- So this design is R-NOT-2 plus R3. Marking R-NOT-2 is the decision it waits on; R3 does not depend on it, since a leading `UNLESS` means the same under either rule.
-- Under R-NOT-1 as it stands, a leading `UNLESS` should take `NOT`'s layout scope, so that the two prefix negations never reach differently. Under R-NOT-2 it keeps precedence 1. The two agree on every case with a single line or a deeper continuation.
+- **R-NOT-1** (`SET-OPERATORS-SPEC.md` §18.1, RULED 2026-09-05) declined a tight `NOT`, made `NOT`'s reach a layout scope, and refused the one-line `NOT a AND b`.
+  Its reason was that a flip would silently re-mean the group negations the corpus writes on purpose.
+  The refusal (§18.3) is built on `unstable` and on `main`: #846 put it on `main` (merge `6fb0a08cfc`, 2026-12-05; `jl4-core/src/L4/TypeCheck.hs:193` on `origin/main` calls `detectSameLineNotReach`), and `main` has released it since build 114 (tag `l4-ide-build-114`, 2026-12-09).
+- **R-NOT-2** (§18.4, RULED 2026-12-17, not built) reopens the half that R-NOT-1 declined.
+  It gives `NOT` Python's placement: tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, looser than comparisons.
+  Meng's four answers were: Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 a one-release warning for a `NOT` that reached over a deeper-indented connective under the old rule; Q4 met, since #846 put the refusal on `main`.
+  Once built, it retires the one-line refusal and a `NOT` stops reaching over a deeper-indented connective (§18.4, its table and "What would make this true", step 4).
+- So this design is R-NOT-2, plus R3, plus the ruling that a leading `UNLESS` keeps precedence 1.
+  R3's meaning, `UNLESS b` is `NOT b`, does not depend on R-NOT-2.
+  What R-NOT-2 changes is how far `NOT` reaches, and a leading `UNLESS` reaches by its own precedence, whatever `NOT` does.
 
-**Measured 2026-12-14** (text scans, not the parser; both over-count where §18.4 says a scan cannot see):
+**Measured 2026-12-14** (text scans, not the parser; a scan can both over-count and under-count, as §18.4 says):
 
 - `legalese/commons` at `c3563529` now holds 10,931 `.l4` files, against 1,009 in §18.4's census.
   `etc/check-not-precedence.mjs --dir .` reports 14 one-line findings in 9 files, the sites legalese/commons#97, #106 and #109 bracket.
-  A scan for a `NOT` whose operand reaches a deeper connective on a later line, outside any bracket (§18.4's silent "M" sites), finds 1 candidate, and it is a false hit: `mccpa-minor-cases.l4:329`, where the `NOT`'s operand ends at `THEN`. So R-NOT-2's "no silent change in Commons" still holds, on a corpus ten times larger.
-- This repository at `60f9d01` (2,297 `.l4` files): the same scan finds 15 candidates in 13 files, against §18.4's 12 in 11 by the parser; the difference is the scan's over-count.
-  20 lines here begin with `UNLESS`; all are infix continuations, which a prefix form would not touch, because it is tried only where an expression starts.
+  A scan for a `NOT` whose operand reaches a deeper connective on a later line, outside any bracket (§18.4's silent "M" sites), finds 1 candidate, and it is a false hit: `mccpa-minor-cases.l4:329`, where the `NOT`'s operand ends at `THEN`.
+  So R-NOT-2's "no silent change in Commons" still holds, on a corpus ten times larger.
+- This repository at `60f9d01` (2,295 tracked `.l4` files by `git ls-tree`; the session that measured counted 2,297): the same scan finds 15 candidates in 13 files.
+  §18.4's census was taken at `3bce21d7d`, when the tree held 1,208 `.l4` files, and found 12 sites in 11 files: 10 by the parser, and 2 by a text scan of files that do not parse.
+  So the two counts are of different trees and by different instruments, and the difference between 15 and 12 is not explained.
+  §18.4 calibrated its scan on the files that do parse: it found 9 of the parser's 10 sites, with 2 false hits, so the scan's error runs both ways.
+  The 15 candidates were not read here, so which are real sites, which false hits and which are in files written since is not known.
+  A scan of this kind also reads block comments: `jl4/examples/legal/imaginary-alcohol-act.l4:81` is a bare `NOT` with a deeper `AND` group below it, but it sits inside a `{- … -}` quotation of the provision (`:75-87`), and the code at `:91` brackets its operand, so it is not a site.
+- 20 lines here begin with `UNLESS`, in 9 files (`git grep` at `60f9d01`, checked 2026-12-17).
+  Each follows a line that holds its left operand, so all are infix continuations.
+  A prefix form would not touch them, because it would be tried only where an expression starts.
 - No compiler could be built or downloaded in the session that measured this, so nothing here was run through `l4`.
 
 ---
