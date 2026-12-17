@@ -5,15 +5,13 @@ module LSP.L4.Viz.QueryPlan (
   buildParamsByUnique,
   annotateLadderWithAtomIds,
   queryPlanFromLadder,
-  vizExprToBoolExpr,
 ) where
 
 import Base
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 
-import qualified L4.Decision.BooleanDecisionQuery as BDQ
-import L4.Decision.LadderQuery (cachedDecisionQueryFromLadder, ladderBoolExpr)
+import L4.Decision.LadderQuery (cachedDecisionQueryFromLadder)
 import qualified L4.Decision.QueryPlan as QP
 
 import qualified LSP.L4.Viz.Ladder as LadderViz
@@ -129,9 +127,3 @@ queryPlanFromLadder ::
   QP.QueryPlanResponse
 queryPlanFromLadder funName paramsByUnique ladderInfo vizState flattenedLabelBindings =
   QP.queryPlan funName paramsByUnique (buildQueryPlanCache ladderInfo vizState) flattenedLabelBindings
-
--- | The ladder as a boolean formula ('ladderBoolExpr').
-vizExprToBoolExpr ::
-  VizExpr.IRExpr ->
-  (BDQ.BoolExpr Int, Map Int Text, [Int])
-vizExprToBoolExpr = ladderBoolExpr
