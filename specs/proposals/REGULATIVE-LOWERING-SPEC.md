@@ -276,10 +276,10 @@ That narrowing is assumed, not ruled.
 The state holds no clock, so an arrival at a later clock than the one explored is taken for the same position, although a day fixed in absolute time may be still ahead and the two then differ.
 The coverage line now says so, as an `UNTRIED` entry (exit 2), for the states where an arrival was dropped with a countdown moved or a deadline passed and such a day ahead: one written `OF` something, or `BEFORE`, the deadline of a window that opens on such a day, or one armed by the lapse of such a deadline.
 The absence of this entry is not proof that nothing was missed.
-The first form of the rule, as merged in #1096, did not count a deadline that runs from a fixed opening (`AFTER 20 OF 0 WITHIN 10`) and was silent on a contract missing 9 edges; other such gaps may remain.
+The first form of the rule, in #1096, did not count a deadline that runs from a fixed opening (`AFTER 20 OF 0 WITHIN 10`) and was silent on a contract missing 9 edges; other such gaps may remain.
 It errs towards naming, it does not remove the loss, and it does not see an instant that was never tried.
 Keying the state so that the two stay apart is still to do.
-A prototype that did (a second run with every instant tried up to the last day named) was measured and not adopted: it took one file from 1.9 s to 181 s, and dropped the entry on a graph that still lacked edges ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
+A prototype that did (a second run with every instant tried up to the last day named) was measured and not adopted, for its cost: it took one file from 1.9 s to 181 s ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
 Stopping there is assumed, not ruled.
 How readily to name: the louder rule above, decided by GM 2026-12-18 on Meng's direction, assumed, not ruled.
 The narrower one, which does not count `THE ARMING` and `THE JOIN`, warned on fewer graphs and found none of the four in the repository's examples that were missing edges.
