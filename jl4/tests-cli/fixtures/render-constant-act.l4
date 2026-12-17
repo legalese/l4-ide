@@ -1,0 +1,31 @@
+IMPORT `render-constant-act-lib`
+
+-- An act's wording that names a constant reads the constant's wording
+-- (smucclaw/l4-ide#1142, #1152), and so does the lead-in of a rule.
+
+DECLARE Party IS ONE OF
+  Lender
+    @nlg the Bank
+  Borrower
+    @nlg the Customer
+
+DECLARE Act IS ONE OF
+  `file the form`
+    @nlg file %`the form`%
+  `pay the sum`
+    @nlg pay what is due on %`the form`%
+    HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Act
+`the filing duty` MEANS
+  PARTY Borrower MUST `file the form` WITHIN `the return period`
+  HENCE PARTY Borrower MAY `pay the sum` 5
+
+-- A lead-in rule: its words read a constant too, and so does its action.
+GIVETH A DEONTIC Party Act
+@nlg when %`the return period`% have passed,
+`the late duty` MEANS
+  PARTY Lender MUST `file the form`
+
+#EVAL `the late duty`
+#EVAL `file the form`

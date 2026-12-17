@@ -151,6 +151,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                       |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                        |
 | `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                        |
+| `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.               |
 | `lint/non-exhaustive-match`            | `check`  | A CONSIDER does not cover all cases.                                                       |
 | `lint/redundant-branch`                | `check`  | A CONSIDER branch that is never reached.                                                   |
 | `lint/redundant-lang-en`               | `linter` | A `@lang en` line that can go.                                                             |

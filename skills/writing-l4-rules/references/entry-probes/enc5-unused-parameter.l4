@@ -1,0 +1,8 @@
+-- Probe for encoding-a-subject, step 5, invented wording: a parameter that only the wording reads.
+-- `l4 check` says "Check succeeded." and `l4 run` exits 0 although `n` appears nowhere in the body.
+GIVEN n IS A NUMBER, fixed IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the crew has not fixed the fault within %n% days
+`the crew has not fixed the fault within` n fixed MEANS NOT fixed
+
+#EVAL `the crew has not fixed the fault within` 10 FALSE

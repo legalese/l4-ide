@@ -1,0 +1,54 @@
+-- Probe for source-patterns entry 5.16, where the routes are a list in an offer and not branches of a contract.
+-- The wording is invented for this probe (a ferry operator's standing cancellation notice):
+--   "The cancellation notice must always offer at least two remedies:
+--    a refund of the fare, or a place on the next sailing, or a place on one of the sailings in the following week,
+--    or another remedy agreed in writing.
+--    The Passenger must not be required to accept a replacement sailing."
+-- The first sentence is a check on the notice (entry 5.15), and so is the second: some remedy in the list is not a replacement sailing.
+-- Run it with `l4 run`: six #ASSERTs, all satisfied, exit 0.
+-- Numbers and lists only, so `main` 1.7.116 reads it as well, with the same results.
+IMPORT prelude
+
+DECLARE Remedy IS ONE OF
+  `refund of the fare`
+  `place on the next sailing`
+  `place on a sailing in the following week`
+  `another remedy agreed in writing`
+
+DECLARE `Cancellation notice` HAS
+  remedies IS A LIST OF Remedy
+
+GIVEN remedy IS A Remedy
+GIVETH A BOOLEAN
+`is a place on a replacement sailing` remedy MEANS
+     remedy EQUALS `place on the next sailing`
+  OR remedy EQUALS `place on a sailing in the following week`
+
+GIVEN notice IS A `Cancellation notice`
+GIVETH A BOOLEAN
+`at least two different remedies` notice MEANS
+  count (nub (notice's remedies)) AT LEAST 2
+
+GIVEN notice IS A `Cancellation notice`
+GIVETH A BOOLEAN
+`a remedy that is not a replacement sailing` notice MEANS
+  any (GIVEN remedy YIELD NOT (`is a place on a replacement sailing` remedy)) (notice's remedies)
+
+GIVEN notice IS A `Cancellation notice`
+GIVETH A BOOLEAN
+`the notice complies` notice MEANS
+      `at least two different remedies` notice
+  AND `a remedy that is not a replacement sailing` notice
+
+-- a refund and a place on the next sailing: complies
+#ASSERT `the notice complies` (`Cancellation notice` WITH remedies IS LIST `refund of the fare`, `place on the next sailing`)
+-- a refund and another remedy agreed in writing: complies
+#ASSERT `the notice complies` (`Cancellation notice` WITH remedies IS LIST `refund of the fare`, `another remedy agreed in writing`)
+-- one remedy only: does not comply (only "at least two" catches it)
+#ASSERT NOT (`the notice complies` (`Cancellation notice` WITH remedies IS LIST `refund of the fare`))
+-- the same remedy twice: two entries, one remedy, does not comply (only `nub` catches it)
+#ASSERT NOT (`the notice complies` (`Cancellation notice` WITH remedies IS LIST `refund of the fare`, `refund of the fare`))
+-- two different remedies, both of them places on a replacement sailing: does not comply (only "not a replacement sailing" catches it)
+#ASSERT NOT (`the notice complies` (`Cancellation notice` WITH remedies IS LIST `place on the next sailing`, `place on a sailing in the following week`))
+-- a place on the next sailing and nothing else: does not comply
+#ASSERT NOT (`the notice complies` (`Cancellation notice` WITH remedies IS LIST `place on the next sailing`))

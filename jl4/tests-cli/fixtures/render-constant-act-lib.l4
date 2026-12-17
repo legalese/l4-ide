@@ -1,0 +1,11 @@
+-- Constants for render-constant-act.l4. A constructor's wording can name a
+-- constant only from an imported file. Every name and sentence is invented.
+
+@nlg annual
+`the form year` MEANS 1
+
+@nlg the %`the form year`% return
+`the form` MEANS 1
+
+@nlg seven days
+`the return period` MEANS 7

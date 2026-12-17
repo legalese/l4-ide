@@ -1,0 +1,131 @@
+-- A sentence that leaves an input out on purpose (smucclaw/l4-ide#1149).
+-- `%_name%` in a rule's @nlg sentence says that the input `name` is not to be
+-- mentioned, so the call does not add it after the sentence as "with [name]".
+-- Every name and sentence here is invented.
+
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Act IS ONE OF `return the deposit`
+DECLARE Inventory HAS signed IS A BOOLEAN
+
+-- A function of one input, left out.
+GIVEN i IS AN Inventory
+GIVETH A BOOLEAN
+@nlg the inventory has been signed %_i%
+`the inventory is signed` i MEANS i's signed
+
+-- Two inputs, both with names of more than one word, both left out: the
+-- underscore goes inside the backticks.
+GIVEN `keys returned` IS A BOOLEAN,
+      `rent paid` IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the tenancy has ended cleanly %`_keys returned`% %`_rent paid`%
+`ended cleanly` `keys returned` `rent paid` MEANS `keys returned` AND `rent paid`
+
+-- A function that gives a party, left out.
+GIVEN i IS AN Inventory
+GIVETH A Party
+@nlg the party holding the deposit %_i%
+`the holder` i MEANS Landlord
+
+-- One input in a slot, one left out, one with neither: that one is still added.
+GIVEN a IS A NUMBER,
+      b IS A NUMBER,
+      c IS A NUMBER
+GIVETH A BOOLEAN
+@nlg %a% is counted %_b%
+`counted` a b c MEANS a > b AND b > c
+
+-- A marker that names no input stays as the author wrote it.
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+@nlg x is large %_other%
+`large` x MEANS x > 100
+
+-- A mistake in a marker: `kk` is no input of the rule, so the marker prints as
+-- written, `k` is still added after the sentence, and L4 warns.
+GIVEN k IS A BOOLEAN,
+      r IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the keys were handed over %_kk% %_r%
+`handed over` k r MEANS k AND r
+
+-- A call of such a rule from another rule, and a marker before a comma.
+GIVEN a IS A NUMBER,
+      b IS A NUMBER,
+      c IS A NUMBER
+GIVETH A BOOLEAN
+`count check` a b c MEANS `counted` a b c
+
+GIVEN w IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the work %_w%, as agreed, is done
+`done` w MEANS w
+
+GIVEN w IS A BOOLEAN
+GIVETH A BOOLEAN
+`work check` w MEANS `done` w
+
+-- An input that is literally called `_hidden` is an ordinary slot, with the
+-- backticks round it.
+GIVEN `_hidden` IS A NUMBER,
+      shown IS A NUMBER
+GIVETH A BOOLEAN
+@nlg the first is %`_hidden`% and the second is %shown%
+`has hidden` `_hidden` shown MEANS `_hidden` > shown
+
+GIVEN i IS AN Inventory,
+      k IS A BOOLEAN,
+      r IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+`the deposit rule` i k r MEANS
+  IF `the inventory is signed` i
+  THEN PARTY (`the holder` i) MUST `return the deposit`
+       PROVIDED `ended cleanly` k r
+  ELSE FULFILLED
+
+-- A rule under WHERE leaves an input out too.
+GIVEN a IS A NUMBER,
+      b IS A NUMBER
+GIVETH A BOOLEAN
+`outer mark` a b MEANS `inner mark` b
+  WHERE
+    GIVEN y IS A NUMBER
+    GIVETH A BOOLEAN
+    @nlg the inner test holds %_y% past %`grace`%
+    `inner mark` y MEANS y > a
+
+-- A rule outside the section below has no input `paid` to leave out.
+GIVEN z IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the outsider is ready %_paid% %_z%
+`outsider` z MEANS z
+
+-- A constant named in the sentence of a rule under WHERE reads by its wording.
+@nlg one month
+`grace` MEANS 1
+
+§ `Settlement`
+    GIVEN paid IS A BOOLEAN
+
+-- A rule that reads a section's input leaves it out in the same way.
+GIVETH A BOOLEAN
+@nlg the deposit is settled %_paid%
+`deposit settled` MEANS paid
+
+-- A rule with an input of its own, called with that one and the section's named.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+@nlg the balance %n% is cleared %_paid%
+`balance cleared` n MEANS n > 0 AND paid
+
+#EVAL `deposit settled` WITH paid IS TRUE
+#EVAL `balance cleared` WITH n IS 2, paid IS TRUE
+#EVAL `ended cleanly` TRUE FALSE
+#EVAL `the inventory is signed` (Inventory TRUE)
+#EVAL `counted` 3 2 1
+#EVAL `large` 200
+#EVAL `has hidden` 1 2
+#EVAL `has hidden` WITH `_hidden` IS 1, shown IS 2
+#EVAL `ended cleanly` WITH `keys returned` IS TRUE, `rent paid` IS FALSE
+#EVAL `counted` WITH a IS 3, b IS 2, c IS 1
+#EVAL `handed over` TRUE FALSE

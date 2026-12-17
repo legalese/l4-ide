@@ -2577,27 +2577,30 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 
 ### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, RULED 2026-12-17.
 
-> **Ruling (Meng, 2026-12-17, by trigger word in the GM session, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
+> **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
 > Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
-> **Status: ruled 2026-12-17; built on branch `feat/r-not-2-tight-not`, not yet merged to `unstable`; see §18.4.1 for what was built and what the build found.** Until it merges, §18.1–§18.3 describe the language on both tracks; after it, they describe `main`, and `unstable` follows this section.
+> **Status: ruled 2026-12-17; built on branch `feat/r-not-2-tight-not`, not yet merged to `unstable`; see §18.4.1 for what was built and what the build found.**
+> Until it merges, §18.1–§18.3 describe the language on both tracks; after it, they describe `main`, and `unstable` follows this section.
 > This section reopens the half of R-NOT-1 that §18.1 declined (option A, "flip the precedence") in a narrower form, because the measurement behind it on 2026-09-05 has changed.
 
 **The proposal, in one line: Python's rule.**
 `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, and looser than the comparisons (`EQUALS`, `<`, `>`, `AT LEAST`, `AT MOST`, …), arithmetic and function application.
 So:
 
-| written                         | today                      | proposed                                                                                                                                                                  |
-| ------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NOT a AND b` (one line)        | refused (§18.3)            | `(NOT a) AND b`                                                                                                                                                           |
-| `a AND NOT b AND c`             | refused                    | `a AND (NOT b) AND c`                                                                                                                                                     |
-| `NOT a` ⏎ `····AND b` (deeper)  | `NOT (a AND b)`, by layout | `(NOT a) AND b` — **the silent change**                                                                                                                                   |
-| `NOT a` ⏎ `AND b` (same column) | `(NOT a) AND b`            | unchanged                                                                                                                                                                 |
-| `NOT (a AND b)`                 | `NOT (a AND b)`            | unchanged                                                                                                                                                                 |
-| `NOT n EQUALS 0`                | `NOT (n EQUALS 0)`         | unchanged                                                                                                                                                                 |
-| `NOT f x`                       | `NOT (f x)`                | unchanged                                                                                                                                                                 |
-| `a OR b UNLESS c`               | `(a OR b) AND NOT c`       | unchanged: `UNLESS` stays the loose negation                                                                                                                              |
-| `NOT "(3)" ... x`               | `NOT ("(3)" AND x)`        | ill-typed unless Q2 says otherwise — loud. _Corrected 2026-12-17: not ill-typed, and not loud: it would read `(NOT "(3)") AND x` and give `FALSE` silently; see §18.4.1._ |
+| written                         | today                      | proposed                                     |
+| ------------------------------- | -------------------------- | -------------------------------------------- |
+| `NOT a AND b` (one line)        | refused (§18.3)            | `(NOT a) AND b`                              |
+| `a AND NOT b AND c`             | refused                    | `a AND (NOT b) AND c`                        |
+| `NOT a` ⏎ `····AND b` (deeper)  | `NOT (a AND b)`, by layout | `(NOT a) AND b` — **the silent change**      |
+| `NOT a` ⏎ `AND b` (same column) | `(NOT a) AND b`            | unchanged                                    |
+| `NOT (a AND b)`                 | `NOT (a AND b)`            | unchanged                                    |
+| `NOT n EQUALS 0`                | `NOT (n EQUALS 0)`         | unchanged                                    |
+| `NOT f x`                       | `NOT (f x)`                | unchanged                                    |
+| `a OR b UNLESS c`               | `(a OR b) AND NOT c`       | unchanged: `UNLESS` stays the loose negation |
+| `NOT "(3)" ... x`               | `NOT ("(3)" AND x)`        | ill-typed unless Q2 says otherwise — loud    |
+
+_Corrected 2026-12-17, last row: `NOT "(3)" ... x` would not be ill-typed, and not loud. It would read `(NOT "(3)") AND x` and give `FALSE` silently; see §18.4.1._
 
 Python puts `not` exactly there: below the comparisons and above `and` and `or` ([Python language reference, "Operator precedence"](https://docs.python.org/3/reference/expressions.html#operator-precedence)).
 C's `!` binds tighter than `==` as well, which would make `NOT n EQUALS 0` mean `(NOT n) EQUALS 0`: ill-typed for a number, and a silent flip when both sides are `BOOLEAN`.
@@ -2616,6 +2619,7 @@ Both halves of that have changed.
 - **Readers, writers and the released docs already expect the tight reading.**
   The one file in commons that wrote `NOT` before a connective on one line meant the narrow reading at every one of its 46 sites (`tools/comply4/laws/acd-cases.l4`, legalese/commons#6).
   And `main`, which the VS Code extension ships from, still says on `doc/reference/operators/NOT.md:45` that "NOT binds tighter than AND and OR", over a binary that does the opposite.
+  Corrected 2026-12-17: that was true when written; `origin/main` no longer has `NOT.md`, and `git grep 'binds tighter than AND' origin/main -- doc` finds nothing.
 
 **The census.**
 A throwaway variant of `L4.Lint.NotReach` reports every written `NOT` whose unbracketed operand's top node would bind differently: an `AND`/`OR`/`IMPLIES` on the `NOT`'s line (S), one on a later, deeper line (M), a comparison (C), or the label idiom (L).
@@ -2670,7 +2674,8 @@ _Loud:_
 _Cross-track:_
 
 - `main` never received #356's refusal. So `NOT a AND b` on one line still means `NOT (a AND b)` in the released extension, and would change meaning when the extension next ships from a tree with this proposal.
-  Corrected 2026-12-17: that was true when written. #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
+  Corrected 2026-12-17: that was true when written.
+  #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
 - That change runs toward what `main`'s own documentation already says, but it is silent. If the order matters, it is: port the refusal to `main` and release it first, so that every such site is an error for one release before it changes meaning (§1 of `CLAUDE.md` on the two tracks).
 
 **Open questions (Meng's), all four answered as recommended on 2026-12-17; see the ruling at the head of this section.**
