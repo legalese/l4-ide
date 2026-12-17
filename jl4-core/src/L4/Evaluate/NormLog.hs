@@ -228,8 +228,8 @@ data NormEntry = MkNormEntry
     -- (compound scope, operand index), innermost first; empty outside every
     -- compound ('L4.EvaluateLazy.SiblingReads' calls it 'OperandPath'). A
     -- compound's own entry carries the path outside it. Nothing reads it yet:
-    -- the skip of a dropped alternative's entries waits on a ruling about a
-    -- write that a shared name makes once
+    -- the reader does not yet skip a dropped alternative's entries, as
+    -- NORM-LOG-SPEC N18 rules it should (§6.2)
   , neEffective :: !(Maybe Rational)
     -- ^ N3: when the fate took effect. For a failure, the missed deadline,
     -- no earlier than the obligation's own arming. For a norm armed by a

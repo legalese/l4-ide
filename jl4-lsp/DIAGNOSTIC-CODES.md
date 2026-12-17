@@ -173,7 +173,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/sibling-ledger-read`             | `check`  | Two operands of a RAND, ROR or UPON EACH can read and write one ledger cell.               |
+| `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
 | `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information. |
 | `lint/ends-because-noted`              | `check`  | What an `@ends-because` did, with its reason. Severity Information.                        |

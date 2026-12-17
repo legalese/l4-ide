@@ -142,6 +142,12 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
                   ["PARTY Q DOES y AT 5", "PARTY R DOES z AT 5"])
       (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
 
+  it "but sees a read made on an earlier event with the settle's own stamp" $
+    for_ besideReader \ compound -> do
+      o <- run (program [writer "10", winner, reader "reader" "R MUST z" "saw" plainM] compound
+                  ["PARTY R DOES z AT 5", "PARTY Q DOES y AT 5"])
+      (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
+
   it "skips what a dropped side advised another party" $
     for_ besideReader \ compound -> do
       o <- run (program
@@ -211,10 +217,12 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
 
   it "keeps skipping, in a second call, what a side dropped in the first one recorded" $ do
     let twoCalls = Text.unlines $
-          rules [ writer "10", winner, ("whole", "`writer` ROR `winner`") ]
+          rules [ writer "10", winner, reader "reader" "R MUST z" "saw" plainM
+                , ("whole", "(`writer` ROR `winner`) RAND `reader`") ]
           <> [ "#EVAL EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT Q y 5)) 5 (LIST EVENT R z 8)" ]
     o <- run twoCalls
     entries "m" o `shouldBe` [("COMMIT `m` IS 1", True)]
+    values "saw" o `shouldBe` ["COMMIT `saw` IS NOTHING"]
 
   -- the list an EVALTRACE is handed is taken as written, so its stamps can go
   -- backwards: the read at 10 is on an earlier event than the settle at 5
@@ -238,8 +246,10 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
       refusedWith ["read each other's records", "OFFICIAL's `m`", "settles an ROR on the event at 20"] o
 
   -- where there is no count of events (here a reader inside an ROR that runs
-  -- one side after the other), a read passes only before the ROR started
-  it "stops a read with no count of events against a later settle" $ do
+  -- one side after the other), a read already made at the settle passes only
+  -- if it is dated before the ROR started; one made afterwards, and dated
+  -- after the settling event, passes and skips
+  it "stops a read with no count of events made before a later settle, and passes one made after" $ do
     let stopper = ("stopper", "PARTY S MUST go WITHIN 4 HENCE FULFILLED LEST (IF FALSE THEN REFUSE \"never\" ELSE (PARTY S MUST go WITHIN 0))")
         held = ("held", "`stopper` ROR `reader`")
     for_ (both "RAND" "`held`" "(`writer` ROR `winner`)") \ compound -> do
@@ -247,6 +257,10 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
                         , reader "reader" "R MUST z" "saw" plainM, held] compound
                   ["PARTY R DOES z AT 3", "PARTY Q DOES y AT 5"])
       refusedWith ["read each other's records", "OFFICIAL's `m`"] o
+      madeAfter <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), stopper
+                            , reader "reader" "R MUST z" "saw" plainM, held] compound
+                      ["PARTY Q DOES y AT 5", "PARTY R DOES z AT 8"])
+      (compound, values "saw" madeAfter) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
 
   describe "a choice settled by time running out, which L4 sees only at a later event" $ do
     let lapsers = [ "PARTY Q MAY y WITHIN 5", "PARTY Q SHANT y WITHIN 5" ]

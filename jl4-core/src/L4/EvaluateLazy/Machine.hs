@@ -3516,8 +3516,8 @@ rorSettled scope cell alternatives = do
         | (party, path, prov) <- storeEntries store
         , any (passesThrough pairs) (pathsOf store prov) ])
   liftIO (writeIORef storeRef (storeDrop stamp pairs store))
-  -- outside every compound there is no sibling to tell, and the list of cells,
-  -- which takes a pass over the whole ledger, is never built
+  -- outside every compound there is no sibling to tell, and the list of cells
+  -- is not built ('storeDrop' makes its own pass over the ledger either way)
   st <- readEvalRef (.siblings)
   when (inCompound st && not (null touched)) $
     -- the choice was settled after the ROR started and no later than the

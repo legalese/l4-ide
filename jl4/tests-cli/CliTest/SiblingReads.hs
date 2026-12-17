@@ -114,20 +114,13 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     ccode `shouldBe` ExitSuccess
     (csout <> cserr) `shouldSatisfy` ("may read each other's records" `isInfixOf`)
 
-  it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
-    Output code sout serr <- runL4 bin ["run", rorInStep]
-    (code, serr) `shouldBe` (ExitSuccess, serr)
-    officialRecord sout `shouldBe` ["COMMIT `notice given` IS TRUE"]
-    Output ccode csout cserr <- runL4 bin ["check", rorInStep]
-    ccode `shouldBe` ExitSuccess
-    (csout <> cserr) `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
-
   it "l4 run refuses a read on the other side of a RAND that an ROR's unrun alternative could have answered, and answers the ROR written the other way round" $ do
     Output code sout serr <- runL4 bin ["run", rorInRand]
     code `shouldBe` ExitFailure 1
     let out = sout <> serr
     for_' ["read each other's records", "`c` read OFFICIAL's `x` at 30", "`b`", "never ran"] $ \ w ->
       (w, w `isInfixOf` out) `shouldBe` (w, True)
+    -- what an ROR run this way does, not what N18 rules: see the fixture
     Output scode ssout _ <- runL4 bin ["run", rorInRandSwapped]
     scode `shouldBe` ExitSuccess
     officialRecord ssout `shouldBe` ["COMMIT `x` IS TRUE", "COMMIT `c saw x` IS TRUE"]
@@ -156,5 +149,13 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     Output scode ssout sserr <- runL4 bin ["run", lateRecordSwapped]
     (scode, sserr) `shouldBe` (ExitSuccess, sserr)
     officialRecord ssout `shouldBe` ["COMMIT `x` IS 1", "COMMIT `x` IS 2"]
+
+  it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
+    Output code sout serr <- runL4 bin ["run", rorInStep]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    officialRecord sout `shouldBe` ["COMMIT `notice given` IS TRUE"]
+    Output ccode csout cserr <- runL4 bin ["check", rorInStep]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
   where
     for_' xs f = mapM_ f xs

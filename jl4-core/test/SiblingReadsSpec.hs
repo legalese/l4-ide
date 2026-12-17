@@ -19,13 +19,14 @@
 -- build does not compute, so it refuses instead (N10's option B). Two sides
 -- recording one cell are checked too: different values at one event stop the
 -- run (N19), and a record landing after a sibling's from a later instant is
--- refused. An @ROR@ still
--- runs its operands one after the other, so it is still refused where what a
--- read saw depended on that order; and it never runs its right operand once
--- the left is fulfilled, so a read on another side that the unrun
--- alternative's record could have answered is refused too. The checker warns
--- about an @ROR@'s operands, and about a @RAND@ or @EVERY@ one side of which
--- makes a record in such an alternative that another side reads.
+-- refused. An @ROR@ with a side that could refuse, reads an unknown input or
+-- holds a barrier still runs its operands one after the other, so it is still
+-- refused where what a read saw depended on that order; and it never runs its
+-- right operand once the left is fulfilled, so a read on another side that the
+-- unrun alternative's record could have answered is refused too. The checker
+-- warns about the operands of an @ROR@ run that way, and about a @RAND@ or
+-- @EVERY@ one side of which makes a record in such an alternative that another
+-- side reads. Every other @ROR@ runs in step, like a @RAND@.
 --
 -- The operands that do NOT read each other's records, for which nothing may
 -- change, are "BreachClocksSpec"'s C1, which also runs each tree in step and

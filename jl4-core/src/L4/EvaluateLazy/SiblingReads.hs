@@ -520,7 +520,7 @@ changeRefusal inst st key cell r c s = Text.unwords
   , sideName r <> " read " <> record <> at r <> site r <> ","
   , "and " <> sideName c <> ", on the other side of the " <> op <> ", " <> what <> "."
   , "L4 cannot tell which of the two came first."
-  , "Read the cell before or after, at another event, or record it outside the ROR."
+  , "Read the cell at an earlier or a later time, or record it outside the ROR."
   , "(smucclaw/l4-ide#1069.)"
   ]
   where

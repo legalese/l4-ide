@@ -43,7 +43,7 @@
 --     operand's fate;
 --   * a miss under a compound that an @ROR@ fulfilled (also
 --     'CompoundNoInstant'): an @ROR@ held off the in-step path (an
---     alternative that could write, refuse, read an unknown input or hold a
+--     alternative that could refuse, read an unknown input or hold a
 --     barrier) runs its left operand over the whole trace, so the log can
 --     hold a miss the contract never had, and a fulfilment cannot say whether
 --     the miss came first (N18, not built). The miss may be a real one,
