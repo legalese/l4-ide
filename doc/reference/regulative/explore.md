@@ -316,7 +316,15 @@ So the explorer tries an act at:
 - the earliest live deadline itself, and never past it, because the contract would expire the deadline first and the arrow would carry the act's name for the deadline's effect (a later instant is reached by the tick past the deadline, then the act);
 - the instant its own window opens, when it has one that has not opened yet (`AFTER`), and the instants other live windows open, since an act is taken or not according to which side of an opening it falls on;
 - each **tie**: the instant at which a deadline the act starts would fall on one already fixed, and the instant at which one already fixed, that only the position the act leads to holds (`WITHIN 3 OF THE ARMING`), is reached;
-- and one whole instant between each two of those, when there is one.
+- one whole instant between each two of those, when there is one;
+- and, when the position holds no deadline at all and there is no `--until`, one whole instant past the last of them.
+
+The last of these is for a deadline that only the next position holds, when this one holds none.
+Take `PARTY Post DO deliver`, which has no `WITHIN`, followed by `HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body`.
+The Body's deadline is fixed at day 30 whenever the letter is delivered, so delivery on day 31 leaves the Body no move that avoids the breach, and no tick leads there, because before delivery nothing has a deadline.
+The explorer therefore tries the delivery `AT 31` as well, and gets 5 states; on an `unstable` build of 2026-12-17, without this instant, it got 4 ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085)).
+A position that holds a deadline gets no such instant, whether the deadline is still ahead, has passed, or cannot be read.
+What lies further on is left to the tick, and that does not reach everything: two such cases are listed under "[Silent: not on the coverage line either](#silent-not-on-the-coverage-line-either)".
 
 The ties are found by running the contract, as everything else here is: the act is tried at the instants the position names, and the deadlines of the positions it leads to say, for each obligation, which moved with the act and which did not.
 It is never tried past `--until`.
@@ -340,7 +348,7 @@ Measured on the 78 files in this repository's examples and docs that carry a `#T
   The largest growth is a block of `run-after.l4`, `EVERY Tenant t IN tenants MUST Sign t AFTER 3 WITHIN 30`, from 1 state to 11: the old explorer passed both acts over at every instant it tried and stopped at the outset, and the new one tries them at the instant the window opens;
 - `--chains` costs states, and some time: the wall-clock figures this machine gave were too noisy to quote (the whole set took 505 and 593 seconds on two runs by default and 720 and 1169 on two under `--chains`, four files at a time, under a load that changed between them; `run-in.l4` under `--chains` took 254 seconds on one and ran past the sweep's 300 second limit on the other), so read the states and not the seconds.
   `run-modals.l4` still exits 2 under it, because the offsets kept growing after three passes, and the line says so.
-  With no live deadline and no `--until`, the instants are the first one the act's window is open and the one after it.
+  With no live deadline and no `--until`, nothing limits how late an act can be, so the explorer takes the first instant the act's window is open and the one after it, the ties, and, when the position holds no deadline at all, one instant past the last of them.
   The boundaries matter: a rule that treats an act at exactly the deadline differently from one just before it is only visible if the explorer tries the deadline itself, and a breach that names two parties is only visible if it tries the instant at which the deadlines meet.
   The coverage line says which scheme was used (`time by regions`) and how many acts were tried at how many instants (`instants: …`).
   By default a fraction is not an instant it chooses: a deadline or window opening that is not a whole number leaves the instants it needs untried, and the line says so.
@@ -632,8 +640,28 @@ None of this is an error; the cases below return an answer that reads more firml
 `--emit DIR` writes the graph for model checkers, one set of files per contract explored.
 For `explore-example.l4` and one property it writes `explore_example.aut` (Aldebaran, which mCRL2 reads), `explore_example.tla` with `explore_example.cfg` and one `.cfg` per property (TLC), `explore_example.smv` (NuSMV), `explore_example.dot` and `explore_example.pnml` (a Petri net, for TAPAAL).
 The properties named become the models' predicates and properties, each the set of states the evaluator labelled true, so a checker never interprets L4.
-The files carry no label for a breached state: their labels are the acts, the ticks and `terminal`, so a breached terminal state and a fulfilled one look alike to a checker, and the `breached` and `breach` that `--json` gives each state are not in them.
-A question about a breach is therefore asked of `--json`, and not of the emitted model ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085), gap 2; measured 2026-12-17 on that issue's contract with `--until 31`: the `.aut`, `.pnml`, `.smv`, `.tla`, `.cfg` and `.dot` files it writes do not mention a breach).
+Every file also says which states are in breach, and which of those blame each party, with the `breached` and `breach` that `--json` gives each state.
+The names are `breached` and, for a party the breach names, `breached_by_` and the party, spelled as an identifier (`breached_by_Body`).
+In that spelling every run of characters other than ASCII letters and digits is one `_`, so `podmiot właściwy` is `breached_by_podmiot_w_a_ciwy`, and two parties spelled alike (`A-B` and `A B`) are told apart by a `_2` on the second.
+The comment beside each name in `.tla`, `.smv` and `.pnml` says which party it is; read it before writing a property.
+A party that no breach names has no name of its own, so a property that mentions one is refused by the checker as unknown.
+In `.tla`, `.smv` and `.pnml`, `breached` is there even when nothing is breached, so "never breached" can be asked of any of them.
+
+| file | how a state in breach says so | to ask whether a breach can be reached |
+| --- | --- | --- |
+| `.tla` | `breached` and `breached_by_Body` are operators, the set of states | in a module that `EXTENDS` the emitted one, define `NeverBreached == ~ breached` and check it as an `INVARIANT` |
+| `.smv` | the same names are `DEFINE`s | `SPEC AG !breached`, or `SPEC EF breached_by_Body` |
+| `.pnml` | each name is a place, marked exactly while the net is on such a state | `EF breached_by_Body >= 1` |
+| `.aut` | a self-loop on each such state, labelled `breached` and `breached by Body` | match the label, after whatever renaming your tool needs for the other labels |
+| `.dot` | the node says `breached by Body` under its number | read it |
+
+The labels in `.aut` are not moves.
+A state with no edge of its own, one the exploration did not go past, gets no loop even when it is in breach, so that mCRL2 still reports it as a deadlock; the headers of the `.tla` and `.smv` files list those states.
+
+The question a lawyer often means is whether a party can be left with no way to comply.
+In NuSMV that is `SPEC EF (!breached & AX breached)`: some position is not in breach, and every step from it is; with `breached_by_` and a party, `AX` asks it of that party.
+It is true of the delivery contract in "[What the explorer tries](#what-the-explorer-tries)", because of the delivery on day 31, and of the Petitions Act model of Poland in `legalese/commons` under the literal reading of art. 7(2), but false under the purposive reading (measured 2026-12-17 with NuSMV 2.7.0).
+An answer of false is about the graph, so it is no stronger than the graph is complete ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
 The liveness properties that the in-process checker leaves `unknown` are for those tools to decide.
 
 A liveness property needs to know which actors are assumed to keep acting.
@@ -803,26 +831,23 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   If Bob's purchase is not written into the contract, no exploration varies it, and no line says it was left out.
   The cure is to write it in, as `explore-example.l4` does.
 - **The times in a counterexample.** See above: the order is real and the clock times are the outset's.
-- **A breach after a deadline that the act's successor holds, when the act has no deadline of its own and there is no `--until`.**
-  With no live deadline and no `--until`, an act is tried only at the first instant its window is open and the one after it (the section "What the explorer tries"), so the position that the act reaches by being done later is never in the graph.
-  Take `PARTY Post DO deliver`, which has no `WITHIN`, followed by `HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body`: the Body's deadline is fixed at day 30 whenever the letter is delivered, so delivery on day 31 leaves the Body no move that avoids the breach.
-  The run without `--until` tries the delivery `AT 0` only and explores 4 states.
-  It shows the breach that the Body brings on itself by not answering by day 30, and it never shows delivery on day 31.
-  Nothing says that this region was left out.
-  The coverage line says `instants: 2 acts tried at 7 instants (1 tie, 2 gaps)`, which is true, and `UNTRIED 1: time runs out on deliver (no WITHIN: the obligation has no deadline to tick past)`, which is about the lapse of a deadline that delivery does not have.
-  The exit status is 2 for that entry alone, and it stays 2 under `--until` and under `--grid 1`, so it does not tell you whether the region was reached.
-  Pass `--until` past the latest deadline: `--until 31` adds the delivery `AT 31`, from which both of the Body's moves, the answer and the tick, end in `BREACH BY Body`, and gives 5 states.
-  Add `--grid 1` for every whole day: 65 states, and the delivery on day 31 is the only position from which no move avoids the breach.
-  Measured 2026-12-17 on the contract of [legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085), gap 1, which asks for the explorer to try one instant past each tie it finds, or for the coverage line to say that the instants past the tie were not tried.
+- **A position from which every move ends in breach, past a deadline that only the successor holds.**
+  The run without `--until` finds the one in the delivery contract under "[What the explorer tries](#what-the-explorer-tries)", and misses those of the two contracts in [legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088) (measured 2026-12-17, the same before the change that found the delivery one).
+  The first is a cure anchored to the deadline that lapsed (`LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE`): delivery on day 31 and on day 36 print the same position, the graph keeps day 31, from which the Body can still cure, and `--grid 1 --until 50` finds 15 positions with no way to comply where the default and `--chains` find none.
+  Under `--chains` no line names the miss.
+  The second is a recurring duty running beside the delivery (`RAND`): `--grid 1 --until 40` finds 60 such positions, the default and `--chains` none.
+  The default run names a chain for the recurring act, and `--chains` clears that entry.
+  Where it matters, use `--grid 1 --until N`, with N past the last deadline.
 - **Where the region scheme stops being exact.** Positions that differ only in the clock are merged under `time by regions` when the same deadlines have passed and the deadlines and openings come in the same order, and an act is tried only at the instants where something can change.
   Both are right while no guard reads the clock arithmetically, or compares it against a value the contract recorded, and the explorer does not check that none does.
   The line names the scheme and that is all it does.
   What it does say, loudly (exit 2): a tie that needs a chain of acts (above), a deadline or window opening that is not a whole number, and a state that needs more instants than the cap.
   What it does not say: an act whose behaviour changes at some instant for a reason that is neither a deadline nor a window opening, and a window opening the explorer cannot read (an `AFTER` that names a date).
-  Two cases a review found (2026-11-23) were silent and are now handled, and are listed so that the next one is looked for in the same places.
+  Three cases were silent and are now handled, and are listed so that the next one is looked for in the same places; a review found the first two (2026-11-23).
   A deadline started by a lapse (a `LEST` that arms a cure) is not started by an act, so no act's own offset named the tie it makes.
   Ticks are now read the way an act's successors are: what a lapse arms is learned at the tick that reveals it, and the acts tried in that state are tied with it, whether the deadline that lapsed was started by an act or was fixed at the outset (a second review found the fixed case still silent, 2026-11-23).
   A tie that needs a chain of acts through a lapse is named by default and searched by `--chains`, like any other chain.
+  A deadline that only the successor holds, after an act in a position with no deadline and with no `--until`: nothing tried the act after that deadline, until the instant past the last one was added (2026-12-17, the section "What the explorer tries").
   An act whose own deadline lapses is tied with the cure that lapse arms, in the chain note as in its instants: the cure exists only if the act is never done, unless the act's continuation arms the same deadline and the same cure again, and then the tie is real and only a chain reaches it (a case a review found, `succ4.l4`).
   The explorer cannot tell the two apart without one more step of lookahead, so the note is raised for both and `--chains` clears the one that is not real: a loud false alarm, chosen over a silent miss (`own-lapse.l4` is the one that is not real).
   Checked against the enumeration of every act at every whole instant, by default and under `--chains`: the lapse of a deadline fixed at the outset (the cure of a lapse at 6 that an act ties with, including inside an `EVERY` fork and an `EVERY` barrier, a cure anchored to `THE DEADLINE`, and an act whose continuation arms the same deadline and the same cure again), and two lapses in a row from one when the act is done after the first lapse.

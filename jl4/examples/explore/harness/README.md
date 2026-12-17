@@ -60,7 +60,8 @@ The exploration must be complete (frontier exhausted, nothing refused, nothing u
 Each vendored reference and its relabelled mCRL2 source must have the SHA-256 that `PROVENANCE.md` pins, and `mcrl22lps` then `lps2lts` must rebuild the reference byte for byte from its source.
 
 **The bisimulation (§6.2).**
-The emitted `.aut` must be the graph of the JSON, edge for edge.
+The emitted `.aut` must be the graph of the JSON, edge for edge, followed by the self-loops that label a state in breach (a state with no edge gets none).
+Those loops must be what the JSON's `breached` and `breach` say, and they are left out of the comparison with the references, which have none.
 Its labels are rewritten by `labels.tsv`, the act table of the fixtures' README; a label with no row, or two acts sent to one reference label, fails the run, because an unmapped label passed through or a merge could make two different graphs bisimilar.
 Then `ltscompare -ebisim` and `ltscompare -ebranching-bisim` against the reference must print `true`, and the counts must match: 12/21, 15/30, 10/21.
 Two controls show the comparison can answer no: the same graph less its first edge out of the outset is not bisimilar to its reference (distinguishing formula `!(<step(BobBuys)>true)`), and D1's graph is not bisimilar to D3's reference (`<step(CheckBought)><step(Buy)>true`, which the harness prints back as a `#TRACE` of D1).

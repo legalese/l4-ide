@@ -1077,6 +1077,67 @@ anchoredSrc = Text.unlines
   , "    LEST BREACH BY P"
   ]
 
+-- | A deadline that only the successor holds, after an act that has none of
+-- its own (legalese/l4-ide#1085): the Body's day 30 is fixed whenever the
+-- letter is delivered, so delivery on day 31 leaves no move that avoids the
+-- breach.
+successorHeldSrc :: Text.Text
+successorHeldSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`late` MEANS"
+  , "  PARTY Post DO deliver"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body"
+  ]
+
+-- | The same with a window that opens at 3, so that the act's own opening is
+-- not the clock.
+successorHeldWindowSrc :: Text.Text
+successorHeldWindowSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`latewindow` MEANS"
+  , "  PARTY Post DO deliver AFTER 3"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body"
+  ]
+
+-- | 'successorHeldSrc' with a cure anchored to the deadline that lapsed
+-- (legalese/l4-ide#1088): delivery on day 31 and on day 36 print one position,
+-- and only the second leaves the Body no way to comply.
+cureSrc :: Text.Text
+cureSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer, pay"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`cure` MEANS"
+  , "  PARTY Post DO deliver"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0"
+  , "          LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE LEST BREACH BY Body"
+  ]
+
+-- | 'successorHeldSrc' beside a duty that recurs (legalese/l4-ide#1088): the
+-- position holds a deadline, so no instant past the last one is added.
+besideSrc :: Text.Text
+besideSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body, Clerk"
+  , "DECLARE Act IS ONE OF deliver, answer, file"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`filing` MEANS"
+  , "  PARTY Clerk MUST file WITHIN 5 HENCE `filing` LEST BREACH BY Clerk"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`beside` MEANS"
+  , "      `filing`"
+  , "  RAND (PARTY Post DO deliver"
+  , "          HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body)"
+  ]
+
 -- | Two fixed deadlines and an offset (the review's cascade): a fixed deadline
 -- plus an offset is one instant, not a cascade of them.
 cascadeSrc :: Int -> Int -> Int -> Text.Text
@@ -1486,6 +1547,8 @@ spec = describe "l4 explore" do
           | "`resold`" `Text.isInfixOf` src = "resold"
           | "`invoiced`" `Text.isInfixOf` src = "invoiced"
           | "`remerged`" `Text.isInfixOf` src = "remerged"
+          | "`late`" `Text.isInfixOf` src = "late"
+          | "`latewindow`" `Text.isInfixOf` src = "latewindow"
           | otherwise = "deal"
         clocks = clocksSrc 3 5 7
         wide = clocksSrc 8 10 15
@@ -1502,6 +1565,39 @@ spec = describe "l4 explore" do
       holdsEvery "with --chains: a tie that a LATER act's offset puts in reach (u at 5 puts V on R, and only if a was done at 2 or later)" roomSrc regions {eoChains = True} Nothing 2 5
       holdsEvery "deadlines that are fixed in absolute time and that only the successor holds (OF THE ARMING)" anchoredSrc regions Nothing 2 3
       holdsEvery "two fixed deadlines and one offset (the review's cascade): no chain, so nothing is missing and nothing is said" (cascadeSrc 8 10 4) regions Nothing 2 11
+      -- legalese/l4-ide#1085: with no live deadline and no --until, the region past
+      -- the last tie has no tick to carry an act into it
+      holdsEvery "an act with no deadline, past a deadline that only its successor holds" successorHeldSrc regions Nothing 2 40
+      holdsEvery "the same, for a window that opens at 3" successorHeldWindowSrc regions Nothing 2 40
+
+    describe "a deadline that only the successor holds, with no --until (#1085)" do
+      it "the graph holds the position from which every move ends in breach" do
+        g <- exploreSrc successorHeldSrc "late" regions []
+        let breached = Set.fromList [ s.snId | s <- g.gStates, isJust s.snBlame ]
+            movesFrom i = [ t.tnTo | t <- g.gTransitions, t.tnFrom == i, t.tnKind /= EdgeTerminal ]
+            trapped = [ s.snId | s <- g.gStates, Set.notMember s.snId breached
+                      , let next = movesFrom s.snId, not (null next), all (`Set.member` breached) next ]
+        length trapped `shouldBe` 1
+
+    -- legalese/l4-ide#1088: known misses, pinned by the count of positions from
+    -- which every move ends in breach. A change that finds one of these fails
+    -- here, and should take the case out of the docs with it
+    describe "what the instant past the last one does not reach (#1088)" do
+      let trappedIn name src opts = do
+            g <- exploreSrc src name opts []
+            let breached = Set.fromList [ s.snId | s <- g.gStates, isJust s.snBlame ]
+                movesFrom i = [ t.tnTo | t <- g.gTransitions, t.tnFrom == i, t.tnKind /= EdgeTerminal ]
+            pure (length [ () | s <- g.gStates, Set.notMember s.snId breached
+                             , let next = movesFrom s.snId, not (null next), all (`Set.member` breached) next ])
+          missed name src horizon = it name do
+            regionsFound <- trappedIn (nameOf src) src regions
+            chainsFound <- trappedIn (nameOf src) src regions {eoChains = True}
+            gridFound <- trappedIn (nameOf src) src grid1 {eoUntil = Just horizon}
+            (regionsFound, chainsFound) `shouldBe` (0, 0)
+            gridFound `shouldSatisfy` (> 0)
+          nameOf src = if "`beside`" `Text.isInfixOf` src then "beside" else "cure"
+      missed "a cure anchored to the deadline that lapsed" cureSrc 50
+      missed "a recurring duty beside the act" besideSrc 40
 
     describe "the second review's findings (2026-11-23)" do
       -- a deadline started by a lapse is on the chain, searched with --chains
