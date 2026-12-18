@@ -46,7 +46,7 @@ This change keeps main's request handling and carries #562's handling of the wra
 - Constructor names come from `getActual`, matching `L4.FunctionSchema`, so values and the declared enum agree by construction.
 - `TRUE` and `FALSE` (any casing) are still JSON booleans; other nullary constructors are strings.
 - A record constructor still becomes an object keyed by field names when the entity info has them.
-- The code comment on the `JUST` unwrapping names `L4.Evaluate.ValueLazyJSON`, the module that serves `l4 batch --json` and that reaches main with #817, which puts the sentence back (`jl4-service/src/Backend/Jl4.hs:1541`).
+- The code comment on the `JUST` unwrapping names `L4.Evaluate.ValueLazyJSON`, the module that serves `l4 batch --json` and that reaches main with #817, which puts the sentence back (`jl4-service/src/Backend/Jl4.hs:1421`).
   The change this page describes dropped the sentence while the module was not on main; on unstable the module came with #57.
 - The wrapper answers `JUST answer`, or `NOTHING` without calling the function when a required input (one that is neither a `BOOLEAN` nor a `MAYBE`) is absent or is a temporal string its `TODATE`, `TOTIME` or `TODATETIME` rejects.
   A function with no inputs gets a bare `#EVAL` with no envelope (`Bare`).

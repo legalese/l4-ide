@@ -456,13 +456,9 @@ In a `result`, a choice that carries data is written as a deployed rule answers 
 A record is written the same way, `{"Pair": {"left": 5, "right": 6}}`, while a record parameter is read from its fields alone, `{"left": 5, "right": 6}`.
 An `EITHER` is `{"RIGHT": [value]}` or `{"LEFT": [value]}`, a `MAYBE` is its value or `null`, and a choice that carries nothing is its name.
 
-A `#TRACE` left in the file runs for each line too, and its result appears in `output` beside the function's.
-Some files that `l4 run` runs give a type error here on every case: among them, any that uses `GIVEN … YIELD`.
-If a `#TRACE` ends in a breach for a missed deadline, the result is `{"breached": {"type": "deadline_missed", ...}}`: `eventParty`, `eventAction` and `timestamp` describe the event that showed the deadline had passed, and `obligatedParty`, `obligationAction` and `deadline` describe the duty that was missed.
-When that event is a `WAITUNTIL`, `eventParty` and `eventAction` read `NEVERMATCHESPARTY` and `NEVERMATCHESACT`, since a `WAITUNTIL` only moves the clock.
-`obligationAction` is the action as the rule writes it, so an input of the rule shows by its name: `MUST pay n`, not the amount.
-A party or an action that carries data is written in `breached` as it is in a `result`, with its field names: `"eventAction":{"pay":{"amount":1100}}`.
-That holds for `eventParty`, `eventAction` and `obligatedParty` of a missed deadline and for the `party` and `reason` of an explicit breach.
+`l4 batch` leaves out a `#TRACE` in the file, as it does every other directive, so `output` holds the exported function's result and nothing else, and a `#TRACE` that fails does not turn a case into an error.
+To run a `#TRACE`, use `l4 run`.
+An `@export` whose result is a `DEONTIC`, a contract rule, or any type that holds one, is refused, so no line of `l4 batch` carries a breach.
 
 Natural-language names work too: exported functions and parameters written with backticks and spaces (`` `the base rate` ``) are matched by input keys spelled the same way (`"the base rate": 100`).
 A value is read as the type its parameter declares, whichever kind of file the case comes from.

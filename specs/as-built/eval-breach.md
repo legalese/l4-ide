@@ -24,8 +24,11 @@ These differ from #57 by hand, all taken from #412 and its later repairs on `uns
 - The rule after a missed deadline counts from that deadline. With `MUST pay 1000 WITHIN 30 LEST (MUST pay 1100 WITHIN 14)`, the 14 days close on day 44, whenever the miss came to light.
 - A lapsed `MAY` goes to its `LEST`, by default `FULFILLED`. `HENCE` is taken only when the permission is exercised.
 - Two breached operands of `RAND` or `ROR`, of any kind, report one breach instead of a residual that prints `BREACH ... OR BREACH ...`.
-- `l4 batch --json` labels the fields of a missed deadline by what they hold.
-- `l4 batch`, which prints a module and parses it again, reads back most files with a `#TRACE`: see "Measured against `main`".
+- The JSON that `evalDirectiveResultToJsonWithFields` writes for a missed deadline labels its fields by what they hold.
+  No `l4 batch` row carries a breach, and no other command writes this JSON: see "Where the breach JSON is written".
+- The printer that `l4 batch` prints a module with reads a `#TRACE` back, with its events and the rules under its `HENCE` and `LEST`: `PrintRoundtripSpec` prints two files of `#TRACE`s and runs the printed text.
+  `l4 batch` itself has left out a `#TRACE` since #1043.
+  See "Measured against `main`".
 
 Three binaries, the unstable one being `unstable-20261104-68498bc`:
 
@@ -51,9 +54,31 @@ Three binaries, the unstable one being `unstable-20261104-68498bc`:
 - `L4.StateGraph` draws the lapse of a `MAY` with a `WITHIN` and no `LEST` as a timeout edge to `FULFILLED`, the path the evaluator takes (`jl4-core/src/L4/StateGraph.hs:365`); a `MAY` with no `WITHIN` never lapses and gets no edge. `jl4-core/test/StateGraphLapseSpec.hs` pins both, and `mayDrink` and `breachInHence` in `jl4/examples/state-graphs/` are regenerated.
 - A violated `SHANT` with no `LEST` breaches with its deadline equal to the event's time, a sentinel that reaches the wire (`Machine.hs:2283`). Its `LEST` counts from that act.
 - Both operands breached (`Machine.hs:2312`): a breach is dated at the event that revealed it, not at its deadline. If separate events revealed the two, `RAND` reports the earlier and `ROR` the later. If one event revealed both, the usual case, they tie, and a tie, or a pair with a `LEST BREACH` (`ExplicitBreach`, which records no time), reports the left operand for `RAND` and the right for `ROR`, whichever deadline came first.
-- A rule inside an expression prints on one line, with a rule under its `HENCE` or `LEST` in brackets (`jl4-core/src/L4/Print.hs:582`), and `#TRACE` prints with `AT`, `WITH` and one event to a line (`Print.hs:426`). `WITH`, `WHERE`, `BRANCH`, `LET` and an event use hard breaks, so such an operand keeps its lines, indented under `PARTY`. A rule's own value, as a residual, keeps its clause lines.
+- A rule inside an expression prints on one line, with a rule under its `HENCE` or `LEST` in brackets (`jl4-core/src/L4/Print.hs:613`), and `#TRACE` prints with `AT`, `WITH` and one event to a line (`Print.hs:457`). `WITH`, `WHERE`, `BRANCH`, `LET` and an event use hard breaks, so such an operand keeps its lines, indented under `PARTY`. A rule's own value, as a residual, prints on one line when it can, and keeps its clause lines, one to a line and aligned under `PARTY`, only when a part holds a hard break (`prettyResidualObligation`, `Print.hs:803-811`).
 - The `ToJSON` instances of `NF`, `Value` and `ReasonForBreach` moved to the orphan module `L4.Evaluate.ValueLazyJSON`, because the breach renders its action with `prettyLayout` and `L4.Print` imports `L4.Evaluate.ValueLazy`.
 - A `deadline_missed` object carries `eventParty`, `eventAction`, `timestamp`, `obligatedParty`, `obligationAction` and `deadline`. The old labels `deadline`, `now`, `elapsed`, `action` and `limit` named the wrong slots, and `action` was a derived `Show` of the AST. A party or an action that carries data is written in it with its field names, as in a result (`ValueLazyJSON.hs`, `reasonToJson`).
+
+## Where the breach JSON is written
+
+`evalDirectiveResultToJsonWithFields` (`jl4-core/src/L4/EvaluateLazy.hs:471`), through `nfToJsonWithFieldNames`, writes it, and `jl4-core/test/BreachJsonSpec.hs` holds its labels.
+Its one caller outside the tests is `l4 batch` (`jl4/app/L4/Cli/Batch.hs:390`), and no `l4 batch` row carries a breach:
+
+- `l4 batch` prints the module with its directives taken out, a `#TRACE` included (#1043), so the breach that a `#TRACE` ends in is not computed.
+- A breach is a `DEONTIC` value, and an `@export` whose result is a `DEONTIC`, or any type that holds one, is refused with `check/export-deontic-type`: the check looks inside a result's type (`jl4-core/src/L4/Export/Shape.hs`), and `l4 batch` prints the refusal and exits 1.
+  Probed with the built `l4` on 2026-12-18, one file for a `DEONTIC` result and one for each of a record field, a list and a `MAYBE` that holds one; the other types the check looks inside were not probed.
+  So the answer of an exported function holds none.
+
+Nothing else writes it for a user.
+Read from the code on 2026-12-18, in every non-test file that imports the evaluator and uses Aeson, and probed for `l4 run --json`; this was not a compile probe that removes the instances:
+
+- `l4 run --json` writes each result as text (`evalResultToJson`, `jl4/app/L4/Cli/Run.hs`).
+  A `#TRACE` that ends in a breach gives `"kind": "value"` and a string that begins `DEONTIC BREACHED:`.
+- The REPL has no encoder of a result to JSON.
+  `l4Eval` and `l4EvalDirective` in `jl4-core/src/L4/API.hs`, the browser editor's evaluation, send `prettyLayoutNF` text.
+- The language server's result panel has a writer of its own, `nfToJson` in `jl4-lsp/src/LSP/L4/Inspector.hs`, which writes a breach as `{"$type": "Breach"}` and no more.
+- `jl4-service` writes a breach with `serializeBreachReason` (`jl4-service/src/Backend/Jl4.hs:1573`), for a result that a deployed export gives, and no deployed export gives one: it refuses an `@export` that returns a `DEONTIC` (`jl4-service/test/IntegrationSpec.hs:4071`) and runs no contract rule since 2026-12-02.
+  This is from the code and that test; no running service was probed.
+- The positional `ToJSON` instances of `NF`, `Value` and `ReasonForBreach` (`ValueLazyJSON.hs:61`, `:65` and `:133`) are used by `jl4/tests-agreement/Agreement/Verdict.hs:75`, a test harness, and by no other code that was found.
 
 ## Measured against `main`
 
@@ -86,7 +111,8 @@ None is unexplained.
 Generators: `mgen3.py` and `mcmp3.py`, kept with the review, not in this tree.
 The differences kept are those two: one breach against every failure named, and no note or phrase when the floor engages.
 
-`l4 batch` against `l4 run`: each file with a `#TRACE` in that corpus, with an `@export` added.
+`l4 batch` against `l4 run`: each file with a `#TRACE` in that corpus, with an `@export` added, measured while `l4 batch` still ran a `#TRACE`.
+Since #1043 it leaves one out, so this comparison cannot be repeated through it; `PrintRoundtripSpec` holds it for two files (see "Tests that pin it"), by printing the module with its `#TRACE`s and running the printed text.
 241 files give `#TRACE` results under `l4 run`; `main` reads back 0 of the 24 in this repository's `ok/`, `legal/` and `doc/` (measured), and 230 of the 241 read back now, with 1,290 `#TRACE` results and no verdict different (fulfilled, breached or open).
 Of the 11 that did not, 3 are in this repository: `legal/promissory-note.l4` and `doc/courses/advanced/module-a3-contracts-examples.l4` (`check/wrong-argument-count`), and `doc/courses/foundation/module-7-examples.l4` (`check/unknown-identifier`).
 The first two failed because an argument of an action that has parts of its own, `(EXACTLY ...)`, printed without its brackets and read back as part of the arguments after it (`Print.hs`, `patternArguments`).
@@ -103,10 +129,15 @@ So is a constructor at the head whose last argument is an `EXACTLY`: bare, `(Pai
 - `legal/promissory-note.l4` (a comment re-synced to the new output) and two of its goldens, `ok/contracts.golden` and `legal/ceo-performance-award.golden`.
 - `jl4/tests-cli/Main.hs` under "l4 batch": "reads back a rule whose clauses hold WITH, WHERE, BRANCH and LET", with `fixtures/batch-rule-operands.l4` and `fixtures/breach-inputs.json`; "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last", with `fixtures/batch-action-args.l4` and `fixtures/batch-action-args.json` (it checks the row's status and answer); and "reads back every rule of the deontic breach fixture".
   `l4 batch` leaves out a `#TRACE` (#1043, "l4 batch leaves out a #TRACE"), so these three show that the printed rules parse and check, and nothing of what a `#TRACE` answers.
-- `jl4-core/test/PrintRoundtripSpec.hs`, "prettyLayout output re-parses into rules that give every #TRACE the answer it had": the module of `fixtures/batch-action-args.l4` (12 `#TRACE`s) and of `ok/deontic-breach-semantics.l4` (48), printed with `prettyLayout` and its `#TRACE`s kept, gives each `#TRACE` the answer the file gives.
-  Each of these four, left out of the printer one at a time, makes it fail (measured on 2026-12-18): the brackets of an `EXACTLY` that is not the last argument of an action, of a `FOLLOWED BY` that is the head of another, of a rule under `HENCE`, and of a rule that is an operand of `ROR`.
+- `jl4-core/test/PrintRoundtripSpec.hs`, "prettyLayout output re-parses into rules that give every #TRACE the answer it had": the module of `fixtures/batch-action-args.l4` (12 `#TRACE`s), of `ok/deontic-breach-semantics.l4` (48) and of `fixtures/batch-rule-operands.l4` (5), printed with `prettyLayout` and its `#TRACE`s kept, gives each `#TRACE` the answer the file gives.
+  Measured on 2026-12-18 in two runs, each with two brackets taken out of the printer at once.
+  First, the bracket of a `FOLLOWED BY` that is the head of another, and that of a rule under `HENCE`: the `batch-action-args.l4` case fails at one answer, an open residual where the file gives `FULFILLED`, and the deontic case at answers 36 and 37, a breach in the file and `FULFILLED` printed.
+  The deontic file has no `FOLLOWED BY`, so each failure belongs to one bracket.
+  Second, the bracket of an `EXACTLY` that is not the last argument of an action, and that of a rule where `parensIfOpenTailed` brackets one (`Regulative` taken out of `openTailed`): the printed module does not check, in the first case because `transfer` is given one argument where it takes two, and in the deontic case because an `OR` or an `AND` is given a number where it wants a rule.
+  So `batch-action-args.l4` fails for the `EXACTLY` and the deontic file for the rule operands, and no bracket was taken out alone.
+  The `batch-rule-operands.l4` case was measured apart, with the break of a `WHERE` made soft (`vcat` for `vcatHard` in the `Where` arm): it alone fails, the printed module reading `jWHERE` and not checking.
 - `jl4-core/test/BreachJsonSpec.hs`: a `#TRACE` that ends in a breach, as `evalDirectiveResultToJsonWithFields` writes it, with the labels of a missed deadline and the field names of a party or an action that carries data.
-  No row of `l4 batch` reaches it any more: a `#TRACE` is left out, and an `@export` whose result is a `DEONTIC`, or a record, list or `MAYBE` holding one, is refused (`check/export-deontic-type`).
+  No row of `l4 batch` reaches it any more: a `#TRACE` is left out, and an `@export` whose result is a `DEONTIC`, or any type that holds one, is refused (`check/export-deontic-type`).
 - `jl4-core/test/LateEventScaleSpec.hs`, "a monthly report that reads its argument and a confirmation that does not": the contract with a record that a function returns, one report 12 months late (1 obligation left) and a late confirmation and report 16 months late (`FULFILLED`), each argument shape of the guarded pair in its place, and the operands named in a `WHERE` and in a `LET`; and "two rules that each read an argument they are passed written differently": a record worked out by one helper in one rule and another helper in the other, a number passed as `bump n` and as `n + 1`, and a nested argument that both read.
 
 ## Limits and known defects
@@ -225,4 +256,4 @@ So is a constructor at the head whose last argument is an `EXACTLY`: bare, `(Pai
   The only check that reaches `runDeontic` now is `jl4-mlir/runtime/jl4-runtime.test.mjs`, and `jl4-mlir/README.md:105` says no export carries a contract rule.
   The fixture is kept as the source and the cases (`deontic-permission.cases.json`) of those three states, for when a contract rule can be deployed again.
 - `-- expect:` comments in commons now describe `main`'s old output, and 4 of its `#ASSERT`s now fail. See the stale list in this PR's description; commons pins a released `l4`, so nothing there moves until a release carries this.
-- For a `WAITUNTIL`, `l4 batch --json` gives `eventParty` as `NEVERMATCHESPARTY` and `eventAction` as `NEVERMATCHESACT`. `obligationAction` is the action as written: `MUST pay n`, with the input's name and not its value. `doc/tutorials/getting-started/l4-cli.md` says so.
+- For a `WAITUNTIL`, the breach JSON gives `eventParty` as `NEVERMATCHESPARTY` and `eventAction` as `NEVERMATCHESACT`, which `l4 run` prints as such too. `obligationAction` is the action as written: `MUST pay n`, with the input's name and not its value. The JSON form was measured through `l4 batch` before #1043, and no test holds it; the `l4 run` text is held by `ok/tests/deontic-breach-semantics.golden`.
