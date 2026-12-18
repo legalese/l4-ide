@@ -1,8 +1,8 @@
--- `l4 prove` on day arithmetic with the library: a date some days after another,
--- the days between two dates, the day after, the first of the month after, and a
--- rule of one's own around DATE_FROM_SERIAL called at two different arguments.
--- Each false claim is REFUTED and the evaluator agrees at the counterexample; each
--- true one is PROVED, for every date and every whole number of days, in any year.
+-- `l4 prove` on day arithmetic with the library: a date some days after another, the days between
+-- two dates, the day after, the first of the month after, and a rule of one's own around
+-- DATE_FROM_SERIAL called at two different arguments. Each false claim is REFUTED and the evaluator
+-- agrees at the counterexample; each true one is PROVED, for every date and day count, in any year,
+-- except a YMD claim true only where YMD makes a date (UNKNOWN) and one whose premises no input meets (vacuous).
 IMPORT daydate
 
 -- a rule of one's own around DATE_FROM_SERIAL: called twice, at different day
@@ -102,7 +102,7 @@ GIVETH A BOOLEAN
 
 #ASSERT a EQUALS DATE_FROM_DMY 31 12 400 IMPLIES `the day after` a MINUS a EQUALS 2
 
--- 28 February plus a day is in February only in a leap year: the other way round
+-- the opposite of: 28 February plus a day is in February only in a leap year (false, so REFUTED; the claim itself gave z3 no answer in 20 s)
 #ASSERT (ISINTEGER y AND DATE_MONTH ((DATE_FROM_DMY 28 2 y) PLUS 1) EQUALS 2) IMPLIES NOT `is leap year` y
 
 -- Date of a day that month has is the date written
