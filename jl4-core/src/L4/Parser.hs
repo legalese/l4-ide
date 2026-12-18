@@ -42,7 +42,7 @@ module L4.Parser (
 import Base
 
 import qualified Control.Applicative as Applicative
-import Data.Char (isAlpha, isAlphaNum, isSpace)
+import Data.Char (isAlpha, isAlphaNum, isSpace, toUpper)
 import Generics.SOP.BasicFunctors
 import Generics.SOP.NS
 import qualified Data.List.Extra as List
@@ -74,7 +74,7 @@ import L4.Parser.MixfixRegistry
 -- megaparsec, where backtracking cannot roll it back: a group parsed inside an
 -- alternative that then fails stays parsed. Everything above megaparsec
 -- ('Env', 'PState') is rolled back with the parser state, as before.
-type Parser = ReaderT Env (StateT PState (ParsecT Void TokenStream (StateT GroupMemo Identity)))
+type Parser = ReaderT Env (StateT PState (ParsecT ParseFailure TokenStream (StateT GroupMemo Identity)))
 
 data Env = Env
   { moduleUri :: NormalizedUri
@@ -1463,7 +1463,7 @@ data GroupMemo = MkGroupMemo
     -- ^ A bracketed expression ('parenExpr').
   , clauseBodies :: !(IntMap.IntMap (GroupReply (Expr Name)))
     -- ^ The body of a @DECIDE@ or @MEANS@ clause ('clauseBody').
-  , notClauseGroups :: !(IntMap.IntMap (ParseError TokenStream Void))
+  , notClauseGroups :: !(IntMap.IntMap (ParseError TokenStream ParseFailure))
     -- ^ The positions of clauses that start no clause group, every clause of
     -- a run 'decidePatternMatch' has turned down, with the error the run
     -- failed with ('turnDownRun').
@@ -1480,7 +1480,7 @@ emptyGroupMemo = MkGroupMemo IntMap.empty IntMap.empty IntMap.empty []
 -- state it left (offset, input, delayed errors), whether it consumed input,
 -- and either the value with its hints and the annotations it collected, or
 -- the error. 'Megaparsec.runParsecT' produces it and 'memoGroupAt' replays it.
-type GroupReply a = Megaparsec.Reply Void TokenStream (a, PState)
+type GroupReply a = Megaparsec.Reply ParseFailure TokenStream (a, PState)
 
 -- | A bracketed expression, @(e)@, parsed at most once per position: see
 -- 'memoGroup'.
@@ -1599,7 +1599,7 @@ turnDownRun starts = do
 
 -- | The error a run turned down at this position failed with
 -- ('turnDownRun'), if there is one.
-runTurnedDown :: Int -> Parser (Maybe (ParseError TokenStream Void))
+runTurnedDown :: Int -> Parser (Maybe (ParseError TokenStream ParseFailure))
 runTurnedDown start = do
   memo <- asks (.memoiseGroups)
   if memo
@@ -3256,8 +3256,7 @@ obligation = do
     -- A LEST there is refused too, whether or not 'standAside' is set, as the
     -- reference page says (a later LEST on one line belongs to the rule on
     -- that line), where it used to go to an enclosing rule with exit 0 when
-    -- that rule's LEST was free (#1074, F1; ruled by Meng 2026-11-22:
-    -- Clause Layout Rulings F1 A). Under a try the refusal is
+    -- that rule's LEST was free (#1074, F1). Under a try the refusal is
     -- backtracked and the parse fails at the operator, naming nothing; that
     -- is still loud, where standing aside would hand the LEST to a rule
     -- outside silently.
@@ -3270,50 +3269,66 @@ obligation = do
           -- Is what follows the HENCE in brackets? For the advice on a HENCE
           -- after the LEST.
           nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
-          fancyFailure (Set.singleton (ErrorFail (refusal isHence nextBracketed line col)))
+          fancyFailure (Set.singleton (ErrorCustom (ParseFailure (refusalKind isHence) (refusal isHence nextBracketed line col))))
         -- A HENCE or LEST on a later line, at or left of the column where
         -- the definition (or the brackets) this rule is in starts, with no
         -- rule around this one to take it: no rule can, so the parse would
         -- fail anyway, at the keyword, with a bare "unexpected". Say which
-        -- rule it is near and where to write it instead (#1074, F3;
-        -- ruled by Meng 2026-11-22: Clause Layout Rulings F3 A). Not
+        -- rule it is near and where to write it instead (#1074, F3). Not
         -- where a rule outside the definition is still open ('ruleOutside'),
         -- nor where 'standAside' is set: there something outside may still
         -- take it (a rule whose action or @WITHIN@ this rule is in), or a try
         -- would backtrack the refusal.
         when (line > headLine && not (ownsAt cc pos) && isNothing ctx.nestedIn && not ctx.ruleOutside && not ctx.standAside) $ do
           nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
-          fancyFailure (Set.singleton (ErrorFail (outsideRefusal isHence nextBracketed col)))
+          fancyFailure (Set.singleton (ErrorCustom (ParseFailure HenceOrLestBelongsToNoRule (outsideRefusal isHence nextBracketed col))))
       where
         own = ownCol cc
-        -- It fires at the definition's column, or left of both that column
-        -- and this rule's clauses ('ownsAt'); the first sentence says so.
+        -- It fires on a later line, at or left of the column where the
+        -- definition (or the brackets) starts ('ownsAt'), where no rule can
+        -- take the keyword. That column is 1 for a definition at the top
+        -- and inside brackets, so there the column alone says why.
         outsideRefusal isHence nextBracketed col =
-          "This " <> kwName <> " is at column " <> show (unPos col) <> ", so it is not part of "
-            <> theRule <> ": on a later line, a " <> kwName <> " at column " <> show (unPos thr)
-            <> ", where its definition starts (or column 1 inside brackets), \
-               \or left of both that column and that rule's clauses, ends the rule." <> remedy
+          "This " <> kwName <> " is at column " <> show (unPos col) <> placed
+            <> ", so it does not belong to any rule. " <> remedy
           where
             kwName = if isHence then "HENCE" else "LEST"
+            placed
+              | thr == pos1 = ""
+              | col == thr = ", where its definition starts"
+              | otherwise = ", left of column " <> show (unPos thr) <> ", where its definition starts"
+            ownColumn = show (unPos own)
             remedy
-              | isHence, isJust henceP = " That rule already has a HENCE, and a rule has one."
-              | not isHence, hasLest = " That rule already has a LEST, and a rule has one."
+              | isHence, isJust henceP = capitalised theRule <> " already has a HENCE, and a rule has one."
+              | not isHence, hasLest = capitalised theRule <> " already has a LEST, and a rule has one."
               -- Moved before the LEST, a rule after the HENCE could take the
               -- LEST, as for the refusal of a HENCE after the LEST above.
               | isHence, hasLest =
-                  " To make it that rule's HENCE, write it before that rule's LEST, in line with its clauses."
+                  "To make it the HENCE of " <> theRule <> ", write it before that rule's LEST, at column "
+                    <> ownColumn <> ", in line with its clauses."
                     <> (if nextBracketed then "" else
                           " If what follows HENCE is a rule, or ends with one, put it in brackets, \
                           \or that rule can take the LEST.")
-              -- A rule still open at the end of the HENCE would take a LEST
-              -- at this rule's clauses when its own are there too, or
-              -- hang left of them; brackets end it (consequences.md).
-              | not isHence, openRuleAtEnd henceP henceBracketed =
-                  " To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column "
-                    <> show (unPos own) <> ", in line with that rule's clauses."
+              -- A rule still open at the end of the HENCE takes a LEST
+              -- written at this rule's clauses when its own clauses are
+              -- there too, or in a few layouts that hang ('openRuleTakes');
+              -- brackets end it (consequences.md). Otherwise the column is
+              -- enough.
+              | not isHence, Just h <- henceP, openRuleTakes own own h =
+                  "To make it the LEST of " <> theRule <> ", write it at column " <> ownColumn
+                    <> ", in line with that rule's clauses, and put what follows that rule's HENCE in brackets, \
+                       \so that the rule written there does not take it."
               | otherwise =
-                  " To make it that rule's " <> kwName <> ", write it at column " <> show (unPos own)
+                  "To make it the " <> kwName <> " of " <> theRule <> ", write it at column " <> ownColumn
                     <> ", in line with that rule's clauses."
+            capitalised = \ case
+              c : cs -> toUpper c : cs
+              [] -> []
+        -- Which refusal 'refusal' gives, for its code.
+        refusalKind isHence
+          | isHence && isNothing henceP && hasLest = HenceAfterLest
+          | isHence = SecondHence
+          | otherwise = SecondLest
         theRule =
           "the rule that starts with PARTY at line "
             <> show (unPos headLine) <> ", column " <> show (unPos current)
@@ -3398,31 +3413,97 @@ noAnno p = wrapAnnoParser (WithAnno [] <$> p)
 localAnno :: (Env -> Env) -> AnnoParser a -> AnnoParser a
 localAnno f p = wrapAnnoParser (local f (unwrapAnnoParser p))
 
--- | Could a rule still be open at the end of this rule body, given whether
--- the body starts with a bracket ('clauseSlot')? A body that is one rule in
--- brackets is closed; otherwise follow the body's last part. Errs towards
--- 'True', which only adds advice ('obligation').
-openRuleAtEnd :: Maybe (Expr Name) -> Bool -> Bool
-openRuleAtEnd body bracketed = case body of
-  Just Regulative {} | bracketed -> False
-  Just e -> endsInRule e
-  Nothing -> False
-  where
-    endsInRule = \ case
-      Regulative {} -> True
-      RAnd _ _ r -> endsInRule r
-      ROr _ _ r -> endsInRule r
-      IfThenElse _ _ _ e -> endsInRule e
-      MultiWayIf _ _ e -> endsInRule e
-      LetIn _ _ e -> endsInRule e
-      -- A WHERE's definitions come after its expression.
-      Where _ e ds -> case reverse [b | LocalDecide _ (MkDecide _ _ _ b) <- ds] of
-        b : _ -> endsInRule b
-        [] -> endsInRule e
+-- | Would a rule still open at the end of this rule body take a @HENCE@ or
+-- @LEST@ written on a line of its own at column @col@, before the rule the
+-- body belongs to, whose clause column is @thr@, could? Each rule open at the
+-- end decides in turn, innermost first, as 'obligation' places the keyword:
+-- by its own clause column ('clauseColumnOf') and that of the rule it is
+-- nested in. A rule in brackets is closed ('closedByBracket'). Where it
+-- cannot tell, it errs towards 'True', which only adds the advice to use
+-- brackets ('obligation').
+openRuleTakes :: Pos -> Pos -> Expr Name -> Bool
+openRuleTakes thr col body
+  | closedByBracket body = False
+  | otherwise = case body of
+      Regulative _ rule -> case clauseColumnOf rule of
+        Nothing -> True
+        Just own ->
+          maybe False (openRuleTakes own col) (rule.lest <|> rule.hence)
+            || col == own
+            || (col /= thr && (col > thr || col > own))
+      RAnd _ _ r -> openRuleTakes thr col r
+      ROr _ _ r -> openRuleTakes thr col r
+      IfThenElse _ _ _ e -> openRuleTakes thr col e
+      MultiWayIf _ _ e -> openRuleTakes thr col e
+      LetIn _ _ e -> openRuleTakes thr col e
       Consider _ _ bs -> case reverse bs of
-        MkBranch _ _ e : _ -> endsInRule e
+        MkBranch _ _ e : _ -> openRuleTakes thr col e
         [] -> False
+      -- A WHERE's definitions come after its expression, and a rule in one
+      -- is placed by that definition's own column ('clauseBody'), so this
+      -- says only whether a rule can be open there.
+      Where _ e ds -> case reverse [b | LocalDecide _ (MkDecide _ _ _ b) <- ds] of
+        b : _ -> mayEndInRule b
+        [] -> openRuleTakes thr col e
       _ -> False
+  where
+    mayEndInRule e
+      | closedByBracket e = False
+      | otherwise = case e of
+          Regulative {} -> True
+          RAnd _ _ r -> mayEndInRule r
+          ROr _ _ r -> mayEndInRule r
+          IfThenElse _ _ _ r -> mayEndInRule r
+          MultiWayIf _ _ r -> mayEndInRule r
+          LetIn _ _ r -> mayEndInRule r
+          Where {} -> True
+          Consider _ _ bs -> case reverse bs of
+            MkBranch _ _ r : _ -> mayEndInRule r
+            [] -> False
+          _ -> False
+
+-- | A rule's clause column, read back from where its keywords are, as
+-- 'obligation' works it out while it parses the rule: the smallest column of
+-- its modal, @WITHIN@, @HENCE@ and @LEST@ on lines below its @PARTY@, or else
+-- its @PARTY@'s column. 'Nothing' if its annotations do not say.
+clauseColumnOf :: Deonton Name -> Maybe Pos
+clauseColumnOf rule = do
+  party <- listToMaybe (startsOf [TKParty] rule.anno)
+  modal <- listToMaybe (startsOf [TKMust, TKMay, TKShant, TKDo] rule.action.anno)
+  let
+    clauses = modal : startsOf [TKWithin, TKHence, TKLest] rule.anno
+    lower = [p.column | p <- clauses, p.line > party.line]
+  pure (mkPos (if null lower then party.column else minimum lower))
+  where
+    startsOf kws anno =
+      [ t.range.start
+      | t <- visibleTokens anno
+      , TKeywords kw <- [t.payload]
+      , kw `elem` kws
+      ]
+
+-- | Does this expression end with a @)@? 'paren' puts its brackets into the
+-- annotation of what it holds, so brackets around the whole expression, or
+-- around its last part, end its own annotation.
+closedByBracket :: Expr Name -> Bool
+closedByBracket e = case lastVisible (getAnno e).payload of
+  Just toks | t : _ <- reverse toks -> t.payload == TSymbols TPClose
+  _ -> False
+  where
+    -- The tokens of the last element, if it is a cluster the user wrote;
+    -- 'Nothing' if it is a hole. Comments are hidden clusters, after the
+    -- token they follow.
+    lastVisible elems = case reverse [el | el <- elems, not (isHidden el)] of
+      AnnoCsn _ cluster : _ -> Just cluster.payload.tokens
+      _ -> Nothing
+    isHidden = \ case
+      AnnoCsn _ cluster -> cluster.payload.visibility == Hidden
+      AnnoHole _ -> False
+
+-- | The tokens the user wrote in this annotation itself, not in its holes.
+visibleTokens :: Anno -> [PosToken]
+visibleTokens anno =
+  concat [cluster.payload.tokens | AnnoCsn _ cluster <- anno.payload, cluster.payload.visibility == Visible]
 
 must :: Pos -> Parser (RAction Name)
 must current = attachAnno $
@@ -3788,7 +3869,7 @@ _example11e =
 -- Parse NLG annotations such that we can process them later.
 -- ----------------------------------------------------------------------------
 
-execNlgParserForTokens :: Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (ParseErrorBundle TokenStream Void) a
+execNlgParserForTokens :: Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (ParseErrorBundle TokenStream ParseFailure) a
 execNlgParserForTokens p uri input ts =
   case runJl4Parser env st p (showNormalizedUri uri) stream of
     Left err -> Left err
@@ -3869,7 +3950,7 @@ execParserForTokensWith memoise hints p file input ts =
       }
     stream = MkTokenStream (Text.unpack input) ts
 
-runJl4Parser :: Env -> PState -> Parser a -> FilePath -> TokenStream -> Either (ParseErrorBundle TokenStream Void) (a, PState)
+runJl4Parser :: Env -> PState -> Parser a -> FilePath -> TokenStream -> Either (ParseErrorBundle TokenStream ParseFailure) (a, PState)
 runJl4Parser env initState p input stream =
   evalState
     (runParserT (runStateT (runReaderT (p <* eof) env) initState) input stream)

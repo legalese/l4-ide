@@ -4164,6 +4164,7 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       filter (/= '\r') serr `shouldSatisfy`
         ("This HENCE lines up with the clauses of the rule that starts with PARTY at line 8, column 3. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-after-lest" `isInfixOf`)
 
     -- smucclaw/l4-ide#1074 (F2): on a rule's first line, a HENCE after its
     -- LEST is that rule's, and the refusal names it; before, it named the
@@ -4173,25 +4174,27 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       filter (/= '\r') serr `shouldSatisfy`
         ("This HENCE is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-after-lest" `isInfixOf`)
 
-    -- smucclaw/l4-ide#1074 (F1, ruled by Meng 2026-11-22: Clause Layout
-    -- Rulings F1 A; this test goes with the commit that refuses it): a second
-    -- LEST on a nested rule's first line is that rule's, where before it went
-    -- to the outer rule with exit 0.
+    -- smucclaw/l4-ide#1074 (F1): a second LEST on a nested rule's first line
+    -- is that rule's, where before it went to the outer rule with exit 0.
     it "refuses a second LEST on a nested rule's first line, naming that rule" $ do
       Output code _ serr <- runL4 bin ["check", clauseLayoutSecondLest]
       code `shouldBe` ExitFailure 1
       filter (/= '\r') serr `shouldSatisfy`
         ("This LEST is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. That rule already has a LEST, and a rule has one. To give it to the rule that one is nested in, write it on a line of its own at column 3, in line with that rule's clauses." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/second-lest" `isInfixOf`)
 
-    -- smucclaw/l4-ide#1074 (F3, ruled by Meng 2026-11-22: Clause Layout
-    -- Rulings F3 A; this test goes with the commit that refuses it): a LEST
-    -- at column 1 used to be a bare "unexpected LEST".
+    -- smucclaw/l4-ide#1074 (F3): a LEST at column 1 belongs to no rule. This
+    -- file used to be accepted, with exit 0, and its LEST, meant for the
+    -- Seller, was the LEST of the Buyer's rule nested in the Seller's HENCE.
+    -- At the Seller's clauses it is the Seller's, with no brackets needed.
     it "refuses a LEST left of its definition, naming the rule above it and where to write it" $ do
       Output code _ serr <- runL4 bin ["check", clauseLayoutOutside]
       code `shouldBe` ExitFailure 1
       filter (/= '\r') serr `shouldSatisfy`
-        ("This LEST is at column 1, so it is not part of the rule that starts with PARTY at line 9, column 3: on a later line, a LEST at column 1, where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column 3, in line with that rule's clauses." `isInfixOf`)
+        ("This LEST is at column 1, so it does not belong to any rule. To make it the LEST of the rule that starts with PARTY at line 9, column 3, write it at column 3, in line with that rule's clauses." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-or-lest-belongs-to-no-rule" `isInfixOf`)
 
   describe "l4 batch" $ do
     it "streams one NDJSON row per input (default format)" $ do

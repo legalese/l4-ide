@@ -15,10 +15,9 @@
 -- brackets, which say outright which rule each @HENCE@ and @LEST@ is on.
 -- Brackets leave no node of their own, only tokens in the annotations, so the
 -- two parse to the same tree exactly when the two modules are equal once
--- their annotations are cleared ('clearAnno'). (The printer is no help here:
--- 'L4.Print.prettyLayout' prints a nested rule without brackets, one clause
--- per line, so a @LEST@ on the nested rule and one on the outer rule can
--- print the same.)
+-- their annotations are cleared ('clearAnno'). (The printer shows the same
+-- by indentation, since it prints a nested rule's clauses under that rule's
+-- own @PARTY@, but a tree says it outright.)
 -- The cases not marked "unchanged" fail on the parser before the fix (main at
 -- e51181dc0): the same-line and chain cases did not parse, and the other five
 -- parsed to a different tree. The cases marked "unchanged" pass on both and
@@ -467,7 +466,7 @@ spec = do
         ("This HENCE is part of " <> ruleAt 1 3 <> ", because it is on that rule's first line. \
          \It comes after that rule's LEST. Write HENCE before LEST." <> ifRuleAfter)
 
-  describe "on a rule's first line, a second LEST is that rule's, and refused by it (#1074 F1, ruled by Meng 2026-11-22: Clause Layout Rulings F1 A)" $ do
+  describe "on a rule's first line, a second LEST is that rule's, and refused by it (#1074 F1)" $ do
     it "the issue's repro: a second LEST on a nested rule's line (once the outer rule's, exit 0)" $
       failsWith
         [ "  PARTY Seller"
@@ -724,19 +723,18 @@ spec = do
     it "TIMEZONE IS ('topdecl')" $
       failsWith ["  FULFILLED", "", "TIMEZONE IS " <> leftover] (bodyLine 3, 58) (firstLine 3 13)
 
-  describe "a HENCE or LEST at or left of its definition's column is refused by name (#1074 F3, ruled by Meng 2026-11-22: Clause Layout Rulings F3 A)" $ do
-    it "the issue's first repro: a LEST at column 1 (once a bare \"unexpected LEST\")" $
+  describe "a HENCE or LEST at or left of its definition's column is refused by name (#1074 F3)" $ do
+    it "the issue's first repro: a LEST at column 1 (once accepted, with exit 0)" $
       failsWith
         [ "  PARTY Seller"
         , "  MUST delivery"
         , "LEST BREACH BY Seller"
         ]
         (bodyLine 3, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, write it at column 3, in line with that rule's clauses.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 3, in line with that rule's clauses.\n")
 
-    it "the issue's second repro: a HENCE at a WHERE definition's column (once a bare \"unexpected HENCE\")" $
+    it "the issue's second repro: a HENCE at a WHERE definition's column (once accepted, with exit 0)" $
       failsWith
         [ "  inner"
         , "  WHERE"
@@ -746,11 +744,12 @@ spec = do
         , "    HENCE FULFILLED"
         ]
         (bodyLine 6, 5)
-        ("This HENCE is at column 5, so it is not part of " <> ruleAt 4 7 <> ": on a later line, a HENCE at column 5, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's HENCE, write it at column 7, in line with that rule's clauses.\n")
+        ("This HENCE is at column 5, where its definition starts, so it does not belong to any rule. \
+         \To make it the HENCE of " <> ruleAt 4 7 <> ", write it at column 7, in line with that rule's clauses.\n")
 
-    it "after a nested rule, the outermost rule is the one named" $
+    -- The nested rule's clauses are right of the outer rule's, so at the
+    -- outer rule's clauses the LEST ends the nested rule: no brackets.
+    it "after a nested rule, the outermost rule is the one named, and its column is enough" $
       failsWith
         [ "  PARTY Seller"
         , "  MUST delivery"
@@ -760,10 +759,70 @@ spec = do
         , "LEST BREACH BY Seller"
         ]
         (bodyLine 6, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, put what follows its HENCE in brackets, \
-         \and write the LEST at column 3, in line with that rule's clauses.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 3, in line with that rule's clauses.\n")
+
+    it "after a nested rule, the advice followed without brackets: the LEST is the outer rule's" $
+      sameTree
+        [ "  PARTY Seller"
+        , "  MUST delivery"
+        , "  HENCE"
+        , "    PARTY Buyer"
+        , "    MUST payment 100"
+        , "  LEST BREACH BY Seller"
+        ]
+        ["  PARTY Seller MUST delivery HENCE (PARTY Buyer MUST payment 100) LEST BREACH BY Seller"]
+
+    it "two rules deep, each with its clauses right of the one outside: the column is enough" $
+      failsWith
+        [ "  PARTY Seller"
+        , "  MUST delivery"
+        , "  HENCE"
+        , "    PARTY Buyer"
+        , "    MUST payment 100"
+        , "    LEST"
+        , "      PARTY Buyer"
+        , "      MUST payment 120"
+        , "LEST BREACH BY Seller"
+        ]
+        (bodyLine 9, 1)
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 3, in line with that rule's clauses.\n")
+
+    -- Only the clause column of the rule one level out counts, so the
+    -- innermost rule, whose clauses are right of the middle rule's, takes a
+    -- LEST at the outer rule's clauses when those hang right of the middle
+    -- rule's: brackets.
+    it "two rules deep, the outer rule's clauses hanging right of the middle rule's: the advice adds brackets" $
+      failsWith
+        [ "  PARTY Seller"
+        , "      MUST delivery"
+        , "      HENCE"
+        , "    PARTY Buyer"
+        , "    MUST payment 100"
+        , "    LEST"
+        , "        PARTY Buyer"
+        , "        MUST payment 120"
+        , "LEST BREACH BY Seller"
+        ]
+        (bodyLine 9, 1)
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 7, in line with that rule's clauses, \
+         \and put what follows that rule's HENCE in brackets, so that the rule written there does not take it.\n")
+
+    it "after that, the advice followed: the LEST is the outer rule's" $
+      sameTree
+        [ "  PARTY Seller"
+        , "      MUST delivery"
+        , "      HENCE"
+        , "    (PARTY Buyer"
+        , "     MUST payment 100"
+        , "     LEST"
+        , "        PARTY Buyer"
+        , "        MUST payment 120)"
+        , "      LEST BREACH BY Seller"
+        ]
+        ["  PARTY Seller MUST delivery HENCE (PARTY Buyer MUST payment 100 LEST (PARTY Buyer MUST payment 120)) LEST BREACH BY Seller"]
 
     it "a rule whose LEST is used: no column to suggest" $
       failsWith
@@ -773,9 +832,8 @@ spec = do
         , "LEST BREACH BY Buyer"
         ]
         (bodyLine 4, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \That rule already has a LEST, and a rule has one.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \The " <> T.drop 4 (ruleAt 1 3) <> " already has a LEST, and a rule has one.\n")
 
     -- 'L4.Parser.ruleOutside', set by 'clauseBody' inside a rule's body: the
     -- rule outside is still open, so the end of a WHERE definition is not
@@ -808,9 +866,8 @@ spec = do
         , "LEST BREACH BY Buyer)"
         ]
         (bodyLine 5, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 3 10 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, write it at column 10, in line with that rule's clauses.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 3 10 <> ", write it at column 10, in line with that rule's clauses.\n")
 
     it "inside brackets, the advice followed: the LEST is that rule's" $
       sameTree
@@ -843,10 +900,9 @@ spec = do
         , "LEST BREACH BY Seller"
         ]
         (bodyLine 6, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, put what follows its HENCE in brackets, \
-         \and write the LEST at column 7, in line with that rule's clauses.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 7, in line with that rule's clauses, \
+         \and put what follows that rule's HENCE in brackets, so that the rule written there does not take it.\n")
 
     it "after that tie, the advice followed: the LEST is the outer rule's" $
       sameTree
@@ -860,15 +916,14 @@ spec = do
         ["  PARTY Seller MUST delivery HENCE (PARTY Buyer MUST payment 100) LEST BREACH BY Seller"]
 
     -- A second review: the bracket advice must also follow a WHERE, whose
-    -- definitions come after its expression ('L4.Parser.openRuleAtEnd').
+    -- definitions come after its expression ('L4.Parser.openRuleTakes').
     it "after a WHERE whose definition ends in a rule: the advice adds brackets" $
       failsWith
         ["  PARTY Seller", "    MUST delivery", "    HENCE i", "   WHERE", "   i MEANS", "     PARTY Buyer", "     MUST payment 100", "LEST BREACH BY Seller"]
         (bodyLine 8, 1)
-        ("This LEST is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a LEST at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, put what follows its HENCE in brackets, \
-         \and write the LEST at column 5, in line with that rule's clauses.\n")
+        ("This LEST is at column 1, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 1 3 <> ", write it at column 5, in line with that rule's clauses, \
+         \and put what follows that rule's HENCE in brackets, so that the rule written there does not take it.\n")
 
     it "after that WHERE, the advice followed: the LEST is the outer rule's" $
       sameTree
@@ -882,9 +937,8 @@ spec = do
       failsWith
         ["  PARTY Seller", "      MUST delivery", "      LEST BREACH BY Seller", "HENCE", "    PARTY Buyer", "      MUST payment 100"]
         (bodyLine 4, 1)
-        ("This HENCE is at column 1, so it is not part of " <> ruleAt 1 3 <> ": on a later line, a HENCE at column 1, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's HENCE, write it before that rule's LEST, in line with its clauses. \
+        ("This HENCE is at column 1, so it does not belong to any rule. \
+         \To make it the HENCE of " <> ruleAt 1 3 <> ", write it before that rule's LEST, at column 7, in line with its clauses. \
          \If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST.\n")
 
     -- The first sentence must hold when a rule's clauses are left of its
@@ -893,9 +947,8 @@ spec = do
       failsWith
         ["  inner", "  WHERE", "    inner MEANS", "      PARTY Buyer", "  MUST payment 100", "    LEST BREACH BY Buyer"]
         (bodyLine 6, 5)
-        ("This LEST is at column 5, so it is not part of " <> ruleAt 4 7 <> ": on a later line, a LEST at column 5, \
-         \where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule. \
-         \To make it that rule's LEST, write it at column 3, in line with that rule's clauses.\n")
+        ("This LEST is at column 5, where its definition starts, so it does not belong to any rule. \
+         \To make it the LEST of " <> ruleAt 4 7 <> ", write it at column 3, in line with that rule's clauses.\n")
 
     it "a rule whose clauses are left of its definition's column: between the two, still the rule's" $
       sameTree
@@ -910,6 +963,37 @@ spec = do
         ]
         [ "  PARTY Seller MUST delivery LEST BREACH BY Seller"
         ]
+
+  -- Codes are what tools match on ('L4.Lexer.parseFailureCode'), so each
+  -- refusal has one of its own, and the bare error where a refusal is
+  -- backtracked keeps the code of its unexpected token.
+  describe "each refusal has a code of its own" $ do
+    it "a second LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "        LEST BREACH BY Buyer"]
+        "parse/second-lest"
+    it "a second HENCE" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "  HENCE FULFILLED"]
+        "parse/second-hence"
+    it "a HENCE after the LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "  HENCE FULFILLED"]
+        "parse/hence-after-lest"
+    it "a HENCE or LEST that belongs to no rule" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "LEST BREACH BY Seller"]
+        "parse/hence-or-lest-belongs-to-no-rule"
+    it "a refusal backtracked in an operator's right operand: the operator's" $
+      failsWithCode
+        [ "  (PARTY Seller MUST delivery WITHIN 3)"
+        , "  ROR"
+        , "  PARTY Buyer"
+        , "    MUST payment 100"
+        , "    LEST BREACH BY Buyer"
+        , "    LEST BREACH BY Seller"
+        ]
+        "parse/unexpected-ROR"
 
   describe "the parser's memo changes nothing on these layouts" $
     for_ memoCases \ (name, body) ->
@@ -989,6 +1073,13 @@ failsWith body at expected =
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
       [T.takeEnd (T.length expected) e.message | e <- toList errs] `shouldBe` [expected]
+
+-- | Exactly one error, with this code.
+failsWithCode :: [Text] -> Text -> Expectation
+failsWithCode body expected =
+  case execProgramParserWithHintPass uri (rule body) of
+    Right _ -> expectationFailure "parsed, but should have failed"
+    Left errs -> [e.code | e <- toList errs] `shouldBe` [expected]
 
 -- | Like 'failsWith', for a bare error whose list of expected tokens is
 -- long: the message contains @expected@.

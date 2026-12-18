@@ -14,6 +14,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [Incorrect indentation](#incorrect-indentation)
 - [A HENCE or LEST for a rule that already has one](#a-hence-or-lest-for-a-rule-that-already-has-one)
+- [A HENCE or LEST that belongs to no rule](#a-hence-or-lest-that-belongs-to-no-rule)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
 - [Field access as an argument](#field-access-as-an-argument)
@@ -129,6 +130,12 @@ BRANCH takes the first condition that is TRUE, and OTHERWISE covers the rest. Se
 
 ---
 
+<a id="parse-second-lest"></a>
+
+<a id="parse-second-hence"></a>
+
+<a id="parse-hence-after-lest"></a>
+
 ### A HENCE or LEST for a rule that already has one
 
 **Error:** `This LEST lines up with the clauses of the rule that starts with PARTY at line 12, column 5. That rule already has a LEST, and a rule has one.`
@@ -167,6 +174,48 @@ If it is the Seller's, do that:
 
 A second `HENCE` is refused the same way, and so is a `HENCE` written after the rule's `LEST`, with `It comes after that rule's LEST. Write HENCE before LEST.`
 When what follows that `HENCE` is not in brackets, the message adds `If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST.`, because a rule written after the `HENCE`, moved before the `LEST` without brackets, can take the `LEST` itself.
+
+In a few places the error is a plain `unexpected …` one instead; see [When the error does not name the rule](../regulative/consequences.md#which-rule-a-hence-or-lest-belongs-to).
+
+---
+
+<a id="parse-hence-or-lest-belongs-to-no-rule"></a>
+
+### A HENCE or LEST that belongs to no rule
+
+**Error:** `This LEST is at column 1, so it does not belong to any rule. To make it the LEST of the rule that starts with PARTY at line 8, column 3, write it at column 3, in line with that rule's clauses.`
+
+A `HENCE` or `LEST` on a line of its own has to be right of the column where its definition starts, and right of column 1 inside brackets.
+At that column or left of it, it belongs to no rule.
+
+```l4
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`sale` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 7
+LEST BREACH BY Seller
+```
+
+Write it where the message says, in line with the clauses of the rule it is for. Here that is the Seller's rule:
+
+```l4
+    WITHIN 7
+  LEST BREACH BY Seller
+```
+
+- When the rule written after that rule's `HENCE` would take the keyword at that column, for example because its clauses are at the same column, the message also says to put what follows the `HENCE` in brackets.
+- When that rule already has a `HENCE` or `LEST`, the message says so instead.
+- If the error starts `This HENCE is at column 5, where its definition starts`, the definition is a local one, such as a `WHERE` definition, and its rules' keywords go right of that column.
 
 ---
 
