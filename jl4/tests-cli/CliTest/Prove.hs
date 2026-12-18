@@ -59,6 +59,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
   datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
+  maybeFixture, maybeCoverageFixture, maybeSamplesFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -103,6 +104,9 @@ refuseSortsFixture = fixtureDir </> "prove" </> "refuse-sorts.l4"
 refuseNumbersFixture = fixtureDir </> "prove" </> "refuse-imported" </> "numbers.l4"
 refuseCoverageFixture = fixtureDir </> "prove" </> "refuse-coverage.l4"
 refuseNoSortFixture = fixtureDir </> "prove" </> "refuse-no-sort.l4"
+maybeFixture = fixtureDir </> "prove" </> "maybe.l4"
+maybeCoverageFixture = fixtureDir </> "prove" </> "maybe-coverage.l4"
+maybeSamplesFixture = fixtureDir </> "prove" </> "maybe-samples.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -193,6 +197,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
            , refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture
+           , maybeFixture, maybeCoverageFixture, maybeSamplesFixture
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflibn.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
@@ -215,6 +220,21 @@ verdictOf :: Int -> String -> String
 verdictOf n sout = case rowFor n sout of
   (r : _) -> takeWhile (/= ' ') (dropWhile (== ' ') r)
   [] -> "<no row for line " <> show n <> ">"
+
+-- | The text after the first occurrence of a phrase in a line of the report, up to
+-- the next " the evaluator": the value a counterexample prints.
+valueAfter :: String -> String -> String
+valueAfter phrase = go
+ where
+  go [] = ""
+  go str@(_ : rest)
+    | phrase `isPrefixOf` str = upToEvaluator (drop (length phrase) str)
+    | otherwise = go rest
+  upToEvaluator str
+    | " the evaluator" `isPrefixOf` str = ""
+    | otherwise = case str of
+        [] -> ""
+        c : cs -> c : upToEvaluator cs
 
 -- | The records of a @--json@ run, one a line; a line that is not a JSON
 -- value is left out, so a test compares the count with 'outputLines'.
@@ -2256,6 +2276,97 @@ datesSpec bin = describe "dates" $ do
       code' `shouldBe` ExitFailure 1
       forM_ ["fee with an input", "fee refused in the condition", "fee bare"] \decision ->
         serr `shouldSatisfy` (("no witness gate for `" <> decision <> "` (out of fragment: this kind of expression); its ladder keeps the exhaustive grid") `isInfixOf`)
+
+  -- MAYBE of a sort the prover reads is a datatype of NOTHING and JUST of a value, one for each sort it is asked of: an input, a
+  -- field, a rule's answer or an argument can be one, CONSIDER matches NOTHING and JUST, and EQUALS compares two as the evaluator does.
+  describe "MAYBE" $ do
+    it "proves and refutes over a MAYBE of a number, a date, a choice, a record and a MAYBE, with the evaluator agreeing" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [118, 120, 121, 125, 126, 128, 131, 132, 136, 139, 141, 144, 146, 148, 149, 150, 152, 154, 155, 158] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+      forM_ [119, 123, 124, 130, 133, 135, 140, 151] \n -> do
+        verdictOf n sout `shouldBe` "refuted"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "keeps the spot check's point limit for a MAYBE input" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      unwords (rowFor 118 sout) `shouldSatisfy` ("the evaluator agreed at 64 sample points" `isInfixOf`)
+
+    it "reads a JUST that holds a date as a real date, as it reads an input that is one" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      verdictOf 121 sout `shouldBe` "proved"
+
+    it "refutes at NOTHING and at JUST with the evaluator's agreement, and prints each as L4" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      unwords (rowFor 123 sout) `shouldSatisfy` ("counterexample: m = JUST OF " `isInfixOf`)
+      unwords (rowFor 124 sout) `shouldSatisfy` ("counterexample: m = NOTHING" `isInfixOf`)
+      unwords (rowFor 130 sout) `shouldSatisfy` ("counterexample: i = JUST OF (Item OF " `isInfixOf`)
+
+    it "refutes a CONSIDER that has no branch for NOTHING, and the evaluator agrees that it raises" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      verdictOf 127 sout `shouldBe` "refuted"
+      unwords (rowFor 127 sout) `shouldSatisfy` ("counterexample: m = NOTHING" `isInfixOf`)
+      unwords (rowFor 127 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+
+    it "reproduces the counterexample it prints under `l4 run`" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      let value = valueAfter "counterexample: i = " (unwords (rowFor 130 sout))
+      value `shouldSatisfy` ("JUST OF " `isPrefixOf`)
+      rules <- T.unpack . TE.decodeUtf8 <$> BS.readFile maybeFixture
+      withSystemTempDirectory "l4-prove-maybe" \dir -> do
+        let file = dir </> "replay.l4"
+            ruleText = unlines (takeWhile (not . ("\167" `isPrefixOf`)) (lines rules))
+        BS.writeFile file (TE.encodeUtf8 (T.pack (ruleText <> "#EVAL `price or zero` (" <> value <> ") AT LEAST 0\n")))
+        Output code rout _ <- runL4 bin ["run", file]
+        code `shouldBe` ExitSuccess
+        rout `shouldSatisfy` ("FALSE" `isInfixOf`)
+
+    it "reads a JUST of a REFUSE as a point that is not decided, and NOTHING and a REFUSE of a MAYBE as MAYBE" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      forM_ [(143, "negative inside a JUST"), (145, "no maybe for a negative")] \(n, sentence) -> do
+        verdictOf n sout `shouldBe` "unknown"
+        unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+        unwords (rowFor n sout) `shouldSatisfy` ((": The model refuses to answer: " <> sentence) `isInfixOf`)
+
+    it "refuses by name a JUST of a value whose type nothing around it fixes" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
+      verdictOf 137 sout `shouldBe` "unknown"
+      unwords (rowFor 137 sout) `shouldSatisfy` ("out of fragment: a JUST of a value whose type cannot be told from where it is used" `isInfixOf`)
+
+    it "gives a MAYBE NUMBER and a MAYBE DATE one datatype each, with constructors and selectors of their own" $
+      withSystemTempDirectory "l4-prove-smt" \dir -> do
+        Output code _ _ <- runL4 bin ["prove", maybeFixture, "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        script <- readFile (dir </> "maybe-158-1.smt2")
+        let words' = words (map (\c -> if c `elem` ("()" :: String) then ' ' else c) script)
+        forM_ ["|l4.I1_xC_xJUST|", "|l4.I2_xC_xJUST|", "|l4.I1_xC_xNOTHING|", "|l4.I2_xC_xNOTHING|"] \sym ->
+          length (filter (== sym) words') `shouldSatisfy` (>= 1)
+        length (filter (== "declare-datatypes") words') `shouldBe` 2
+        -- one declaration of each constructor: a symbol declared twice would be read as one
+        length (filter (== "|l4.I1_xC_xJUST|") (takeWhile (/= "define-fun") (dropWhile (/= "declare-datatypes") (drop 1 (dropWhile (/= "declare-datatypes") words'))))) `shouldBe` 1
+
+    -- a solver that says "unsat" to everything stands for an encoding that proves too much: the evaluator's check must reach
+    -- NOTHING, and JUST of a number, of a number the rule writes and of a date the rule writes
+    it "checks a proof at NOTHING and at JUST of each kind of value, against a solver that says unsat to everything" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", maybeSamplesFixture]
+        code `shouldBe` ExitFailure 4
+        forM_ [ (7, "at m = NOTHING"), (8, "at m = JUST OF 0"), (9, "at m = JUST OF 5000")
+              , (10, "at d = NOTHING"), (11, "at d = JUST OF (DATE_FROM_DMY OF 29, 2, 2020)") ] \(n, point) -> do
+          verdictOf n sout `shouldBe` "ENCODING"
+          unwords (rowFor n sout) `shouldSatisfy` ((point <> " the evaluator says it is FALSE") `isInfixOf`)
+
+    it "leaves `l4 coverage` and the Catala witness gate refusing MAYBE, NOTHING and JUST by name" $ do
+      Output code sout _ <- runL4 bin ["coverage", maybeCoverageFixture, "--all"]
+      code `shouldBe` ExitFailure 3
+      sout `shouldSatisfy` ("Decision `fee for a maybe`  (maybe-coverage.l4:4:1-9:16)\n  NOT COVERED: out of fragment: the parametric type `MAYBE`." `isInfixOf`)
+      sout `shouldSatisfy` ("NOT COVERED: out of fragment: a call to `JUST`." `isInfixOf`)
+      Output _ _ serr <- runL4 bin ["export", "catala", maybeCoverageFixture]
+      serr `shouldSatisfy` ("no witness gate for `fee for a maybe` (out of fragment: the parametric type `MAYBE`); its ladder keeps the exhaustive grid" `isInfixOf`)
+      serr `shouldSatisfy` ("no witness gate for `fee by a built maybe` (out of fragment: a call to `JUST`); its ladder keeps the exhaustive grid" `isInfixOf`)
 
   -- A script that reads no day number is the script it was: the text `--emit-smt` writes for
   -- dates-order.l4:14 is the text the previous release wrote (committed beside, expected-scripts; the

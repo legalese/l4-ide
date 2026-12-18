@@ -110,11 +110,12 @@ proveBound =
     , "  is listed with the evaluator's answer and is not proved again."
     , ""
     , "  `proved' is relative to the fragment: BOOLEAN, NUMBER (exact"
-    , "  rationals), DATE (below), records and enumerations, IF / BRANCH /"
-    , "  CONSIDER, the arithmetic and comparison operators, ROUND / FLOOR /"
-    , "  CEILING (exact), and calls to other DECIDEs, which are unfolded. A"
-    , "  point at which the assertion would RAISE (a division by zero, say)"
-    , "  counts against it. STRING, LIST, MAYBE, recursion, lambdas,"
+    , "  rationals), DATE (below), records and enumerations, MAYBE of those"
+    , "  (below), IF / BRANCH / CONSIDER, the arithmetic and comparison"
+    , "  operators, ROUND / FLOOR / CEILING (exact), and calls to other"
+    , "  DECIDEs, which are unfolded. A point at which the assertion would"
+    , "  RAISE (a division by zero, say) counts against it. STRING, LIST,"
+    , "  other types that take a parameter, recursion, lambdas,"
     , "  transcendental functions and regulative rules are refused by name,"
     , "  as unknown."
     , ""
@@ -157,6 +158,16 @@ proveBound =
     , "  operand of AND, OR or IMPLIES that is not evaluated, in a local nothing"
     , "  uses) does not count. One whose type nothing around it fixes (a local"
     , "  that is a REFUSE and is only compared with itself) is refused by name."
+    , ""
+    , "  A MAYBE of a number, a BOOLEAN, a DATE, a choice, a record or another"
+    , "  MAYBE can be an input, a field, a rule's answer or an argument: NOTHING"
+    , "  and JUST x are read as the evaluator builds them, CONSIDER matches"
+    , "  them, and EQUALS compares two as `l4 run' does. A MAYBE DATE the"
+    , "  solver chooses holds a real date. A counterexample prints as L4,"
+    , "  `m = JUST OF 2' or `m = NOTHING'. A JUST or a NOTHING whose type"
+    , "  nothing around it fixes (JUST NOTHING on its own) is refused by name,"
+    , "  and so are the prelude's functions over a MAYBE of any type, which"
+    , "  are polymorphic definitions."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
@@ -1134,10 +1145,7 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
 
   -- every constructor the sorts of the inputs reach that a sample value can
   -- use, and those a set of points used
-  usable =
-    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
-    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
-  ctorNumbers = constructorNumbers ob
+  usable = [ c | fv <- ob.obFree, c <- usableConstructorNumbers ob fv.fvSort ]
 
   -- The first point the evaluator disagrees at. A point it stopped at is
   -- not a disagreement, so the check goes on past it, and reports the first
