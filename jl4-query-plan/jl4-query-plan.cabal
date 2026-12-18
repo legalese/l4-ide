@@ -43,11 +43,14 @@ library
   hs-source-dirs:
     src
   exposed-modules:
+    L4.Decision.Ask
     L4.Decision.BooleanDecisionQuery
     L4.Decision.EditorQueryPlan
+    L4.Decision.LadderQuery
     L4.Decision.QueryPlan
   build-depends:
     aeson,
     containers,
     jl4-core,
-    text
+    text,
+    time

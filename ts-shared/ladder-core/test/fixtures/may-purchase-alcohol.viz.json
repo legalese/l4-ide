@@ -1,0 +1,100 @@
+{
+  "$type": "FunDecl",
+  "body": {
+    "$type": "And",
+    "args": [
+      {
+        "$type": "UBoolVar",
+        "atomId": "4dc37cfa-2efe-563b-a9f2-957c2285b149",
+        "canInline": false,
+        "id": {
+          "id": 3
+        },
+        "name": {
+          "label": "`person has capacity`",
+          "unique": 23
+        },
+        "typically": true,
+        "value": "UnknownV"
+      },
+      {
+        "$type": "Or",
+        "args": [
+          {
+            "$type": "UBoolVar",
+            "atomId": "1e91cf87-7f70-5d77-bb64-c7fc5812072d",
+            "canInline": false,
+            "id": {
+              "id": 5
+            },
+            "name": {
+              "label": "b's `of age`",
+              "unique": 6
+            },
+            "typically": null,
+            "value": "UnknownV"
+          },
+          {
+            "$type": "UBoolVar",
+            "atomId": "53fd1fd0-6832-52fb-b9ab-3d5e073c71e3",
+            "canInline": false,
+            "id": {
+              "id": 7
+            },
+            "name": {
+              "label": "`has parental approval`",
+              "unique": 29
+            },
+            "typically": false,
+            "value": "UnknownV"
+          },
+          {
+            "$type": "UBoolVar",
+            "atomId": "6ed1531c-0dbc-53e2-ab1b-253baf8d2543",
+            "canInline": false,
+            "id": {
+              "id": 8
+            },
+            "name": {
+              "label": "`has spousal approval`",
+              "unique": 27
+            },
+            "typically": false,
+            "value": "UnknownV"
+          }
+        ],
+        "id": {
+          "id": 4
+        }
+      }
+    ],
+    "id": {
+      "id": 2
+    }
+  },
+  "id": {
+    "id": 1
+  },
+  "name": {
+    "label": "`may purchase alcohol`",
+    "unique": 25
+  },
+  "params": [
+    {
+      "label": "b",
+      "unique": 26
+    },
+    {
+      "label": "`has spousal approval`",
+      "unique": 27
+    },
+    {
+      "label": "`beer only`",
+      "unique": 28
+    },
+    {
+      "label": "`has parental approval`",
+      "unique": 29
+    }
+  ]
+}

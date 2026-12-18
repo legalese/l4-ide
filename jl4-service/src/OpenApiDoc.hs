@@ -232,6 +232,7 @@ buildFunctionPaths vis prefix deployId fn =
               [ "post" .= Aeson.object
                   [ "summary" .= ("Query plan for " <> fn.fsName :: Text)
                   , "operationId" .= ("queryPlan_" <> opIdBase :: Text)
+                  , "parameters" .= [queryPlanRouteParam]
                   , "requestBody" .= Aeson.object
                       [ "required" .= True
                       , "content" .= Aeson.object
@@ -255,6 +256,15 @@ buildFunctionPaths vis prefix deployId fn =
           )
         ]
     | otherwise = []
+
+-- | @?route=true@ on a query plan: the response then has @route@.
+queryPlanRouteParam :: Aeson.Value
+queryPlanRouteParam = Aeson.object
+  [ "name" .= ("route" :: Text), "in" .= ("query" :: Text)
+  , "required" .= False
+  , "schema" .= Aeson.object ["type" .= ("boolean" :: Text)]
+  , "description" .= ("Add route: the question to ask next, a yes-or-no question or a choice among cases, and how many questions are left, at most and at least" :: Text)
+  ]
 
 -- | File query parameters for the /files endpoint.
 fileQueryParams :: [Aeson.Value]

@@ -13,6 +13,7 @@ module L4.EvaluateLazy
 , execEvalModuleWithEnv
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
+, execEvalExprsInContextOfModule
 , prettyEvalException
 , prettyRefusal
 , refusalMarker
@@ -680,6 +681,16 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
   where
     prependToModule :: TopDecl Resolved -> Module Resolved -> Module Resolved
     prependToModule newDecl = over moduleTopDecls (newDecl :)
+
+-- | 'execEvalExprInContextOfModule' for many expressions, in one evaluation
+-- of the module: each one's result, in order, or 'Nothing' for all of them
+-- when the evaluation did not give one result for each.
+execEvalExprsInContextOfModule :: EvalConfig -> EntityInfo -> [Expr Resolved] -> (Environment, Module Resolved) -> IO [Maybe EvalDirectiveResult]
+execEvalExprsInContextOfModule _ _ [] _ = pure []
+execEvalExprsInContextOfModule evalConfig entityInfo exprs (env, m) = do
+  let directives = [ Directive emptyAnno (LazyEval emptyAnno e) | e <- exprs ]
+  (_, res) <- execEvalModuleWithEnv evalConfig entityInfo env (over moduleTopDecls (directives <>) (filterDirectivesFromModule m))
+  pure $ if length res == length exprs then map Just res else map (const Nothing) exprs
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved

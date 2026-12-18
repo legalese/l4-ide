@@ -45,6 +45,13 @@
   "activationEvents": [],
   "contributes": {
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "l4-ai-sessions",
+          "title": "Legalese AI",
+          "icon": "static/l4-ai-sessions-icon.svg"
+        }
+      ],
       "secondarySidebar": [
         {
           "id": "l4-sidebar",
@@ -54,6 +61,13 @@
       ]
     },
     "views": {
+      "l4-ai-sessions": [
+        {
+          "id": "l4.aiSessions",
+          "name": "Sessions",
+          "type": "webview"
+        }
+      ],
       "l4-sidebar": [
         {
           "id": "l4.deployView",
@@ -160,16 +174,6 @@
             "default": "always",
             "description": "Legalese AI permission: read files and folders in the workspace."
           },
-          "legaleseAi.permissions.createFiles": {
-            "type": "string",
-            "enum": [
-              "never",
-              "ask",
-              "always"
-            ],
-            "default": "always",
-            "description": "Legalese AI permission: create new files in the workspace."
-          },
           "legaleseAi.permissions.editFiles": {
             "type": "string",
             "enum": [
@@ -178,7 +182,7 @@
               "always"
             ],
             "default": "always",
-            "description": "Legalese AI permission: edit files in the workspace."
+            "description": "Legalese AI permission: create and change files in the workspace."
           },
           "legaleseAi.permissions.moveFiles": {
             "type": "string",
@@ -258,7 +262,7 @@
           "legaleseAi.cloudSessions.enabled": {
             "type": "boolean",
             "default": false,
-            "description": "Preview: run Legalese AI conversations as cloud sessions."
+            "description": "Preview: run Legalese AI sessions in the cloud."
           },
           "legaleseAi.permissions.askUser": {
             "type": "string",

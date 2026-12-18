@@ -4,6 +4,17 @@ import {
   type DirectiveSnapshotStore,
 } from './directive-snapshot.js'
 import {
+  docxCreate,
+  docxRead,
+  docxReview,
+  DraftCache,
+  type DocxCreateArgs,
+  type DocxReadArgs,
+  type DocxReviewArgs,
+  type DocxReviewResult,
+} from './docx.js'
+import type { DocxEngine } from '../docx/engine.js'
+import {
   fsCopyFile,
   fsCopyFileDetailed,
   fsCreateFile,
@@ -65,16 +76,26 @@ function createStores(): DirectiveSnapshotStores {
  * LM tool, the `@legalese` participant) use this instance's own
  * per-consumer stores. (They all used to share module-level singletons.)
  */
+export interface BuiltinToolsOptions {
+  /** Runs folio for `docx__read` and `docx__review`; without one they
+   *  say Word files can't be opened here. */
+  docx?: DocxEngine
+}
+
 export class BuiltinTools {
   /** Stores for calls without a conversation. */
   readonly evaluateStore: DirectiveSnapshotStore
   readonly editStore: DirectiveSnapshotStore
   private readonly byConversation = new Map<string, DirectiveSnapshotStores>()
+  /** Word files read lately, for `docx__read` and `docx__review`. */
+  private readonly drafts: DraftCache
 
   constructor(
     readonly workspace: Workspace,
-    readonly l4: L4Language
+    readonly l4: L4Language,
+    options: BuiltinToolsOptions = {}
   ) {
+    this.drafts = new DraftCache(options.docx)
     const own = createStores()
     this.evaluateStore = own.evaluateStore
     this.editStore = own.editStore
@@ -153,6 +174,21 @@ export class BuiltinTools {
     ctx?: ToolSessionContext
   ): Promise<FsCreateResult> {
     return fsCopyFileDetailed(this.withStores(ctx), args)
+  }
+
+  /** `docx__read`. */
+  readDocx(args: DocxReadArgs): Promise<string> {
+    return docxRead({ workspace: this.workspace, drafts: this.drafts }, args)
+  }
+
+  /** `docx__create`; the result names the file it wrote. */
+  createDocx(args: DocxCreateArgs): Promise<DocxReviewResult> {
+    return docxCreate({ workspace: this.workspace }, args)
+  }
+
+  /** `docx__review`; the result names the copy it wrote. */
+  reviewDocx(args: DocxReviewArgs): Promise<DocxReviewResult> {
+    return docxReview({ workspace: this.workspace, drafts: this.drafts }, args)
   }
 
   evaluate(args: L4EvaluateArgs, ctx?: ToolSessionContext): Promise<string> {

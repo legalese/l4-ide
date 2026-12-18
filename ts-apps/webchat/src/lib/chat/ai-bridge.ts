@@ -52,6 +52,13 @@ import {
   type AiConversation,
   type FunctionParameter,
 } from 'jl4-client-rpc'
+import {
+  DOCX_MEDIA_TYPE,
+  checkWordText,
+  docxToTextAsync,
+  isDocxAttachment,
+  wordAttachmentText,
+} from '@repo/legalese-agent/docx-browser'
 import { AI_API_URL, authHeaders } from '$lib/auth/session.svelte'
 import {
   BrowserRecorder,
@@ -194,21 +201,35 @@ function toWire(m: AiChatMessage): AiChatMessage {
   return rest
 }
 
-function buildUserContent(
+async function buildUserContent(
   text: string,
   attachments: AiChatAttachment[]
-): string | AiChatContentPart[] {
+): Promise<string | AiChatContentPart[]> {
   if (!attachments.length) return text
   const parts: AiChatContentPart[] = [{ type: 'text', text }]
   for (const a of attachments) {
     const url = `data:${a.mediaType};base64,${a.dataBase64}`
     if (a.kind === 'image') {
       parts.push({ type: 'image_url', image_url: { url } })
+    } else if (isDocxAttachment(a)) {
+      // No provider reads Word files, so the model gets the text, as
+      // in the VS Code extension.
+      parts.push({ type: 'text', text: await wordText(a) })
     } else {
       parts.push({ type: 'file', file: { filename: a.name, file_data: url } })
     }
   }
   return parts
+}
+
+async function wordText(a: AiChatAttachment): Promise<string> {
+  let body: string
+  try {
+    body = await docxToTextAsync(fromBase64(a.dataBase64))
+  } catch (err) {
+    body = `[This Word file could not be read: ${errorMessage(err)}.]`
+  }
+  return wordAttachmentText(a.name, body)
 }
 
 export class AiBridge {
@@ -538,7 +559,7 @@ export class AiBridge {
       : [
           {
             role: 'user',
-            content: buildUserContent(p.text, p.attachments ?? []),
+            content: await buildUserContent(p.text, p.attachments ?? []),
           },
         ]
 
@@ -882,14 +903,13 @@ function parseFrame(raw: string): SseFrame | null {
 
 // ── Attachment picker ─────────────────────────────────────────────────────
 
-const ATTACH_ACCEPT =
-  'image/png,image/jpeg,image/gif,image/webp,application/pdf'
+const ATTACH_ACCEPT = `image/png,image/jpeg,image/gif,image/webp,application/pdf,.docx,${DOCX_MEDIA_TYPE}`
 const MAX_ATTACH_BYTES = 25 * 1024 * 1024 // 25 MB — provider-side ceiling
 
 /** Open the browser file dialog and return an `AiChatAttachment` the store can
  *  stage. Mirrors the extension's `AiChatPickAttachment` response shape
- *  (`{ attachment }` on success, `{ note }` otherwise). Images and PDFs only —
- *  the two formats the providers read natively. */
+ *  (`{ attachment }` on success, `{ note }` otherwise, or both). Images and
+ *  PDFs, which the providers read, and Word files, whose text is sent. */
 async function pickAttachmentFile(): Promise<{
   attachment?: AiChatAttachment
   note?: string
@@ -898,20 +918,35 @@ async function pickAttachmentFile(): Promise<{
   if (!file) return {}
   const isImage = file.type.startsWith('image/')
   const isPdf = file.type === 'application/pdf'
-  if (!isImage && !isPdf) {
-    return { note: 'Only images and PDFs can be attached.' }
+  const isWord = isDocxAttachment({ name: file.name, mediaType: file.type })
+  if (!isImage && !isPdf && !isWord) {
+    return { note: 'Only images, PDFs and Word files (.docx) can be attached.' }
   }
   if (file.size > MAX_ATTACH_BYTES) {
     return { note: 'File is too large (max 25 MB).' }
   }
-  const dataBase64 = toBase64(await file.arrayBuffer())
+  const bytes = await file.arrayBuffer()
+  let note: string | undefined
+  if (isWord) {
+    // The model gets the text, so the file is checked and sized by it.
+    let chars: number
+    try {
+      chars = (await docxToTextAsync(new Uint8Array(bytes))).length
+    } catch (err) {
+      return { note: `Could not read ${file.name}: ${errorMessage(err)}.` }
+    }
+    const checked = checkWordText(file.name, chars)
+    if (!checked.ok) return { note: checked.note }
+    note = checked.note
+  }
   return {
     attachment: {
       kind: isImage ? 'image' : 'pdf',
       name: file.name,
-      mediaType: file.type,
-      dataBase64,
+      mediaType: isWord ? DOCX_MEDIA_TYPE : file.type,
+      dataBase64: toBase64(bytes),
     },
+    ...(note ? { note } : {}),
   }
 }
 
@@ -947,6 +982,17 @@ function toBase64(buf: ArrayBuffer): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
   }
   return btoa(binary)
+}
+
+function fromBase64(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 async function readError(

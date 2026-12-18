@@ -26,6 +26,30 @@ nnf (Implies _ e1 e2) = nnf (implies e1 e2)
 nnf (Where ann e ds)  = Where ann (nnf e) ds
 nnf e                 = e
 
+-- | How many boxes 'simplify' would draw, counted without writing it out:
+-- its CNF can grow exponentially with the width of an OR of ANDs. An AND
+-- adds its parts' clauses, and an OR pairs each clause of one part with each
+-- of the other.
+simplifiedSize :: Expr Resolved -> Integer
+simplifiedSize = snd . clausesAndBoxes . nnf
+  where
+    clausesAndBoxes :: Expr Resolved -> (Integer, Integer)
+    clausesAndBoxes = \ case
+      And _ a b ->
+        let (ca, ba) = clausesAndBoxes a
+            (cb, bb) = clausesAndBoxes b
+        in (ca + cb, ba + bb)
+      Or _ a b ->
+        let (ca, ba) = clausesAndBoxes a
+            (cb, bb) = clausesAndBoxes b
+        in (ca * cb, ba * cb + bb * ca)
+      Where _ e _ -> clausesAndBoxes e
+      _ -> (1, 1)
+
+-- | The most boxes a simplified ladder may draw ('simplifiedSize').
+simplifiedLadderBudget :: Int
+simplifiedLadderBudget = 300
+
 cnf :: Expr Resolved -> Expr Resolved
 cnf (And _ (And _ e1 e2) e3) = cnf (And emptyAnno e1 (And emptyAnno e2 e3))
 cnf (And _ e1 e2)            = And emptyAnno (cnf e1) (cnf e2)
@@ -292,15 +316,13 @@ letInliningNodeBudget = 20000
 
 -- | The most boxes a ladder may have when the rule was written as DECIDE
 -- clauses and the desugarer generated something to read through
--- ('holdsGeneratedNodes'). Here a CONSIDER is drawn as one box, so a group that
--- reads through to a CONSIDER is one box, however many rows it has. A group
--- whose first clause gives an input a new name reads through to that clause's
--- result instead, and is drawn as that, so it is refused when that comes to
--- more than this many boxes: in the editor when the ladder as drawn does, and
--- in the service's query plan when the simplified ladder does (the editor's
--- does not simplify). The limit is also kept as @unstable@ has it, for when a
--- CONSIDER is drawn as rows (legalese/l4-ide#137), which is where a group of
--- many rows can draw more boxes than anyone can read.
+-- ('holdsGeneratedNodes'). A BOOLEAN CONSIDER is drawn as a lane per WHEN, so a
+-- group of many rows can draw more boxes than anyone can read; one that would
+-- is drawn with each CONSIDER as one box instead. A group whose first clause
+-- gives an input a new name reads through to that clause's result, and is
+-- drawn as that, so it is refused when that comes to more than this many
+-- boxes: in the editor when the ladder as drawn does, and in the service's
+-- query plan when the simplified ladder does (the editor's does not simplify).
 --
 -- A group whose first clause names each of its inputs as the @GIVEN@ does, or
 -- is @_@, is not limited. It has nothing to read through, so its ladder is

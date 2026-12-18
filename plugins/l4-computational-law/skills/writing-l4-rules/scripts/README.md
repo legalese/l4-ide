@@ -26,8 +26,9 @@ Exit codes:
 
 Either:
 
-- The `l4` CLI available on `PATH` (install from the L4 VS Code
-  extension's sidebar menu: **Install L4 CLI**), or
+- The `l4` CLI available on `PATH` (install it with
+  `curl -fsSL https://legalese.com/l4/install.sh | sh`, or from the L4 VS Code extension's sidebar
+  menu: **Install L4 CLI**), or
 - A checkout of [`legalese/l4-ide`](https://github.com/legalese/l4-ide)
   with `cabal` available — the script will invoke `cabal run l4 -- run ...`.
 
