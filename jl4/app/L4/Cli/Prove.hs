@@ -125,8 +125,15 @@ proveBound =
     , "  numbers that make a date. DATE_DAY, DATE_MONTH, DATE_YEAR, EQUALS and"
     , "  the comparisons of daydate.l4 (read by year, month and day) are"
     , "  lowered, and so are rules built from them, `add months` among them."
-    , "  A day number (DATE_SERIAL, DATE_FROM_SERIAL, so also `Date`, `YMD`, a"
-    , "  difference of two dates or a date some days after another), the clock"
+    , "  A day number is lowered too: DATE_SERIAL and DATE_FROM_SERIAL (which"
+    , "  floors its number, as the evaluator's does), and so a difference of"
+    , "  two dates, a date some days after another, `Day`, and `Date` and `YMD`"
+    , "  of a day, a month and a year, where `Date` is the library's"
+    , "  (daydate.l4, to the letter: another definition of `Date` is refused as"
+    , "  recursion). A REFUSE, which only `YMD` has, is a point at which the"
+    , "  assertion is not decided: it is never a counterexample, and a claim"
+    , "  that holds only where no REFUSE is reached has to say so in its"
+    , "  premises, or the answer is unknown, naming the point. The clock"
     , "  (TODAY), text read as a date, the ledger's questions and the sorts"
     , "  TIME and DATETIME are refused by name, as unknown."
     , ""
@@ -975,6 +982,19 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
                  | otherwise ->
                      Defect ("the solver says the assertion fails at " <> showBinding shown
                              <> ", but the evaluator says it holds there")
+          -- A rule's own REFUSE, as the library's `YMD` has when its day, month and
+          -- year make no date: the solver counted the assertion as undefined there,
+          -- and the evaluator refuses. A refusal is a rule's designed answer, neither
+          -- TRUE nor FALSE (R-V4), so it is not a counterexample; it is not a
+          -- failure of the encoding either. The verdict is unknown, saying where, and
+          -- is never proved: a proof is of what holds at every point. Where the
+          -- solver said anything else about the point, the two disagree.
+          -- (Decided by Claude 2026-12-18, pending Meng's review.)
+          EvRefused msg
+            | agrees SaysRaises ->
+                Unknown ("the assertion is refused, not decided, at " <> showBinding shown
+                         <> " (a refusal is a rule's own answer, neither TRUE nor FALSE, so it is not a counterexample): " <> msg)
+            | otherwise -> mismatch ("refuses there: " <> msg)
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
                                   <> ", but the evaluator " <> what)
           EvStopped msg -> Unknown ("the solver says the assertion fails at " <> showBinding shown
@@ -1078,10 +1098,12 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
                 EvStopped msg -> Right (Reachable by point (stopped msg))
                 EvFalse -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator says it is FALSE"))
                 EvRaised msg -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator says it raises: " <> msg))
+                EvRefused msg -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator refuses: " <> msg))
                 EvOther what -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator " <> what))
         EvStopped msg -> pure (Right (Reachable by binding (stopped msg)))
         EvFalse -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator says they are FALSE there")))
         EvRaised msg -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator says they raise there: " <> msg)))
+        EvRefused msg -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator refuses there: " <> msg)))
         EvOther what -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator " <> what)))
 
   -- the constructors left out of the check for size, named in the row
@@ -1106,6 +1128,7 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
       EvStopped msg -> firstBad (maybe (Just (shown, msg)) Just stop) ps
       EvFalse -> pure (Just (shown, Right "says it is FALSE"))
       EvRaised msg -> pure (Just (shown, Right ("says it raises: " <> msg)))
+      EvRefused msg -> pure (Just (shown, Right ("refuses: " <> msg)))
       EvOther what -> pure (Just (shown, Right what))
 
   evalAt = evalExprAt e
@@ -1145,7 +1168,7 @@ evalExprIn evalConfig tc importEnv ex binding = do
           | InternalEvalException _ <- exc ->
               EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
-        Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
+        Reduction (ReducedRefused r) -> EvRefused (oneLine (Text.unlines (prettyRefusal r)))
         Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so this command missed an input"
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
 
@@ -1168,7 +1191,7 @@ printedValues binding = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (
 
 -- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
 -- time or memory), which is not an answer about the assertion.
-data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
+data EvalAt = EvTrue | EvFalse | EvRaised Text | EvRefused Text | EvOther Text | EvStopped Text
 
 -- | What the solver's own values for the two parts of the assertion say about
 -- its model: the assertion raises (it is not defined there), is FALSE

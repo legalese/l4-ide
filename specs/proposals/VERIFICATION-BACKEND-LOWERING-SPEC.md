@@ -535,6 +535,86 @@ The lowering says such a call raises, as it does for every month above 12, so a 
 The evaluator now checks the day and the month as the Integers they are before it converts them, so the call raises like 30 February, and the lowering and the evaluator agree there.
 It could not have turned into a wrong `proved`: the encoding was the stricter of the two.
 
+**Ruling recorded 2026-12-18, on a proposal about a date window.**
+Ruled by Meng, 2026-12-17 13:34Z, on a proposal that the override of a date window be a command-line flag (for example `--horizon-years 200`), which shows in the command and in the printed result:
+"Ok record a ruling in favour of that override flag as long as [the session that built date support] doesn't raise an objection."
+That session raised none, so the ruling stands.
+Nothing bounds the dates `l4 prove` searches today, and no such flag exists.
+Decided by Claude 2026-12-18, pending Meng's review: if a bound is ever added, every result obtained under it prints the window, whether or not the flag was given.
+
+**Amendment 2026-12-18 to "Dates" (decided by Claude 2026-12-18, pending Meng's review): day numbers.**
+Item 6 of the amendment of 2026-12-17 refused `DATE_SERIAL`, `DATE_FROM_SERIAL`, `Date`, `YMD`, a difference of two dates and a date some days after another.
+Those are read now, in any year, with no window and no flag.
+What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEVALUE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, the ledger's time-period questions, the four `EVAL ... AT` forms, `PERIOD_COUNTED_BY`, the sorts `TIME` and `DATETIME`, a date inside a type that contains itself, a `Date` that is not the library's, and `` `Months since year start to days` `` called on its own (recursion).
+`l4 coverage` and the Catala witness gate still refuse `DATE`, and both day-number built-ins with it (`lsNoDates`).
+
+1. **The design is a hybrid.**
+   A date stays the triple of three `Int`s, and a day number is introduced only where a rule does day arithmetic.
+   Two dates are compared field by field, with no day number, where both operands of a comparison are the day numbers of dates (`dayNumberOperands`, as before).
+2. **Two uninterpreted functions.**
+   `serialI` takes a date to its day number (an `Int`) and `civil` takes an `Int` to a date.
+   `DATE_SERIAL d` is `to_real (serialI d)` and `DATE_FROM_SERIAL s` is `civil (to_int s)`, so a fractional number is floored, as the evaluator's is (`serialToUTCTime`).
+   `DATE_FROM_SERIAL` never raises: any whole number is the day number of a date.
+3. **What the script states about them (`dayNumberDeclarations`).**
+   At each date whose day number is read: it is Hinnant's `days_from_civil` of the date's three fields plus 719527 (written with a table of the days before each month), and, if the date is a real one, `civil (serialI x) = x`.
+   At each day number a date is made from: the date is a real one, its day number is that number, and the first equation holds of it.
+   Beside each comparison of two dates, in a script that reads a day number anywhere: for two real dates, the order by year, month and day is the order of their day numbers.
+4. **Soundness, and why one constant per call would not do.**
+   Every one of those statements is true of the evaluator's calendar for every date and every whole number, so interpreting `serialI` as the day number and `civil` as its inverse satisfies a script wherever it states them.
+   So a model of the script exists whenever a counterexample does, whichever of the statements are written and wherever; `unsat` proves, whatever the plumbing below does.
+   A statement left out can only let the solver choose a date the calendar would not, which the evaluator's replay of a counterexample reports as an `ENCODING DEFECT`, never as a proof.
+   The first design, measured by hand on 2026-12-17, was a fresh constant for each `DATE_FROM_SERIAL` with two side assertions.
+   Inside the body of a rule that is one constant for every call of the rule, so two calls at different arguments have contradictory facts and every claim about them is "proved".
+   The fixtures pin that: a rule of one's own around `DATE_FROM_SERIAL`, and `Date`, each called at two different arguments in one assertion, are refuted when the claim is false and proved when its true counterpart is (`dates-day-arithmetic.l4`), because a function symbol takes one date for each day number and the facts of two arguments are jointly satisfiable.
+5. **Where the statements are written.**
+   A statement is recorded where a rule reads or makes a day number, in the scope of that rule's body (`inFactScope`), and each rule that has any gets a companion `l4fact_f` over its parameters.
+   A call states the companion at its own arguments, a `WHERE` or `LET` puts its group's `let` round the statements its body made, and the goal's statements are one `assert` placed before the goal.
+   The question whether the premises of an implication can hold is lowered by the same function, so its script states them too.
+   `dates-day-arithmetic.l4:108` has premises that only those statements show cannot hold (the day number 719527 is in 1970, not 2000): its premises script is `unsat` with the `assert` and `sat`, with `s = 719527`, without it (measured on z3 4.16.0), and a test reads both emitted scripts.
+   A script that reads no day number is the script it was.
+6. **The library's `Date day month year`.**
+   Its body is `DATE_FROM_SERIAL` of the day number of 1 January of the year, plus `` `Months since year start to days` ``, plus the day, less one, and that rule calls itself once for each month before the one asked for, which is recursion and refused.
+   It is lowered in closed form instead: the date whose day number is that of the first of the month the month number names (past 12 it counts on into the following years, below 2 it stays in January), plus the whole part of the day, less one; where the day is one that month has, that date is the one written.
+   The closed form was checked against a Python model of the library's own recursion on 2,145 combinations (fractional days and months, month 0, negative months, month 13 to 100, years -401 to 2100), and against `l4 run` on 1,320 combinations of day, month and year and 60 with fractions (every one proved).
+   It is used only where `Date` and every definition it reaches read, once printed without their natural-language annotation and with one space between words, as the five definitions of `daydate.l4` do (`libraryDateDefinitions`).
+   A name or a module would not say what a definition does, and `JL4_LIBRARY_PATH` can supply a different `daydate`; a copy of the five under another module name is the library's, and a copy with one definition changed is refused as recursion (`dates-own-daydate/`).
+   Designed for and not tested: an edit of `daydate.l4` that changes only an annotation or only spacing keeps the recognition.
+   Any other edit to one of the five definitions turns it off, and `Date` is then refused as recursion, which the fixtures `dates-day-numbers.l4` and `dates-day-arithmetic.l4` show at once.
+   The evaluator calls the rule once for each month, and stops with "Stack overflow: Recursion depth of 1000000 exceeded" at `Date 1 1000000 2020` (measured 2026-12-18; month 100000 gives 10353), where the closed form has a value: a proof is over every month, the evaluator can say so up to about a million.
+   An alternative that was not taken, and would remove the recognition: write `` `Months since year start to days` `` in `daydate.l4` without the recursion.
+   It changes every trace and export that evaluates `Date`, which a rule author would notice, so it is for a ruling.
+7. **A REFUSE of a `DATE`.**
+   `YMD` refuses a day, month and year that make no date (`YMD refused an out-of-range month or day`).
+   A refusal is the rule's own answer, neither true nor false, and R-V4 keeps it its own outcome class, so it is a point where the question is not defined (as a division by zero is) and the solver's counterexample there is reported `unknown`, saying the values and the refusal, never `refuted`.
+   If the solver says anything else about a point the evaluator refuses at, that is an `ENCODING DEFECT`, and so is a refusal at a point where a proof is spot-checked.
+   A refusal in the file being proved is refused by name as before (`refusalsIn`); the safety analysis does not see an imported module, so only the library's `YMD` reaches this rule, which is a `REFUSE` of a `DATE` with no parameters and no other.
+   The cost is that a claim which holds wherever `YMD` makes a date, and that says nothing of where it does not, is `unknown` and not proved; the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) prove it.
+8. **Measurements**, z3 4.8.12 (Ubuntu 24.04's `4.8.12-3.1build1`, in a container, on arm64 and, emulated, on amd64) and z3 4.16.0 (arm64), 2026-12-18, wall seconds of the scripts `--emit-smt` writes, on a host with other jobs running.
+   | shape (real scripts) | 4.16.0 | 4.8.12 arm64 |
+   | --- | --- | --- |
+   | a `YMD` literal, `YMD 2024 2 29` against `DATE_FROM_DMY 29 2 2024` | 0.01 | 0.39 |
+   | `Date d m y` with symbolic arguments, proved to give back the day, month and year | 0.02 | 0.18 |
+   | a date plus a whole number of days, less the date, equals the number | 0.00 | 0.15 |
+   | the days between two dates, not negative when the first is no later | 0.00 | 0.15 |
+   | a day number against a number (`DATE_SERIAL a AT LEAST 719527` is in 1970 or later) | 0.00 | 0.15 |
+   | `DATE_FROM_SERIAL (DATE_SERIAL a) EQUALS a` | 0.00 | 0.15 |
+   | the same claims refuted | 0.00 to 0.02 | 0.15 to 0.30 |
+   The 76 obligations of `dates-day-numbers.l4` take at most 0.15 s on 4.16.0 and 0.34 s on 4.8.12 (sum 1.2 s and 12.8 s), the 30 of `dates-day-arithmetic.l4` at most 0.39 s and 0.32 s, and every verdict is the same on the three (the 4.8.12 amd64 emulation at most 1.09 s).
+   Beyond the fixtures, 2,004 claims pinned to one point, each with the value `l4 run` gives it (a grid of `Date` over 10 days, 11 months and 12 years, 60 with fractions, `DATE_FROM_SERIAL` at 48 numbers including negative and fractional ones, `DATE_SERIAL` at the first and last day of every month of 24 years), are all proved on 4.16.0, in 120 s in all; on 4.8.12 (arm64) the 2,004 obligation scripts that `--emit-smt` writes for them are all `unsat`, none over 0.48 s, 398 s in all (z3 alone: the evaluator's check of each proof was run on 4.16.0 only).
+   Refutations over a day count or a date that is itself an input are the slow shape on 4.8.12.
+   Four of these gave no answer in 20 s on 4.8.12 and the fifth took 13.8 s, each in 0.00 to 0.47 s on 4.16.0, on the same script: that `` `the date numbered` n `` differs from `` `the date numbered` (n PLUS 1) `` for an unpinned `n`; that `` `the date after the numbered day` n `` differs from `` `the date numbered` n ``; that `(a PLUS n) MINUS a` is at most 29 for every `n` from 0 to 30; that `the day after a MINUS a` is 2; and (the 13.8 s) that `a PLUS n` is at least `b PLUS n` for a before b.
+   Pinned to a date and a count, each is under 0.4 s on both.
+   `smt.relevancy=0` made three of those five sat in 0.2 s on 4.8.12 and not the other two, so no solver option is passed.
+   One proof gave no answer on either: that 28 February plus a day is in February only in a leap year, with an unpinned year (20 s, both).
+   Not measured: cvc5; z3 4.13.0; the arm64 4.16.0 against amd64; any run under a loaded CI host; the unpinned refutations at a longer `--timeout` on 4.8.12.
+9. **Encodings tried and not taken**, each measured first on hand-written scripts of the shapes above and then on the real ones, z3 4.8.12 unless said:
+   - the day number of a date as a `define-fun` and not an uninterpreted function: every one of 13 shapes written with Hinnant's month arithmetic gave no answer in 10 s, ground ones among them, and 8 of 13 written with the table did (7 of 13 with the form without an era), where the uninterpreted functions, with the facts of that run (before the order and the library `Date` facts of item 3 and 6 were added), left 3 to 5 of 13 unanswered;
+   - `civil` written out as Hinnant's `civil_from_days`: 7 of 22 hand-written scripts gave no answer in 10 s and the rest took 8 to 9 s, against 0.66 s; and 20 of 21 real scripts (7 claims, 3 variants) gave no answer in 20 s;
+   - the day number of a date bounded by its year (`400 * serial - 146097 * year` between two constants, true of every real date): all 22 hand-written scripts gave no answer in 10 s, trivial ones included;
+   - day numbers only, with no triple: 19 of the 38 shapes of the earlier probe timed out at 30 s on 4.16.0;
+   - the month arithmetic of Hinnant's `days_from_civil` against a table of the days before each month, with the other facts as now: 9 to 10 s on nearly every one of the 22 shapes against 0.65 to 1.4 s with the table.
+     What a variant changed, in the end, was seldom whether a proof was found (those were quick in nearly all) and mostly whether the solver could find a date for a refutation: the first hand-written measurement of 2026-12-17 had only top-level constants, which does not reach a function symbol inside a `define-fun`, nor the model-finding side.
+
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
 `proved` / `refuted` / `unknown (timeout after Ns)`, `unknown (non-linear: product of two

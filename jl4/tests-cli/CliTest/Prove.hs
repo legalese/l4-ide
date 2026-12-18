@@ -53,7 +53,9 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
-  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture :: FilePath
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
+  datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
+  datesDayNumbersCoverageFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -65,6 +67,12 @@ datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
 datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
 datesWrapFixture     = fixtureDir </> "prove" </> "dates-wrap.l4"
 datesIntArithmeticFixture = fixtureDir </> "prove" </> "dates-int-arithmetic.l4"
+datesDayNumbersFixture = fixtureDir </> "prove" </> "dates-day-numbers.l4"
+datesDayNumbersEvaluatedFixture = fixtureDir </> "prove" </> "dates-day-numbers-evaluated.l4"
+datesDayArithmeticFixture = fixtureDir </> "prove" </> "dates-day-arithmetic.l4"
+datesOwnSameFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "same.l4"
+datesOwnEditedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "edited.l4"
+datesDayNumbersCoverageFixture = fixtureDir </> "prove" </> "dates-day-numbers-coverage.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -145,6 +153,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
+           , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -1833,26 +1843,19 @@ datesSpec bin = describe "dates" $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesRefusedFixture]
     code `shouldBe` ExitFailure 3
     let expected =
-          [ (34, "out of fragment: DATE_FROM_SERIAL")   -- YMD is built on `Date`
-          , (37, "out of fragment: DATE_SERIAL")
-          , (40, "out of fragment: DATE_FROM_SERIAL")
-          , (43, "out of fragment: TODAY")
-          , (46, "out of fragment: RULES EFFECTIVE DATE")
-          , (49, "out of fragment: DATEVALUE")
-          , (52, "out of fragment: EVER BETWEEN")
-          , (55, "out of fragment: a DATE inside a type that contains itself")
-          , (58, "out of fragment: the type `TIME`")
-          -- a day number is read only where two of them are compared
-          , (61, "out of fragment: DATE_SERIAL")   -- d MINUS d
-          , (64, "out of fragment: DATE_FROM_SERIAL")   -- d PLUS 1
-          , (67, "out of fragment: DATE_SERIAL")   -- a rule that is a day number plus 0
-          -- the shape of a comparison of two dates, with another operator inside it
-          , (75, "out of fragment: DATE_SERIAL")   -- a day number plus 1 at most a day number
-          , (78, "out of fragment: DATE_SERIAL")   -- a difference of two day numbers at most 0
+          [ (36, "out of fragment: TODAY")
+          , (39, "out of fragment: RULES EFFECTIVE DATE")
+          , (42, "out of fragment: DATEVALUE")
+          , (45, "out of fragment: EVER BETWEEN")
+          , (48, "out of fragment: a DATE inside a type that contains itself")
+          , (51, "out of fragment: the type `TIME`")
+          -- the rule `Date` counts the days before a month with, called on its own
+          , (55, "out of fragment: recursion in `Months since year start to days`")
           ]
     forM_ expected \(n, why) -> do
       verdictOf n sout `shouldBe` "unknown"
       unwords (rowFor n sout) `shouldSatisfy` (why `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 7 #ASSERT: 0 decided by evaluation, not re-proved; 7 obligations: 0 proved, 0 refuted, 7 unknown" `isInfixOf`)
 
   -- `add months` of a number of months that is an input. z3 4.8.12, 4.13.0 and
   -- 4.16.0 each settle it in under a second (measured 2026-12-18), so the real
@@ -1869,6 +1872,128 @@ datesSpec bin = describe "dates" $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesAddMonthsInputFixture]
     code `shouldBe` ExitSuccess
     verdictOf 13 sout `shouldBe` "proved"
+
+  -- Day numbers. DATE_SERIAL is the number of days since 1 January of the year 0, less one,
+  -- and DATE_FROM_SERIAL floors its number (`Instant.hs`, `dayNumberFromDay` and
+  -- `serialToUTCTime`). Each case of dates-day-numbers.l4 pins the inputs to one point: the
+  -- value `l4 run` gives there is PROVED and that value plus one REFUTED, with the evaluator
+  -- agreeing at the counterexample (which is the solver's own date, replayed). The same cases
+  -- on literal inputs are in dates-day-numbers-evaluated.l4, which the evaluator decides
+  -- itself, so the values are the evaluator's and not the solver's.
+  it "reads a day number as the evaluator does: the value it gives is proved and that value plus one refuted, at the dates that matter" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146, 150, 154, 158, 162] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111, 115, 119, 123, 127, 131, 135, 139, 143, 147, 151, 155, 159, 163] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    -- a call that raises: the evaluator agrees that it raises
+    forM_ [166, 169, 172, 175] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 76 #ASSERT: 0 decided by evaluation, not re-proved; 76 obligations: 35 proved, 39 refuted, 2 unknown" `isInfixOf`)
+
+  -- a REFUSE (the library's YMD, of a day that month has not) is the rule's own answer: neither
+  -- TRUE nor FALSE, so not a counterexample (R-V4), and not a proof either
+  it "reports a point at which `YMD` refuses as unknown, saying where, and never as refuted or proved" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
+    forM_ [178, 181] \n -> do
+      verdictOf n sout `shouldBe` "unknown"
+      unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      unwords (rowFor n sout) `shouldSatisfy` ("YMD refused an out-of-range month or day" `isInfixOf`)
+    Output code2 sout2 _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    code2 `shouldBe` ExitFailure 2
+    verdictOf 102 sout2 `shouldBe` "unknown"
+    unwords (rowFor 102 sout2) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+    -- the same claim, where the day, month and year make a date, is proved
+    verdictOf 97 sout2 `shouldBe` "proved"
+
+  it "decides the cases of that fixture by itself, with the values the solver was held to" $ do
+    Output code sout _ <- runL4 bin ["prove", datesDayNumbersEvaluatedFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("coverage: 35 #ASSERT: 35 decided by evaluation, not re-proved; 0 obligations: 0 proved, 0 refuted, 0 unknown" `isInfixOf`)
+
+  -- A rule of one's own around DATE_FROM_SERIAL is called twice, at different arguments, in one
+  -- assertion. One fresh constant for the date, written once in the rule's body, would be one
+  -- date for both calls, the two calls' facts would contradict each other, and every claim
+  -- about the pair would be "proved". Here a function symbol takes one date for each day
+  -- number: the false claim is REFUTED and the true counterpart PROVED, and so with the
+  -- library's `Date` (the first of January of year y and of year y + 1).
+  it "refutes a false claim that calls a rule around DATE_FROM_SERIAL, or `Date`, at two different arguments, and proves the true one" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [34, 39, 44, 47, 52, 57, 62, 67, 72, 77, 79, 84, 92, 97] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [31, 37, 42, 49, 54, 59, 64, 69, 74, 81, 86, 89, 94, 99] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    -- through a rule, directly and through a local of the rule
+    forM_ [31, 37, 42] \n -> verdictOf n sout `shouldBe` "refuted"
+    forM_ [34, 39, 44] \n -> verdictOf n sout `shouldBe` "proved"
+    sout `shouldSatisfy` ("coverage: 30 #ASSERT: 0 decided by evaluation, not re-proved; 30 obligations: 15 proved (1 vacuous), 14 refuted, 1 unknown" `isInfixOf`)
+
+  -- The question whether the premises of an implication can hold is asked when no sample point
+  -- meets them. Premises that no input meets, which only what is true of day numbers shows
+  -- (719527 is in 1970), make a proof vacuous only if that question states the same facts the
+  -- proof does: the script it runs is the one emitted, and it states them.
+  it "states the facts about day numbers in the script that asks whether the premises can hold, as in the one that asks the question" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    verdictOf 108 sout `shouldBe` "proved"
+    unwords (rowFor 108 sout) `shouldSatisfy` ("vacuous: no input satisfies the premises" `isInfixOf`)
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      obligation <- readFile (dir </> "dates-day-arithmetic-108-1.smt2")
+      premises <- readFile (dir </> "dates-day-arithmetic-108-1-premises.smt2")
+      forM_ [obligation, premises] \script -> do
+        script `shouldSatisfy` ("(declare-fun |l4.civil| (Int) |l4.Date|)" `isInfixOf`)
+        script `shouldSatisfy` ("(assert (|l4.cdef| (to_int |l4_s|)))" `isInfixOf`)
+      -- and the question about the premises is the premises, not the negated assertion
+      premises `shouldSatisfy` ("(assert (and |l4.defined| |l4.goal|))" `isInfixOf`)
+      obligation `shouldSatisfy` ("(assert (not (and |l4.defined| |l4.goal|)))" `isInfixOf`)
+
+  it "states the facts of a rule that reads a day number once for each call of it, in the companion of its body" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "dates-day-arithmetic-34-1.smt2")
+      -- the rule's own facts, over the rule's parameter, written once ...
+      script `shouldSatisfy` ("(define-fun |l4fact_the date numbered| ((|l4p_k| Real)) Bool (|l4.cdef| (to_int |l4p_k|)))" `isInfixOf`)
+      -- ... and stated at each of its two calls, at its own argument
+      script `shouldSatisfy` ("(|l4fact_the date numbered| (+ |l4_n| 1.0))" `isInfixOf`)
+      script `shouldSatisfy` ("(|l4fact_the date numbered| |l4_n|)" `isInfixOf`)
+
+  -- Only `l4 prove` reads a DATE or a day number. `l4 coverage` and the Catala witness gate
+  -- share a lowering that refuses both, so what they report is what it was (the same words
+  -- as the release before day numbers were read: measured 2026-12-18).
+  it "leaves `l4 coverage` refusing a DATE and a day number, as it did" $ do
+    Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("Decision `is late`" `isInfixOf`)
+    sout `shouldSatisfy` ("NOT COVERED: out of fragment: DATE." `isInfixOf`)
+    sout `shouldSatisfy` ("NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
+    sout `shouldSatisfy` ("Coverage: NOTHING COVERED; NOT COVERED: `is late`, `is a late number`, `is a late day`." `isInfixOf`)
+
+  it "leaves a script that reads no day number as it was" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesCalendarFixture, "--emit-smt", dir]
+      script <- readFile (dir </> "dates-calendar-13-1.smt2")
+      script `shouldNotSatisfy` ("l4.civil" `isInfixOf`)
+      script `shouldNotSatisfy` ("l4.serialI" `isInfixOf`)
+      script `shouldNotSatisfy` ("l4.dfcI" `isInfixOf`)
+
+  -- `Date` goes through `Months since year start to days`, which calls itself once for each month
+  -- before the one asked for, and is lowered in closed form only where the definitions it reaches
+  -- are the library's, to the letter. A copy under another module name is; a copy with one change
+  -- is refused as recursion, by name.
+  it "knows the library's `Date` by what it says and not by the module it is in, and refuses one with a definition changed" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 7 sout `shouldBe` "proved"
+    verdictOf 9 sout `shouldBe` "refuted"
+    Output code' sout' _ <- runL4 bin ["prove", "--solver", "z3", datesOwnEditedFixture]
+    code' `shouldBe` ExitFailure 3
+    verdictOf 7 sout' `shouldBe` "unknown"
+    unwords (rowFor 7 sout') `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
   it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do

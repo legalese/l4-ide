@@ -1,0 +1,108 @@
+-- `l4 prove` on day arithmetic with the library: a date some days after another,
+-- the days between two dates, the day after, the first of the month after, and a
+-- rule of one's own around DATE_FROM_SERIAL called at two different arguments.
+-- Each false claim is REFUTED and the evaluator agrees at the counterexample; each
+-- true one is PROVED, for every date and every whole number of days, in any year.
+IMPORT daydate
+
+-- a rule of one's own around DATE_FROM_SERIAL: called twice, at different day
+-- numbers, in one assertion
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+-- and one that makes its day number in a local of its own
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date after the numbered day` k MEANS DATE_FROM_SERIAL next
+  WHERE
+    next MEANS k PLUS 1
+
+§ `Day arithmetic`
+    GIVEN n IS A NUMBER
+          s IS A NUMBER
+          d IS A NUMBER
+          m IS A NUMBER
+          y IS A NUMBER
+          a IS A DATE
+          b IS A DATE
+
+-- two calls of one rule at different arguments: the dates are not equal ...
+#ASSERT n EQUALS 5 IMPLIES `the date numbered` n EQUALS `the date numbered` (n PLUS 1)
+
+-- ... and the later is one day more
+#ASSERT ISINTEGER n IMPLIES DATE_SERIAL (`the date numbered` (n PLUS 1)) EQUALS DATE_SERIAL (`the date numbered` n) PLUS 1
+
+-- the same through a local of the rule
+#ASSERT n EQUALS 36554.5 IMPLIES `the date after the numbered day` n EQUALS `the date numbered` n
+
+#ASSERT DATE_SERIAL (`the date after the numbered day` n) EQUALS DATE_SERIAL (`the date numbered` n) PLUS 1
+
+-- the library's `Date`, at two arguments
+#ASSERT ISINTEGER y IMPLIES Date 1 1 y EQUALS Date 1 1 (y PLUS 1)
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS DATE_YEAR (Date 1 1 (y PLUS 1)) MINUS 1
+
+-- a date plus a whole number of days, less the date
+#ASSERT ISINTEGER n IMPLIES (a PLUS n) MINUS a EQUALS n
+
+#ASSERT ISINTEGER n IMPLIES (a PLUS n) MINUS a EQUALS n PLUS 1
+
+-- the days between two dates are not negative when the first is no later
+#ASSERT a AT MOST b IMPLIES (b MINUS a) AT LEAST 0
+
+#ASSERT a AT MOST b IMPLIES (b MINUS a) AT LEAST 1
+
+-- a window of days
+#ASSERT (ISINTEGER n AND n AT LEAST 0 AND n AT MOST 30) IMPLIES (a PLUS n) MINUS a AT MOST 30
+
+#ASSERT (n EQUALS 30 AND a EQUALS DATE_FROM_DMY 1 1 2000) IMPLIES (a PLUS n) MINUS a AT MOST 29
+
+-- the day number against a number
+#ASSERT DATE_SERIAL a AT LEAST 719527 IMPLIES DATE_YEAR a AT LEAST 1970
+
+#ASSERT DATE_SERIAL a AT LEAST 719527 IMPLIES DATE_YEAR a AT LEAST 1971
+
+-- adding the same days keeps the order
+#ASSERT a AT MOST b IMPLIES (a PLUS n) AT MOST (b PLUS n)
+
+#ASSERT (a EQUALS DATE_FROM_DMY 1 1 2000 AND b EQUALS DATE_FROM_DMY 2 1 2000 AND n EQUALS 7) IMPLIES (a PLUS n) AT LEAST (b PLUS n)
+
+-- the first of the month after is the first
+#ASSERT DATE_DAY (`the month after` a) EQUALS 1
+
+#ASSERT DATE_DAY (`the month after` a) AT LEAST 2
+
+-- a date and its day number
+#ASSERT DATE_FROM_SERIAL (DATE_SERIAL a) EQUALS a
+
+#ASSERT DATE_SERIAL (DATE_FROM_SERIAL s) EQUALS FLOOR s
+
+#ASSERT DATE_SERIAL (DATE_FROM_SERIAL s) EQUALS s
+
+-- the day after
+#ASSERT `the day after` a MINUS a EQUALS 1
+
+#ASSERT a EQUALS DATE_FROM_DMY 31 12 400 IMPLIES `the day after` a MINUS a EQUALS 2
+
+-- 28 February plus a day is in February only in a leap year: the other way round
+#ASSERT (ISINTEGER y AND DATE_MONTH ((DATE_FROM_DMY 28 2 y) PLUS 1) EQUALS 2) IMPLIES NOT `is leap year` y
+
+-- Date of a day that month has is the date written
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12 AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_DAY (Date d m y) EQUALS d AND DATE_MONTH (Date d m y) EQUALS m AND DATE_YEAR (Date d m y) EQUALS y
+
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12 AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_DAY (Date d m y) EQUALS d PLUS 1
+
+-- YMD, where the day, month and year make a date
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12 AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_DAY (YMD y m d) EQUALS d
+
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12 AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_DAY (YMD y m d) EQUALS d PLUS 1
+
+-- and where they may not: the evaluator refuses there, which is not a counterexample
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y) IMPLIES DATE_DAY (YMD y m d) EQUALS d
+
+-- premises that no input meets, which only the facts about day numbers show: the day
+-- number 719527 is in 1970, so the question whether they can hold, which `l4 prove` asks
+-- when no sample point meets them, has to state those facts too, or it would be
+-- answered with a date the calendar does not have
+#ASSERT (s EQUALS 719527 AND DATE_YEAR (DATE_FROM_SERIAL s) EQUALS 2000) IMPLIES DATE_DAY (DATE_FROM_SERIAL s) EQUALS 1

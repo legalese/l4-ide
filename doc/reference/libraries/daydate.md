@@ -46,6 +46,10 @@ It is a [`REFUSE`](../control-flow/REFUSE.md): no rule can turn it back into a d
 `Date d m y` remains the deliberately lenient, rolling constructor (month arithmetic relies on it) and stays supported for existing corpora.
 A transposed `Date 7 28 2026` is not rejected: month 28 silently overflows into 2028-04-07.
 
+[`l4 prove`](../../concepts/reviewing/proving-assertions.md#dates) reads `Date day month year`, `YMD`, a date plus or minus some days and the days between two dates for every date.
+It does so for the `Date` it finds here: `Date` counts the days before a month with a rule that calls itself once for each month, which `l4 prove` does not follow, so it knows `Date` by the text of five definitions (`Date`, `` `Months since year start to days` ``, `` `Days in month` ``, `` `is leap year` `` and `` `Months in a year` ``, the ones of two numbers) and not by the name of the module.
+A copy of this library with one of those five changed has a `Date` that `l4 prove` refuses, by name, as a rule that calls itself.
+
 ## Reading a date
 
 | Function                                     | Gives   | What it does                                          |
