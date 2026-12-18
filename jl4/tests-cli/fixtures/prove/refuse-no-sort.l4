@@ -1,0 +1,17 @@
+-- A REFUSE whose type nothing around it fixes cannot be given a value to write into the script, so it is refused by name, as unknown:
+-- two refusals compared with each other, and a local that is a REFUSE compared with itself.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`same refusal` n MEANS (REFUSE "a") EQUALS (REFUSE "b")
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`local equals itself` n MEANS x EQUALS x
+  WHERE
+    x MEANS REFUSE "x"
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `same refusal` n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `local equals itself` n

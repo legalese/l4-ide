@@ -1,0 +1,124 @@
+-- A REFUSE the proof reaches is a point at which the claim is not decided: it is never a counterexample.
+-- Here it stands in each position of a rule that takes an input, over NUMBER, and each position has three claims:
+--   no premises: unknown, saying the point and the REFUSE's own sentence, never refuted;
+--   premises that exclude the REFUSE: proved;
+--   a premise that excludes the REFUSE and a claim that is false where none is reached: refuted, the evaluator agreeing.
+-- The last block is the control: a REFUSE that the evaluator never reaches does not make a claim undefined.
+DECLARE Item
+  HAS price IS A NUMBER
+      tax   IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in the else of an if` n MEANS IF n AT LEAST 0 THEN n ELSE REFUSE "negative in an if"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in a branch` n MEANS
+  BRANCH
+    IF n GREATER THAN 10 THEN 10
+    IF n AT LEAST 0 THEN n
+    OTHERWISE REFUSE "negative in a branch"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in a consider` n MEANS
+  CONSIDER n AT LEAST 0
+  WHEN TRUE THEN n
+  WHEN FALSE THEN REFUSE "negative in a consider"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in a where local` n MEANS
+  IF n AT LEAST 0 THEN n ELSE bad
+  WHERE
+    bad MEANS REFUSE "negative in a where"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in a let local` n MEANS
+  LET bad BE REFUSE "negative in a let"
+  IN IF n AT LEAST 0 THEN n ELSE bad
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in an operand` n MEANS n PLUS (IF n AT LEAST 0 THEN 0 ELSE REFUSE "negative in an operand")
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in an argument` n MEANS `the price` (Item n (IF n AT LEAST 0 THEN 1 ELSE REFUSE "negative in an argument"))
+
+GIVEN i IS AN Item
+GIVETH A NUMBER
+`the price` i MEANS i's price PLUS i's tax
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in every branch` n MEANS
+  IF n AT LEAST 0 THEN REFUSE "never answers" ELSE REFUSE "never answers either"
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`refuses unless positive` n MEANS IF n GREATER THAN 0 THEN TRUE ELSE REFUSE "not positive"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`and is lazy` n MEANS IF n GREATER THAN 0 AND `refuses unless positive` n THEN 1 ELSE 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`or is lazy` n MEANS IF n LESS THAN 1 OR `refuses unless positive` n THEN 1 ELSE 2
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`implies is lazy` n MEANS (n GREATER THAN 0) IMPLIES `refuses unless positive` n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`branch not taken` n MEANS IF n AT LEAST 0 THEN 1 ELSE (IF n LESS THAN 0 THEN 2 ELSE REFUSE "unreachable")
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`unused local` n MEANS n
+  WHERE
+    never MEANS REFUSE "an unused refusal"
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT `in the else of an if` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in the else of an if` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in the else of an if` n GREATER THAN 0
+
+#ASSERT `in a branch` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a branch` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a branch` n GREATER THAN 0
+
+#ASSERT `in a consider` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a consider` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a consider` n GREATER THAN 0
+
+#ASSERT `in a where local` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a where local` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a where local` n GREATER THAN 0
+
+#ASSERT `in a let local` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a let local` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in a let local` n GREATER THAN 0
+
+#ASSERT `in an operand` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `in an operand` n EQUALS n
+#ASSERT (n AT LEAST 0) IMPLIES `in an operand` n GREATER THAN n
+
+#ASSERT `in an argument` n AT LEAST 1
+#ASSERT (n AT LEAST 0) IMPLIES `in an argument` n EQUALS n PLUS 1
+#ASSERT (n AT LEAST 0) IMPLIES `in an argument` n EQUALS n
+
+#ASSERT `in every branch` n AT LEAST 0
+#ASSERT (n AT LEAST 0 AND n LESS THAN 0) IMPLIES `in every branch` n AT LEAST 0
+
+#ASSERT `and is lazy` n AT LEAST 1
+#ASSERT `or is lazy` n AT LEAST 1
+#ASSERT `implies is lazy` n OR NOT `implies is lazy` n
+#ASSERT `branch not taken` n AT LEAST 1
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `unused local` n EQUALS n

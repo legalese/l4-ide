@@ -1,0 +1,68 @@
+-- A REFUSE of each sort the proof reads, in a rule that takes an input: BOOLEAN, DATE, an enumeration, a record, a record that holds a
+-- date and a choice that can hold itself. Each rule answers where the input is not below 0 and refuses below it, so a claim with
+-- no premise is unknown (never refuted), and one that says "not below 0" is proved or refuted at a point where nothing refuses.
+IMPORT daydate
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Item
+  HAS price  IS A NUMBER
+      colour IS A Colour
+      day    IS A DATE
+
+DECLARE Tree IS ONE OF
+  Leaf
+  Node HAS left IS A Tree, right IS A Tree
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`a boolean` n MEANS IF n AT LEAST 0 THEN n GREATER THAN 5 ELSE REFUSE "no boolean below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A DATE
+`a date` n MEANS IF n AT LEAST 0 THEN DATE_FROM_SERIAL n ELSE REFUSE "no date below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A Colour
+`a colour` n MEANS IF n AT LEAST 0 THEN green ELSE REFUSE "no colour below 0"
+
+GIVEN n IS A NUMBER
+GIVETH AN Item
+`an item` n MEANS IF n AT LEAST 0 THEN Item n green (DATE_FROM_SERIAL n) ELSE REFUSE "no item below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A Tree
+`a tree` n MEANS IF n AT LEAST 0 THEN Node Leaf Leaf ELSE REFUSE "no tree below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the leaves` n MEANS
+  CONSIDER `a tree` n
+  WHEN Leaf THEN 1
+  WHEN Node l r THEN 2
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT `a boolean` n OR NOT `a boolean` n
+#ASSERT (n AT LEAST 0) IMPLIES (`a boolean` n OR NOT `a boolean` n)
+#ASSERT (n AT LEAST 0) IMPLIES (`a boolean` n EQUALS (n GREATER THAN 5))
+#ASSERT (n AT LEAST 0) IMPLIES (`a boolean` n EQUALS (n GREATER THAN 6))
+
+#ASSERT DATE_SERIAL (`a date` n) EQUALS FLOOR n
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`a date` n) EQUALS FLOOR n
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`a date` n) EQUALS n
+
+#ASSERT `a colour` n EQUALS green
+#ASSERT (n AT LEAST 0) IMPLIES `a colour` n EQUALS green
+#ASSERT (n AT LEAST 0) IMPLIES `a colour` n EQUALS red
+
+#ASSERT (`an item` n)'s colour EQUALS green
+#ASSERT (n AT LEAST 0) IMPLIES (`an item` n)'s colour EQUALS green
+#ASSERT (n AT LEAST 0) IMPLIES (`an item` n)'s price EQUALS n
+#ASSERT (n AT LEAST 0) IMPLIES (`an item` n)'s price GREATER THAN n
+#ASSERT (n AT LEAST 0) IMPLIES (`an item` n EQUALS `an item` n)
+
+#ASSERT `the leaves` n EQUALS 2
+#ASSERT (n AT LEAST 0) IMPLIES `the leaves` n EQUALS 2
+#ASSERT (n AT LEAST 0) IMPLIES `the leaves` n EQUALS 1

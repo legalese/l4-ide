@@ -58,6 +58,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
   datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
   datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
+  refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -97,6 +98,11 @@ datesManyCallsFixture = fixtureDir </> "prove" </> "dates-many-calls.l4"
 expectedOrderScript = fixtureDir </> "prove" </> "expected-scripts" </> "dates-order-14-1.smt2"
 refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
 refuseInFileFixture = fixtureDir </> "prove" </> "refuse-in-file.l4"
+refusePositionsFixture = fixtureDir </> "prove" </> "refuse-positions.l4"
+refuseSortsFixture = fixtureDir </> "prove" </> "refuse-sorts.l4"
+refuseNumbersFixture = fixtureDir </> "prove" </> "refuse-imported" </> "numbers.l4"
+refuseCoverageFixture = fixtureDir </> "prove" </> "refuse-coverage.l4"
+refuseNoSortFixture = fixtureDir </> "prove" </> "refuse-no-sort.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -186,6 +192,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
+           , refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture
+           , fixtureDir </> "prove" </> "refuse-imported" </> "reflibn.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
@@ -1054,10 +1062,13 @@ spec bin = describe "l4 prove" $ do
 
     -- Every clause of the analysis that `l4 prove` can print, each reached
     -- through a local that nothing uses (the lowering never sees it), except L2,
-    -- which is a decoration on the rule itself: sixteen rules, for L2, L5, L6
-    -- (the TIME constructor), L7, L12, TERMINATES, REFUSE (its own and a
-    -- callee's), PURE (POST, FETCH, ENV, JSONDECODE, and the ledger's RECORD
-    -- and RECALL), L9 and DETERMINISTIC.
+    -- which is a decoration on the rule itself: fourteen rules, for L2, L5, L6
+    -- (the TIME constructor), L7, L12, TERMINATES, PURE (POST, FETCH, ENV,
+    -- JSONDECODE, and the ledger's RECORD and RECALL), L9 and DETERMINISTIC.
+    -- The two more that the fixture holds, REFUSE (its own and a callee's), are no
+    -- longer a refusal of the rule: a REFUSE is a point that is not decided, which
+    -- the lowering reads (see "a REFUSE the proof reaches"), and an unused local
+    -- is never read, so both claims are proved.
     -- Not here: L1, L3, L4 and TOTAL, and L6 for DATE_FROM_DMY, which the lowering
     -- encodes and the report leaves out, L8, which the checker rejects, and L11,
     -- which needs a table of constructor fields that this command does not give
@@ -1071,8 +1082,6 @@ spec bin = describe "l4 prove" $ do
             , (126, "an equality between values that hold a function")
             , (127, "refer to each other in a circle")
             , (128, "a rule that calls itself")
-            , (129, "refuses: not modelled")
-            , (130, "calls `refuses`, which can refuse")
             , (131, "POST performs I/O")
             , (132, "FETCH performs I/O")
             , (133, "ENV reads the environment")
@@ -1093,6 +1102,8 @@ spec bin = describe "l4 prove" $ do
         let row = unwords (rowFor n sout)
         row `shouldSatisfy` (plain `isInfixOf`)
         row `shouldSatisfy` \t -> not (any (`isInfixOf` t) names) && not (any (`elem` codes) (words (map (\c -> if c `elem` ("(),:;." :: String) then ' ' else c) t)))
+      -- the REFUSE and the call to a REFUSE, in a local that nothing uses
+      forM_ [129, 130] \n -> verdictOf n sout `shouldBe` "proved"
 
     it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
@@ -2151,18 +2162,100 @@ datesSpec bin = describe "dates" $ do
     unwords (rowFor 10 sout) `shouldSatisfy` ("The model refuses to answer: no such date" `isInfixOf`)
     verdictOf 12 sout `shouldBe` "proved"
 
-  -- A claim that needs a rule that refuses, in the file being proved, is unknown, out of fragment, in each of five
-  -- shapes; only the reason differs (the proving-assertions page says it does not always name the refusal): the check
-  -- of the file quotes the REFUSE where the lowering gets past it or never reads it, and where the lowering stops at
-  -- one it cannot lower the reason is only "this kind of expression". Other outcomes exist (the evaluator decides a
-  -- claim that reaches the REFUSE before it needs an input; another finding or another refusal can come first).
-  it "gives unknown, out of fragment, for each of five shapes of a rule that refuses in the file being proved, naming the REFUSE in two" $ withZ3 $ do
+  -- The five shapes of a rule that refuses in the file being proved (before a REFUSE was lowered, each was
+  -- unknown, out of fragment): a claim that reaches the refusal is unknown, saying where and what the rule said,
+  -- and one whose premises keep it from the refusal, or that has the refusal in a local nothing uses, is proved.
+  it "reads each of five shapes of a rule that refuses in the file being proved: unknown where the refusal is reached, proved where it is not" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseInFileFixture]
     code `shouldBe` ExitFailure 3
-    forM_ [31, 33, 35, 37, 39] \n -> verdictOf n sout `shouldBe` "unknown"
-    unwords (rowFor 31 sout) `shouldSatisfy` ("out of fragment: refuses: no such date" `isInfixOf`)
-    unwords (rowFor 39 sout) `shouldSatisfy` ("out of fragment: refuses: an unused refusal" `isInfixOf`)
-    forM_ [33, 35, 37] \n -> unwords (rowFor n sout) `shouldSatisfy` ("out of fragment: this kind of expression" `isInfixOf`)
+    forM_ [(31, "no such date"), (33, "no such date for this n"), (37, "no number")] \(n, sentence) -> do
+      verdictOf n sout `shouldBe` "unknown"
+      unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      unwords (rowFor n sout) `shouldSatisfy` ((": The model refuses to answer: " <> sentence) `isInfixOf`)
+    forM_ [35, 39] \n -> verdictOf n sout `shouldBe` "proved"
+    sout `shouldNotSatisfy` ("out of fragment" `isInfixOf`)
+
+  -- A REFUSE the proof reaches is a point at which the claim is not decided (Meng's ruling, as for the library's
+  -- `YMD`): in a rule that takes an input, in each position and over each sort, a claim with no premise that keeps it
+  -- from the REFUSE is unknown, naming the point and the rule's own sentence, and never refuted; one whose premises do
+  -- is proved; and one that is false at a point that reaches no REFUSE is refuted, the evaluator agreeing.
+  describe "a REFUSE the proof reaches" $ do
+    let sentenceOf n sout sentence = do
+          verdictOf n sout `shouldBe` "unknown"
+          unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+          unwords (rowFor n sout) `shouldSatisfy` ((": The model refuses to answer: " <> sentence) `isInfixOf`)
+          unwords (rowFor n sout) `shouldNotSatisfy` ("counterexample:" `isInfixOf`)
+        refutedAt n sout = do
+          verdictOf n sout `shouldBe` "refuted"
+          unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+          unwords (rowFor n sout) `shouldNotSatisfy` ("is refused" `isInfixOf`)
+
+    it "is unknown, proved or refuted as the claim's premises say, in each position of a rule with an input, over a NUMBER" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refusePositionsFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [ (89, "negative in an if"), (93, "negative in a branch"), (97, "negative in a consider")
+            , (101, "negative in a where"), (105, "negative in a let"), (109, "negative in an operand")
+            , (113, "negative in an argument"), (117, "never answers") ] \(n, sentence) ->
+        sentenceOf n sout sentence
+      forM_ [90, 94, 98, 102, 106, 110, 114] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+      forM_ [91, 95, 99, 103, 107, 111, 115] \n -> refutedAt n sout
+      -- premises that no input meets: vacuous, as for any claim
+      unwords (rowFor 118 sout) `shouldSatisfy` ("vacuous: no input satisfies the premises" `isInfixOf`)
+
+    it "does not count a REFUSE the evaluator does not reach: a branch not taken, the second operand of AND, OR and IMPLIES that is not evaluated, a local nothing uses" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", refusePositionsFixture]
+      forM_ [120, 121, 122, 123, 124] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+
+    it "reads a REFUSE of a BOOLEAN, a DATE, an enumeration, a record that holds a date and a choice that holds itself" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseSortsFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [ (47, "no boolean below 0"), (52, "no date below 0"), (56, "no colour below 0")
+            , (60, "no item below 0"), (66, "no tree below 0") ] \(n, sentence) -> sentenceOf n sout sentence
+      forM_ [48, 49, 53, 57, 61, 62, 64, 67] \n -> verdictOf n sout `shouldBe` "proved"
+      forM_ [50, 54, 58, 63, 68] \n -> refutedAt n sout
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "reads a REFUSE in a rule that calls a rule that refuses, two levels down, and in a rule of an imported file" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseNumbersFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [ (21, "level one has no answer below 0"), (25, "the library has no root of a number below 0")
+            , (29, "the library has no pair of a number below 0") ] \(n, sentence) -> sentenceOf n sout sentence
+      forM_ [22, 26, 30] \n -> verdictOf n sout `shouldBe` "proved"
+      forM_ [23, 27, 31] \n -> refutedAt n sout
+
+    it "refuses by name a REFUSE whose type nothing around it fixes, as unknown" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseNoSortFixture]
+      code `shouldBe` ExitFailure 3
+      forM_ [16, 17] \n -> do
+        verdictOf n sout `shouldBe` "unknown"
+        unwords (rowFor n sout) `shouldSatisfy` ("out of fragment: EQUALS between two values whose type cannot be told" `isInfixOf`)
+
+    it "reports a REFUSE as unknown in --json too, with the sentence as the reason and no witness" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", "--json", refusePositionsFixture]
+      let rs = jsonRecords sout
+      jsonAt ["verdict"] (recordAt 89 rs) `shouldBe` Aeson.String (T.pack "unknown")
+      jsonAt ["witness"] (recordAt 89 rs) `shouldBe` Aeson.Null
+      case jsonAt ["reason"] (recordAt 89 rs) of
+        Aeson.String t -> T.unpack t `shouldSatisfy` ("negative in an if" `isInfixOf`)
+        other -> expectationFailure ("no reason: " <> show other)
+      jsonAt ["verdict"] (recordAt 90 rs) `shouldBe` Aeson.String (T.pack "proved")
+
+    -- `l4 coverage` and the Catala witness gate lower through `lowerAtoms`, which does not read a REFUSE:
+    -- what they report is what it was before `l4 prove` read one
+    it "leaves `l4 coverage` and the Catala witness gate refusing a REFUSE, in each of three shapes" $ do
+      Output code sout _ <- runL4 bin ["coverage", refuseCoverageFixture, "--all"]
+      code `shouldBe` ExitFailure 2
+      forM_ ["no answer at all", "refused in the condition", "bare", "with an input", "fee with an input", "fee refused in the condition", "fee bare"] \decision ->
+        sout `shouldSatisfy` (("Decision `" <> decision <> "`") `isInfixOf`)
+      length (filter ("NOT COVERED: out of fragment: this kind of expression." `isInfixOf`) (lines sout)) `shouldBe` 7
+      Output code' _ serr <- runL4 bin ["export", "catala", refuseCoverageFixture]
+      code' `shouldBe` ExitFailure 1
+      forM_ ["fee with an input", "fee refused in the condition", "fee bare"] \decision ->
+        serr `shouldSatisfy` (("no witness gate for `" <> decision <> "` (out of fragment: this kind of expression); its ladder keeps the exhaustive grid") `isInfixOf`)
 
   -- A script that reads no day number is the script it was: the text `--emit-smt` writes for
   -- dates-order.l4:14 is the text the previous release wrote (committed beside, expected-scripts; the

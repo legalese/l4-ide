@@ -143,14 +143,20 @@ proveBound =
     , "  month, and read as written if it does not. l4 run"
     , "  stops at a recursion depth of about a million months in `Date`; that"
     , "  stop is not a counterexample here, and a claim false only at such a"
-    , "  month is unknown. A REFUSE of a date, which the library's `YMD` has"
-    , "  and so can a rule of one's own in an imported file (one in the file"
-    , "  being proved makes the claim unknown, usually as out of fragment), is a"
-    , "  point at which the assertion is not decided: it is never a counterexample,"
-    , "  and a claim that holds only where no REFUSE is reached has to say so in"
-    , "  its premises, or the answer is unknown, naming the point. The clock"
-    , "  (TODAY), text read as a date, the ledger's questions and the sorts"
-    , "  TIME and DATETIME are refused by name, as unknown."
+    , "  month is unknown. The clock (TODAY), text read as a date, the ledger's"
+    , "  questions and the sorts TIME and DATETIME are refused by name, as"
+    , "  unknown."
+    , ""
+    , "  A REFUSE the assertion reaches, of any sort the proof reads and in a rule"
+    , "  of this file or of an imported one (the library's `YMD` has one, for a"
+    , "  day, month and year that make no date), is a point at which the"
+    , "  assertion is not decided: it is never a counterexample. A claim that"
+    , "  holds only where no REFUSE is reached has to say so in its premises, or"
+    , "  the answer is unknown, naming the point and the rule's own sentence. A"
+    , "  REFUSE the evaluator does not reach (in a branch not taken, in a second"
+    , "  operand of AND, OR or IMPLIES that is not evaluated, in a local nothing"
+    , "  uses) does not count. One whose type nothing around it fixes (a local"
+    , "  that is a REFUSE and is only compared with itself) is refused by name."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
@@ -764,8 +770,10 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     | fv <- ob.obFree, fv.fvUnique.moduleUri /= entryUri ]
   -- R-V4: analyzeSafety's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
-  -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise. L6, a date or time built from a value that may not make
+  -- matching branch, and the TOTAL a caller inherits from one, and a REFUSE,
+  -- which is a point where the question is not decided, and so is reported, from
+  -- the replay, as unknown: 'EvRefused'), and named refusals otherwise. L6, a
+  -- date or time built from a value that may not make
   -- one, is such a side condition for DATE_FROM_DMY, whose lowering is defined
   -- only where the call makes a date (the same clause for the TIME and DATETIME
   -- constructors, which the lowering refuses, stays a refusal): the issue is
@@ -776,7 +784,7 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
-    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL", "REFUSE"]
     , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 

@@ -137,3 +137,6 @@ GIVETH A NUMBER
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger read` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a temporal operator` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `declared incomplete` x EQUALS x
+-- (The REFUSE clause no longer refuses a rule, so the two rows of `with a refusal` and
+-- `with a call to a refusal` are proved: a REFUSE is a point that is not decided, which the
+-- lowering reads where it is reached, and a local that nothing uses is never read.)

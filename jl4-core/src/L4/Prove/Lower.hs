@@ -65,13 +65,30 @@
 -- turn or to a builtin on a fixed list ('isLibraryDate'): its own body calls a rule
 -- that calls itself. Any other @Date@ is read as it is
 -- written, as a rule is: a refusal as recursion if it still reaches that rule, and
--- as written if it does not. A REFUSE of a DATE (the library's @YMD@ has one, and so
--- can a rule of the user's in an imported file) is a point where the question is not
--- defined, and a solver's model there is reported @unknown@, never @refuted@
--- ('L4.Cli.Prove').
+-- as written if it does not.
+-- A REFUSE of any sort (the library's @YMD@ has one, for a DATE, and so can a rule of
+-- the user's) is a point where the question is not defined, and a solver's model
+-- there is reported @unknown@, never @refuted@ ('L4.Cli.Prove'): see "Refusals" below.
 -- A DATE is lowered only for @l4 prove@: the lowering that @l4 coverage@ and the
 -- Catala witness gate share ('lowerAtoms') refuses it, so that what they report
 -- does not move.
+--
+-- == Refusals
+--
+-- A @REFUSE@ is a point where the question is not decided. It is lowered as a term
+-- that is not defined, as a division by zero is ('refusedTerm'), so everything that
+-- makes the lowering of a division lazy makes a REFUSE lazy too: a REFUSE in a branch
+-- not taken, in the operand of @AND@, @OR@ or @IMPLIES@ that is not evaluated, or in a
+-- local nothing uses, does not make the assertion undefined. Its value is the
+-- placeholder of its sort ('placeholderOf'), which no verdict can see: the goal sent
+-- to the solver is @not (defined and holds)@, and the placeholder reaches the goal only
+-- where @defined@ is false. The checker types a REFUSE with a variable its context
+-- fixes and does not keep it, so the term has a pending sort ('Pending') that joins
+-- with any sort ('asSort', 'unifyTwo', 'unifyAll'); where nothing fixes it the lowering
+-- refuses by name. A model at which the assertion is not defined is replayed, and the
+-- evaluator's refusal there is reported @unknown@, where its raising is @refuted@.
+-- @l4 coverage@ and the Catala witness gate ('lowerAtoms') refuse a REFUSE as they did
+-- ('lsAtoms').
 --
 -- == Definedness
 --
@@ -261,7 +278,23 @@ assumesReadBy env e0 = go Set.empty Set.empty [e0] []
 -- What an obligation is
 ----------------------------------------------------------------------------
 
-data Sort = SBool | SReal | SDate | SData !Unique
+data Sort = SBool | SReal | SDate | SData !Unique | SPending !Pending
+  deriving stock (Eq, Ord, Show)
+
+-- | The sort of a term whose sort its own text does not say, which the position
+-- it is in does. Only a 'Term' has one: no input, no field of a datatype and no
+-- parameter ever does, and one that is left when the lowering is done is a refusal
+-- by name ('unresolvedAtom'), never a script.
+--
+-- A @REFUSE@ has no sort of its own (the checker types it with a fresh variable
+-- that its context fixes, and leaves that variable out of the tree), and so is the
+-- term of the sort 'PRefused', which becomes any sort a sibling, an operand or a
+-- declared type asks for ('asSort'). Its value is then the placeholder of that sort
+-- ('placeholderOf').
+-- (Decided by Claude 2026-12-18, pending Meng's review: a sort that joins with any
+-- other, as the sort of a REFUSE, over the sort the rule's declared type gives
+-- alone, which a REFUSE inside an IF, an operand or a record field does not have.)
+data Pending = PRefused
   deriving stock (Eq, Ord, Show)
 
 -- | A free variable of the obligation: one @ASSUME@ the assertion reads.
@@ -336,9 +369,8 @@ data LState = LState
   , lsTypeOrder :: ![Unique]                 -- registration order, newest first
   , lsTypes     :: !(Map Unique [CtorDef])
   , lsFuns      :: ![SExpr]                  -- define-funs, newest first
-  , lsFunsDone  :: !(Map Unique (Text, Text, Int, Sort, Maybe Text))
-    -- ^ symbol, definedness symbol, arity, result, and the symbol of the
-    -- companion that holds the day-number facts the body relies on, if it has any
+  , lsFunsDone  :: !(Map Unique Defined)
+    -- ^ what each unfolded definition is called, and its sorts
   , lsActive    :: ![Unique]                 -- the call path being lowered
   , lsFree      :: ![FreeVar]                -- newest first
   , lsNonLinear :: !(Maybe Text)
@@ -355,6 +387,9 @@ data LState = LState
     -- reads one: a script that reaches none is what it was before dates
   , lsNoDates   :: !Bool
     -- ^ DATE is refused ('lowerAtoms')
+  , lsAtoms     :: !Bool
+    -- ^ what @l4 coverage@ and the Catala witness gate may lower, which is what
+    -- they could before a REFUSE was ('lowerAtoms'): a REFUSE stops the lowering
   , lsDateLits  :: !(Set (Integer, Integer, Integer))
     -- ^ the dates written with whole literal arguments
   , lsDays      :: !Bool
@@ -365,6 +400,16 @@ data LState = LState
     -- newest first, for the scope it is in (the goal, or the body of one rule):
     -- see 'recordFact'
   }
+
+-- | A definition unfolded to a @define-fun@: its symbol, its definedness
+-- companion's symbol, its parameters' sorts and its result's, and the symbol of the
+-- companion that holds the day-number facts the body relies on, if it has any.
+data Defined = Defined
+  !Text          -- its symbol
+  !Text          -- its definedness companion's symbol
+  ![Sort]        -- its parameters' sorts
+  !Sort          -- its result's
+  !(Maybe Text)  -- the companion that holds the day-number facts, if it has any
 
 type L = StateT LState (Either Text)
 
@@ -399,7 +444,7 @@ lowerSatisfiable env = lowerAsking env (SList [Atom "and", Atom definedSymbol, A
 lowerAsking :: ProveEnv -> SExpr -> Expr Resolved -> Either Text Obligation
 lowerAsking env assertion written = do
   let goal = runIdentity (elaborateExprs (Identity written))
-      lower = runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal)
+      lower = runStateT (lowerExpr env (Ctx Map.empty Set.empty) goal >>= asSort env SBool)
   once <- lower emptyState
   -- A script that reaches a date writes a FLOOR of a quotient and a MODULO, by a
   -- literal or a name for one, in the Ints throughout ('positiveIntegerConstant'):
@@ -432,6 +477,9 @@ lowerAsking env assertion written = do
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
     (u : _) -> Left ("the type `" <> typeName u <> "` contains itself and has no other form, which the solver cannot represent, so l4 prove does not try")
+  -- a REFUSE whose sort nothing in the script gave it has no value to write
+  when (any (mentionsAtom refusedAtom) commands) $
+    Left "out of fragment: a REFUSE whose type cannot be told from where it is used"
   when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
     { obCommands  = commands
@@ -458,7 +506,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False Set.empty False []
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -494,6 +542,12 @@ charge n = do
   used <- gets (.lsSteps)
   when (used + n > maxSteps) $ refuse tooLarge
   modify \st -> st { lsSteps = used + n }
+
+-- | Does the command name this symbol?
+mentionsAtom :: Text -> SExpr -> Bool
+mentionsAtom a = \case
+  Atom x -> x == a
+  SList ys -> any (mentionsAtom a) ys
 
 -- | Is the script bigger than the limit? It stops counting at the limit, so a
 -- script far past it is not walked to its end.
@@ -551,7 +605,7 @@ data AtomSpace = AtomSpace
 lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
 lowerAtoms env params written = do
   let atoms = elaborateExprs written
-  (ts, st) <- runStateT (go atoms) emptyState { lsNoDates = True }
+  (ts, st) <- runStateT (go atoms) emptyState { lsNoDates = True, lsAtoms = True }
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
@@ -586,6 +640,8 @@ sortExpr st = \case
   SReal   -> Atom "Real"
   SDate   -> Atom dateSort
   SData u -> Atom (st.lsSymbols Map.! u)
+  -- never declared: a script that names one is refused before it is sent
+  SPending _ -> Atom refusedAtom
 
 ----------------------------------------------------------------------------
 -- Symbols
@@ -1309,6 +1365,95 @@ sApp :: Text -> [SExpr] -> SExpr
 sApp f [] = Atom f
 sApp f xs = SList (Atom f : xs)
 
+-- | What stands for the value of a REFUSE until its sort is known: a symbol no
+-- script declares, so that a script it reached would be rejected, and 'lowerAsking'
+-- refuses before it is (the scan for 'refusedAtom').
+refusedAtom :: Text
+refusedAtom = "|l4.refused|"
+
+-- | A REFUSE. It is a point where the question is not decided, so it is not
+-- defined: whatever reads it, where L4 would evaluate it, raises a refusal, which
+-- is said as a division by zero is said (@def@ is false), reported differently
+-- ('L4.Cli.Prove': a raise is refuted, a refusal is unknown) and given its
+-- value only by the position that learns its sort ('asSort'). Its value is never
+-- observable, because the script asks for @defined AND goal@. Like every term of a
+-- pending sort, its value is exactly 'refusedAtom', and what is built from two of
+-- them (an IF whose arms both refuse, a CONSIDER) is again exactly that.
+refusedTerm :: Term
+refusedTerm = TermF (Atom refusedAtom) fls (SPending PRefused) fls Nothing
+
+isPending :: Sort -> Bool
+isPending = \case
+  SPending _ -> True
+  _ -> False
+
+-- | Give a term of a pending sort the sort its position needs: its value becomes
+-- the placeholder of that sort ('placeholderOf'), and its definedness stays what
+-- it was. A term of any other sort is not touched, and a check of its sort is the
+-- caller's.
+asSort :: ProveEnv -> Sort -> Term -> L Term
+asSort _ s t = case t.srt of
+  SPending PRefused
+    | isPending s -> pure t
+    | t.val == Atom refusedAtom -> do
+        ph <- placeholderOf s
+        pure t { val = ph, srt = s }
+    | otherwise -> refuse "out of fragment: a REFUSE whose type cannot be told from where it is used"
+  _ -> pure t
+
+-- | Two terms that stand in one position, of one sort (the arms of an IF, the two
+-- sides of an EQUALS): a pending one takes the other's sort. Two of different
+-- sorts are the refusal this is told.
+unifyTwo :: ProveEnv -> Text -> Term -> Term -> L (Term, Term)
+unifyTwo env why a b
+  | a.srt == b.srt = pure (a, b)
+  | isPending a.srt, isPending b.srt = pure (a, b)
+  | isPending a.srt = (, b) <$> asSort env b.srt a
+  | isPending b.srt = (a ,) <$> asSort env a.srt b
+  | otherwise = refuse why
+
+-- | Terms that stand in one position (the arms of a CONSIDER), of one sort.
+unifyAll :: ProveEnv -> Text -> [Term] -> L [Term]
+unifyAll env why ts = case nubOrd [ t.srt | t <- ts, not (isPending t.srt) ] of
+  [] -> pure ts
+  [s] -> traverse (asSort env s) ts
+  _ -> refuse why
+
+-- | A value of a sort for a REFUSE to stand for, which the script says nothing
+-- of that it does not say of every value of the sort: a date is a real one (1
+-- January of the year 0: the facts the script states of a date it reaches are
+-- true of it), a record is built from placeholders of its fields, an enumeration
+-- is its first option, and a type that holds itself is built by its first
+-- constructor whose fields do not, as 'uninhabitedTypes' reads a type to have a value
+-- at all. It is never observable: it can reach the goal only where the term it
+-- stands for is not defined, and the script asks for @defined AND goal@.
+placeholderOf :: Sort -> L SExpr
+placeholderOf srt' = do
+  types <- gets (.lsTypes)
+  maybe (refuse "out of fragment: a REFUSE of a type that has no value that does not contain itself") pure
+    (placeholderIn types srt')
+
+placeholderIn :: Map Unique [CtorDef] -> Sort -> Maybe SExpr
+placeholderIn types = go Set.empty
+ where
+  go seen = \case
+    SBool -> Just fls
+    SReal -> Just (realLit 0)
+    SDate -> Just (SList [Atom dateCtor, Atom "1", Atom "1", Atom "0"])
+    SData u | not (Set.member u seen) ->
+      listToMaybe
+        [ sApp cd.cdSymbol args
+        | cd <- Map.findWithDefault [] u types
+        , Just args <- [traverse (go (Set.insert u seen)) cd.cdFields]
+        ]
+    _ -> Nothing
+
+-- | The sort of a type by its 'Unique': the type is registered if it is not.
+typeSort :: ProveEnv -> Unique -> L Sort
+typeSort env u = case Map.lookup u env.peTypes of
+  Just d@(MkDeclare _ _ (MkAppForm _ tr _ _) _) -> datatypeSort env tr d
+  Nothing -> refuse "out of fragment: a type the lowering does not know"
+
 lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
 lowerExpr env cx e = do
   charge 1
@@ -1334,8 +1479,9 @@ lowerNode env cx = \case
       -- the day numbers of two dates are equal when the dates are
       Just (da, db) -> pure (term (SList [Atom "=", da.val, db.val]) (sAnd [da.def, db.def]) SBool)
       Nothing -> do
-        ta <- go a; tb <- go b
-        when (ta.srt /= tb.srt) $ refuse "out of fragment: EQUALS between two different types"
+        ta0 <- go a; tb0 <- go b
+        (ta, tb) <- unifyTwo env "out of fragment: EQUALS between two different types" ta0 tb0
+        when (isPending ta.srt) $ refuse "out of fragment: EQUALS between two values whose type cannot be told"
         d <- equalsDefined Set.empty ta tb
         pure (term (SList [Atom "=", ta.val, tb.val]) d SBool)
   Leq _ a b -> compareOp "<=" a b
@@ -1380,8 +1526,8 @@ lowerNode env cx = \case
   -- in, as the evaluator reads it
   Inert _ _ ctx -> pure (term (case ctx of InertCtxOr -> fls; _ -> tru) tru SBool)
   IfThenElse _ c t e -> do
-    tc <- bool c; tt <- go t; te <- go e
-    when (tt.srt /= te.srt) $ refuse "out of fragment: IF arms of different types"
+    tc <- bool c; tt0 <- go t; te0 <- go e
+    (tt, te) <- unifyTwo env "out of fragment: IF arms of different types" tt0 te0
     let whole = sAnd [tc.def, sIte tc.val tt.def te.def]
     pure case (tt.fdefs, te.fdefs) of
       -- both arms build the same constructor: keep each field's definedness
@@ -1392,16 +1538,20 @@ lowerNode env cx = \case
       _ -> term (sIte tc.val tt.val te.val) whole tt.srt
   MultiWayIf _ guards dflt -> do
     td <- go dflt
-    foldrM (\(MkGuardedExpr _ c e) acc -> do
-              tc <- bool c; te <- go e
-              when (te.srt /= acc.srt) $ refuse "out of fragment: BRANCH arms of different types"
+    foldrM (\(MkGuardedExpr _ c e) acc0 -> do
+              tc <- bool c; te0 <- go e
+              (te, acc) <- unifyTwo env "out of fragment: BRANCH arms of different types" te0 acc0
               pure (term (sIte tc.val te.val acc.val) (sAnd [tc.def, sIte tc.val te.def acc.def]) te.srt))
            td guards
   Consider _ scrut branches -> lowerConsider env cx scrut branches
   Where _ body locals -> withLocals locals body
   LetIn _ locals body -> withLocals locals body
   Proj _ e f -> do
-    te <- go e
+    te0 <- go e
+    -- a REFUSE read for a field is of the type that has the field
+    te <- case (te0.srt, Map.lookup (getUnique f) env.peSels) of
+      (SPending _, Just (tyU, _, _)) -> typeSort env tyU >>= \s -> asSort env s te0
+      _ -> pure te0
     case Map.lookup (getUnique f) env.peSels of
       Just (tyU, ctorU, i) | te.srt == SData tyU -> do
         ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
@@ -1432,6 +1582,13 @@ lowerNode env cx = \case
   Event {}      -> refuse "out of fragment: a regulative expression"
   Fetch {}      -> refuse "out of fragment: FETCH performs I/O"
   Env {}        -> refuse "out of fragment: ENV reads the environment"
+  -- A REFUSE is a point where the question is not decided: it is not defined, as a
+  -- division by zero is not, and its value is the placeholder of whatever sort
+  -- its position gives it ('refusedTerm'). Where @l4 coverage@ and the Catala
+  -- witness gate lower, it stops the lowering as before.
+  Refuse {} -> do
+    atoms <- gets (.lsAtoms)
+    if atoms then refuse "out of fragment: this kind of expression" else pure refusedTerm
   Post {}       -> refuse "out of fragment: POST performs I/O"
   Record {}     -> refuse "out of fragment: a ledger write"
   ReadCell {}   -> refuse "out of fragment: a ledger read"
@@ -1439,10 +1596,10 @@ lowerNode env cx = \case
  where
   go = lowerExpr env cx
   bool e = do
-    t <- go e
+    t <- go e >>= asSort env SBool
     if t.srt == SBool then pure t else refuse "out of fragment: a non-BOOLEAN condition"
   real e = do
-    t <- go e
+    t <- go e >>= asSort env SReal
     if t.srt == SReal then pure t else refuse "out of fragment: arithmetic on a non-NUMBER"
   compareOp op a b = do
     dates <- dayNumberOperands a b
@@ -1483,8 +1640,8 @@ lowerNode env cx = \case
     case (dayNumberOf a, dayNumberOf b) of
       (Just x, Just y) | not noDates -> do
         useDates
-        dx <- lowerExpr env cx x
-        dy <- lowerExpr env cx y
+        dx <- lowerExpr env cx x >>= asSort env SDate
+        dy <- lowerExpr env cx y >>= asSort env SDate
         unless (dx.srt == SDate && dy.srt == SDate) $
           refuse "out of fragment: DATE_SERIAL of a non-DATE"
         pure (Just (dx, dy))
@@ -1601,7 +1758,7 @@ symbolsIn = go Set.empty
 lowerConsider :: ProveEnv -> Ctx -> Expr Resolved -> [Branch Resolved] -> L Term
 lowerConsider env cx scrut branches = do
   ts <- lowerExpr env cx scrut
-  arms <- for branches \(MkBranch _ lhs body) -> case lhs of
+  arms0 <- for branches \(MkBranch _ lhs body) -> case lhs of
     Otherwise _ -> do
       tb <- lowerExpr env cx body
       pure (tru, tru, tb)
@@ -1609,12 +1766,16 @@ lowerConsider env cx scrut branches = do
       m <- lowerPattern env ts pat
       tb <- lowerExpr env cx { cxLocals = Map.fromList [ (u, LTerm t) | (u, t) <- m.pmBinds ] <> cx.cxLocals } body
       pure (m.pmTest, m.pmDef, tb)
-  case arms of
+  case arms0 of
     [] -> refuse "out of fragment: a CONSIDER with no branches"
-    ((_, _, t0) : _) -> do
-      unless (all (\(_, _, tb) -> tb.srt == t0.srt) arms) $ refuse "out of fragment: CONSIDER branches of different types"
+    _ -> do
+      -- the branches are of one sort, which a branch that is a REFUSE takes from the others
+      bodies <- unifyAll env "out of fragment: CONSIDER branches of different types" [ tb | (_, _, tb) <- arms0 ]
+      let arms = zipWith (\(test, pdef, _) tb -> (test, pdef, tb)) arms0 bodies
       -- no branch matched: the value is immaterial, and evaluation raises
-      let unmatched = term t0.val fls t0.srt
+      let unmatched = case bodies of
+            t0 : _ -> term t0.val fls t0.srt
+            [] -> refusedTerm   -- not reached: there is a branch
           -- an arm is tried only when the ones before it did not match, and
           -- trying it raises if it needs a part of the subject that raises:
           -- the subject itself is evaluated only by a pattern that looks at
@@ -1634,7 +1795,18 @@ data PatternMatch = PatternMatch
   }
 
 lowerPattern :: ProveEnv -> Term -> Pattern Resolved -> L PatternMatch
-lowerPattern env t = \case
+lowerPattern env t0 pat = do
+  -- a subject that is a REFUSE has the sort of the constructor the pattern names
+  t <- case (t0.srt, pat) of
+    (SPending _, PatApp _ c [])
+      | getUnique c == TC.trueUnique || getUnique c == TC.falseUnique -> asSort env SBool t0
+    (SPending _, PatApp _ c _)
+      | Just (tyU, _, _) <- Map.lookup (getUnique c) env.peCtors -> typeSort env tyU >>= \s -> asSort env s t0
+    _ -> pure t0
+  lowerPatternAt env t pat
+
+lowerPatternAt :: ProveEnv -> Term -> Pattern Resolved -> L PatternMatch
+lowerPatternAt env t = \case
   PatVar _ r -> pure (PatternMatch tru tru [(getUnique r, t)])
   PatApp _ c []
     | getUnique c == TC.trueUnique, t.srt == SBool -> pure (PatternMatch t.val t.def [])
@@ -1761,7 +1933,8 @@ lowerApp env cx r args
       [cd] -> do
         when (length args /= length cd.cdFields) $
           refuse ("out of fragment: `" <> nameOf c <> "` applied to the wrong number of fields")
-        ts <- traverse (lowerExpr env cx) args
+        -- a field that is a REFUSE has the sort the constructor gives it
+        ts <- zipWithM (\s a -> lowerExpr env cx a >>= asSort env s) cd.cdFields args
         unless (map (.srt) ts == cd.cdFields) $
           refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
         -- building a record never raises; reading a field raises only if that
@@ -1774,8 +1947,9 @@ lowerApp env cx r args
     when (length params /= length args) $
       refuse ("out of fragment: `" <> nameOf dr <> "` applied to " <> Text.pack (show (length args))
               <> " of its " <> Text.pack (show (length params)) <> " parameters")
-    (sym, dsym, _, resSort, facts) <- defineDecide env d
-    ts <- traverse (lowerExpr env cx) args
+    Defined sym dsym psorts resSort facts <- defineDecide env d
+    -- an argument that is a REFUSE has the sort of the parameter it is given to
+    ts <- zipWithM (\s a -> lowerExpr env cx a >>= asSort env s) psorts args
     -- what the rule relies on of day numbers, at these arguments
     for_ facts \fsym -> recordFact (sApp fsym (map (.val) ts))
     pure (term (sApp sym (map (.val) ts)) (sApp dsym (map (.val) ts <> map (.def) ts)) resSort)
@@ -1829,7 +2003,7 @@ lowerApp env cx r args
     | [x] <- args, u == TC.ceilingUnique = unary x \v ->
         SList [Atom "-", SList [Atom "to_real", SList [Atom "to_int", SList [Atom "-", v]]]]
     | [x] <- args, u == TC.roundUnique = do
-        t <- lowerExpr env cx x
+        t <- lowerExpr env cx x >>= asSort env SReal
         unless (t.srt == SReal) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-NUMBER")
         -- bankers writes its argument out five times: bind it once
         v <- if isSmallVal t.val then pure (bankers t.val) else do
@@ -1839,7 +2013,7 @@ lowerApp env cx r args
           pure (SList [Atom "let", SList [SList [Atom sym, t.val]], bankers (Atom sym)])
         pure (term v t.def SReal)
     | [x] <- args, u == TC.isIntegerUnique = do
-        t <- lowerExpr env cx x
+        t <- lowerExpr env cx x >>= asSort env SReal
         unless (t.srt == SReal) $ refuse "out of fragment: ISINTEGER of a non-NUMBER"
         pure (term (SList [Atom "is_int", t.val]) t.def SBool)
     | [d, m, y] <- args, u == TC.dateFromDMYUnique = do
@@ -1853,14 +2027,14 @@ lowerApp env cx r args
                    (sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
     | [x] <- args, Just field <- lookup u [ (TC.dateDayUnique, dayField), (TC.dateMonthUnique, monthField), (TC.dateYearUnique, yearField) ] = do
         useDates
-        t <- lowerExpr env cx x
+        t <- lowerExpr env cx x >>= asSort env SDate
         unless (t.srt == SDate) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-DATE")
         pure (term (SList [Atom field, t.val]) t.def SReal)
     -- the day number of a date, and the date of a day number: see 'dayNumberDeclarations'
     | [x] <- args, u == TC.dateSerialUnique = do
         useDates
         modify \st -> st { lsDays = True }
-        t <- lowerExpr env cx x
+        t <- lowerExpr env cx x >>= asSort env SDate
         unless (t.srt == SDate) $ refuse "out of fragment: DATE_SERIAL of a non-DATE"
         -- a date made from a day number, or by `Date`, already has the facts of its
         -- day number stated where it was made
@@ -1886,11 +2060,11 @@ lowerApp env cx r args
     c -> isConstant c
 
   realArg e = do
-    t <- lowerExpr env cx e
+    t <- lowerExpr env cx e >>= asSort env SReal
     if t.srt == SReal then pure t else refuse "out of fragment: arithmetic on a non-NUMBER"
 
   unary x f = do
-    t <- lowerExpr env cx x
+    t <- lowerExpr env cx x >>= asSort env SReal
     unless (t.srt == SReal) $ refuse ("out of fragment: `" <> nameOf r <> "` of a non-NUMBER")
     pure (term (f t.val) t.def SReal)
 
@@ -1917,7 +2091,7 @@ lowerApp env cx r args
     , TC.asinUnique, TC.acosUnique, TC.atanUnique, TC.exponentUnique ]
 
 -- | Emit a DECIDE as a @define-fun@ and its definedness companion, once.
-defineDecide :: ProveEnv -> Decide Resolved -> L (Text, Text, Int, Sort, Maybe Text)
+defineDecide :: ProveEnv -> Decide Resolved -> L Defined
 defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
   let u = getUnique dr
   st0 <- get
@@ -1943,30 +2117,25 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
             [ (getUnique p, LTerm (term (Atom ps) (Atom pd) s))
             | (p, ps, pd, s) <- zip4 params psyms pdsyms sorts ]
       modify \st -> st { lsActive = u : st.lsActive }
+      atoms <- gets (.lsAtoms)
       (t, facts) <- inFactScope $ case body of
-        -- A rule that is a REFUSE of a DATE (the library's @YMD refused ...@): a
-        -- refusal is neither TRUE nor FALSE, so it is a point where the question
-        -- is not defined, which is said as a division by zero is (@defined@ is
-        -- false there) but reported differently ('L4.Cli.Prove': a raise is
-        -- refuted, a refusal is unknown), and the report says what the
-        -- evaluator said there, which is a refusal and not a failure. Its value is
-        -- immaterial. Not where DATE is refused,
-        -- and not for a refusal of a sort the lowering reads (a number, a boolean, a
-        -- record), which stops it as before with the reason "out of fragment: this kind
-        -- of expression"; a sort it cannot read (a STRING, a MAYBE) stops it earlier,
-        -- with the reason for that sort. (The rule of no inputs above gets past it, and
-        -- a REFUSE in a local that nothing uses is never read: the check of the file
-        -- then reports the first thing it flags, which is the REFUSE in the two cases
-        -- tests-cli/fixtures/prove/refuse-in-file.l4 pins, unless another finding comes
-        -- earlier in the file.)
-        -- (Decided by Claude 2026-12-18, pending Meng's review.)
-        Refuse {} | null params -> do
-          noDates <- gets (.lsNoDates)
-          s <- maybe (refuse "out of fragment: this kind of expression") (sortOf env) resultTy
-          if s == SDate && not noDates
-            then pure (term (SList [Atom dateCtor, Atom "1", Atom "1", Atom "0"]) fls SDate)
-            else refuse "out of fragment: this kind of expression"
-        _ -> lowerExpr env (Ctx locals Set.empty) body
+        -- Where DATE and REFUSE are fenced off ('lowerAtoms': `l4 coverage` and the
+        -- Catala witness gate), a rule that is a REFUSE and takes no input stops the
+        -- lowering as it did before a REFUSE was lowered: with the reason for its
+        -- declared sort if that is one the lowering cannot read (a STRING, a DATE),
+        -- and with "this kind of expression" otherwise.
+        Refuse {} | null params, atoms -> do
+          _ <- maybe (refuse "out of fragment: this kind of expression") (sortOf env) resultTy
+          refuse "out of fragment: this kind of expression"
+        _ -> do
+          t0 <- lowerExpr env (Ctx locals Set.empty) body
+          -- A body that is a REFUSE in every branch has no sort of its own: the
+          -- rule's declared result type gives it one.
+          case t0.srt of
+            SPending _ -> do
+              s <- maybe (refuse "out of fragment: a REFUSE whose type is not known") (sortOf env) resultTy
+              asSort env s t0
+            _ -> pure t0
       st1 <- get
       let decl = [ SList [Atom ps, sortExpr st1 s] | (ps, s) <- zip psyms sorts ]
           ddecl = decl <> [ SList [Atom pd, Atom "Bool"] | pd <- pdsyms ]
@@ -1974,7 +2143,7 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
           funs = [ SList [Atom "define-fun", Atom dsym, SList ddecl, Atom "Bool", t.def]
                  , SList [Atom "define-fun", Atom sym, SList decl, sortExpr st1 t.srt, t.val] ]
                  <> [ SList [Atom "define-fun", Atom factsSym, SList decl, Atom "Bool", sAnd facts] | not (null facts) ]
-          done = (sym, dsym, length params, t.srt, if null facts then Nothing else Just factsSym)
+          done = Defined sym dsym sorts t.srt (if null facts then Nothing else Just factsSym)
       put st1 { lsActive = drop 1 st1.lsActive
               , lsFuns = funs <> st1.lsFuns
               , lsFunsDone = Map.insert u done st1.lsFunsDone }
@@ -2174,6 +2343,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
     SReal -> numberValues
     SDate -> dateValues
     SData u -> memoS MapLazy.! (max 0 (min 2 depth), u)
+    SPending _ -> Seq.empty   -- no input has one
   boolValues = Seq.fromList [leaf TC.trueRef, leaf TC.falseRef]
   numberValues = Seq.fromList [ SampleValue 1 IntSet.empty (Lit emptyAnno (NumericLit emptyAnno r)) | r <- numbers ]
   -- a date is written as the evaluator is given it: DATE_FROM_DMY of three numbers
@@ -2259,6 +2429,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
     SData u
       | Set.member u seen -> []
       | otherwise -> map snd (smallestCtors j seen u)
+    SPending _ -> []
   smallestCtors j seen u =
     [ (cd, v)
     | (no, cd) <- numberedCtors u
