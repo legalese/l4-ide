@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does this L4 file pass the language server's checks? One line per file, exit 1 if any file does not.
 
-usage: python3 -I passes_lsp.py [--run] [--main] FILE.l4 ...
+usage: python3 -I passes_lsp.py [--run] FILE.l4 ...
        python3 -I passes_lsp.py --selftest
 
 Why this exists. `l4 check --json` reports "ok": true for a file that carries Warning
@@ -14,11 +14,8 @@ the editor except Information and Hint ones, which are listed and do not fail it
 
 --run   also run the file with `l4 run`: counts assertions satisfied, failed and refused.
         A refused assertion, and any Warning, fails the file; read why before you "fix" it.
---main  also check (and with --run, run) the file with a build of the `main` track, and fail
-        if it differs. Give its path in $L4_MAIN, or have a build cached under
-        ${XDG_CACHE_HOME:-~/.cache}/l4-main/<number>/l4 (the newest number is used). This
-        script never downloads one: encoding-a-subject/assets/fetch-main-l4.sh does that.
-        With no main build it says so and exits 2, so an unchecked target is never silent.
+
+It runs the `l4` on the path. Say which one you checked with: `l4 --version`.
 
 Standard library only. Run it with `python3 -I`.
 """
@@ -50,22 +47,6 @@ def parse_diagnostics(text):
             )
         )
     return out
-
-
-def find_main():
-    p = os.environ.get("L4_MAIN")
-    if p:
-        return p if os.access(p, os.X_OK) else None
-    root = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "l4-main")
-    try:
-        nums = sorted((int(d) for d in os.listdir(root) if d.isdigit()), reverse=True)
-    except OSError:
-        return None
-    for n in nums:
-        cand = os.path.join(root, str(n), "l4")
-        if os.access(cand, os.X_OK):
-            return cand
-    return None
 
 
 def run(binary, args, cwd):
@@ -176,29 +157,14 @@ def main(argv):
     if "--selftest" in argv:
         return selftest()
     do_run = "--run" in argv
-    do_main = "--main" in argv
     files = [a for a in argv if not a.startswith("--")]
     if not files:
         print(__doc__)
         return 2
-    main_bin = None
-    if do_main:
-        main_bin = find_main()
-        if not main_bin:
-            print("no main build found ($L4_MAIN, or ~/.cache/l4-main/<n>/l4): the main target is UNCHECKED", file=sys.stderr)
-            return 2
     rc = 0
     for f in files:
         ok, summ, det, notes = judge("l4", f, do_run)
         line = "%s  %s  [%s]" % ("PASS" if ok else "FAIL", f, summ)
-        if main_bin:
-            ok2, summ2, det2, notes2 = judge(main_bin, f, do_run)
-            notes += [n for n in notes2 if n not in notes]
-            line += "  main: %s [%s]" % ("PASS" if ok2 else "FAIL", summ2)
-            if ok2 != ok:
-                line += "  READS DIFFERENTLY ON MAIN"
-            ok = ok and ok2
-            det = det + [("main-" + d[0],) + d[1:] for d in det2]
         print(line)
         for n in notes:
             print("    note (not counted): " + n)

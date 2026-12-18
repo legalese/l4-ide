@@ -10,9 +10,9 @@ This skill is the reviewer's side of that: how to see those faults in someone el
 
 It sits on top of two other skills and does not repeat them.
 
-- [`writing-l4-rules`](../../../l4-computational-law/skills/writing-l4-rules/SKILL.md) teaches the language, and its [phrasebook](../../../l4-computational-law/skills/writing-l4-rules/references/source-patterns.md) is keyed on what the source text says.
-  Read it when you need a shape.
-- [`encoding-a-subject`](../../../l4-computational-law/skills/encoding-a-subject/SKILL.md) is the workflow for encoding a whole body of law and filing it in commons.
+- [`writing-l4-rules`](../writing-l4-rules/SKILL.md), in this plugin, teaches the language and how to find the page of the L4 documentation you need.
+  Read it when you need a shape; each class in [references/fault-classes.md](references/fault-classes.md) names the pages for its shape.
+- [`encoding-a-subject`](https://github.com/legalese/commons/tree/main/.claude/skills/encoding-a-subject), in the [commons](https://github.com/legalese/commons) repository, is the workflow for encoding a whole body of law and filing it in commons.
   This skill reviews a smaller unit: a passage, a rule, a labelled corpus, a project's claim.
 
 A defect in the law itself is a different job.
@@ -53,20 +53,19 @@ So neither `ok` nor the exit code is the question; the diagnostics are.
 Run the checker in this skill:
 
 ```sh
-python3 -I assets/passes_lsp.py --run --main FILE.l4
+python3 -I assets/passes_lsp.py --run FILE.l4
 ```
 
 - It prints `PASS` or `FAIL` for each file with the counts, and lists up to six Error or Warning diagnostics with their codes.
 - `--run` also runs the file and counts assertions satisfied, failed and refused. It fails a file whose run reports a different number of results from the number of `#ASSERT` lines the file has, so a build that prints nothing for them cannot pass.
-- `--main` also checks the file with a build of the `main` track, fails the file if either build fails it, and says `READS DIFFERENTLY ON MAIN` if one build passes it and the other does not. It uses the newest cached build; set `L4_MAIN` to test an older one, and say which build you used. It needs a main build in `$L4_MAIN` or cached under `${XDG_CACHE_HOME:-~/.cache}/l4-main/<number>/l4` (the `encoding-a-subject` skill's `fetch-main-l4.sh` puts one there). With none, it says the target is unchecked and exits 2; never report a file as passing on `main` without it.
 - `python3 -I assets/passes_lsp.py --selftest` shows that it fails on a type error, on a warning, and on a failed assertion.
 
-The target dialect is `main` unless the brief says `unstable` ([writing-l4-rules, step 0](../../../l4-computational-law/skills/writing-l4-rules/SKILL.md)); say which you checked.
-If no `l4` is installed, say so and do not claim that the re-cut passes.
+The checker runs the `l4` on the path. With this plugin enabled that is the plugin's own `l4`, which installs the latest L4 release the first time it runs. Say which build you checked with (`l4 --version`).
+If no `l4` can be run, say so and do not claim that the re-cut passes.
 Run a module to completion with `check.sh` of the `encoding-a-subject` skill before calling a whole encoding done: this checker is for a passage.
 
 Two limits.
-It does not see a different `#TRACE` outcome between the two tracks, and a passing run shows that the file is well formed and says what its assertions say, not that the assertions are right.
+It does not judge `#TRACE` outcomes, and a passing run shows that the file is well formed and says what its assertions say, not that the assertions are right.
 That is what the discriminating examples and a second reading are for.
 
 Keep the re-cut to constructs the brief allows.
@@ -109,9 +108,9 @@ Forks (readings the text allows)
 Candidate faults in the law (if any)
 - <...>, read from <text>
 
-Re-cut (L4, target <main|unstable>)
+Re-cut (L4, checked with <the `l4 --version` line>)
 <code block, or the path of the file>
-Check: python3 -I assets/passes_lsp.py --run --main <file> -> <the output line>
+Check: python3 -I assets/passes_lsp.py --run <file> -> <the output line>
 Not checked: <list>
 ```
 
@@ -121,4 +120,4 @@ Not checked: <list>
 - [references/recutting.md](references/recutting.md): the steps for re-cutting a passage, and four worked reviews.
 - [references/lineage.md](references/lineage.md): what the field has already run into, with the references.
 - [assets/passes_lsp.py](assets/passes_lsp.py): the checker.
-- [assets/examples/](assets/examples/): the four re-cuts, each a file that passes the checker on `main` (builds 1.7.115 and 1.7.116, measured 2026-12-15) and on a development build of `l4`.
+- [assets/examples/](assets/examples/): the four re-cuts, each a file that passes the checker on L4 1.7.115, 1.7.116 and a development build of `l4` (measured 2026-12-15), and on 1.7.117 (measured 2026-12-18).

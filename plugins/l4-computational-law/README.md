@@ -7,6 +7,7 @@ This Claude Code plugin teaches Claude to write L4 rules and deploy them as live
 ## Features
 
 - **L4 authoring skill** — expert guidance for formalising legal text as typed decision functions and regulative rules (`MUST` / `MAY` / `SHANT` / `DO`, with deadlines, `HENCE` / `LEST` consequences, and `BREACH` semantics).
+- **Review skill** — `reviewing-legal-formalizations` reviews a formalization of law or a contract in any notation (L4, Lean, Prolog, Catala, DMN, Python, labelled rules), names each fault by class with the words that show it, and re-cuts the passage in L4 with tests that tell the readings apart.
 - **Deploy to Legalese Cloud** — annotate functions with `@export` and `@desc`, deploy from the VS Code extension's Deploy tab, and your rules are instantly available as:
   - **REST** endpoints (`POST /deployments/{id}/functions/{fn}/evaluation`)
   - **MCP** JSON-RPC 2.0 tools for LLM agent tool-use (`POST /deployments/{id}/.mcp`)
@@ -31,7 +32,7 @@ This Claude Code plugin teaches Claude to write L4 rules and deploy them as live
 
 `--sparse` keeps the download small: Claude Code fetches the marketplace catalog and this plugin's folder, not the whole repository. Inside Claude Code, `/plugin marketplace add legalese/l4-ide` also works, but downloads more.
 
-Once installed, Claude Code auto-loads the `writing-l4-rules` skill whenever the plugin is active.
+Once installed, Claude Code loads the `writing-l4-rules` and `reviewing-legal-formalizations` skills when a task calls for them.
 
 The plugin also gives Claude Code the `l4` command and the L4 language server, from its `bin/` folder. The first time `l4` runs, it installs `l4` and `jl4-lsp` into `~/.local/bin` with the [installer](https://legalese.com/l4/install.sh), on macOS (Apple silicon) and Linux. The language server starts once `jl4-lsp` is installed, and reports type errors in the `.l4` files Claude writes.
 
@@ -50,6 +51,7 @@ The skill activates when you:
 - "Model this statute as L4 with `#TRACE` test cases"
 - "Export this decision function and deploy it to Legalese Cloud"
 - "Turn this eligibility checklist into an MCP tool my agent can call"
+- "Is this Lean encoding of section 22 faithful to the Act?" (the review skill)
 
 ## What is L4?
 
@@ -109,9 +111,10 @@ Outside Claude Code, install `l4` with `curl -fsSL https://legalese.com/l4/insta
 
 ## Documentation
 
-Inside the plugin ([skills/writing-l4-rules/](skills/writing-l4-rules/)):
+Inside the plugin:
 
-- [SKILL.md](skills/writing-l4-rules/SKILL.md) — the work loop, the shape of an L4 file, the traps a first draft falls into, and how to find the right documentation page
+- [skills/writing-l4-rules/SKILL.md](skills/writing-l4-rules/SKILL.md) — the work loop, the shape of an L4 file, the traps a first draft falls into, and how to find the right documentation page
+- [skills/reviewing-legal-formalizations/SKILL.md](skills/reviewing-legal-formalizations/SKILL.md) — reviewing a formalization: the classes of fault, re-cutting a passage in L4, and the checker; its [README](skills/reviewing-legal-formalizations/README.md) says what was tested
 
 External:
 

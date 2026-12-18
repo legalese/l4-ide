@@ -39,7 +39,7 @@ Governatori (2015), "Thou shalt is not you will", in the proceedings of the Inte
 ## Contracts as processes
 
 Hvitved (2012), _Contract Formalisation and Modular Implementation of Domain-Specific Languages_ (PhD thesis, University of Copenhagen), introduces the Contract Specification Language, a contract language built from obligations, fulfilment, choice, conjunction, disjunction and deadlines, which is the closest relative of L4's contract constructs.
-In L4 a duty is a value that is exercised by running a trace, and is not compared with `EQUALS` (entry 5.2 of the phrasebook).
+In L4 a duty is a value that is exercised by running a trace, and is not compared with `EQUALS` (`reference/regulative/DEONTIC` in the L4 documentation).
 
 ## Exceptions and defaults
 

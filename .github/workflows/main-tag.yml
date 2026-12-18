@@ -1041,7 +1041,7 @@ jobs:
 
             | File | Description |
             |------|-------------|
-            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` skill, the `l4` and `jl4-lsp` launchers, the L4 language-server configuration and the plugin manifests |
+            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` and `reviewing-legal-formalizations` skills, the `l4` and `jl4-lsp` launchers, the L4 language-server configuration and the plugin manifests |
             | `writing-l4-rules.skill` | The skill alone (SKILL.md, its example and its script) |
 
             Install from the marketplace with `claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin`, then `claude plugin install l4-computational-law@legalese`; or extract `writing-l4-rules.skill` into `~/.claude/skills/writing-l4-rules/`.

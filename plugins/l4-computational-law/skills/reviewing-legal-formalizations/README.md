@@ -19,20 +19,17 @@ Given a formalization (L4, Lean, Prolog, Catala, DMN, OpenFisca, Python, or a co
 
 ## Using it
 
-Install it as a plugin from this repository's marketplace, together with the plugin it builds on:
+The skill is part of the [`l4-computational-law` plugin](../../README.md):
 
 ```
-/plugin marketplace add legalese/legal-formalization-resources
-/plugin install l4-computational-law@legalese
-/plugin install reviewing-legal-formalizations@legalese
+claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin
+claude plugin install l4-computational-law@legalese
 ```
 
-The [`l4-computational-law` plugin](../../../l4-computational-law/) provides the two skills this one builds on, [`writing-l4-rules`](../../../l4-computational-law/skills/writing-l4-rules/SKILL.md) and [`encoding-a-subject`](../../../l4-computational-law/skills/encoding-a-subject/SKILL.md) (see the [root README](../../../../README.md#agent-skills-and-plugins)).
-The agent loads those two skills by name.
-The links inside this folder's files point into this repository's copy of that plugin, so they resolve when you read the files in a clone of the repository, and not in an installed copy.
+It builds on two skills and loads them by name: [`writing-l4-rules`](../writing-l4-rules/SKILL.md), in the same plugin, and [`encoding-a-subject`](https://github.com/legalese/commons/tree/main/.claude/skills/encoding-a-subject), a skill of the [commons](https://github.com/legalese/commons) repository, which an agent has when it works in a clone of that repository.
 
-The checker, [`assets/passes_lsp.py`](assets/passes_lsp.py), needs an `l4` binary on the path.
-To check against a `main` build as well, give the path in `$L4_MAIN` or cache one under `${XDG_CACHE_HOME:-~/.cache}/l4-main/<number>/l4`; the checker never downloads one, and says so when it finds none.
+The checker, [`assets/passes_lsp.py`](assets/passes_lsp.py), runs the `l4` on the path.
+With the plugin enabled that is the plugin's own `l4`, which installs the latest L4 release the first time it runs.
 
 ## What was tested
 
@@ -57,18 +54,20 @@ The records of the two rounds are not in this repository.
 
 ## Examples and sources
 
-[`assets/examples/`](assets/examples/) has four re-cuts, each of which passes the checker on `main` 1.7.115 and 1.7.116 and on a development build, measured 15 December 2026.
+[`assets/examples/`](assets/examples/) has four re-cuts, each of which passes the checker on L4 1.7.115, 1.7.116 and a development build, measured 15 December 2026, and on 1.7.117, measured 18 December 2026.
 They quote short extracts of the Anti-social Behaviour, Crime and Policing Act 2014 and the Consumer Rights Act 2015 (UK).
 Each file says so, and carries the line "Contains public sector information licensed under the Open Government Licence v3.0."
 The words were read on 15 December 2026 from the Legal Data Hunter index's copy of each consolidated Act, not from the official page, and each file says that too.
 That copy shows no paragraph labels, so a label such as (a) in a quotation is the author's reading of the order.
-Two of the examples need a `main` build of 109 or later.
+Two of the examples need build 109 or later.
 
 ## Where the canonical copy is
 
-As of 15 December 2026 this folder is the only published copy of the skill.
+This folder is the canonical copy.
+The skill was first published on 15 December 2026 in [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources), and moved here, into the L4 plugin, in December 2026.
 If another copy is published, this note must be updated in the same change to say which one is canonical.
 
 ## Licence
 
-A licence for this folder has not been chosen.
+This folder is under the repository's licence, [Apache-2.0](../../../../LICENSE).
+The example files quote UK statute under the Open Government Licence v3.0, as each file says.
