@@ -56,7 +56,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
-  datesBigMonthFixture :: FilePath
+  datesBigMonthFixture, refuseImportedFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -79,6 +79,7 @@ datesOwnBracketsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "br
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
 datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
+refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -160,7 +161,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
-           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture
+           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture
+           , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
@@ -2022,6 +2024,16 @@ datesSpec bin = describe "dates" $ do
     verdictOf 14 sout `shouldBe` "unknown"
     unwords (rowFor 14 sout) `shouldSatisfy` ("the evaluator stopped at a limit there before it could say: Stack overflow" `isInfixOf`)
     sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- A REFUSE of a DATE is not only the library's `YMD`: a rule of one's own in an imported file has one
+  -- too, and takes the same path (in the file being proved it is refused by name, as before).
+  it "reports a point at which a rule of one's own, in an imported file, refuses a date as unknown, naming the refusal" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseImportedFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 10 sout `shouldBe` "unknown"
+    unwords (rowFor 10 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+    unwords (rowFor 10 sout) `shouldSatisfy` ("The model refuses to answer: no such date" `isInfixOf`)
+    verdictOf 12 sout `shouldBe` "proved"
 
   it "leaves a script that reads no day number as it was" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
