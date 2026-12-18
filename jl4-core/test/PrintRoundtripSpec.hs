@@ -66,6 +66,9 @@ spec = do
     keepsMeaning "an obligation nested in another or in a BRANCH" obligationNestedSrc
     keepsMeaning "a decimal literal longer than a Double holds" longDecimalSrc
     keepsMeaning "a lambda whose input has no written type" untypedLambdaSrc
+    keepsMeaning "a type application that is an argument of another" nestedTypeSrc
+    keepsMeaning "a constructor pattern that is an argument of another" nestedPatternSrc
+    keepsMeaning "a cons whose head is an EXACTLY" consExactlyHeadSrc
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -694,4 +697,61 @@ untypedLambdaSrc = T.unlines
   , "`passed through` amount MEANS `the same thing` amount + 1"
   , ""
   , "#ASSERT `passed through` 41 EQUALS 42"
+  ]
+
+-- | The arguments of a type application are separated by commas, so a printer
+-- that leaves out the brackets of a nested one writes @Pair OF Pair OF NUMBER,
+-- NUMBER, Pair OF NUMBER, NUMBER@, which is a Pair of three arguments.
+nestedTypeSrc :: T.Text
+nestedTypeSrc = T.unlines
+  [ "DECLARE Pair OF a, b HAS"
+  , "  first IS AN a"
+  , "  second IS A b"
+  , ""
+  , "GIVEN p IS A Pair OF (Pair OF NUMBER, NUMBER), (Pair OF NUMBER, NUMBER)"
+  , "GIVETH A NUMBER"
+  , "`total` p MEANS"
+  , "  (p's first)'s first PLUS (p's first)'s second PLUS (p's second)'s first PLUS (p's second)'s second"
+  , ""
+  , "#ASSERT `total` (Pair OF (Pair OF 1, 2), (Pair OF 3, 4)) EQUALS 10"
+  ]
+
+-- | A constructor pattern's arguments are juxtaposed, so a printer that leaves
+-- out the brackets of a nested one writes @Segment Point a b Point c d@, which
+-- applies Segment to six arguments.
+nestedPatternSrc :: T.Text
+nestedPatternSrc = T.unlines
+  [ "DECLARE Point HAS"
+  , "  px IS A NUMBER"
+  , "  py IS A NUMBER"
+  , ""
+  , "DECLARE Segment HAS"
+  , "  from IS A Point"
+  , "  to IS A Point"
+  , ""
+  , "GIVEN s IS A Segment"
+  , "GIVETH A NUMBER"
+  , "`reach` s MEANS"
+  , "  CONSIDER s"
+  , "  WHEN Segment (Point a b) (Point c d) THEN (c MINUS a) PLUS (d MINUS b)"
+  , ""
+  , "#ASSERT `reach` (Segment (Point 1 2) (Point 4 6)) EQUALS 7"
+  ]
+
+-- | EXACTLY takes a whole expression, so a cons whose head is an EXACTLY needs
+-- its brackets: printed bare, `(EXACTLY 1) FOLLOWED BY rest` is `EXACTLY 1
+-- FOLLOWED BY rest`, an EXACTLY of the list `1 FOLLOWED BY rest`. That checks
+-- (the input is also called @rest@), and the first assertion then fails.
+consExactlyHeadSrc :: T.Text
+consExactlyHeadSrc = T.unlines
+  [ "GIVEN rest IS A LIST OF NUMBER"
+  , "      xs IS A LIST OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "`head is one` rest xs MEANS"
+  , "  CONSIDER xs"
+  , "    WHEN (EXACTLY 1) FOLLOWED BY rest THEN 1"
+  , "    OTHERWISE 0"
+  , ""
+  , "#ASSERT `head is one` (LIST 9) (LIST 1, 2) EQUALS 1"
+  , "#ASSERT `head is one` (LIST 2) (LIST 3, 2) EQUALS 0"
   ]

@@ -99,15 +99,31 @@ instance LayoutPrinter RawName where
 instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
   printWithLayout = \ case
     Type _ -> "TYPE"
+    -- A type application's arguments are COMMA-separated, so a nested
+    -- application flattens ambiguously: `PAIR OF PAIR OF NUMBER, NUMBER, PAIR
+    -- OF NUMBER, NUMBER` regroups the arguments, and arity checking fails twice:
+    -- the outer PAIR is given one argument and the first inner one three. The
+    -- source keeps them apart with layout; on one line only brackets will do.
+    -- (Measured: `PAIR OF (PAIR OF NUMBER, NUMBER), (PAIR OF NUMBER, NUMBER)`
+    -- checks.)
     TyApp _ n ps -> printWithLayout n <> case ps of
       [] -> mempty
-      params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap printWithLayout params))
+      params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded params))
+    -- `FUNCTION FROM … AND … TO …` needs no brackets: its separators are
+    -- keywords, not commas, so a nested application cannot run past them.
     Fun _ args ty ->
       "FUNCTION FROM" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout args))
         <+> "TO" <+> printWithLayout ty
     Forall _ vals ty -> "FOR ALL" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout vals))
         <+> printWithLayout ty
     InfVar _ raw uniq -> printWithLayout raw <> pretty uniq
+
+  parensIfNeeded :: LayoutPrinterWithName a => Type' a -> Doc ann
+  parensIfNeeded t = case t of
+    Type _        -> printWithLayout t
+    TyApp _ _ []  -> printWithLayout t
+    InfVar{}      -> printWithLayout t
+    _             -> surround (printWithLayout t) "(" ")"
 
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
@@ -179,6 +195,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where
   printWithLayout = \ case
     MkOptionallyNamedType _ _ ty ->
       printWithLayout ty
+  parensIfNeeded = \ case
+    MkOptionallyNamedType _ _ ty -> parensIfNeeded ty
 
 -- | Does this type mention an inference variable?
 --
@@ -882,12 +900,27 @@ instance LayoutPrinterWithName a => LayoutPrinter (Branch a) where
 instance LayoutPrinterWithName a => LayoutPrinter (Pattern a) where
   printWithLayout = \ case
     PatVar _ n -> printWithLayout n
+    -- `parensIfNeeded` on the arguments: constructor application in a pattern
+    -- is juxtaposition, so `PAIR (PAIR a b) (PAIR c d)` flattened to
+    -- `PAIR PAIR a b PAIR c d` still parses — as a six-argument application of
+    -- PAIR, which then fails arity checking. The corpus writes the brackets.
     PatApp _ n pats -> printWithLayout n <> hang 2 case pats of
       [] -> mempty
-      pats'@(_:_) -> space <> vsep (fmap printWithLayout pats')
-    PatCons _ patHead patTail -> printWithLayout patHead <+> "FOLLOWED BY" <+> printWithLayout patTail
+      pats'@(_:_) -> space <> vsep (fmap parensIfNeeded pats')
+    -- The operands of a cons are bracketed on the same rule. The head needs it
+    -- when it is an EXACTLY, whose expression takes in the rest of the cons:
+    -- `(EXACTLY 1) FOLLOWED BY rest` printed bare as `EXACTLY 1 FOLLOWED BY
+    -- rest`, which checks and means `EXACTLY (1 FOLLOWED BY rest)`.
+    PatCons _ patHead patTail -> parensIfNeeded patHead <+> "FOLLOWED BY" <+> parensIfNeeded patTail
     PatExpr _ expr -> "EXACTLY" <+> printWithLayout expr
     PatLit _ lit -> printWithLayout lit
+
+  parensIfNeeded :: LayoutPrinterWithName a => Pattern a -> Doc ann
+  parensIfNeeded p = case p of
+    PatVar{}      -> printWithLayout p
+    PatLit{}      -> printWithLayout p
+    PatApp _ _ [] -> printWithLayout p
+    _             -> surround (printWithLayout p) "(" ")"
 
 instance LayoutPrinter Nlg where
   printWithLayout = \ case
