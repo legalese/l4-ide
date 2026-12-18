@@ -2055,7 +2055,8 @@ datesSpec bin = describe "dates" $ do
       libraries <- makeAbsolute (".." </> "jl4-core" </> "libraries")
       names <- filter (".l4" `isSuffixOf`) <$> listDirectory libraries
       forM_ names \n -> copyFile (libraries </> n) (tmp </> n)
-      original <- TE.decodeUtf8 <$> BS.readFile (tmp </> "daydate.l4")
+      -- (a checkout can carry carriage returns; the text below is matched without them)
+      original <- T.replace "\r\n" "\n" . TE.decodeUtf8 <$> BS.readFile (tmp </> "daydate.l4")
       let leapOld = T.unlines
             [ "GIVEN year  IS A NUMBER"
             , "GIVETH A BOOLEAN"

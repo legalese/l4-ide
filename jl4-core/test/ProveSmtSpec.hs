@@ -230,6 +230,19 @@ spec = describe "L4.Prove.Smt" $ do
       (env, _) <- checkedEnv "IMPORT daydate\n"
       recognised env (retargetBuiltin TC.floorUnique TC.ceilingUnique) `shouldBe` Set.empty
       recognised env (retargetBuiltin TC.floorUnique TC.dateYearUnique) `shouldBe` Set.empty
+    -- A reference must also be written as its target is declared, so that a name cannot stand for a
+    -- binder of another name that happens to be in scope: here the reading written `y` in `Days in
+    -- month` is made to resolve to its other local, `m`. The text is unchanged and all five are still
+    -- reached, so this is the one rule that refuses it.
+    it "does not recognise it when a reading is bound to another binder of the definition, whatever the text says" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      let toLocalM = \case
+            d@(MkDecide a b hd@(MkAppForm _ h _ _) body)
+              | headText h == "Days in month"
+              , [m] <- [ getUnique r | r@(Def _ n) <- toList d, rawName n == NormalName "m" ] ->
+                  MkDecide a b hd (fmap (\case { Ref w _ o | rawName w == NormalName "y" -> Ref w m o; r -> r }) body)
+            d -> d
+      recognised env toLocalM `shouldBe` Set.empty
     -- The argument that the printed text and the resolution check together fix what every name is
     -- bound to uses that, within each of the five definitions, the names the definition defines are
     -- all different, and none can print as another (a name that begins or ends with an underscore
