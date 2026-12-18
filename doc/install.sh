@@ -9,7 +9,7 @@
 # ~/.local/lib/<release>/ and links ~/.local/bin/l4 and ~/.local/bin/jl4-lsp
 # to it. l4 finds the z3 beside it through the link.
 #
-#   L4_VERSION  the release to install, e.g. l4-ide-build-117 (default: the latest)
+#   L4_RELEASE  the release to install, e.g. l4-ide-build-117 (default: the latest)
 #   L4_PREFIX   where to install (default: ~/.local)
 #
 # This is doc/install.sh in https://github.com/legalese/l4-ide; legalese.com
@@ -52,9 +52,9 @@ main() {
   esac
 
   # Which release, and its extension for this platform with GitHub's digest.
-  if [ -n "${L4_VERSION:-}" ]; then
-    api="https://api.github.com/repos/$REPO/releases/tags/$L4_VERSION"
-    why="is $L4_VERSION a release of $REPO?"
+  if [ -n "${L4_RELEASE:-}" ]; then
+    api="https://api.github.com/repos/$REPO/releases/tags/$L4_RELEASE"
+    why="is $L4_RELEASE a release of $REPO?"
   else
     api="https://api.github.com/repos/$REPO/releases/latest"
     why="GitHub answers 60 requests an hour from one address"
