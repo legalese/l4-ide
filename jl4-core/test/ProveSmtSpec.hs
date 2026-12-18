@@ -177,8 +177,9 @@ spec = describe "L4.Prove.Smt" $ do
       normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
 
   -- Two names can print as the same text (`y _` prints as `y`), and a section GIVEN, an ASSUME or a
-  -- field is neither in the printed text of a definition nor among the definitions at the top of a
-  -- module, so a reference written `y` that resolves to one reads as the library's. The recognition
+  -- field is neither in the printed text of a definition nor among the definitions of the environment
+  -- (the outermost Decides of its modules), so a reference written `y` that resolves to one reads as the
+  -- library's. The recognition
   -- therefore also asks what every name in a definition resolves to. Each case below takes the
   -- typechecked library, makes the readings of `y` in `is leap year` (all three, written as they
   -- were, so the text is the library's) resolve to the thing named, and asks whether the library's

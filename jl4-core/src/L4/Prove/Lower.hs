@@ -169,8 +169,9 @@ data ProveEnv = ProveEnv
     -- definition it reaches the library's own ('isLibraryDate')
   }
 
--- | The definitions at the top of the modules of an environment. For the tests of
--- the recognition of the library's @Date@.
+-- | The definitions of an environment, the outermost @Decide@s of its modules
+-- ('foldTopLevelDecides', see 'resolvesToKnown' for what that takes). For the
+-- tests of the recognition of the library's @Date@.
 proveDecides :: ProveEnv -> Map Unique (Decide Resolved)
 proveDecides env = env.peDecides
 
@@ -868,9 +869,9 @@ dayFacts st = case reverse st.lsAxioms of
 -- 'libraryDateDefinitions' (a plain natural-language annotation in square brackets
 -- and the white space between words left out, a name or a string compared exactly:
 -- 'normalisedText'). And every name in the definition, the whole of it, must be
--- bound to a binder the definition defines itself, to a definition at the top of a
--- module that passes the same checks, or to a builtin on 'libraryDateBuiltins', by
--- unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
+-- bound to a binder the definition defines itself, to a definition in @decides@ (the
+-- outermost @Decide@s of the modules) that passes the same checks, or to a builtin
+-- on 'libraryDateBuiltins', by unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
 -- two names can print alike (@`y _`@ prints as @y@) and a section @GIVEN@ or an
 -- @ASSUME@ is in no printed text. A name or a module does not say what a
 -- definition does, and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any
@@ -939,8 +940,18 @@ libraryDateBuiltins = Set.fromList
 --
 -- 1. a binder that the definition itself defines: its head, its inputs, and every
 --    name defined inside it (@WHERE@ and @LET@ names with their inputs);
--- 2. a definition at the top of a module, in @decides@, which 'libraryDateBuiltinsUsed'
---    then checks in turn;
+-- 2. a definition in @decides@, which 'libraryDateBuiltinsUsed' then checks in turn.
+--    @decides@ is 'foldTopLevelDecides' of each module, which is
+--    @Optics.foldMapOf Optics.gplate@ (Syntax.hs): it takes the outermost @Decide@s,
+--    that is, any @Decide@ that is not inside another one, wherever it sits, so it
+--    is not only those written at the top of a module or a section. Measured on
+--    2026-12-18 with a throwaway unit test: a @Decide@ in a section is taken, so is
+--    the name a @LET@ binds in a directive (@#EVAL LET lv BE 1 IN lv@), and neither a
+--    @WHERE@ nor a @LET@ local of a rule is. (A @Decide@ nested in an @ASSUME@ or a
+--    @DECLARE@ would be taken the same way, by the code; none was built.) That is
+--    harmless today: each one taken is checked like any other, by text and by
+--    resolution, and none is in scope of the five, whose references resolve to
+--    definitions of their own module or an import;
 -- 3. a builtin on 'libraryDateBuiltins', by unique.
 --
 -- A reference to a binder or a definition must also be written as that binder or
