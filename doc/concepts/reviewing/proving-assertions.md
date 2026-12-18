@@ -325,7 +325,7 @@ A `value` is typed:
 - a number is an exact fraction in lowest terms, `{"num": 1, "den": 3}`, with the sign on `num`; a whole number has `"den": 1`; it is never a decimal;
   `num` and `den` are integers of any size, which some readers of JSON round: JavaScript's `JSON.parse` turns an integer larger than 2<sup>53</sup> into the nearest number it can hold, so read them with a parser that keeps big integers if your values can be that large;
 - a date is `{"date": {"day": 4, "month": 7, "year": 2027}}`: its three parts are whole numbers, plain JSON integers and not fractions, and the year can be zero or negative;
-- a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key.
+- a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key; a `JUST` has no field name to give, so its `fields` is a list of its one value, `{"constructor": "JUST", "fields": [{"num": 2, "den": 1}]}`, and `NOTHING` has no `fields` key.
 
 In `premises`, `satisfiable` is `true` when the premises held at a sample point (then the other keys are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say.
 `smt_sha256` is the hash of the question asked about them, the same text `--emit-smt` writes to the `-premises` file.

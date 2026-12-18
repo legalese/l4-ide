@@ -2332,6 +2332,23 @@ datesSpec bin = describe "dates" $ do
       unwords (rowFor 124 sout) `shouldSatisfy` ("counterexample: m = NOTHING" `isInfixOf`)
       unwords (rowFor 130 sout) `shouldSatisfy` ("counterexample: i = JUST OF (Item OF " `isInfixOf`)
 
+    it "writes the counterexample of a JUST and of a NOTHING in --json: the JUST's one value in a list, and NOTHING with no fields" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", "--json", maybeFixture]
+      let rs = jsonRecords sout
+          valueOfInput r = jsonAt ["value"] (case jsonAt ["witness"] r of
+            Aeson.Array xs | (x : _) <- toList xs -> x
+            _ -> Aeson.Null)
+      case valueOfInput (recordAt 123 rs) of
+        v@(Aeson.Object _) -> do
+          jsonAt ["constructor"] v `shouldBe` Aeson.String (T.pack "JUST")
+          case jsonAt ["fields"] v of
+            Aeson.Array xs -> length xs `shouldBe` 1
+            other -> expectationFailure ("JUST has no list of fields: " <> show other)
+        other -> expectationFailure ("no value: " <> show other)
+      let nothing = valueOfInput (recordAt 124 rs)
+      jsonAt ["constructor"] nothing `shouldBe` Aeson.String (T.pack "NOTHING")
+      jsonAt ["fields"] nothing `shouldBe` Aeson.Null
+
     it "refutes a CONSIDER that has no branch for NOTHING, and the evaluator agrees that it raises" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", maybeFixture]
       verdictOf 127 sout `shouldBe` "refuted"
