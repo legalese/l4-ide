@@ -182,6 +182,38 @@ if (mrootAt >= 0) {
   PLUGIN_SOURCE = "./" + rel.split(path.sep).join("/");
 }
 
+// legalese/legal-formalization-resources no longer carries a bundle: its
+// marketplace lists l4-computational-law from legalese/l4-ide `main`
+// (plugins/l4-computational-law; its PR #24), and Thomas ruled on 2026-12-18
+// that this generator must not update it. An <outdir> or a --marketplace-root in
+// a git clone of that repository, under any folder name, is refused before
+// anything is written. The test reads the clone's remotes, so a fork of it is
+// refused too; a copy that is not a git clone is not recognised.
+const RETIRED_HOST = "legal-formalization-resources";
+function inCloneOfRetiredHost(p) {
+  let dir = p;
+  while (!fs.existsSync(dir) && path.dirname(dir) !== dir)
+    dir = path.dirname(dir);
+  try {
+    return execFileSync("git", ["-C", dir, "remote", "-v"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).includes(RETIRED_HOST);
+  } catch {
+    return false;
+  }
+}
+for (const [what, dir] of [
+  ["<outdir>", OUT],
+  ["--marketplace-root", MROOT],
+])
+  if (dir && inCloneOfRetiredHost(dir))
+    refuse(
+      `${what} ${dir} is in a clone of legalese/${RETIRED_HOST}, which lists ` +
+        `l4-computational-law from legalese/l4-ide main and no longer carries a bundle; nothing was changed. ` +
+        `Change the plugin in legalese/l4-ide, under plugins/l4-computational-law on main.`,
+    );
+
 // An <outdir> that holds files is emptied only if it is a bundle this generator
 // wrote. "Looks like one" needs ALL THREE of: a plugin.json (either manifest)
 // whose `name` is the plugin's; a README.md whose first line is exactly the
