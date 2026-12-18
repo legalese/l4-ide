@@ -5,7 +5,10 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 import L4.Evaluate.ValueLazy as Lazy
+import qualified L4.Lexer as Lexer
 import L4.Syntax
+import qualified L4.TypeCheck.Environment as TCEnv
+import L4.TypeCheck.Environment.TH (builtinUri)
 import qualified L4.TypeCheck.Types as TC
 
 import Data.Char
@@ -88,7 +91,22 @@ instance LayoutPrinter Name where
   printWithLayout n = printWithLayout (rawName n)
 
 instance LayoutPrinter Resolved where
-  printWithLayout r = printWithLayout (getActual r)
+  printWithLayout r = case getActual r of
+    -- A built-in's name is not text a user wrote, so it is not quoted for being
+    -- a keyword: the built-in type variable is called `A`, which is a keyword,
+    -- and every built-in polymorphic type would print it in backticks (`FOR ALL
+    -- `A` LIST OF `A``) where the checker's messages and the editor's completion
+    -- details show it bare. Where a built-in is source (FETCH, ENV, POST, and
+    -- LIST at a type's head) the bare keyword is the syntax. A name that a user
+    -- wrote and that spells a keyword refers to something of the user's own, and
+    -- keeps its backticks.
+    MkName _ (NormalName t) | uniqueIsBuiltin (getUnique r) -> pretty (quoteUnlessIdentifier t)
+    n -> printWithLayout n
+
+-- | Is this the unique of a built-in? Every built-in lives in the synthetic
+-- 'builtinUri' module ('L4.TypeCheck.Environment.TH').
+uniqueIsBuiltin :: Unique -> Bool
+uniqueIsBuiltin u = u.moduleUri == builtinUri
 
 instance LayoutPrinter RawName where
   printWithLayout = \ case
@@ -112,7 +130,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
     -- source keeps them apart with layout; on one line only brackets will do.
     -- (Measured: `PAIR OF (PAIR OF NUMBER, NUMBER), (PAIR OF NUMBER, NUMBER)`
     -- checks.)
-    TyApp _ n ps -> printWithLayout n <> case ps of
+    TyApp _ n ps -> typeHead n <> case ps of
       [] -> mempty
       params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded params))
     -- `FUNCTION FROM … AND … TO …` needs no brackets: its separators are
@@ -122,7 +140,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
         <+> "TO" <+> printWithLayout ty
     Forall _ vals ty -> "FOR ALL" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout vals))
         <+> printWithLayout ty
-    InfVar _ raw uniq -> printWithLayout raw <> pretty uniq
+    -- A generated name is not source, so it is not quoted for being a keyword:
+    -- an inference variable seeded with `A` prints as `A74`, and not as
+    -- `` `A`74 ``. A seed that needs its backticks for another reason keeps
+    -- them: `` `the thing`2 ``, `` `1st`8 ``.
+    InfVar _ raw uniq -> pretty (quoteUnlessIdentifier (rawNameToText raw)) <> pretty uniq
 
   parensIfNeeded :: LayoutPrinterWithName a => Type' a -> Doc ann
   parensIfNeeded t = case t of
@@ -130,6 +152,15 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
     TyApp _ _ []  -> printWithLayout t
     InfVar{}      -> printWithLayout t
     _             -> surround (printWithLayout t) "(" ")"
+
+-- | The head of a type application. `LIST` is a keyword, and the parser reads it
+-- as a name here and nowhere else ('L4.Parser.tyApp' reads a type's head with
+-- @tokenAsName (TKeywords TKList) <|> name@), so it is printed bare here, as every
+-- corpus type spells it, and quoted like any other keyword everywhere else.
+typeHead :: LayoutPrinterWithName a => a -> Doc ann
+typeHead n
+  | rawNameToText (rawName (getName n)) == "LIST" = "LIST"
+  | otherwise = printWithLayout n
 
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
@@ -153,7 +184,7 @@ prettyTypeForDisplay ty = docText (goDisplayTy naming ty)
 collectTypeNameTexts :: Type' Resolved -> [Text]
 collectTypeNameTexts = \ case
   Type _          -> []
-  TyApp _ n ps    -> docText (printWithLayout n) : concatMap collectTypeNameTexts ps
+  TyApp _ n ps    -> docText (typeHead n) : concatMap collectTypeNameTexts ps
   Fun _ args ty'  -> concatMap (collectTypeNameTexts . ontType) args <> collectTypeNameTexts ty'
   Forall _ vs ty' -> map (docText . printWithLayout) vs <> collectTypeNameTexts ty'
   InfVar {}       -> []
@@ -184,7 +215,7 @@ displayTypeVarNames =
 goDisplayTy :: Map Int Text -> Type' Resolved -> Doc ann
 goDisplayTy m = \ case
   Type _ -> "TYPE"
-  TyApp _ n ps -> printWithLayout n <> case ps of
+  TyApp _ n ps -> typeHead n <> case ps of
     [] -> mempty
     params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayTy m) params))
   Fun _ args ty' ->
@@ -629,6 +660,13 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       printWithLayout n
     Lam        _ given expr ->
       printWithLayout given <+> "YIELD" <+> printWithLayout expr
+    -- FETCH/ENV survive type checking as ordinary applications of their builtin
+    -- names ('L4.TypeCheck.desugarUnaryOpToFunction'), and 'carameliseNode'
+    -- only un-desugars the operators in 'builtinUnaryFunctions'. Printing them
+    -- as applications yields `ENV OF "HOME"`, but ENV and FETCH are *keywords*
+    -- with a prefix grammar, so that never re-parses.
+    App        _ n [e] | Just kw <- prefixKeywordBuiltin (rawName (getName n)) ->
+      kw <+> parensIfNeeded e
     App        _ n es -> printWithLayout n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
@@ -722,8 +760,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       "FETCH" <+> printWithLayout e
     Env _ e ->
       "ENV" <+> printWithLayout e
+    -- One argument per line, indented past POST. 'L4.Parser.postExpr' reads
+    -- each of the three as a full `indentedExpr`, and on a single line the
+    -- first one's mixfix chain swallows the other two — leaving nothing for
+    -- argument 2, which then fails against whatever follows the POST. Measured:
+    -- `POST "url" "hdr" body` on one line is rejected, the same three tokens on
+    -- their own indented lines are accepted. `parensIfNeeded` in addition,
+    -- because an application argument (`JSONENCODE OF (…)`) needs brackets.
     Post _ e1 e2 e3 ->
-      "POST" <+> printWithLayout e1 <+> printWithLayout e2 <+> printWithLayout e3
+      hang 2 $ vcatHard
+        [ "POST", parensIfNeeded e1, parensIfNeeded e2, parensIfNeeded e3 ]
     Concat _ exprs ->
       "CONCAT" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
     AsString _ e ->
@@ -1189,7 +1235,22 @@ instance LayoutPrinter Address where
     in "&" <> pretty a <> "@" <> pretty fileName
 
 quoteIfNeeded :: Text.Text -> Text.Text
-quoteIfNeeded n = case Text.uncons n of
+quoteIfNeeded n
+  -- A bare word that spells a reserved word lexes as that KEYWORD, not as a
+  -- name: a function written `LESS` in backticks printed as `DECIDE LESS a b
+  -- IS`, which the parser rejects with "unexpected LESS, expecting
+  -- identifier". `LIST` is quoted like any other keyword; only a type's head
+  -- prints it bare, see 'typeHead'.
+  | Map.member n Lexer.keywords = quote n
+  | otherwise = quoteUnlessIdentifier n
+
+-- | 'quoteIfNeeded' for every reason but being a keyword: a name that is not
+-- made of letters, digits and underscores, or does not start with a letter.
+-- The name of a built-in, and the seed of an inference variable, are printed
+-- with this one: neither is text a user wrote, so neither has backticks of its
+-- own to keep.
+quoteUnlessIdentifier :: Text.Text -> Text.Text
+quoteUnlessIdentifier n = case Text.uncons n of
   Nothing -> n
   Just (firstChar, _)
     -- If the identifier doesn't start with alpha, it must be quoted
@@ -1256,6 +1317,21 @@ prettyConj cnj (d:ds) =
 -- turns into a failure, so 'group' keeps the vertical rendering.
 vcatHard :: [Doc ann] -> Doc ann
 vcatHard = concatWith (\ x y -> x <> hardline <> y)
+
+-- | Builtins that survive type checking as an @App@ of their own name, but
+-- whose surface syntax is a prefix KEYWORD rather than @f OF x@. 'carameliseNode'
+-- restores the operators listed in 'L4.Desugar.builtinUnaryFunctions' (only
+-- @NOT@); FETCH and ENV are desugared the same way but are not on that list, so
+-- the printer has to recognise them here or emit @ENV OF "HOME"@, which the
+-- lexer reads as the keyword ENV followed by a stray OF.
+prefixKeywordBuiltin :: RawName -> Maybe (Doc ann)
+prefixKeywordBuiltin r
+  | t == nameText TCEnv.fetchName = Just "FETCH"
+  | t == nameText TCEnv.envName   = Just "ENV"
+  | otherwise                     = Nothing
+  where
+    t = rawNameToText r
+    nameText = rawNameToText . rawName
 
 -- | 'pretty' for a text that may hold line breaks, which a group keeps: 'pretty'
 -- turns each into a soft @line@, which a group flattens to a space. Outside a

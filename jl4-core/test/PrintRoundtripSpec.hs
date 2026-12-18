@@ -19,12 +19,15 @@ import Base
 import qualified Data.Text as T
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.Annotation (emptyAnno)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy (AssertionOutcome (..), EvalDirectiveResult (..), EvalDirectiveValue (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParserWithHintPass)
 import L4.Print (prettyLayout)
+import L4.Syntax (Name (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
 import Test.Hspec
@@ -54,6 +57,8 @@ spec = do
     -- Bare, `AT start WHERE start MEANS 0 WITH` does not parse: the WHERE ends
     -- the start where the parser wants a WITH.
     roundtrips "a #TRACE whose start is a WHERE, in brackets" ["#TRACE `the duty` AT (", ") WITH\n  PARTY Alice"] traceWhereSrc
+    -- A type's head is the one place where LIST, a keyword, is printed bare.
+    roundtrips "a type headed by LIST, bare" ["LIST OF NUMBER"] listTypeSrc
   -- Layouts that break lines, standing where something else is on the line
   -- before them or where a group (an AND, OR, RAND or ROR opens one) would
   -- flatten their line breaks. These cases pin no text: they hold the printer
@@ -73,6 +78,10 @@ spec = do
     keepsMeaning "a name qualified with the section it is in" sectionQualifiedSrc
     keepsMeaning "a name qualified with a section that encloses the section it is used in" nestedSectionQualifiedSrc
     keepsMeaning "a § with no name between two sections" bareSectionSrc
+    keepsMeaning "a function named like a keyword" keywordNameSrc
+    keepsMeaning "a function named LIST" listFunctionSrc
+    keepsMeaning "a section named LIST" listSectionSrc
+    keepsMeaning "a field named LIST" listFieldSrc
   -- A tree that checks is no proof that it is the same one. The printed text is
   -- read back and printed again, and the two prints have to be the same text.
   describe "prettyLayout output reads back as the tree it was printed from" $ do
@@ -80,6 +89,40 @@ spec = do
     readsBackAsItself "the same, with a name that Alpha and Beta both define" emptiedBareSectionNamedSrc
     readsBackAsItself "a § with no name whose first content is a subsection" bareThenSubsectionsSrc
     readsBackAsItself "a section with a name and nothing of its own, then a § with no name" namedThenBareSectionSrc
+  describe "prettyLayout names" $ do
+    let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
+    it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
+      inferenceVariable "A" `shouldBe` "A74"
+    it "puts backticks round a seed with a space in it, or that does not start with a letter" $ do
+      inferenceVariable "the thing" `shouldBe` "`the thing`74"
+      inferenceVariable "1st" `shouldBe` "`1st`74"
+    -- The built-in type variable is called A, which is a keyword. A built-in's
+    -- name is not text a user wrote, so it has no backticks; a name that a user
+    -- wrote and that spells a keyword does.
+    let polymorphic unique =
+          let name = MkName emptyAnno (NormalName "A")
+              typeVariable = Def unique name
+              list = Ref (MkName emptyAnno (NormalName "LIST")) unique (MkName emptyAnno (NormalName "LIST"))
+           in Forall emptyAnno [typeVariable] (TyApp emptyAnno list [TyApp emptyAnno (Ref name unique name) []]) :: Type' Resolved
+        builtin = MkUnique 'b' 1 builtinUri
+        written = MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))
+    it "prints the type variable of a built-in polymorphic type as it is, without backticks" $
+      prettyLayout (polymorphic builtin) `shouldBe` "FOR ALL A LIST OF A"
+    it "keeps the backticks of a type variable that a user wrote and that spells a keyword" $
+      prettyLayout (polymorphic written) `shouldBe` "FOR ALL `A` LIST OF `A`"
+    it "names the type of a built-in function in a checker message with its type variable bare" $
+      -- A function of the module called JUST makes the name ambiguous with the
+      -- built-in, and the message gives both types.
+      case checkWithImports (vfsFromList []) builtinTypeInMessageSrc of
+        Left errs -> expectationFailure ("did not check at all: " <> show errs)
+        Right r ->
+          T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)
+            `shouldSatisfy` T.isInfixOf "JUST (predefined) of type FOR ALL A FUNCTION FROM A TO MAYBE OF A"
+  -- These reach the network, so they are checked and printed, and the printed
+  -- module is checked again, but not run.
+  describe "prettyLayout output re-checks (it is not run: it reaches the network)" $ do
+    rereadsChecked "ENV and FETCH" ["ENV \"HOME\"", "FETCH \"https://example.com/api\""] envFetchSrc
+    rereadsChecked "POST with three arguments" [] postSrc
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -145,6 +188,22 @@ readsBackAsItself name src =
               expectationFailure $
                 "the printed module reads back as another tree:\n--- printed ---\n" <> T.unpack printed
                   <> "\n--- printed again ---\n" <> T.unpack printedAgain
+
+-- | Check @src@, which has to check without an error; print it as @l4 batch@
+-- does; check the printed module, which has to check without an error too; and
+-- find every @mustContain@ fragment in the printed text. Nothing is run.
+rereadsChecked :: String -> [T.Text] -> T.Text -> Spec
+rereadsChecked name mustContain src =
+  it ("rereads " <> name) $
+    checkedWithoutError "source" src >>= \ case
+      Nothing -> pure ()
+      Just r -> do
+        let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+        void $ checkedWithoutError "printed module" printed
+        for_ mustContain $ \needle ->
+          unless (needle `T.isInfixOf` printed) $
+            expectationFailure $
+              "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
 
 -- | Assert that @src@ parses, its 'prettyLayout' contains every @mustContain@
 -- fragment, and that printed output parses again. A pure re-parse check catches
@@ -935,4 +994,111 @@ namedThenBareSectionSrc = T.unlines
   , "y MEANS `Alpha`.x"
   , ""
   , "#ASSERT y EQUALS 1"
+  ]
+
+-- | FETCH and ENV are keywords with a prefix grammar. The checker turns each
+-- into an application of a builtin, which printed as @ENV OF "HOME"@.
+envFetchSrc :: T.Text
+envFetchSrc = T.unlines
+  [ "DECIDE `home directory` IS"
+  , "  ENV \"HOME\""
+  , ""
+  , "DECIDE `the page` IS"
+  , "  FETCH \"https://example.com/api\""
+  ]
+
+-- | POST takes three arguments, each read as a whole expression. Printed on one
+-- line, an argument that is an application stops the parser at its OF, and three
+-- names are read as one chain that runs on into the next definition.
+postSrc :: T.Text
+postSrc = T.unlines
+  [ "DECIDE url IS \"https://httpbin.org/post\""
+  , "DECIDE headers IS \"Content-Type: application/json\""
+  , "DECIDE body IS \"{}\""
+  , ""
+  , "DECIDE `post three names` IS"
+  , "  POST"
+  , "    url"
+  , "    headers"
+  , "    body"
+  , ""
+  , "DECIDE `post a string` IS"
+  , "  POST"
+  , "    \"https://httpbin.org/post\""
+  , "    \"\""
+  , "    \"{\\\"test\\\": \\\"data\\\"}\""
+  , ""
+  , "DECIDE `post a list` IS"
+  , "  POST"
+  , "    \"https://httpbin.org/post\""
+  , "    \"Content-Type: application/json\""
+  , "    (JSONENCODE (LIST \"item1\", \"item2\", \"item3\"))"
+  ]
+
+-- | A name that spells a keyword has to keep its backticks.
+keywordNameSrc :: T.Text
+keywordNameSrc = T.unlines
+  [ "GIVEN a IS A NUMBER"
+  , "      b IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LESS` a b IS a MINUS b"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`use it` n MEANS `LESS` n 1"
+  , ""
+  , "#ASSERT `use it` 5 EQUALS 4"
+  ]
+
+-- | LIST is a keyword, and the parser takes it as a name only at the head of a
+-- type. A function written `LIST` printed as @DECIDE LIST n IS@, which does not
+-- parse.
+listFunctionSrc :: T.Text
+listFunctionSrc = T.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LIST` n IS n PLUS 1"
+  , ""
+  , "#ASSERT `LIST` 2 EQUALS 3"
+  ]
+
+listSectionSrc :: T.Text
+listSectionSrc = T.unlines
+  [ "§ `LIST`"
+  , "x MEANS 1"
+  , ""
+  , "§ Other"
+  , "y MEANS `LIST`.x PLUS 1"
+  , ""
+  , "#ASSERT y EQUALS 2"
+  ]
+
+listFieldSrc :: T.Text
+listFieldSrc = T.unlines
+  [ "DECLARE Holder HAS"
+  , "  `LIST` IS A NUMBER"
+  , ""
+  , "GIVEN h IS A Holder"
+  , "GIVETH A NUMBER"
+  , "DECIDE `get` h IS h's `LIST`"
+  , ""
+  , "#ASSERT `get` (Holder 4) EQUALS 4"
+  ]
+
+listTypeSrc :: T.Text
+listTypeSrc = T.unlines
+  [ "GIVEN xs IS A LIST OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `len` xs IS 1"
+  ]
+
+-- | A function of the module called JUST: the name is ambiguous with the
+-- built-in JUST, and the checker's message names the built-in's type.
+builtinTypeInMessageSrc :: T.Text
+builtinTypeInMessageSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE JUST x IS x"
+  , ""
+  , "#EVAL JUST 1"
   ]
