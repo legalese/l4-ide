@@ -19,20 +19,20 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Char (isDigit)
 import Data.Foldable (toList)
-import Data.List (find, isInfixOf, isPrefixOf, sort)
+import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Maybe (fromMaybe)
 import System.Directory
-  ( createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
+  ( copyFile, createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
   , makeAbsolute, setOwnerExecutable, setPermissions )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode (..))
@@ -56,7 +56,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
-  datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture,
+  datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
   datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
@@ -83,6 +83,7 @@ datesCaptureFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "captur
 datesCaptureFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturefaithful.l4"
 datesCaptureMonthsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonths.l4"
 datesCaptureMonthsFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonthsfaithful.l4"
+datesLibPathFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "libpath.l4"
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
 datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
@@ -176,7 +177,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
-           , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture
+           , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
            , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
@@ -2044,6 +2045,58 @@ datesSpec bin = describe "dates" $ do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
       code `shouldBe` ExitSuccess
       verdictOf line sout `shouldBe` "proved"
+
+  -- The same edit made in daydate.l4 itself, which a JL4_LIBRARY_PATH can put in place of the library
+  -- compiled in. The test copies this checkout's libraries to a directory of its own, edits the copy of
+  -- daydate.l4 by a text replacement (and fails if the text it edits has changed), and runs the same
+  -- file three times: with an unedited copy, with the edited one, and with the library compiled in.
+  it "does not read the library's Date from a JL4_LIBRARY_PATH whose daydate.l4 has a reading bound to a section GIVEN" $ withZ3 $ do
+    withSystemTempDirectory "l4-prove-libpath" \tmp -> do
+      libraries <- makeAbsolute (".." </> "jl4-core" </> "libraries")
+      names <- filter (".l4" `isSuffixOf`) <$> listDirectory libraries
+      forM_ names \n -> copyFile (libraries </> n) (tmp </> n)
+      original <- TE.decodeUtf8 <$> BS.readFile (tmp </> "daydate.l4")
+      let leapOld = T.unlines
+            [ "GIVEN year  IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "@nlg %year% is a leap year"
+            , "`is leap year` MEANS"
+            , "            y MODULO 4   EQUALS 0"
+            , "    AND NOT y MODULO 100 EQUALS 0"
+            , "    OR      y MODULO 400 EQUALS 0"
+            , "    WHERE"
+            , "      y MEANS FLOOR year"
+            ]
+          leapNew = T.unlines
+            [ "§§ `Leap years`"
+            , "    GIVEN y IS A NUMBER TYPICALLY 1"
+            , ""
+            , "GIVEN year  IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "@nlg %year% is a leap year"
+            , "`is leap year` MEANS"
+            , "            `y _` MODULO 4   EQUALS 0"
+            , "    AND NOT y MODULO 100 EQUALS 0"
+            , "    OR      `y _` MODULO 400 EQUALS 0"
+            , "    WHERE"
+            , "      `y _` MEANS FLOOR year"
+            ]
+      unless (leapOld `T.isInfixOf` original) $
+        expectationFailure "the `is leap year` of daydate.l4 is not the text this test edits: update the test"
+      parent <- getEnvironment
+      let withLibrary dir = Just (("JL4_LIBRARY_PATH", dir) : filter ((/= "JL4_LIBRARY_PATH") . fst) parent)
+      -- an unedited copy of the libraries first: the claim is proved there, so the copy is not what refuses it
+      Output codeCopy soutCopy _ <- runL4WithEnv (withLibrary tmp) bin ["prove", "--solver", "z3", datesLibPathFixture]
+      codeCopy `shouldBe` ExitSuccess
+      verdictOf 10 soutCopy `shouldBe` "proved"
+      BS.writeFile (tmp </> "daydate.l4") (TE.encodeUtf8 (T.replace leapOld leapNew original))
+      Output code sout _ <- runL4WithEnv (withLibrary tmp) bin ["prove", "--solver", "z3", datesLibPathFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 10 sout `shouldBe` "unknown"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    Output codeEmbedded soutEmbedded _ <- runL4EmbeddedOnly bin ["prove", "--solver", "z3", datesLibPathFixture]
+    codeEmbedded `shouldBe` ExitSuccess
+    verdictOf 10 soutEmbedded `shouldBe` "proved"
 
   it "still reads a copy whose annotations are other words as the library's" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnWordedFixture]
