@@ -48,7 +48,7 @@ The examples in `assets/examples/` show shapes. Take every fact, number and rule
 ## What passing means
 
 **"Passes the language server" means: `l4 check` reports `ok`, no Error and no Warning diagnostic, and with tests, every `#ASSERT` satisfied and none refused.**
-`l4 check` runs the same checks as `jl4-lsp`, but its `ok` is true and its exit code is 0 for a file that carries Warning diagnostics (a non-exhaustive `CONSIDER`, a deprecated `ASSUME`).
+`l4 check` runs the same checks as `jl4-lsp`, but its `ok` is true and its exit code is 0 for a file that carries Warning diagnostics (a non-exhaustive `CONSIDER`, for one).
 So neither `ok` nor the exit code is the question; the diagnostics are.
 Run the checker in this skill:
 
@@ -69,7 +69,7 @@ It does not judge `#TRACE` outcomes, and a passing run shows that the file is we
 That is what the discriminating examples and a second reading are for.
 
 Keep the re-cut to constructs the brief allows.
-`ASSUME` is deprecated, so the examples here use rule `GIVEN` only.
+The examples here give every input with a rule's `GIVEN`; an `ASSUME` is for an assertion meant for `l4 prove`, which checks it for every value of the input.
 
 ## Two kinds of finding
 

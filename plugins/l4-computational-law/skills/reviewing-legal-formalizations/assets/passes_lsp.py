@@ -5,7 +5,7 @@ usage: python3 -I passes_lsp.py [--run] FILE.l4 ...
        python3 -I passes_lsp.py --selftest
 
 Why this exists. `l4 check --json` reports "ok": true for a file that carries Warning
-diagnostics (a non-exhaustive CONSIDER, a deprecated ASSUME) and its exit code is 0 for them
+diagnostics (a non-exhaustive CONSIDER, for one) and its exit code is 0 for them
 too, so "ok" and the exit code are not the question to ask. This script reads every
 diagnostic's Severity and Code. A file PASSES when `l4 check` says ok, has no Error and no
 Warning diagnostic, and (with --run) every #ASSERT is satisfied and none is refused.
