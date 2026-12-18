@@ -164,8 +164,8 @@ for anything here -- give it a spelling nothing else is using.
 
 When several functions have the name, as the prelude's two `max` do, the error lists each one with its type: see [A function named in an action](../errors/README.md#a-function-named-in-an-action).
 Give the placeholder another name, one that nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``.
-Where the field holds a value that can be compared, which is a number, a text, a date, a list or a `MAYBE` of such a type, or a record, whose fields are not looked into, a use of the refused name later in the same rule, in its `PROVIDED` or after `HENCE`, is a use of the placeholder, and draws no error of its own.
-A use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST`, finds both and draws `check/ambiguous-identifier`, and so does the same name in a later action under `HENCE` whose field holds a function.
+A use of `sum` in the rule's `PROVIDED` may draw errors of its own, because the name still means the function as well as the placeholder.
+Write the new spelling wherever the rule means the placeholder, and those errors go with the refusal.
 
 A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.
 If an input of the rule has the same name as a definition at the top of the file, the name is ambiguous in the action as it is in the rest of the rule, and `l4 check` says so (`check/ambiguous-identifier`): rename one of the two.

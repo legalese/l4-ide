@@ -1193,14 +1193,9 @@ Give the placeholder a name that nothing else in scope uses.
 [A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
 The positions are those of the prelude's own source, and change when it does.
 
-Where the field's type is settled and holds no function, which is a number, a text, a date, a list or a `MAYBE` of such a type, or a record, whose fields are not looked into, a use of the refused name later in the same rule, in its `PROVIDED` or after `HENCE`, is a use of the placeholder, and draws no error of its own.
-This holds for any name refused here, whatever the function is: one the file defines, a rule's input, a `WHERE` local, or an imported one.
-A later use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST` or the argument of a function that takes a value of any type, finds both and draws `check/ambiguous-identifier`.
-So does the same name in a later action under `HENCE` whose field holds a function: it is refused, and it finds the placeholder as well as the function.
-Where the field holds a function or a `LIST OF` functions, or its type is a type parameter of the action's type that is not settled when the action is read, the name is left as it was written, and a later use of it is the function, as it is anywhere else.
-The rule's `GIVETH` settles the type parameter when it names a type that holds no function: with `GIVETH A DEONTIC Actor (Act OF NUMBER)` and a function `count`, `MUST hand count`, `pair count 5` and `pair 5 count` are all bound.
-It does not settle it where it names a type that holds a function, where it leaves the parameter open (`GIVEN a IS A TYPE` and `Act OF a`), or for the action of a rule that has no `GIVETH`: there `MUST hand count` and `pair count 5` are not bound, and `pair 5 count`, where the `5` settles the parameter, is bound.
-An action under the `HENCE` or `LEST` of such a rule gets the action type that the rule's own action made, unless that has a type variable of the rule in it, so `MUST hand 5` followed by `HENCE MUST hand count PROVIDED count > 0` draws the refusal alone.
+`l4 check` reports the refusal at the name.
+A use of the name in the rule's `PROVIDED` may draw errors of its own, because the name still means the function as well as the placeholder.
+If the use means the placeholder, give it a spelling that nothing else in scope uses, as the error says, and write it that way wherever the rule means the placeholder: the refusal and those errors go.
 
 ---
 
