@@ -2,6 +2,7 @@
   // import CopyButton from './copy-button.svelte'
   import type { UserTurnChip } from '$lib/stores/ai-chat.svelte'
   import type { CloudToolChip } from '$lib/stores/cloud-chat'
+  import { splitLabelledBlock } from './labelled-block'
 
   let {
     content,
@@ -34,6 +35,10 @@
      *  prompt. A subtle icon in the bubble's top right corner. */
     rollback?: { title: string; onClick: () => void } | null
   } = $props()
+
+  // A block for the model only shows as its label.
+  const block = $derived(splitLabelledBlock(content))
+  const text = $derived(block ? block.rest : content)
 </script>
 
 {#snippet toolIcon()}
@@ -82,11 +87,20 @@
         </svg>
       </button>
     {/if}
-    {#if (chips && chips.length > 0) || tools.length > 0}
+    {#if block || (chips && chips.length > 0) || tools.length > 0}
       <!-- Echo the staged-context chips captured at submit time. Same
            mild gray fill / layout as the input strip so the bubble
            reads as "this is what I sent you". -->
       <div class="user-chips" role="list" aria-label="Attached context">
+        {#if block}
+          <span
+            class="user-chip label"
+            role="listitem"
+            title="Instructions sent with this prompt"
+          >
+            <span class="chip-name">{block.label}</span>
+          </span>
+        {/if}
         {#each chips ?? [] as chip, i (i)}
           <span
             class="user-chip"
@@ -158,7 +172,9 @@
         {/each}
       </div>
     {/if}
-    <pre class="user-text">{content}</pre>
+    {#if text}
+      <pre class="user-text">{text}</pre>
+    {/if}
     <!-- <div class="user-copy">
       <CopyButton getText={() => content} />
     </div> -->
@@ -237,6 +253,11 @@
     font-size: 11px;
     color: var(--vscode-descriptionForeground);
     max-width: 220px;
+  }
+  /* Instructions sent with the prompt: a pill with their label. */
+  .user-chip.label {
+    padding: 2px 8px;
+    border-radius: 999px;
   }
   /* MCP servers: like a file chip, without the fill. */
   .user-chip.tool {
