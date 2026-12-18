@@ -464,7 +464,7 @@ A claim that is also false at a point where the rule makes a date can still be r
 **A `Date` that is not the library's.**
 `Date` counts the days before a month with a rule, `` `Months since year start to days` ``, that calls itself once for each month, which `l4 prove` does not follow.
 So it reads `Date` in closed form only when `Date` and every definition it reaches print as the five definitions of the library do (the number versions of `Date`, `` `Months since year start to days` ``, `` `Days in month` ``, `` `is leap year` `` and `` `Months in a year` ``), and not by the name of the module.
-What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out; a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included.
+What is compared is the printed text of each definition, with a natural-language annotation in square brackets (one with no `[`, backtick, double quote or backslash in it) and the white space between words left out; a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included.
 If all five match, `Date` is read in closed form, for every month.
 If one differs, `Date` is read as it is written, like any rule of yours: where it still reaches `` `Months since year start to days` `` that is refused as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or a three-number `Date` of your own in a file with no `daydate`) it is read as written, and proved and refuted as the evaluator would say ([dates-own-daydate](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/dmy.l4)).
 

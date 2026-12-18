@@ -139,11 +139,28 @@ spec = describe "L4.Prove.Smt" $ do
       normalisedText hidden `shouldBe` hidden
     it "reads a string as it is, a backslash taking the character after it, so a bracket or a quote in it is its own" $ do
       normalisedText "x \"a [b] \\\" c\"  y" `shouldBe` "x \"a [b] \\\" c\" y"
-    it "drops an annotation up to the first `]` and no further, so that one that ends early leaves its `]` in the text" $ do
+    it "leaves out a plain annotation, up to its first `]`" $ do
       normalisedText "x [a b] y" `shouldBe` "x y"
-      normalisedText "x [a \\] b] y" `shouldBe` "x b] y"
-      normalisedText "x [a \\] b] y" `shouldSatisfy` Text.isInfixOf "]"
-    it "drops an annotation that is never closed to the end, which leaves a text that is not the library's" $
-      normalisedText "x [abc def" `shouldBe` "x"
+      normalisedText "x [the date %day%/%month%/%year%] y" `shouldBe` "x y"
+      normalisedText "x [a b] [c] y" `shouldBe` "x y"
+    -- The printer writes an annotation's `]` as `\]` and not its `[`, so an annotation can hold a `]`
+    -- and then a `[`. The second version left out up to the first `]` (the escaped one) and then
+    -- started again at the `[` inside the annotation, which took the annotation's own closing `]`
+    -- with it, and left text of the annotation in the place of code.
+    it "does not leave out an annotation that holds a `[`, a backtick, a double quote or a backslash: its `[` stays in the text" $ do
+      let forged = "GIVEN x [a \\] + monthDays [ b] y"
+      normalisedText forged `shouldBe` "GIVEN x [a \\] + monthDays y"
+      normalisedText forged `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a \\] b] y" `shouldBe` "x [a \\] b] y"
+      normalisedText "x [a [ b] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a `b] + c [ d] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a \"b] + c [ d] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a discount of 50\\\\] y" `shouldBe` "x [a discount of 50\\\\] y"
+    it "keeps a `[` that is never closed" $
+      normalisedText "x [abc def" `shouldBe` "x [abc def"
+    -- (the second version read this as no annotation at all, so a copy carrying it was read as the
+    -- library's; harmless there, but it is the same cut that took code in the forged text above)
+    it "does not read an annotation that holds a `]` and a `[` as if it were not there" $
+      normalisedText "GIVEN x [the \\] [ date] y" `shouldNotBe` normalisedText "GIVEN x y"
     it "keeps the text of a definition that has no annotation, name or string as the words of it" $
       normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"

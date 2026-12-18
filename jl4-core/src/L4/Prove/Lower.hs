@@ -834,7 +834,7 @@ dayFacts st = case reverse st.lsAxioms of
 -- proof about @Date@ is a proof about the day number of a date
 -- ('dayNumberDeclarations'). That is the library's meaning only if the library's
 -- definitions are what is reached, so every definition @Date@ reaches must read
--- as one of 'libraryDateDefinitions' by its printed text (a natural-language
+-- as one of 'libraryDateDefinitions' by its printed text (a plain natural-language
 -- annotation in square brackets and the white space between words left out, a name
 -- or a string compared exactly: 'normalisedText'), and all five must be reached: a
 -- name or a module does not say what a definition does, and @JL4_LIBRARY_PATH@ can
@@ -875,16 +875,38 @@ isLibraryDate decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
 -- whatever is in them: a @[@ or a @]@ in a name is a character of the name, and a
 -- run of spaces in one is part of it.
 --
+-- Only a PLAIN annotation is left out: a @[@, then text with none of @[@, a
+-- backtick, a double quote or a backslash in it, up to the first @]@. Anything
+-- else that begins with a @[@ is not left out: the @[@ stays in the text as a
+-- character, and so does what follows, which is read as text; a @[@ with no @]@
+-- after it stays too. The library's five definitions have annotations of letters,
+-- spaces, @%name%@ and @/@ only (daydate.l4), so they are left out, and every
+-- other kind is kept in the text, where the library's has no @[@, @]@, backslash
+-- or backtick from an annotation, so that text does not match.
+--
 -- Why this cannot hide code. The printer writes a @[@ outside a name and a string
--- only to open an annotation ('L4.Print.inlineNlgOf'), and writes the annotation's
--- own @]@ as @\\]@, so the first @]@ after that @[@ is at or before the
--- annotation's last character: what is left out is part of an annotation, and
--- nothing after it. A @]@ that ends it early (a name in the annotation that has
--- one) leaves what follows in the text, with the annotation's real @]@, which the
--- library's definitions do not have, so the text does not match and the
--- definition is not read as the library's. (Reading a name or a string as one
--- thing is what the first version did not do: a @[@ in one name and a @]@ in a
--- later one left out everything between them, code among it.)
+-- only to open an annotation ('L4.Print.inlineNlgOf'), and then writes the
+-- annotation's text with every @]@ in it as @\\]@ (an escape pair already in the
+-- text is stepped over, a lone trailing backslash is doubled), a reference to a
+-- name as @%name%@ with the name in backticks if it needs them, and one @]@ to
+-- close it ('L4.Print.escapeInlineNlgText'). So a plain annotation, with no
+-- backslash and no backtick in it, has no @]@ in it at all: the first @]@ after
+-- its @[@ is the printer's closing one, and what is left out lies entirely inside
+-- that one annotation. An annotation that is not plain is not left out at all.
+-- Inside one that is kept, a @[@ is read again as an opening: it can leave out
+-- a plain stretch up to the first @]@ after it, which can only be the closing @]@
+-- of the annotation that holds it (a @]@ before that would be escaped, with a
+-- backslash, so the stretch would not be plain), so it leaves out text of that
+-- annotation and no more; and the @[@ that opened that annotation is in the text,
+-- so the text is not the library's. (The first version dropped everything from a
+-- @[@ to the next @]@, across names, and a refuter hid a changed Date behind a
+-- @[@ in one name and a @]@ in a later one. The second dropped to the first @]@
+-- of an annotation, which is the escaped one, so an annotation holding @] ... [@
+-- could let text of the annotation stand where code is, and swallow its own
+-- closing @]@.)
+-- (Decided by Claude 2026-12-18, pending Meng's review: a faithful copy whose
+-- annotation has a @[@, a backslash, a backtick or a double quote is not
+-- recognised, and its Date is refused as recursion.)
 normalisedDefinition :: Decide Resolved -> Text
 normalisedDefinition = normalisedText . prettyLayout
 
@@ -897,7 +919,10 @@ normalisedText = Text.pack . render . outside . Text.unpack
     [] -> []
     '`' : cs -> let (name, rest) = break (== '`') cs in Chunk ('`' : name <> take 1 rest) : outside (drop 1 rest)
     '"' : cs -> let (str, rest) = quoted cs in Chunk ('"' : str) : outside rest
-    '[' : cs -> Gap : outside (drop 1 (dropWhile (/= ']') cs))
+    '[' : cs
+      | (content, ']' : rest) <- break (== ']') cs
+      , not (any (`elem` ("[`\"\\" :: String)) content) -> Gap : outside rest
+      | otherwise -> Chunk "[" : outside cs
     c : cs
       | isSpace c -> Gap : outside cs
       | otherwise -> Chunk [c] : outside cs
