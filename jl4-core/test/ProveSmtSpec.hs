@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | The SMT-LIB2 text @l4 prove@ emits: names escape injectively, and a script
 -- that declares a symbol twice is caught before any solver sees it (audit of
@@ -5,6 +7,8 @@
 -- z3 accepted the duplicate binder, and a FALSE assertion was "proved").
 module ProveSmtSpec (spec) where
 
+import Control.Monad (forM_)
+import Data.Foldable (toList)
 import Data.List (nub)
 import qualified Data.Text as Text
 import Test.Hspec
@@ -12,10 +16,16 @@ import Test.Hspec
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
-import L4.Prove.Lower (Obligation (..), Sort (..), normalisedText, proofSampleValues, sampleValues)
+import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
+import L4.Prove.Lower
+  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
-import L4.Syntax (Expr (..), Lit (..))
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, RawName (..), Resolved (..), Unique, getOriginal, getUnique, rawName)
+import L4.TypeCheck.Types (CheckResult (..))
+import qualified L4.TypeCheck.Environment as TC
 
 spec :: Spec
 spec = describe "L4.Prove.Smt" $ do
@@ -121,7 +131,8 @@ spec = describe "L4.Prove.Smt" $ do
                        , SList [ SList [Atom "l4_x", SList [Atom "/", SList [Atom "-", Atom "1"], Atom "3"]]
                                , SList [Atom "|l4.goal|", Atom "false"] ] ]
 
-  -- How `l4 prove` compares a definition with the library's `Date` (see 'normalisedText'): the
+  -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
+  -- 'normalisedText'; what the names in it are bound to is tested below): the
   -- printed text, a natural-language annotation in square brackets and the white space between
   -- words left out, a name between backticks and a string between quotes exactly as they are. The
   -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
@@ -164,3 +175,83 @@ spec = describe "L4.Prove.Smt" $ do
       normalisedText "GIVEN x [the \\] [ date] y" `shouldNotBe` normalisedText "GIVEN x y"
     it "keeps the text of a definition that has no annotation, name or string as the words of it" $
       normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
+
+  -- Two names can print as the same text (`y _` prints as `y`), and a section GIVEN, an ASSUME or a
+  -- field is neither in the printed text of a definition nor among the definitions at the top of a
+  -- module, so a reference written `y` that resolves to one reads as the library's. The recognition
+  -- therefore also asks what every name in a definition resolves to. Each case below takes the
+  -- typechecked library, makes the readings of `y` in `is leap year` (all three, written as they
+  -- were, so the text is the library's) resolve to the thing named, and asks whether the library's
+  -- `Date` is still recognised.
+  describe "what the names in the library's Date resolve to" $ do
+    let withTarget extra = checkedEnv ("IMPORT daydate\n\n" <> extra)
+        recognised env rewrite = libraryDatesOf (Map.map rewrite (proveDecides env))
+        -- the readings of `y` in each `is leap year`, resolved to the unique given
+        toUnique u = \case
+          MkDecide a b hd@(MkAppForm _ h _ _) body
+            | headText h == "is leap year" -> MkDecide a b hd (fmap (retarget u) body)
+          d -> d
+        retarget u = \case
+          Ref w _ o | rawName w == NormalName "y" -> Ref w u o
+          r -> r
+        headText r = case rawName (getOriginal r) of
+          NormalName t -> t
+          _ -> ""
+        retargetBuiltin from to = \case
+          MkDecide a b hd@(MkAppForm _ h _ _) body
+            | headText h == "is leap year" -> MkDecide a b hd (fmap (\case { Ref w u o | u == from -> Ref w to o; r -> r }) body)
+          d -> d
+        -- the unique of the one thing the program defines as y
+        definedAs :: Module Resolved -> IO Unique
+        definedAs m = case [ getUnique r | r@(Def _ n) <- toList m, rawName n == NormalName "y" ] of
+          [u] -> pure u
+          us -> expectationFailure ("expected one definition of y, found " <> show (length us)) >> fail "no unique"
+    it "recognises the library's Date, and the builtins it refers to are the ones listed" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      Set.size (libraryDatesOf (proveDecides env)) `shouldBe` 1
+      libraryDatesBuiltinsUsed (proveDecides env) `shouldBe` libraryDateBuiltins
+    it "does not recognise it when a reading of a local resolves to a section GIVEN" $ do
+      (env, m) <- withTarget "§ `S`\n    GIVEN y IS A NUMBER TYPICALLY 1\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to an ASSUME" $ do
+      (env, m) <- withTarget "ASSUME y IS A NUMBER\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to a field of a record" $ do
+      (env, m) <- withTarget "DECLARE Pt HAS y IS A NUMBER\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to a definition that is not the library's" $ do
+      (env, m) <- withTarget "GIVETH A NUMBER\ny MEANS 1\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a builtin that is not listed stands where FLOOR is, written as FLOOR" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      recognised env (retargetBuiltin TC.floorUnique TC.ceilingUnique) `shouldBe` Set.empty
+      recognised env (retargetBuiltin TC.floorUnique TC.dateYearUnique) `shouldBe` Set.empty
+    -- The argument that the printed text and the resolution check together fix what every name is
+    -- bound to uses that, within each of the five definitions, the names the definition defines are
+    -- all different, and none can print as another (a name that begins or ends with an underscore
+    -- prints as its first run of keywords). This checks it of each.
+    it "defines, in each of the five definitions, names that are all different and print as they are written" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      let ds = [ d | d <- Map.elems (proveDecides env), normalisedDefinition d `elem` libraryDateDefinitions ]
+      length ds `shouldBe` 5
+      forM_ ds \d -> do
+        let defs = nub [ (getUnique r, rawName n) | r@(Def _ n) <- toList d ]
+            texts = [ t | (_, NormalName t) <- defs ]
+        length texts `shouldBe` length defs
+        length (nub texts) `shouldBe` length texts
+        texts `shouldSatisfy` all (\t -> not (Text.isPrefixOf "_" t) && not (Text.isSuffixOf "_" t))
+    it "recognises it where a reading resolves to the local, as a faithful copy does (the control of the cases above)" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      recognised env id `shouldSatisfy` ((== 1) . Set.size)
+
+-- | A program, typechecked with the embedded libraries, as the environment `l4 prove` builds.
+checkedEnv :: Text.Text -> IO (ProveEnv, Module Resolved)
+checkedEnv src = case checkWithImports (vfsFromList []) src of
+  Left errs -> expectationFailure (show errs) >> fail "did not check"
+  Right r -> do
+    r.tcdSuccess `shouldBe` True
+    pure (mkProveEnv (r.tcdModule : [ ri.riTypeChecked.program | ri <- r.tcdResolvedImports ]) r.tcdEntityInfo, r.tcdModule)

@@ -60,8 +60,10 @@
 -- that condition decided by Claude 2026-12-18, pending review: see R-V7 of the
 -- verification spec).
 -- The library's @Date day month year@ is lowered in closed form where it and every
--- definition it reaches are the library's by their printed text ('isLibraryDate'):
--- its own body calls a rule that calls itself. Any other @Date@ is read as it is
+-- definition it reaches are the library's: each has the library's printed text, and
+-- each name in it is bound to a binder it defines itself, to a definition checked in
+-- turn or to a builtin on a fixed list ('isLibraryDate'): its own body calls a rule
+-- that calls itself. Any other @Date@ is read as it is
 -- written, as a rule is: a refusal as recursion if it still reaches that rule, and
 -- as written if it does not. A REFUSE of a DATE (the library's @YMD@ has one, and so
 -- can a rule of the user's in an imported file) is a point where the question is not
@@ -118,6 +120,12 @@ module L4.Prove.Lower
   , definedSymbol
   , sameSymbol
   , normalisedText
+  , proveDecides
+  , libraryDatesOf
+  , libraryDateBuiltins
+  , libraryDatesBuiltinsUsed
+  , libraryDateDefinitions
+  , normalisedDefinition
   ) where
 
 import Base
@@ -161,6 +169,33 @@ data ProveEnv = ProveEnv
     -- definition it reaches the library's own ('isLibraryDate')
   }
 
+-- | The definitions at the top of the modules of an environment. For the tests of
+-- the recognition of the library's @Date@.
+proveDecides :: ProveEnv -> Map Unique (Decide Resolved)
+proveDecides env = env.peDecides
+
+-- | The heads of the definitions among these that are the library's @Date day
+-- month year@ ('isLibraryDate'). For the tests, which rewrite a definition and
+-- ask whether it is still recognised.
+libraryDatesOf :: Map Unique (Decide Resolved) -> Set Unique
+libraryDatesOf decides = Set.fromList
+  [ getUnique r
+  | d@(MkDecide _ _ (MkAppForm _ r [_, _, _] _) _) <- Map.elems decides
+  , nameOf r == "Date"
+  , isLibraryDate decides d
+  ]
+
+-- | The builtins that the library's five definitions refer to, found in the
+-- definitions of these, so empty where none is recognised. 'libraryDateBuiltins'
+-- is what they are claimed to be, and a test compares the two.
+libraryDatesBuiltinsUsed :: Map Unique (Decide Resolved) -> Set Unique
+libraryDatesBuiltinsUsed decides = Set.unions
+  [ used
+  | d@(MkDecide _ _ (MkAppForm _ r [_, _, _] _) _) <- Map.elems decides
+  , nameOf r == "Date"
+  , Just used <- [libraryDateBuiltinsUsed decides d]
+  ]
+
 -- A record update is elaborated first, so that it is read as the construction
 -- it means (RECORD-UPDATE-SPEC R3.1); 'lowerObligation' and 'lowerAtoms' do the
 -- same to the expressions they are given.
@@ -183,12 +218,7 @@ mkProveEnv mods0 entities = ProveEnv
       , (i, MkTypedName _ f _ _ Nothing) <- zip [0 ..] fs
       ]
   , peEntities = entities
-  , peDateLibrary = Set.fromList
-      [ getUnique r
-      | d@(MkDecide _ _ (MkAppForm _ r [_, _, _] _) _) <- Map.elems decides
-      , nameOf r == "Date"
-      , isLibraryDate decides d
-      ]
+  , peDateLibrary = libraryDatesOf decides
   }
  where
   mods = map elaborateUpdates mods0
@@ -833,42 +863,130 @@ dayFacts st = case reverse st.lsAxioms of
 -- of January of the year, and the lowering says that in closed form, so that a
 -- proof about @Date@ is a proof about the day number of a date
 -- ('dayNumberDeclarations'). That is the library's meaning only if the library's
--- definitions are what is reached, so every definition @Date@ reaches must read
--- as one of 'libraryDateDefinitions' by its printed text (a plain natural-language
--- annotation in square brackets and the white space between words left out, a name
--- or a string compared exactly: 'normalisedText'), and all five must be reached: a
--- name or a module does not say what a definition does, and @JL4_LIBRARY_PATH@ can
--- give a different @daydate@. Where any does not, @Date@ is not read as the
--- library's but as it is written, like any rule: if it still reaches `Months since
--- year start to days` that is a refusal as recursion, by name, and if it does not
--- (a @Date@ that is @DATE_FROM_DMY day month year@, or one of the user's own in a
--- file with no @daydate@) it is lowered as written, and proved and refuted as the
--- evaluator would say.
--- (Decided by Claude 2026-12-18, pending Meng's review: recognition by text, over
--- a change to the library, which every rule that calls @Date@ would be
--- evaluated through.)
+-- definitions are what is reached, so every definition @Date@ reaches must pass
+-- two checks, and all five must be reached. The printed text must be one of
+-- 'libraryDateDefinitions' (a plain natural-language annotation in square brackets
+-- and the white space between words left out, a name or a string compared exactly:
+-- 'normalisedText'). And every name in the definition, the whole of it, must be
+-- bound to a binder the definition defines itself, to a definition at the top of a
+-- module that passes the same checks, or to a builtin on 'libraryDateBuiltins', by
+-- unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
+-- two names can print alike (@`y _`@ prints as @y@) and a section @GIVEN@ or an
+-- @ASSUME@ is in no printed text. A name or a module does not say what a
+-- definition does, and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any
+-- check fails, @Date@ is not read as the library's but as it is written, like any
+-- rule: if it still reaches `Months since year start to days` that is a refusal as
+-- recursion, by name, and if it does not (a @Date@ that is @DATE_FROM_DMY day month
+-- year@, or one of the user's own in a file with no @daydate@) it is lowered as
+-- written, and proved and refuted as the evaluator would say.
+-- (Decided by Claude 2026-12-18, pending Meng's review: recognition by text and
+-- by resolution, over a change to the library, which every rule that calls @Date@
+-- would be evaluated through.)
 isLibraryDate :: Map Unique (Decide Resolved) -> Decide Resolved -> Bool
-isLibraryDate decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
+isLibraryDate decides = isJust . libraryDateBuiltinsUsed decides
+
+-- | Whether a definition is the library's @Date@ (see 'isLibraryDate'), and if it
+-- is, the builtins the five definitions between them refer to.
+libraryDateBuiltinsUsed :: Map Unique (Decide Resolved) -> Decide Resolved -> Maybe (Set Unique)
+libraryDateBuiltinsUsed decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
   case libraryDateDefinitions of
     dateText : _
       | normalisedDefinition d0 == dateText ->
           -- all five are reached: a name that a definition reads and that is not a
           -- definition at all (an ASSUME of a number where `Months in a year` is 12) is
           -- not checked by what it is, so it must not be one that the five need
-          fmap Set.fromList (reach (Set.singleton (getUnique r0)) [d0] [dateText])
-            == Just (Set.fromList libraryDateDefinitions)
-    _ -> False
+          reach (Set.singleton (getUnique r0)) [d0] [dateText] Set.empty
+    _ -> Nothing
  where
-  reach _ [] acc = Just acc
-  reach seen (MkDecide _ _ _ body : rest) acc =
-    let reachedNow = nubOrd [ u | r <- toList body, let u = getUnique r, Map.member u decides, not (Set.member u seen) ]
-        ds = [ d | u <- reachedNow, Just d <- [Map.lookup u decides] ]
+  reach _ [] acc builtins
+    | Set.fromList acc == Set.fromList libraryDateDefinitions = Just builtins
+    | otherwise = Nothing
+  reach seen (d : rest) acc builtins = do
+    used <- resolvesToKnown decides d
+    let reachedNow = nubOrd [ u | r <- toList d, let u = getUnique r, Map.member u decides, not (Set.member u seen) ]
+        ds = [ d' | u <- reachedNow, Just d' <- [Map.lookup u decides] ]
         texts = map normalisedDefinition ds
-    in if all (`elem` libraryDateDefinitions) texts
-         then reach (seen <> Set.fromList reachedNow) (ds <> rest) (texts <> acc)
-         else Nothing
+    if all (`elem` libraryDateDefinitions) texts
+      then reach (seen <> Set.fromList reachedNow) (ds <> rest) (texts <> acc) (builtins <> used)
+      else Nothing
 
--- | A definition as 'libraryDateDefinitions' reads it: its printed text, with a
+-- | The builtins that the library's five definitions refer to, each by its unique
+-- (never by its name: a name can be written to print as a builtin's). This is
+-- exactly the set they use (measured 2026-12-18 on the daydate.l4 of this tree: a
+-- test compares it with what the five refer to), and the check below accepts a
+-- reference to nothing else that the definitions do not define themselves or reach
+-- as a definition of their own:
+--
+-- * types: @NUMBER@, @BOOLEAN@, @DATE@;
+-- * functions: @FLOOR@, @DATE_SERIAL@, @DATE_FROM_SERIAL@, @DATE_FROM_DMY@;
+-- * the operators, which the type checker resolves to builtins of their own:
+--   @PLUS@, @MINUS@, @TIMES@, @DIVIDED BY@, @MODULO@, @LESS THAN@ (on numbers),
+--   @OR@, @AND@, @NOT@ and @EQUALS@.
+--
+-- (Decided by Claude 2026-12-18, pending Meng's review: a definition that refers
+-- to any other builtin, @CEILING@ for @FLOOR@ say, is not the library's.)
+libraryDateBuiltins :: Set Unique
+libraryDateBuiltins = Set.fromList
+  [ TC.numberUnique, TC.booleanUnique, TC.dateUnique
+  , TC.floorUnique, TC.dateSerialUnique, TC.dateFromSerialUnique, TC.dateFromDMYUnique
+  , TC.plusUnique, TC.minusUnique, TC.timesUnique, TC.divideUnique, TC.moduloUnique
+  , TC.ltNumberUnique, TC.orUnique, TC.andUnique, TC.notUnique, TC.equalsUnique
+  ]
+
+-- | Does every name in this definition, the whole of it (its inputs and their
+-- types, its result type, its head and the names it is also known by, and its
+-- body), resolve to one of three things, and if so which builtins does it use?
+--
+-- 1. a binder that the definition itself defines: its head, its inputs, and every
+--    name defined inside it (@WHERE@ and @LET@ names with their inputs);
+-- 2. a definition at the top of a module, in @decides@, which 'libraryDateBuiltinsUsed'
+--    then checks in turn;
+-- 3. a builtin on 'libraryDateBuiltins', by unique.
+--
+-- A reference to a binder or a definition must also be written as that binder or
+-- definition is declared, letter for letter ('rawName'). Anything else is refused:
+-- a section @GIVEN@, an @ASSUME@, a field of a record, a name from another module
+-- that is not a definition, a builtin that is not on the list, a name that did not
+-- resolve. (Decided by Claude 2026-12-18, pending Meng's review: refusing too much
+-- is the safe direction, and it costs a copy of the library that reads a section
+-- @GIVEN@ or an @ASSUME@ where the library has a definition.)
+--
+-- Why this closes what the printed text leaves open. Two names can print as the
+-- same text (@`y _`@ prints as @y@, 'L4.Print.mixfixHeadKeyword'), and a
+-- section @GIVEN@ is in neither the printed text of a definition nor in
+-- @decides@, so a reference written @y@ could resolve to one while the text read
+-- as the library's. The text says what shape a definition has and what it writes
+-- at each place; this says what each name written is bound to. Together: the
+-- binders a definition defines are written in its text, once each, and the library's
+-- are written under distinct names within a definition (checked of each of the
+-- five, 2026-12-18), so a candidate whose text is the library's has binders that
+-- print distinct names; every name in it is exactly the declared name of a binder
+-- of its own or of a definition checked in turn, or is a builtin by unique; so it
+-- is bound to what the library's is, or the check refuses it. What it leaves to the
+-- resolver is that a name written as a builtin's is bound to that builtin: builtins
+-- are matched by unique and not by the name written beside it. A name that is a
+-- builtin's own can be taken from it only by a binder or a definition of that name,
+-- and those the check sees; a section @GIVEN@ of such a name is an ambiguity error
+-- (tried by the second adversarial pass, 2026-12-18, with @GIVEN FLOOR@).
+resolvesToKnown :: Map Unique (Decide Resolved) -> Decide Resolved -> Maybe (Set Unique)
+resolvesToKnown decides d = fmap mconcat (traverse one rs)
+ where
+  rs = toList d
+  declared :: Decide Resolved -> Map Unique [RawName]
+  declared x = Map.fromListWith (<>) [ (u, [rawName n]) | Def u n <- toList x ]
+  own = declared d
+  one :: Resolved -> Maybe (Set Unique)
+  one = \case
+    Def {} -> Just Set.empty
+    OutOfScope {} -> Nothing
+    Ref w u _
+      | Just ns <- Map.lookup u own, rawName w `elem` ns -> Just Set.empty
+      | Just t <- Map.lookup u decides, Just ns <- Map.lookup u (declared t), rawName w `elem` ns -> Just Set.empty
+      | Set.member u libraryDateBuiltins -> Just (Set.singleton u)
+      | otherwise -> Nothing
+
+-- | A definition as 'libraryDateDefinitions' reads it (this is what the text says;
+-- what each name in it is bound to is 'resolvesToKnown'): its printed text, with a
 -- natural-language annotation (in square brackets) left out and white space
 -- between words as one space. A quoted name (between backticks) and a string
 -- (between double quotes) are read as what they are, character for character,

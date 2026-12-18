@@ -56,6 +56,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
+  datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture,
   datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
@@ -78,6 +79,10 @@ datesDayNumbersCoverageFixture = fixtureDir </> "prove" </> "dates-day-numbers-c
 datesOwnAssumedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "assumed.l4"
 datesOwnBracketsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "brackets.l4"
 datesOwnAnnoBracketFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "annobracket.l4"
+datesCaptureFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capture.l4"
+datesCaptureFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturefaithful.l4"
+datesCaptureMonthsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonths.l4"
+datesCaptureMonthsFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonthsfaithful.l4"
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
 datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
@@ -171,7 +176,10 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
-           , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
+           , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
+           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
            , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
@@ -1998,9 +2006,10 @@ datesSpec bin = describe "dates" $ do
     sout `shouldSatisfy` ("NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
     sout `shouldSatisfy` ("Coverage: NOTHING COVERED; NOT COVERED: `is late`, `is a late number`, `is a late day`." `isInfixOf`)
 
-  -- What `l4 prove` compares is the printed text of each definition: a name is one thing (its
+  -- What `l4 prove` compares is, first, the printed text of each definition: a name is one thing (its
   -- brackets and its spaces are its own), and only a plain natural-language annotation in square
-  -- brackets (no `[`, backtick, quote or backslash in it), and the white space between words, are left out.
+  -- brackets (no `[`, backtick, quote or backslash in it), and the white space between words, are left
+  -- out. (Second, what each name is bound to: the two tests after the next one.)
   it "does not take a `[` in one name and a `]` in another for an annotation's brackets, and so hides nothing that lies between them" $ withZ3 $ do
     -- `Date` of that copy is 1 January 1999 on the 17th of any month under `l4 run` (the first
     -- version read it as the library's and proved that it never is)
@@ -2018,6 +2027,23 @@ datesSpec bin = describe "dates" $ do
     code `shouldBe` ExitFailure 3
     verdictOf 7 sout `shouldBe` "unknown"
     unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+
+  -- A name that prints as the library's is not the library's name: `y _` prints as `y`, and a section
+  -- GIVEN, which is in no printed text, is what a plain `y` resolves to when the local is `y _`. So the
+  -- text of these copies is the library's and what some name in them is bound to is not. Each is
+  -- refused as recursion, by name, and the twin that spells every reading as the local is read as the
+  -- library's. (With only the text compared, the copies were `proved`, where `l4 run` shows the claim
+  -- false at year 100, and at month 39 of 2021.)
+  it "does not read a copy as the library's when a reading of a local in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
+    forM_ [(datesCaptureFixture, 10), (datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf line sout `shouldBe` "unknown"
+      unwords (rowFor line sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    forM_ [(datesCaptureFaithfulFixture, 9), (datesCaptureMonthsFaithfulFixture, 10)] \(fixture, line) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitSuccess
+      verdictOf line sout `shouldBe` "proved"
 
   it "still reads a copy whose annotations are other words as the library's" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnWordedFixture]
@@ -2143,8 +2169,9 @@ datesSpec bin = describe "dates" $ do
 
   -- `Date` goes through `Months since year start to days`, which calls itself once for each month
   -- before the one asked for, and is lowered in closed form only where the definitions it reaches
-  -- are the library's by their printed text. A copy under another module name is; a copy with one
-  -- change, which still reaches that rule, is refused as recursion, by name.
+  -- are the library's: by their printed text, and by what each name in them is bound to. A copy under
+  -- another module name is; a copy with one change, which still reaches that rule, is refused as
+  -- recursion, by name.
   it "knows the library's `Date` by what it says and not by the module it is in, and refuses, as recursion, a copy with a definition changed or standing in for another" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
     code `shouldBe` ExitFailure 2

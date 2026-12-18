@@ -1,0 +1,9 @@
+-- The faithful twin of capture.l4: every reading of the local is the local, so the copy is the
+-- library's and `Date` is read in closed form, and the claim is proved. (A section GIVEN y is in
+-- the copy and read by nothing.)
+IMPORT owncapturefaithful
+
+§ `Claim`
+    GIVEN yr IS A NUMBER
+
+#ASSERT ISINTEGER yr IMPLIES DATE_DAY (Date 1 3 yr) EQUALS 1
