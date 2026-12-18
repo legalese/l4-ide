@@ -545,6 +545,7 @@ Decided by Claude 2026-12-18, pending Meng's review: if a bound is ever added, e
 **Amendment 2026-12-18 to "Dates" (decided by Claude 2026-12-18, pending Meng's review): day numbers.**
 Item 6 of the amendment of 2026-12-17 refused `DATE_SERIAL`, `DATE_FROM_SERIAL`, `Date`, `YMD`, a difference of two dates and a date some days after another.
 Those are read now, in any year, with no window and no flag.
+The last clause of its item 5 ("a rule that has the shape of a comparison with another operator in it (a `PLUS` of a day number, a `MINUS` of two) is refused by name") is superseded as well: such a rule is read, as a number.
 What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEVALUE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, the ledger's time-period questions, the four `EVAL ... AT` forms, `PERIOD_COUNTED_BY`, the sorts `TIME` and `DATETIME`, a date inside a type that contains itself, a `Date` that is not the library's, and `` `Months since year start to days` `` called on its own (recursion).
 `l4 coverage` and the Catala witness gate still refuse `DATE`, and both day-number built-ins with it (`lsNoDates`).
 
@@ -590,15 +591,17 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    A refusal in the file being proved is refused by name as before (`refusalsIn`); the safety analysis does not see an imported module, so only the library's `YMD` reaches this rule, which is a `REFUSE` of a `DATE` with no parameters and no other.
    The cost is that a claim which holds wherever `YMD` makes a date, and that says nothing of where it does not, is `unknown` and not proved; the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) prove it.
 8. **Measurements**, z3 4.8.12 (Ubuntu 24.04's `4.8.12-3.1build1`, in a container, on arm64 and, emulated, on amd64) and z3 4.16.0 (arm64), 2026-12-18, wall seconds of the scripts `--emit-smt` writes, on a host with other jobs running.
-   | shape (real scripts) | 4.16.0 | 4.8.12 arm64 |
-   | --- | --- | --- |
-   | a `YMD` literal, `YMD 2024 2 29` against `DATE_FROM_DMY 29 2 2024` | 0.01 | 0.39 |
-   | `Date d m y` with symbolic arguments, proved to give back the day, month and year | 0.02 | 0.18 |
-   | a date plus a whole number of days, less the date, equals the number | 0.00 | 0.15 |
-   | the days between two dates, not negative when the first is no later | 0.00 | 0.15 |
-   | a day number against a number (`DATE_SERIAL a AT LEAST 719527` is in 1970 or later) | 0.00 | 0.15 |
-   | `DATE_FROM_SERIAL (DATE_SERIAL a) EQUALS a` | 0.00 | 0.15 |
-   | the same claims refuted | 0.00 to 0.02 | 0.15 to 0.30 |
+
+   | shape (real scripts)                                                                | 4.16.0       | 4.8.12 arm64 |
+   | ----------------------------------------------------------------------------------- | ------------ | ------------ |
+   | a `YMD` literal, `YMD 2024 2 29` against `DATE_FROM_DMY 29 2 2024`                  | 0.01         | 0.39         |
+   | `Date d m y` with symbolic arguments, proved to give back the day, month and year   | 0.02         | 0.18         |
+   | a date plus a whole number of days, less the date, equals the number                | 0.00         | 0.15         |
+   | the days between two dates, not negative when the first is no later                 | 0.00         | 0.15         |
+   | a day number against a number (`DATE_SERIAL a AT LEAST 719527` is in 1970 or later) | 0.00         | 0.15         |
+   | `DATE_FROM_SERIAL (DATE_SERIAL a) EQUALS a`                                         | 0.00         | 0.15         |
+   | the same claims refuted                                                             | 0.00 to 0.03 | 0.15 to 0.37 |
+
    The 76 obligations of `dates-day-numbers.l4` take at most 0.15 s on 4.16.0 and 0.34 s on 4.8.12 (sum 1.2 s and 12.8 s), the 30 of `dates-day-arithmetic.l4` at most 0.39 s and 0.32 s, and every verdict is the same on the three (the 4.8.12 amd64 emulation at most 1.09 s).
    Beyond the fixtures, 2,004 claims pinned to one point, each with the value `l4 run` gives it (a grid of `Date` over 10 days, 11 months and 12 years, 60 with fractions, `DATE_FROM_SERIAL` at 48 numbers including negative and fractional ones, `DATE_SERIAL` at the first and last day of every month of 24 years), are all proved on 4.16.0, in 120 s in all; on 4.8.12 (arm64) the 2,004 obligation scripts that `--emit-smt` writes for them are all `unsat`, none over 0.48 s, 398 s in all (z3 alone: the evaluator's check of each proof was run on 4.16.0 only).
    Refutations over a day count or a date that is itself an input are the slow shape on 4.8.12.
@@ -607,6 +610,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    `smt.relevancy=0` made three of those five sat in 0.2 s on 4.8.12 and not the other two, so no solver option is passed.
    One proof gave no answer on either: that 28 February plus a day is in February only in a leap year, with an unpinned year (20 s, both).
    Not measured: cvc5; z3 4.13.0; the arm64 4.16.0 against amd64; any run under a loaded CI host; the unpinned refutations at a longer `--timeout` on 4.8.12.
+
 9. **Encodings tried and not taken**, each measured first on hand-written scripts of the shapes above and then on the real ones, z3 4.8.12 unless said:
    - the day number of a date as a `define-fun` and not an uninterpreted function: every one of 13 shapes written with Hinnant's month arithmetic gave no answer in 10 s, ground ones among them, and 8 of 13 written with the table did (7 of 13 with the form without an era), where the uninterpreted functions, with the facts of that run (before the order and the library `Date` facts of item 3 and 6 were added), left 3 to 5 of 13 unanswered;
    - `civil` written out as Hinnant's `civil_from_days`: 7 of 22 hand-written scripts gave no answer in 10 s and the rest took 8 to 9 s, against 0.66 s; and 20 of 21 real scripts (7 claims, 3 variants) gave no answer in 20 s;

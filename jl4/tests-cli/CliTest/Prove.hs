@@ -1903,10 +1903,10 @@ datesSpec bin = describe "dates" $ do
       unwords (rowFor n sout) `shouldSatisfy` ("YMD refused an out-of-range month or day" `isInfixOf`)
     Output code2 sout2 _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
     code2 `shouldBe` ExitFailure 2
-    verdictOf 102 sout2 `shouldBe` "unknown"
-    unwords (rowFor 102 sout2) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+    verdictOf 119 sout2 `shouldBe` "unknown"
+    unwords (rowFor 119 sout2) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
     -- the same claim, where the day, month and year make a date, is proved
-    verdictOf 97 sout2 `shouldBe` "proved"
+    verdictOf 114 sout2 `shouldBe` "proved"
 
   it "decides the cases of that fixture by itself, with the values the solver was held to" $ do
     Output code sout _ <- runL4 bin ["prove", datesDayNumbersEvaluatedFixture]
@@ -1922,14 +1922,17 @@ datesSpec bin = describe "dates" $ do
   it "refutes a false claim that calls a rule around DATE_FROM_SERIAL, or `Date`, at two different arguments, and proves the true one" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
     code `shouldBe` ExitFailure 2
-    forM_ [34, 39, 44, 47, 52, 57, 62, 67, 72, 77, 79, 84, 92, 97] \n -> verdictOf n sout `shouldBe` "proved"
-    forM_ [31, 37, 42, 49, 54, 59, 64, 69, 74, 81, 86, 89, 94, 99] \n -> do
+    forM_ [51, 56, 61, 64, 69, 74, 79, 84, 89, 94, 96, 101, 109, 114, 128, 137, 140, 143, 149] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [48, 54, 59, 66, 71, 76, 81, 86, 91, 98, 103, 106, 111, 116, 131, 134, 146] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-    -- through a rule, directly and through a local of the rule
-    forM_ [31, 37, 42] \n -> verdictOf n sout `shouldBe` "refuted"
-    forM_ [34, 39, 44] \n -> verdictOf n sout `shouldBe` "proved"
-    sout `shouldSatisfy` ("coverage: 30 #ASSERT: 0 decided by evaluation, not re-proved; 30 obligations: 15 proved (1 vacuous), 14 refuted, 1 unknown" `isInfixOf`)
+    -- through a rule, directly and through a local of the rule, and through `Date`
+    forM_ [48, 54, 59] \n -> verdictOf n sout `shouldBe` "refuted"
+    forM_ [51, 56, 61] \n -> verdictOf n sout `shouldBe` "proved"
+    -- the claims that were refused by name before day numbers were read, each with its own verdict
+    forM_ [128, 137, 140, 143, 149] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [131, 134, 146] \n -> verdictOf n sout `shouldBe` "refuted"
+    sout `shouldSatisfy` ("coverage: 38 #ASSERT: 0 decided by evaluation, not re-proved; 38 obligations: 20 proved (1 vacuous), 17 refuted, 1 unknown" `isInfixOf`)
 
   -- The question whether the premises of an implication can hold is asked when no sample point
   -- meets them. Premises that no input meets, which only what is true of day numbers shows
@@ -1937,13 +1940,13 @@ datesSpec bin = describe "dates" $ do
   -- proof does: the script it runs is the one emitted, and it states them.
   it "states the facts about day numbers in the script that asks whether the premises can hold, as in the one that asks the question" $ withZ3 $ do
     Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
-    verdictOf 108 sout `shouldBe` "proved"
-    unwords (rowFor 108 sout) `shouldSatisfy` ("vacuous: no input satisfies the premises" `isInfixOf`)
+    verdictOf 125 sout `shouldBe` "proved"
+    unwords (rowFor 125 sout) `shouldSatisfy` ("vacuous: no input satisfies the premises" `isInfixOf`)
     withSystemTempDirectory "l4-prove-smt" \dir -> do
       Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
-      obligation <- readFile (dir </> "dates-day-arithmetic-108-1.smt2")
-      premises <- readFile (dir </> "dates-day-arithmetic-108-1-premises.smt2")
+      obligation <- readFile (dir </> "dates-day-arithmetic-125-1.smt2")
+      premises <- readFile (dir </> "dates-day-arithmetic-125-1-premises.smt2")
       forM_ [obligation, premises] \script -> do
         script `shouldSatisfy` ("(declare-fun |l4.civil| (Int) |l4.Date|)" `isInfixOf`)
         script `shouldSatisfy` ("(assert (|l4.cdef| (to_int |l4_s|)))" `isInfixOf`)
@@ -1955,7 +1958,7 @@ datesSpec bin = describe "dates" $ do
     withSystemTempDirectory "l4-prove-smt" \dir -> do
       Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
-      script <- readFile (dir </> "dates-day-arithmetic-34-1.smt2")
+      script <- readFile (dir </> "dates-day-arithmetic-51-1.smt2")
       -- the rule's own facts, over the rule's parameter, written once ...
       script `shouldSatisfy` ("(define-fun |l4fact_the date numbered| ((|l4p_k| Real)) Bool (|l4.cdef| (to_int |l4p_k|)))" `isInfixOf`)
       -- ... and stated at each of its two calls, at its own argument
@@ -1964,7 +1967,7 @@ datesSpec bin = describe "dates" $ do
 
   -- Only `l4 prove` reads a DATE or a day number. `l4 coverage` and the Catala witness gate
   -- share a lowering that refuses both, so what they report is what it was (the same words
-  -- as the release before day numbers were read: measured 2026-12-18).
+  -- as an older `l4` build (version `dev`) gives this file, compared 2026-12-18).
   it "leaves `l4 coverage` refusing a DATE and a day number, as it did" $ do
     Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
     code `shouldBe` ExitFailure 3

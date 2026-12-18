@@ -18,6 +18,23 @@ GIVETH A DATE
   WHERE
     next MEANS k PLUS 1
 
+-- three rules of this file's own that read the day number of a parameter, which `l4 prove`
+-- refused before it read day numbers: a sum of one, a comparison of a sum with another day
+-- number, and a difference of two compared with a number
+GIVEN first IS A DATE
+GIVETH A NUMBER
+`the number of the day` first MEANS DATE_SERIAL first PLUS 0
+
+GIVEN first IS A DATE
+      second IS A DATE
+GIVETH A BOOLEAN
+`is at least a day before` first second MEANS DATE_SERIAL first PLUS 1 AT MOST DATE_SERIAL second
+
+GIVEN first IS A DATE
+      second IS A DATE
+GIVETH A BOOLEAN
+`is no later than, by a difference` first second MEANS DATE_SERIAL first MINUS DATE_SERIAL second AT MOST 0
+
 § `Day arithmetic`
     GIVEN n IS A NUMBER
           s IS A NUMBER
@@ -98,11 +115,35 @@ GIVETH A DATE
 
 #ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12 AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_DAY (YMD y m d) EQUALS d PLUS 1
 
--- and where they may not: the evaluator refuses there, which is not a counterexample
-#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y) IMPLIES DATE_DAY (YMD y m d) EQUALS d
+-- and where they may not (a day that month does not have): the evaluator refuses there, which is not a counterexample
+#ASSERT (ISINTEGER d AND ISINTEGER m AND ISINTEGER y AND m AT LEAST 1 AND m AT MOST 12) IMPLIES DATE_DAY (YMD y m d) EQUALS d
 
 -- premises that no input meets, which only the facts about day numbers show: the day
 -- number 719527 is in 1970, so the question whether they can hold, which `l4 prove` asks
 -- when no sample point meets them, has to state those facts too, or it would be
 -- answered with a date the calendar does not have
 #ASSERT (s EQUALS 719527 AND DATE_YEAR (DATE_FROM_SERIAL s) EQUALS 2000) IMPLIES DATE_DAY (DATE_FROM_SERIAL s) EQUALS 1
+
+-- YMD of the year of any date, on 1 January, is a date
+#ASSERT (DATE_DAY a AT LEAST 1) AND YMD (DATE_YEAR a) 1 1 EQUALS YMD (DATE_YEAR a) 1 1
+
+-- the day number is not always at least 0: it is -1 on 1 January of the year 0
+#ASSERT (DATE_DAY a AT LEAST 1) AND DATE_SERIAL a AT LEAST 0
+
+-- a date made from any day number is not always in a year that is at least 0
+#ASSERT (DATE_DAY a AT LEAST 1) AND DATE_YEAR (DATE_FROM_SERIAL s) AT LEAST 0
+
+-- a date less itself is no days
+#ASSERT (DATE_DAY a AT LEAST 1) AND a MINUS a EQUALS 0
+
+-- a date plus a day is not before it
+#ASSERT (DATE_DAY a AT LEAST 1) AND a PLUS 1 AT LEAST a
+
+-- a rule that is a day number plus 0
+#ASSERT (DATE_DAY a AT LEAST 1) AND `the number of the day` a AT MOST `the number of the day` a
+
+-- a rule that compares a day number plus 1 with another: false for a date and itself
+#ASSERT (DATE_DAY a AT LEAST 1) AND `is at least a day before` a a
+
+-- a rule that compares a difference of two day numbers with a number: true for a date and itself
+#ASSERT (DATE_DAY a AT LEAST 1) AND `is no later than, by a difference` a a

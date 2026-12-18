@@ -420,7 +420,8 @@ IMPORT daydate
 
 Each of these has been checked against `l4 run`: the value the evaluator gives at a point is proved there, and that value plus one is refuted there ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4)), including 1 January 1970, the year 0 and the years before it, 29 February, a fractional day number and a call that raises.
 Day arithmetic is where a solver is slowest, and a refutation over a day count that is itself an input (`(a PLUS n) MINUS a` is at most 29 for every `n` from 0 to 30) can take z3 4.8.12 (the one Ubuntu 24.04 packages) longer than the default 10 seconds: the line is then `unknown (timeout after 10s)`, never a wrong answer, and z3 4.16.0 settles it in under a second.
-Proofs of the same kinds of claim settled on both, and a refutation at a day count or a date you pin does too.
+Proofs of the same kinds of claim settled on both in every case but one that was measured: that 28 February plus a day is in February only in a leap year, for any year, gave neither solver an answer in 20 seconds; refuting it did.
+A refutation at a day count or a date you pin settles on both.
 
 **A rule that refuses.**
 `YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does (see [REFUSE](../../reference/control-flow/REFUSE.md)).
