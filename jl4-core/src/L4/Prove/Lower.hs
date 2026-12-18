@@ -1951,8 +1951,15 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
         -- refuted, a refusal is unknown), and the report says what the
         -- evaluator said there, which is a refusal and not a failure. Its value is
         -- immaterial. Not where DATE is refused,
-        -- and not for a refusal of any other sort, which is refused by name as
-        -- before. (Decided by Claude 2026-12-18, pending Meng's review.)
+        -- and not for a refusal of a sort the lowering reads (a number, a boolean, a
+        -- record), which stops it as before with the reason "out of fragment: this kind
+        -- of expression"; a sort it cannot read (a STRING, a MAYBE) stops it earlier,
+        -- with the reason for that sort. (The rule of no inputs above gets past it, and
+        -- a REFUSE in a local that nothing uses is never read: the check of the file
+        -- then reports the first thing it flags, which is the REFUSE in the two cases
+        -- tests-cli/fixtures/prove/refuse-in-file.l4 pins, unless another finding comes
+        -- earlier in the file.)
+        -- (Decided by Claude 2026-12-18, pending Meng's review.)
         Refuse {} | null params -> do
           noDates <- gets (.lsNoDates)
           s <- maybe (refuse "out of fragment: this kind of expression") (sortOf env) resultTy

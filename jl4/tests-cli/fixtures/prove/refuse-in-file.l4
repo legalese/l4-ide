@@ -1,0 +1,39 @@
+-- A REFUSE in the file being proved, in five shapes, and the reason `l4 prove` gives for each. Each claim is unknown, out of fragment.
+-- Where the lowering stops at a REFUSE it cannot lower (a date refused with an input, a refusal in a branch, a refusal of a number)
+-- the reason is only "this kind of expression". Where it gets past one (a rule of no inputs that is a REFUSE of a DATE lowers to a
+-- placeholder) or never reads one (a refusal in a local that nothing uses), the check of the file names it ("refuses: ...").
+IMPORT daydate
+
+GIVETH A DATE
+`no such date` MEANS REFUSE "no such date"
+
+GIVEN n IS A NUMBER
+GIVETH A DATE
+`date with input` n MEANS REFUSE "no such date for this n"
+
+GIVEN n IS A NUMBER
+GIVETH A DATE
+`date in a branch` n MEANS
+    IF n AT LEAST 0 THEN DATE_FROM_SERIAL n ELSE REFUSE "negative serial"
+
+GIVETH A NUMBER
+`number refusal` MEANS REFUSE "no number"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an unused refusal` n MEANS n
+  WHERE
+    `stop` MEANS REFUSE "an unused refusal"
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL `no such date` EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`date with input` n) EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`date in a branch` n) EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES (n PLUS `number refusal`) AT LEAST 0
+
+#ASSERT (n AT LEAST 0) IMPLIES (`with an unused refusal` n) AT LEAST 0

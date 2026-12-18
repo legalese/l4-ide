@@ -57,7 +57,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
   datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
-  datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture,
+  datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -96,6 +96,7 @@ datesCatalaGateSerialFixture = fixtureDir </> "prove" </> "dates-catala-gate-ser
 datesManyCallsFixture = fixtureDir </> "prove" </> "dates-many-calls.l4"
 expectedOrderScript = fixtureDir </> "prove" </> "expected-scripts" </> "dates-order-14-1.smt2"
 refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
+refuseInFileFixture = fixtureDir </> "prove" </> "refuse-in-file.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -180,7 +181,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
-           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
+           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture
            , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
@@ -2141,7 +2142,7 @@ datesSpec bin = describe "dates" $ do
     sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   -- A REFUSE of a DATE is not only the library's `YMD`: a rule of one's own in an imported file has one
-  -- too, and takes the same path (in the file being proved it is refused by name, as before).
+  -- too, and takes the same path (in the file being proved it is unknown, out of fragment, as before).
   it "reports a point at which a rule of one's own, in an imported file, refuses a date as unknown, naming the refusal" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseImportedFixture]
     code `shouldBe` ExitFailure 3
@@ -2149,6 +2150,19 @@ datesSpec bin = describe "dates" $ do
     unwords (rowFor 10 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
     unwords (rowFor 10 sout) `shouldSatisfy` ("The model refuses to answer: no such date" `isInfixOf`)
     verdictOf 12 sout `shouldBe` "proved"
+
+  -- A claim that needs a rule that refuses, in the file being proved, is unknown, out of fragment, in each of five
+  -- shapes; only the reason differs (the proving-assertions page says it does not always name the refusal): the check
+  -- of the file quotes the REFUSE where the lowering gets past it or never reads it, and where the lowering stops at
+  -- one it cannot lower the reason is only "this kind of expression". Other outcomes exist (the evaluator decides a
+  -- claim that reaches the REFUSE before it needs an input; another finding or another refusal can come first).
+  it "gives unknown, out of fragment, for each of five shapes of a rule that refuses in the file being proved, naming the REFUSE in two" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseInFileFixture]
+    code `shouldBe` ExitFailure 3
+    forM_ [31, 33, 35, 37, 39] \n -> verdictOf n sout `shouldBe` "unknown"
+    unwords (rowFor 31 sout) `shouldSatisfy` ("out of fragment: refuses: no such date" `isInfixOf`)
+    unwords (rowFor 39 sout) `shouldSatisfy` ("out of fragment: refuses: an unused refusal" `isInfixOf`)
+    forM_ [33, 35, 37] \n -> unwords (rowFor n sout) `shouldSatisfy` ("out of fragment: this kind of expression" `isInfixOf`)
 
   -- A script that reads no day number is the script it was: the text `--emit-smt` writes for
   -- dates-order.l4:14 is the text the previous release wrote (committed beside, expected-scripts; the
