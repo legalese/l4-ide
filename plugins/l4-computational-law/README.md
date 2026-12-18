@@ -103,7 +103,7 @@ l4 run path/to/file.l4
 cabal run l4 -- run path/to/file.l4
 ```
 
-If `l4` is not installed, [skills/writing-l4-rules/scripts/install-l4.sh](skills/writing-l4-rules/scripts/install-l4.sh) installs `l4` and `jl4-lsp` in `~/.local/bin` on macOS (Apple silicon) and Linux. A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/validate.sh](skills/writing-l4-rules/scripts/validate.sh).
+If `l4` is not installed, `curl -fsSL https://legalese.com/l4/install.sh | sh` installs `l4` and `jl4-lsp` in `~/.local/bin` on macOS (Apple silicon) and Linux. A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/validate.sh](skills/writing-l4-rules/scripts/validate.sh).
 
 ## Documentation
 

@@ -53,7 +53,7 @@ Then read just those pages, for example `curl -s https://legalese.com/l4/referen
    l4 run file.l4 --json     # the same, as a machine-readable result
    ```
 
-   `l4 run` exits 1 on a type error or a failed `#ASSERT`. An `#ASSERT` that refuses prints `assertion refused:` and exits 0, so look for that text too. `l4 --help` lists the other commands, among them `verify`, `coverage`, `prove`, `render`, `nlg` and `deploy`. If `l4` is not on the PATH, run [scripts/install-l4.sh](scripts/install-l4.sh): it installs `l4` and `jl4-lsp` in `~/.local/bin`. The L4 menu in VS Code also has **Install L4 CLI**, and [scripts/validate.sh](scripts/validate.sh) wraps `l4`.
+   `l4 run` exits 1 on a type error or a failed `#ASSERT`. An `#ASSERT` that refuses prints `assertion refused:` and exits 0, so look for that text too. `l4 --help` lists the other commands, among them `verify`, `coverage`, `prove`, `render`, `nlg` and `deploy`. If `l4` is not on the PATH, install it with `curl -fsSL https://legalese.com/l4/install.sh | sh`, which puts `l4` and `jl4-lsp` in `~/.local/bin`. The L4 menu in VS Code also has **Install L4 CLI**, and [scripts/validate.sh](scripts/validate.sh) wraps `l4`.
 
 5. **Test with examples.** Name example cases and check each with `#EVAL` or `#ASSERT`.
 
