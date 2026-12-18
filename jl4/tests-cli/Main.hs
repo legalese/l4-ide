@@ -4152,7 +4152,7 @@ spec bin = do
 
     it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
       residualOf [lestLayoutRepro] >>= (`shouldBe`
-        "PARTY Buyer MUST payment EXACTLY 100 WITHIN 7 HENCE FULFILLED LEST PARTY Buyer MUST payment EXACTLY 120 WITHIN 14")
+        "PARTY Buyer MUST payment EXACTLY 100 WITHIN 7 HENCE FULFILLED LEST (PARTY Buyer MUST payment EXACTLY 120 WITHIN 14)")
 
     it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
       residualAfterDelivery lestLayoutFixture "sameLine" >>= (`shouldBe`
@@ -4160,11 +4160,11 @@ spec bin = do
 
     it "chains a HENCE written at the nested rule's own clauses after that rule" $
       residualAfterDelivery lestLayoutFixture "henceChain" >>= (`shouldBe`
-        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE PARTY Seller MUST delivery WITHIN 9")
+        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE (PARTY Seller MUST delivery WITHIN 9)")
 
     it "keeps a nested rule's LEST at its own clauses when the outer rule's clauses hang right of them" $
       residualAfterDelivery lestLayoutHanging "hanging" >>= (`shouldBe`
-        "PARTY Buyer MUST payment WITHIN 7 HENCE FULFILLED LEST BREACH BY Buyer")
+        "PARTY Buyer MUST payment WITHIN 7 HENCE FULFILLED LEST (BREACH BY Buyer)")
 
     it "so a missed delivery in that layout is the Seller's breach, not the Buyer's" $ do
       Output code sout _ <- runL4 bin ["run", lestLayoutHanging]
