@@ -43,6 +43,7 @@ else
     echo "Error: Neither 'l4' nor 'cabal' found in PATH"
     echo ""
     echo "Install the l4 CLI either by:"
+    echo "  - Running $(dirname "$0")/install-l4.sh,"
     echo "  - Opening the L4 sidebar in VS Code and picking 'Install L4 CLI', or"
     echo "  - Installing Haskell's cabal build tool and running this from inside"
     echo "    a checkout of https://github.com/legalese/l4-ide"
