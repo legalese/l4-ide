@@ -3,7 +3,12 @@
  *
  * VS Code doesn't expose token colors as CSS variables in webviews,
  * so we read them from the theme JSON file and inject them as
- * --l4-tok-* CSS custom properties.
+ * --l4-tok-* CSS custom properties. The user's own colors win, as they
+ * do in the editor: `editor.tokenColorCustomizations` over the theme's
+ * TextMate colors, and, since the language server colours L4 with
+ * semantic tokens, `editor.semanticTokenColorCustomizations` and the
+ * theme's `semanticTokenColors` over both. `colorSettings` lists the
+ * settings that change them.
  */
 
 import * as vscode from 'vscode'
@@ -88,14 +93,62 @@ interface ThemeTokenColorRule {
   settings?: { foreground?: string; fontStyle?: string }
 }
 
+/** A semantic token colour: a colour, or a style with one. */
+type SemanticColor = string | { foreground?: string }
+
+interface ThemeColors {
+  /** TextMate rules, base theme first: a later rule wins a tie. */
+  rules: ThemeTokenColorRule[]
+  /** Semantic token colours by selector (`variable`, `keyword`, …). */
+  semantic: Record<string, SemanticColor>
+}
+
+/** The settings whose change changes the colours. */
+export const colorSettings = [
+  'workbench.colorTheme',
+  'editor.tokenColorCustomizations',
+  'editor.semanticTokenColorCustomizations',
+] as const
+
 /**
- * Try to read the active theme's JSON file and extract tokenColors.
+ * The semantic token type each L4 colour is drawn with in the editor (the
+ * language server's `standardTokenType`). `identifier` has none: the server
+ * colours every name as a variable.
  */
-function readThemeTokenColors(): ThemeTokenColorRule[] {
+const SEMANTIC_TYPE: Partial<Record<keyof TokenColors, string>> = {
+  keyword: 'keyword',
+  directive: 'macro',
+  string: 'string',
+  number: 'number',
+  variable: 'variable',
+  operator: 'operator',
+}
+
+/** The scopes each shorthand of `editor.tokenColorCustomizations` colours, as VS Code
+ *  maps them (its keyword shorthand leaves `keyword.operator` out, which a scope match
+ *  here cannot say; L4's operators have their own colour anyway). */
+const SHORTHAND_SCOPES: Record<string, string[]> = {
+  comments: ['comment'],
+  strings: ['string'],
+  keywords: ['keyword', 'keyword.control', 'storage'],
+  numbers: ['constant.numeric'],
+  types: ['entity.name.type', 'entity.name.class', 'support.type'],
+  functions: ['entity.name.function', 'support.function'],
+  variables: ['variable', 'entity.name.variable'],
+}
+
+const stripJsonComments = (raw: string) =>
+  raw.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+
+/**
+ * Try to read the active theme's JSON file and extract its token colors.
+ */
+function readThemeTokenColors(): ThemeColors {
+  const none: ThemeColors = { rules: [], semantic: {} }
   const themeId = vscode.workspace
     .getConfiguration('workbench')
     .get<string>('colorTheme')
-  if (!themeId) return []
+  if (!themeId) return none
 
   for (const ext of vscode.extensions.all) {
     const themes = ext.packageJSON?.contributes?.themes as
@@ -108,42 +161,115 @@ function readThemeTokenColors(): ThemeTokenColorRule[] {
 
     const themePath = path.join(ext.extensionPath, match.path)
     try {
-      const raw = fs.readFileSync(themePath, 'utf-8')
       // Handle JSON with comments (JSONC) by stripping them
-      const stripped = raw
-        .replace(/\/\/.*$/gm, '')
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-      const parsed = JSON.parse(stripped) as {
+      const parsed = JSON.parse(
+        stripJsonComments(fs.readFileSync(themePath, 'utf-8'))
+      ) as {
         tokenColors?: ThemeTokenColorRule[]
+        semanticTokenColors?: Record<string, SemanticColor>
         include?: string
       }
 
       let rules = parsed.tokenColors ?? []
+      let semantic = parsed.semanticTokenColors ?? {}
 
       // If the theme includes a base theme, read that too
       if (parsed.include) {
         const basePath = path.join(path.dirname(themePath), parsed.include)
         try {
-          const baseRaw = fs.readFileSync(basePath, 'utf-8')
-          const baseStripped = baseRaw
-            .replace(/\/\/.*$/gm, '')
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-          const baseParsed = JSON.parse(baseStripped) as {
+          const baseParsed = JSON.parse(
+            stripJsonComments(fs.readFileSync(basePath, 'utf-8'))
+          ) as {
             tokenColors?: ThemeTokenColorRule[]
+            semanticTokenColors?: Record<string, SemanticColor>
           }
           // Base rules first, then theme-specific rules override
           rules = [...(baseParsed.tokenColors ?? []), ...rules]
+          semantic = { ...(baseParsed.semanticTokenColors ?? {}), ...semantic }
         } catch {
           // Ignore base theme read errors
         }
       }
 
-      return rules
+      return { rules, semantic }
     } catch {
       // Ignore parse errors, fall through to defaults
     }
   }
-  return []
+  return none
+}
+
+interface TokenColorCustomizations {
+  textMateRules?: ThemeTokenColorRule[]
+  [shorthandOrTheme: string]: unknown
+}
+
+interface SemanticTokenColorCustomizations {
+  enabled?: boolean
+  rules?: Record<string, SemanticColor>
+  [theme: string]: unknown
+}
+
+/**
+ * The user's customizations of a setting that VS Code applies to this theme:
+ * the global ones, then those in its `[Theme Name]` block, which win.
+ */
+function customizationsFor<T extends object>(setting: string): T[] {
+  const all =
+    vscode.workspace
+      .getConfiguration('editor')
+      .get<T & Record<string, unknown>>(setting) ??
+    ({} as T & Record<string, unknown>)
+  const themeId = vscode.workspace
+    .getConfiguration('workbench')
+    .get<string>('colorTheme')
+  const forTheme = themeId ? all[`[${themeId}]`] : undefined
+  return forTheme && typeof forTheme === 'object' ? [all, forTheme as T] : [all]
+}
+
+/** The user's TextMate rules (`editor.tokenColorCustomizations`), in the order they apply. */
+function customTextMateRules(): ThemeTokenColorRule[] {
+  const out: ThemeTokenColorRule[] = []
+  for (const block of customizationsFor<TokenColorCustomizations>(
+    'tokenColorCustomizations'
+  )) {
+    for (const [key, scopes] of Object.entries(SHORTHAND_SCOPES)) {
+      const value = block[key]
+      const foreground =
+        typeof value === 'string'
+          ? value
+          : (value as { foreground?: string } | undefined)?.foreground
+      if (foreground) out.push({ scope: scopes, settings: { foreground } })
+    }
+    out.push(...(block.textMateRules ?? []))
+  }
+  return out
+}
+
+/** The user's semantic colours (`editor.semanticTokenColorCustomizations`), unless off. */
+function customSemanticColors(): Record<string, SemanticColor> | undefined {
+  let out: Record<string, SemanticColor> = {}
+  let enabled: boolean | undefined
+  for (const block of customizationsFor<SemanticTokenColorCustomizations>(
+    'semanticTokenColorCustomizations'
+  )) {
+    if (typeof block.enabled === 'boolean') enabled = block.enabled
+    out = { ...out, ...(block.rules ?? {}) }
+  }
+  return enabled === false ? undefined : out
+}
+
+/**
+ * The colour a semantic token type is given by these selectors: the plain type
+ * (`variable`), or the type for L4 (`variable:l4`), which wins.
+ */
+function semanticColor(
+  colors: Record<string, SemanticColor>,
+  type: string
+): string | undefined {
+  const pick = (c: SemanticColor | undefined) =>
+    typeof c === 'string' ? c : c?.foreground
+  return pick(colors[`${type}:l4`]) ?? pick(colors[type])
 }
 
 /**
@@ -173,9 +299,10 @@ function findColor(
           ruleScope.startsWith(targetScope + '.') ||
           ruleScope.startsWith(targetScope)
         ) {
-          // More specific (longer) rule scope wins
+          // More specific (longer) rule scope wins; of equals, the later
+          // rule, as a theme's rules win over its base's and the user's over both
           const specificity = ruleScope.length
-          if (specificity > bestSpecificity) {
+          if (specificity >= bestSpecificity) {
             bestSpecificity = specificity
             bestColor = rule.settings.foreground
           }
@@ -193,9 +320,9 @@ function findColor(
 export function getTokenColors(): TokenColors {
   const kind = vscode.window.activeColorTheme.kind
   const defaults = defaultsForKind(kind)
-  const rules = readThemeTokenColors()
-
-  if (rules.length === 0) return defaults
+  const theme = readThemeTokenColors()
+  const rules = [...theme.rules, ...customTextMateRules()]
+  const custom = customSemanticColors()
 
   const colors: TokenColors = { ...defaults }
   for (const [tokenType, scopes] of SCOPE_MAP) {
@@ -209,6 +336,17 @@ export function getTokenColors(): TokenColors {
   if (!findColor(rules, SCOPE_MAP.find(([k]) => k === 'directive')![1])) {
     const kwFallback = findColor(rules, ['keyword'])
     if (kwFallback) colors.directive = kwFallback
+  }
+
+  // Semantic colours win, as in the editor: the theme's, then the user's.
+  for (const [tokenType, type] of Object.entries(SEMANTIC_TYPE) as [
+    keyof TokenColors,
+    string,
+  ][]) {
+    const found =
+      (custom && semanticColor(custom, type)) ??
+      semanticColor(theme.semantic, type)
+    if (found) colors[tokenType] = found
   }
 
   return colors

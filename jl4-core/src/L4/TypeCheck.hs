@@ -14,6 +14,7 @@ module L4.TypeCheck
   , isQuantifier
   , prettyCheckError
   , prettyCheckErrorWithContext
+  , prettyMissingPattern
   -- what the merge of 'checkExpr' tells values apart by; exported to be tested
   , headKey
   -- 'severity' is re-exported via @module X@ (it lives in

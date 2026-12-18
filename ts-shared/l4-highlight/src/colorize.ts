@@ -42,13 +42,18 @@ function classifyWord(word: string): L4TokenType {
   return 'identifier'
 }
 
+/** A piece of L4 text, and its kind when it is a token. */
+export interface L4Piece {
+  readonly text: string
+  readonly type?: L4TokenType
+}
+
 /**
- * Tokenize L4 source text into HTML with `tok-{type}` CSS class spans.
- *
- * Consumers provide their own CSS for .tok-keyword, .tok-directive, etc.
+ * Split L4 source text into its tokens and the text between them (spaces and
+ * characters no token covers), in order: joined, the pieces are the text.
  */
-export function colorize(text: string): string {
-  let out = ''
+export function tokenize(text: string): L4Piece[] {
+  const out: L4Piece[] = []
   let i = 0
   while (i < text.length) {
     let matched = false
@@ -58,7 +63,7 @@ export function colorize(text: string): string {
         const t = m[0]
         const type: L4TokenType =
           rawType === 'kwOrIdentifier' ? classifyWord(t) : rawType
-        out += `<span class="tok-${type}">${escapeHtml(t)}</span>`
+        out.push({ text: t, type })
         i += t.length
         matched = true
         break
@@ -66,16 +71,29 @@ export function colorize(text: string): string {
     }
     if (!matched) {
       // Check for operator characters that weren't caught by the regex
-      const ch = text[i]
-      if (L4_OPERATORS.has(ch)) {
-        out += `<span class="tok-operator">${escapeHtml(ch)}</span>`
-      } else {
-        out += escapeHtml(ch)
-      }
+      const ch = text[i]!
+      out.push(
+        L4_OPERATORS.has(ch) ? { text: ch, type: 'operator' } : { text: ch }
+      )
       i++
     }
   }
   return out
+}
+
+/**
+ * Tokenize L4 source text into HTML with `tok-{type}` CSS class spans.
+ *
+ * Consumers provide their own CSS for .tok-keyword, .tok-directive, etc.
+ */
+export function colorize(text: string): string {
+  return tokenize(text)
+    .map((p) =>
+      p.type
+        ? `<span class="tok-${p.type}">${escapeHtml(p.text)}</span>`
+        : escapeHtml(p.text)
+    )
+    .join('')
 }
 
 export { escapeHtml }
