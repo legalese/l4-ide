@@ -400,7 +400,7 @@ In the second, "a day is within the period whether or not `until` includes the l
 
 **Day numbers.**
 A day number counts days from a fixed day: `DATE_SERIAL` of 1 January 1970 is 719527, of 1 January of the year 0 is -1.
-`l4 prove` reads them exactly as `l4 run` does, in any year, so these are proved or refuted over every date:
+`l4 prove` reads them as `l4 run` does, in any year, with one exception that is the evaluator's and not the calendar's (below the list), so these are proved or refuted over every date:
 
 - `DATE_SERIAL` and `DATE_FROM_SERIAL`, which floors its number (`DATE_FROM_SERIAL 719527.5` is 1 January 1970);
 - the days between two dates (`a MINUS b`), the date some days after or before another (`a PLUS 3`, `a MINUS n`), `Day` and `the day after`;
@@ -418,15 +418,27 @@ IMPORT daydate
 #ASSERT ISINTEGER days IMPLIES (start PLUS days) MINUS start EQUALS days
 ```
 
+The exception is `Date`.
+`l4 run` evaluates the library's `Date` by a rule that calls itself once for each month, and stops at a recursion depth of about a million: `Date 1 100000 2020` evaluates, and `Date 1 1000000 2020` stops with `Stack overflow: Recursion depth of 1000000 exceeded`.
+`l4 prove` reads `Date` for every month, and does not count that stop as a counterexample.
+A claim that holds at every month is proved, the months the evaluator cannot count to among them, and the evaluator's own check of the proof is made at months it can ([dates-big-month.l4](../../../jl4/tests-cli/fixtures/prove/dates-big-month.l4)).
+A claim that is false only at such a month is `unknown`, saying that the evaluator stopped at a limit there, and is never a refutation, because the evaluator could not confirm it.
+
 Each of these has been checked against `l4 run`: the value the evaluator gives at a point is proved there, and that value plus one is refuted there ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4)), including 1 January 1970, the year 0 and the years before it, 29 February, a fractional day number and a call that raises.
-Day arithmetic is where a solver is slowest, and a refutation over a day count that is itself an input (`(a PLUS n) MINUS a` is at most 29 for every `n` from 0 to 30) can take z3 4.8.12 (the one Ubuntu 24.04 packages) longer than the default 10 seconds: the line is then `unknown (timeout after 10s)`, never a wrong answer, and z3 4.16.0 settles it in under a second.
-Proofs of the same kinds of claim settled on both in every case but one that was measured: that 28 February plus a day is in February only in a leap year, for any year, gave neither solver an answer in 20 seconds; refuting it did.
+Day arithmetic is where a solver is slowest.
+Every proof in L4's own date fixtures settled on z3 4.8.12 (the one Ubuntu 24.04 packages) and on z3 4.16.0, and two shapes outside them did not.
+Each is `unknown (timeout after 10s)` and never a wrong answer, and the reason for the second was not investigated:
+
+- a refutation over a day count or a date that is itself an input, such as `(a PLUS n) MINUS a` being at most 29 for every `n` from 0 to 30: of five such claims, z3 4.8.12 gave no answer in 20 seconds on four and took 13.8 seconds on the fifth, and z3 4.16.0 settled each in under half a second;
+- a proof about a day count that is twice an input, `(ISINTEGER n) IMPLIES (a PLUS (n TIMES 2)) MINUS a EQUALS n TIMES 2`, and the same with `n PLUS n`: no answer in 60 seconds on z3 4.16.0 or on z3 4.8.12, where the same claim with `n` or with `n PLUS 1` is proved at once.
+
+One more proof gave neither solver an answer in 20 seconds: that 28 February plus a day is in February only in a leap year, for any year; refuting it did.
 A refutation at a day count or a date you pin settles on both.
 
 **A rule that refuses.**
-`YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does (see [REFUSE](../../reference/control-flow/REFUSE.md)).
+`YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does (see [REFUSE](../../reference/control-flow/REFUSE.md)), and so can a rule of your own that is a `REFUSE` of a date, if it is in a file you import ([refuse-imported](../../../jl4/tests-cli/fixtures/prove/refuse-imported/main.l4)); in the file you are proving, a rule that refuses is refused by name.
 A refusal is the rule's own answer, neither true nor false, so `l4 prove` does not count it as a counterexample, and it does not count it as a proof either.
-An assertion that `YMD` can refuse is `unknown`, and the line says at which values: add the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) and it is proved or refuted as any other.
+An assertion that such a rule can refuse is `unknown`, and the line says at which values: add the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) and it is proved or refuted as any other.
 
 **What it refuses, by name.**
 
@@ -434,7 +446,8 @@ An assertion that `YMD` can refuse is `unknown`, and the line says at which valu
 - text read as a date (`DATEVALUE`) and the ledger's questions about a period of time (`EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`);
 - the types `TIME` and `DATETIME`;
 - a date held in a type that contains itself;
-- `Date` of a `daydate` that is not the library's: `Date` counts the days before a month with a rule that calls itself once for each month, which `l4 prove` does not follow, so it knows `Date` by the text of the definitions it reaches and not by the module, and one of your own that differs in any of them is refused as a rule that calls itself.
+- `Date` of a `daydate` that is not the library's: `Date` counts the days before a month with a rule that calls itself once for each month, which `l4 prove` does not follow, so it reads `Date` in closed form only when `Date` and every definition it reaches print as the five definitions of the library do, and not by the name of the module.
+  What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out: a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included, so a copy in which one of the five differs in anything else, a name that differs by a space among it, is refused as a rule that calls itself.
   The rule that `Date` is built on, `` `Months since year start to days` ``, is refused when you call it yourself, for the same reason.
 
 **When the solver takes too long.**

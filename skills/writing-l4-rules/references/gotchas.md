@@ -321,7 +321,8 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 
 [`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) reads dates in any year, and day numbers as `l4 run` does: `DATE_FROM_DMY`, the comparisons of `daydate`, `Date day month year`, `YMD`, a date plus or minus some days, and the days between two dates.
 An assertion that `YMD` can refuse (a day, month and year that make no date) is `unknown`, saying at which values: add the premises that make a date to prove or refute it.
-Over a day count that is itself an input, a refutation can take z3 4.8.12 longer than the default `--timeout`, and a proof about leap years can take any solver longer: either is `unknown (timeout …)`, never a wrong answer.
+Over a day count that is itself an input, a refutation can take z3 4.8.12 longer than the default `--timeout`, and so can a proof about leap years or about a day count that is twice an input (`(a PLUS (n TIMES 2)) MINUS a EQUALS n TIMES 2`, which `n` or `n PLUS 1` in place of `n TIMES 2` does not): each is `unknown (timeout …)`, never a wrong answer.
+`l4 prove` reads `Date` for every month, though `l4 run` stops at a recursion depth of about a million months in `Date`: that stop is not a counterexample, and a claim false only there is `unknown`.
 
 ---
 
