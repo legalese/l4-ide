@@ -89,6 +89,7 @@ spec = do
     readsBackAsItself "the same, with a name that Alpha and Beta both define" emptiedBareSectionNamedSrc
     readsBackAsItself "a § with no name whose first content is a subsection" bareThenSubsectionsSrc
     readsBackAsItself "a section with a name and nothing of its own, then a § with no name" namedThenBareSectionSrc
+    readsBackAsItself "a WHERE on the HENCE operand of an obligation, in an IF branch" whereOnHenceSrc
   describe "prettyLayout names" $ do
     let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
     it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
@@ -1101,4 +1102,26 @@ builtinTypeInMessageSrc = T.unlines
   , "DECIDE JUST x IS x"
   , ""
   , "#EVAL JUST 1"
+  ]
+
+-- | The WHERE belongs to the inner obligation, the HENCE operand. Printed to the
+-- left of that obligation's PARTY, it reads back on the outer one: the module
+-- checks either way, and the second print differs from the first.
+whereOnHenceSrc :: T.Text
+whereOnHenceSrc = T.unlines
+  [ "DECLARE Who IS ONE OF Seller, Buyer"
+  , "DECLARE Act IS ONE OF deliver, pay"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`with a where` lim MEANS"
+  , "  IF lim GREATER THAN 0"
+  , "  THEN PARTY Seller"
+  , "       MUST deliver"
+  , "       WITHIN 3"
+  , "       HENCE PARTY Buyer"
+  , "             MUST pay"
+  , "             WITHIN deadline"
+  , "             WHERE deadline MEANS lim TIMES 2"
+  , "  ELSE FULFILLED"
   ]

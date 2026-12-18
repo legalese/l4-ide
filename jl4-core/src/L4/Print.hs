@@ -715,10 +715,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- of the inner CONSIDER.
     -- Each arm is nested two more columns, which moves every line of the arm
     -- after its first and not the first itself: an arm's later lines must sit
-    -- PAST its WHEN, or they read as the next arm's neighbours. The case that
-    -- needs it is a WHERE under an arm: the `Where` printer breaks its lines at
-    -- the current nesting, so unnested its `WHERE` stood at the WHEN's column,
-    -- which ends the definition, and the arms after it did not parse.
+    -- PAST its WHEN, or they read as the next arm's neighbours. A layout that
+    -- breaks its lines at the current nesting needs it: a WHERE under an arm did,
+    -- until the `Where` printer aligned its lines to where it starts. Unnested,
+    -- its `WHERE` stood at the WHEN's column, which ends the definition, and the
+    -- arms after it did not parse.
     Consider   _ expr branches ->
       hang 2 $ vcatHard $
         ("CONSIDER" <+> printWithLayout expr) : fmap (nest 2 . printWithLayout) branches
@@ -730,8 +731,13 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- `vcatHard`, not `vcat`: a group flattens a plain `vcat` to nothing, and
     -- a hard break keeps the lines ('prettyResidualObligation'). Outside a
     -- group the text is the same.
+    -- `align`: the lines of a WHERE stand where its first line does, and not at
+    -- the nesting of the enclosing statement. A WHERE on the HENCE operand of an
+    -- obligation, in an IF branch, stood to the left of that operand's PARTY, and
+    -- the printed text read back with the WHERE on the outer obligation: it
+    -- checked, and it was another tree.
     Where      _ e1 decls ->
-      vcatHard
+      align $ vcatHard
         [ indent 2 (printWithLayout e1)
         , "WHERE"
         , indent 2 (vcatHard $ fmap printWithLayout decls)
@@ -749,9 +755,9 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "IN"
         , indent 2 (printWithLayout e1)
         ]
-    -- `vcatHard`, not `vcat`, for the reason given at `Where`.
+    -- `vcatHard`, not `vcat`, and `align`, for the reasons given at `Where`.
     Event _ MkEvent {timestamp, party, action} ->
-      vcatHard
+      align $ vcatHard
         [ "PARTY" <+> printWithLayout party
         , "DOES" <+> printWithLayout action
         , "AT" <+> printWithLayout timestamp -- TODO: better timestamp rendering
