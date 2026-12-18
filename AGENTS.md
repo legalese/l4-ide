@@ -31,10 +31,8 @@ Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in sep
 
 Edit `skills/<name>/` here.
 The entries under `.claude/skills/` are symlinks.
-After the edit lands, regenerate the plugin bundle from the intended source commit in the same session.
-The plugin is published from the `plugins/l4-computational-law/` directory of `legalese/legal-formalization-resources`, whose root `.claude-plugin/marketplace.json` is the marketplace.
-Meng ruled on 2026-12-14 that it is published there, after `legalese/l4-plugin`, its earlier home, was found missing (the GitHub API answered 404).
-In a clone of that repository, on a new branch, run `node etc/build-plugin-bundle.mjs <clone>/plugins/l4-computational-law --marketplace-root <clone> --l4-release latest`, review the generated diff and open a PR there.
+The plugin is published from `plugins/l4-computational-law/` on `main`, and `legalese/legal-formalization-resources` lists it from there (its PR #24).
+Thomas ruled on 2026-12-18 that no bundle is generated into that repository any more: `etc/build-plugin-bundle.mjs` refuses an output directory or a `--marketplace-root` in a git clone of it, before it writes anything.
 The generator empties its output directory except for `.git` and does not keep anything else you put there, so regenerating in place deletes your own files too: name only a directory it generated, never the clone's root.
 Before it deletes anything it refuses an output path that contains `..` or is a symbolic link, and, when `--marketplace-root` is given, one that does not lie inside the marketplace root once both paths are resolved.
 It also refuses a directory that holds files unless it is a bundle it generated, which it recognises by a `plugin.json` named `l4-computational-law` and a `README.md` that begins with the title and the "This directory is generated" notice the generator writes, all three together.
