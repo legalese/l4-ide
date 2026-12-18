@@ -59,7 +59,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
   datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
-  maybeFixture, maybeCoverageFixture, maybeSamplesFixture,
+  maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture,
+  polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -107,6 +108,12 @@ refuseNoSortFixture = fixtureDir </> "prove" </> "refuse-no-sort.l4"
 maybeFixture = fixtureDir </> "prove" </> "maybe.l4"
 maybeCoverageFixture = fixtureDir </> "prove" </> "maybe-coverage.l4"
 maybeSamplesFixture = fixtureDir </> "prove" </> "maybe-samples.l4"
+parametricFixture = fixtureDir </> "prove" </> "parametric.l4"
+parametricCoverageFixture = fixtureDir </> "prove" </> "parametric-coverage.l4"
+parametricSamplesFixture = fixtureDir </> "prove" </> "parametric-samples.l4"
+polymorphicFixture = fixtureDir </> "prove" </> "polymorphic.l4"
+polymorphicCoverageFixture = fixtureDir </> "prove" </> "polymorphic-coverage.l4"
+parametricRefusedFixture = fixtureDir </> "prove" </> "parametric-refused.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -197,7 +204,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
            , refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture
-           , maybeFixture, maybeCoverageFixture, maybeSamplesFixture
+           , maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture
+           , polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflibn.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
@@ -220,6 +228,10 @@ verdictOf :: Int -> String -> String
 verdictOf n sout = case rowFor n sout of
   (r : _) -> takeWhile (/= ' ') (dropWhile (== ' ') r)
   [] -> "<no row for line " <> show n <> ">"
+
+-- | The distinct strings of a list.
+nubString :: [String] -> [String]
+nubString = foldr (\x acc -> x : filter (/= x) acc) []
 
 -- | The text after the first occurrence of a phrase in a line of the report, up to
 -- the next " the evaluator": the value a counterexample prints.
@@ -2264,6 +2276,21 @@ datesSpec bin = describe "dates" $ do
         other -> expectationFailure ("no reason: " <> show other)
       jsonAt ["verdict"] (recordAt 90 rs) `shouldBe` Aeson.String (T.pack "proved")
 
+    -- the net under the lowering's laziness: a solver that says "unsat" to everything stands for an encoding that counts a REFUSE as
+    -- defined, and the evaluator's check of the proof must find the point at which it refuses, in each position
+    it "reports as an ENCODING DEFECT a refusal at a sample point where the solver said the claim was proved, in each position" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", refusePositionsFixture]
+        code `shouldBe` ExitFailure 4
+        forM_ [ (89, "negative in an if"), (93, "negative in a branch"), (97, "negative in a consider")
+              , (101, "negative in a where"), (105, "negative in a let"), (109, "negative in an operand")
+              , (113, "negative in an argument"), (117, "never answers") ] \(n, sentence) -> do
+          verdictOf n sout `shouldBe` "ENCODING"
+          unwords (rowFor n sout) `shouldSatisfy` ("the evaluator refuses: The model refuses to answer: " `isInfixOf`)
+          unwords (rowFor n sout) `shouldSatisfy` (sentence `isInfixOf`)
+        -- the controls, where the evaluator never reaches a REFUSE, stay proved
+        forM_ [120, 121, 122, 123, 124] \n -> verdictOf n sout `shouldBe` "proved"
+
     -- `l4 coverage` and the Catala witness gate lower through `lowerAtoms`, which does not read a REFUSE:
     -- what they report is what it was before `l4 prove` read one
     it "leaves `l4 coverage` and the Catala witness gate refusing a REFUSE, in each of three shapes" $ do
@@ -2367,6 +2394,137 @@ datesSpec bin = describe "dates" $ do
       Output _ _ serr <- runL4 bin ["export", "catala", maybeCoverageFixture]
       serr `shouldSatisfy` ("no witness gate for `fee for a maybe` (out of fragment: the parametric type `MAYBE`); its ladder keeps the exhaustive grid" `isInfixOf`)
       serr `shouldSatisfy` ("no witness gate for `fee by a built maybe` (out of fragment: a call to `JUST`); its ladder keeps the exhaustive grid" `isInfixOf`)
+
+  -- A type of one's own that takes parameters (`DECLARE Pair a b HAS ...`, `DECLARE Option a IS ONE OF ...`) is a datatype at each instance
+  -- the file uses, with the parameters in its fields: two instances of one type are two datatypes, and a constructor with no fields is
+  -- the instance its position says.
+  describe "a type that takes parameters" $ do
+    it "proves and refutes over each instance of a record, an enumeration and a type that holds itself, with the evaluator agreeing" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [97, 99, 101, 102, 103, 105, 107, 108, 109, 110, 112, 114, 117] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+      forM_ [98, 100, 104, 106, 113] \n -> do
+        verdictOf n sout `shouldBe` "refuted"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "keeps a Pair OF NUMBER, BOOLEAN and a Pair OF BOOLEAN, NUMBER apart in one claim, each field its own" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      verdictOf 97 sout `shouldBe` "proved"
+      verdictOf 98 sout `shouldBe` "refuted"
+      unwords (rowFor 98 sout) `shouldSatisfy` ("counterexample: p = Pair OF " `isInfixOf`)
+
+    it "gives each instance one datatype, with constructors and selectors of its own" $
+      withSystemTempDirectory "l4-prove-smt" \dir -> do
+        Output code _ _ <- runL4 bin ["prove", parametricFixture, "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        script <- readFile (dir </> "parametric-97-1.smt2")
+        let words' = words (map (\c -> if c `elem` ("()" :: String) then ' ' else c) script)
+            declared = takeWhile (/= "define-fun") (drop 1 (dropWhile (/= "declare-datatypes") words'))
+            selectors = [ w | w <- declared, "_xF_x" `isInfixOf` w ]
+        length selectors `shouldBe` 4
+        length (nubString selectors) `shouldBe` 4
+        length (filter (== "declare-datatypes") words') `shouldBe` 1
+
+    it "reads a constructor with no fields as the instance its position says, and refuses by name where nothing does" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      verdictOf 108 sout `shouldBe` "proved"
+      verdictOf 116 sout `shouldBe` "unknown"
+      unwords (rowFor 116 sout) `shouldSatisfy` ("out of fragment: EQUALS between two values whose type cannot be told" `isInfixOf`)
+
+    it "refuses by name a type that holds an instance of itself with a bigger parameter at each step" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      verdictOf 115 sout `shouldBe` "unknown"
+      unwords (rowFor 115 sout) `shouldSatisfy` ("out of fragment: more than 128 instances of types that take a parameter" `isInfixOf`)
+
+    it "reads a REFUSE in a field's place as a point that is not decided, and a date inside an instance as a real date" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      verdictOf 111 sout `shouldBe` "unknown"
+      unwords (rowFor 111 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      unwords (rowFor 111 sout) `shouldSatisfy` ((": The model refuses to answer: no option below 0") `isInfixOf`)
+      verdictOf 117 sout `shouldBe` "proved"
+
+    it "refuses by name a constructor with fields whose arguments do not say a parameter, and a prelude rule over a list" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", parametricRefusedFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 20 sout `shouldBe` "unknown"
+      unwords (rowFor 20 sout) `shouldSatisfy` ("out of fragment: the type arguments of `Either2` cannot be told from what `Left2` is built from" `isInfixOf`)
+      verdictOf 21 sout `shouldBe` "unknown"
+      unwords (rowFor 21 sout) `shouldSatisfy` ("out of fragment: LIST" `isInfixOf`)
+
+    it "reproduces the counterexample it prints under `l4 run`" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]
+      let value = valueAfter "counterexample: p = " (unwords (rowFor 100 sout))
+      value `shouldSatisfy` ("Pair OF " `isPrefixOf`)
+      rules <- T.unpack . TE.decodeUtf8 <$> BS.readFile parametricFixture
+      withSystemTempDirectory "l4-prove-param" \dir -> do
+        let file = dir </> "replay.l4"
+            ruleText = unlines (takeWhile (not . ("\167" `isPrefixOf`)) (lines rules))
+        BS.writeFile file (TE.encodeUtf8 (T.pack (ruleText <> "#EVAL `first of a pair` (" <> value <> ") AT LEAST 0\n")))
+        Output code rout _ <- runL4 bin ["run", file]
+        code `shouldBe` ExitSuccess
+        rout `shouldSatisfy` ("FALSE" `isInfixOf`)
+
+    it "checks a proof at each constructor of an instance, and at the values inside, against a solver that says unsat to everything" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", parametricSamplesFixture]
+        code `shouldBe` ExitFailure 4
+        forM_ [ (15, "at o = Absent"), (16, "at o = Present OF 5000")
+              , (17, "at p = Pair OF 5000, FALSE"), (18, "at p = Pair OF 0, TRUE") ] \(n, point) -> do
+          verdictOf n sout `shouldBe` "ENCODING"
+          unwords (rowFor n sout) `shouldSatisfy` ((point <> " the evaluator says it is FALSE") `isInfixOf`)
+
+    it "leaves `l4 coverage` and the Catala witness gate refusing a type that takes parameters by name" $ do
+      Output code sout _ <- runL4 bin ["coverage", parametricCoverageFixture, "--all"]
+      code `shouldBe` ExitFailure 3
+      length (filter ("NOT COVERED: out of fragment: the parametric type `Pair`." `isInfixOf`) (lines sout)) `shouldBe` 3
+      Output _ _ serr <- runL4 bin ["export", "catala", parametricCoverageFixture]
+      forM_ ["fee for a pair", "fee by a built pair"] \decision ->
+        serr `shouldSatisfy` (("no witness gate for `" <> decision <> "` (out of fragment: the parametric type `Pair`); its ladder keeps the exhaustive grid") `isInfixOf`)
+
+  -- A rule that is defined for any type (`GIVEN a IS A TYPE`, as the prelude's `isJust` and `fromMaybe` are) is read at each type a call
+  -- gives it, each a rule of its own in the script: the types are found from the arguments.
+  describe "a rule that is defined for any type" $ do
+    it "reads the prelude's isJust and fromMaybe, and a rule of one's own, at each type a call gives them, with the evaluator agreeing" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", polymorphicFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [51, 53, 54, 56, 57, 58, 59, 61] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+      forM_ [52, 55] \n -> do
+        verdictOf n sout `shouldBe` "refuted"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    it "writes a call at two types as two rules, each defined once" $
+      withSystemTempDirectory "l4-prove-smt" \dir -> do
+        Output code _ _ <- runL4 bin ["prove", polymorphicFixture, "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        script <- readFile (dir </> "polymorphic-57-1.smt2")
+        let words' = words (map (\c -> if c `elem` ("()" :: String) then ' ' else c) script)
+            definedTwice sym = length [ () | ("define-fun", w) <- zip words' (drop 1 words'), w == sym ]
+        definedTwice "|l4_same#i1|" `shouldBe` 1
+        definedTwice "|l4_same#i2|" `shouldBe` 1
+
+    it "refuses by name a call whose arguments do not say the type, as unknown" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", polymorphicFixture]
+      verdictOf 62 sout `shouldBe` "unknown"
+      unwords (rowFor 62 sout) `shouldSatisfy` ("out of fragment: the types of the polymorphic definition `isNothing` cannot be told from what it is called with" `isInfixOf`)
+
+    it "gives a REFUSE passed to a rule of any type the type of the other argument" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", polymorphicFixture]
+      verdictOf 60 sout `shouldBe` "unknown"
+      unwords (rowFor 60 sout) `shouldSatisfy` ("The model refuses to answer: no default for NOTHING" `isInfixOf`)
+      verdictOf 61 sout `shouldBe` "proved"
+
+    it "leaves `l4 coverage` and the Catala witness gate refusing a call to a rule of any type by name" $ do
+      Output code sout _ <- runL4 bin ["coverage", polymorphicCoverageFixture, "--all"]
+      code `shouldBe` ExitFailure 3
+      length (filter ("NOT COVERED: out of fragment: the polymorphic definition `same`." `isInfixOf`) (lines sout)) `shouldBe` 2
+      Output _ _ serr <- runL4 bin ["export", "catala", polymorphicCoverageFixture]
+      serr `shouldSatisfy` ("no witness gate for `fee for a number` (out of fragment: the polymorphic definition `same`); its ladder keeps the exhaustive grid" `isInfixOf`)
 
   -- A script that reads no day number is the script it was: the text `--emit-smt` writes for
   -- dates-order.l4:14 is the text the previous release wrote (committed beside, expected-scripts; the

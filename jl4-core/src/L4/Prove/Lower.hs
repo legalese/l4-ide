@@ -11,10 +11,12 @@
 -- @ROUND@ is banker's rounding, both exact through @to_int@, because those are
 -- the evaluator's conventions and SMT-LIB's own @mod@ and @to_int@ are neither.
 -- @MAYBE@ of a sort it reads is a datatype of @NOTHING@ and @JUST@ of a value, one
--- for each sort it is asked of ('maybeSort').
+-- for each sort it is asked of ('maybeSort'), and so is each instance of a type of the
+-- user's that takes parameters ('parametricSort'); a rule defined for any type is read
+-- at each type a call gives it ('callPolymorphic').
 -- Everything else is refused BY NAME ('Refusal'), and the refusal is the
--- @unknown (out of fragment: …)@ verdict R-V8 asks for: strings, lists
--- and other parametric types, transcendental functions, recursion, lambdas,
+-- @unknown (out of fragment: …)@ verdict R-V8 asks for: strings, lists,
+-- transcendental functions, recursion, lambdas,
 -- local definitions with parameters, and anything regulative.
 --
 -- == Dates
@@ -308,13 +310,15 @@ data InstInfo
 -- other, as the sort of a REFUSE, over the sort the rule's declared type gives
 -- alone, which a REFUSE inside an IF, an operand or a record field does not have.)
 --
--- A @NOTHING@ is the same: its type is @MAYBE@ of a sort that its context fixes (the
--- other arm of an IF, the other side of an EQUALS, the declared type of a rule or of a
--- field), and it is the term of the sort 'PNothing' until one does. A pending sort joins
--- with another pending sort ('PNothing' with 'PRefused' is 'PNothing': a REFUSE of a
--- MAYBE is a NOTHING, which is its placeholder), and it joins with a MAYBE sort only
--- ('PNothing') or with any sort ('PRefused').
-data Pending = PRefused | PNothing
+-- A constructor with no fields of a type that takes a parameter (@NOTHING@, and an
+-- option of a user's @DECLARE Option a@ that holds nothing) is the same: its type is
+-- an instance of that type, which its context fixes (the other arm of an IF, the other
+-- side of an EQUALS, the declared type of a rule or of a field), and it is the term of
+-- the sort 'PCtor' of the type until one does. A pending sort joins with another
+-- pending sort ('PRefused' with 'PCtor' is 'PCtor': a REFUSE of an instance is the
+-- placeholder of that instance, which is found when its sort is), and a 'PCtor'
+-- joins with an instance of its type only; 'PRefused' with any sort.
+data Pending = PRefused | PCtor !Unique
   deriving stock (Eq, Ord, Show)
 
 -- | A free variable of the obligation: one @ASSUME@ the assertion reads.
@@ -389,8 +393,9 @@ data LState = LState
   , lsTypeOrder :: ![Unique]                 -- registration order, newest first
   , lsTypes     :: !(Map Unique [CtorDef])
   , lsFuns      :: ![SExpr]                  -- define-funs, newest first
-  , lsFunsDone  :: !(Map Unique Defined)
-    -- ^ what each unfolded definition is called, and its sorts
+  , lsFunsDone  :: !(Map (Unique, [Sort]) Defined)
+    -- ^ what each unfolded definition is called, and its sorts, by the definition and
+    -- the sorts its type parameters stand for (none, for a rule that takes none)
   , lsActive    :: ![Unique]                 -- the call path being lowered
   , lsFree      :: ![FreeVar]                -- newest first
   , lsNonLinear :: !(Maybe Text)
@@ -415,6 +420,9 @@ data LState = LState
     -- ^ the datatype of each instance of a type that takes a parameter, by what it is
   , lsInstOf    :: !(Map Unique InstInfo)
     -- ^ and what each such datatype is an instance of
+  , lsPending   :: !(Map Text Unique)
+    -- ^ the symbol that stands for each constructor with no fields of a type that takes
+    -- a parameter, until the instance it is of is known ('pendingCtor'), by symbol
   , lsDateLits  :: !(Set (Integer, Integer, Integer))
     -- ^ the dates written with whole literal arguments
   , lsDays      :: !Bool
@@ -503,7 +511,7 @@ lowerAsking env assertion written = do
     [] -> pure ()
     (u : _) -> Left ("the type `" <> typeName u <> "` contains itself and has no other form, which the solver cannot represent, so l4 prove does not try")
   -- a REFUSE whose sort nothing in the script gave it has no value to write
-  when (any (\c -> mentionsAtom refusedAtom c || mentionsAtom nothingAtom c) commands) $
+  when (any mentionsPending commands) $
     Left "out of fragment: a REFUSE or a NOTHING whose type cannot be told from where it is used"
   when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
@@ -512,7 +520,7 @@ lowerAsking env assertion written = do
     , obDatatypes = st.lsTypes
     , obNonLinear = st.lsNonLinear
     , obLiterals  = Set.toList st.lsLiterals
-    , obReached   = Map.keysSet st.lsFunsDone
+    , obReached   = Set.fromList (map fst (Map.keys st.lsFunsDone))
     , obDates     = Set.toList st.lsDateLits
     }
 
@@ -531,7 +539,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False Map.empty Map.empty Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False Map.empty Map.empty Map.empty Set.empty False []
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -568,11 +576,15 @@ charge n = do
   when (used + n > maxSteps) $ refuse tooLarge
   modify \st -> st { lsSteps = used + n }
 
--- | Does the command name this symbol?
-mentionsAtom :: Text -> SExpr -> Bool
-mentionsAtom a = \case
-  Atom x -> x == a
-  SList ys -> any (mentionsAtom a) ys
+-- | Does the command name a symbol that stands for a term whose sort was not told?
+mentionsPending :: SExpr -> Bool
+mentionsPending = \case
+  Atom x -> x == refusedAtom || pendingPrefix `Text.isPrefixOf` x
+  SList ys -> any mentionsPending ys
+
+-- | What every symbol that stands for a constructor of a pending sort starts with.
+pendingPrefix :: Text
+pendingPrefix = "|l4.pending."
 
 -- | Is the script bigger than the limit? It stops counting at the limit, so a
 -- script far past it is not walked to its end.
@@ -643,7 +655,7 @@ lowerAtoms env params written = do
           <> [ SList [Atom "check-sat"]
              , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
   pure AtomSpace
-    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone) []
+    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) []
     , asScript = script
     }
  where
@@ -666,8 +678,7 @@ sortExpr st = \case
   SDate   -> Atom dateSort
   SData u -> Atom (st.lsSymbols Map.! u)
   -- never declared: a script that names one is refused before it is sent
-  SPending PRefused -> Atom refusedAtom
-  SPending PNothing -> Atom nothingAtom
+  SPending _ -> Atom refusedAtom
 
 ----------------------------------------------------------------------------
 -- Symbols
@@ -714,8 +725,15 @@ symbolWith spell sep prefix r = do
 ----------------------------------------------------------------------------
 
 sortOf :: ProveEnv -> Type' Resolved -> L Sort
-sortOf env = \case
+sortOf env = sortOfIn env Map.empty
+
+-- | The sort of a type, where the names in the map are type parameters that stand
+-- for a sort: the fields of an instance of a type that takes parameters are sorted
+-- with the parameters of that instance in it.
+sortOfIn :: ProveEnv -> Map Unique Sort -> Type' Resolved -> L Sort
+sortOfIn env tenv = \case
   TyApp _ r []
+    | Just s <- Map.lookup u tenv -> pure s
     | u == TC.booleanUnique -> pure SBool
     | u == TC.numberUnique  -> pure SReal
     | u == TC.stringUnique  -> refuse "out of fragment: STRING"
@@ -727,7 +745,14 @@ sortOf env = \case
     | getUnique r == TC.maybeUnique -> do
         atoms <- gets (.lsAtoms)
         when atoms $ refuse ("out of fragment: the parametric type `" <> nameOf r <> "`")
-        sortOf env t >>= maybeSort
+        sortOfIn env tenv t >>= maybeSort
+  TyApp _ r args
+    | Just d@(MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ _) <- Map.lookup (getUnique r) env.peTypes
+    , not (null tparams), length tparams == length args -> do
+        atoms <- gets (.lsAtoms)
+        when atoms $ refuse ("out of fragment: the parametric type `" <> nameOf r <> "`")
+        argSorts <- traverse (sortOfIn env tenv) args
+        parametricSort env r d argSorts
   TyApp _ r _ -> refuse ("out of fragment: the parametric type `" <> nameOf r <> "`")
   Fun {}      -> refuse "out of fragment: a function-typed value"
   Forall {}   -> refuse "out of fragment: a polymorphic definition"
@@ -754,21 +779,75 @@ registerInstance info ctors = do
   case known of
     Just k -> pure (SData k)
     Nothing -> do
-      n <- gets ((+ 1) . Map.size . (.lsInstKeys))
-      let k = MkUnique 'p' n TC.maybeUnique.moduleUri
-          num = Text.pack (show n)
-          sym = "|l4.I" <> num <> "|"
-          defs =
-            [ CtorDef c ("|l4.I" <> num <> "_xC_x" <> simpleName (nameOf c) <> "|") (map snd fs)
-                [ "|l4.I" <> num <> "_xF_x" <> simpleName (nameOf c) <> "_xF_x" <> simpleName f <> "|" | (f, _) <- fs ]
-            | (c, fs) <- ctors ]
-      modify \st -> st
-        { lsInstKeys = Map.insert info k st.lsInstKeys
-        , lsInstOf = Map.insert k info st.lsInstOf
-        , lsSymbols = Map.insert k sym st.lsSymbols
-        , lsTypes = Map.insert k defs st.lsTypes
-        , lsTypeOrder = k : st.lsTypeOrder }
+      k <- reserveInstance info
+      finishInstance k ctors
       pure (SData k)
+
+-- | The most instances of types that take parameters one script holds, so that a
+-- type that holds an instance of itself with a bigger parameter at each step (which
+-- would be an instance for ever) is refused by name and not followed.
+-- (Decided by Claude 2026-12-18, pending Meng's review: 128.)
+maxInstances :: Int
+maxInstances = 128
+
+-- | The key and the symbol of an instance, before its fields are sorted: a type
+-- that holds an instance of itself finds it registered, and so terminates, as a record
+-- that holds itself does in 'datatypeSort'.
+reserveInstance :: InstInfo -> L Unique
+reserveInstance info = do
+  count <- gets (Map.size . (.lsInstKeys))
+  when (count >= maxInstances) $
+    refuse ("out of fragment: more than " <> Text.pack (show maxInstances) <> " instances of types that take a parameter")
+  let n = count + 1
+      k = MkUnique 'p' n TC.maybeUnique.moduleUri
+  modify \st -> st
+    { lsInstKeys = Map.insert info k st.lsInstKeys
+    , lsInstOf = Map.insert k info st.lsInstOf
+    , lsSymbols = Map.insert k ("|l4.I" <> Text.pack (show n) <> "|") st.lsSymbols
+    , lsTypes = Map.insert k [] st.lsTypes
+    , lsTypeOrder = k : st.lsTypeOrder }
+  pure k
+
+-- | The constructors of a reserved instance.
+finishInstance :: Unique -> [(Resolved, [(Text, Sort)])] -> L ()
+finishInstance k ctors = do
+  let num = Text.pack (show k.unique)
+      defs =
+        [ CtorDef c ("|l4.I" <> num <> "_xC_x" <> simpleName (nameOf c) <> "|") (map snd fs)
+            [ "|l4.I" <> num <> "_xF_x" <> simpleName (nameOf c) <> "_xF_x" <> simpleName f <> "|" | (f, _) <- fs ]
+        | (c, fs) <- ctors ]
+  modify \st -> st { lsTypes = Map.insert k defs st.lsTypes }
+
+-- | The datatype of an instance of a type of the user's that takes parameters: its
+-- fields are sorted with each parameter standing for the sort it is given. A
+-- constructor is the one the user declared, so that the evaluator is given it.
+-- (Decided by Claude 2026-12-18, pending Meng's review: a type that takes parameters is
+-- monomorphised at each instance, each a datatype of its own; a polymorphic RULE
+-- over such a type is refused by name, since it is the same question one level up.)
+parametricSort :: ProveEnv -> Resolved -> Declare Resolved -> [Sort] -> L Sort
+parametricSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) argSorts = case td of
+  SynonymDecl _ ty -> sortOfIn env tenv ty
+  OpaqueDecl _ -> refuse ("out of fragment: the opaque type `" <> nameOf r <> "` (no value of it can be replayed)")
+  RecordDecl _ mc fs -> instanceOf [(fromMaybe r mc, fs)]
+  EnumDecl _ cds -> instanceOf [ (c, fs) | MkConDecl _ c fs <- cds ]
+ where
+  tenv = Map.fromList (zip [ getUnique n | MkOptionallyTypedName _ n _ _ <- tparams ] argSorts)
+  info = InstApplied (getUnique r) argSorts
+  instanceOf cs = do
+    known <- gets (Map.lookup info . (.lsInstKeys))
+    case known of
+      Just k -> pure (SData k)
+      Nothing -> do
+        k <- reserveInstance info
+        defs <- for cs \(c, fs) -> do
+          fsorts <- for fs \(MkTypedName _ f ty _ computed) -> do
+            when (isJust computed) $
+              refuse ("out of fragment: the computed field `" <> nameOf f <> "` of `" <> nameOf r <> "`")
+            s <- sortOfIn env tenv ty
+            pure (nameOf f, s)
+          pure (c, fsorts)
+        finishInstance k defs
+        pure (SData k)
 
 -- | The type a datatype is an instance of, or the datatype itself when it is a type
 -- of the user's that takes no parameter.
@@ -1462,39 +1541,64 @@ isPending = \case
   SPending _ -> True
   _ -> False
 
--- | What stands for the value of a NOTHING until the MAYBE it is of is known.
-nothingAtom :: Text
-nothingAtom = "|l4.nothing|"
+-- | A constructor with no fields of a type that takes a parameter (@NOTHING@ is the
+-- first), as a term of the sort 'PCtor' of the type: defined, and standing for itself
+-- until the position it is in tells which instance it is of ('asSort'). The symbol
+-- is one the script never declares ('pendingPrefix'), one for each constructor.
+pendingCtor :: Unique -> Unique -> L Term
+pendingCtor base ctor = do
+  known <- gets (Map.toList . (.lsPending))
+  sym <- case [ a | (a, c) <- known, c == ctor ] of
+    a : _ -> pure a
+    [] -> do
+      let a = pendingPrefix <> Text.pack (show (length known + 1)) <> "|"
+      modify \st -> st { lsPending = Map.insert a ctor st.lsPending }
+      pure a
+  pure (TermF (Atom sym) tru (SPending (PCtor base)) tru Nothing)
 
--- | A NOTHING, of a MAYBE of a sort that the position it is in tells ('asSort'). It
--- is defined: it is the constructor with no fields.
-nothingTerm :: Term
-nothingTerm = TermF (Atom nothingAtom) tru (SPending PNothing) tru Nothing
+-- | What two pending sorts are in one position: a REFUSE is any, and the
+-- constructors of a type are that type's.
+joinPending :: Pending -> Pending -> Maybe Pending
+joinPending a b = case (a, b) of
+  (PRefused, x) -> Just x
+  (x, PRefused) -> Just x
+  (PCtor x, PCtor y) | x == y -> Just a
+  _ -> Nothing
 
 -- | Give a term of a pending sort the sort its position needs: a REFUSE's value
--- becomes the placeholder of that sort ('placeholderOf'), a NOTHING's the constructor
--- of the MAYBE it stands for, and their definedness stays what it was. A pending sort
--- takes another pending sort only as 'PNothing', which a REFUSE becomes. A term of
+-- becomes the placeholder of that sort ('placeholderOf'), a constructor's the constructor
+-- of the instance it stands for, and their definedness stays what it was. A pending sort
+-- takes another pending sort when they join ('joinPending'). A term of
 -- any other sort is not touched, and a check of its sort is the caller's.
 asSort :: ProveEnv -> Sort -> Term -> L Term
 asSort _ s t = case (t.srt, s) of
-  (SPending PRefused, SPending PNothing)
-    | t.val == Atom refusedAtom -> pure t { val = Atom nothingAtom, srt = s }
-  (SPending _, SPending _) -> pure t
+  (SPending p, SPending q) -> case joinPending p q of
+    Just j -> pure t { srt = SPending j }
+    Nothing -> refuse "out of fragment: a value whose type cannot be told from where it is used"
   (SPending PRefused, _)
     | t.val == Atom refusedAtom -> do
         ph <- placeholderOf s
         pure t { val = ph, srt = s }
-  (SPending PNothing, SData k)
-    | t.val == Atom nothingAtom -> do
-        inst <- gets (Map.lookup k . (.lsInstOf))
-        ctors <- gets (Map.findWithDefault [] k . (.lsTypes))
-        case (inst, [ cd | cd <- ctors, getUnique cd.cdResolved == TC.nothingUnique ]) of
-          (Just (InstMaybe _), [cd]) -> pure t { val = Atom cd.cdSymbol, srt = s, fdefs = Just (cd.cdSymbol, []) }
-          _ -> refuse "out of fragment: a NOTHING where the type is not a MAYBE"
-  (SPending _, _) -> refuse (case t.srt of
-    SPending PNothing -> "out of fragment: a NOTHING whose type cannot be told from where it is used"
-    _ -> "out of fragment: a REFUSE whose type cannot be told from where it is used")
+  (SPending (PCtor base), SData k) -> do
+    st <- get
+    let ctors = Map.findWithDefault [] k st.lsTypes
+        -- a symbol of a constructor, or the placeholder a REFUSE is, at this instance
+        swap = \case
+          Atom a
+            | a == refusedAtom -> placeholderIn st.lsTypes s
+            | Just cu <- Map.lookup a st.lsPending ->
+                listToMaybe [ Atom cd.cdSymbol | cd <- ctors, getUnique cd.cdResolved == cu, null cd.cdFields ]
+          Atom a -> Just (Atom a)
+          SList xs -> SList <$> traverse swap xs
+    if baseOf st k /= base
+      then refuse "out of fragment: a value built by a constructor of one type where another is expected"
+      else case swap t.val of
+        Just v -> pure t { val = v, srt = s
+                         , fdefs = case (v, t.val) of
+                             (Atom c, Atom a) | a /= refusedAtom -> Just (c, [])
+                             _ -> Nothing }
+        Nothing -> refuse "out of fragment: a value built by a constructor that its type does not have with no fields"
+  (SPending _, _) -> refuse "out of fragment: a REFUSE or a NOTHING whose type cannot be told from where it is used"
   _ -> pure t
 
 -- | Two terms that stand in one position, of one sort (the arms of an IF, the two
@@ -1503,7 +1607,9 @@ asSort _ s t = case (t.srt, s) of
 unifyTwo :: ProveEnv -> Text -> Term -> Term -> L (Term, Term)
 unifyTwo env why a b
   | a.srt == b.srt = pure (a, b)
-  | isPending a.srt, isPending b.srt = (,) <$> asSort env (SPending PNothing) a <*> asSort env (SPending PNothing) b
+  | SPending p <- a.srt, SPending q <- b.srt = case joinPending p q of
+      Just j -> (,) <$> asSort env (SPending j) a <*> asSort env (SPending j) b
+      Nothing -> refuse why
   | isPending a.srt = (, b) <$> asSort env b.srt a
   | isPending b.srt = (a ,) <$> asSort env a.srt b
   | otherwise = refuse why
@@ -1511,8 +1617,9 @@ unifyTwo env why a b
 -- | Terms that stand in one position (the arms of a CONSIDER), of one sort.
 unifyAll :: ProveEnv -> Text -> [Term] -> L [Term]
 unifyAll env why ts = case nubOrd [ t.srt | t <- ts, not (isPending t.srt) ] of
-  [] | any ((== SPending PNothing) . (.srt)) ts -> traverse (asSort env (SPending PNothing)) ts
-     | otherwise -> pure ts
+  [] -> case foldM joinPending PRefused [ p | SPending p <- map (.srt) ts ] of
+    Just j -> traverse (asSort env (SPending j)) ts
+    Nothing -> refuse why
   [s] -> traverse (asSort env s) ts
   _ -> refuse why
 
@@ -1544,6 +1651,29 @@ placeholderIn types = go Set.empty
         , Just args <- [traverse (go (Set.insert u seen)) cd.cdFields]
         ]
     _ -> Nothing
+
+-- | The sort each type parameter of a type is, as far as a field of type @ty@ that holds a
+-- value of sort @s@ tells: a parameter is the sort of a field that is of it, and a field
+-- of an instance of a type that takes parameters (a @MAYBE a@, a @Pair a b@) tells
+-- those of its arguments. A sort that is pending tells nothing, and a parameter told two
+-- different sorts is refused by name.
+matchType :: [Unique] -> Type' Resolved -> Sort -> Map Unique Sort -> L (Map Unique Sort)
+matchType tvs ty s m = case ty of
+  TyApp _ v []
+    | v' `elem` tvs -> case (s, Map.lookup v' m) of
+        (SPending _, _) -> pure m
+        (_, Nothing) -> pure (Map.insert v' s m)
+        (_, Just s') | s' == s -> pure m
+                     | otherwise -> refuse "out of fragment: a type parameter that two fields give two different types"
+    where v' = getUnique v
+  TyApp _ r args | SData k <- s -> do
+    inst <- gets (Map.lookup k . (.lsInstOf))
+    case inst of
+      Just (InstMaybe a) | getUnique r == TC.maybeUnique, [t] <- args -> matchType tvs t a m
+      Just (InstApplied b sorts) | getUnique r == b, length sorts == length args ->
+        foldM (\acc (t, a) -> matchType tvs t a acc) m (zip args sorts)
+      _ -> pure m
+  _ -> pure m
 
 -- | The sort of a type by its 'Unique': the type is registered if it is not.
 typeSort :: ProveEnv -> Unique -> L Sort
@@ -1649,9 +1779,10 @@ lowerNode env cx = \case
     te <- case (te0.srt, Map.lookup (getUnique f) env.peSels) of
       (SPending _, Just (tyU, _, _)) -> typeSort env tyU >>= \s -> asSort env s te0
       _ -> pure te0
+    st0 <- get
     case Map.lookup (getUnique f) env.peSels of
-      Just (tyU, ctorU, i) | te.srt == SData tyU -> do
-        ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
+      Just (tyU, ctorU, i) | SData k <- te.srt, baseOf st0 k == tyU -> do
+        ctors <- gets (Map.findWithDefault [] k . (.lsTypes))
         case [ cd | cd <- ctors, getUnique cd.cdResolved == ctorU ] of
           [cd] | i < length cd.cdFields -> do
             -- a field read on the wrong constructor of a multi-constructor type raises
@@ -2031,17 +2162,53 @@ lowerApp env cx r args
       modify \st -> st { lsFree = FreeVar u (nameOf ar) s sym : st.lsFree }
     pure (term (Atom sym) tru s)
 
-  construct tyU c = do
+  construct tyU c = case Map.lookup tyU env.peTypes of
+    -- a type that takes parameters: an instance of it, which the fields tell
+    Just d@(MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) (MkAppForm _ tr _ _) _) | not (null tparams) -> do
+      atoms <- gets (.lsAtoms)
+      if atoms then void (datatypeSort env tr d) >> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
+      else constructParametric tyU c d tr [ getUnique n | MkOptionallyTypedName _ n _ _ <- tparams ]
+    _ -> constructOf tyU c
+
+  -- A constructor of a type that takes parameters. Each parameter is the sort of the
+  -- fields that are of it, found from what the constructor is given ('matchType'); a
+  -- parameter no field tells (a constructor with no fields, or none that holds it)
+  -- makes the term one of a pending sort when the constructor has no fields, which
+  -- its position fixes, and is refused by name otherwise.
+  constructParametric tyU c d tr tvs = do
+    let fieldTys = case Map.lookup u env.peCtors of
+          Just (_, _, tys) -> tys
+          Nothing -> []
+    when (length args /= length fieldTys) $
+      refuse ("out of fragment: `" <> nameOf c <> "` applied to the wrong number of fields")
+    ts0 <- traverse (lowerExpr env cx) args
+    bound <- foldM (\m (ty, t) -> matchType tvs ty t.srt m) Map.empty (zip fieldTys ts0)
+    case traverse (`Map.lookup` bound) tvs of
+      Just argSorts -> do
+        srt' <- parametricSort env tr d argSorts
+        constructIn srt' c ts0
+      Nothing
+        | null args -> pendingCtor tyU u
+        | otherwise ->
+            refuse ("out of fragment: the type arguments of `" <> nameOf tr <> "` cannot be told from what `" <> nameOf c <> "` is built from")
+
+  constructOf tyU c = do
     srt' <- case Map.lookup tyU env.peTypes of
       Just d@(MkDeclare _ _ (MkAppForm _ tr _ _) _) -> datatypeSort env tr d
       Nothing -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
-    ctors <- gets (Map.findWithDefault [] tyU . (.lsTypes))
+    ts0 <- traverse (lowerExpr env cx) args
+    constructIn srt' c ts0
+
+  -- the term of a constructor of a datatype, given the terms of its fields
+  constructIn srt' c ts0 = do
+    let tyK = case srt' of SData k -> k; _ -> u
+    ctors <- gets (Map.findWithDefault [] tyK . (.lsTypes))
     case [ cd | cd <- ctors, getUnique cd.cdResolved == u ] of
       [cd] -> do
         when (length args /= length cd.cdFields) $
           refuse ("out of fragment: `" <> nameOf c <> "` applied to the wrong number of fields")
         -- a field that is a REFUSE has the sort the constructor gives it
-        ts <- zipWithM (\s a -> lowerExpr env cx a >>= asSort env s) cd.cdFields args
+        ts <- zipWithM (asSort env) cd.cdFields ts0
         unless (map (.srt) ts == cd.cdFields) $
           refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
         -- building a record never raises; reading a field raises only if that
@@ -2054,6 +2221,36 @@ lowerApp env cx r args
     when (length params /= length args) $
       refuse ("out of fragment: `" <> nameOf dr <> "` applied to " <> Text.pack (show (length args))
               <> " of its " <> Text.pack (show (length params)) <> " parameters")
+    atoms <- gets (.lsAtoms)
+    case Map.lookup u env.peEntities of
+      Just (_, KnownTerm (Forall _ tvs (Fun _ ps _)) _) | not atoms, length ps == length params ->
+        callPolymorphic d dr tvs [ ty | MkOptionallyNamedType _ _ ty <- ps ]
+      _ -> callMonomorphic d
+
+  -- A rule that is defined for any type of a parameter (@GIVEN a IS A TYPE@): each type
+  -- the call gives the parameter is a rule of its own, as if it were written for that
+  -- type, so a call at two types is two @define-fun@s. The types are found from the
+  -- arguments ('matchType'); one that no argument tells (a parameter the answer alone holds),
+  -- or that two arguments tell differently, is refused by name.
+  -- (Decided by Claude 2026-12-18, pending Meng's review: instantiate at the call, and
+  -- refuse where the arguments do not say, over reading the types from the checker, which does
+  -- not keep them in the tree.)
+  callPolymorphic d dr tvs paramTys = do
+    ts0 <- traverse (lowerExpr env cx) args
+    let tvu = map getUnique tvs
+    bound <- foldM (\m (ty, t) -> matchType tvu ty t.srt m) Map.empty (zip paramTys ts0)
+    case traverse (`Map.lookup` bound) tvu of
+      Nothing ->
+        refuse ("out of fragment: the types of the polymorphic definition `" <> nameOf dr <> "` cannot be told from what it is called with")
+      Just sorts -> do
+        Defined sym dsym psorts resSort facts <- defineDecideAt env d (Map.fromList (zip tvu sorts)) sorts
+        ts <- zipWithM (asSort env) psorts ts0
+        unless (map (.srt) ts == psorts) $
+          refuse ("out of fragment: a call to `" <> nameOf dr <> "` with arguments of types it does not take")
+        for_ facts \fsym -> recordFact (sApp fsym (map (.val) ts))
+        pure (term (sApp sym (map (.val) ts)) (sApp dsym (map (.val) ts <> map (.def) ts)) resSort)
+
+  callMonomorphic d = do
     Defined sym dsym psorts resSort facts <- defineDecide env d
     -- an argument that is a REFUSE has the sort of the parameter it is given to
     ts <- zipWithM (\s a -> lowerExpr env cx a >>= asSort env s) psorts args
@@ -2092,7 +2289,7 @@ lowerApp env cx r args
       then refuse ("out of fragment: a call to `" <> nameOf r <> "`")
       -- Where DATE and MAYBE are fenced off ('lowerAtoms') they are calls to a
       -- built-in the lowering does not read, as they were.
-      else if not atoms && u == TC.nothingUnique && null args then pure nothingTerm
+      else if not atoms && u == TC.nothingUnique && null args then pendingCtor TC.maybeUnique TC.nothingUnique
       else if not atoms && u == TC.justUnique then justTerm
       else lowerBuiltin
 
@@ -2220,25 +2417,40 @@ lowerApp env cx r args
 
 -- | Emit a DECIDE as a @define-fun@ and its definedness companion, once.
 defineDecide :: ProveEnv -> Decide Resolved -> L Defined
-defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
+defineDecide env d = defineDecideAt env d Map.empty []
+
+-- | A definition at the sorts its type parameters stand for (none, for a rule that takes
+-- none), each such instance a @define-fun@ of its own: the symbol of the first is the
+-- rule's own, and the next ones are numbered after it with @#i@, which no name's spelling
+-- ('escapeName') can contain.
+defineDecideAt :: ProveEnv -> Decide Resolved -> Map Unique Sort -> [Sort] -> L Defined
+defineDecideAt env (MkDecide _ _ (MkAppForm _ dr params _) body) tenv instSorts = do
   let u = getUnique dr
   st0 <- get
-  case Map.lookup u st0.lsFunsDone of
+  case Map.lookup (u, instSorts) st0.lsFunsDone of
     Just done -> pure done
     Nothing -> do
+      when (length [ () | (u', ss) <- Map.keys st0.lsFunsDone, u' == u, not (null ss) ] >= maxInstances) $
+        refuse ("out of fragment: more than " <> Text.pack (show maxInstances) <> " instances of the polymorphic definition `" <> nameOf dr <> "`")
       when (u `elem` st0.lsActive) $
         refuse ("out of fragment: recursion in `" <> nameOf dr <> "` ("
                 <> Text.intercalate " → " (map nameAt (reverse (u : takeWhile (/= u) st0.lsActive) <> [u])) <> ")")
       (paramTys, resultTy) <- case Map.lookup u env.peEntities of
-        Just (_, KnownTerm (Fun _ ps res) _) | length ps == length params ->
+        Just (_, KnownTerm (Fun _ ps res) _) | length ps == length params, null instSorts ->
+          pure ([ ty | MkOptionallyNamedType _ _ ty <- ps ], Just res)
+        Just (_, KnownTerm (Forall _ _ (Fun _ ps res)) _) | length ps == length params, not (null instSorts) ->
           pure ([ ty | MkOptionallyNamedType _ _ ty <- ps ], Just res)
         Just (_, KnownTerm Forall {} _) -> refuse ("out of fragment: the polymorphic definition `" <> nameOf dr <> "`")
         Just (_, KnownTerm ty _) | null params -> pure ([], Just ty)
         _ -> refuse ("out of fragment: the definition `" <> nameOf dr <> "` has no known type")
-      sym <- symbolFor "l4_" dr
+      sym0 <- symbolFor "l4_" dr
+      let sym | null instSorts = sym0
+              | otherwise =
+                  let nth = 1 + length [ () | (u', ss) <- Map.keys st0.lsFunsDone, u' == u, not (null ss) ]
+                  in Text.dropWhileEnd (== '|') sym0 <> "#i" <> Text.pack (show nth) <> "|"
       -- the companion's name is the definition's own, under its own prefix
       let dsym = "|l4def_" <> fromMaybe sym (Text.stripPrefix "|l4_" sym)
-      sorts <- traverse (sortOf env) paramTys
+      sorts <- traverse (sortOfIn env tenv) paramTys
       let psyms = [ userSymbol "l4p_" (nameOf p) | p <- params ]
           pdsyms = [ userSymbol "l4pd_" (nameOf p) | p <- params ]
           locals = Map.fromList
@@ -2253,7 +2465,7 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
         -- declared sort if that is one the lowering cannot read (a STRING, a DATE),
         -- and with "this kind of expression" otherwise.
         Refuse {} | null params, atoms -> do
-          _ <- maybe (refuse "out of fragment: this kind of expression") (sortOf env) resultTy
+          _ <- maybe (refuse "out of fragment: this kind of expression") (sortOfIn env tenv) resultTy
           refuse "out of fragment: this kind of expression"
         _ -> do
           t0 <- lowerExpr env (Ctx locals Set.empty) body
@@ -2261,7 +2473,7 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
           -- rule's declared result type gives it one.
           case t0.srt of
             SPending _ -> do
-              s <- maybe (refuse "out of fragment: a REFUSE whose type is not known") (sortOf env) resultTy
+              s <- maybe (refuse "out of fragment: a REFUSE whose type is not known") (sortOfIn env tenv) resultTy
               asSort env s t0
             _ -> pure t0
       st1 <- get
@@ -2274,7 +2486,7 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
           done = Defined sym dsym sorts t.srt (if null facts then Nothing else Just factsSym)
       put st1 { lsActive = drop 1 st1.lsActive
               , lsFuns = funs <> st1.lsFuns
-              , lsFunsDone = Map.insert u done st1.lsFunsDone }
+              , lsFunsDone = Map.insert (u, instSorts) done st1.lsFunsDone }
       pure done
  where
   nameAt v = maybe "?" (\(MkDecide _ _ (MkAppForm _ r _ _) _) -> nameOf r) (Map.lookup v env.peDecides)
