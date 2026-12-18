@@ -160,6 +160,13 @@ spec = describe "diagnostic codes" do
     it "report indentation" do
       codesOf "DECIDE x IS\n  IF TRUE THEN 1 ELSE\nDECIDE y IS 1\n" `shouldReturn` ["parse/indentation"]
 
+    it "name a HENCE or LEST that its rule cannot take" do
+      let deal clauses = T.unlines (["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping", "deal MEANS", "  PARTY alice", "  MUST ping"] <> clauses)
+      codesOf (deal ["  LEST BREACH", "  LEST BREACH"]) `shouldReturn` ["parse/second-lest"]
+      codesOf (deal ["  HENCE FULFILLED", "  HENCE FULFILLED"]) `shouldReturn` ["parse/second-hence"]
+      codesOf (deal ["  LEST BREACH", "  HENCE FULFILLED"]) `shouldReturn` ["parse/hence-after-lest"]
+      codesOf (deal ["  HENCE", "    PARTY bob", "    MUST ping", "LEST BREACH"]) `shouldReturn` ["parse/hence-or-lest-belongs-to-no-rule"]
+
   describe "type errors" do
     it "name an identifier nothing defines" do
       codesOf (fun "f" "`nothing by that name`") `shouldReturn` ["check/unknown-identifier"]

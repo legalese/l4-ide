@@ -1,4 +1,4 @@
-import type { L4Language, Workspace } from '../ports.js'
+import type { AuthProvider, L4Language, Workspace } from '../ports.js'
 import {
   createDirectiveSnapshotStore,
   type DirectiveSnapshotStore,
@@ -34,6 +34,7 @@ import {
   type FsEditResult,
   type FsReadArgs,
 } from './fs.js'
+import type { DownloadDeps } from './download.js'
 import { l4Analyse, type L4AnalyseArgs } from './l4-analyse.js'
 import { l4Evaluate, type L4EvaluateArgs } from './l4-evaluate.js'
 import { l4Refactor, type L4RefactorArgs } from './refactor.js'
@@ -80,6 +81,11 @@ export interface BuiltinToolsOptions {
   /** Runs folio for `docx__read` and `docx__review`; without one they
    *  say Word files can't be opened here. */
   docx?: DocxEngine
+  /** Credentials `fs__copy_file` sends to Legalese Cloud when it copies
+   *  from an address there; without them only public files copy. */
+  auth?: Pick<AuthProvider, 'getAiAuthHeaders'>
+  /** For tests; the global `fetch` otherwise. */
+  fetch?: typeof fetch
 }
 
 export class BuiltinTools {
@@ -89,6 +95,8 @@ export class BuiltinTools {
   private readonly byConversation = new Map<string, DirectiveSnapshotStores>()
   /** Word files read lately, for `docx__read` and `docx__review`. */
   private readonly drafts: DraftCache
+  private readonly auth?: Pick<AuthProvider, 'getAiAuthHeaders'>
+  private readonly fetchImpl?: typeof fetch
 
   constructor(
     readonly workspace: Workspace,
@@ -96,6 +104,8 @@ export class BuiltinTools {
     options: BuiltinToolsOptions = {}
   ) {
     this.drafts = new DraftCache(options.docx)
+    this.auth = options.auth
+    this.fetchImpl = options.fetch
     const own = createStores()
     this.evaluateStore = own.evaluateStore
     this.editStore = own.editStore
@@ -125,11 +135,14 @@ export class BuiltinTools {
     workspace: Workspace
     l4: L4Language
     mayQuoteFile: boolean
-  } & DirectiveSnapshotStores {
+  } & DirectiveSnapshotStores &
+    DownloadDeps {
     return {
       workspace: this.workspace,
       l4: this.l4,
       mayQuoteFile: ctx?.mayQuoteFile === true,
+      auth: this.auth,
+      fetch: this.fetchImpl,
       ...this.storesFor(ctx?.conversationId),
     }
   }

@@ -78,7 +78,47 @@ Which branch is taken, and what is used when it is left out, depends on the moda
 
 For a prohibition the polarity flips: the deadline passing quietly is the good outcome. `HENCE` always names the outcome the rule wants, and `LEST` the one it does not.
 
-A rule written on the same line as its `HENCE` needs parentheses when a `LEST` follows on the next line: `HENCE (PARTY Seller MUST deliver WITHIN 5)`. Without them, that `LEST` is an indentation error. A rule on lines of its own, as above, needs none.
+### Which rule a HENCE or LEST belongs to
+
+A rule has no closing word, so after a nested rule, a `HENCE` or `LEST` on a line of its own belongs to the rule whose clauses (`MUST`, `WITHIN`, `HENCE`, `LEST`) it lines up with:
+
+```l4
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`sale with a late fee` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 7
+    LEST
+      PARTY Buyer
+      MUST pay 120
+      WITHIN 14
+  LEST BREACH BY Seller
+```
+
+The last `LEST` lines up with the Seller's clauses, so a Seller who does not deliver is in breach. The `LEST` above it lines up with the Buyer's, so a Buyer who pays late owes 120.
+
+| Where the `HENCE` or `LEST` is (the first row that fits) | It belongs to     |
+| -------------------------------------------------------- | ----------------- |
+| on the nested rule's own line                            | the nested rule   |
+| at the nested rule's clauses                             | the nested rule   |
+| at the outer rule's clauses                              | the outer rule    |
+| right of either rule's clauses                           | the nested rule   |
+| at or left of the column where the definition starts     | no rule: an error |
+| left of both rules' clauses                              | the outer rule    |
+
+- With rules nested deeper, each rule is compared only with the rule one level out. Brackets always end a rule: `HENCE (PARTY Buyer MUST pay 100 WITHIN 7)`. Use them when the two rules' clauses share a column, or when the layout is not clear.
+- A `WITHIN` after a nested rule is the nested rule's, whatever its column.
+- A `HENCE` or `LEST` for a rule that already has one (or a `HENCE` after its `LEST`) is an error. L4 does not give it to another rule. See [A HENCE or LEST that no rule can take](../errors/README.md#a-hence-or-lest-that-no-rule-can-take).
+- When rules are combined with `RAND` or `ROR` under a `HENCE` or `LEST`, put each one in brackets, as in [RAND and ROR](#rand-and-ror).
 
 ## FULFILLED and BREACH
 
