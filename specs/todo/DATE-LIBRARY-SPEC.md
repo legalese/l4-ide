@@ -231,7 +231,7 @@ real, not estimates.
   The two sentences above that say day numbers are refused are superseded: `l4 prove` reads `DATE_SERIAL` and `DATE_FROM_SERIAL` (the second floors its number, as the evaluator does), and so the library's `Date`, `YMD`, `Day`, a date plus or minus some days, and the days between two dates, in any year.
   A day number is introduced only where a rule does day arithmetic, and the triple of a date stays its primary form; no year window, no horizon flag.
   A day number is not linear in the triple, so R-D14's "day-granular epoch-integer dates (linear)" is still not how it is encoded: the two functions between a date and its day number are uninterpreted, and the script states facts about them that the calendar satisfies.
-  The mechanism, its soundness argument and the timings on z3 4.8.12 and 4.16.0 are in the second amendment to R-V7 in `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`.
+  The mechanism, its soundness argument and the timings on z3 4.8.12 and 4.16.0 are in the amendment of 2026-12-18 to "Dates" (day numbers) in R-V7 of `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`.
 
 ## 5. Rulings needed
 

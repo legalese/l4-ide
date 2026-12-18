@@ -1790,7 +1790,9 @@ defineDecide env (MkDecide _ _ (MkAppForm _ dr params _) body) = do
       (t, facts) <- inFactScope $ case body of
         -- A rule that is a REFUSE of a DATE (the library's @YMD refused ...@): a
         -- refusal is neither TRUE nor FALSE, so it is a point where the question
-        -- is not defined, as a division by zero is, and the report says what the
+        -- is not defined, which is said as a division by zero is (@defined@ is
+        -- false there) but reported differently ('L4.Cli.Prove': a raise is
+        -- refuted, a refusal is unknown), and the report says what the
         -- evaluator said there, which is a refusal and not a failure. Its value is
         -- immaterial. Not where DATE is refused,
         -- and not for a refusal of any other sort, which is refused by name as
