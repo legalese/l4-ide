@@ -3143,7 +3143,12 @@ dateFromArgs :: [Expr Resolved] -> Maybe Text
 dateFromArgs [d, m, y]
   -- Only a day that exists. @Date@ rolls an out-of-range day forward, so printing
   -- 29 February 2025 for what is 1 March would state a date the rule does not.
+  -- The month and the day are Ints to Data.Time, and 'fromInteger' to an Int wraps
+  -- modulo 2^64 (the month 2^64 + 3 was March), so a month outside 1 to 12 and a
+  -- day outside 1 to 31 are refused as the Integers they are, before they are
+  -- converted; the year is an Integer to Data.Time and does not wrap.
   | Just di <- intLit d, Just mi <- intLit m, Just yi <- intLit y
+  , mi >= 1, mi <= 12, di >= 1, di <= 31
   , isJust (fromGregorianValid yi (fromInteger mi) (fromInteger di)) =
       Just (showInt di <> " " <> monthName mi <> " " <> showInt yi)
 dateFromArgs _ = Nothing

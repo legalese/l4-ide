@@ -1013,6 +1013,10 @@ nlgOwnLineSectionGivenFixture = fixtureDir </> "nlg-own-line-section-given.l4"
 renderMeaningFixture :: FilePath
 renderMeaningFixture = fixtureDir </> "render-meaning.l4"
 
+-- Dates written with a month or a day too large to be one, beside dates that are.
+dateLiteralWideFixture :: FilePath
+dateLiteralWideFixture = fixtureDir </> "date-literal-wide.l4"
+
 -- Rules whose rendering needs the renderer's own connecting words.
 renderHebrewWordsFixture :: FilePath
 renderHebrewWordsFixture = fixtureDir </> "render-hebrew-words.l4"
@@ -1419,7 +1423,7 @@ coreFixtures =
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
   , nlgHeadPlacementSource, placementReadme, nlgOwnLineSectionGivenFixture
-  , renderMeaningFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
+  , renderMeaningFixture, dateLiteralWideFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
   , renderBrokenImportFixture, renderBrokenImportLib, renderHebrewWordsFixture
   , renderSectionGivenEvalFixture, sectionGivenBridgeSource
   , sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain
@@ -8598,6 +8602,33 @@ spec bin = do
     it "reads a day that exists as that day, and no other as a day" $ do
       rowOf "A real date" >>= (`shouldSatisfy` ("29 February 2024" `isInfixOf`))
       rowOf "A date that rolls over" >>= (`shouldNotSatisfy` ("29 February 2025" `isInfixOf`))
+
+  -- Data.Time takes a month and a day as Ints, and an Integer converted to an Int
+  -- wraps modulo 2^64: the month 2^64 + 3 is March to a check made afterwards.
+  -- A date reads as a date only when its month and day are a month and a day.
+  describe "a date written as literals needs a month and a day that exist" $ do
+    it "reads a month or a day that wraps to a real one as the ordinary call, not as a date (`l4 nlg`)" $ do
+      Output code sout _ <- runL4 bin ["nlg", dateLiteralWideFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "1 March 2020"
+        , "the date 1/18446744073709551619/2020"
+        , "the date 18446744073709551619/3/2020"
+        , "the date 2020-18446744073709551619-1"
+        , "the date 2020-3-18446744073709551619"
+        , "`DATE_FROM_DMY` with 1, 18446744073709551619 and 2020"
+        ]
+
+    it "brackets the same dates in a mixfix slot as any call, and reads a real date as one thing (`l4 render`)" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", dateLiteralWideFixture]
+      code `shouldBe` ExitSuccess
+      let rows = map (filter (/= '\r')) (lines sout)
+          rowOf heading = filter (heading `isInfixOf`) rows
+      rowOf "Control date means" `shouldBe` ["2. Control date means 1 March 2020 shifted by 1."]
+      rowOf "Month wraps means" `shouldBe` ["3. Month wraps means (the date 1/18,446,744,073,709,551,619/2020) shifted by 1."]
+      rowOf "Day wraps means" `shouldBe` ["4. Day wraps means (the date 18,446,744,073,709,551,619/3/2020) shifted by 1."]
+      rowOf "Month helper control means" `shouldBe` ["5. Month helper control means 17 January 2020 shifted by 1."]
+      rowOf "Month helper day wraps means" `shouldBe` ["6. Month helper day wraps means (18,446,744,073,709,551,617 January 2020) shifted by 1."]
 
   -- The two surfaces read one document: `l4 render` with no flags is the Render
   -- tab's default, so an import is left out but still informs the file's own rules.

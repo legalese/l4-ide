@@ -1271,6 +1271,13 @@ daydateLiteral r args@[_, _, _] = do
   order <- lookup (unqualifiedRawNameToText (rawName (getActual r))) orders
   [a, b, c] <- traverse wholeLit args
   let (y, m, d) = order (a, b, c)
+  -- The month and the day are Ints to Data.Time, and 'fromInteger' to an Int
+  -- wraps modulo 2^64: the month 2^64 + 3 was March. A month outside 1 to 12 and a
+  -- day outside 1 to 31 are no month and no day, whatever Int they would wrap to,
+  -- so they are checked as the Integers they are, before they are converted (the
+  -- same check as @DATE_FROM_DMY@'s in "L4.EvaluateLazy.Machine"). The year is an
+  -- Integer to Data.Time, and does not wrap.
+  guard (m >= 1 && m <= 12 && d >= 1 && d <= 31)
   day <- fromGregorianValid y (fromInteger m) (fromInteger d)
   -- The month is a frame word, so a phrasebook can name it; the day and
   -- the year are figures in every language we render.
