@@ -1,6 +1,14 @@
 ---
 name: writing-l4-rules
 description: Writes, checks and deploys L4, a programming language and neuro-symbolic tool set for law, to turn contracts, legislation, regulations and policies into rules a computer can check, run, solve and explain. Use when the user asks to formalise legal text, draft rules with deadlines and consequences, mark functions for deployment with `@export`/`@desc`, run the `l4` CLI (`l4 check`, `l4 run`), or deploy to Legalese Cloud or `jl4-service` (`l4 deploy`).
+allowed-tools:
+  - Bash(l4 check:*)
+  - Bash(l4 run:*)
+  - Bash(l4 prove:*)
+  - Bash(l4 verify:*)
+  - Bash(l4 coverage:*)
+  - Bash(l4 --help)
+  - Bash(l4 --version)
 ---
 
 # Writing L4 rules
@@ -53,7 +61,7 @@ Then read just those pages, for example `curl -s https://legalese.com/l4/referen
    l4 run file.l4 --json     # the same, as a machine-readable result
    ```
 
-   `l4 run` exits 1 on a type error or a failed `#ASSERT`. An `#ASSERT` that refuses prints `assertion refused:` and exits 0, so look for that text too. `l4 --help` lists the other commands, among them `verify`, `coverage`, `prove`, `render`, `nlg` and `deploy`. If `l4` is not on the PATH, install it with `curl -fsSL https://legalese.com/l4/install.sh | sh`, which puts `l4` and `jl4-lsp` in `~/.local/bin`. The L4 menu in VS Code also has **Install L4 CLI**, and [scripts/validate.sh](scripts/validate.sh) wraps `l4`.
+   `l4 run` exits 1 on a type error or a failed `#ASSERT`. An `#ASSERT` that refuses prints `assertion refused:` and exits 0, so look for that text too. `l4 --help` lists the other commands, among them `verify`, `coverage`, `prove`, `render`, `nlg` and `deploy`. The plugin puts `l4` on the PATH and installs it the first time it runs. Without the plugin, install it with `curl -fsSL https://legalese.com/l4/install.sh | sh`. [scripts/validate.sh](scripts/validate.sh) wraps `l4`.
 
 5. **Test with examples.** Name example cases and check each with `#EVAL` or `#ASSERT`.
 

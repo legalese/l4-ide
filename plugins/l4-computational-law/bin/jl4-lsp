@@ -1,0 +1,63 @@
+#!/bin/sh
+# jl4-lsp for Claude Code: this plugin's .lsp.json starts the L4 language
+# server through this script. It runs the installed jl4-lsp: one on PATH, the
+# one the installer at https://legalese.com/l4/install.sh links into
+# ~/.local/bin (or $L4_PREFIX/bin), or the one beside the l4 on PATH, which
+# is where the VS Code extension's Install L4 CLI leaves it.
+#
+# It installs nothing, because Claude Code waits only briefly for a server to
+# start; running `l4` once installs both. It never writes to stdout, which
+# carries the server's messages.
+set -eu
+
+prefix="${L4_PREFIX:-$HOME/.local}"
+here="$(cd "$(dirname "$0")" && pwd -P)"
+
+# See bin/l4: a copy started by another copy looks only in fixed places.
+if [ -n "${L4_PLUGIN_SHIM:-}" ]; then nested=1; else nested=0; fi
+export L4_PLUGIN_SHIM=1
+
+# The first executable called $1 on PATH, outside this folder.
+on_path() {
+  [ "$nested" = 0 ] || return 1
+  old_ifs="$IFS"; IFS=:; set -f
+  for d in $PATH; do
+    [ -n "$d" ] && [ -d "$d" ] || continue
+    [ "$(cd "$d" && pwd -P)" = "$here" ] && continue
+    if [ -f "$d/$1" ] && [ -x "$d/$1" ]; then
+      IFS="$old_ifs"; set +f; echo "$d/$1"; return 0
+    fi
+  done
+  IFS="$old_ifs"; set +f
+  return 1
+}
+
+# Follow links to the file itself.
+resolve() {
+  f="$1"
+  while [ -L "$f" ]; do
+    l="$(readlink "$f")"
+    case "$l" in
+      /*) f="$l" ;;
+      *) f="$(dirname "$f")/$l" ;;
+    esac
+  done
+  echo "$f"
+}
+
+if lsp="$(on_path jl4-lsp)"; then
+  exec "$lsp" "$@"
+fi
+if [ -x "$prefix/bin/jl4-lsp" ]; then
+  exec "$prefix/bin/jl4-lsp" "$@"
+fi
+for l4 in "$(on_path l4 || true)" "$prefix/bin/l4"; do
+  [ -n "$l4" ] && [ -e "$l4" ] || continue
+  beside="$(dirname "$(resolve "$l4")")/jl4-lsp"
+  if [ -x "$beside" ]; then
+    exec "$beside" "$@"
+  fi
+done
+
+echo "jl4-lsp is not installed: run l4 once, or install it with: curl -fsSL https://legalese.com/l4/install.sh | sh" >&2
+exit 127
