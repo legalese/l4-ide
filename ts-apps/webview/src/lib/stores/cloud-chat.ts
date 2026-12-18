@@ -284,8 +284,14 @@ export function applyCloudEvent(
         (t) => t.role === 'user' && t.cloudTurnId === event.turnId
       )
       if (sameTurn.some((t) => t.content === event.text)) return {}
+      // A turn can have more than one prompt (one sent while it ran):
+      // each needs its own id, as the list is keyed on it.
+      let id = `user:${event.turnId}`
+      for (let n = 1; conv.turns.some((t) => t.id === id); n++) {
+        id = `user:${event.turnId}:${n}`
+      }
       const user: CloudTurn = {
-        id: `user:${event.turnId}`,
+        id,
         role: 'user',
         content: event.text,
         cloudTurnId: event.turnId,
