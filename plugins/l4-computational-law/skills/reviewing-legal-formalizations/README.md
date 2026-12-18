@@ -29,7 +29,7 @@ claude plugin install l4-computational-law@legalese
 It builds on two skills and loads them by name: [`writing-l4-rules`](../writing-l4-rules/SKILL.md), in the same plugin, and [`encoding-a-subject`](https://github.com/legalese/commons/tree/main/.claude/skills/encoding-a-subject), a skill of the [commons](https://github.com/legalese/commons) repository, which an agent has when it works in a clone of that repository.
 
 The checker, [`assets/passes_lsp.py`](assets/passes_lsp.py), runs the `l4` on the path.
-With the plugin enabled that is the plugin's own `l4`, which installs the latest L4 release the first time it runs.
+Install it with `curl -fsSL https://legalese.com/l4/install.sh | sh`.
 
 ## What was tested
 

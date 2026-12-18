@@ -1,6 +1,6 @@
 {
   "l4": {
-    "command": "${CLAUDE_PLUGIN_ROOT}/bin/jl4-lsp",
+    "command": "jl4-lsp",
     "extensionToLanguage": {
       ".l4": "l4"
     }

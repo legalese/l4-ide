@@ -34,7 +34,7 @@ This Claude Code plugin teaches Claude to write L4 rules and deploy them as live
 
 Once installed, Claude Code loads the `writing-l4-rules` and `reviewing-legal-formalizations` skills when a task calls for them.
 
-The plugin also gives Claude Code the `l4` command and the L4 language server, from its `bin/` folder. The first time `l4` runs, it installs `l4` and `jl4-lsp` into `~/.local/bin` with the [installer](https://legalese.com/l4/install.sh), on macOS (Apple silicon) and Linux. The language server starts once `jl4-lsp` is installed, and reports type errors in the `.l4` files Claude writes.
+The plugin also starts the L4 language server, `jl4-lsp`, which reports type errors in the `.l4` files Claude writes. It needs `l4` and `jl4-lsp` on the PATH: on macOS (Apple silicon) and Linux, `curl -fsSL https://legalese.com/l4/install.sh | sh` installs both into `~/.local/bin`.
 
 ## Usage
 
@@ -107,7 +107,7 @@ l4 run path/to/file.l4
 cabal run l4 -- run path/to/file.l4
 ```
 
-Outside Claude Code, install `l4` with `curl -fsSL https://legalese.com/l4/install.sh | sh`. A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/validate.sh](skills/writing-l4-rules/scripts/validate.sh).
+Install `l4` with `curl -fsSL https://legalese.com/l4/install.sh | sh`. A wrapper script ships inside the skill at [skills/writing-l4-rules/scripts/validate.sh](skills/writing-l4-rules/scripts/validate.sh).
 
 ## Documentation
 

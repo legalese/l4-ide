@@ -60,7 +60,7 @@ python3 -I assets/passes_lsp.py --run FILE.l4
 - `--run` also runs the file and counts assertions satisfied, failed and refused. It fails a file whose run reports a different number of results from the number of `#ASSERT` lines the file has, so a build that prints nothing for them cannot pass.
 - `python3 -I assets/passes_lsp.py --selftest` shows that it fails on a type error, on a warning, and on a failed assertion.
 
-The checker runs the `l4` on the path. With this plugin enabled that is the plugin's own `l4`, which installs the latest L4 release the first time it runs. Say which build you checked with (`l4 --version`).
+The checker runs the `l4` on the path; [`writing-l4-rules`](../writing-l4-rules/SKILL.md) says how to install it. Say which build you checked with (`l4 --version`).
 If no `l4` can be run, say so and do not claim that the re-cut passes.
 Run a module to completion with `check.sh` of the `encoding-a-subject` skill before calling a whole encoding done: this checker is for a passage.
 
