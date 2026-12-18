@@ -12,8 +12,8 @@
 #   L4_RELEASE  the release to install, e.g. l4-ide-build-117 (default: the latest)
 #   L4_PREFIX   where to install (default: ~/.local)
 #
-# This is doc/install.sh in https://github.com/legalese/l4-ide; legalese.com
-# serves it.
+# This is jl4/install.sh in https://github.com/legalese/l4-ide, beside the
+# l4 command line's code; legalese.com copies it from there and serves it.
 set -eu
 
 REPO="legalese/l4-ide"
