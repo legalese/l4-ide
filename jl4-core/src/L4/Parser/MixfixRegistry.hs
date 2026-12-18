@@ -7,6 +7,7 @@ module L4.Parser.MixfixRegistry
   , isKnownMixfixKeyword
   , mixfixRulesWrittenAs
   , mixfixInputsAfter
+  , mixfixInputCounts
   , showMixfixPattern
   , showKeywords
   ) where
@@ -22,6 +23,11 @@ import L4.Syntax
 data MixfixHintRegistry = MkMixfixHintRegistry
   { byFirstKeyword :: Map RawName [MixfixInfo]
   , keywordUniverse :: Set RawName
+  , inputsAfter :: Map RawName (Map Int [MixfixInfo])
+    -- ^ For each keyword, the rules that have it by how many inputs come
+    -- one after another right after it ('mixfixInputsAfter'). The parser
+    -- asks this at every keyword it reads, so it is kept here rather than
+    -- found by going through every rule.
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -34,19 +40,20 @@ data MixfixHintRegistry = MkMixfixHintRegistry
 -- that no reader can tell apart: 'mixfixRulesWrittenAs' lists the rules a run
 -- of tokens is written like, and its callers take the first or ask whether
 -- every one of them satisfies a test of the rule's value; the other readers
--- ask only 'keywordUniverse'.
+-- ask only 'keywordUniverse' and 'inputsAfter', which is merged the same way.
 instance Semigroup MixfixHintRegistry where
-  MkMixfixHintRegistry m1 s1 <> MkMixfixHintRegistry m2 s2 =
+  MkMixfixHintRegistry m1 s1 i1 <> MkMixfixHintRegistry m2 s2 i2 =
     MkMixfixHintRegistry
       (Map.unionWith List.union m1 m2)
       (Set.union s1 s2)
+      (Map.unionWith (Map.unionWith List.union) i1 i2)
 
 instance Monoid MixfixHintRegistry where
   mempty = emptyMixfixHintRegistry
 
 emptyMixfixHintRegistry :: MixfixHintRegistry
 emptyMixfixHintRegistry =
-  MkMixfixHintRegistry Map.empty Set.empty
+  MkMixfixHintRegistry Map.empty Set.empty Map.empty
 
 registerMixfixInfo :: MixfixInfo -> MixfixHintRegistry
 registerMixfixInfo info =
@@ -56,6 +63,14 @@ registerMixfixInfo info =
       MkMixfixHintRegistry
         (Map.singleton kw [info])
         (Set.fromList info.keywords)
+        (Map.fromListWith (Map.unionWith List.union)
+          [ (k, Map.singleton (length (takeWhile isInput rest)) [info])
+          | MixfixKeyword k : rest <- List.tails info.pattern
+          ])
+  where
+    isInput = \ case
+      MixfixParam _   -> True
+      MixfixKeyword _ -> False
 
 hasMixfixHints :: MixfixHintRegistry -> Bool
 hasMixfixHints hints = not (Set.null hints.keywordUniverse)
@@ -97,20 +112,14 @@ mixfixRulesWrittenAs inputs toks hints =
 -- the rules that have it do not agree.
 mixfixInputsAfter :: RawName -> MixfixHintRegistry -> Maybe Int
 mixfixInputsAfter kw hints =
-  case List.nub counts of
+  case Map.keys (mixfixInputCounts kw hints) of
     [n] -> Just n
     _ -> Nothing
-  where
-    counts =
-      [ length (takeWhile isInput rest)
-      | infos <- Map.elems hints.byFirstKeyword
-      , info <- infos
-      , MixfixKeyword k : rest <- List.tails info.pattern
-      , k == kw
-      ]
-    isInput = \ case
-      MixfixParam _   -> True
-      MixfixKeyword _ -> False
+
+-- | The rules in scope that have a keyword, by how many inputs come one after
+-- another right after it: more than one count when they do not agree.
+mixfixInputCounts :: RawName -> MixfixHintRegistry -> Map Int [MixfixInfo]
+mixfixInputCounts kw hints = Map.findWithDefault Map.empty kw hints.inputsAfter
 
 -- | A rule's pattern as a drafter writes it, its inputs by the names its
 -- definition gave them and its keywords in backticks: @c `costs` n@.
