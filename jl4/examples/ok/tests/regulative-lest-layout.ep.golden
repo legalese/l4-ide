@@ -4,9 +4,9 @@
 -- A nested rule keeps a HENCE or LEST written at its own clauses, and ends at
 -- one written at the clauses of the rule it is nested in (the whole rule is in
 -- doc/reference/regulative/consequences.md). Each #EVAL below prints the rule
--- without brackets, so this file's golden alone does not show where each HENCE
--- and LEST landed; jl4-core's ClauseLayoutParserSpec does. Before the fix, the
--- first three rules' outer LEST was the innermost rule's; the fourth failed.
+-- with each nested rule's clauses under that rule's own PARTY, so this file's
+-- golden shows where each HENCE and LEST landed. Before the fix, the first
+-- three rules' outer LEST was the innermost rule's; the fourth failed.
 
 DECLARE Person IS ONE OF Seller, Buyer
 DECLARE Action IS ONE OF
