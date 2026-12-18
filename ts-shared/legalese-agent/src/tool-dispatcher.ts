@@ -28,6 +28,7 @@ import {
   type DocxReadArgs,
   type DocxReviewArgs,
 } from './tools/docx.js'
+import { isAddress } from './tools/download.js'
 import type { FsCopyArgs, FsCreateArgs, FsEditArgs } from './tools/fs.js'
 import { l4FileState } from './tools/lsp.js'
 import type { L4AnalyseArgs } from './tools/l4-analyse.js'
@@ -583,7 +584,10 @@ function writtenPaths(name: string, args: unknown): string[] {
     paths.push(a.path)
   } else if (name === 'fs__copy_file') {
     paths.push(a.to)
-    if (a.deleteSource) paths.push(a.from)
+    // An address isn't a workspace file; the copy refuses to remove one.
+    if (a.deleteSource && !(typeof a.from === 'string' && isAddress(a.from))) {
+      paths.push(a.from)
+    }
   } else if (name === 'docx__review') {
     paths.push(reviewOutputPath(args))
   }

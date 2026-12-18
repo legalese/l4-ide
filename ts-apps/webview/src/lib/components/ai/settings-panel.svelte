@@ -124,7 +124,7 @@
     {
       id: 'fs.edit',
       label: 'Edit files',
-      hint: 'Create and change files in your workspace',
+      hint: 'Create, change and download files in your workspace',
     },
     {
       id: 'fs.move',
