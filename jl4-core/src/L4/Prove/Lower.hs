@@ -120,6 +120,7 @@ import qualified Data.Map.Lazy as MapLazy
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
+import Data.Char (isSpace)
 import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
@@ -851,16 +852,61 @@ isLibraryDate decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
          then reach (seen <> Set.fromList reachedNow) (ds <> rest) (texts <> acc)
          else Nothing
 
--- | A definition as 'libraryDateDefinitions' reads it: its printed text, without
--- the natural-language annotation in square brackets, one space between words.
+-- | A definition as 'libraryDateDefinitions' reads it: its printed text, with a
+-- natural-language annotation (in square brackets) left out and white space
+-- between words as one space. A quoted name (between backticks) and a string
+-- (between double quotes) are read as what they are, character for character,
+-- whatever is in them: a @[@ or a @]@ in a name is a character of the name, and a
+-- run of spaces in one is part of it.
+--
+-- Why this cannot hide code. The printer writes a @[@ outside a name and a string
+-- only to open an annotation ('L4.Print.inlineNlgOf'), and writes the annotation's
+-- own @]@ as @\\]@, so the first @]@ after that @[@ is at or before the
+-- annotation's last character: what is left out is part of an annotation, and
+-- nothing after it. A @]@ that ends it early (a name in the annotation that has
+-- one) leaves what follows in the text, with the annotation's real @]@, which the
+-- library's definitions do not have, so the text does not match and the
+-- definition is not read as the library's. (Reading a name or a string as one
+-- thing is what the first version did not do: a @[@ in one name and a @]@ in a
+-- later one left out everything between them, code among it.)
 normalisedDefinition :: Decide Resolved -> Text
-normalisedDefinition = Text.unwords . Text.words . dropBracketed . prettyLayout
- where
-  dropBracketed t = case Text.breakOn "[" t of
-    (before, rest)
-      | Text.null rest -> before
-      | otherwise -> before <> dropBracketed (Text.drop 1 (Text.dropWhile (/= ']') rest))
+normalisedDefinition = normalisedText . prettyLayout
 
+-- | 'normalisedDefinition' of a printed text.
+normalisedText :: Text -> Text
+normalisedText = Text.pack . render . outside . Text.unpack
+ where
+  outside :: String -> [Piece]
+  outside = \case
+    [] -> []
+    '`' : cs -> let (name, rest) = break (== '`') cs in Chunk ('`' : name <> take 1 rest) : outside (drop 1 rest)
+    '"' : cs -> let (str, rest) = quoted cs in Chunk ('"' : str) : outside rest
+    '[' : cs -> Gap : outside (drop 1 (dropWhile (/= ']') cs))
+    c : cs
+      | isSpace c -> Gap : outside cs
+      | otherwise -> Chunk [c] : outside cs
+  -- the rest of a string up to and including its closing quote: a backslash
+  -- takes the character after it with it, as the printer writes one
+  quoted :: String -> (String, String)
+  quoted = \case
+    [] -> ([], [])
+    '\\' : c : cs -> let (str, rest) = quoted cs in ('\\' : c : str, rest)
+    '"' : cs -> ("\"", cs)
+    c : cs -> let (str, rest) = quoted cs in (c : str, rest)
+  render :: [Piece] -> String
+  render = dropWhileEnd (== ' ') . dropWhile (== ' ') . collapse
+  collapse :: [Piece] -> String
+  collapse = \case
+    Gap : Gap : ps -> collapse (Gap : ps)
+    Gap : ps -> ' ' : collapse ps
+    Chunk cs : ps -> cs <> collapse ps
+    [] -> []
+
+-- | A piece of a printed text: white space or an annotation (one space between
+-- words, however many) or characters that count as they are.
+data Piece = Gap | Chunk String
+
+-- | See 'isLibraryDate'.
 libraryDateDefinitions :: [Text]
 libraryDateDefinitions =
   [ Text.unwords
