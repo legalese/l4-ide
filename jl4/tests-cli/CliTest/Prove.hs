@@ -55,7 +55,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
-  datesDayNumbersCoverageFixture :: FilePath
+  datesDayNumbersCoverageFixture, datesOwnAssumedFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -73,6 +73,7 @@ datesDayArithmeticFixture = fixtureDir </> "prove" </> "dates-day-arithmetic.l4"
 datesOwnSameFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "same.l4"
 datesOwnEditedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "edited.l4"
 datesDayNumbersCoverageFixture = fixtureDir </> "prove" </> "dates-day-numbers-coverage.l4"
+datesOwnAssumedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "assumed.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -153,8 +154,9 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
-           , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture
+           , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -1988,7 +1990,7 @@ datesSpec bin = describe "dates" $ do
   -- before the one asked for, and is lowered in closed form only where the definitions it reaches
   -- are the library's, to the letter. A copy under another module name is; a copy with one change
   -- is refused as recursion, by name.
-  it "knows the library's `Date` by what it says and not by the module it is in, and refuses one with a definition changed" $ withZ3 $ do
+  it "knows the library's `Date` by what it says and not by the module it is in, and refuses one with a definition changed or standing in for another" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 7 sout `shouldBe` "proved"
@@ -1997,6 +1999,13 @@ datesSpec bin = describe "dates" $ do
     code' `shouldBe` ExitFailure 3
     verdictOf 7 sout' `shouldBe` "unknown"
     unwords (rowFor 7 sout') `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    -- and so is a copy whose five definitions are the library's but one of them (`Months in a year`)
+    -- is an ASSUME of a number: it is not a definition, so what each definition reaches does not
+    -- check it, and the five must all be reached
+    Output code'' sout'' _ <- runL4 bin ["prove", "--solver", "z3", datesOwnAssumedFixture]
+    code'' `shouldBe` ExitFailure 3
+    verdictOf 7 sout'' `shouldBe` "unknown"
+    unwords (rowFor 7 sout'') `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
   it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do

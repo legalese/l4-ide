@@ -823,25 +823,33 @@ dayFacts st = case reverse st.lsAxioms of
 -- ('dayNumberDeclarations'). That is the library's meaning only if the library's
 -- definitions are what is reached, so every definition @Date@ reaches must read
 -- as one of 'libraryDateDefinitions' to the letter (the printed text, with its
--- natural-language annotation and its spacing left out): a name or a module does
--- not say what a definition does, and @JL4_LIBRARY_PATH@ can give a different
--- @daydate@. Where any does not, @Date@ is lowered as a rule that calls itself
--- is, and refused by name.
+-- natural-language annotation and its spacing left out), and all five must be
+-- reached: a name or a module does not say what a definition does, and
+-- @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any does not, @Date@
+-- is lowered as a rule that calls itself is, and refused by name.
 -- (Decided by Claude 2026-12-18, pending Meng's review: recognition by text, over
 -- a change to the library, which every rule that calls @Date@ would be
 -- evaluated through.)
 isLibraryDate :: Map Unique (Decide Resolved) -> Decide Resolved -> Bool
 isLibraryDate decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
   case libraryDateDefinitions of
-    dateText : _ -> normalisedDefinition d0 == dateText && go (Set.singleton (getUnique r0)) [d0]
-    [] -> False
+    dateText : _
+      | normalisedDefinition d0 == dateText ->
+          -- all five are reached: a name that a definition reads and that is not a
+          -- definition at all (an ASSUME of a number where `Months in a year` is 12) is
+          -- not checked by what it is, so it must not be one that the five need
+          fmap Set.fromList (reach (Set.singleton (getUnique r0)) [d0] [dateText])
+            == Just (Set.fromList libraryDateDefinitions)
+    _ -> False
  where
-  go _ [] = True
-  go seen (MkDecide _ _ _ body : rest) =
+  reach _ [] acc = Just acc
+  reach seen (MkDecide _ _ _ body : rest) acc =
     let reachedNow = nubOrd [ u | r <- toList body, let u = getUnique r, Map.member u decides, not (Set.member u seen) ]
         ds = [ d | u <- reachedNow, Just d <- [Map.lookup u decides] ]
-    in all ((`elem` libraryDateDefinitions) . normalisedDefinition) ds
-         && go (seen <> Set.fromList reachedNow) (ds <> rest)
+        texts = map normalisedDefinition ds
+    in if all (`elem` libraryDateDefinitions) texts
+         then reach (seen <> Set.fromList reachedNow) (ds <> rest) (texts <> acc)
+         else Nothing
 
 -- | A definition as 'libraryDateDefinitions' reads it: its printed text, without
 -- the natural-language annotation in square brackets, one space between words.
