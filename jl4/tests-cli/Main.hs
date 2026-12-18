@@ -504,8 +504,7 @@ batchActionArgsFixture, batchActionArgsInputs :: FilePath
 batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
 batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
 
-breachTraceFixture, breachInputsFixture :: FilePath
-breachTraceFixture  = fixtureDir </> "breach-trace.l4"
+breachInputsFixture :: FilePath
 breachInputsFixture = fixtureDir </> "breach-inputs.json"
 
 batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson :: FilePath
@@ -741,7 +740,7 @@ main = do
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
   for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
-       , breachTraceFixture, breachInputsFixture, batchRuleOperandsFixture
+       , breachInputsFixture, batchRuleOperandsFixture
        , batchActionArgsFixture, batchActionArgsInputs
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
@@ -4210,47 +4209,6 @@ spec bin = do
       serr `shouldSatisfy` ("Code:     parse/hence-or-lest-belongs-to-no-rule" `isInfixOf`)
 
   describe "l4 batch" $ do
-    it "serializes a #TRACE breach with correctly-labeled fields" $ do
-      -- exit 0 proves the #TRACE AT/WITH pretty-printer round-trip: batch
-      -- re-prints the module and re-parses it once per input row.
-      Output code sout serr <- runL4 bin
-        ["batch", breachTraceFixture, "--inputs", breachInputsFixture]
-      code `shouldBe` ExitSuccess
-      -- DeadlineMissed labels must follow the constructor slots:
-      --   event party/action/timestamp, obligated party, obligation action,
-      --   deadline (see L4.Evaluate.ValueLazyJSON).
-      let expectedFragments =
-            [ "\"type\":\"deadline_missed\""
-            , "\"eventParty\":\"Bob\""
-            , "\"eventAction\":\"ping\""
-            , "\"timestamp\":15"
-            , "\"obligatedParty\":\"Alice\""
-            , "\"obligationAction\":\"MUST pay 100\""
-            , "\"deadline\":10"
-            -- a party and an action that carry data are written with their
-            -- field names, as they are in a `result`
-            , "\"eventAction\":{\"pay\":{\"amount\":1100}}"
-            , "\"eventParty\":{\"Firm\":{\"name\":\"Acme\"}}"
-            , "\"party\":{\"Firm\":{\"name\":\"Acme\"}}"
-            , "\"reason\":\"did not pay\""
-            ]
-      forM_ expectedFragments \frag ->
-        unless (frag `isInfixOf` sout) $
-          expectationFailure $
-            "Expected batch stdout to contain " ++ show frag
-            ++ "\n--- stdout ---\n" ++ sout
-            ++ "\n--- stderr ---\n" ++ serr
-      -- The old mislabeled fields and the derived-Show AST blob must be gone.
-      -- Nor may a party or an action that carries data be written by position.
-      let forbiddenFragments =
-            [ "\"now\":", "\"elapsed\":", "\"limit\":", "MkAction"
-            , "\"pay\":[1100]", "\"Firm\":[\"Acme\"]" ]
-      forM_ forbiddenFragments \frag ->
-        unless (not (frag `isInfixOf` sout)) $
-          expectationFailure $
-            "Expected batch stdout NOT to contain " ++ show frag
-            ++ "\n--- stdout ---\n" ++ sout
-
     -- A rule in an expression prints on one line, so each break its operands
     -- need has to be a hard one: a soft one collapses and jams their tokens.
     it "reads back a rule whose clauses hold WITH, WHERE, BRANCH and LET" $ do
@@ -4263,7 +4221,10 @@ spec bin = do
     -- of its own reads as one with the arguments after it: `transfer (EXACTLY
     -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
     -- takes `100 recipient`. Every row then failed, whatever the exported
-    -- function was, though the file runs under `l4 run`.
+    -- function was, though the file runs under `l4 run`. A row leaves the file's
+    -- #TRACEs out ("l4 batch leaves out a #TRACE"), so that each of them gives
+    -- the answer it has in the file once printed is held in jl4-core-test
+    -- (PrintRoundtripSpec).
     it "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last" $ do
       Output code sout serr <- runL4 bin ["batch", batchActionArgsFixture, "--inputs", batchActionArgsInputs]
       let said = sout ++ "\n--- stderr ---\n" ++ serr
@@ -4272,28 +4233,17 @@ spec bin = do
         Right v -> pure v
         Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ said)
       objField row "status" `shouldBe` Just (String "success")
-      -- the exported function's answer is the last of the row's results
+      -- the exported function's answer is the row's only result
       let results = case objField row "output" of
             Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
             _ -> []
-      (take 1 (reverse results) :: [Value]) `shouldBe` [Number 4]
-      -- and each #TRACE comes back as it does under `l4 run`
-      runEnv <- jsonEnvelope bin ["run", batchActionArgsFixture, "--json"]
-      let runResults = case objField runEnv "results" of
-            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "value"] ]
-            _ -> []
-      length runResults `shouldBe` 12
-      let verdict = \ case
-            String "FULFILLED" -> "fulfilled" :: String
-            _ -> "open"
-      -- one of them, a payment of 99 where 100 is due, is still open
-      map verdict (take 12 results) `shouldBe` map verdict runResults
-      map verdict runResults `shouldBe` "fulfilled" : "open" : replicate 10 "fulfilled"
+      (results :: [Value]) `shouldBe` [Number 4]
 
     -- Batch prints a module and parses it again per row, so this is a round trip
-    -- of every #TRACE in that file: rules under HENCE and LEST, in brackets, and
-    -- several events. It must give the verdicts `l4 run` gives.
-    it "agrees with l4 run on every #TRACE of the deontic breach fixture" $ do
+    -- of every rule in that file: rules under HENCE and LEST, in brackets, and
+    -- several events. That each #TRACE gives the verdict `l4 run` gives once
+    -- printed is held in jl4-core-test (PrintRoundtripSpec).
+    it "reads back every rule of the deontic breach fixture" $ do
       let fixture = "examples/ok/deontic-breach-semantics.l4"
       Output code sout serr <- runL4 bin ["batch", fixture, "--inputs", breachInputsFixture]
       code `shouldBe` ExitSuccess
@@ -4301,25 +4251,6 @@ spec bin = do
         Right v -> pure v
         Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ sout ++ "\n" ++ serr)
       objField row "status" `shouldBe` Just (String "success")
-      runEnv <- jsonEnvelope bin ["run", fixture, "--json"]
-      let verdict = \ case
-            String "FULFILLED" -> "fulfilled" :: String
-            -- `A OR B` with one side breached is still open; the OR stands
-            -- inside a line, or alone on one when an operand holds a hard line
-            -- break
-            String t | "DEONTIC BREACHED" `T.isPrefixOf` t
-                     , not (" OR " `T.isInfixOf` t || any ((== "OR") . T.strip) (T.lines t)) -> "breached"
-            Object o | KeyMap.member "breached" o -> "breached"
-            _ -> "open"
-          batchVerdicts = case objField row "output" of
-            Just (Array v) -> [ verdict r | item <- toList v, Just r <- [objField item "result"] ]
-            _ -> []
-          runVerdicts = case objField runEnv "results" of
-            Just (Array v) -> [ verdict r | item <- toList v, Just r <- [objField item "value"] ]
-            _ -> []
-      length runVerdicts `shouldSatisfy` (> 30)
-      -- the last batch row is the exported function's answer
-      take (length runVerdicts) batchVerdicts `shouldBe` runVerdicts
 
     it "streams one NDJSON row per input (default format)" $ do
       Output code sout _ <- runL4 bin ["batch", batchEligFixture, "--inputs", batchDataJson]

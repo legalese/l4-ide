@@ -222,6 +222,7 @@ test-suite jl4-core-test
     OverloadScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
+    BreachJsonSpec
     PrintRoundtripSpec
     ResidualPrintScaleSpec
     RefAnnotationSpec
