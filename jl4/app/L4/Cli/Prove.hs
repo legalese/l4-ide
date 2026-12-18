@@ -80,7 +80,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
@@ -125,8 +125,30 @@ proveBound =
     , "  numbers that make a date. DATE_DAY, DATE_MONTH, DATE_YEAR, EQUALS and"
     , "  the comparisons of daydate.l4 (read by year, month and day) are"
     , "  lowered, and so are rules built from them, `add months` among them."
-    , "  A day number (DATE_SERIAL, DATE_FROM_SERIAL, so also `Date`, `YMD`, a"
-    , "  difference of two dates or a date some days after another), the clock"
+    , "  A day number is lowered too: DATE_SERIAL and DATE_FROM_SERIAL (which"
+    , "  floors its number, as the evaluator's does), and so a difference of"
+    , "  two dates, a date some days after another, `Day`, and `Date` and `YMD`"
+    , "  of a day, a month and a year. `Date` is read in closed form, for every"
+    , "  month, where it and every definition it reaches are five definitions"
+    , "  of daydate.l4: each prints as they do (with a plain natural-language"
+    , "  annotation in square brackets, one with no [, backtick, double quote"
+    , "  or backslash in it, and the white space between words left out; a"
+    , "  name or a string is compared exactly), and each name in it is one the"
+    , "  definition defines itself, one of the five, or one of a short fixed"
+    , "  list of built-in names, written as declared (a name that stands for a"
+    , "  section GIVEN, an ASSUME or a field is not accepted, whatever the text"
+    , "  reads). Any other `Date` is read as it is written, as a rule is:"
+    , "  refused as recursion if it still reaches"
+    , "  `Months since year start to days`, which calls itself once for each"
+    , "  month, and read as written if it does not. l4 run"
+    , "  stops at a recursion depth of about a million months in `Date`; that"
+    , "  stop is not a counterexample here, and a claim false only at such a"
+    , "  month is unknown. A REFUSE of a date, which the library's `YMD` has"
+    , "  and so can a rule of one's own in an imported file (one in the file"
+    , "  being proved is refused by name), is a point at which the assertion is"
+    , "  not decided: it is never a counterexample, and a claim that holds only"
+    , "  where no REFUSE is reached has to say so in its premises, or the"
+    , "  answer is unknown, naming the point. The clock"
     , "  (TODAY), text read as a date, the ledger's questions and the sorts"
     , "  TIME and DATETIME are refused by name, as unknown."
     , ""
@@ -975,6 +997,19 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
                  | otherwise ->
                      Defect ("the solver says the assertion fails at " <> showBinding shown
                              <> ", but the evaluator says it holds there")
+          -- A rule's own REFUSE, as the library's `YMD` has when its day, month and
+          -- year make no date: the solver counted the assertion as undefined there,
+          -- and the evaluator refuses. A refusal is a rule's designed answer, neither
+          -- TRUE nor FALSE (R-V4), so it is not a counterexample; it is not a
+          -- failure of the encoding either. The verdict is unknown, saying where, and
+          -- is never proved: a proof is of what holds at every point. Where the
+          -- solver said anything else about the point, the two disagree.
+          -- (Decided by Claude 2026-12-18, pending Meng's review.)
+          EvRefused msg
+            | agrees SaysRaises ->
+                Unknown ("the assertion is refused, not decided, at " <> showBinding shown
+                         <> " (a refusal is a rule's own answer, neither TRUE nor FALSE, so it is not a counterexample): " <> msg)
+            | otherwise -> mismatch ("refuses there: " <> msg)
           EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
                                   <> ", but the evaluator " <> what)
           EvStopped msg -> Unknown ("the solver says the assertion fails at " <> showBinding shown
@@ -1078,10 +1113,12 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
                 EvStopped msg -> Right (Reachable by point (stopped msg))
                 EvFalse -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator says it is FALSE"))
                 EvRaised msg -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator says it raises: " <> msg))
+                EvRefused msg -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator refuses: " <> msg))
                 EvOther what -> Left (Defect ("the solver proved it, but at " <> shownPoint <> ", where the premises hold, the evaluator " <> what))
         EvStopped msg -> pure (Right (Reachable by binding (stopped msg)))
         EvFalse -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator says they are FALSE there")))
         EvRaised msg -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator says they raise there: " <> msg)))
+        EvRefused msg -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator refuses there: " <> msg)))
         EvOther what -> pure (Left (Defect (by <> " says the premises hold at " <> shown <> ", but the evaluator " <> what)))
 
   -- the constructors left out of the check for size, named in the row
@@ -1106,6 +1143,7 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
       EvStopped msg -> firstBad (maybe (Just (shown, msg)) Just stop) ps
       EvFalse -> pure (Just (shown, Right "says it is FALSE"))
       EvRaised msg -> pure (Just (shown, Right ("says it raises: " <> msg)))
+      EvRefused msg -> pure (Just (shown, Right ("refuses: " <> msg)))
       EvOther what -> pure (Just (shown, Right what))
 
   evalAt = evalExprAt e
@@ -1132,7 +1170,7 @@ evalExprIn evalConfig tc importEnv ex binding = do
         Reduction (Reduced (MkNF (ValBool False))) -> EvFalse
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
         Reduction (ReducedErrored exc)
-          | isLimitStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
+          | isLimitStop exc || isDepthStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
           -- A defect of the evaluator, which the lowering cannot model and an
           -- assertion cannot be said to raise: only errors a rule's author can
           -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
@@ -1145,9 +1183,24 @@ evalExprIn evalConfig tc importEnv ex binding = do
           | InternalEvalException _ <- exc ->
               EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
           | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
-        Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
+        Reduction (ReducedRefused r) -> EvRefused (oneLine (Text.unlines (prettyRefusal r)))
         Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so this command missed an input"
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
+
+-- | Whether the evaluator stopped at its limit of recursion depth, which it
+-- reaches in the library's @Date@ at a month of about a million (it evaluates
+-- the rule that counts the days before a month by calling it once for each
+-- month; 'L4.Prove.Lower' reads that rule in closed form, for every month). That is
+-- the evaluator's limit and not an answer about the assertion, so the replay of
+-- a point it stops at says so ('EvStopped': the verdict is unknown, never a
+-- counterexample and never a defect), as it does for the budgets of 'isLimitStop'.
+-- It is not a 'isLimitStop' stop of the evaluator's own, which @l4 coverage@ and
+-- @l4 trace@ read, and this is the one place that reads it so.
+-- (Decided by Claude 2026-12-18, pending Meng's review.)
+isDepthStop :: EvalException -> Bool
+isDepthStop = \case
+  UserEvalException (StackOverflow _) -> True
+  _ -> False
 
 -- | A solver's @get-value@ pairs, by symbol without its bars.
 modelValues :: [SExpr] -> Map Text SExpr
@@ -1168,7 +1221,7 @@ printedValues binding = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (
 
 -- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
 -- time or memory), which is not an answer about the assertion.
-data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
+data EvalAt = EvTrue | EvFalse | EvRaised Text | EvRefused Text | EvOther Text | EvStopped Text
 
 -- | What the solver's own values for the two parts of the assertion say about
 -- its model: the assertion raises (it is not defined there), is FALSE

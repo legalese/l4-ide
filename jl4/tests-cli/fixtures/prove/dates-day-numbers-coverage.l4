@@ -1,0 +1,15 @@
+-- `l4 coverage` and the Catala witness gate still refuse a DATE, and so a day number: only
+-- `l4 prove` reads one, so that what the other two report does not move.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`is late` d MEANS DATE_SERIAL d AT LEAST 740000
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is a late number` n MEANS DATE_SERIAL (DATE_FROM_SERIAL n) AT LEAST 740000
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`is a late day` d MEANS YMD 2030 1 1 AT MOST d

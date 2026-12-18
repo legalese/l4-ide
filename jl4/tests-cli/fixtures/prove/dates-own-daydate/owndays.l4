@@ -1,0 +1,67 @@
+-- A copy of the five definitions of daydate.l4 that `Date day month year` is made of,
+-- by their printed text, under another module name. `l4 prove` knows `Date` by the text of the
+-- definitions it reaches and by what each name in them is bound to, and not by the name of the
+-- module, so this one is read as the library's is. (Main.l4 imports this and not daydate.)
+
+@nlg the number of months in a year
+`Months in a year`      MEANS 12
+
+GIVEN day   IS A NUMBER
+      month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A DATE
+@nlg the date %day%/%month%/%year%
+`Date` AKA `Days to date` MEANS
+    DATE_FROM_SERIAL (jan1serial PLUS monthDays PLUS day MINUS 1)
+    WHERE
+        jan1serial MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 year)
+        monthDays MEANS `Months since year start to days` month year
+
+
+GIVEN month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A NUMBER
+@nlg the number of days in %year% before month %month%
+`Months since year start to days` MEANS
+    IF    month LESS THAN 2
+    THEN  0
+    ELSE  `Days in month` m year
+              PLUS `Months since year start to days` (month MINUS 1) year -- Recursively add all days of months that year
+    WHERE
+        m MEANS FLOOR month MINUS 1
+
+
+GIVEN month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A NUMBER
+@nlg the number of days in month %month% of %year%
+`Days in month` MEANS
+    IF       m EQUALS 4   -- April
+          OR m EQUALS 6   -- June
+          OR m EQUALS 9   -- September
+          OR m EQUALS 11  -- November
+    THEN  30
+    ELSE  IF    m EQUALS 2
+          THEN  IF    `is leap year` y
+                THEN  29
+                ELSE  28
+          ELSE  31
+    WHERE
+        m MEANS 1 PLUS (FLOOR month MINUS 1)
+                    MINUS (FLOOR ((month MINUS 1)
+                        DIVIDED BY `Months in a year`))
+                            TIMES `Months in a year`
+        y MEANS FLOOR year
+                    PLUS FLOOR (month DIVIDED BY `Months in a year`)
+
+
+GIVEN year  IS A NUMBER
+GIVETH A BOOLEAN
+@nlg %year% is a leap year
+`is leap year` MEANS
+            y MODULO 4   EQUALS 0
+    AND NOT y MODULO 100 EQUALS 0
+    OR      y MODULO 400 EQUALS 0
+    WHERE
+      y MEANS FLOOR year
+

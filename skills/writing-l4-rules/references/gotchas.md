@@ -319,8 +319,12 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 
 **Rule of thumb:** never compute "N months before X" by subtracting months from `X`. Either **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
 
-If you want [`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) to reason about a rule's dates, build them with `DATE_FROM_DMY day month year` and compare them with `daydate`'s comparisons (`AT MOST`, `LESS THAN` and so on).
-`YMD` and `Date day month year` go through a day number, which it does not read, so an assertion that reaches either is `unknown`.
+[`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) reads dates in any year, and computes day numbers as `l4 run` does: `DATE_FROM_DMY`, the comparisons of `daydate`, `Date day month year`, `YMD`, a date plus or minus some days, and the days between two dates.
+A claim that holds wherever `YMD` makes a date, and says nothing of where it refuses (a day, month and year that make no date), is `unknown`, saying at which values: add the premises that make a date to prove or refute it.
+A claim that is also false at a point where `YMD` makes a date can be refuted there.
+Some claims over a day count or a date that is itself an input take longer than the default `--timeout`: refutations on z3 4.8.12, and some proofs on z3 4.16.0 and cvc5 too (measured 2026-12-18; the list, with what settled, is under Day numbers in [`proving-assertions.md`](../../../doc/concepts/reviewing/proving-assertions.md)). Each is `unknown (timeout …)`, never a wrong answer.
+What settled in those measurements: pin the date (a refutation with the date pinned took 0.2 s on z3 4.8.12, with the count pinned alone it did not), and cvc5 (`--solver cvc5`) for the 28 February proof; a longer `--timeout` was not a dependable remedy.
+`l4 prove` reads `Date` for every month, though `l4 run` stops at a recursion depth of about a million months in `Date`: that stop is not a counterexample, and a claim false only there is `unknown`.
 
 ---
 

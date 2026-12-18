@@ -19,20 +19,20 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Char (isDigit)
 import Data.Foldable (toList)
-import Data.List (find, isInfixOf, isPrefixOf, sort)
+import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Maybe (fromMaybe)
 import System.Directory
-  ( createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
+  ( copyFile, createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
   , makeAbsolute, setOwnerExecutable, setPermissions )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode (..))
@@ -53,7 +53,12 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
-  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture :: FilePath
+  datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
+  datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
+  datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
+  datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
+  datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture,
+  datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -65,6 +70,32 @@ datesCfrFixture      = fixtureDir </> "prove" </> "dates-cfr.l4"
 datesOrderFixture    = fixtureDir </> "prove" </> "dates-order.l4"
 datesWrapFixture     = fixtureDir </> "prove" </> "dates-wrap.l4"
 datesIntArithmeticFixture = fixtureDir </> "prove" </> "dates-int-arithmetic.l4"
+datesDayNumbersFixture = fixtureDir </> "prove" </> "dates-day-numbers.l4"
+datesDayNumbersEvaluatedFixture = fixtureDir </> "prove" </> "dates-day-numbers-evaluated.l4"
+datesDayArithmeticFixture = fixtureDir </> "prove" </> "dates-day-arithmetic.l4"
+datesOwnSameFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "same.l4"
+datesOwnEditedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "edited.l4"
+datesDayNumbersCoverageFixture = fixtureDir </> "prove" </> "dates-day-numbers-coverage.l4"
+datesOwnAssumedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "assumed.l4"
+datesOwnBracketsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "brackets.l4"
+datesOwnAnnoBracketFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "annobracket.l4"
+datesCaptureFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capture.l4"
+datesCaptureFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturefaithful.l4"
+datesCaptureMonthsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonths.l4"
+datesCaptureMonthsFaithfulFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "capturemonthsfaithful.l4"
+datesLibPathFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "libpath.l4"
+datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
+datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
+datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
+datesOwnDmyFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "dmy.l4"
+datesOwnThreeFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "own3.l4"
+datesCoverageFromSerialFixture = fixtureDir </> "prove" </> "dates-coverage-from-serial.l4"
+datesCoverageSerialFixture = fixtureDir </> "prove" </> "dates-coverage-serial.l4"
+datesCatalaGateFixture = fixtureDir </> "prove" </> "dates-catala-gate.l4"
+datesCatalaGateSerialFixture = fixtureDir </> "prove" </> "dates-catala-gate-serial.l4"
+datesManyCallsFixture = fixtureDir </> "prove" </> "dates-many-calls.l4"
+expectedOrderScript = fixtureDir </> "prove" </> "expected-scripts" </> "dates-order-14-1.smt2"
+refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -145,6 +176,19 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
+           , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
+           , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
+           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
+           , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
+           , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownspaced.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
 
@@ -1833,26 +1877,19 @@ datesSpec bin = describe "dates" $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesRefusedFixture]
     code `shouldBe` ExitFailure 3
     let expected =
-          [ (34, "out of fragment: DATE_FROM_SERIAL")   -- YMD is built on `Date`
-          , (37, "out of fragment: DATE_SERIAL")
-          , (40, "out of fragment: DATE_FROM_SERIAL")
-          , (43, "out of fragment: TODAY")
-          , (46, "out of fragment: RULES EFFECTIVE DATE")
-          , (49, "out of fragment: DATEVALUE")
-          , (52, "out of fragment: EVER BETWEEN")
-          , (55, "out of fragment: a DATE inside a type that contains itself")
-          , (58, "out of fragment: the type `TIME`")
-          -- a day number is read only where two of them are compared
-          , (61, "out of fragment: DATE_SERIAL")   -- d MINUS d
-          , (64, "out of fragment: DATE_FROM_SERIAL")   -- d PLUS 1
-          , (67, "out of fragment: DATE_SERIAL")   -- a rule that is a day number plus 0
-          -- the shape of a comparison of two dates, with another operator inside it
-          , (75, "out of fragment: DATE_SERIAL")   -- a day number plus 1 at most a day number
-          , (78, "out of fragment: DATE_SERIAL")   -- a difference of two day numbers at most 0
+          [ (36, "out of fragment: TODAY")
+          , (39, "out of fragment: RULES EFFECTIVE DATE")
+          , (42, "out of fragment: DATEVALUE")
+          , (45, "out of fragment: EVER BETWEEN")
+          , (48, "out of fragment: a DATE inside a type that contains itself")
+          , (51, "out of fragment: the type `TIME`")
+          -- the rule `Date` counts the days before a month with, called on its own
+          , (55, "out of fragment: recursion in `Months since year start to days`")
           ]
     forM_ expected \(n, why) -> do
       verdictOf n sout `shouldBe` "unknown"
       unwords (rowFor n sout) `shouldSatisfy` (why `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 7 #ASSERT: 0 decided by evaluation, not re-proved; 7 obligations: 0 proved, 0 refuted, 7 unknown" `isInfixOf`)
 
   -- `add months` of a number of months that is an input. z3 4.8.12, 4.13.0 and
   -- 4.16.0 each settle it in under a second (measured 2026-12-18), so the real
@@ -1869,6 +1906,342 @@ datesSpec bin = describe "dates" $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesAddMonthsInputFixture]
     code `shouldBe` ExitSuccess
     verdictOf 13 sout `shouldBe` "proved"
+
+  -- Day numbers. DATE_SERIAL is the number of days since 1 January of the year 0, less one,
+  -- and DATE_FROM_SERIAL floors its number (`Instant.hs`, `dayNumberFromDay` and
+  -- `serialToUTCTime`). Each case of dates-day-numbers.l4 pins the inputs to one point: the
+  -- value `l4 run` gives there is PROVED and that value plus one REFUTED, with the evaluator
+  -- agreeing at the counterexample (which is the solver's own date, replayed). The same cases
+  -- on literal inputs are in dates-day-numbers-evaluated.l4, which the evaluator decides
+  -- itself, so the values are the evaluator's and not the solver's.
+  it "reads a day number as the evaluator does: the value it gives is proved and that value plus one refuted, at the dates that matter" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146, 150, 154, 158, 162, 193, 197, 201, 205, 209] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111, 115, 119, 123, 127, 131, 135, 139, 143, 147, 151, 155, 159, 163, 194, 198, 202, 206, 210] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    -- a call that raises: the evaluator agrees that it raises
+    forM_ [166, 169, 172, 175] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 86 #ASSERT: 0 decided by evaluation, not re-proved; 86 obligations: 40 proved, 44 refuted, 2 unknown" `isInfixOf`)
+
+  -- a REFUSE (the library's YMD, of a day that month has not) is the rule's own answer: neither
+  -- TRUE nor FALSE, so not a counterexample (R-V4), and not a proof either
+  it "reports a point at which `YMD` refuses as unknown, saying where, and never as refuted or proved" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
+    forM_ [178, 181] \n -> do
+      verdictOf n sout `shouldBe` "unknown"
+      unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      unwords (rowFor n sout) `shouldSatisfy` ("YMD refused an out-of-range month or day" `isInfixOf`)
+    Output code2 sout2 _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    code2 `shouldBe` ExitFailure 2
+    verdictOf 119 sout2 `shouldBe` "unknown"
+    unwords (rowFor 119 sout2) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+    -- the same claim, where the day, month and year make a date, is proved
+    verdictOf 114 sout2 `shouldBe` "proved"
+
+  it "decides the cases of that fixture by itself, with the values the solver was held to" $ do
+    Output code sout _ <- runL4 bin ["prove", datesDayNumbersEvaluatedFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("coverage: 40 #ASSERT: 40 decided by evaluation, not re-proved; 0 obligations: 0 proved, 0 refuted, 0 unknown" `isInfixOf`)
+
+  -- A rule of one's own around DATE_FROM_SERIAL is called twice, at different arguments, in one
+  -- assertion. One fresh constant for the date, written once in the rule's body, would be one
+  -- date for both calls, the two calls' facts would contradict each other, and every claim
+  -- about the pair would be "proved". Here a function symbol takes one date for each day
+  -- number: the false claim is REFUTED and the true counterpart PROVED, and so with the
+  -- library's `Date` (the first of January of year y and of year y + 1).
+  -- The lines: 48/51 are the pair through a rule of one's own, 54/56 through a local of the rule,
+  -- 59/61 through `Date`; 128 to 149 are the claims that were refused by name before day numbers
+  -- were read, each with its own verdict.
+  it "refutes a false claim that calls a rule around DATE_FROM_SERIAL, or `Date`, at two different arguments, and proves the true one" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [51, 56, 61, 64, 69, 74, 79, 84, 89, 94, 96, 101, 109, 114, 128, 137, 140, 143, 149] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [48, 54, 59, 66, 71, 76, 81, 86, 91, 98, 103, 106, 111, 116, 131, 134, 146] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 38 #ASSERT: 0 decided by evaluation, not re-proved; 38 obligations: 20 proved (1 vacuous), 17 refuted, 1 unknown" `isInfixOf`)
+
+  -- The question whether the premises of an implication can hold is asked when no sample point
+  -- meets them. Premises that no input meets, which only what is true of day numbers shows
+  -- (719527 is in 1970), make a proof vacuous only if that question states the same facts the
+  -- proof does: the script it runs is the one emitted, and it states them.
+  it "states the facts about day numbers in the script that asks whether the premises can hold, as in the one that asks the question" $ withZ3 $ do
+    Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
+    verdictOf 125 sout `shouldBe` "proved"
+    unwords (rowFor 125 sout) `shouldSatisfy` ("vacuous: no input satisfies the premises" `isInfixOf`)
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      obligation <- readFile (dir </> "dates-day-arithmetic-125-1.smt2")
+      premises <- readFile (dir </> "dates-day-arithmetic-125-1-premises.smt2")
+      forM_ [obligation, premises] \script -> do
+        script `shouldSatisfy` ("(declare-fun |l4.civil| (Int) |l4.Date|)" `isInfixOf`)
+        script `shouldSatisfy` ("(assert (|l4.cdef| (to_int |l4_s|)))" `isInfixOf`)
+      -- and the question about the premises is the premises, not the negated assertion
+      premises `shouldSatisfy` ("(assert (and |l4.defined| |l4.goal|))" `isInfixOf`)
+      obligation `shouldSatisfy` ("(assert (not (and |l4.defined| |l4.goal|)))" `isInfixOf`)
+
+  it "states the facts of a rule that reads a day number once for each call of it, in the companion of its body" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", datesDayArithmeticFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      script <- readFile (dir </> "dates-day-arithmetic-51-1.smt2")
+      -- the rule's own facts, over the rule's parameter, written once ...
+      script `shouldSatisfy` ("(define-fun |l4fact_the date numbered| ((|l4p_k| Real)) Bool (|l4.cdef| (to_int |l4p_k|)))" `isInfixOf`)
+      -- ... and stated at each of its two calls, at its own argument
+      script `shouldSatisfy` ("(|l4fact_the date numbered| (+ |l4_n| 1.0))" `isInfixOf`)
+      script `shouldSatisfy` ("(|l4fact_the date numbered| |l4_n|)" `isInfixOf`)
+
+  -- Only `l4 prove` reads a DATE or a day number. `l4 coverage` and the Catala witness gate
+  -- share a lowering that refuses both, so what they report is what it was (the same words
+  -- as an older `l4` build (version `dev`) gives this file, compared 2026-12-18).
+  it "leaves `l4 coverage` refusing a DATE and a day number, as it did" $ do
+    Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("Decision `is late`" `isInfixOf`)
+    sout `shouldSatisfy` ("NOT COVERED: out of fragment: DATE." `isInfixOf`)
+    sout `shouldSatisfy` ("NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
+    sout `shouldSatisfy` ("Coverage: NOTHING COVERED; NOT COVERED: `is late`, `is a late number`, `is a late day`." `isInfixOf`)
+
+  -- What `l4 prove` compares is, first, the printed text of each definition: a name is one thing (its
+  -- brackets and its spaces are its own), and only a plain natural-language annotation in square
+  -- brackets (no `[`, backtick, quote or backslash in it), and the white space between words, are left
+  -- out. (Second, what each name is bound to: the two tests after the next one.)
+  it "does not take a `[` in one name and a `]` in another for an annotation's brackets, and so hides nothing that lies between them" $ withZ3 $ do
+    -- `Date` of that copy is 1 January 1999 on the 17th of any month under `l4 run` (the first
+    -- version read it as the library's and proved that it never is)
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnBracketsFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 8 sout `shouldBe` "unknown"
+    unwords (rowFor 8 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+
+  -- The printer writes the `]` in an annotation as `\\]` and not its `[`, so an annotation can hold a `]`
+  -- and then a `[`. Only a plain annotation (no `[`, backtick, quote or backslash) is left out of the
+  -- text that is compared; this one is kept, and is not the library's. (A check that left out up to the
+  -- first `]` took the copy for the library's, and could leave text of the annotation where code is.)
+  it "does not read a copy whose annotation holds a `]` and then a `[` as the library's" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnAnnoBracketFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 7 sout `shouldBe` "unknown"
+    unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+
+  -- A name that prints as the library's is not the library's name: `y _` prints as `y`, and a section
+  -- GIVEN, which is in no printed text, is what a plain `y` resolves to when the local is `y _`. So the
+  -- text of these copies is the library's and what some name in them is bound to is not. Each is
+  -- refused as recursion, by name, and the twin that spells every reading as the local is read as the
+  -- library's. (With only the text compared, the copies were `proved`, where `l4 run` shows the claim
+  -- false at year 100, and at month 39 of 2021.)
+  it "does not read a copy as the library's when a reading of a local in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
+    forM_ [(datesCaptureFixture, 10), (datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf line sout `shouldBe` "unknown"
+      unwords (rowFor line sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    forM_ [(datesCaptureFaithfulFixture, 9), (datesCaptureMonthsFaithfulFixture, 10)] \(fixture, line) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitSuccess
+      verdictOf line sout `shouldBe` "proved"
+
+  -- The same edit made in daydate.l4 itself, which a JL4_LIBRARY_PATH can put in place of the library
+  -- compiled in. The test copies this checkout's libraries to a directory of its own, edits the copy of
+  -- daydate.l4 by a text replacement (and fails if the text it edits has changed), and runs the same
+  -- file three times: with an unedited copy, with the edited one, and with the library compiled in.
+  it "does not read the library's Date from a JL4_LIBRARY_PATH whose daydate.l4 has a reading bound to a section GIVEN" $ withZ3 $ do
+    withSystemTempDirectory "l4-prove-libpath" \tmp -> do
+      libraries <- makeAbsolute (".." </> "jl4-core" </> "libraries")
+      names <- filter (".l4" `isSuffixOf`) <$> listDirectory libraries
+      forM_ names \n -> copyFile (libraries </> n) (tmp </> n)
+      -- (a checkout can carry carriage returns; the text below is matched without them)
+      original <- T.replace "\r\n" "\n" . TE.decodeUtf8 <$> BS.readFile (tmp </> "daydate.l4")
+      let leapOld = T.unlines
+            [ "GIVEN year  IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "@nlg %year% is a leap year"
+            , "`is leap year` MEANS"
+            , "            y MODULO 4   EQUALS 0"
+            , "    AND NOT y MODULO 100 EQUALS 0"
+            , "    OR      y MODULO 400 EQUALS 0"
+            , "    WHERE"
+            , "      y MEANS FLOOR year"
+            ]
+          leapNew = T.unlines
+            [ "§§ `Leap years`"
+            , "    GIVEN y IS A NUMBER TYPICALLY 1"
+            , ""
+            , "GIVEN year  IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "@nlg %year% is a leap year"
+            , "`is leap year` MEANS"
+            , "            `y _` MODULO 4   EQUALS 0"
+            , "    AND NOT y MODULO 100 EQUALS 0"
+            , "    OR      `y _` MODULO 400 EQUALS 0"
+            , "    WHERE"
+            , "      `y _` MEANS FLOOR year"
+            ]
+      unless (leapOld `T.isInfixOf` original) $
+        expectationFailure "the `is leap year` of daydate.l4 is not the text this test edits: update the test"
+      parent <- getEnvironment
+      let withLibrary dir = Just (("JL4_LIBRARY_PATH", dir) : filter ((/= "JL4_LIBRARY_PATH") . fst) parent)
+      -- an unedited copy of the libraries first: the claim is proved there, so the copy is not what refuses it
+      Output codeCopy soutCopy _ <- runL4WithEnv (withLibrary tmp) bin ["prove", "--solver", "z3", datesLibPathFixture]
+      codeCopy `shouldBe` ExitSuccess
+      verdictOf 10 soutCopy `shouldBe` "proved"
+      BS.writeFile (tmp </> "daydate.l4") (TE.encodeUtf8 (T.replace leapOld leapNew original))
+      Output code sout _ <- runL4WithEnv (withLibrary tmp) bin ["prove", "--solver", "z3", datesLibPathFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 10 sout `shouldBe` "unknown"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    Output codeEmbedded soutEmbedded _ <- runL4EmbeddedOnly bin ["prove", "--solver", "z3", datesLibPathFixture]
+    codeEmbedded `shouldBe` ExitSuccess
+    verdictOf 10 soutEmbedded `shouldBe` "proved"
+
+  it "still reads a copy whose annotations are other words as the library's" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnWordedFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 7 sout `shouldBe` "proved"
+    verdictOf 9 sout `shouldBe` "refuted"
+
+  -- A `Date` that is not the library's is read as it is written. Where it still reaches the rule
+  -- that calls itself (`Months since year start to days`) that is a refusal as recursion, as the
+  -- fixtures above show; where it does not, there is nothing to refuse, and it is proved and
+  -- refuted as the evaluator would say, as any other rule is.
+  it "reads a `Date` that does not reach the recursive rule as it is written, whether it is in a copy of the library or one's own" $ withZ3 $ do
+    forM_ [(datesOwnDmyFixture, 10, 13, 16), (datesOwnThreeFixture, 14, 17, 20)] \(fixture, kept, false, raises) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf kept sout `shouldBe` "proved"
+      verdictOf false sout `shouldBe` "refuted"
+      unwords (rowFor false sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      -- the library's `Date` rolls 31 April into May; this one has no such date, and says so
+      verdictOf raises sout `shouldBe` "refuted"
+      unwords (rowFor raises sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there: DATE_FROM_DMY produced an invalid date from day=31, month=4" `isInfixOf`)
+
+  it "refuses a copy in which a name differs from the library's by a space" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSpacedFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 7 sout `shouldBe` "unknown"
+    unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+
+  -- The evaluator reads the library's `Date` by a rule that calls itself once for each month, and stops
+  -- at a recursion depth of about a million (`Date 1 1000000 2020`); `l4 prove` reads `Date` for every
+  -- month. That stop is the evaluator's limit, not a counterexample and not a defect of the encoding.
+  it "does not count the evaluator's recursion limit, at a month of a million, against a claim about `Date`" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesBigMonthFixture]
+    code `shouldBe` ExitFailure 3
+    -- true at every month, those the evaluator cannot count to among them
+    verdictOf 12 sout `shouldBe` "proved"
+    -- false only at a month of a million or more: the evaluator cannot say, so it is unknown (once
+    -- it was an ENCODING DEFECT, as a raise at a point the solver said was FALSE)
+    verdictOf 14 sout `shouldBe` "unknown"
+    unwords (rowFor 14 sout) `shouldSatisfy` ("the evaluator stopped at a limit there before it could say: Stack overflow" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- A REFUSE of a DATE is not only the library's `YMD`: a rule of one's own in an imported file has one
+  -- too, and takes the same path (in the file being proved it is refused by name, as before).
+  it "reports a point at which a rule of one's own, in an imported file, refuses a date as unknown, naming the refusal" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseImportedFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 10 sout `shouldBe` "unknown"
+    unwords (rowFor 10 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+    unwords (rowFor 10 sout) `shouldSatisfy` ("The model refuses to answer: no such date" `isInfixOf`)
+    verdictOf 12 sout `shouldBe` "proved"
+
+  -- A script that reads no day number is the script it was: the text `--emit-smt` writes for
+  -- dates-order.l4:14 is the text the previous release wrote (committed beside, expected-scripts; the
+  -- 19 scripts of that fixture were compared byte for byte with an installed build from before day
+  -- numbers on 2026-12-18), and no script of dates-calendar holds a symbol of day numbers.
+  it "leaves a script that reads no day number as it was: the whole text of one, and the symbols of day numbers in none of another" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output _ _ _ <- runL4 bin ["prove", datesOrderFixture, "--emit-smt", dir]
+      script <- readFile (dir </> "dates-order-14-1.smt2")
+      expected <- readFile expectedOrderScript
+      script `shouldBe` expected
+      Output _ _ _ <- runL4 bin ["prove", datesCalendarFixture, "--emit-smt", dir]
+      calendar <- readFile (dir </> "dates-calendar-13-1.smt2")
+      forM_ ["l4.civil", "l4.serialI", "l4.dfcI"] \symbol -> calendar `shouldNotSatisfy` (symbol `isInfixOf`)
+
+  -- Only `l4 prove` reads a DATE or a day number: `l4 coverage` refuses each built-in by name, and a
+  -- file that has one and nothing else that is a DATE shows it (take the name out of the list the
+  -- shared lowering refuses by name and the message changes).
+  it "leaves `l4 coverage` refusing DATE_FROM_SERIAL and DATE_SERIAL by name, each alone" $
+    forM_ [ (datesCoverageFromSerialFixture, "from only", "DATE_FROM_SERIAL")
+          , (datesCoverageSerialFixture, "ser only", "DATE_SERIAL") ] \(fixture, decision, builtin) -> do
+      Output code sout _ <- runL4 bin ["coverage", fixture, "--all"]
+      code `shouldBe` ExitFailure 3
+      sout `shouldSatisfy` (("Decision `" <> decision <> "`") `isInfixOf`)
+      sout `shouldSatisfy` (("NOT COVERED: out of fragment: a call to `" <> builtin <> "`.") `isInfixOf`)
+
+  -- The Catala witness gate shares that lowering (`lowerAtoms`), and refuses a DATE and each day-number
+  -- built-in by name, as `l4 coverage` does: each ladder keeps the exhaustive grid and the gate says why.
+  -- (The Catala lowering has no counterpart for a day number, so the export of the second file then fails,
+  -- after the gate has run and said so.)
+  it "leaves the Catala witness gate refusing a DATE and each day-number built-in, and keeping the exhaustive grid" $ do
+    Output code _ serr <- runL4 bin ["export", "catala", datesCatalaGateFixture]
+    code `shouldBe` ExitSuccess
+    serr `shouldSatisfy` ("no witness gate for `rate by year` (out of fragment: DATE); its ladder keeps the exhaustive grid" `isInfixOf`)
+    Output code' _ serr' <- runL4 bin ["export", "catala", datesCatalaGateSerialFixture]
+    code' `shouldBe` ExitFailure 1
+    forM_ [("fee by day number", "DATE_SERIAL"), ("fee by date of a day number", "DATE_FROM_SERIAL")] \(decision, builtin) ->
+      serr' `shouldSatisfy` (("no witness gate for `" <> decision <> "` (out of fragment: a call to `" <> builtin <> "`); its ladder keeps the exhaustive grid") `isInfixOf`)
+
+  -- "Any number of arguments": a rule of one's own around DATE_FROM_SERIAL called at four and at five
+  -- different day numbers in one assertion (the trap pins above call it at two). The false claims pin the
+  -- day number, since z3 4.8.12 gave no answer to them over every day number (see the fixture).
+  it "keeps four and five calls of a rule around DATE_FROM_SERIAL apart, at their own arguments" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesManyCallsFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [16, 25] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [19, 22] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+
+  -- A refusal the lowering did not model is an encoding defect, like any other disagreement of the two
+  -- oracles. A stub solver says what a defective encoding would: that the assertion is FALSE (defined,
+  -- goal false) at a point where the evaluator refuses (the replay of a counterexample, `refuses there`),
+  -- and that the assertion is proved when the evaluator refuses at a sample point (the spot check of a
+  -- proof). Two more branches have no test: the check that the premises can hold, where the evaluator
+  -- refuses at the point a solver gives for the premises (`says the premises hold at ... but the evaluator
+  -- refuses there`) or at the point a proof's own check picks. Each is reached only after the sample points
+  -- have all evaluated TRUE, and a stub solver that answers only for the premises point, on a premises
+  -- that no sample point meets and that refuse where the solver says, is the contrivance this test avoids.
+  it "reports as an ENCODING DEFECT a refusal where the solver said the assertion was defined, or proved" $ do
+    withStubSolvers [("z3", Says "sat\n((|l4_n| (- 1.0)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", refuseImportedFixture]
+      code `shouldBe` ExitFailure 4
+      verdictOf 10 sout `shouldBe` "ENCODING"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the solver says the assertion is FALSE at n = -1, but the evaluator refuses there: " `isInfixOf`)
+    withStubSolvers [("z3", stubUnsat)] \_ env -> do
+      Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver", "z3", refuseImportedFixture]
+      code `shouldBe` ExitFailure 4
+      verdictOf 10 sout `shouldBe` "ENCODING"
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the solver proved it, but at " `isInfixOf`)
+      unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator refuses: The model refuses to answer: no such date" `isInfixOf`)
+
+  -- `Date` goes through `Months since year start to days`, which calls itself once for each month
+  -- before the one asked for, and is lowered in closed form only where the definitions it reaches
+  -- are the library's: by their printed text, and by what each name in them is bound to. A copy under
+  -- another module name is; a copy with one change, which still reaches that rule, is refused as
+  -- recursion, by name.
+  it "knows the library's `Date` by what it says and not by the module it is in, and refuses, as recursion, a copy with a definition changed or standing in for another" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 7 sout `shouldBe` "proved"
+    verdictOf 9 sout `shouldBe` "refuted"
+    Output code' sout' _ <- runL4 bin ["prove", "--solver", "z3", datesOwnEditedFixture]
+    code' `shouldBe` ExitFailure 3
+    verdictOf 7 sout' `shouldBe` "unknown"
+    unwords (rowFor 7 sout') `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+    -- and so is a copy whose five definitions are the library's but one of them (`Months in a year`)
+    -- is an ASSUME of a number: it is not a definition, so what each definition reaches does not
+    -- check it, and the five must all be reached
+    Output code'' sout'' _ <- runL4 bin ["prove", "--solver", "z3", datesOwnAssumedFixture]
+    code'' `shouldBe` ExitFailure 3
+    verdictOf 7 sout'' `shouldBe` "unknown"
+    unwords (rowFor 7 sout'') `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
   it "declares dates in a script that reaches one, and asserts that each date the solver chooses is a real one" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
