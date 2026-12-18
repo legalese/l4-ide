@@ -3,9 +3,9 @@ title: "Four law-in-Lean projects, re-derived with Python, z3 and L4"
 status: draft
 date: 2026-12-14
 facet: formal-methods-in-law
-words: 1656
+words: 1840
 license: CC-BY-NC-4.0
-sources_checked: "figures read from our reimplementation repository's READMEs and results files on 2026-12-14, and the date rerun of 2026-12-18 from its commit a82b959; the projects read at the commits named in Sources; no persona critique"
+sources_checked: "figures read from our reimplementation repository's READMEs and results files on 2026-12-14, and the date reruns of 2026-12-18 from its commits a82b959 and abb22ce; the projects read at the commits named in Sources; no persona critique"
 ---
 
 **STATUS 2026-12-14: DRAFT. Written by Claude, and published as a candidate at Meng's direction on 14 December 2026.
@@ -80,7 +80,9 @@ The four study agents that wrote the specifications took another 36k to 56k outp
   It is fixed in L4's `unstable` branch (legalese/l4-ide#1024, merged on 14 December 2026, first in the unstable prerelease `unstable-20261214-7c8a28c`).
 - `l4 prove` refused DATE, STRING and LIST (STRING and LIST still are), so deadline and lookup properties were checked by evaluation on examples, not proved; two Turkish date properties came back unknown (CORPUS-ONLY).
   It reads date inputs, and dates built from a day, month and year, from the unstable prerelease `unstable-20261218-06ddf83` (legalese/l4-ide#1089, merged on 18 December 2026).
-  Rerun on that prerelease the same day, the milder-law rule over offence and judgment dates is proved, once our calculator wrote one date with `DATE_FROM_DMY` instead of `YMD`; the court deadline is still unknown, because its rule adds days to a date, reads a list of holidays, converts dates to day numbers and searches with a rule that calls itself, all still outside the prover's fragment.
+  Rerun on that prerelease the same day, the milder-law rule over offence and judgment dates is proved, once our calculator wrote one date with `DATE_FROM_DMY` instead of `YMD`; the court deadline was still unknown, because its rule adds days to a date, reads a list of holidays, converts dates to day numbers and searches with a rule that calls itself, all then outside the prover's fragment.
+  The next prerelease, `unstable-20261218-cd9a20f` (legalese/l4-ide#1110), reads a date plus or minus days, `YMD` and day numbers; rerun with `l4` built from its commit, no verdict changed, and the original `YMD` date proves the milder-law rule too.
+  The court deadline is still unknown: the prover names only the first refusal it meets, the calendar passed as a function, and the rule also reads a list of holidays, searches with a rule that calls itself and reaches a library refusal of a number, which the prover reads only for a date.
 - `l4 check` only type-checks: a false `#ASSERT` passes it with exit 0 (`l4 run` catches it).
 - Smaller frictions: `l4 batch` prints fractions as floats, the prover's report drops brackets in `NOT (...)`, a section variable's name leaks through IMPORT, and some syntax (`ELSE IF` on a new line, multi-line `#ASSERT`, record update) is missing or awkward.
 
@@ -111,6 +113,6 @@ The four study agents that wrote the specifications took another 36k to 56k outp
 - TR-law, the data lean-tr-law imports: https://github.com/eonurk/TR-law, read at `8c3f98f`
 - Justice Canada's consolidated Acts and regulations, XML: https://laws-lois.justice.gc.ca
 - The vacuous-proof fix: https://github.com/legalese/l4-ide/pull/1024
-- Dates in `l4 prove`: https://github.com/legalese/l4-ide/pull/1089
+- Dates in `l4 prove`: https://github.com/legalese/l4-ide/pull/1089 and https://github.com/legalese/l4-ide/pull/1110
 
 The work reported here was done in December 2026, after the funded programme ended, and builds on L4 and the methods developed under the Research Programme in Computational Law at Singapore Management University's Centre for Computational Law (January 2020 to June 2025). That earlier work's acknowledgement reads: "This research is supported by the National Research Foundation (NRF), Singapore, under its Industry Alignment Fund – Pre-Positioning Programme, as the Research Programme in Computational Law. Any opinions, findings and conclusions or recommendations expressed in this material are those of the author(s) and do not reflect the views of National Research Foundation, Singapore."
