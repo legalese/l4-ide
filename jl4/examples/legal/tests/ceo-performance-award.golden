@@ -65,10 +65,10 @@ ceo-performance-award.l4:705:1-707:83:
           MAY `achieve operational milestone` `tranche n`
                                                `Milestone Type` PROVIDED (`Operational Milestone Met` OF `tranche n`, (`award state`'s `Performance Metrics`)) OR (`Deemed Achievement Applies` OF `tranche n`, `award state`)
           WITHIN `Date to days` OF (`Performance End Date` MINUS (`award state`'s `Current Date`))
-  WHERE
-    
-    DECIDE `Milestone Type` IS
-      IF (tranche AT LEAST 1 AND tranche AT MOST 4) THEN "Product Goal" ELSE "EBITDA Goal"
+        WHERE
+          
+          DECIDE `Milestone Type` IS
+            IF (tranche AT LEAST 1 AND tranche AT MOST 4) THEN "Product Goal" ELSE "EBITDA Goal"
 ceo-performance-award.l4:710:1-711:80:
   PARTY `Award Participant` OF "Elon Reeve Musk", (DATE OF 28, 6, 1971)
   MAY `achieve market cap milestone` `tranche no`
@@ -78,10 +78,10 @@ ceo-performance-award.l4:710:1-711:80:
           MAY `achieve operational milestone` `tranche n`
                                                `Milestone Type` PROVIDED (`Operational Milestone Met` OF `tranche n`, (`award state`'s `Performance Metrics`)) OR (`Deemed Achievement Applies` OF `tranche n`, `award state`)
           WITHIN `Date to days` OF (`Performance End Date` MINUS (`award state`'s `Current Date`))
-  WHERE
-    
-    DECIDE `Milestone Type` IS
-      IF (tranche AT LEAST 1 AND tranche AT MOST 4) THEN "Product Goal" ELSE "EBITDA Goal"
+        WHERE
+          
+          DECIDE `Milestone Type` IS
+            IF (tranche AT LEAST 1 AND tranche AT MOST 4) THEN "Product Goal" ELSE "EBITDA Goal"
 ceo-performance-award.l4:714:1-715:95:
   FULFILLED
 ceo-performance-award.l4:731:1-734:60:
