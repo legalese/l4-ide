@@ -24,10 +24,9 @@ import {
   writeReview,
   type Item,
 } from '../src/docx/writer.js'
-import { P, fixtureDocx } from './review-fixture.js'
+import { P, fixtureDocx, utf16Part } from './review-fixture.js'
 import { zip } from './docx-fixture.js'
-import { DocxError, ZipPackage } from '../src/docx/zip.js'
-import { utf8Parts, utf8Xml } from '../src/docx/encoding.js'
+import { DocxError } from '../src/docx/zip.js'
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b)
 const bytes = (s: string) => new TextEncoder().encode(s)
@@ -118,64 +117,6 @@ describe('docx package', () => {
     }
     // The same parts make the same bytes.
     assert.deepEqual(writeParts(parts), writeParts(parts))
-  })
-
-  test('XML parts that are not UTF-8 are re-encoded as UTF-8 for folio', () => {
-    const utf8 = '<?xml version="1.0" encoding="UTF-8"?><m>Grüße</m>'
-    const declared = (enc: string, body: string): string =>
-      `<?xml version="1.0" encoding="${enc}"?>${body}`
-    // UTF-16 with a byte order mark, either way round, or without one.
-    const le = Buffer.from(declared('utf-16', '<m>Grüße</m>'), 'utf16le')
-    const be = Buffer.from(le).swap16()
-    for (const data of [
-      Buffer.concat([Buffer.from([0xff, 0xfe]), le]),
-      Buffer.concat([Buffer.from([0xfe, 0xff]), be]),
-      le,
-      be,
-    ]) {
-      assert.equal(text(utf8Xml(new Uint8Array(data))!), utf8)
-    }
-    // A single-byte encoding the declaration names.
-    const latin1 = Buffer.from(declared('ISO-8859-1', '<m>Grüße</m>'), 'latin1')
-    assert.equal(text(utf8Xml(new Uint8Array(latin1))!), utf8)
-    // Already UTF-8, with or without a mark or a declaration: left alone.
-    assert.equal(utf8Xml(bytes(utf8)), null)
-    assert.equal(utf8Xml(bytes('\ufeff' + utf8)), null)
-    assert.equal(utf8Xml(bytes('<m>Grüße</m>')), null)
-    // A label that can't be right, or isn't known: left alone.
-    assert.equal(utf8Xml(bytes(declared('UTF-16', '<m/>'))), null)
-    assert.equal(utf8Xml(bytes(declared('x-unknown', '<m/>'))), null)
-
-    const zipped = new ZipPackage(fixtureDocx())
-    const out = utf8Parts(zipped)
-    assert.deepEqual([...out.keys()], ['customXml/item1.xml'])
-    assert.equal(
-      text(out.get('customXml/item1.xml')!),
-      '<?xml version="1.0" encoding="UTF-8"?><metadata><matter>42</matter></metadata>'
-    )
-  })
-
-  test('folio opens the prepared file; every other part stays as stored', async () => {
-    const original = fixtureDocx()
-    const d = await readDraft(original)
-    assert.notEqual(d.prepared, original)
-    const before = readParts(original)
-    const after = readParts(d.prepared)
-    assert.deepEqual([...after.keys()], [...before.keys()])
-    for (const [name, data] of before) {
-      if (name === 'customXml/item1.xml') continue
-      assert.deepEqual(after.get(name), data, name)
-    }
-    // Packed bytes copied, not packed again: each deflated part's bytes
-    // appear in the new file as they were.
-    const styles = Buffer.from(packedOf(original, 'word/styles.xml'))
-    assert.ok(Buffer.from(d.prepared).includes(styles))
-    // A file with nothing to re-encode is opened as it is.
-    const plain = zip({ 'word/document.xml': '<w:document/>' })
-    assert.equal(
-      new ZipPackage(plain).withParts(new Map()).length,
-      plain.length
-    )
   })
 
   test('folio markup comes out; text and other attributes stay', () => {
@@ -503,6 +444,27 @@ describe('docx review', () => {
     )
   })
 
+  test('a UTF-16 part, with or without a byte order mark, stays as it was', async () => {
+    for (const [order, mark] of [
+      ['le', false],
+      ['be', true],
+      ['be', false],
+    ] as const) {
+      const part = utf16Part(order, mark)
+      const parts = readParts(fixtureDocx())
+      parts.set('customXml/item1.xml', part)
+      const d = await readDraft(writeParts(parts))
+      const w = await writeReview(d, [items[0]!], [])
+      const name = `${order}${mark ? ' with a mark' : ''}`
+      assert.deepEqual(
+        w.placed.map((p) => p.item.id),
+        ['1'],
+        name
+      )
+      assert.deepEqual(readParts(w.docx).get('customXml/item1.xml'), part, name)
+    }
+  })
+
   test('two findings in one paragraph, the second quoting the first', async () => {
     const d = await getDraft()
     const w = await writeReview(
@@ -622,20 +584,3 @@ describe('docx review', () => {
     )
   })
 })
-
-/** An entry's bytes as the zip stores them (packed). */
-function packedOf(docx: Uint8Array, name: string): Uint8Array {
-  const b = Buffer.from(docx)
-  for (let p = 0; p + 30 < b.length; ) {
-    if (b.readUInt32LE(p) !== 0x04034b50) break
-    const size = b.readUInt32LE(p + 18)
-    const nameLength = b.readUInt16LE(p + 26)
-    const extra = b.readUInt16LE(p + 28)
-    const start = p + 30 + nameLength + extra
-    if (b.subarray(p + 30, p + 30 + nameLength).toString() === name) {
-      return new Uint8Array(b.subarray(start, start + size))
-    }
-    p = start + size
-  }
-  throw new Error(`no ${name}`)
-}

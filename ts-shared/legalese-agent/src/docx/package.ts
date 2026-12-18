@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib'
-import { ZipPackage, crc32 } from './zip.js'
+import { ZipPackage } from './zip.js'
 
 /** A package's parts by name, in the zip's order; folders left out. */
 export type Parts = Map<string, Uint8Array>
@@ -70,6 +70,24 @@ export function writeParts(parts: Parts): Uint8Array {
   end.writeUInt32LE(dir.length, 12)
   end.writeUInt32LE(offset, 16)
   return new Uint8Array(Buffer.concat([...chunks, dir, end]))
+}
+
+let CRC_TABLE: Uint32Array | null = null
+
+function crc32(data: Uint8Array): number {
+  if (!CRC_TABLE) {
+    CRC_TABLE = new Uint32Array(256)
+    for (let n = 0; n < 256; n++) {
+      let c = n
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+      CRC_TABLE[n] = c >>> 0
+    }
+  }
+  let crc = 0xffffffff
+  for (let i = 0; i < data.length; i++) {
+    crc = CRC_TABLE[(crc ^ data[i]!) & 0xff]! ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
 }
 
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

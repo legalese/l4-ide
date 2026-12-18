@@ -36,11 +36,6 @@ interface Entry {
   compressedSize: number
   size: number
   localOffset: number
-  crc: number
-  time: number
-  date: number
-  /** The name's bytes as the zip stores them. */
-  rawName: Uint8Array
 }
 
 /** Unpacks a deflated part to the `size` bytes the zip says it has. */
@@ -72,8 +67,6 @@ export class ZipPackage {
   private readonly buf: Uint8Array
   private readonly view: DataView
   private readonly entries = new Map<string, Entry>()
-  /** Every entry, in the zip's order. */
-  private readonly list: Entry[] = []
   /** Parts `unpackMarkup` unpacked ahead. */
   private readonly unpacked = new Map<Entry, Uint8Array>()
   /** Every entry's name as the zip spells it, in the zip's order. */
@@ -149,74 +142,6 @@ export class ZipPackage {
     }
   }
 
-  /**
-   * A copy of the package with the parts in `replace` (by name) swapped
-   * for new bytes, written stored. Every other entry is copied as the
-   * zip stores it, packed bytes and checksum included, so nothing is
-   * unpacked or packed again.
-   */
-  withParts(replace: ReadonlyMap<string, Uint8Array>): Uint8Array {
-    const fresh = new Map<Entry, Uint8Array>()
-    for (const [name, data] of replace) {
-      const entry = this.entry(name)
-      if (entry) fresh.set(entry, data)
-    }
-    const chunks: Uint8Array[] = []
-    const central: Uint8Array[] = []
-    let offset = 0
-    for (const e of this.list) {
-      if (e.flags & 1) throw new DocxError('it is encrypted')
-      const data = fresh.get(e)
-      const body = data ?? this.packed(e)
-      const method = data ? 0 : e.method
-      const crc = data ? crc32(data) : e.crc
-      const size = data ? data.length : e.size
-      // Sizes and checksum go in the header, so no data descriptor;
-      // only the UTF-8 name flag carries over.
-      const flags = e.flags & 0x0800
-      const head = new Uint8Array(30 + e.rawName.length)
-      const h = new DataView(head.buffer)
-      h.setUint32(0, LOCAL, true)
-      h.setUint16(4, 20, true)
-      h.setUint16(6, flags, true)
-      h.setUint16(8, method, true)
-      h.setUint16(10, e.time, true)
-      h.setUint16(12, e.date, true)
-      h.setUint32(14, crc, true)
-      h.setUint32(18, body.length, true)
-      h.setUint32(22, size, true)
-      h.setUint16(26, e.rawName.length, true)
-      head.set(e.rawName, 30)
-      const dir = new Uint8Array(46 + e.rawName.length)
-      const c = new DataView(dir.buffer)
-      c.setUint32(0, CENTRAL, true)
-      c.setUint16(4, 20, true)
-      c.setUint16(6, 20, true)
-      c.setUint16(8, flags, true)
-      c.setUint16(10, method, true)
-      c.setUint16(12, e.time, true)
-      c.setUint16(14, e.date, true)
-      c.setUint32(16, crc, true)
-      c.setUint32(20, body.length, true)
-      c.setUint32(24, size, true)
-      c.setUint16(28, e.rawName.length, true)
-      c.setUint32(42, offset, true)
-      dir.set(e.rawName, 46)
-      chunks.push(head, body)
-      central.push(dir)
-      offset += head.length + body.length
-    }
-    const dirSize = central.reduce((n, d) => n + d.length, 0)
-    const end = new Uint8Array(22)
-    const v = new DataView(end.buffer)
-    v.setUint32(0, EOCD, true)
-    v.setUint16(8, this.list.length, true)
-    v.setUint16(10, this.list.length, true)
-    v.setUint32(12, dirSize, true)
-    v.setUint32(16, offset, true)
-    return concat([...chunks, ...central, end])
-  }
-
   private entry(name: string): Entry | undefined {
     const entry = this.entries.get(name.replace(/^\//, '').toLowerCase())
     if (entry && entry.flags & 1) throw new DocxError('it is encrypted')
@@ -271,18 +196,13 @@ export class ZipPackage {
       if (p + 46 + nameLength > b.length) {
         throw new DocxError('it is not a Word file (the zip is damaged)')
       }
-      const rawName = b.subarray(p + 46, p + 46 + nameLength)
-      const name = UTF8.decode(rawName)
+      const name = UTF8.decode(b.subarray(p + 46, p + 46 + nameLength))
       const entry: Entry = {
         flags: v.getUint16(p + 8, true),
         method: v.getUint16(p + 10, true),
-        time: v.getUint16(p + 12, true),
-        date: v.getUint16(p + 14, true),
-        crc: v.getUint32(p + 16, true),
         compressedSize: v.getUint32(p + 20, true),
         size: v.getUint32(p + 24, true),
         localOffset: v.getUint32(p + 42, true),
-        rawName,
       }
       // Refused on what the directory says, before anything is unpacked.
       total += entry.size
@@ -296,7 +216,6 @@ export class ZipPackage {
         throw new DocxError('it is too large to read')
       }
       this.names.push(name)
-      this.list.push(entry)
       this.entries.set(name.toLowerCase(), entry)
       p +=
         46 + nameLength + v.getUint16(p + 30, true) + v.getUint16(p + 32, true)
@@ -305,35 +224,6 @@ export class ZipPackage {
       throw new DocxError('it is too large to read')
     }
   }
-}
-
-function concat(chunks: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0))
-  let at = 0
-  for (const c of chunks) {
-    out.set(c, at)
-    at += c.length
-  }
-  return out
-}
-
-let CRC_TABLE: Uint32Array | null = null
-
-/** The zip's checksum (CRC-32) of `data`. */
-export function crc32(data: Uint8Array): number {
-  if (!CRC_TABLE) {
-    CRC_TABLE = new Uint32Array(256)
-    for (let n = 0; n < 256; n++) {
-      let c = n
-      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-      CRC_TABLE[n] = c >>> 0
-    }
-  }
-  let crc = 0xffffffff
-  for (let i = 0; i < data.length; i++) {
-    crc = CRC_TABLE[(crc ^ data[i]!) & 0xff]! ^ (crc >>> 8)
-  }
-  return (crc ^ 0xffffffff) >>> 0
 }
 
 function tooCompressed(size: number, packed: number): boolean {

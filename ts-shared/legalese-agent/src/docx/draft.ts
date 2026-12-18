@@ -2,8 +2,7 @@ import { alignByText } from './align.js'
 import { readDocx, type DocxNote } from './docx-text.js'
 import { FolioDoc, type FolioComment } from './folio.js'
 import { sha256 } from './hash.js'
-import { utf8Parts } from './encoding.js'
-import { DocxError, ZipPackage } from './zip.js'
+import { DocxError } from './zip.js'
 
 export { sha256 }
 
@@ -29,9 +28,6 @@ export interface Draft {
   sha256: string
   /** The file, byte for byte. */
   original: Uint8Array
-  /** What folio opens: the file with any XML part that isn't UTF-8
-   *  re-encoded, every other part as stored. */
-  prepared: Uint8Array
   blocks: Block[]
   byId: Map<string, Block>
   /** Footnotes, then endnotes. */
@@ -49,15 +45,12 @@ export interface Draft {
  */
 export async function readDraft(original: Uint8Array): Promise<Draft> {
   const doc = readDocx(original)
-  const zip = new ZipPackage(original)
-  const utf8 = utf8Parts(zip)
-  const prepared = utf8.size > 0 ? zip.withParts(utf8) : original
 
   // A file our reader takes but folio refuses gets our kind of reason,
   // not folio's internals.
   let fBlocks, comments, changes
   try {
-    const folio = await FolioDoc.open(prepared)
+    const folio = await FolioDoc.open(original)
     fBlocks = folio.blocks()
     comments = folio.comments()
     changes = folio.changeCount()
@@ -107,7 +100,6 @@ export async function readDraft(original: Uint8Array): Promise<Draft> {
   return {
     sha256: sha256(original),
     original,
-    prepared,
     blocks,
     byId: new Map(blocks.map((b) => [b.id, b])),
     notes: [...doc.footnotes, ...doc.endnotes],
