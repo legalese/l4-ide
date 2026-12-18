@@ -1,6 +1,6 @@
 /**
- * A prompt can start with text meant for the model only, in a tag with
- * a `label` (only at the start: whitespace before it, nothing else):
+ * A prompt can start with text meant for the model only, in a tag
+ * (only at the start: whitespace before it, nothing else):
  *
  *   <instructions label="Contract review">
  *   …
@@ -8,21 +8,20 @@
  *
  *   The user's own words.
  *
- * The bubble shows the label as a chip in place of the block, and the
- * words after it.
+ * The bubble shows a pill in place of the block, named by its `label`
+ * or, without one, by the tag ("instructions"), and the words after it.
  */
-export function splitLabelledBlock(
+export function splitLeadingBlock(
   text: string
 ): { label: string; rest: string } | null {
   const open = /^\s*<([A-Za-z][\w.-]*)(\s[^>]*)?>/.exec(text)
   if (!open) return null
-  const label = /\slabel="([^"]*)"/.exec(open[2] ?? '')?.[1]
-  if (!label?.trim()) return null
   const close = `</${open[1]}>`
   const end = text.indexOf(close, open[0].length)
   if (end < 0) return null
+  const label = /\slabel="([^"]*)"/.exec(open[2] ?? '')?.[1]?.trim()
   return {
-    label: unescape(label.trim()),
+    label: label ? unescape(label) : open[1]!,
     rest: text.slice(end + close.length).replace(/^\s*\n/, ''),
   }
 }

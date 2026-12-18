@@ -2,7 +2,7 @@
   // import CopyButton from './copy-button.svelte'
   import type { UserTurnChip } from '$lib/stores/ai-chat.svelte'
   import type { CloudToolChip } from '$lib/stores/cloud-chat'
-  import { splitLabelledBlock } from './labelled-block'
+  import { splitLeadingBlock } from './leading-block'
 
   let {
     content,
@@ -36,8 +36,9 @@
     rollback?: { title: string; onClick: () => void } | null
   } = $props()
 
-  // A block for the model only shows as its label.
-  const block = $derived(splitLabelledBlock(content))
+  // A block for the model only, at the start of the first prompt,
+  // shows as a pill.
+  const block = $derived(userIndex === 0 ? splitLeadingBlock(content) : null)
   const text = $derived(block ? block.rest : content)
 </script>
 
