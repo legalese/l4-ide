@@ -111,6 +111,7 @@ module L4.Prove.Lower
   , goalSymbol
   , definedSymbol
   , sameSymbol
+  , normalisedText
   ) where
 
 import Base

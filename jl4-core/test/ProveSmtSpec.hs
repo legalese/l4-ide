@@ -12,7 +12,7 @@ import Test.Hspec
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
-import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues, sampleValues)
+import L4.Prove.Lower (Obligation (..), Sort (..), normalisedText, proofSampleValues, sampleValues)
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Syntax (Expr (..), Lit (..))
@@ -120,3 +120,30 @@ spec = describe "L4.Prove.Smt" $ do
       `shouldBe` Right [ Atom "sat"
                        , SList [ SList [Atom "l4_x", SList [Atom "/", SList [Atom "-", Atom "1"], Atom "3"]]
                                , SList [Atom "|l4.goal|", Atom "false"] ] ]
+
+  -- How `l4 prove` compares a definition with the library's `Date` (see 'normalisedText'): the
+  -- printed text, a natural-language annotation in square brackets and the white space between
+  -- words left out, a name between backticks and a string between quotes exactly as they are. The
+  -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
+  -- was hidden that way.
+  describe "the text of a definition, as it is compared with the library's" $ do
+    it "leaves out an annotation in square brackets, and reads white space between words as one space" $ do
+      normalisedText "DECIDE Date [the date %day%/%month%] day   month\n    year IS x" `shouldBe` "DECIDE Date day month year IS x"
+      normalisedText "  a [b] [c]  d  " `shouldBe` "a d"
+    it "reads a name between backticks as it is: a bracket in it is not an annotation, a run of spaces in it is its own" $ do
+      normalisedText "`a[b` x `c]d`" `shouldBe` "`a[b` x `c]d`"
+      normalisedText "`Months  in a year`" `shouldBe` "`Months  in a year`"
+      normalisedText "`Months  in a year`" `shouldNotBe` normalisedText "`Months in a year`"
+    it "does not drop what lies between a `[` in one name and a `]` in a later one" $ do
+      let hidden = "DECIDE `Date` AKA `Days to date[` IS IF day EQUALS 17 THEN 1999 ELSE good WHERE DECIDE good IS y DECIDE `zz]` IS z"
+      normalisedText hidden `shouldBe` hidden
+    it "reads a string as it is, a backslash taking the character after it, so a bracket or a quote in it is its own" $ do
+      normalisedText "x \"a [b] \\\" c\"  y" `shouldBe` "x \"a [b] \\\" c\" y"
+    it "drops an annotation up to the first `]` and no further, so that one that ends early leaves its `]` in the text" $ do
+      normalisedText "x [a b] y" `shouldBe` "x y"
+      normalisedText "x [a \\] b] y" `shouldBe` "x b] y"
+      normalisedText "x [a \\] b] y" `shouldSatisfy` Text.isInfixOf "]"
+    it "drops an annotation that is never closed to the end, which leaves a text that is not the library's" $
+      normalisedText "x [abc def" `shouldBe` "x"
+    it "keeps the text of a definition that has no annotation, name or string as the words of it" $
+      normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
