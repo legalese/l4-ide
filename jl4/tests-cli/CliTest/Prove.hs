@@ -1898,15 +1898,15 @@ datesSpec bin = describe "dates" $ do
   it "reads a day number as the evaluator does: the value it gives is proved and that value plus one refuted, at the dates that matter" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
     code `shouldBe` ExitFailure 2
-    forM_ [26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146, 150, 154, 158, 162] \n -> verdictOf n sout `shouldBe` "proved"
-    forM_ [27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111, 115, 119, 123, 127, 131, 135, 139, 143, 147, 151, 155, 159, 163] \n -> do
+    forM_ [26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70, 74, 78, 82, 86, 90, 94, 98, 102, 106, 110, 114, 118, 122, 126, 130, 134, 138, 142, 146, 150, 154, 158, 162, 193, 197, 201, 205, 209] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [27, 31, 35, 39, 43, 47, 51, 55, 59, 63, 67, 71, 75, 79, 83, 87, 91, 95, 99, 103, 107, 111, 115, 119, 123, 127, 131, 135, 139, 143, 147, 151, 155, 159, 163, 194, 198, 202, 206, 210] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
     -- a call that raises: the evaluator agrees that it raises
     forM_ [166, 169, 172, 175] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
-    sout `shouldSatisfy` ("coverage: 76 #ASSERT: 0 decided by evaluation, not re-proved; 76 obligations: 35 proved, 39 refuted, 2 unknown" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 86 #ASSERT: 0 decided by evaluation, not re-proved; 86 obligations: 40 proved, 44 refuted, 2 unknown" `isInfixOf`)
 
   -- a REFUSE (the library's YMD, of a day that month has not) is the rule's own answer: neither
   -- TRUE nor FALSE, so not a counterexample (R-V4), and not a proof either
@@ -1926,7 +1926,7 @@ datesSpec bin = describe "dates" $ do
   it "decides the cases of that fixture by itself, with the values the solver was held to" $ do
     Output code sout _ <- runL4 bin ["prove", datesDayNumbersEvaluatedFixture]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("coverage: 35 #ASSERT: 35 decided by evaluation, not re-proved; 0 obligations: 0 proved, 0 refuted, 0 unknown" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 40 #ASSERT: 40 decided by evaluation, not re-proved; 0 obligations: 0 proved, 0 refuted, 0 unknown" `isInfixOf`)
 
   -- A rule of one's own around DATE_FROM_SERIAL is called twice, at different arguments, in one
   -- assertion. One fresh constant for the date, written once in the rule's body, would be one

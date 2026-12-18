@@ -9,7 +9,7 @@
 -- unknown, saying where, since a refusal is the rule's own answer and not a
 -- counterexample. The same cases on literal inputs, which the evaluator decides
 -- by itself, are in dates-day-numbers-evaluated.l4.
--- Generated from one table; the values are those of `l4 run` (2026-12-18).
+-- Generated from one table, except for the last five cases (see the end); the values are those of `l4 run` (2026-12-18).
 IMPORT daydate
 
 § `Day numbers`
@@ -179,3 +179,32 @@ IMPORT daydate
 
 -- YMD refuses month 13
 #ASSERT (d EQUALS 1 AND m EQUALS 13 AND y EQUALS 2023) IMPLIES DATE_DAY (YMD y m d) EQUALS 0
+
+-- The cases above are generated from one table. The last five were added by hand, for `the day
+-- after` and for a rule of one's own around DATE_FROM_SERIAL, each with the value `l4 run` gives it
+-- (read 2026-12-18): the claim with that value is proved and the claim with that value plus one is
+-- refuted, as above.
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+
+-- `the day after` a: 28 February 2024 is followed by the 29th
+#ASSERT (a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (`the day after` a) EQUALS 29
+#ASSERT (a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (`the day after` a) EQUALS 30
+
+-- `the day after` a: 31 December 2023 is followed by a day of 2024
+#ASSERT (a EQUALS DATE_FROM_DMY 31 12 2023) IMPLIES DATE_YEAR (`the day after` a) EQUALS 2024
+#ASSERT (a EQUALS DATE_FROM_DMY 31 12 2023) IMPLIES DATE_YEAR (`the day after` a) EQUALS 2025
+
+-- a rule of one's own around DATE_FROM_SERIAL: year
+#ASSERT (s EQUALS 719527) IMPLIES DATE_YEAR (`the date numbered` s) EQUALS 1970
+#ASSERT (s EQUALS 719527) IMPLIES DATE_YEAR (`the date numbered` s) EQUALS 1971
+
+-- the same rule called at two day numbers in one claim
+#ASSERT (s EQUALS 719527) IMPLIES DATE_SERIAL (`the date numbered` (s PLUS 1)) MINUS DATE_SERIAL (`the date numbered` s) EQUALS 1
+#ASSERT (s EQUALS 719527) IMPLIES DATE_SERIAL (`the date numbered` (s PLUS 1)) MINUS DATE_SERIAL (`the date numbered` s) EQUALS 2
+
+-- the same rule floors a fractional day number
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (`the date numbered` s) EQUALS 1
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (`the date numbered` s) EQUALS 2

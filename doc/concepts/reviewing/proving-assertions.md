@@ -424,7 +424,9 @@ The exception is `Date`.
 A claim that holds at every month is proved, the months the evaluator cannot count to among them, and the evaluator's own check of the proof is made at months it can ([dates-big-month.l4](../../../jl4/tests-cli/fixtures/prove/dates-big-month.l4)).
 A claim that is false only at such a month is `unknown`, saying that the evaluator stopped at a limit there, and is never a refutation, because the evaluator could not confirm it.
 
-Each of these has been checked against `l4 run`: the value the evaluator gives at a point is proved there, and that value plus one is refuted there ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4)), including 1 January 1970, the year 0 and the years before it, 29 February, a fractional day number and a call that raises.
+Each of these has at least one case checked against `l4 run` ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4)): the inputs are pinned to one point, the value the evaluator gives there is proved, and that value plus one is refuted with the evaluator agreeing at the counterexample.
+The cases include 1 January 1970, the year 0 and a year before it, 29 February, a fractional day number, `the day after`, and a rule of your own around `DATE_FROM_SERIAL` called at two day numbers in one claim.
+Where the evaluator raises (30 February; a year that is a fraction; a division by zero) a claim is refuted with the evaluator agreeing that it raises, and where `YMD` refuses it is `unknown`; those four and two cases have no value plus one, since there is no value.
 Day arithmetic is where a solver is slowest.
 Every proof in L4's own date fixtures settled on z3 4.8.12 (the one Ubuntu 24.04 packages) and on z3 4.16.0, and two shapes outside them did not.
 Each is `unknown (timeout after 10s)` and never a wrong answer, and the reason for the second was not investigated:

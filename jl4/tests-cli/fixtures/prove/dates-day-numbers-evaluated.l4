@@ -107,3 +107,23 @@ IMPORT daydate
 
 -- a date plus a fraction of a day
 #ASSERT DATE_DAY ((DATE_FROM_DMY 28 2 2024) PLUS (1.5)) EQUALS 29
+
+-- The five cases added by hand to the end of dates-day-numbers.l4.
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+-- `the day after` a: 28 February 2024 is followed by the 29th
+#ASSERT DATE_DAY (`the day after` (DATE_FROM_DMY 28 2 2024)) EQUALS 29
+
+-- `the day after` a: 31 December 2023 is followed by a day of 2024
+#ASSERT DATE_YEAR (`the day after` (DATE_FROM_DMY 31 12 2023)) EQUALS 2024
+
+-- a rule of one's own around DATE_FROM_SERIAL: year
+#ASSERT DATE_YEAR (`the date numbered` (719527)) EQUALS 1970
+
+-- the same rule called at two day numbers in one claim
+#ASSERT DATE_SERIAL (`the date numbered` ((719527) PLUS 1)) MINUS DATE_SERIAL (`the date numbered` (719527)) EQUALS 1
+
+-- the same rule floors a fractional day number
+#ASSERT DATE_DAY (`the date numbered` (719527.5)) EQUALS 1
