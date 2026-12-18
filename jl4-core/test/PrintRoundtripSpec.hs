@@ -69,6 +69,7 @@ spec = do
     keepsMeaning "a type application that is an argument of another" nestedTypeSrc
     keepsMeaning "a constructor pattern that is an argument of another" nestedPatternSrc
     keepsMeaning "a cons whose head is an EXACTLY" consExactlyHeadSrc
+    keepsMeaning "a constructor with more than one field" constructorFieldsSrc
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -754,4 +755,25 @@ consExactlyHeadSrc = T.unlines
   , ""
   , "#ASSERT `head is one` (LIST 9) (LIST 1, 2) EQUALS 1"
   , "#ASSERT `head is one` (LIST 2) (LIST 3, 2) EQUALS 0"
+  ]
+
+-- | The fields of a constructor are one to a line, aligned. Printed with a
+-- comma after each, the comma after @left IS A Tree OF a@ is read as the next
+-- argument of @Tree OF@, and the next field is then indented too little.
+constructorFieldsSrc :: T.Text
+constructorFieldsSrc = T.unlines
+  [ "DECLARE Tree OF a"
+  , "  IS ONE OF"
+  , "    Leaf HAS value IS AN a"
+  , "    Node HAS left IS A Tree OF a"
+  , "             right IS A Tree OF a"
+  , ""
+  , "GIVEN t IS A Tree OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "`total` t MEANS"
+  , "  CONSIDER t"
+  , "    WHEN Leaf n THEN n"
+  , "    WHEN Node l r THEN `total` l PLUS `total` r"
+  , ""
+  , "#ASSERT `total` (Node (Leaf 1) (Leaf 2)) EQUALS 3"
   ]

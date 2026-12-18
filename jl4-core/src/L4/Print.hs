@@ -314,7 +314,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (ConDecl a) where
     MkConDecl _ n fields  ->
       printWithLayout n <> case fields of
         [] -> mempty
-        _:_ -> space <> "HAS" <+> vsep (punctuate comma $ fmap printWithLayout fields)
+        -- One field per line, column-aligned and WITHOUT commas. A trailing
+        -- comma is not a separator the layout parser can see past here: it is
+        -- swallowed by the preceding field's own type-argument list
+        -- (`Node HAS left IS Tree OF a,` continues `OF a, …`), which is how
+        -- `datatypes.l4` printed source the parser rejected.
+        _:_ -> space <> "HAS" <+> align (vcatHard (fmap printWithLayout fields))
 
 instance LayoutPrinterWithName a => LayoutPrinter (Assume a) where
   printWithLayout = \ case
