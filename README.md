@@ -31,7 +31,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
 - **Try the web editor:** <https://play.legalese.com/>
-- **Get the `l4` command line:** the VS Code extension's **L4: Install L4 CLI** command puts the `l4` that ships with it on your `PATH`
+- **Get the `l4` command line:** `curl -fsSL https://legalese.com/l4/install.sh | sh` on macOS or Linux, or the VS Code extension's **L4: Install L4 CLI** command, which puts the `l4` that ships with it on your `PATH`
 - **Browse encoded law:** [L4 Commons](#l4-commons) — a public corpus of L4 encodings of existing legal text
 - **Learn L4:** [Foundation Course](https://legalese.com/l4/courses/foundation) — no prior programming experience required
 - **Deploy your L4 projects to Legalese Cloud:** [Deploy your rules](https://legalese.com/l4/tutorials/deploying-rules/exporting-rules-for-deployment) — publish rules as APIs that apps and AI agents can call
