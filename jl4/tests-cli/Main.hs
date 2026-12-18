@@ -5098,6 +5098,36 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a number
+  -- literal has to print as the number it is. Printed through a Double, the
+  -- literal 0.1234567890123456789 comes back as 0.12345678901234568 and the rule
+  -- that matches it answers "long" with "status":"success" and no diagnostic.
+  -- The expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch prints a number literal exactly" $
+    it "keeps a decimal literal of nineteen digits" $
+      batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
+        `shouldReturn` String "other"
+
+  -- `l4 batch` runs the export for each case, as the service does, and leaves
+  -- out the module's directives, #TRACE among them. The fixture's trace fails,
+  -- a division by zero: a batch that ran it would give the trace's result ahead
+  -- of the export's, and "status":"error" and exit 1 for every case. The
+  -- expected answer is the fixture's own #EVAL under `l4 run`, alone.
+  describe "l4 batch leaves out a #TRACE" $
+    it "answers with the export's result only, whatever the trace gives" $
+      batchResults bin (fixtureDir </> "batch-trace.l4") (fixtureDir </> "batch-trace.json") "doubled"
+        `shouldReturn` [Number 42]
+
+  -- `l4 batch` re-prints the module and checks the printed text. A lambda
+  -- whose input has no written type, `GIVEN x YIELD x`, is given a type
+  -- variable by the checker, and a printer that wrote it out as `GIVEN x IS x5`
+  -- made the text fail the check: there is no x5. The expected answer is the
+  -- fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a lambda whose input has no written type" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-untyped-lambda.l4") (fixtureDir </> "batch-untyped-lambda.json") "passed through"
+        `shouldReturn` Number 42
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
@@ -5530,6 +5560,24 @@ spec bin = do
 -- unless the row's status is @success@.
 batchAnswer :: FilePath -> FilePath -> FilePath -> String -> IO Value
 batchAnswer bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
+    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+
+-- | Like 'batchAnswer', but every result of the row, in the order of the
+-- output, so that a test can see there is no result besides the entry's.
+batchResults :: FilePath -> FilePath -> FilePath -> String -> IO [Value]
+batchResults bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) -> pure [ r | o <- foldr (:) [] outs, Just r <- [objField o "result"] ]
+    other -> expectationFailure ("no output in batch row: " ++ show other) >> error "unreachable"
+
+-- | The first row of @l4 batch@ with one entry, once the run exited with
+-- success and the row's status is @success@.
+batchRow :: FilePath -> FilePath -> FilePath -> String -> IO Value
+batchRow bin file inputs entry = do
   Output code sout serr <- runL4 bin ["batch", file, "-i", inputs, "-e", entry]
   unless (code == ExitSuccess) $
     expectationFailure ("l4 batch exited " ++ show code ++ "\nstdout:\n" ++ sout ++ "\nstderr:\n" ++ serr)
@@ -5538,9 +5586,7 @@ batchAnswer bin file inputs entry = do
                       pure (eitherDecode (BSL8.pack l))
     []      -> expectationFailure "l4 batch printed no rows" >> error "unreachable"
   objField row "status" `shouldBe` Just (String "success")
-  case objField row "output" of
-    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
-    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+  pure row
 
 ----------------------------------------------------------------------------
 -- The line that names a build
