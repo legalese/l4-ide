@@ -1,0 +1,58 @@
+-- "Must be taken" is a presumption with its own exceptions, not a duty and not a fact.
+-- Fault class C2 in references/fault-classes.md.
+--
+-- Consumer Rights Act 2015 (UK), s 19(14) and (15).
+-- Contains public sector information licensed under the Open Government Licence v3.0.
+-- The words were read on 2026-12-15 from the Legal Data Hunter index's copy of the consolidated Act, not from the official page. That copy shows no paragraph labels, so a label such as (a) here is the author's reading of the order.
+-- Needs a main build of 109 or later: builds 98 to 108 have no `YMD` in daydate and reject this file.
+--
+--   (14) "For the purposes of subsections (3)(b) and (c) and (4), goods which do not conform
+--        to the contract at any time within the period of six months beginning with the day
+--        on which the goods were delivered to the consumer must be taken not to have
+--        conformed to it on that day."
+--   (15) "Subsection (14) does not apply if-- (a) it is established that the goods did conform
+--        to the contract on that day, or (b) its application is incompatible with the nature
+--        of the goods or with how they fail to conform to the contract."
+--
+-- Three things go wrong in the formalizations this skill is asked to review.
+--   1. "must" becomes a duty on the trader or the court. Nobody is told to do anything; the
+--      sentence fixes what is taken to be true for the later subsections.
+--   2. The rebuttal in (15) is dropped, so the presumption becomes a fact.
+--   3. The six months are counted from the wrong day, or to the wrong end.
+-- The fix for all three is the same: a function over the facts, with the exceptions as its
+-- own inputs, and a test on each edge of the period.
+
+IMPORT daydate
+
+-- "the period of six months beginning with the day on which the goods were delivered":
+-- the delivery day is the first day of the period, so the last day is the day before the
+-- same date six months on.
+@ref Consumer Rights Act 2015 s 19(14)
+GIVEN `the day the goods were delivered` IS A DATE
+GIVETH A DATE
+`the last day of the six months beginning with` `the day the goods were delivered` MEANS
+    (`add months` `the day the goods were delivered` 6) MINUS 1
+
+@ref Consumer Rights Act 2015 s 19(14), (15)
+GIVEN `the day the goods were delivered`                                 IS A DATE
+      `the day on which the lack of conformity was shown`                IS A DATE
+      `it is established that the goods did conform on the delivery day` IS A BOOLEAN
+      `taking the presumption is incompatible with the nature of the goods or how they fail to conform` IS A BOOLEAN
+GIVETH A BOOLEAN
+`the goods must be taken not to have conformed on the delivery day` MEANS
+        `the day on which the lack of conformity was shown` AT LEAST `the day the goods were delivered`
+    AND `the day on which the lack of conformity was shown` AT MOST `the last day of the six months beginning with` `the day the goods were delivered`
+    AND NOT `it is established that the goods did conform on the delivery day`
+    AND NOT `taking the presumption is incompatible with the nature of the goods or how they fail to conform`
+
+-- Delivered on 1 March 2026: the period is 1 March to 31 August, inclusive.
+#ASSERT `the last day of the six months beginning with` (YMD 2026 3 1) EQUALS YMD 2026 8 31
+
+-- On the delivery day, and on the last day: presumed. The day after: not.
+#ASSERT `the goods must be taken not to have conformed on the delivery day` (YMD 2026 3 1) (YMD 2026 3 1) FALSE FALSE
+#ASSERT `the goods must be taken not to have conformed on the delivery day` (YMD 2026 3 1) (YMD 2026 8 31) FALSE FALSE
+#ASSERT NOT `the goods must be taken not to have conformed on the delivery day` (YMD 2026 3 1) (YMD 2026 9 1) FALSE FALSE
+
+-- (15)(a) and (15)(b) each switch the presumption off, inside the period.
+#ASSERT NOT `the goods must be taken not to have conformed on the delivery day` (YMD 2026 3 1) (YMD 2026 5 1) TRUE FALSE
+#ASSERT NOT `the goods must be taken not to have conformed on the delivery day` (YMD 2026 3 1) (YMD 2026 5 1) FALSE TRUE
