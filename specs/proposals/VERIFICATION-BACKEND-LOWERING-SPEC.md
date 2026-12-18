@@ -755,9 +755,34 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    A `JUST` of a date holds a real one, since what the script says of every date the solver chooses is said of a datatype that holds a date, which an instance is (`month is sane` in `maybe.l4`).
 8. **The prelude.**
    The prelude's rules over a `MAYBE NUMBER` that are not polymorphic (`AT LEAST` and the other comparisons of two) are lowered as any rule is.
-   `isJust`, `fromMaybe` and the rest are defined over `MAYBE a` for any `a`, which `defineDecide` refuses as a polymorphic definition, and so stay refused by name (see the amendment on parametric types, below, for what changed).
+   `isJust`, `fromMaybe` and the rest are defined over `MAYBE a` for any `a`, which `defineDecide` refuses as a polymorphic definition, and were refused by name until the amendment on parametric types, below.
 9. **The limit that a record read whole has.**
    A `JUST` holds its value as a record holds a field: where a rule's `JUST` holds a record with a field that raises or refuses, a read of the record's other field is counted as undefined, and the line is the known `ENCODING DEFECT` (the author's probe, not kept in the repository: `(JUST (R 1 (1 DIVIDED BY n))) EQUALS (JUST (R 2 0))` for a record `R` of two numbers, at `n = 0`, which `l4 run` answers FALSE).
+
+**Amendment 2026-12-18 to the amendment above (RATCHET; decided by Claude 2026-12-18, pending Meng's review): a type of the user's that takes parameters, and a rule defined for any type.**
+
+1. **A type that takes parameters is monomorphised at each instance.**
+   `DECLARE Pair a b HAS ...` and `DECLARE Option a IS ONE OF ...` (a record, an enumeration or a synonym) are a datatype for each list of sorts its parameters are given, under the key of the amendment above (`InstApplied` of the type and the sorts), with the parameters replaced by the sorts in the fields' types (`sortOfIn`).
+   An instance is registered before its fields are sorted, so an instance that holds itself terminates (a `Tree OF NUMBER` of `Tree OF NUMBER`); nested instances terminate by the same means (`Pair OF (Option OF NUMBER), (Pair OF NUMBER, NUMBER)`).
+   Two instances of one type share their constructors' names and uniques (they are the user's), and not their symbols or selectors: `|l4.I1_xF_xPair_xF_xfirst|` and `|l4.I2_xF_xPair_xF_xfirst|` are different (`parametric.l4`, whose first claim reads a `Pair OF NUMBER, BOOLEAN` and a `Pair OF BOOLEAN, NUMBER`; a test counts the selectors of its script).
+2. **A constructor is read at the instance its arguments give.**
+   Each parameter is the sort of a field of that type, or of an argument of a type that holds it, found by `matchType` from the sorts of the arguments (a pending sort tells nothing).
+   A constructor with no fields whose type parameters are not told is a term of the pending sort of its type (`PCtor`, item 4 of the first amendment above, which `NOTHING` is the first of), and the position it is in tells the instance; a constructor that has fields and whose arguments leave a parameter untold is refused by name (`parametric-refused.l4`).
+3. **A type that would have instances for ever.**
+   A type that holds an instance of itself with a bigger parameter at each step (`Bad a` holding `Bad OF (Pair OF a, a)`) is refused by name when a script holds more than 128 instances (`maxInstances`).
+   (Decided by Claude 2026-12-18, pending Meng's review: 128, which is far more instances than any file in the repository has and a bound the lowering reaches in a fraction of a second.)
+4. **A rule defined for any type is read at each type a call gives it.**
+   A rule whose type is `Forall` (`GIVEN a IS A TYPE`: the prelude's `isJust`, `fromMaybe`, and a user's own) was refused by name as "the polymorphic definition".
+   A call now finds the sort of each type parameter from the arguments, as item 2 does, and unfolds the rule at those sorts (`defineDecideAt`): a `define-fun` for each, its symbol the rule's own with `#i` and the number of the instance (`escapeName` never writes `#`, which it escapes, so no name's spelling is one).
+   A call at two types is two rules (`polymorphic.l4`, whose script for `` `two instances` `` has `|l4_same#i1|` and `|l4_same#i2|`).
+   A parameter that no argument tells (`isNothing NOTHING`, or one only the answer holds) is refused by name.
+   A rule that calls itself is refused as recursion, as any is, whatever the types; a rule that would have more than 128 instances is refused by name too (this bound is in the code and no fixture reaches it, since 128 types for one rule is not a file anyone writes).
+5. **`l4 coverage` and the Catala witness gate.**
+   They refuse a type that takes parameters and a call to a rule defined for any type as they did (`lsAtoms`; `parametric-coverage.l4` and `polymorphic-coverage.l4`: the output of both commands on each is the same before and after, with the same words).
+6. **What is not read.**
+   A constructor with fields whose arguments do not tell the parameters, a `JUST` or `NOTHING` that nothing fixes, and a call to a rule whose types the arguments do not tell, are refused by name.
+   Everything that was refused for a list or text stays so: a prelude rule over a list (`listToMaybe`) is refused for the list.
+   A record held in a field of an instance has the limit of a record held in a field of another record.
 
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 

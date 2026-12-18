@@ -482,8 +482,9 @@ The day-number claims that did not settle, and what did, are listed under Day nu
 Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
 Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
 
-## A value that may be absent: `MAYBE`
+## Types that take a parameter
 
+**`MAYBE`.**
 `l4 prove` reads `MAYBE` of any sort it reads: a number, a true-or-false value, a date, a choice, a record, and a `MAYBE` of one of those.
 An input, a field of a record, a rule's answer or an argument can be one.
 `NOTHING` and `JUST x` are read as the evaluator builds them, `CONSIDER` matches them (`WHEN NOTHING`, `WHEN JUST x`), and `EQUALS` compares two as `l4 run` does: the same constructor first, and then what it holds ([maybe.l4](../../../jl4/tests-cli/fixtures/prove/maybe.l4)).
@@ -492,15 +493,30 @@ A counterexample prints as L4, as `m = JUST OF 2` or `m = NOTHING`, and `l4 run`
 A `CONSIDER` that has no branch for `NOTHING` is refuted at `NOTHING`, with the evaluator agreeing that it raises.
 The spot check tries `NOTHING` and `JUST` of the values it tries for what the `MAYBE` holds, within the same limit of 64 points.
 
-What it refuses, by name, as `unknown`: a `JUST` or a `NOTHING` whose type nothing around it fixes (`JUST NOTHING` on its own), a `MAYBE` of a list or of text (for the list or the text), and the prelude's functions over `MAYBE a` for any `a`, `isJust` and `fromMaybe` among them, which are polymorphic definitions (see Limits).
-A record held in a `JUST` has the limit of any record held in a field of another record (see Limits).
+**A type of your own.**
+A type you declare with parameters (`DECLARE Pair a b HAS first IS A a, second IS A b`, `DECLARE Option a IS ONE OF Absent, Present HAS held IS A a`) is read at each instance the file uses ([parametric.l4](../../../jl4/tests-cli/fixtures/prove/parametric.l4)).
+A `Pair OF NUMBER, BOOLEAN` and a `Pair OF BOOLEAN, NUMBER` are two datatypes, each with fields of its own, and an instance can hold another (`Pair OF (Option OF NUMBER), (Pair OF NUMBER, NUMBER)`), a date, or itself (a `Tree OF NUMBER` whose branches are `Tree OF NUMBER`).
+A constructor is read at the instance its arguments give.
+A constructor with no fields (`Absent`) is read at the instance its position says: the other arm of an `IF`, the other side of an `EQUALS`, or the declared type of a rule, a parameter or a field.
+Where nothing says (`Absent EQUALS Absent`, `JUST NOTHING` on its own) it is refused by name, as `unknown`, and so is a constructor whose arguments do not say a parameter and that has fields.
+A type that holds an instance of itself with a bigger parameter at each step would have instances for ever, so a script that needs more than 128 instances of types with parameters is refused by name.
+
+**A rule that is defined for any type.**
+A rule that begins `GIVEN a IS A TYPE`, the prelude's `isJust` and `fromMaybe` among them, is read at each type a call gives it, as if it were written for that type ([polymorphic.l4](../../../jl4/tests-cli/fixtures/prove/polymorphic.l4)).
+A call at two types is two rules in what is sent to the solver.
+The types come from the arguments.
+Where they do not say (`isNothing NOTHING`, or a parameter that only the answer holds) the call is refused by name, as `unknown`.
+The prelude's functions over a list or text stay refused for the list or the text.
+
+What `l4 prove` refuses here, by name, as `unknown`: a `JUST` or a `NOTHING` whose type nothing around it fixes, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
+A record held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
 ## Limits
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
 - **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), dates (in any year; see [Dates](#dates)), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, types that take a parameter (other than `MAYBE`), rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
 - **A proof about a recursive type covers its finite values.**
