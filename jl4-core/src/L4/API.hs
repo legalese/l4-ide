@@ -376,8 +376,10 @@ evaluateImports evalConfig imports =
 -- themselves, not their JSON, with the names of the fields of each record.
 -- 'Left' holds the messages of a module that does not parse or type-check.
 --
--- For a test that compares what the machine answers under two configurations,
--- as 'L4.EvaluateLazy.EvalConfig' says of 'memoOperands'; no surface calls it.
+-- For tests: one that compares what the machine answers under two
+-- configurations, as 'L4.EvaluateLazy.EvalConfig' says of 'memoOperands', and
+-- one that writes the results as JSON (@BreachJsonSpec@, with 'id'). No
+-- surface calls it.
 l4EvalResultsWith
   :: (EL.EvalConfig -> EL.EvalConfig)
   -> Text

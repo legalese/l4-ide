@@ -21,9 +21,11 @@
 --   ('nfToJsonWithFieldNames' writes a 'ValBreached' with 'reasonToJson' and
 --   its own writer of values), where the 'ToJSON' instance of the breach
 --   writes them by position, @"pay":[1100]@, like the instance of any other
---   value. So a row of @l4 batch@ has one form for such a value, in its
---   @breached@ part and in its @result@. @obligationAction@ is the action as
---   the rule writes it, as text.
+--   value. So the JSON written for such a value has one form, in its
+--   @breached@ part and in its @result@. No @l4 batch@ row carries a breach
+--   (a @#TRACE@ is left out, and an export whose result holds a @DEONTIC@ is
+--   refused), so @BreachJsonSpec@ holds this. @obligationAction@ is the action
+--   as the rule writes it, as text.
 --
 -- * For a violated prohibition (SHANT/MUST NOT with no LEST), the machine
 --   reuses the violating event's timestamp as the deadline sentinel, so

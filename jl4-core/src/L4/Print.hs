@@ -451,7 +451,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (Directive a) where
     -- NOTE: AT and WITH are mandatory in the #TRACE grammar, and the events
     -- are parsed with layout ('lmany'), so they must each go on their own
     -- (indented) line for the printed directive to round-trip through the
-    -- parser (e.g. for @l4 batch@'s print-and-reparse of the module).
+    -- parser (@PrintRoundtripSpec@ holds this; @l4 batch@ leaves a #TRACE out
+    -- of the module it prints).
     -- A start with an open tail is bracketed: bare, @AT s WHERE s MEANS …
     -- WITH@ does not re-parse ("unexpected WHERE, expecting %, OF, WITH").
     Contract _ e t stmts -> vcatHard $

@@ -425,9 +425,9 @@ GIVETH A DEONTIC Person Action
   PARTY Bob DOES deliver AT 4
 
 -- ---------------------------------------------------------------------------
--- `l4 batch` prints this whole file and parses it again for each line of input,
--- so this file also pins the printing of #TRACE with several events, and of a
--- rule under a HENCE or LEST (the CLI suite runs it through batch).
+-- `l4 batch` prints this file without its #TRACEs and parses it again for each
+-- line of input; jl4-core's PrintRoundtripSpec prints it with them and runs
+-- them: the printing of several events, and of a rule under a HENCE or LEST.
 -- ---------------------------------------------------------------------------
 
 @export default a trivial entrypoint, so that batch has a function to call
