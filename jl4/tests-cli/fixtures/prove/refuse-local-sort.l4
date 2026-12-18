@@ -1,0 +1,43 @@
+-- A local that is a REFUSE or a NOTHING, whose value is an IF of the two (so it is not a bare REFUSE), gets its type from where it is used:
+-- passed to a rule whose parameter is a MAYBE NUMBER, or compared with an input that is one. The same expression written in place is read,
+-- and so is the local. (The value of such a local is written where it is used and is not bound, which would have hidden it.)
+IMPORT prelude
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+rare n MEANS n TIMES 8 EQUALS 101
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A NUMBER
+`unwrap` m MEANS
+  CONSIDER m
+  WHEN NOTHING THEN 0
+  WHEN JUST k THEN k
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`inline` n MEANS `unwrap` (IF rare n THEN REFUSE "inline" ELSE NOTHING)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`local` n MEANS `unwrap` m
+  WHERE
+    m MEANS IF rare n THEN REFUSE "local" ELSE NOTHING
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`local via let` n MEANS
+  LET m BE IF rare n THEN REFUSE "let" ELSE NOTHING
+  IN `unwrap` m
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+          m IS A MAYBE NUMBER
+          b IS A BOOLEAN
+
+#ASSERT `inline` n EQUALS 0
+#ASSERT `local` n EQUALS 0
+#ASSERT `local via let` n EQUALS 0
+#ASSERT (NOT rare n) IMPLIES `local` n EQUALS 0
+#ASSERT (NOT rare n) IMPLIES `local via let` n EQUALS 0
+#ASSERT b IMPLIES ((IF m EQUALS w THEN 1 ELSE 2) EQUALS (IF m EQUALS NOTHING THEN 1 ELSE 2) WHERE w MEANS IF b THEN NOTHING ELSE REFUSE "w")

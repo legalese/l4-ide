@@ -1,0 +1,85 @@
+-- An arm that is a REFUSE keeps what the other arm builds: a record built by a known constructor in one arm of an IF, a BRANCH, a CONSIDER
+-- or a LET, and a REFUSE in the other, is read field by field, so that reading a field that does not divide is proved where the claim
+-- keeps away from the refusal (the head of the REFUSE arm is not reached, and none of its fields is defined). Each rule reads the field
+-- inside its own body. A record RETURNED from a rule is read whole, as it was (see record-read-whole.l4).
+IMPORT daydate
+
+DECLARE Item
+  HAS price IS A NUMBER
+      rate  IS A NUMBER
+
+DECLARE Payment
+  HAS amount IS A NUMBER
+      due    IS A DATE
+
+DECLARE Shape IS ONE OF
+  Circle HAS radius IS A NUMBER, ratio IS A NUMBER
+  Square HAS side IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price inside a rule` n MEANS (IF n AT LEAST 0 THEN Item n (100 DIVIDED BY n) ELSE REFUSE "negative")'s price
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price via let` n MEANS
+  LET it BE IF n AT LEAST 0 THEN Item n (100 DIVIDED BY n) ELSE REFUSE "negative"
+  IN it's price
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price via where` n MEANS it's price
+  WHERE
+    it MEANS IF n AT LEAST 0 THEN Item n (100 DIVIDED BY n) ELSE REFUSE "negative"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price via branch` n MEANS
+  (BRANCH
+    IF n GREATER THAN 10 THEN Item 10 (100 DIVIDED BY n)
+    IF n AT LEAST 0 THEN Item n (100 DIVIDED BY n)
+    OTHERWISE REFUSE "negative")'s price
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price via branch, refusal first` n MEANS
+  (BRANCH
+    IF n LESS THAN 0 THEN REFUSE "negative"
+    IF n GREATER THAN 10 THEN Item 10 (100 DIVIDED BY n)
+    OTHERWISE Item n (100 DIVIDED BY n))'s price
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`price via consider` n MEANS
+  (CONSIDER n AT LEAST 0
+   WHEN TRUE THEN Item n (100 DIVIDED BY n)
+   WHEN FALSE THEN REFUSE "negative")'s price
+
+GIVEN amt IS A NUMBER
+      m IS A NUMBER
+GIVETH A NUMBER
+`amount of a checked payment` amt m MEANS
+  (IF amt AT LEAST 0 THEN Payment amt (YMD 2024 m 15) ELSE REFUSE "negative amount")'s amount
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`radius of a shape` n MEANS
+  (IF n AT LEAST 0 THEN Circle n (100 DIVIDED BY n) ELSE REFUSE "negative")'s radius
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+          amt IS A NUMBER
+          m IS A NUMBER
+
+#ASSERT (n AT LEAST 0) IMPLIES (IF n AT LEAST 0 THEN Item n (100 DIVIDED BY n) ELSE REFUSE "negative")'s price AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price inside a rule` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via let` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via where` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via branch` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via branch, refusal first` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via consider` n AT LEAST 0
+#ASSERT (amt AT LEAST 0) IMPLIES `amount of a checked payment` amt m AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `radius of a shape` n AT LEAST 0
+#ASSERT `price inside a rule` n AT LEAST 0
+#ASSERT `price via branch, refusal first` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `price via branch` n GREATER THAN 5

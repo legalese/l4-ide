@@ -61,6 +61,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
   maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture,
   polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture,
+  refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -114,6 +115,12 @@ parametricSamplesFixture = fixtureDir </> "prove" </> "parametric-samples.l4"
 polymorphicFixture = fixtureDir </> "prove" </> "polymorphic.l4"
 polymorphicCoverageFixture = fixtureDir </> "prove" </> "polymorphic-coverage.l4"
 parametricRefusedFixture = fixtureDir </> "prove" </> "parametric-refused.l4"
+refuseFieldsFixture = fixtureDir </> "prove" </> "refuse-fields.l4"
+recordReadWholeFixture = fixtureDir </> "prove" </> "record-read-whole.l4"
+refuseLocalSortFixture = fixtureDir </> "prove" </> "refuse-local-sort.l4"
+parametricLoopFixture = fixtureDir </> "prove" </> "parametric-loop.l4"
+placeholderDeep22Fixture = fixtureDir </> "prove" </> "placeholder-deep22.l4"
+placeholderDeep30Fixture = fixtureDir </> "prove" </> "placeholder-deep30.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -206,6 +213,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture
            , maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture
            , polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture
+           , refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflibn.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
@@ -2276,6 +2284,57 @@ datesSpec bin = describe "dates" $ do
         other -> expectationFailure ("no reason: " <> show other)
       jsonAt ["verdict"] (recordAt 90 rs) `shouldBe` Aeson.String (T.pack "proved")
 
+    -- An arm that is a REFUSE keeps what the other arm builds (finding of the adversarial passes, 2026-12-19): a record built by a known
+    -- constructor in one arm of an IF, a BRANCH, a CONSIDER or a LET and a REFUSE in the other is read field by field, so a field that
+    -- does not divide is proved where the claim keeps away from the refusal. Before, such a claim was an ENCODING DEFECT.
+    it "keeps the fields of the record an arm builds where the other arm is a REFUSE, in an IF, a BRANCH, a CONSIDER, a LET and a WHERE" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseFieldsFixture]
+      code `shouldBe` ExitFailure 2
+      forM_ [74 .. 82] \n -> do
+        verdictOf n sout `shouldBe` "proved"
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agreed at " `isInfixOf`)
+      forM_ [83, 84] \n -> do
+        verdictOf n sout `shouldBe` "unknown"
+        unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      verdictOf 85 sout `shouldBe` "refuted"
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+    -- the limit that remains, which the page, the help and the spec say: a record, or a JUST, whose field or payload can raise or refuse,
+    -- returned from a rule or passed to one, of which the claim reads another field or only the head
+    it "still reports as an ENCODING DEFECT a record or a JUST that a rule returns or is given, whose field can raise or refuse, read in part" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", recordReadWholeFixture]
+      code `shouldBe` ExitFailure 4
+      forM_ [34 .. 39] \n -> do
+        verdictOf n sout `shouldBe` "ENCODING"
+        unwords (rowFor n sout) `shouldSatisfy` ("but the evaluator says it holds there; where a record is read whole this is the known case in the limits" `isInfixOf`)
+
+    -- A REFUSE or a NOTHING under an IF, in a local, passed to a rule or compared with a value whose type is fixed gets that type: the
+    -- value of the local is written where it is used, and was bound by a let that hid the REFUSE from the use that told its type
+    it "reads a local that is an IF of a REFUSE and a NOTHING where the type is fixed by a parameter or by the other side of an EQUALS" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseLocalSortFixture]
+      code `shouldBe` ExitFailure 3
+      forM_ [(38, "inline"), (39, "local"), (40, "let")] \(n, sentence) -> do
+        verdictOf n sout `shouldBe` "unknown"
+        unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+        unwords (rowFor n sout) `shouldSatisfy` ((": The model refuses to answer: " <> sentence) `isInfixOf`)
+      forM_ [41, 42, 43] \n -> verdictOf n sout `shouldBe` "proved"
+      sout `shouldNotSatisfy` ("whose type cannot be told" `isInfixOf`)
+
+    -- the placeholder of a sort that is a datatype with fields is one constant, named where it is used: a record nested 22 levels deep
+    -- with two fields at each took 1.9 GB and 9 s to write, and 30 levels would not have fitted in memory
+    it "writes the placeholder of a record nested 22 and 30 levels deep once, and the script is the size of the levels" $
+      forM_ [(placeholderDeep22Fixture, "placeholder-deep22-106-1.smt2"), (placeholderDeep30Fixture, "placeholder-deep30-138-1.smt2")] \(fixture, file) ->
+        withSystemTempDirectory "l4-prove-smt" \dir -> do
+          Output code _ _ <- runL4 bin ["prove", fixture, "--emit-smt", dir]
+          code `shouldBe` ExitSuccess
+          script <- readFile (dir </> file)
+          length script `shouldSatisfy` (< 20000)
+
+    it "reads a REFUSE of a record nested 22 levels deep as a point that is not decided" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", placeholderDeep22Fixture]
+      verdictOf 106 sout `shouldBe` "unknown"
+      unwords (rowFor 106 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+
     -- the net under the lowering's laziness: a solver that says "unsat" to everything stands for an encoding that counts a REFUSE as
     -- defined, and the evaluator's check of the proof must find the point at which it refuses, in each position
     it "reports as an ENCODING DEFECT a refusal at a sample point where the solver said the claim was proved, in each position" $
@@ -2450,6 +2509,12 @@ datesSpec bin = describe "dates" $ do
       verdictOf 108 sout `shouldBe` "proved"
       verdictOf 116 sout `shouldBe` "unknown"
       unwords (rowFor 116 sout) `shouldSatisfy` ("out of fragment: EQUALS between two values whose type cannot be told" `isInfixOf`)
+
+    it "names the instance of a type that takes parameters and holds itself, with the arguments it was given" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricLoopFixture]
+      verdictOf 11 sout `shouldBe` "unknown"
+      unwords (rowFor 11 sout) `shouldSatisfy` ("the type `Loop OF NUMBER` contains itself and has no other form" `isInfixOf`)
+      unwords (rowFor 12 sout) `shouldSatisfy` ("the type `Loop OF (MAYBE OF BOOLEAN)` contains itself and has no other form" `isInfixOf`)
 
     it "refuses by name a type that holds an instance of itself with a bigger parameter at each step" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", parametricFixture]

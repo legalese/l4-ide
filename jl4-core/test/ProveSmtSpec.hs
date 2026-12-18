@@ -19,11 +19,12 @@ import qualified Data.Set as Set
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.Lower
-  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
   , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
-import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, RawName (..), Resolved (..), Unique, getOriginal, getUnique, rawName)
+import L4.Annotation (emptyAnno)
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, Name (..), RawName (..), Resolved (..), Type' (..), Unique (..), getOriginal, getUnique, rawName)
 import L4.TypeCheck.Types (CheckResult (..))
 import qualified L4.TypeCheck.Environment as TC
 
@@ -137,6 +138,26 @@ spec = describe "L4.Prove.Smt" $ do
   -- words left out, a name between backticks and a string between quotes exactly as they are. The
   -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
   -- was hidden that way.
+  -- `l4 coverage` and the Catala witness gate lower through `lowerAtoms`, and `l4 coverage` builds a
+  -- `ProveEnv` for every decision: the first look at its types folds every node of every module, and
+  -- cost a file of ten decisions with an input of a type that takes parameters 9 times as long as before
+  -- such a type was read (measured 2026-12-19: 1.1 s of CPU time, and 9.1 s with the look first). The type is refused
+  -- before the environment is looked at, so that a lowering for which it is not even built costs what it did.
+  -- The environment here is one that fails if it is looked at.
+  it "refuses a type that takes parameters in the fenced lowering without looking at the environment" $ do
+    let uri = (getUnique TC.numberRef).moduleUri
+        named t = MkName emptyAnno (NormalName t)
+        pair = Def (MkUnique 'c' 1 uri) (named "Pair")
+        input = Def (MkUnique 'c' 2 uri) (named "p")
+        ty = TyApp emptyAnno pair [TyApp emptyAnno TC.numberRef [], TyApp emptyAnno TC.booleanRef []]
+        maybeTy = TyApp emptyAnno TC.maybeRef [TyApp emptyAnno TC.numberRef []]
+        env = error "the environment was looked at" :: ProveEnv
+        refusal params = case lowerAtoms env params [] of
+          Left why -> why
+          Right _ -> "lowered"
+    refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
+    refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
+
   describe "the text of a definition, as it is compared with the library's" $ do
     it "leaves out an annotation in square brackets, and reads white space between words as one space" $ do
       normalisedText "DECIDE Date [the date %day%/%month%] day   month\n    year IS x" `shouldBe` "DECIDE Date day month year IS x"
