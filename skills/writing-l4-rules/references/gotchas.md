@@ -323,6 +323,7 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 A claim that holds wherever `YMD` makes a date, and says nothing of where it refuses (a day, month and year that make no date), is `unknown`, saying at which values: add the premises that make a date to prove or refute it.
 A claim that is also false at a point where `YMD` makes a date can be refuted there.
 Some claims over a day count or a date that is itself an input take longer than the default `--timeout`: refutations on z3 4.8.12, and some proofs on z3 4.16.0 and cvc5 too (measured 2026-12-18; the list, with what settled, is under Day numbers in [`proving-assertions.md`](../../../doc/concepts/reviewing/proving-assertions.md)). Each is `unknown (timeout …)`, never a wrong answer.
+What settled in those measurements: pin the date (a refutation with the date pinned took 0.2 s on z3 4.8.12, with the count pinned alone it did not), and cvc5 (`--solver cvc5`) for the 28 February proof; a longer `--timeout` was not a dependable remedy.
 `l4 prove` reads `Date` for every month, though `l4 run` stops at a recursion depth of about a million months in `Date`: that stop is not a counterexample, and a claim false only there is `unknown`.
 
 ---

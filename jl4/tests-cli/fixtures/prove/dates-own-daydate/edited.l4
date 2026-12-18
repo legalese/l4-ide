@@ -1,4 +1,4 @@
--- `Date` from a copy that is not the library's is refused as recursion.
+-- `Date` from a copy in which `Days in month` differs: `Date` still reaches the recursion, so it is refused.
 IMPORT ownedited
 
 § `Own copy, edited`

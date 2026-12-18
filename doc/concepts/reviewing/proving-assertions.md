@@ -435,17 +435,17 @@ A claim a solver does not settle within `--timeout` is `unknown (timeout after 1
 These did not settle at the default 10 seconds:
 
 - refutations over a day count or a date that is itself an input, such as `(a PLUS n) MINUS a` being at most 29 for every `n` from 0 to 30: z3 4.8.12 gave no answer in 20 seconds to each of five such claims, and z3 4.16.0 refuted each in under a second;
-- proofs over a date and a day count that are both inputs: of eight, z3 4.8.12 settled three in 20 seconds, and z3 4.16.0 settled seven in 60, one of them (`(ISINTEGER n) IMPLIES (a PLUS n) MINUS n EQUALS a`) in about 11 seconds and so not at the default, and gave no answer in 60 to `DATE_MONTH (a PLUS 31) EQUALS DATE_MONTH a IMPLIES FALSE`;
+- proofs over a date that is an input, four of eight of them with a day count that is an input too: z3 4.8.12 settled three of the eight in 20 seconds, and z3 4.16.0 settled seven in 60, one of them (`(ISINTEGER n) IMPLIES (a PLUS n) MINUS n EQUALS a`) in about 11 seconds and so not at the default, and gave no answer in 60 to `DATE_MONTH (a PLUS 31) EQUALS DATE_MONTH a IMPLIES FALSE`, where the count is the number 31;
 - a proof about a day count that is twice an input, `(ISINTEGER n) IMPLIES (a PLUS (n TIMES 2)) MINUS a EQUALS n TIMES 2`, and the same with `n PLUS n`: no answer in 60 seconds on either solver, where the same claim with `n` or with `n PLUS 1` settled at once, and the reason for it was not investigated;
 - the proof that 28 February plus a day is in February only in a leap year, for any year: no answer on z3 4.8.12 in 20 seconds, nor on z3 4.16.0 in 60.
 
 What settled, in the same measurements, where the claim above did not:
 
-- the refutation with the date pinned (and the count a whole number from 0 to 30, or pinned too): 0.2 seconds on z3 4.8.12; with only the count pinned and the date free it gave no answer there in 20 seconds (it settled at 60, after 48 seconds of CPU), though z3 4.16.0 settled it in 0.05;
+- the refutation with the date pinned (and the count a whole number from 0 to 30, or pinned too): 0.2 seconds on z3 4.8.12; with only the count pinned and the date free it gave no answer there in 20 seconds (at 60 it settled in one run, after 48 seconds of CPU, and in an independent review it gave none), though z3 4.16.0 settled it in 0.05;
 - the refutation of the opposite of the 28 February claim, the same premises with `IMPLIES NOT is leap year`: under 0.6 seconds on both, which shows there is a leap year with those premises and does not stand for the proof;
-- cvc5 1.4.2, asked alone with `--solver cvc5` (it is asked next, where z3 gave no answer, if it is installed: see below): the 28 February proof, with the refutation beside it, in 2.5 seconds, and five of the eight proofs above in 60 seconds, but no answer to `(a PLUS n) MINUS n EQUALS a`, to `(a PLUS n) PLUS m EQUALS a PLUS (n PLUS m)` or to the month claim.
+- cvc5 1.4.2, asked alone with `--solver cvc5` (it is asked next, where z3 gave no answer, if it is installed: see below): the 28 February proof, with the refutation beside it, in 2.5 seconds of wall-clock time (1.6 of CPU), and five of the eight proofs above in 60 seconds, but no answer to `(a PLUS n) MINUS n EQUALS a`, to `(a PLUS n) PLUS m EQUALS a PLUS (n PLUS m)` or to the month claim.
 
-A longer `--timeout` settled the count-pinned refutation on z3 4.8.12 (at 60 seconds), and did not settle the 28 February proof or the month claim on z3 4.16.0 (at 60).
+A longer `--timeout` is not a dependable remedy: at 60 seconds it did not settle the 28 February proof or the month claim on z3 4.16.0, and the one claim it settled on z3 4.8.12 (the count pinned alone) took 48 seconds of CPU in one run and gave no answer in another.
 
 **A rule that refuses.**
 `YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does (see [REFUSE](../../reference/control-flow/REFUSE.md)), and so can a rule of your own that is a `REFUSE` of a date, if it is in a file you import ([refuse-imported](../../../jl4/tests-cli/fixtures/prove/refuse-imported/main.l4)); in the file you are proving, a rule that refuses is refused by name.

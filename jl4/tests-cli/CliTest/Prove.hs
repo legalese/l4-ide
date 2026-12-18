@@ -2133,7 +2133,7 @@ datesSpec bin = describe "dates" $ do
   -- before the one asked for, and is lowered in closed form only where the definitions it reaches
   -- are the library's by their printed text. A copy under another module name is; a copy with one
   -- change, which still reaches that rule, is refused as recursion, by name.
-  it "knows the library's `Date` by what it says and not by the module it is in, and refuses one with a definition changed or standing in for another" $ withZ3 $ do
+  it "knows the library's `Date` by what it says and not by the module it is in, and refuses, as recursion, a copy with a definition changed or standing in for another" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 7 sout `shouldBe` "proved"

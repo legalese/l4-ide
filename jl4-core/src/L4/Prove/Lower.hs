@@ -31,8 +31,9 @@
 -- scripts and took 10.7 s on a seventh; written as now, it settled every script
 -- of the date fixtures there then in at most 0.2 s (measured 2026-12-18, on the
 -- arm64 build of that package; the fixtures that read day numbers came after, and
--- their scripts took up to 0.34 s and 0.59 s on it: see the amendment of
--- 2026-12-18 to R-V7 of the verification spec, which names the data it is from).
+-- their longest script took 0.57 s of CPU time on it, measured later the same day:
+-- item 8 of the amendment of 2026-12-18 to R-V7 of the verification spec has the
+-- table).
 -- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
@@ -734,9 +735,10 @@ dmyAxFn     = "|l4.dmyax|"
 -- * the day number of a date is a formula of its three fields ('dfcFn') that is
 --   equal to Hinnant's @days_from_civil@ plus 719527 for every date, so that
 --   1 January 1970 is 719527 as the evaluator's is: the 719527 is not added
---   beside it but inside it (the days before the year, from 1 January of the year
---   0, a table of the days before each month, a day for a leap year after
---   February, the day, less one). The table, which z3 4.8.12 answered faster than
+--   beside it but inside it (365 days for each year, a leap day for each leap year
+--   before it, counted as the multiples of 4, less those of 100, plus those of 400
+--   among the years before it, a table of the days before the month, a day more
+--   after February in a leap year, and the day, less one). The table, which z3 4.8.12 answered faster than
 --   Hinnant's own month arithmetic (measured by the author, 2026-12-18; the data
 --   is not kept in the repository), is why it is not written as his is;
 -- * the date of any day number is a real date, and its day number is that number;
