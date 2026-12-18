@@ -3198,7 +3198,7 @@ inferLit (StringLit _ _) =
 -- function applied.
 inferApp :: Maybe (Int -> ExpectationContext) -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
 inferApp argContext ann n es = do
-  (initialFuncName, initialArgs, rewrotePostfix) <- reinterpretPostfixAppIfNeeded n es
+  (initialFuncName, initialArgs) <- reinterpretPostfixAppIfNeeded n es
   -- We want good type error messages. Therefore, we pursue the
   -- following strategy:
   --
@@ -3220,17 +3220,16 @@ inferApp argContext ann n es = do
   -- If the function is a registered mixfix and the args contain the expected
   -- keywords, restructure the args to remove the keywords.
   -- For param-first patterns, this also returns the correct function name.
+  --
+  -- The call keeps the annotation 'ann' it was parsed with, whichever name
+  -- and arguments fill it: it has the two holes an 'App' needs (the name,
+  -- then the arguments as a whole), their source ranges, and whatever an
+  -- enclosing operator handed it, such as the brackets around the call or
+  -- the @AND@ after it ('rewriteBinOpAnno').
   mMixfixMatch <- tryMatchMixfixCall initialFuncName initialArgs
-  let (actualFuncName, actualArgs, needsAnnoRebuild, mMixfixError) = case mMixfixMatch of
-        Nothing -> (initialFuncName, initialArgs, rewrotePostfix, Nothing)  -- Not a mixfix call, use original
-        Just (funcRawName, restructuredArgs, mErr) ->
-          -- Create a Name with the correct function name, preserving the annotation
-          let MkName nameAnno _ = initialFuncName
-              newName = MkName nameAnno funcRawName
-              -- We need to rebuild annotation if args were restructured
-              -- (i.e., keyword placeholders were removed)
-              argsChanged = length restructuredArgs /= length initialArgs || rewrotePostfix
-          in (newName, restructuredArgs, argsChanged, mErr)
+  let (actualFuncName, actualArgs, mMixfixError) = case mMixfixMatch of
+        Nothing -> (initialFuncName, initialArgs, Nothing)  -- Not a mixfix call, use original
+        Just (funcName, restructuredArgs, mErr) -> (funcName, restructuredArgs, mErr)
 
   -- Report any mixfix matching errors (e.g., wrong keyword, typo)
   case mMixfixError of
@@ -3257,12 +3256,7 @@ inferApp argContext ann n es = do
     -- actually insist on the type t being a function.
     (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
 
-    -- If mixfix args were restructured, rebuild annotation with correct holes
-    let finalAnn = if needsAnnoRebuild
-                   then rebuildMixfixAppAnno ann actualFuncName actualArgs
-                   else ann
-
-    pure (App finalAnn rn res, rt)
+    pure (App ann rn res, rt)
 
 -- ----------------------------------------------------------------------------
 -- Definite-incompatibility overload pre-filter (smucclaw/l4-ide#929)
@@ -4090,11 +4084,16 @@ scanTyDeclAssume _ = do
 --
 -- We flatten this to find the first keyword, look up the pattern, and match.
 -- We return: Just (funcName, args, maybeError)
--- - funcName: the resolved function name (may differ from input for param-first patterns)
+-- - funcName: the function to call, as a 'Name' with the canonical raw name
+--   (which may differ from the input for param-first patterns) and the
+--   annotation of the keyword that names it in the source. Where the call was
+--   parsed with its first parameter in the function's place
+--   (@App x [`plus`, y]@), that keyword is the first argument, not the input
+--   name: the input name is the parameter @x@.
 -- - args: restructured args (keywords removed) or original args if error
 -- - maybeError: Just error if a mixfix pattern partially matched but had issues
 --
-tryMatchMixfixCall :: Name -> [Expr Name] -> Check (Maybe (RawName, [Expr Name], Maybe MixfixMatchError))
+tryMatchMixfixCall :: Name -> [Expr Name] -> Check (Maybe (Name, [Expr Name], Maybe MixfixMatchError))
 tryMatchMixfixCall funcName args = do
   registry <- asks (.mixfixRegistry)
 
@@ -4128,7 +4127,7 @@ tryMatchMixfixCall funcName args = do
               -- because we've already identified the keyword and just need to match args to params
               let result = tryMatchParamPositions newArgs sigs
               case result of
-                Just (canonName, restructuredArgs) -> pure $ Just (canonName, restructuredArgs, Nothing)
+                Just (canonName, restructuredArgs) -> pure $ Just (writtenAs potentialOpName canonName, restructuredArgs, Nothing)
                 Nothing -> tryFlatteningApproach registry  -- Fall through to original logic
         _ -> tryFlatteningApproach registry
 
@@ -4155,7 +4154,7 @@ tryMatchMixfixCall funcName args = do
               -- Try to match against the mixfix pattern
               result <- tryMatchAnyPattern opRawName newArgs sigs
               case result of
-                Just (canonName, restructuredArgs, mErr) -> pure $ Just (canonName, restructuredArgs, mErr)
+                Just (canonName, restructuredArgs, mErr) -> pure $ Just (writtenAs potentialOpName canonName, restructuredArgs, mErr)
                 Nothing -> tryRegularMatch
         _ -> tryRegularMatch
 
@@ -4174,7 +4173,7 @@ tryMatchMixfixCall funcName args = do
           in case sigs of
             [] -> tryRegularMatch
             _ ->
-              fmap (fmap (\(canonName, r) -> (canonName, r, Nothing))) $ tryMatchFlattenedPattern firstKw flattened sigs
+              fmap (fmap (\(canonName, r) -> (writtenAs funcName canonName, r, Nothing))) $ tryMatchFlattenedPattern firstKw flattened sigs
         Nothing -> tryRegularMatch  -- No keywords found (shouldn't happen)
 
     tryRegularMatch = do
@@ -4185,7 +4184,11 @@ tryMatchMixfixCall funcName args = do
       let sigsByFirstKw = lookupByFirstKeyword funcRawName registry
       case sigsByFirstKw of
         [] -> pure Nothing  -- Not a registered mixfix function
-        sigs -> tryMatchAnyPattern funcRawName args sigs
+        sigs -> fmap (\(canonName, r, mErr) -> (writtenAs funcName canonName, r, mErr)) <$> tryMatchAnyPattern funcRawName args sigs
+
+    -- The function's canonical name, at the keyword that names it in the source.
+    writtenAs :: Name -> RawName -> Name
+    writtenAs written canonName = MkName (getAnno written) canonName
 
 -- | Extract a Name from an Expr if it's a simple variable or nullary application.
 -- Used to check if an expression could be a mixfix keyword.
@@ -4199,7 +4202,7 @@ getExprName _ = Nothing
 -- into the expected form:
 --   App keyword [operand]
 -- when keyword is a registered postfix mixfix operator and operand is not callable.
-reinterpretPostfixAppIfNeeded :: Name -> [Expr Name] -> Check (Name, [Expr Name], Bool)
+reinterpretPostfixAppIfNeeded :: Name -> [Expr Name] -> Check (Name, [Expr Name])
 reinterpretPostfixAppIfNeeded operandName args =
   case args of
     [kwExpr]
@@ -4212,12 +4215,12 @@ reinterpretPostfixAppIfNeeded operandName args =
               funcNameInScope <- lookupRawNameInEnvironment (rawName operandName)
               let isCallable = any isCallableEntity funcNameInScope
               if isCallable
-                then pure (operandName, args, False)
+                then pure (operandName, args)
                 else do
                   let operandExpr = App (getAnno operandName) operandName []
-                  pure (kwName, [operandExpr], True)
-            _ -> pure (operandName, args, False)
-    _ -> pure (operandName, args, False)
+                  pure (kwName, [operandExpr])
+            _ -> pure (operandName, args)
+    _ -> pure (operandName, args)
 
 -- | Detects mixfix signatures that define pure postfix operators
 -- of the shape: <param> <keyword>
@@ -4445,20 +4448,6 @@ _editDistance s1 s2
             computeStep left (xc, diag, up) =
               minimum [left + 1, up + 1, diag + if xc == c then 0 else 1]
         transform [] _ = []  -- Should never happen, pattern for exhaustiveness
-
--- | Rebuild the annotation for a mixfix App when args have been restructured.
--- The generic ToConcreteNodes instance for App expects exactly two holes in the
--- payload (one for the function name, one for the args list as a whole), so we
--- must preserve that shape — emitting one hole per restructured arg would cause
--- `toNodes` to fail with InsufficientHoleFit, which in turn makes
--- `rangeOfNode` return Nothing for any enclosing node (e.g. a #EVAL directive,
--- breaking the "Track result" code lens on mixfix call sites).
-rebuildMixfixAppAnno :: Anno -> Name -> [Expr Name] -> Anno
-rebuildMixfixAppAnno origAnn funcName args =
-  let funcHole = mkHoleWithSrcRange funcName
-      argsHole = mkHoleWithSrcRangeHint (rangeOf args)
-      newPayload = [funcHole, argsHole]
-  in fixAnnoSrcRange $ set #payload newPayload origAnn
 
 -- | Flatten a binary mixfix application into a list of (Either Expr Keyword).
 -- Given: App had [App and [a, b], c]
