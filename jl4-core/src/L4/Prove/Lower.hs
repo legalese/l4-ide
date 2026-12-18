@@ -299,7 +299,7 @@ data InstInfo
 -- | The sort of a term whose sort its own text does not say, which the position
 -- it is in does. Only a 'Term' has one: no input, no field of a datatype and no
 -- parameter ever does, and one that is left when the lowering is done is a refusal
--- by name ('unresolvedAtom'), never a script.
+-- by name ('mentionsPending'), never a script.
 --
 -- A @REFUSE@ has no sort of its own (the checker types it with a fresh variable
 -- that its context fixes, and leaves that variable out of the tree), and so is the
