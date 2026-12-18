@@ -56,7 +56,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
-  datesBigMonthFixture, refuseImportedFixture :: FilePath
+  datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -79,6 +79,8 @@ datesOwnBracketsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "br
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
 datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
+datesOwnDmyFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "dmy.l4"
+datesOwnThreeFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "own3.l4"
 refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
@@ -161,7 +163,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
-           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture
+           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, datesOwnDmyFixture, datesOwnThreeFixture
+           , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
@@ -2005,6 +2008,21 @@ datesSpec bin = describe "dates" $ do
     verdictOf 7 sout `shouldBe` "proved"
     verdictOf 9 sout `shouldBe` "refuted"
 
+  -- A `Date` that is not the library's is read as it is written. Where it still reaches the rule
+  -- that calls itself (`Months since year start to days`) that is a refusal as recursion, as the
+  -- fixtures above show; where it does not, there is nothing to refuse, and it is proved and
+  -- refuted as the evaluator would say, as any other rule is.
+  it "reads a `Date` that does not reach the recursive rule as it is written, whether it is in a copy of the library or one's own" $ withZ3 $ do
+    forM_ [(datesOwnDmyFixture, 10, 13, 16), (datesOwnThreeFixture, 14, 17, 20)] \(fixture, kept, false, raises) -> do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf kept sout `shouldBe` "proved"
+      verdictOf false sout `shouldBe` "refuted"
+      unwords (rowFor false sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      -- the library's `Date` rolls 31 April into May; this one has no such date, and says so
+      verdictOf raises sout `shouldBe` "refuted"
+      unwords (rowFor raises sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there: DATE_FROM_DMY produced an invalid date from day=31, month=4" `isInfixOf`)
+
   it "refuses a copy in which a name differs from the library's by a space" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSpacedFixture]
     code `shouldBe` ExitFailure 3
@@ -2045,8 +2063,8 @@ datesSpec bin = describe "dates" $ do
 
   -- `Date` goes through `Months since year start to days`, which calls itself once for each month
   -- before the one asked for, and is lowered in closed form only where the definitions it reaches
-  -- are the library's, to the letter. A copy under another module name is; a copy with one change
-  -- is refused as recursion, by name.
+  -- are the library's by their printed text. A copy under another module name is; a copy with one
+  -- change, which still reaches that rule, is refused as recursion, by name.
   it "knows the library's `Date` by what it says and not by the module it is in, and refuses one with a definition changed or standing in for another" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesOwnSameFixture]
     code `shouldBe` ExitFailure 2

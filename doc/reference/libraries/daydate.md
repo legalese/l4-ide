@@ -48,9 +48,10 @@ A transposed `Date 7 28 2026` is not rejected: month 28 silently overflows into 
 
 [`l4 prove`](../../concepts/reviewing/proving-assertions.md#dates) reads `Date day month year`, `YMD`, a date plus or minus some days and the days between two dates for every date.
 It reads `Date` for every month, which `l4 run` does not: `l4 run` evaluates `Date` by a rule that calls itself once for each month, and stops at a recursion depth of about a million (`Date 1 1000000 2020` gives `Stack overflow: Recursion depth of 1000000 exceeded`), which `l4 prove` does not count as a counterexample.
-It reads `Date` only for the `Date` it finds here, because that rule calls itself, which `l4 prove` does not follow: it reads `Date` in closed form when `Date` and every definition it reaches print as five definitions of this library do (`Date` of a day, a month and a year; `` `Months since year start to days` `` and `` `Days in month` ``, each of a month and a year; `` `is leap year` `` of a year; and `` `Months in a year` ``), and not by the name of the module.
-What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out; a name between backticks is compared exactly, a bracket or a space in it included.
-A copy of this library in which one of those five differs in anything else has a `Date` that `l4 prove` refuses, by name, as a rule that calls itself.
+`Date` goes through a rule that calls itself, `` `Months since year start to days` ``, which `l4 prove` does not follow, so it reads `Date` in closed form only when `Date` and every definition it reaches print as five definitions of this library do (the number versions: `Date` of a day, a month and a year; `` `Months since year start to days` `` and `` `Days in month` ``, each of a month and a year; `` `is leap year` `` of a year; and `` `Months in a year` ``), and not by the name of the module.
+What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out; a name between backticks and a string are compared exactly, a bracket or a space in a name included.
+If all five match, `Date` is read in closed form.
+If one differs, `Date` is read as it is written, like any rule: where it still reaches `` `Months since year start to days` `` that is refused, by name, as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or one of your own with no `daydate`) it is read as written.
 
 ## Reading a date
 

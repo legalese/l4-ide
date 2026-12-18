@@ -28,9 +28,11 @@
 -- scripts were written before, saying what a date is and the order of two through
 -- @to_real@, and such a quotient as @to_int@, z3 4.8.12, the one Ubuntu 24.04
 -- packages, gave no answer in 60 s on six of the date fixtures' obligation
--- scripts and took 10.7 s on a seventh; written as now, it settles every script
--- of the date fixtures in at most 0.2 s (measured 2026-12-18, on the arm64 build
--- of that package).
+-- scripts and took 10.7 s on a seventh; written as now, it settled every script
+-- of the date fixtures there then in at most 0.2 s (measured 2026-12-18, on the
+-- arm64 build of that package; the fixtures that read day numbers came after, and
+-- their scripts took up to 0.34 s and 0.59 s on it: see the amendment of
+-- 2026-12-18 to R-V7 of the verification spec, which names the data it is from).
 -- The evaluator
 -- accepts every whole number as a year (@DATE_FROM_DMY 1 1 -5000@ is a date),
 -- so the encoding bounds none: a bound would turn an assertion that is false at
@@ -57,10 +59,13 @@
 -- that condition decided by Claude 2026-12-18, pending review: see R-V7 of the
 -- verification spec).
 -- The library's @Date day month year@ is lowered in closed form where it and every
--- definition it reaches are the library's to the letter ('isLibraryDate'): its own
--- body calls a rule that calls itself. A REFUSE of a DATE (the library's @YMD@ has
--- one) is a point where the question is not defined, and a solver's model there is
--- reported @unknown@, never @refuted@ ('L4.Cli.Prove').
+-- definition it reaches are the library's by their printed text ('isLibraryDate'):
+-- its own body calls a rule that calls itself. Any other @Date@ is read as it is
+-- written, as a rule is: a refusal as recursion if it still reaches that rule, and
+-- as written if it does not. A REFUSE of a DATE (the library's @YMD@ has one, and so
+-- can a rule of the user's in an imported file) is a point where the question is not
+-- defined, and a solver's model there is reported @unknown@, never @refuted@
+-- ('L4.Cli.Prove').
 -- A DATE is lowered only for @l4 prove@: the lowering that @l4 coverage@ and the
 -- Catala witness gate share ('lowerAtoms') refuses it, so that what they report
 -- does not move.
@@ -726,11 +731,14 @@ dmyAxFn     = "|l4.dmyax|"
 -- says of them is 'sdefFn' (at a date whose day number is read) and 'cdefFn' (at
 -- a day number a date is made from), each a conjunction of TRUE statements:
 --
--- * the day number of a date is Hinnant's @days_from_civil@ of its three fields,
---   plus 719527 (so that 1 January 1970 is 719527, as the evaluator's is:
---   'dfcFn', written with a table of the days before each month, which z3 4.8.12
---   answered faster than the same sum written with Hinnant's own month
---   arithmetic);
+-- * the day number of a date is a formula of its three fields ('dfcFn') that is
+--   equal to Hinnant's @days_from_civil@ plus 719527 for every date, so that
+--   1 January 1970 is 719527 as the evaluator's is: the 719527 is not added
+--   beside it but inside it (the days before the year, from 1 January of the year
+--   0, a table of the days before each month, a day for a leap year after
+--   February, the day, less one). The table, which z3 4.8.12 answered faster than
+--   Hinnant's own month arithmetic (measured by the author, 2026-12-18; the data
+--   is not kept in the repository), is why it is not written as his is;
 -- * the date of any day number is a real date, and its day number is that number;
 -- * the date whose day number is the day number of a real date is that date.
 --
@@ -824,11 +832,16 @@ dayFacts st = case reverse st.lsAxioms of
 -- proof about @Date@ is a proof about the day number of a date
 -- ('dayNumberDeclarations'). That is the library's meaning only if the library's
 -- definitions are what is reached, so every definition @Date@ reaches must read
--- as one of 'libraryDateDefinitions' to the letter (the printed text, with its
--- natural-language annotation and its spacing left out), and all five must be
--- reached: a name or a module does not say what a definition does, and
--- @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any does not, @Date@
--- is lowered as a rule that calls itself is, and refused by name.
+-- as one of 'libraryDateDefinitions' by its printed text (a natural-language
+-- annotation in square brackets and the white space between words left out, a name
+-- or a string compared exactly: 'normalisedText'), and all five must be reached: a
+-- name or a module does not say what a definition does, and @JL4_LIBRARY_PATH@ can
+-- give a different @daydate@. Where any does not, @Date@ is not read as the
+-- library's but as it is written, like any rule: if it still reaches `Months since
+-- year start to days` that is a refusal as recursion, by name, and if it does not
+-- (a @Date@ that is @DATE_FROM_DMY day month year@, or one of the user's own in a
+-- file with no @daydate@) it is lowered as written, and proved and refuted as the
+-- evaluator would say.
 -- (Decided by Claude 2026-12-18, pending Meng's review: recognition by text, over
 -- a change to the library, which every rule that calls @Date@ would be
 -- evaluated through.)
@@ -1615,9 +1628,12 @@ lowerApp env cx r args
   -- through a day number and through a rule that calls itself, once for each
   -- month, which is refused as recursion; here it is the date whose day number
   -- is that of the first of the month the month number names, plus the whole
-  -- part of the day, less one ('dayNumberDeclarations'). It raises where its
-  -- year is not a whole number (the first thing it does is DATE_FROM_DMY 1 1
-  -- year) and nowhere else: a day or a month that is a fraction is floored.
+  -- part of the day, less one ('dayNumberDeclarations'). The lowering raises where
+  -- its year is not a whole number (the first thing the library's Date does is
+  -- DATE_FROM_DMY 1 1 year) and nowhere else: a day or a month that is a fraction
+  -- is floored. The evaluator itself stops, for a month of about a million, at its
+  -- recursion depth, where this has a value; the replay counts that as a limit
+  -- and not as a raise ('L4.Cli.Prove', isDepthStop).
   libraryDate a b c = do
     useDates
     modify \st -> st { lsDays = True }

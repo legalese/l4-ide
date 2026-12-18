@@ -446,9 +446,14 @@ An assertion that such a rule can refuse is `unknown`, and the line says at whic
 - text read as a date (`DATEVALUE`) and the ledger's questions about a period of time (`EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`);
 - the types `TIME` and `DATETIME`;
 - a date held in a type that contains itself;
-- `Date` of a `daydate` that is not the library's: `Date` counts the days before a month with a rule that calls itself once for each month, which `l4 prove` does not follow, so it reads `Date` in closed form only when `Date` and every definition it reaches print as the five definitions of the library do, and not by the name of the module.
-  What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out: a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included, so a copy in which one of the five differs in anything else, a name that differs by a space among it, is refused as a rule that calls itself.
-  The rule that `Date` is built on, `` `Months since year start to days` ``, is refused when you call it yourself, for the same reason.
+- `` `Months since year start to days` `` called on its own, and a `Date` that reaches it without being the library's (below).
+
+**A `Date` that is not the library's.**
+`Date` counts the days before a month with a rule, `` `Months since year start to days` ``, that calls itself once for each month, which `l4 prove` does not follow.
+So it reads `Date` in closed form only when `Date` and every definition it reaches print as the five definitions of the library do (the number versions of `Date`, `` `Months since year start to days` ``, `` `Days in month` ``, `` `is leap year` `` and `` `Months in a year` ``), and not by the name of the module.
+What is compared is the printed text of each definition, with a natural-language annotation in square brackets and the white space between words left out; a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included.
+If all five match, `Date` is read in closed form, for every month.
+If one differs, `Date` is read as it is written, like any rule of yours: where it still reaches `` `Months since year start to days` `` that is refused as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or a three-number `Date` of your own in a file with no `daydate`) it is read as written, and proved and refuted as the evaluator would say ([dates-own-daydate](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/dmy.l4)).
 
 **When the solver takes too long.**
 A solver can run out of time on a question about months or day counts, though z3 4.8.12 (the one Ubuntu 24.04 packages) and 4.16.0 each settled every date example in L4's own tests in a few seconds (measured 2026-12-18; 4.13.0 settled those that were there before day numbers were read), including `add months` with the number of months itself an input.
