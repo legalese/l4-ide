@@ -1,7 +1,7 @@
 -- A copy of the five definitions of daydate.l4 that `Date day month year` is made of,
 -- by their printed text, under another module name. `l4 prove` knows `Date` by the text of the
--- definitions it reaches and not by the name of the module, so this one is read as the
--- library's is. (Main.l4 imports this and not daydate.)
+-- definitions it reaches and by what each name in them is bound to, and not by the name of the
+-- module, so this one is read as the library's is. (Main.l4 imports this and not daydate.)
 
 @nlg the number of months in a year
 `Months in a year`      MEANS 12
