@@ -455,8 +455,13 @@ A claim that holds wherever nothing refuses, and says nothing of where something
 Add the premises that keep the claim away from the refusal and it is proved or refuted as any other.
 A claim that is also false at a point that refuses nothing can still be refuted there, because the solver's counterexample is one point, and it may be a point that does not refuse.
 A refusal that evaluation never reaches does not count: one in a branch that is not taken, in the second operand of `AND`, `OR` or `IMPLIES` where the first settles the answer, or in a `WHERE` or `LET` name that nothing uses.
-A `REFUSE` whose type nothing around it fixes (a name that is a `REFUSE` and is only compared with itself) is refused by name, as `unknown`.
-A rule that returns a record with a `REFUSE` in one field has the limit of any record the solver reads whole (see Limits): reading another field of it is a known case of an `ENCODING DEFECT`.
+A `REFUSE` whose type `l4 prove` cannot tell from the other arm of an `IF`, the other side of an `EQUALS`, a parameter it is passed to or a declared type (a name that is a `REFUSE` and is only compared with itself, or with `NOTHING`) is refused by name, as `unknown`.
+An `IF`, a `BRANCH` or a `CONSIDER` in which one arm is a `REFUSE` and the others build a record with one constructor is read field by field, as an `IF` of two such records is: a field that does not divide or refuse is proved where the claim keeps away from the refusal.
+What still reaches the limit of a record read whole (see Limits) is a record, or a `JUST`, whose field or payload can raise or refuse (a division, a `REFUSE`) and that is returned from a rule or passed to one, when the claim reads another field of it or only its head.
+That is an `ENCODING DEFECT` (exit status 4), not a `proved`: the solver counts the whole value as undefined, where `l4 run` reads only what the claim reads.
+It is sound and noisier: it can cost you a verdict and cannot give you a wrong one.
+Two examples that reach it are `isJust (JUST (1 DIVIDED BY n))` and a rule that returns `JUST (x DIVIDED BY y)` compared with `NOTHING`, since `l4 run` never reads the payload ([record-read-whole](../../../jl4/tests-cli/fixtures/prove/record-read-whole.l4)).
+The same already happened, before `REFUSE` was read, for `1 DIVIDED BY n` in a field of a record that a rule returns.
 
 **What it refuses, by name.**
 
@@ -508,8 +513,8 @@ The types come from the arguments.
 Where they do not say (`isNothing NOTHING`, or a parameter that only the answer holds) the call is refused by name, as `unknown`.
 The prelude's functions over a list or text stay refused for the list or the text.
 
-What `l4 prove` refuses here, by name, as `unknown`: a `JUST` or a `NOTHING` whose type nothing around it fixes, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
-A record held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
+What `l4 prove` refuses here, by name, as `unknown`: a `JUST` or a `NOTHING` whose type it cannot tell from the other arm, the other side of a comparison, a parameter or a declared type (`JUST NOTHING` on its own), a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
+A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
 ## Limits
 
@@ -542,7 +547,9 @@ These are stated here because you would otherwise find them out from a wrong con
   L4 looks only at the parts of a record that an assertion uses.
   Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
   Where it is not, the record is treated as raising if any part of it would, even where L4 would never look at that part.
-  That is so for a record passed to another rule, returned by one, or held in a field of another record (a `JUST` is one), and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
+  That is so for a record passed to another rule, returned by one, or held in a field of another record, and a `JUST` is one, whatever it holds: `isJust (JUST (1 DIVIDED BY n))` reaches it.
+  It is so also for a record built inside the assertion by a `BRANCH` or a `CONSIDER` with no `REFUSE` arm, or by an `IF` whose arms are built by different constructors, and read only in part.
+  An `IF`, a `BRANCH` or a `CONSIDER` with a `REFUSE` arm whose other arms build one constructor is read field by field.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
   If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.

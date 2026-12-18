@@ -713,7 +713,8 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    The checker types a `REFUSE` with a fresh variable that its context fixes, and the tree does not keep it, so the lowering cannot ask the checker.
    A `REFUSE` is lowered to a term of a pending sort that joins with any sort: the other arm of an `IF` or `BRANCH`, the other branches of a `CONSIDER`, the other side of an `EQUALS`, the parameter it is passed to, the field it fills, the operand of an operator or a field read, the constructor a pattern names, and, for a rule whose every branch refuses, the rule's declared result type.
    Where it meets a sort it takes that sort's placeholder.
-   Where nothing fixes it (a name that is a `REFUSE` and is only compared with itself, `REFUSE "a" EQUALS REFUSE "b"`) the lowering stops with "out of fragment: EQUALS between two values whose type cannot be told", and a term of a pending sort that reached a script by a path that does not coerce it would be caught by a scan of the finished script (no shape tried reaches it) and stopped with "a REFUSE whose type cannot be told from where it is used".
+   Where nothing fixes it (a name that is a `REFUSE` and is only compared with itself, `REFUSE "a" EQUALS REFUSE "b"`) the lowering stops with "out of fragment: EQUALS between two values whose type cannot be told", and a term of a pending sort that reached a script by a path that does not coerce it is caught by a scan of the finished script and stopped with "a REFUSE or a NOTHING whose type cannot be told from where it is used".
+   The scan was reached once, on 2026-12-19, by a local bound to an IF of a REFUSE and a NOTHING (a binding hid the pending symbol from the use that told its type), and that shape is read since (item 4 of the amendment of 2026-12-19, below); no other shape is known to reach it, which is not a proof that none does.
    A script of a file with no `REFUSE` is the script it was: the pending sort is made only by a `REFUSE`.
 5. **Laziness is the division by zero's.**
    `defined` is false at a `REFUSE` as at a division by zero, so a `REFUSE` in a branch not taken, in the second operand of `AND`, `OR` or `IMPLIES` that is not evaluated, or in a local that nothing uses, does not make the assertion undefined, by the same terms that already say that of a division (the evaluator reduces a `REFUSE` only where it evaluates it).
@@ -724,10 +725,13 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    No second query is made for a counterexample away from the refusal points, so a claim false somewhere and also refused somewhere may come back `unknown` where a second query would find the false point: that is a follow-up, not built (it would change verdicts to `refuted`).
 7. **The fence.**
    `l4 coverage` and the Catala witness gate (`lowerAtoms`) refuse a `REFUSE` as they did, with the reasons they gave (`lsAtoms`, set as `lsNoDates` is); `refuse-coverage.l4` runs each on three shapes, and the output of the two commands on it is the same before and after.
-8. **The limit that a record read whole already has.**
-   A record that a rule returns with a `REFUSE` in one field, and of which another field is read, is counted as refusing at every read, as a record with a field that divides by zero is (the header of `L4.Prove.Lower`), and the evaluator says it holds: the line is an `ENCODING DEFECT`, the known case.
-   A refusal in such a field used to be `unknown`, out of fragment.
-   Making the call's result carry its fields' definedness would remove it for both; it is not built.
+8. **The limit that a record read whole already has (restated 2026-12-19, after the amendment below).**
+   A record, or a `JUST`, whose field or payload can raise or refuse (a division, a `REFUSE`) and that is returned from a rule or passed to one, of which the claim reads another field or only the head, is counted as raising or refusing at every read (the header of `L4.Prove.Lower`), and the evaluator, which reads only what the claim reads, says it holds: the line is an `ENCODING DEFECT` (exit 4), the known case, and never a `proved`.
+   It is sound and noisier: it can cost a verdict and cannot give a wrong one.
+   `record-read-whole.l4` pins six shapes: a record a rule returns with a field that divides, one with a field that refuses, a checked record (`IF ... THEN Item ... ELSE REFUSE ...`) a rule returns, a record built in place and passed to a rule, `isJust (JUST (100 DIVIDED BY n))`, and a rule that returns `JUST (100 DIVIDED BY n)` compared with `NOTHING` (the evaluator never reads the payload).
+   A refusal in such a field used to be `unknown`, out of fragment; the same shapes with a division in the field were already the defect on the base build.
+   Making a call's result carry its fields' definedness would remove it for both; it is not built.
+   A record built in place by an `IF`, a `BRANCH`, a `CONSIDER` or a `LET` in which one arm is a `REFUSE` and the others build one constructor does not reach it (item 2 of the amendment below).
 
 **Amendment 2026-12-18 to "optionals → an option datatype" in the first paragraph of R-V7 above (RATCHET; decided by Claude 2026-12-18, pending Meng's review): `MAYBE` of a sort `l4 prove` reads.**
 
@@ -757,7 +761,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    The prelude's rules over a `MAYBE NUMBER` that are not polymorphic (`AT LEAST` and the other comparisons of two) are lowered as any rule is.
    `isJust`, `fromMaybe` and the rest are defined over `MAYBE a` for any `a`, which `defineDecide` refuses as a polymorphic definition, and were refused by name until the amendment on parametric types, below.
 9. **The limit that a record read whole has.**
-   A `JUST` holds its value as a record holds a field: where a rule's `JUST` holds a record with a field that raises or refuses, a read of the record's other field is counted as undefined, and the line is the known `ENCODING DEFECT` (the author's probe, not kept in the repository: `(JUST (R 1 (1 DIVIDED BY n))) EQUALS (JUST (R 2 0))` for a record `R` of two numbers, at `n = 0`, which `l4 run` answers FALSE).
+   A `JUST` holds its value as a record holds a field: a `JUST` that a rule returns or is given is read whole, so a payload that can raise or refuse (`JUST (1 DIVIDED BY n)`) makes the claim undefined where `l4 run` never reads it, and where a rule's `JUST` holds a record with a field that raises or refuses, a read of the record's other field is counted as undefined; the line is the known `ENCODING DEFECT` (restated in item 8 of the first amendment above; `record-read-whole.l4`).
 
 **Amendment 2026-12-18 to the amendment above (RATCHET; decided by Claude 2026-12-18, pending Meng's review): a type of the user's that takes parameters, and a rule defined for any type.**
 
@@ -783,6 +787,32 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    A constructor with fields whose arguments do not tell the parameters, a `JUST` or `NOTHING` that nothing fixes, and a call to a rule whose types the arguments do not tell, are refused by name.
    Everything that was refused for a list or text stays so: a prelude rule over a list (`listToMaybe`) is refused for the list.
    A record held in a field of an instance has the limit of a record held in a field of another record.
+
+**Amendment 2026-12-19 to the three amendments above (decided by Claude 2026-12-19, pending Meng's review; the findings of two adversarial passes over `1eb0b9f48`): five fixes.**
+
+1. **The fence is tested before the environment is looked at.**
+   `l4 coverage` builds a `ProveEnv` for every decision, and the first look at its types folds every node of every module.
+   A type that takes parameters was looked up before `lsAtoms` was tested, so a decision whose input is one cost `l4 coverage` about 9 times as long as before such a type was read (ten decisions, no `#EVAL`: 1.1 s of CPU time on the base build and 9.1 s on `1eb0b9f48`), and a file of 30 such decisions and 2160 `#EVAL`s that took 26 s of CPU time on the base build was killed at 120 s.
+   `sortOfIn` now refuses under `lsAtoms` first, and so does a call to a rule defined for any type (`callDecide`).
+   Measured 2026-12-19, CPU time (user) of `l4 coverage --all`: the 10-decision file 1.08 s on the base build and 1.09 s now; the 30-decision file 25.84 s and 26.16 s (real time 39.9 s and 40.2 s), with identical output; three files of 30 decisions with 2000 `#EVAL`s each of a `MAYBE` input (2.34 s, 2.39 s), of a `REFUSE` in a rule (32.17 s, 33.55 s) and of a `Pair` input and a call to a rule for any type (35.26 s, 36.24 s); `l4 export catala` on the same three, 4.95 s and 4.90 s, 36.50 s and 36.75 s, 38.90 s and 39.17 s.
+   A test refuses a type that takes parameters under `lowerAtoms` with an environment that fails if it is looked at.
+2. **A `REFUSE` arm keeps what the other arm builds.**
+   A `REFUSE` that takes the sort of a term built by a known constructor stands in its place as that constructor with its head not reached and no field defined (`deadLike`), so that the join of an `IF`, a `BRANCH` or a `CONSIDER` keeps each field's definedness of the arm that builds (`joinArms`; a `LET` or `WHERE` local keeps it as any local does).
+   An `IF` always kept it where both arms build one constructor; a `BRANCH` and a `CONSIDER` keep it only where an arm may refuse (a `REFUSE` in an arm, or in a local an arm names: `mayRefuse`), so that the script of a file with no `REFUSE` is the script it was.
+   The placeholder the `REFUSE` arm has as a value is never read where its head is not reached.
+   `refuse-fields.l4`: an `IF`, a `LET`, a `WHERE`, a `BRANCH` (the refusal last and first), a `CONSIDER`, a record with a `YMD` date field and a choice, each read inside the rule or the claim, are proved where the claim keeps away from the refusal (rows 74 to 82), and the two that do not keep away are `unknown` at the refusal and not the defect (rows 83 and 84, one a defect before); rows 74 to 83 were an `ENCODING DEFECT` on `1eb0b9f48`.
+   A record returned from a rule is read whole, as it was.
+3. **One placeholder for each datatype with fields, written once.**
+   The placeholder of a record was written out at each use, so a `REFUSE` of a record nested 22 levels deep with two fields at each took 1.9 GB (a peak resident size of 1909 MB) and wrote no script ("too large to send to a solver"), and 30 levels would not have fitted in memory.
+   It is now a `define-fun` constant of the preamble that names the constants of its fields (`lsPh`, `lsPhDefs`), and is named where it is used: the script for 22 levels is 3,979 characters and the run 67 MB (z3 settled it in 1.2 s of CPU time), and for 30 levels 5,131 characters and 65 MB.
+   z3 4.16.0 gave no answer to the 30-level script in 60 s (10.4 s of CPU time, on a host with a load average of 32), so the verdict at 30 levels is `unknown (timeout)`; the script's size is what the test pins.
+4. **A local of a pending sort is not bound.**
+   The value of a `WHERE` or `LET` local whose term has a pending sort (an IF of a REFUSE and a NOTHING) was bound by a `let` of the group, so the use that told its type rewrote the name and the binding kept the pending symbol, which the scan refused.
+   The value of such a local is now written where it is used (`shareLocal`), so that a local passed to a rule whose parameter is a `MAYBE NUMBER`, or compared with an input that is one, is read as the same expression written in place is: `refuse-local-sort.l4`.
+   The cost is that the value is repeated at each use; the limit on the size of a script bounds it.
+5. **An instance is named from what it is an instance of.**
+   The reason for a type that holds itself named it from the user's types, in which an instance is not, and said `?`.
+   It now says the declared name and the sorts of the arguments (`Loop OF NUMBER`, `Loop OF (MAYBE OF BOOLEAN)`): `parametric-loop.l4`.
 
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
