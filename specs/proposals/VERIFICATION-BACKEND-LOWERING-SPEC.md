@@ -647,8 +647,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    Two of the four places this is checked have a test, with a stub solver that says what a defective encoding would (the replay of a counterexample, and the spot check of a proof at a sample point).
    The other two have none: the evaluator refusing at the point a solver gives for the premises of an implication, and at the point a proof's own check of its premises picks.
    Each is reached only after every sample point has evaluated true, and a test of them would need premises that no sample point meets and that refuse where a stub solver says, which is a contrivance this item does not make; they are not covered by a test.
-   A refusal in the file being proved is unknown as before, usually out of fragment: where the lowering stops at it the reason is only `this kind of expression`, and where it gets past it or never reads it (a rule of no inputs that is a `REFUSE` of a `DATE`, a `REFUSE` in a local that nothing uses) the safety analysis reports the first thing it flags, which there is the `REFUSE` (`refusalsIn`), and the lowering or another finding can come first (five shapes pinned by `refuse-in-file.l4`); the safety analysis does not see an imported module, so a `REFUSE` of a `DATE` with no parameters that is in an imported file reaches this rule: the library's `YMD` has one, and so can a rule of the user's own in a file they import (`refuse-imported/`), which takes the same path and is consistent with `l4 run`.
-   A `REFUSE` of a sort the lowering reads, or with parameters, stops the lowering as before, with that reason; one of a sort it cannot read (`STRING`, `MAYBE`) stops it earlier, with the reason for that sort.
+   A refusal in the file being proved was unknown, usually out of fragment, until the amendment of 2026-12-18 to this item ("A REFUSE in a reached rule", below), which reads a `REFUSE` of any sort, in the file being proved or an imported one, as it reads this one.
    The cost is that a claim which holds wherever `YMD` makes a date, and that says nothing of where it does not, is `unknown` and not proved; the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) prove it.
 8. **Measurements**, 2026-12-18, of the scripts that `--emit-smt` writes for each obligation of the fixtures at the head of the branch.
    Each script was run alone, as `z3 -T:60 <script>`, and timed with `/usr/bin/time -p`: the figures are the `user` line, in seconds of CPU time, and a verdict is the first word z3 printed.
@@ -697,6 +696,38 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    - day numbers only, with no triple: 19 of the 38 shapes of the earlier probe timed out at 30 s on 4.16.0;
    - the month arithmetic of Hinnant's `days_from_civil` against a table of the days before each month, with the other facts as now: 9 to 10 s on nearly every one of the 22 shapes against 0.65 to 1.4 s with the table.
      What a variant changed, in the end, was seldom whether a proof was found (those were quick in nearly all) and mostly whether the solver could find a date for a refutation: the first hand-written measurement of 2026-12-17 had only top-level constants, which does not reach a function symbol inside a `define-fun`, nor the model-finding side.
+
+**Amendment 2026-12-18 to item 7 above (RATCHET; the semantics is Meng's, ruled 2026-12-18; the design below is decided by Claude 2026-12-18, pending Meng's review): a REFUSE in a reached rule, of any sort.**
+
+1. **The semantics, Meng's and fixed.**
+   A `REFUSE` that the proof reaches is a point at which the assertion is not decided.
+   It is never a counterexample.
+   A claim that holds only where no `REFUSE` is reached has to say so in its premises, or its verdict is `unknown`, naming the point (the wording of item 7 for `YMD`).
+2. **What was built.**
+   A `REFUSE` of any sort the lowering reads, in any position the proof reaches (the whole answer of a rule with or without inputs, a branch of `IF`, `BRANCH` or `CONSIDER`, a `WHERE` or `LET` name that is used, an operand, an argument, a field of a record), in the file being proved and in an imported one, is a term whose definedness is false and whose value is a placeholder of its sort.
+   `l4 prove` no longer reports the safety analysis's `REFUSE` finding, or "calls X, which can refuse", as a refusal by name (`refusalsIn`, `L4.Cli.Prove`); every other clause stays as it was, and the analysis, which other commands share, is not changed.
+3. **The placeholder.**
+   It is a value of the sort that satisfies what the script says of every value of the sort: a real date (1 January of the year 0, which the earlier arm of this item wrote), a record built from placeholders of its fields, an enumeration's first constructor, `false`, `0`, and, for a type that contains itself, the first constructor whose fields need no value of the type.
+   It is never observable: it can reach the goal only where the term it stands for is undefined, and the script asks for `defined AND goal`.
+4. **How a `REFUSE` learns its sort (decided by Claude 2026-12-18, pending Meng's review).**
+   The checker types a `REFUSE` with a fresh variable that its context fixes, and the tree does not keep it, so the lowering cannot ask the checker.
+   A `REFUSE` is lowered to a term of a pending sort that joins with any sort: the other arm of an `IF` or `BRANCH`, the other branches of a `CONSIDER`, the other side of an `EQUALS`, the parameter it is passed to, the field it fills, the operand of an operator or a field read, the constructor a pattern names, and, for a rule whose every branch refuses, the rule's declared result type.
+   Where it meets a sort it takes that sort's placeholder.
+   Where nothing fixes it (a name that is a `REFUSE` and is only compared with itself, `REFUSE "a" EQUALS REFUSE "b"`) the lowering stops with "out of fragment: EQUALS between two values whose type cannot be told", and a term of a pending sort that reached a script by a path that does not coerce it would be caught by a scan of the finished script (no shape tried reaches it) and stopped with "a REFUSE whose type cannot be told from where it is used".
+   A script of a file with no `REFUSE` is the script it was: the pending sort is made only by a `REFUSE`.
+5. **Laziness is the division by zero's.**
+   `defined` is false at a `REFUSE` as at a division by zero, so a `REFUSE` in a branch not taken, in the second operand of `AND`, `OR` or `IMPLIES` that is not evaluated, or in a local that nothing uses, does not make the assertion undefined, by the same terms that already say that of a division (the evaluator reduces a `REFUSE` only where it evaluates it).
+   The evaluator's spot check of up to 64 points is the net for a mismatch: a refusal at a point where the script said defined is an `ENCODING DEFECT`, never a proof.
+6. **Verdicts.**
+   A solver's model at which a `REFUSE` is reached is replayed, the evaluator refuses there, and the verdict is `unknown` (`EvRefused`, which item 7 added); it is `refuted` only at a point where the evaluator agrees that the assertion is false or raises, and where no `REFUSE` is reached before that.
+   `proved` is claimed only where the script is `unsat`, which is to say over the points where the claim is defined.
+   No second query is made for a counterexample away from the refusal points, so a claim false somewhere and also refused somewhere may come back `unknown` where a second query would find the false point: that is a follow-up, not built (it would change verdicts to `refuted`).
+7. **The fence.**
+   `l4 coverage` and the Catala witness gate (`lowerAtoms`) refuse a `REFUSE` as they did, with the reasons they gave (`lsAtoms`, set as `lsNoDates` is); `refuse-coverage.l4` runs each on three shapes, and the output of the two commands on it is the same before and after.
+8. **The limit that a record read whole already has.**
+   A record that a rule returns with a `REFUSE` in one field, and of which another field is read, is counted as refusing at every read, as a record with a field that divides by zero is (the header of `L4.Prove.Lower`), and the evaluator says it holds: the line is an `ENCODING DEFECT`, the known case.
+   A refusal in such a field used to be `unknown`, out of fragment.
+   Making the call's result carry its fields' definedness would remove it for both; it is not built.
 
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 

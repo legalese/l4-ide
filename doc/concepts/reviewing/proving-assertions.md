@@ -448,10 +448,15 @@ What settled, in the same measurements, where the claim above did not:
 A longer `--timeout` is not a dependable remedy: at 60 seconds it did not settle the 28 February proof or the month claim on z3 4.16.0, and the one claim it settled on z3 4.8.12 (the count pinned alone) took 48 seconds of CPU in one run and gave no answer in another.
 
 **A rule that refuses.**
-`YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does (see [REFUSE](../../reference/control-flow/REFUSE.md)), and so can a rule of your own that is a `REFUSE` of a date, if it is in a file you import ([refuse-imported](../../../jl4/tests-cli/fixtures/prove/refuse-imported/main.l4)); in the file you are proving, a claim that needs a rule of this file that refuses, and that the evaluator cannot decide on its own, comes back `unknown`, usually `(out of fragment: …)`, and the reason does not always name the refusal: it sometimes quotes the `REFUSE`'s own sentence, sometimes says only `this kind of expression`, and sometimes names another thing met first (a list, a string, the size of the question, an evaluator limit) ([refuse-in-file](../../../jl4/tests-cli/fixtures/prove/refuse-in-file.l4) shows the first two).
-A refusal is the rule's own answer, neither true nor false, so `l4 prove` does not count it as a counterexample, and it does not count it as a proof either.
-A claim that holds wherever such a rule makes a date, and says nothing of where it refuses, is `unknown`, and the line says at which values: add the premises that make a date (`ISINTEGER`, a month from 1 to 12, a day that month has) and it is proved or refuted as any other.
-A claim that is also false at a point where the rule makes a date can still be refuted there, because the solver's counterexample is one point, and it may be a point that does not refuse.
+A `REFUSE` is a rule's own answer, neither true nor false (see [REFUSE](../../reference/control-flow/REFUSE.md)), and `l4 prove` reads one that a claim reaches as a point at which the claim is not decided.
+`YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does, and so can a rule of your own, wherever an expression can stand: as its whole answer, in a branch of `IF`, `BRANCH` or `CONSIDER`, in a `WHERE` or `LET` name that the rule uses, in an operand, in an argument or in a field of a record; over a number, a true-or-false value, a date, a choice or a record; in the file you are proving or in one you import ([refuse-positions](../../../jl4/tests-cli/fixtures/prove/refuse-positions.l4), [refuse-sorts](../../../jl4/tests-cli/fixtures/prove/refuse-sorts.l4), [refuse-imported](../../../jl4/tests-cli/fixtures/prove/refuse-imported/numbers.l4)).
+A refusal is not a counterexample, and it is not a proof either.
+A claim that holds wherever nothing refuses, and says nothing of where something does, is `unknown`, and the line says at which values and quotes the rule's own sentence.
+Add the premises that keep the claim away from the refusal and it is proved or refuted as any other.
+A claim that is also false at a point that refuses nothing can still be refuted there, because the solver's counterexample is one point, and it may be a point that does not refuse.
+A refusal that evaluation never reaches does not count: one in a branch that is not taken, in the second operand of `AND`, `OR` or `IMPLIES` where the first settles the answer, or in a `WHERE` or `LET` name that nothing uses.
+A `REFUSE` whose type nothing around it fixes (a name that is a `REFUSE` and is only compared with itself) is refused by name, as `unknown`.
+A rule that returns a record with a `REFUSE` in one field has the limit of any record the solver reads whole (see Limits): reading another field of it is a known case of an `ENCODING DEFECT`.
 
 **What it refuses, by name.**
 
