@@ -93,7 +93,13 @@ instance LayoutPrinter Resolved where
 instance LayoutPrinter RawName where
   printWithLayout = \ case
     NormalName t -> pretty $ quoteIfNeeded t
-    QualifiedName qs t -> pretty t <+> parens ("qualified at section" <+> pretty (Text.intercalate "." $ NE.toList qs))
+    -- Emit the section-qualified *syntax* (@`Section A`.sharedValue@), which is
+    -- what 'L4.Parser.qualifiedName' reads back. The former rendering
+    -- (@sharedValue (qualified at section Section A)@) was a debugging gloss
+    -- that no parser accepts, so any module using a cross-section reference
+    -- printed to unparseable source.
+    QualifiedName qs t ->
+      pretty (Text.intercalate "." (fmap quoteIfNeeded (NE.toList qs) <> [quoteIfNeeded t]))
     PreDef t -> pretty $ quoteIfNeeded t
 
 instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
@@ -495,21 +501,53 @@ instance LayoutPrinterWithName a => LayoutPrinter (Import a) where
 
 instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) where
   printWithLayout = \ case
-    (i, MkSection _ Nothing _ ds)    ->
-      vcat (map (printWithLayout . (i + 1 ,)) ds)
+    -- A section with no name prints its heading when a declaration follows it:
+    -- a bare `§` is written in a module, and without it the declarations under
+    -- it join the section before it. It prints none, and its children stand at
+    -- its own level, when nothing follows it or a subsection does: the parser
+    -- reads a run of `§` as one heading, even across lines, so a bare `§` above
+    -- another heading would be one heading with the two added together, and
+    -- qualification ignores a section with no name, so its subsections can
+    -- stand where it stood. The module's own section is one of these: see the
+    -- 'Module' instance.
+    (i, MkSection _ Nothing _ ds)
+      | let visible = filter (not . printsNothing) ds
+      , not (startsWithDeclaration visible) ->
+          vcat (map (printWithLayout . (i ,)) visible)
     (i, MkSection _ name maka ds) ->
       vcat $
-        [ pretty (replicate i '§') <+>
-          case maka of
-            Nothing  -> maybe mempty printWithLayout name
-            Just aka -> maybe mempty printWithLayout name <+> printWithLayout aka
+        [ hsep $
+            pretty (replicate i '§')
+              : foldMap (\ n -> [printWithLayout n]) name
+              <> foldMap (\ aka -> [printWithLayout aka]) maka
         ]
-        <> case ds of
-          [] -> mempty
-          _ -> map (printWithLayout . (i + 1 ,)) ds
+        <> map (printWithLayout . (i + 1 ,)) (filter (not . printsNothing) ds)
+
+-- | Does a declaration, and not a section, come first? The heading of a section
+-- with no name is printed only then.
+startsWithDeclaration :: [TopDecl a] -> Bool
+startsWithDeclaration = \ case
+  Section{} : _ -> False
+  _ : _ -> True
+  [] -> False
+
+-- | A section with no name and nothing in it prints as nothing, and its place
+-- in the lines of the section around it is left out, so that it does not leave
+-- an empty line there. The directive filter can leave one.
+printsNothing :: TopDecl a -> Bool
+printsNothing = \ case
+  Section _ (MkSection _ Nothing _ ds) -> all printsNothing ds
+  _ -> False
 
 instance LayoutPrinterWithName a => LayoutPrinter (Module  a) where
   printWithLayout = \ case
+    -- The module's own section carries no heading, so it adds no LEVEL either:
+    -- its children stand at level 1. Incrementing here pushed every top-level
+    -- `§` in the module out to `§§`, and section-qualified resolution depends on
+    -- the level: with every heading printed one § deeper than it was written,
+    -- `Beta`.no, written in a section nested under Beta, did not resolve.
+    MkModule _ _ (MkSection _ Nothing _ ds) ->
+      vcat (map (printWithLayout . (1 ,)) (filter (not . printsNothing) ds))
     MkModule _ _ sect -> printWithLayout (1, sect)
 
 instance LayoutPrinterWithName a => LayoutPrinter (TopDecl a) where

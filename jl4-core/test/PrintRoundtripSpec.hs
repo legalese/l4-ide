@@ -70,6 +70,16 @@ spec = do
     keepsMeaning "a constructor pattern that is an argument of another" nestedPatternSrc
     keepsMeaning "a cons whose head is an EXACTLY" consExactlyHeadSrc
     keepsMeaning "a constructor with more than one field" constructorFieldsSrc
+    keepsMeaning "a name qualified with the section it is in" sectionQualifiedSrc
+    keepsMeaning "a name qualified with a section that encloses the section it is used in" nestedSectionQualifiedSrc
+    keepsMeaning "a § with no name between two sections" bareSectionSrc
+  -- A tree that checks is no proof that it is the same one. The printed text is
+  -- read back and printed again, and the two prints have to be the same text.
+  describe "prettyLayout output reads back as the tree it was printed from" $ do
+    readsBackAsItself "a § with no name whose only content the filter takes out" emptiedBareSectionSrc
+    readsBackAsItself "the same, with a name that Alpha and Beta both define" emptiedBareSectionNamedSrc
+    readsBackAsItself "a § with no name whose first content is a subsection" bareThenSubsectionsSrc
+    readsBackAsItself "a section with a name and nothing of its own, then a § with no name" namedThenBareSectionSrc
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -88,17 +98,9 @@ keepsMeaning name src =
 holdsEvery :: Int -> String -> T.Text -> IO T.Text
 holdsEvery n what src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
-  case checkWithImports (vfsFromList []) src of
-    Left errs -> do
-      expectationFailure ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
-      pure ""
-    -- A module that does not check still runs, and its assertions can hold:
-    -- a printed input `GIVEN x IS x5` names a type that does not exist, and
-    -- `l4 batch` refuses the module, but the evaluator never reads the type.
-    Right r | not r.tcdSuccess -> do
-      expectationFailure ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
-      pure ""
-    Right r -> do
+  checkedWithoutError what src >>= \ case
+    Nothing -> pure ""
+    Just r -> do
       (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
       let failing = [ prettyEvalDirectiveResult res | res <- results, not (holds res) ]
       unless (length results == n && null failing) $
@@ -111,6 +113,38 @@ holdsEvery n what src = do
   where
     holds (MkEvalDirectiveResult _ (Assertion Holds) _) = True
     holds _ = False
+
+-- | Check a module, which has to check without an error.
+checkedWithoutError :: String -> T.Text -> IO (Maybe TypeCheckWithDepsResult)
+checkedWithoutError what src = case checkWithImports (vfsFromList []) src of
+  Left errs -> do
+    expectationFailure ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
+    pure Nothing
+  -- A module that does not check still runs, and its assertions can hold:
+  -- a printed input `GIVEN x IS x5` names a type that does not exist, and
+  -- `l4 batch` refuses the module, but the evaluator never reads the type.
+  Right r | not r.tcdSuccess -> do
+    expectationFailure ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
+    pure Nothing
+  Right r -> pure (Just r)
+
+-- | Check @src@, print it as @l4 batch@ does, check the printed module and
+-- print that too: the two prints have to be the same text.
+readsBackAsItself :: String -> T.Text -> Spec
+readsBackAsItself name src =
+  it ("reads back as itself: " <> name) $
+    checkedWithoutError "source" src >>= \ case
+      Nothing -> pure ()
+      Just r -> do
+        let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+        checkedWithoutError "printed module" printed >>= \ case
+          Nothing -> pure ()
+          Just r' -> do
+            let printedAgain = prettyLayout (filterIdeDirectives r'.tcdModule)
+            unless (printed == printedAgain) $
+              expectationFailure $
+                "the printed module reads back as another tree:\n--- printed ---\n" <> T.unpack printed
+                  <> "\n--- printed again ---\n" <> T.unpack printedAgain
 
 -- | Assert that @src@ parses, its 'prettyLayout' contains every @mustContain@
 -- fragment, and that printed output parses again. A pure re-parse check catches
@@ -776,4 +810,129 @@ constructorFieldsSrc = T.unlines
   , "    WHEN Node l r THEN `total` l PLUS `total` r"
   , ""
   , "#ASSERT `total` (Node (Leaf 1) (Leaf 2)) EQUALS 3"
+  ]
+
+-- | A name from another section prints as @`Section A`.sharedValue@, which is
+-- how it is written; the checker's own rendering of it, @sharedValue (qualified
+-- at section Section A)@, is not source.
+sectionQualifiedSrc :: T.Text
+sectionQualifiedSrc = T.unlines
+  [ "§ `Section A`"
+  , "sharedValue MEANS 42"
+  , ""
+  , "§ `Section B`"
+  , "`one more` MEANS `Section A`.sharedValue PLUS 1"
+  , ""
+  , "#ASSERT `one more` EQUALS 43"
+  ]
+
+-- | The module's own section has no heading and adds no level, so a heading is
+-- printed with as many § as it was written with. With one § more on each, a
+-- name qualified with Beta, written in a section under Beta, is not found.
+nestedSectionQualifiedSrc :: T.Text
+nestedSectionQualifiedSrc = T.unlines
+  [ "§ Alpha"
+  , "yes MEANS TRUE"
+  , ""
+  , "§ Beta"
+  , "no MEANS NOT `Alpha`.yes"
+  , ""
+  , "§§ Gamma"
+  , "inner MEANS `Beta`.no"
+  , ""
+  , "#ASSERT `Alpha`.yes"
+  , "#ASSERT NOT `Beta`.no"
+  , "#ASSERT NOT inner"
+  ]
+
+
+-- | A § with no name is a section, and the declarations under it are not in
+-- the section before it. Printed without its heading, the second @x@ lands in
+-- Alpha, which then defines it twice.
+bareSectionSrc :: T.Text
+bareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "x MEANS 1"
+  , ""
+  , "§"
+  , "DECIDE x IS 2"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.x"
+  , ""
+  , "#ASSERT y EQUALS 1"
+  ]
+
+-- | The directive filter leaves the section with no name empty. Its bare § line,
+-- next to the heading after it, reads as one heading, and Beta moves under Alpha:
+-- the module still checks, and the second print differs from the first.
+emptiedBareSectionSrc :: T.Text
+emptiedBareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "a MEANS 1"
+  , ""
+  , "§§"
+  , "#EVAL a"
+  , ""
+  , "§ Beta"
+  , "b MEANS 2"
+  , ""
+  , "§ Gamma"
+  , "y MEANS a PLUS b"
+  , ""
+  , "#ASSERT y EQUALS 3"
+  ]
+
+-- | The same shape, in which Beta's moving shows as a name that is not found.
+emptiedBareSectionNamedSrc :: T.Text
+emptiedBareSectionNamedSrc = T.unlines
+  [ "§ Alpha"
+  , "x MEANS 1"
+  , ""
+  , "§§"
+  , "#EVAL 0"
+  , ""
+  , "§ Beta"
+  , "x MEANS 2"
+  , ""
+  , "§ Gamma"
+  , "y MEANS `Alpha`.x PLUS `Beta`.x"
+  , ""
+  , "#ASSERT y EQUALS 3"
+  ]
+
+-- | A § with no name that starts with a directive, which the filter takes out,
+-- and goes on with subsections: its heading and theirs would be one.
+bareThenSubsectionsSrc :: T.Text
+bareThenSubsectionsSrc = T.unlines
+  [ "§ Alpha"
+  , "w MEANS 1"
+  , ""
+  , "§"
+  , "#EVAL 0"
+  , ""
+  , "§§ Inner"
+  , "w MEANS 10"
+  , ""
+  , "§§ Inner2"
+  , "w MEANS 100"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.w PLUS `Inner`.w PLUS `Inner2`.w"
+  , ""
+  , "#ASSERT y EQUALS 111"
+  ]
+
+-- | A section with a name and no declaration of its own, then a § with no name
+-- that starts with one: the second heading is not read into the first.
+namedThenBareSectionSrc :: T.Text
+namedThenBareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "§§"
+  , "DECIDE x IS 1"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.x"
+  , ""
+  , "#ASSERT y EQUALS 1"
   ]
