@@ -37,6 +37,7 @@ module L4.Parser (
   execProgramParserForTokensWithHints,
   execProgramParserWithHintPass,
   execProgramParserWithHintPassUnmemoised,
+  execProgramParserForMixfixHints,
 ) where
 
 import Base
@@ -87,6 +88,11 @@ data Env = Env
     -- parser did before MATRYOSHKA, in time exponential in how deeply groups
     -- nest. It exists so that a test can check that the memo changes nothing
     -- ('execProgramParserWithHintPassUnmemoised'). Fixed for a whole run.
+  , readsEveryInput :: Bool
+    -- ^ Does a mixfix keyword take every input that starts on its line
+    -- ('keywordInputs')? Only the parse that the rules' forms are found in
+    -- does, and only when it has failed without
+    -- ('execProgramParserForMixfixHints'). Fixed for a whole run.
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
@@ -2420,8 +2426,9 @@ postfix f op l =
 -- | A same-line mixfix keyword and the operand after it, found by
 -- 'postfixOrInfix' and already parsed: the keyword, the layout of the
 -- operand's first token (what 'peekNextTokenLayout' reports there), and the
--- operand as 'baseExpr'' parsed it, before any postfix operator.
-data InfixAhead = MkInfixAhead (Epa Name) ExprLineInfo (Expr Name)
+-- operand as 'keywordInputs' read it: the inputs before the last, and the
+-- last as 'baseExpr'' parsed it, before any postfix operator.
+data InfixAhead = MkInfixAhead (Epa Name) ExprLineInfo [Expr Name] (Expr Name)
 
 -- | A base expression and at most one postfix operator; or, when a same-line
 -- mixfix keyword with an operand after it follows the base expression, the
@@ -2474,8 +2481,71 @@ infixAhead exprLineInfo = try $ do
   tok <- lookAhead anySingle
   guard (tok.range.start.line == exprLineInfo.exprEndLine)
   operandLayout <- peekNextTokenLayout
-  operand <- baseExpr'
-  pure (MkInfixAhead kw operandLayout operand)
+  (inputs, operand) <- keywordInputs kw
+  pure (MkInfixAhead kw operandLayout inputs operand)
+
+-- | The inputs after a mixfix keyword: those before the last, and the last as
+-- 'baseExpr'' reads it, before any postfix operator.
+--
+-- After most keywords a rule takes one input, read as any operand is. Some
+-- take more, one after another: @x `lies within` low high@. Read as one
+-- operand, @low high@ would be @low@ applied to @high@. So where every rule in
+-- scope with the keyword takes two or more inputs right after it
+-- ('mixfixInputsAfter'), each input but the last is read on its own, as an
+-- argument of a prefix call is: a name, a literal or a bracket, or a
+-- projection of one (@person's age@). An input is read there only where one
+-- starts on the line the input before it ends; where none does, the input
+-- before it is the last. The parse that the rules are found in, before the
+-- parser knows them, may read every input that starts on the keyword's line
+-- this way ('readsEveryInput').
+--
+-- Whether another input follows is told from its first token, so that no
+-- input is parsed twice (MATRYOSHKA, see 'postfixOrInfix').
+keywordInputs :: Epa Name -> Parser ([Expr Name], Expr Name)
+keywordInputs kw = do
+  hints <- asks (.mixfixHints)
+  everyInput <- asks (.readsEveryInput)
+  let inputCount
+        | everyInput = Just maxBound
+        | otherwise = mixfixInputsAfter (rawName kw.payload) hints
+  case inputCount of
+    Just n | n >= 2 -> do
+      startsInput <- inputAhead hints Nothing
+      if startsInput then inputs hints n else ([],) <$> baseExpr'
+    _ -> ([],) <$> baseExpr'
+  where
+    -- @n@ inputs still to read, the next of which starts here.
+    inputs :: MixfixHintRegistry -> Int -> Parser ([Expr Name], Expr Name)
+    inputs hints n = do
+      input <- keywordInput
+      more <- inputAhead hints ((.end.line) <$> rangeOf input)
+      if not more then pure ([], input) else do
+        (rest, lastInput) <- if n == 2 then ([],) <$> baseExpr' else inputs hints (n - 1)
+        pure (input : rest, lastInput)
+
+    -- Does an input start at the next token, on the given line if any?
+    inputAhead :: MixfixHintRegistry -> Maybe Int -> Parser Bool
+    inputAhead hints line = do
+      next <- hidden (optional (lookAhead (spaceOrAnnotations *> anySingle)))
+      pure $ case next of
+        Nothing -> False
+        Just tok -> all (== tok.range.start.line) line && startsInput tok.payload
+      where
+        startsInput = \ case
+          TIdentifiers (TIdentifier t) -> not (isKnownMixfixKeyword (NormalName t) hints)
+          TIdentifiers (TQuoted t) -> not (isKnownMixfixKeyword (NormalName t) hints)
+          TLiterals _ -> True
+          TSymbols TPOpen -> True
+          _ -> False
+
+-- | One input of a mixfix keyword that takes several: what 'atomicExpr''
+-- reads, or a projection.
+keywordInput :: Parser (Expr Name)
+keywordInput =
+      try projection
+  <|> lit
+  <|> nameAsApp App
+  <|> parenExprOrProjection
 
 -- | Parse a mixfix chain expression.
 -- After parsing a base expression, if it's followed by a backticked keyword,
@@ -2538,10 +2608,12 @@ mixfixChainExprNextLine nextLineOk = do
     Nothing -> optional $ try (mixfixChainCont allowNextLine hints firstExprInfo)
   case mChain of
     Nothing -> pure firstExpr
-    Just (firstKeyword, firstArg, moreKwArgs) ->
+    Just (firstKeyword, firstArgs, moreKwArgs) ->
       -- Build: App firstKeyword [firstExpr, firstArg, kw2, arg2, kw3, arg3, ...]
       -- For binary: a `plus` b -> App plus [a, b]
       -- For ternary+: a `f1` b `f2` c -> App f1 [a, b, Var f2, c]
+      -- A keyword followed by several inputs has them all in its place:
+      -- a `f1` b c `f2` d -> App f1 [a, b, c, Var f2, d]
       --
       -- IMPORTANT: genericToNodes for App expects exactly 2 holes:
       -- 1. One for the function name (whose Name carries no tokens here)
@@ -2555,49 +2627,56 @@ mixfixChainExprNextLine nextLineOk = do
       -- exact-printed in place but ignored by 'rangeOf', keeping that
       -- argument's own range precise), and each later keyword in its
       -- marker node ('pairToArgs').
-      let allArgs = firstExpr : prependHiddenEpa firstKeyword firstArg : concatMap pairToArgs moreKwArgs
+      let allArgs = firstExpr : withKeyword firstKeyword firstArgs ++ concatMap pairToArgs moreKwArgs
           combinedAnno = mkAnno [AnnoHole Nothing, mkHoleWithSrcRange allArgs]
       in pure $ App combinedAnno firstKeyword.payload allArgs
   where
     -- Parse: `keyword` expr (`keyword` expr)*
-    -- Returns: (firstKeyword, firstArg, [(kw2, arg2), (kw3, arg3), ...])
+    -- Returns: (firstKeyword, firstArgs, [(kw2, args2), (kw3, args3), ...])
     -- The keyword MUST be on the given line (same line as previous expression)
-    mixfixChainCont :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Parser (Epa Name, Expr Name, [(Epa Name, Expr Name)])
+    mixfixChainCont :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Parser (Epa Name, [Expr Name], [(Epa Name, [Expr Name])])
     mixfixChainCont allowNextLine hints prevInfo = do
       firstKw <- mixfixKeywordAligned allowNextLine hints prevInfo
-      firstArgLayout <- peekNextTokenLayout
-      (firstArg, ahead) <- baseExprStep
-      let firstArgInfo = advanceInfo firstArgLayout firstArg
+      (firstArgs, firstArgInfo, ahead) <- keywordStep firstKw
       rest <- gatherChain allowNextLine hints firstArgInfo ahead
-      pure (firstKw, firstArg, rest)
+      pure (firstKw, firstArgs, rest)
 
     -- 'mixfixChainCont' from a keyword and operand 'baseExprStep' has
     -- already parsed: the operand still takes its postfix step.
-    mixfixChainFrom :: Bool -> MixfixHintRegistry -> InfixAhead -> Parser (Epa Name, Expr Name, [(Epa Name, Expr Name)])
-    mixfixChainFrom allowNextLine hints (MkInfixAhead firstKw firstArgLayout operand) = do
-      (firstArg, ahead) <- postfixOrInfix operand
-      let firstArgInfo = advanceInfo firstArgLayout firstArg
+    mixfixChainFrom :: Bool -> MixfixHintRegistry -> InfixAhead -> Parser (Epa Name, [Expr Name], [(Epa Name, [Expr Name])])
+    mixfixChainFrom allowNextLine hints (MkInfixAhead firstKw firstArgLayout inputs operand) = do
+      (firstArgs, firstArgInfo, ahead) <- afterInputs firstArgLayout inputs operand
       rest <- gatherChain allowNextLine hints firstArgInfo ahead
-      pure (firstKw, firstArg, rest)
+      pure (firstKw, firstArgs, rest)
 
-    -- The next (keyword, operand) pair: the one an operand's 'baseExprStep'
+    -- The next (keyword, operands) pair: the one an operand's 'baseExprStep'
     -- already parsed, if any, else one found here.
-    gatherChain :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Maybe InfixAhead -> Parser [(Epa Name, Expr Name)]
-    gatherChain allowNextLine hints _ (Just (MkInfixAhead kw argLayout operand)) = do
-      (arg, ahead) <- postfixOrInfix operand
-      let nextInfo = advanceInfo argLayout arg
-      ((kw, arg) :) <$> gatherChain allowNextLine hints nextInfo ahead
+    gatherChain :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Maybe InfixAhead -> Parser [(Epa Name, [Expr Name])]
+    gatherChain allowNextLine hints _ (Just (MkInfixAhead kw argLayout inputs operand)) = do
+      (args, nextInfo, ahead) <- afterInputs argLayout inputs operand
+      ((kw, args) :) <$> gatherChain allowNextLine hints nextInfo ahead
     gatherChain allowNextLine hints info Nothing = do
       mNext <- optional . try $ do
         kw <- mixfixKeywordAligned allowNextLine hints info
-        argLayout <- peekNextTokenLayout
-        (arg, ahead) <- baseExprStep
-        let nextInfo = advanceInfo argLayout arg
-        pure ((kw, arg), nextInfo, ahead)
+        (args, nextInfo, ahead) <- keywordStep kw
+        pure ((kw, args), nextInfo, ahead)
       case mNext of
         Nothing -> pure []
-        Just ((kw, arg), nextInfo, ahead) ->
-          ((kw, arg) :) <$> gatherChain allowNextLine hints nextInfo ahead
+        Just ((kw, args), nextInfo, ahead) ->
+          ((kw, args) :) <$> gatherChain allowNextLine hints nextInfo ahead
+
+    -- The inputs after a keyword ('keywordInputs'), the last taking its
+    -- postfix step ('baseExprStep'), with where the last ends.
+    keywordStep :: Epa Name -> Parser ([Expr Name], ExprLineInfo, Maybe InfixAhead)
+    keywordStep kw = do
+      argLayout <- peekNextTokenLayout
+      (inputs, operand) <- keywordInputs kw
+      afterInputs argLayout inputs operand
+
+    afterInputs :: ExprLineInfo -> [Expr Name] -> Expr Name -> Parser ([Expr Name], ExprLineInfo, Maybe InfixAhead)
+    afterInputs argLayout inputs operand = do
+      (arg, ahead) <- postfixOrInfix operand
+      pure (inputs <> [arg], advanceInfo argLayout arg, ahead)
 
     -- Parse a mixfix keyword only if it's aligned with the specified anchor.
     -- Accepts both backticked names (`plus`) and bare identifiers (plus)
@@ -2616,14 +2695,20 @@ mixfixChainExprNextLine nextLineOk = do
         guard (isKnownMixfixKeyword (rawName kw.payload) hints)
       pure kw
 
-    -- Convert (keyword, expr) pair to [Var keyword, expr]
+    -- Convert (keyword, exprs) pair to [Var keyword, expr, ...]
     -- These are the "additional" keywords beyond the first one.
     -- The marker node carries the keyword's own tokens, so it exact-prints
     -- in source position within the args list.
-    pairToArgs :: (Epa Name, Expr Name) -> [Expr Name]
-    pairToArgs (kw, e) =
+    pairToArgs :: (Epa Name, [Expr Name]) -> [Expr Name]
+    pairToArgs (kw, es) =
       let kwVar = App (mkSimpleEpaAnno kw) kw.payload []  -- Var keyword
-      in [kwVar, e]
+      in kwVar : es
+
+    -- The first keyword's tokens go on the first of its inputs.
+    withKeyword :: Epa Name -> [Expr Name] -> [Expr Name]
+    withKeyword kw = \ case
+      e : es -> prependHiddenEpa kw e : es
+      [] -> []
 
     -- Attach a keyword's tokens to the front of an expression's anno as a
     -- hidden cluster (plus any structured hidden clusters it carries, e.g.
@@ -3385,6 +3470,7 @@ execNlgParserForTokens p uri input ts =
       { moduleUri = uri
       , mixfixHints = emptyMixfixHintRegistry
       , memoiseGroups = True
+      , readsEveryInput = False
       }
     st = PState
       { nlgs = []
@@ -3417,7 +3503,20 @@ execParserForTokensWithHints = execParserForTokensWith True
 -- | 'execParserForTokensWithHints', with 'memoGroupAt' on ('True') or off; see
 -- 'memoiseGroups'.
 execParserForTokensWith :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a) => Bool -> MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParserForTokensWith memoise hints p file input ts =
+execParserForTokensWith memoise hints p file =
+  execParserForTokensIn
+    Env
+      { moduleUri = file
+      , mixfixHints = hints
+      , memoiseGroups = memoise
+      , readsEveryInput = False
+      }
+    p
+    file
+
+-- | 'execParserForTokensWith' in the given 'Env'.
+execParserForTokensIn :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a) => Env -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokensIn env p file input ts =
   case runJl4Parser env st p (showNormalizedUri file) stream  of
     Left err -> Left (bundleToPErrors "parser" (Just . tokenKindSlug . computedPayload) err)
     Right (a, pstate)  ->
@@ -3440,11 +3539,6 @@ execParserForTokensWith memoise hints p file input ts =
       in
         Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings, pstate)
   where
-    env = Env
-      { moduleUri = file
-      , mixfixHints = hints
-      , memoiseGroups = memoise
-      }
     st = PState
       { nlgs = []
       , comments = []
@@ -3513,13 +3607,45 @@ programParserWithHintPass ::
   Either (NonEmpty PError) (Module Name, MixfixHintRegistry, [Resolve.Warning])
 programParserWithHintPass memoise uri input = do
   ts <- execLexer uri input
-  (firstModule, _) <- programParser mempty ts
+  firstModule <- mixfixHintParse memoise uri input ts
   let hints = buildMixfixHintRegistry firstModule
   (finalModule, finalWarnings) <- programParser hints ts
   pure (finalModule, hints, finalWarnings)
   where
     programParser hints ts =
       (\ (m, warns, _) -> (m, warns)) <$> execParserForTokensWith memoise hints (module' uri) uri input ts
+
+-- | The parse that a module's mixfix rules are found in
+-- ('buildMixfixHintRegistry'), before the parser knows them.
+--
+-- Not knowing the rules, the parser cannot tell how many inputs a keyword
+-- takes, and reads one; a call that gives a keyword more fails to parse,
+-- unless it starts with a name, which then takes all that follows as its
+-- arguments: @x `lies within` 1 3@ parses here, @5 `lies within` 1 3@ does
+-- not. A module whose parse fails would then have no rules for the parser to
+-- know, and would fail again for want of them. So when the parse fails, the
+-- module is parsed once more, with every keyword taking all the inputs that
+-- start on its line ('readsEveryInput'). That reads some calls as no rule
+-- would, but only the rules are taken from it, and it reads the rules as the
+-- first parse does. When both fail, the errors are the first parse's.
+execProgramParserForMixfixHints :: NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (Module Name)
+execProgramParserForMixfixHints = mixfixHintParse True
+
+mixfixHintParse :: Bool -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (Module Name)
+mixfixHintParse memoise uri input ts =
+  case parseReading False of
+    Left errs -> either (const (Left errs)) Right (parseReading True)
+    parsed -> parsed
+  where
+    parseReading everyInput =
+      (\ (m, _, _) -> m) <$> execParserForTokensIn
+        Env
+          { moduleUri = uri
+          , mixfixHints = emptyMixfixHintRegistry
+          , memoiseGroups = memoise
+          , readsEveryInput = everyInput
+          }
+        (module' uri) uri input ts
 
 -- ----------------------------------------------------------------------------
 -- Debug helpers

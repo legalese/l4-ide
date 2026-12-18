@@ -6,6 +6,7 @@ module L4.Parser.MixfixRegistry
   , hasMixfixHints
   , isKnownMixfixKeyword
   , mixfixRulesWrittenAs
+  , mixfixInputsAfter
   , showMixfixPattern
   , showKeywords
   ) where
@@ -90,6 +91,27 @@ mixfixRulesWrittenAs inputs toks hints =
       MixfixKeyword kw -> \ tok -> tok == Just kw && kw `notElem` inputs
       MixfixParam _    -> const True
 
+-- | How many inputs come one after another right after a keyword, in the
+-- rules in scope that have it: 2 after `lies within` in
+-- @x `lies within` low high@. 'Nothing' when no rule has the keyword, or when
+-- the rules that have it do not agree.
+mixfixInputsAfter :: RawName -> MixfixHintRegistry -> Maybe Int
+mixfixInputsAfter kw hints =
+  case List.nub counts of
+    [n] -> Just n
+    _ -> Nothing
+  where
+    counts =
+      [ length (takeWhile isInput rest)
+      | infos <- Map.elems hints.byFirstKeyword
+      , info <- infos
+      , MixfixKeyword k : rest <- List.tails info.pattern
+      , k == kw
+      ]
+    isInput = \ case
+      MixfixParam _   -> True
+      MixfixKeyword _ -> False
+
 -- | A rule's pattern as a drafter writes it, its inputs by the names its
 -- definition gave them and its keywords in backticks: @c `costs` n@.
 showMixfixPattern :: MixfixInfo -> Text
@@ -110,6 +132,10 @@ buildMixfixHintRegistry =
     gatherTop = \case
       Decide _ dec -> foldDecides gatherDecide dec
       Assume _ ass -> gatherAssume ass
+      -- A heading only groups the rules under it: they are in scope in the
+      -- whole module, and so are their forms. 'foldTopDecls' does not look
+      -- inside a section, so the rules under one are found here.
+      Section _ (MkSection _ _ _ decls) -> foldMap gatherTop decls
       _ -> mempty
 
     gatherDecide :: Decide Name -> MixfixHintRegistry

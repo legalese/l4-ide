@@ -937,11 +937,11 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   -- This enables cross-module mixfix resolution.
   define shakeRecorder $ \GetMixfixRegistry uri -> do
     (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
+    case Parser.execProgramParserForMixfixHints uri contents tokens of
       Left _errs ->
         -- If we can't parse at all, return empty registry
         pure ([], Just Parser.emptyMixfixHintRegistry)
-      Right (firstProg, _) -> do
+      Right firstProg -> do
         -- Get local mixfix hints from this module
         let localHints = Parser.buildMixfixHintRegistry firstProg
 

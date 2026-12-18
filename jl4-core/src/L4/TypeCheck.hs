@@ -120,7 +120,7 @@ import qualified Data.List as List
 import qualified Data.List.NonEmpty as NE
 import Data.Tuple.Extra (firstM)
 import Data.List.Split (splitWhen)
-import Optics ((%~), (^.), gplate)
+import Optics ((%), (%~), (^.), gplate)
 import qualified Base.Set as Set
 import Data.Function (on)
 import Control.Exception (assert)
@@ -1594,10 +1594,10 @@ checkTermAppFormTypeSigConsistency appForm@(MkAppForm _ headName args maka) tysi
         keywords = filter (\n -> not (rawName n `Set.member` givenNames)) allTokens
         params = filter (\n -> rawName n `Set.member` givenNames) allTokens
 
-        -- The function name is the first keyword
+        -- The function name is the first keyword, with all of them on it
         funcName = case keywords of
           []    -> headName -- fallback, shouldn't happen for valid mixfix
-          (k:_) -> k
+          (k:ks) -> namedByKeywordNames k ks
 
         -- Restructure: function name as head, params as args
         restructuredAppForm = MkAppForm (getAnno appForm) funcName params maka
@@ -1609,12 +1609,26 @@ checkTermAppFormTypeSigConsistency appForm@(MkAppForm _ headName args maka) tysi
         givenNames = Set.fromList $ map (rawName . getName) (filter isTerm otns)
         params = filter (\n -> rawName n `Set.member` givenNames) args
 
-        -- Keep head as function name, filter args to only params
-        restructuredAppForm = MkAppForm (getAnno appForm) headName params maka
+        keywords = filter (\n -> not (rawName n `Set.member` givenNames)) args
+
+        -- Keep head as function name, with all keywords on it; filter args
+        -- to only params
+        restructuredAppForm = MkAppForm (getAnno appForm) (namedByKeywordNames headName keywords) params maka
       in
         checkTermAppFormTypeSigConsistency' restructuredAppForm tysig
 checkTermAppFormTypeSigConsistency appForm tysig =
   checkTermAppFormTypeSigConsistency' appForm tysig
+
+-- | A mixfix rule's name in its definition, at its first keyword, with its
+-- other keywords on it too, hidden: they are its name as much as the first
+-- ('keywordsOnName').
+namedByKeywordNames :: Name -> [Name] -> Name
+namedByKeywordNames headKeyword others = name
+  where
+    MkNamedByKeywords name _ =
+      namedByKeywords headKeyword keep (written headKeyword <> concatMap written others)
+    keep = filter (not . isVisibleElem) (getAnno headKeyword).payload
+    written n = filter (\ el -> isVisibleElem el && isJust (preview #_AnnoCsn el)) (getAnno n).payload
 
 -- | Check if an AppForm represents a mixfix pattern where the head is a GIVEN parameter.
 isMixfixPatternHeadIsParam :: AppForm Name -> TypeSig Name -> Bool
@@ -3236,6 +3250,14 @@ inferApp argContext ann n es = do
     Just err -> addError (MixfixMatchErrorCheck n err)
     Nothing -> pure ()
 
+  -- A mixfix call is named by all its keywords: see 'keywordsOnName'.
+  registry <- asks (.mixfixRegistry)
+  let callKeywords = case (mMixfixMatch, mMixfixError) of
+        (Just _, Nothing) -> mixfixKeywordsOf (rawName actualFuncName) registry
+        _ -> Set.empty
+      MkKeywordsOnName callAnn calledName callArgs laterKeywords =
+        keywordsOnName callKeywords ann initialArgs actualFuncName actualArgs
+
   -- 1.
   -- Definite-incompatibility overload pre-filter (#929): drop candidates
   -- whose parameter types provably cannot match the arguments' possible
@@ -3247,16 +3269,142 @@ inferApp argContext ann n es = do
   -- precede it inside 'inferExpr' is a 'DesugarAnnoRewritingError' of an
   -- operator, which leaves no arguments: every candidate then succeeds, the
   -- fork sees two or more, and appends the fallback anyway.
-  viab <- appCandidateFilter actualArgs
-  resolveTermFiltered (isJust mMixfixError) (const True) viab actualFuncName \ (rn, pt) -> do
+  viab <- appCandidateFilter callArgs
+  resolveTermFiltered (isJust mMixfixError) (const True) viab calledName \ (rn, pt) -> do
+    -- Each keyword after the first tells of the rule as the first does.
+    for_ laterKeywords \ r -> traverse_ (addInfoForSrcRange r) (getActual rn ^. annoOf % annInfo)
+
     t <- instantiate pt
 
     -- 2. - 5.
     -- Note that if there are no arguments, then matchFunTy does not
     -- actually insist on the type t being a function.
-    (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
+    (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t callArgs
 
-    pure (App ann rn res, rt)
+    pure (App callAnn rn res, rt)
+
+-- | The keywords of the mixfix rule with this canonical name.
+mixfixKeywordsOf :: RawName -> MixfixRegistry -> Set RawName
+mixfixKeywordsOf canonName registry =
+  Set.fromList
+    [ kw
+    | sig <- lookupByCanonicalName canonName registry
+    , Just info <- [sig.mixfixInfo]
+    , kw <- info.keywords
+    ]
+
+-- | A mixfix call with its keywords on the name of the rule it calls: the
+-- call's annotation, the name, the arguments, and where each keyword after
+-- the first is written.
+data KeywordsOnName = MkKeywordsOnName Anno Name [Expr Name] [SrcRange]
+
+-- | A mixfix call with all its keywords on the name of the rule it calls.
+--
+-- The keywords together are the rule's name, as a drafter reads the call and
+-- as hover and an editor's colours show it. The parser leaves each where
+-- printing the call back puts it in place: on the name of a call written
+-- keyword first; on the call itself, after the input, for a postfix call; as
+-- a hidden cluster in front of the input that follows it, for the first
+-- keyword of a call written input first; and in a node of its own for every
+-- later keyword, which matching the call drops ('matchLinearAfterHeadKeyword').
+-- Here they all go on the name, in source order, the first as the name's
+-- written place and the others hidden, so that the name's range is the first
+-- keyword's.
+--
+-- The arguments are the matched ones ('tryMatchMixfixCall'); the call's
+-- arguments as written tell which nodes matching dropped. Nothing changes
+-- for a call that is not of a mixfix rule (no keywords).
+keywordsOnName :: Set RawName -> Anno -> [Expr Name] -> Name -> [Expr Name] -> KeywordsOnName
+keywordsOnName keywords ann written name args
+  | Set.null keywords = MkKeywordsOnName ann name args []
+  | otherwise = MkKeywordsOnName ann' name' args' (mapMaybe rangeOf later)
+  where
+    isKeywordElem :: AnnoElement -> Bool
+    isKeywordElem = \ case
+      AnnoCsn _ c -> isMixfixKeywordCluster keywords c
+      AnnoHole _ -> False
+
+    -- A postfix call has its keyword after its input.
+    (onCall, callRest) = List.partition isKeywordElem ann.payload
+
+    -- The nodes of keywords after the first, which matching dropped.
+    isKeywordNode = \ case
+      App _ m [] -> rawName m `Set.member` keywords
+      Var _ m -> rawName m `Set.member` keywords
+      _ -> False
+    nodeName = \ case
+      App _ m _ -> Just m
+      Var _ m -> Just m
+      _ -> Nothing
+    dropped =
+      [ el
+      | e <- written
+      , isKeywordNode e
+      , e `notElem` args
+      , el <- (getAnno e).payload <> foldMap (\ m -> (getAnno m).payload) (nodeName e)
+      , isKeywordElem el
+      ]
+
+    -- The first keyword of a call written input first is a hidden cluster in
+    -- front of the input after it ('prependHiddenEpa').
+    (inFront, args') = unzip (map takeKeywordInFront args)
+    takeKeywordInFront e =
+      let (leading, rest) = span (isJust . preview #_AnnoCsn) (getAnno e).payload
+          (kws, others) = List.partition (\ el -> isKeywordElem el && not (isVisibleElem el)) leading
+      in (kws, if null kws then e else setAnno (set #payload (others <> rest) (getAnno e)) e)
+
+    (keep, onName) = List.partition (not . isKeywordElem) (getAnno name).payload
+    MkNamedByKeywords name' later =
+      namedByKeywords name keep (onName <> onCall <> dropped <> concat inFront)
+
+    -- The call's name hole stands where its name now is written, so that the
+    -- call's range still covers a keyword taken off it.
+    ann'
+      | null onCall = ann
+      | otherwise = set #payload (nameHoleAt (rangeOf name') callRest) ann
+    nameHoleAt r = \ case
+      AnnoHole Nothing : rest -> AnnoHole r : rest
+      els -> els
+
+-- | A name at its first keyword: the given elements of its annotation that
+-- are not keywords, and the keywords in source order, the first visible and
+-- the others hidden, with where each of the others is.
+data NamedByKeywords = MkNamedByKeywords Name [AnnoElement]
+
+namedByKeywords :: Name -> [AnnoElement] -> [AnnoElement] -> NamedByKeywords
+namedByKeywords name keep keywordElems =
+  MkNamedByKeywords (MkName anno' (rawName name)) laterKeywords
+  where
+    ordered = List.sortOn elemStart (nubOrdOn elemStart keywordElems)
+    (firstKeywords, laterKeywords) = case ordered of
+      k : ks -> ([withVisibility Visible k], map (withVisibility Hidden) ks)
+      [] -> ([], [])
+    payload' = List.sortOn elemStart (keep <> firstKeywords <> laterKeywords)
+    anno0 = set #payload payload' (getAnno name)
+    anno' = set #range (rangeOf anno0) anno0
+    elemStart = fmap (.start) . elemRange
+    elemRange = \ case
+      AnnoCsn _ c -> c.payload.range
+      AnnoHole r -> r
+    withVisibility v = \ case
+      AnnoCsn r c -> AnnoCsn r (set (#payload % #visibility) v c)
+      el -> el
+
+-- | Is this cluster a keyword of a mixfix rule: its tokens, one or more, all
+-- names among the given keywords?
+isMixfixKeywordCluster :: Set RawName -> CsnCluster -> Bool
+isMixfixKeywordCluster keywords c =
+  not (null c.payload.tokens) && all isKeyword c.payload.tokens
+  where
+    isKeyword t = case t.payload of
+      Lexer.TIdentifiers (Lexer.TQuoted x) -> NormalName x `Set.member` keywords
+      Lexer.TIdentifiers (Lexer.TIdentifier x) -> NormalName x `Set.member` keywords
+      _ -> False
+
+isVisibleElem :: AnnoElement -> Bool
+isVisibleElem = \ case
+  AnnoCsn _ c -> isCsnClusterVisible c
+  AnnoHole _ -> True
 
 -- ----------------------------------------------------------------------------
 -- Definite-incompatibility overload pre-filter (smucclaw/l4-ide#929)

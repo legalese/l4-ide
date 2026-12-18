@@ -1,9 +1,7 @@
 -- Semantic tokens over mixfix calls when the rules are defined under a
--- section heading. The parser then reads a call as its first input applied
--- to the rest, and the typechecker finds the keyword among them: the keyword
--- is the function, the input stays a variable, and an operator or bracket
--- next to the call keeps its token (AND after a postfix call, the brackets
--- around one, OR after them).
+-- section heading: each keyword is a function, each input a variable, and an
+-- operator or bracket next to a call keeps its token (AND after a postfix
+-- call, the brackets around one, OR after them).
 § `Mixfix calls under a heading`
 
 GIVEN x IS A NUMBER, y IS A NUMBER
