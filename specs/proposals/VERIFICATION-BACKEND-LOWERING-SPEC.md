@@ -729,6 +729,36 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    A refusal in such a field used to be `unknown`, out of fragment.
    Making the call's result carry its fields' definedness would remove it for both; it is not built.
 
+**Amendment 2026-12-18 to "optionals → an option datatype" in the first paragraph of R-V7 above (RATCHET; decided by Claude 2026-12-18, pending Meng's review): `MAYBE` of a sort `l4 prove` reads.**
+
+1. **What was built.**
+   `MAYBE t`, for a `t` that is a number, a true-or-false value, a date, a choice, a record or a `MAYBE`, is a datatype of two constructors, `NOTHING` and `JUST` of a value of `t`, one datatype for each `t` it is asked of: a `MAYBE NUMBER` and a `MAYBE DATE` are two sorts.
+   An input, a field of a record, a rule's answer and an argument can be one.
+   `l4 coverage` and the Catala witness gate (`lsAtoms`) refuse it as they did (`maybe-coverage.l4`; their output on it is the same before and after).
+2. **The key (decided by Claude 2026-12-18, pending Meng's review).**
+   A datatype for an instance has a `Unique` of sort `p`, which no other part of L4 makes (the others in use are `b`, `c`, `d`, `e`, `g`, `h`, `l` and `s`), and the number of the instance; the instances are told apart by what they are instances of (`InstMaybe` of a sort), so two instances are one datatype only if they are of one sort.
+   Its symbols are `l4.I` and the number, and a constructor or a selector joins the parts with `_x`, which no `simpleName` ever writes (a name has `_` only as `__` or `_u`): no user symbol, which starts `l4_` or a longer prefix with an underscore, and no other instance's, can be one.
+   `maybe.l4` runs a script that reads a `MAYBE NUMBER` and a `MAYBE DATE` and checks that each constructor is declared once.
+3. **`NOTHING`, and `JUST` of what.**
+   A `NOTHING` is a term of a pending sort, as a `REFUSE` is (item 4 of the amendment above), until the position it is in tells which `MAYBE` it is: the other arm of an `IF`, the other side of an `EQUALS`, the declared type of a rule, of a parameter or of a field.
+   A `JUST` of a value of a pending sort (`JUST NOTHING`, `JUST` of a `REFUSE`) has no `t` to be a `MAYBE` of, and is refused by name: "a JUST of a value whose type cannot be told from where it is used".
+   A `REFUSE` of a `MAYBE` takes `NOTHING` for its placeholder.
+4. **`CONSIDER`, `EQUALS`.**
+   A pattern `NOTHING` or `JUST x` matches a subject that is an instance of `MAYBE` ('baseOf'), by the same code as a pattern of a user's type, and a `CONSIDER` with no branch for a constructor is undefined there as any other is.
+   `EQUALS` is the lowering of a record's: the same constructor, then the field, one pair at a time, as `l4 run` does (measured 2026-12-18 with `#EVAL`: `JUST 1 EQUALS JUST 1` is TRUE, `JUST 1 EQUALS JUST 2` and `JUST 1 EQUALS NOTHING` are FALSE, and `JUST (1 DIVIDED BY 0) EQUALS NOTHING` is FALSE and does not raise).
+5. **From the solver, and to the evaluator.**
+   A model value `(just v)` or `nothing` lifts to `JUST v` or `NOTHING`, the constructors the evaluator builds (`TC.justRef`, `TC.nothingRef`), and prints as `JUST OF 2`, which `l4 run` reproduces.
+6. **Sample points.**
+   `NOTHING` first, then `JUST` of each value the spot check tries for what it holds, within the limit of 64 points.
+   Two instances share their constructors' names and uniques, so the number that names a constructor in a point (for the report of a constructor no point used, and for the points kept past the budget) is of the datatype and the constructor, and not of the constructor alone: it was the second, and a point that used `JUST` of one instance would have counted as using `JUST` of the other.
+7. **What is inside is well formed.**
+   A `JUST` of a date holds a real one, since what the script says of every date the solver chooses is said of a datatype that holds a date, which an instance is (`month is sane` in `maybe.l4`).
+8. **The prelude.**
+   The prelude's rules over a `MAYBE NUMBER` that are not polymorphic (`AT LEAST` and the other comparisons of two) are lowered as any rule is.
+   `isJust`, `fromMaybe` and the rest are defined over `MAYBE a` for any `a`, which `defineDecide` refuses as a polymorphic definition, and so stay refused by name (see the amendment on parametric types, below, for what changed).
+9. **The limit that a record read whole has.**
+   A `JUST` holds its value as a record holds a field: where a rule's `JUST` holds a record with a field that raises or refuses, a read of the record's other field is counted as undefined, and the line is the known `ENCODING DEFECT` (the author's probe, not kept in the repository: `(JUST (R 1 (1 DIVIDED BY n))) EQUALS (JUST (R 2 0))` for a record `R` of two numbers, at `n = 0`, which `l4 run` answers FALSE).
+
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
 `proved` / `refuted` / `unknown (timeout after Ns)`, `unknown (non-linear: product of two

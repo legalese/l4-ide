@@ -482,12 +482,25 @@ The day-number claims that did not settle, and what did, are listed under Day nu
 Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
 Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
 
+## A value that may be absent: `MAYBE`
+
+`l4 prove` reads `MAYBE` of any sort it reads: a number, a true-or-false value, a date, a choice, a record, and a `MAYBE` of one of those.
+An input, a field of a record, a rule's answer or an argument can be one.
+`NOTHING` and `JUST x` are read as the evaluator builds them, `CONSIDER` matches them (`WHEN NOTHING`, `WHEN JUST x`), and `EQUALS` compares two as `l4 run` does: the same constructor first, and then what it holds ([maybe.l4](../../../jl4/tests-cli/fixtures/prove/maybe.l4)).
+A `MAYBE DATE` that is an input holds a real date wherever it holds one, as any date the solver chooses does.
+A counterexample prints as L4, as `m = JUST OF 2` or `m = NOTHING`, and `l4 run` reproduces it.
+A `CONSIDER` that has no branch for `NOTHING` is refuted at `NOTHING`, with the evaluator agreeing that it raises.
+The spot check tries `NOTHING` and `JUST` of the values it tries for what the `MAYBE` holds, within the same limit of 64 points.
+
+What it refuses, by name, as `unknown`: a `JUST` or a `NOTHING` whose type nothing around it fixes (`JUST NOTHING` on its own), a `MAYBE` of a list or of text (for the list or the text), and the prelude's functions over `MAYBE a` for any `a`, `isJust` and `fromMaybe` among them, which are polymorphic definitions (see Limits).
+A record held in a `JUST` has the limit of any record held in a field of another record (see Limits).
+
 ## Limits
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
 - **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), dates (in any year; see [Dates](#dates)), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, types that take a parameter (other than `MAYBE`), rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
 - **A proof about a recursive type covers its finite values.**
@@ -513,7 +526,7 @@ These are stated here because you would otherwise find them out from a wrong con
   L4 looks only at the parts of a record that an assertion uses.
   Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
   Where it is not, the record is treated as raising if any part of it would, even where L4 would never look at that part.
-  That is so for a record passed to another rule, returned by one, or held in a field of another record, and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
+  That is so for a record passed to another rule, returned by one, or held in a field of another record (a `JUST` is one), and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
   If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
