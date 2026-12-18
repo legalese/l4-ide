@@ -129,12 +129,15 @@ export const BUILTIN_TOOLS: AiTool[] = [
     function: {
       name: 'fs__copy_file',
       description:
-        'Copy a text file to another path in one step. `overwrite` replaces an existing file at `to`; `deleteSource` removes `from` afterwards, making it a move.',
+        "Copy a text file to another path in one step. `from` can also be an address, to work from a copy of L4 found elsewhere without reading it: a file in the Legalese Commons repository (its `https://github.com/legalese/commons/blob/…` page or raw link), a play.legalese.com link to a program, or a deployment's source file, `<deploymentUrl>/deployments/<deployment>/files/<path>`; no other sites. `overwrite` replaces an existing file at `to`; `deleteSource` removes `from` afterwards, making it a move.",
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          from: { type: 'string', description: 'Workspace path to copy.' },
+          from: {
+            type: 'string',
+            description: 'Workspace path or address to copy.',
+          },
           to: {
             type: 'string',
             description: 'Workspace path of the copy.',

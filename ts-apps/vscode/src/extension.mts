@@ -838,14 +838,20 @@ export async function activate(context: ExtensionContext) {
       auth,
       aiClient,
       logger: aiLogger,
-      tools: new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine }),
+      tools: new BuiltinTools(aiWorkspace, aiL4Language, {
+        docx: docxEngine,
+        auth,
+      }),
       permissions: aiPermissions,
       iconPath: vscode.Uri.joinPath(context.extensionUri, 'static', 'icon.png'),
     })
   )
   const dispatcher = new ToolDispatcher({
     logger: aiLogger,
-    tools: new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine }),
+    tools: new BuiltinTools(aiWorkspace, aiL4Language, {
+      docx: docxEngine,
+      auth,
+    }),
     permissions: aiPermissions,
     interaction: aiInteraction,
     // Deployed rules (l4-rules__*), the user's MCP servers (vsmcp__*),
