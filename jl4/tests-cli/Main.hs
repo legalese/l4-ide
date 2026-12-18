@@ -4884,25 +4884,15 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
         `shouldReturn` String "other"
 
-  -- `l4 batch` keeps a module's #TRACE when it re-prints the module, and the
-  -- printed directive has to parse again, or no export of the module runs. The
-  -- grammar needs AT and WITH, and the events on lines of their own; with the
-  -- printer as it was, `l4 batch` exited 1 on every module that has a #TRACE.
-  -- The expected results are those of the fixture's own #TRACE and #EVAL under
-  -- `l4 run`: the trace is FULFILLED, and doubled 21 is 42.
-  describe "l4 batch keeps a #TRACE" $
-    it "answers instead of refusing the printed module" $
+  -- `l4 batch` runs the export for each case, as the service does, and leaves
+  -- out the module's directives, #TRACE among them. The fixture's trace fails,
+  -- a division by zero: a batch that ran it would give the trace's result ahead
+  -- of the export's, and "status":"error" and exit 1 for every case. The
+  -- expected answer is the fixture's own #EVAL under `l4 run`, alone.
+  describe "l4 batch leaves out a #TRACE" $
+    it "answers with the export's result only, whatever the trace gives" $
       batchResults bin (fixtureDir </> "batch-trace.l4") (fixtureDir </> "batch-trace.json") "doubled"
-        `shouldReturn` [String "FULFILLED", Number 42]
-
-  -- A #TRACE whose start is written `AT (s WHERE s MEANS 0)` has to print with
-  -- the start in brackets: bare, `AT s WHERE ... WITH` does not parse, the
-  -- WHERE ending the directive's start where the parser wants a WITH. The
-  -- expected results are the fixture's own, under `l4 run`.
-  describe "l4 batch keeps a #TRACE whose start is a WHERE" $
-    it "answers instead of refusing the printed module" $
-      batchResults bin (fixtureDir </> "batch-trace-where.l4") (fixtureDir </> "batch-trace.json") "doubled"
-        `shouldReturn` [String "FULFILLED", Number 42]
+        `shouldReturn` [Number 42]
 
   -- `l4 batch` re-prints the module and checks the printed text. A lambda
   -- whose input has no written type, `GIVEN x YIELD x`, is given a type
@@ -5352,8 +5342,7 @@ batchAnswer bin file inputs entry = do
     other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
 
 -- | Like 'batchAnswer', but every result of the row, in the order of the
--- output. A module that keeps a #TRACE gives the trace's result first and the
--- entry's after it.
+-- output, so that a test can see there is no result besides the entry's.
 batchResults :: FilePath -> FilePath -> FilePath -> String -> IO [Value]
 batchResults bin file inputs entry = do
   row <- batchRow bin file inputs entry
