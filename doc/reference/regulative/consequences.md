@@ -160,25 +160,25 @@ The whole rule, for a `HENCE` or `LEST` on a line of its own after a nested rule
 1. At the column of the nested rule's own clauses, it is the nested rule's.
 2. Otherwise, at the column of the outer rule's clauses, it is the outer rule's, and the nested rule ends.
 3. Otherwise, if it is right of either rule's clauses, it is the nested rule's, even at a column that lines up with nothing.
-4. Otherwise, left of both, it is the outer rule's, unless it is also at or left of the column where the definition starts (column 1 inside brackets): then it ends the definition instead of going to the outer rule, as **What is refused** below says.
+4. Otherwise, left of both, it is the outer rule's, unless it is also at or left of the column where the definition starts (column 1 inside brackets): then it belongs to no rule, and is refused (see **What is refused** below).
 
 With rules nested deeper, this is applied one level at a time, from the innermost rule out.
 Rule 1 comes first, so when the nested rule's clauses are at the same column as the outer rule's, a `HENCE` or `LEST` at that column is the nested rule's.
 To give it to the outer rule, put the nested rule in brackets.
 Brackets end a rule outright, as in `HENCE (PARTY Buyer MUST pay 100 WITHIN 7)`, and a rule inside brackets competes only with the rules inside the same brackets.
 
-**What is refused.** A `HENCE` or `LEST` that belongs to a rule by the steps above, when that rule already has one (a second `LEST`, a second `HENCE`, or a `HENCE` after the `LEST`), is refused with an error that names the rule, rather than given to another rule.
-`HENCE` comes before `LEST`.
-A second `LEST` on a rule's own first line is refused the same way: it belongs to the rule on that line, as above, even when a rule outside still has its `LEST` free.
-A `HENCE` or `LEST` on a line of its own at the column where its definition starts (column 1 inside brackets), or left of both that column and its rule's clauses, with no rule around that definition to take it, belongs to no rule, unless the rule's clause column is that column too, which makes it the rule's.
-It is refused with an error that names the outermost rule above it and says where to write it: at that rule's clauses, and, when what follows that rule's `HENCE` ends with a rule not in brackets, with what follows that `HENCE` in brackets too.
-When the keyword's body is on the next line, the body has to stay right of the keyword, so if the column the error gives is at or right of the body's column, move the body too.
+**What is refused.** These layouts are errors. Each error names the rule and says where to write the keyword instead (see [A HENCE or LEST for a rule that already has one](../errors/README.md#a-hence-or-lest-for-a-rule-that-already-has-one) and [A HENCE or LEST that belongs to no rule](../errors/README.md#a-hence-or-lest-that-belongs-to-no-rule)):
 
-In a few places these refusals name no rule, and the error is a plain "unexpected" one instead; the file is refused all the same.
-For a second `LEST` on a rule's first line, that is when the rule is the right operand of an operator such as `RAND`, `ROR`, `OR`, `AND`, `PLUS` or `EQUALS` (the error is at the operator), the value in `f WITH x IS …` (at the `WITH`), or the operand of an operator you defined yourself (at the rule's `PARTY`).
-That holds inside brackets too: with the whole of a `HENCE` in brackets and the rule a `RAND` operand inside them, not in brackets of its own, the error is at the `RAND`.
-For a `HENCE` or `LEST` at or left of its definition's column, it is when the rule is the right operand of an operator, the operand of an operator you defined yourself, or the value in `f WITH x IS …`; the error is at the keyword.
-For a keyword at or left of its definition's column, a rule inside another rule's `WITHIN` is not one of these places: the rule outside it names the keyword.
+- A `HENCE` or `LEST` that belongs to a rule by the steps above, when that rule already has one. L4 does not give it to another rule.
+- A `HENCE` after the rule's `LEST`. `HENCE` comes before `LEST`.
+- A second `LEST` on a rule's own first line. It belongs to the rule on that line, as above, even when a rule outside still has its `LEST` free.
+- A `HENCE` or `LEST` on a line of its own at or left of the column where its definition starts (column 1 inside brackets). It belongs to no rule.
+
+If you move a keyword whose body is on the next line, move the body too: the body has to stay right of the keyword.
+
+**When the error does not name the rule.** If the rule is the second operand of an operator, such as `RAND`, `ROR`, `AND`, `OR`, `PLUS`, `EQUALS` or an operator you defined, or the value in `f WITH x IS …`, these errors show as a plain `unexpected …` error instead.
+It points at the operator, at `WITH`, at the rule's `PARTY` or at the keyword.
+The file is refused all the same: look in that rule for one of the layouts above.
 
 **What is not placed this way.** Only the clauses of the rule a nested rule is written under count, not those of rules further out.
 In a layout where a rule two levels out has its clauses right of the rule one level out, a `HENCE` or `LEST` that lines up with the rule two levels out can stay with the innermost rule, with no error; brackets settle it.
@@ -186,18 +186,6 @@ A rule's `WITHIN` comes before its `HENCE`.
 One written after a nested rule is read as the nested rule's, whatever its column, and nothing says so.
 If the nested rule already has one, it is an error (`unexpected WITHIN`).
 When rules are combined with `RAND` or `ROR` under a `HENCE` or `LEST`, put each one in brackets, as in [RAND and ROR](#rand-and-ror).
-
-Earlier versions of L4 gave a `HENCE` or `LEST` written after a nested rule to the innermost rule still open that had that slot free, whatever the keyword's column, as long as the word after it sat further right than that rule's `PARTY` ([smucclaw/l4-ide#1068](https://github.com/smucclaw/l4-ide/issues/1068)).
-So a `LEST` written at the outer rule's clauses could become the nested rule's, with no error, and a `HENCE` written there after the outer rule's `LEST` became the nested rule's `HENCE`.
-A contract written that way now reads as its layout shows.
-Some layouts that earlier versions accepted are now refused, by the paragraph above: a second `LEST` or `HENCE`, or a `HENCE` after a `LEST`, written where the column points at a rule that already has one.
-Earlier versions gave such a keyword to another rule, with no error.
-
-**Rulings.** Meng ruled two of the refusals in **What is refused** on 2026-11-22 (Clause Layout Rulings, cards F1 and F3, option A each, with no note): a second `LEST` on a rule's own first line is refused (F1), and a `HENCE` or `LEST` at or left of its definition's column is refused by name rather than given to the rule (F3).
-The F1 ruling also keeps the first sentence of **What is refused**, which came with legalese/l4-ide#825.
-Both accept the plain "unexpected" errors listed above, and F3 accepts that moving a keyword without its body can break the body's indentation.
-On `main` the named F3 refusal has the code `parse/syntax-error`, and the plain one `parse/unexpected-LEST` or `parse/unexpected-HENCE`.
-The cards' conditions as printed are in the same section of this page on `unstable` (commit f58755da1).
 
 ## FULFILLED and BREACH
 
