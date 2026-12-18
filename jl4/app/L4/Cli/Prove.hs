@@ -80,7 +80,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
@@ -1155,7 +1155,7 @@ evalExprIn evalConfig tc importEnv ex binding = do
         Reduction (Reduced (MkNF (ValBool False))) -> EvFalse
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
         Reduction (ReducedErrored exc)
-          | isLimitStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
+          | isLimitStop exc || isDepthStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
           -- A defect of the evaluator, which the lowering cannot model and an
           -- assertion cannot be said to raise: only errors a rule's author can
           -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
@@ -1171,6 +1171,21 @@ evalExprIn evalConfig tc importEnv ex binding = do
         Reduction (ReducedRefused r) -> EvRefused (oneLine (Text.unlines (prettyRefusal r)))
         Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so this command missed an input"
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
+
+-- | Whether the evaluator stopped at its limit of recursion depth, which it
+-- reaches in the library's @Date@ at a month of about a million (it evaluates
+-- the rule that counts the days before a month by calling it once for each
+-- month; 'L4.Prove.Lower' reads that rule in closed form, for every month). That is
+-- the evaluator's limit and not an answer about the assertion, so the replay of
+-- a point it stops at says so ('EvStopped': the verdict is unknown, never a
+-- counterexample and never a defect), as it does for the budgets of 'isLimitStop'.
+-- It is not a 'isLimitStop' stop of the evaluator's own, which @l4 coverage@ and
+-- @l4 trace@ read, and this is the one place that reads it so.
+-- (Decided by Claude 2026-12-18, pending Meng's review.)
+isDepthStop :: EvalException -> Bool
+isDepthStop = \case
+  UserEvalException (StackOverflow _) -> True
+  _ -> False
 
 -- | A solver's @get-value@ pairs, by symbol without its bars.
 modelValues :: [SExpr] -> Map Text SExpr

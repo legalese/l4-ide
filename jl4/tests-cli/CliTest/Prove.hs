@@ -55,7 +55,8 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
-  datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture :: FilePath
+  datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
+  datesBigMonthFixture :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -77,6 +78,7 @@ datesOwnAssumedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "ass
 datesOwnBracketsFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "brackets.l4"
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
+datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
 premisesIrrationalFixture = fixtureDir </> "prove" </> "premises-irrational.l4"
 jsonSameNameFixture  = fixtureDir </> "prove" </> "json-same-name.l4"
 vacuousFixture       = fixtureDir </> "prove" </> "vacuous.l4"
@@ -158,7 +160,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture
            , datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture
            , datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture, datesDayNumbersCoverageFixture, datesOwnAssumedFixture
-           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture
+           , datesOwnBracketsFixture, datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
@@ -2006,6 +2008,20 @@ datesSpec bin = describe "dates" $ do
     code `shouldBe` ExitFailure 3
     verdictOf 7 sout `shouldBe` "unknown"
     unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
+
+  -- The evaluator reads the library's `Date` by a rule that calls itself once for each month, and stops
+  -- at a recursion depth of about a million (`Date 1 1000000 2020`); `l4 prove` reads `Date` for every
+  -- month. That stop is the evaluator's limit, not a counterexample and not a defect of the encoding.
+  it "does not count the evaluator's recursion limit, at a month of a million, against a claim about `Date`" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesBigMonthFixture]
+    code `shouldBe` ExitFailure 3
+    -- true at every month, those the evaluator cannot count to among them
+    verdictOf 12 sout `shouldBe` "proved"
+    -- false only at a month of a million or more: the evaluator cannot say, so it is unknown (once
+    -- it was an ENCODING DEFECT, as a raise at a point the solver said was FALSE)
+    verdictOf 14 sout `shouldBe` "unknown"
+    unwords (rowFor 14 sout) `shouldSatisfy` ("the evaluator stopped at a limit there before it could say: Stack overflow" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   it "leaves a script that reads no day number as it was" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
