@@ -45,6 +45,19 @@ export interface AiCloudSessionSummary {
   /** Epoch ms. */
   lastActivity: number
   state: AiCloudSessionState
+  /** True while the user has it archived. */
+  archived?: boolean
+}
+
+/** A cloud state whose compute is up (or coming up): the session can't
+ *  be archived or deleted from the history meanwhile. */
+export function isLiveCloudState(state: AiCloudSessionState | 'gone'): boolean {
+  return (
+    state === 'starting' ||
+    state === 'running' ||
+    state === 'busy' ||
+    state === 'waiting'
+  )
 }
 
 /** Cloud-only events (the chat-service kinds arrive as `AiChat*`). */
@@ -266,6 +279,15 @@ export const AiCloudRename: RequestType<
   AiCloudResult
 > = {
   method: 'aiCloudRename',
+}
+
+/** Webview → extension: archive or unarchive a cloud session. Refused
+ *  while it is live ({@link isLiveCloudState}). */
+export const AiCloudArchive: RequestType<
+  { sessionId: string; archived: boolean },
+  AiCloudResult
+> = {
+  method: 'aiCloudArchive',
 }
 
 /** Webview → extension: the cloud part of the history. `refresh:

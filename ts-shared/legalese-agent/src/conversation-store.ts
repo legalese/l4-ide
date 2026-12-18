@@ -29,7 +29,10 @@ export class FileConversationStore implements ConversationStore {
   constructor(
     private readonly rootDir: string,
     private readonly logger: Logger,
-    private readonly getUserKey: () => string | undefined
+    private readonly getUserKey: () => string | undefined,
+    /** Called after a conversation is written or deleted (the history
+     *  view refreshes its list). */
+    private readonly onChange: (id: string) => void = () => undefined
   ) {}
 
   /** Per-user subdirectory resolved on every call so user switches
@@ -59,6 +62,7 @@ export class FileConversationStore implements ConversationStore {
           lastActiveAt: conv.lastActiveAt,
           messageCount: conv.messages.length,
           ...(conv.deploymentId ? { deploymentId: conv.deploymentId } : {}),
+          ...(conv.archivedAt ? { archivedAt: conv.archivedAt } : {}),
         })
       } catch (err) {
         this.logger.warn(
@@ -108,6 +112,7 @@ export class FileConversationStore implements ConversationStore {
       await fs.unlink(tmp).catch(() => undefined)
       throw err
     }
+    this.onChange(conv.id)
   }
 
   /** Rename-delete; no unlink. */
@@ -121,6 +126,7 @@ export class FileConversationStore implements ConversationStore {
       const dst = path.join(dir, `${id}.deleted-${Date.now()}.json`)
       try {
         await fs.rename(src, dst)
+        this.onChange(id)
         return true
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
@@ -171,6 +177,8 @@ export class FileConversationStore implements ConversationStore {
       }
       conv.messages.push(...messages)
       conv.lastActiveAt = now
+      // A new prompt brings an archived conversation back.
+      if (messages.some((m) => m.role === 'user')) delete conv.archivedAt
       await this.save(conv)
       return conv
     })
@@ -228,6 +236,18 @@ export class FileConversationStore implements ConversationStore {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
       throw err
     }
+  }
+}
+
+/** The change that archives a conversation (keeping the first time it
+ *  was archived) or brings it back; for {@link ConversationStore.update}. */
+export function archiveChange(
+  archived: boolean,
+  now: Date = new Date()
+): (conv: AiConversation) => void {
+  return (conv) => {
+    if (!archived) delete conv.archivedAt
+    else if (!conv.archivedAt) conv.archivedAt = now.toISOString()
   }
 }
 

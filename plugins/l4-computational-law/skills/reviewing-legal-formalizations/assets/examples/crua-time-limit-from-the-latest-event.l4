@@ -1,0 +1,86 @@
+-- A period that starts "after these have all happened" starts from the LATEST of them.
+-- Fault class T1 in references/fault-classes.md.
+--
+-- Consumer Rights Act 2015 (UK), s 22(3), the time limit for the short-term right to reject.
+-- Contains public sector information licensed under the Open Government Licence v3.0.
+-- The words were read on 2026-12-15 from the Legal Data Hunter index's copy of the consolidated Act, not from the official page. That copy shows no paragraph labels, so a label such as (a) here is the author's reading of the order.
+-- Needs a main build of 109 or later: builds 98 to 108 have no `YMD` in daydate and reject this file.
+--
+--   "The time limit for exercising the short-term right to reject (unless subsection (4)
+--    applies) is the end of 30 days beginning with the first day after these have all
+--    happened-- (a) ownership or (in the case of a contract for the hire of goods, a
+--    hire-purchase agreement or a conditional sales contract) possession of the goods has been
+--    transferred to the consumer, (b) the goods have been delivered, and (c) where the contract
+--    requires the trader to install the goods or take other action to enable the consumer to
+--    use them, the trader has notified the consumer that the action has been taken."
+--
+-- The formalization this was written to correct says `delivery date + 30 days`. That is wrong
+-- three ways: it ignores (a) and (c), it starts the count on the delivery day instead of the
+-- first day AFTER the last event, and it ends the period a day late, because "30 days beginning
+-- with" a day ends 29 days after it. Not modelled: subsection (4), the shorter period for goods
+-- that perish, and the stopping of the clock while a repair or replacement is awaited.
+--
+-- When something in (a) to (c) has not happened yet, no period is running, so the answer
+-- is NOTHING and not a date in the past or a guess.
+
+IMPORT daydate
+
+@ref Consumer Rights Act 2015 s 22(3)
+GIVEN `the day ownership or possession was transferred`          IS A MAYBE DATE
+      `the day the goods were delivered`                          IS A MAYBE DATE
+      `the contract requires the trader to take action to enable use` IS A BOOLEAN
+      `the day the trader notified the consumer the action was taken` IS A MAYBE DATE
+GIVETH A MAYBE DATE
+`the last day for exercising the short-term right to reject` MEANS
+    CONSIDER `the day ownership or possession was transferred`
+    WHEN NOTHING THEN NOTHING
+    WHEN JUST transferred THEN
+        CONSIDER `the day the goods were delivered`
+        WHEN NOTHING THEN NOTHING
+        WHEN JUST delivered THEN
+            IF `the contract requires the trader to take action to enable use`
+            THEN CONSIDER `the day the trader notified the consumer the action was taken`
+                 WHEN NOTHING THEN NOTHING
+                 WHEN JUST notified THEN JUST ((`the later of two dates` (`the later of two dates` transferred delivered) notified) PLUS 30)
+            ELSE JUST ((`the later of two dates` transferred delivered) PLUS 30)
+
+-- The last day is the latest event PLUS 30: the first day of the period is the day AFTER the
+-- latest event (PLUS 1), that day counts as day 1, and so the last day is the first day PLUS 29.
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A DATE
+`the later of two dates` a b MEANS
+    IF a AT LEAST b THEN a ELSE b
+
+#ASSERT `the later of two dates` (YMD 2026 3 1) (YMD 2026 3 5) EQUALS YMD 2026 3 5
+
+-- Delivered 1 March, ownership passed 5 March, no installation required:
+-- the first day is 6 March and the last is 4 April, not 31 March.
+#ASSERT (`the last day for exercising the short-term right to reject` (JUST (YMD 2026 3 5)) (JUST (YMD 2026 3 1)) FALSE NOTHING) EQUALS JUST (YMD 2026 4 4)
+
+-- Installation required and notified on 10 March: the latest event is 10 March.
+#ASSERT (`the last day for exercising the short-term right to reject` (JUST (YMD 2026 3 5)) (JUST (YMD 2026 3 1)) TRUE (JUST (YMD 2026 3 10))) EQUALS JUST (YMD 2026 4 9)
+
+-- Installation required and not yet notified: no period is running.
+#ASSERT (`the last day for exercising the short-term right to reject` (JUST (YMD 2026 3 5)) (JUST (YMD 2026 3 1)) TRUE NOTHING) EQUALS NOTHING
+
+-- Not yet delivered: no period is running either.
+#ASSERT (`the last day for exercising the short-term right to reject` (JUST (YMD 2026 3 5)) NOTHING FALSE NOTHING) EQUALS NOTHING
+
+-- The events START THE CLOCK. They are not a precondition of the right: the same section says
+-- the limit does "not prevent the consumer exercising the short-term right to reject before
+-- something mentioned in subsection (3)(a), (b) or (c) has happened". So "no period is running"
+-- (NOTHING) means the right is still open, and a formalization that returns false until all the
+-- events have happened refuses a consumer the text lets in. Fault class T4.
+GIVEN today IS A DATE
+      limit IS A MAYBE DATE
+GIVETH A BOOLEAN
+`the time limit does not bar rejecting on` today limit MEANS
+    CONSIDER limit
+    WHEN NOTHING THEN TRUE
+    WHEN JUST `the last day` THEN today AT MOST `the last day`
+
+-- Before the clock starts: open. Inside the period: open. The day after the last day: closed.
+#ASSERT `the time limit does not bar rejecting on` (YMD 2026 3 2) NOTHING
+#ASSERT `the time limit does not bar rejecting on` (YMD 2026 4 4) (JUST (YMD 2026 4 4))
+#ASSERT NOT `the time limit does not bar rejecting on` (YMD 2026 4 5) (JUST (YMD 2026 4 4))

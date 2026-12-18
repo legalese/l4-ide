@@ -3,6 +3,9 @@ module BundleStore (
   StoredMetadata (..),
   initStore,
   cleanupStore,
+  staleTmpAge,
+  newTmpDirName,
+  isTmpName,
   saveBundle,
   saveStoredMetadata,
   loadBundle,
@@ -16,8 +19,8 @@ module BundleStore (
   isSafeDeploymentId,
 ) where
 
-import Control.Exception (IOException, catch)
-import Control.Monad (unless)
+import Control.Exception (IOException, catch, onException)
+import Control.Monad (forM, unless)
 import Data.Aeson (FromJSON, ToJSON, eitherDecodeFileStrict', encodeFile, toJSON)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
@@ -26,6 +29,9 @@ import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text.IO
+import Data.Time (NominalDiffTime, diffUTCTime, getCurrentTime)
+import qualified Data.UUID as UUID
+import Data.UUID.V4 (nextRandom)
 import GHC.Generics (Generic)
 import Data.Char (isAlpha)
 import Data.List (isSuffixOf)
@@ -34,9 +40,11 @@ import System.Directory
   ( createDirectoryIfMissing
   , doesDirectoryExist
   , doesFileExist
+  , getModificationTime
   , listDirectory
   , removeDirectoryRecursive
   , removeFile
+  , removePathForcibly
   , renameDirectory
   , renameFile
   )
@@ -74,25 +82,64 @@ initStore path = do
   createDirectoryIfMissing True path
   pure (BundleStore path)
 
--- | Clean up stale .tmp directories left behind by interrupted deploys.
-cleanupStore :: Logger -> BundleStore -> IO ()
-cleanupStore logger (BundleStore root) = do
+-- | Clean up the temporary directories that interrupted deploys left behind.
+--
+-- Several jl4-service processes may share one store directory, and one that
+-- starts up must not remove a temporary directory that another is still
+-- writing. So a temporary directory is removed only when its modification time
+-- is more than @maxAge@ ago ('staleTmpAge'); a younger one is left for a later
+-- start to remove.
+cleanupStore :: Logger -> NominalDiffTime -> BundleStore -> IO ()
+cleanupStore logger maxAge (BundleStore root) = do
   exists <- doesDirectoryExist root
   if not exists then pure ()
   else do
-    entries <- listDirectory root
-    let tmpDirs = filter (".tmp" `isSuffixOf`) entries
-    mapM_ (\d -> do
+    now <- getCurrentTime
+    entries <- filter isTmpName <$> listDirectory root
+    outcomes <- forM entries \d -> do
       let path = root </> d
-      removeDirectoryRecursive path
-        `catch` \(e :: IOException) ->
-          logWarn logger "Failed to clean up tmp directory"
-            [("path", toJSON d), ("error", toJSON (show e))]
-      ) tmpDirs
-    if not (null tmpDirs)
-      then logInfo logger "Cleaned up stale tmp directories"
-             [("count", toJSON (length tmpDirs))]
-      else pure ()
+      -- one that is gone already was put in place, or removed, by its owner
+      mAge <- (do isDir <- doesDirectoryExist path
+                  if isDir then Just . diffUTCTime now <$> getModificationTime path else pure Nothing)
+        `catch` \(_ :: IOException) -> pure Nothing
+      case mAge of
+        Nothing -> pure Nothing
+        Just age
+          | age <= maxAge -> pure (Just False)
+          | otherwise -> (removePathForcibly path >> pure (Just True))
+              `catch` \(e :: IOException) -> do
+                logWarn logger "Failed to clean up tmp directory"
+                  [("path", toJSON d), ("error", toJSON (show e))]
+                pure Nothing
+    let removed = length [() | Just True <- outcomes]
+        kept = length [() | Just False <- outcomes]
+    unless (removed == 0) $
+      logInfo logger "Cleaned up stale tmp directories" [("count", toJSON removed)]
+    unless (kept == 0) $
+      logInfo logger "Left recent tmp directories, which a deploy may still be writing"
+        [("count", toJSON kept), ("maxAgeSeconds", toJSON (realToFrac maxAge :: Double))]
+
+-- | How old a temporary directory must be before 'cleanupStore' removes it,
+-- given the compile timeout in seconds: twice the compile timeout and five
+-- minutes more, and never less than ten minutes. A deploy's temporary
+-- directory lives only while its files are written, after the compile, so this
+-- leaves a wide margin for a slow store and for clocks that differ a little.
+staleTmpAge :: Int -> NominalDiffTime
+staleTmpAge compileTimeoutSeconds =
+  max (10 * 60) (fromIntegral (2 * max 0 compileTimeoutSeconds) + 5 * 60)
+
+-- | Is this the name of a temporary directory, which is never a deployment?
+isTmpName :: FilePath -> Bool
+isTmpName = (".tmp" `isSuffixOf`)
+
+-- | A fresh name for a deploy's temporary directory, directly under the store:
+-- the deployment id, a random UUID, and @.tmp@. No two deploys, of the same id
+-- or of two ids, write into one directory: the UUID has a fixed length, so the
+-- name splits back into one id and one UUID.
+newTmpDirName :: Text -> IO FilePath
+newTmpDirName deployId = do
+  unique <- nextRandom
+  pure (Text.unpack deployId <> "." <> UUID.toString unique <> ".tmp")
 
 -- | Atomically save bundle sources and metadata.
 -- Uses a temp directory + rename for crash safety.
@@ -105,7 +152,6 @@ saveBundle
 saveBundle (BundleStore root) deployId sources meta = do
   let did = Text.unpack deployId
       targetDir = root </> did
-      tmpDir = root </> (did <> ".tmp")
 
   -- An id that is not a plain name would put the directories below somewhere
   -- other than directly under the store.
@@ -118,27 +164,33 @@ saveBundle (BundleStore root) deployId sources meta = do
   unless (all isSafeRelativePath (Map.keys sources)) $
     ioError (userError "saveBundle: a source path is not a safe relative path")
 
-  -- Write to a temp directory first
-  createDirectoryIfMissing True (tmpDir </> "sources")
+  -- Write to a temp directory of this deploy's own first, and remove it if the
+  -- deploy fails before it is in place.
+  tmpDir <- (root </>) <$> newTmpDirName deployId
+  (do
+    createDirectoryIfMissing True (tmpDir </> "sources")
 
-  -- Write each source file
-  mapM_ (\(relPath, content) -> do
-    let fullPath = tmpDir </> "sources" </> relPath
-    createDirectoryIfMissing True (takeDirectory fullPath)
-    Text.IO.writeFile fullPath content
-    ) (Map.toList sources)
+    -- Write each source file
+    mapM_ (\(relPath, content) -> do
+      let fullPath = tmpDir </> "sources" </> relPath
+      createDirectoryIfMissing True (takeDirectory fullPath)
+      Text.IO.writeFile fullPath content
+      ) (Map.toList sources)
 
-  -- Write metadata
-  encodeFile (tmpDir </> "metadata.json") meta
+    -- Write metadata
+    encodeFile (tmpDir </> "metadata.json") meta
 
-  -- Atomic swap: remove old directory if it exists, then rename
-  exists <- doesDirectoryExist targetDir
-  if exists
-    then do
-      removeDirectoryRecursive targetDir
-      renameDirectory tmpDir targetDir
-    else
-      renameDirectory tmpDir targetDir
+    -- Swap: remove the old directory if it exists, then rename. Another
+    -- process may put a deploy of the same id in place in between, and the
+    -- rename then fails, so the swap is tried again a few times: the last
+    -- deploy wins.
+    let swap :: Int -> IO ()
+        swap triesLeft =
+          (removePathForcibly targetDir >> renameDirectory tmpDir targetDir)
+            `catch` \(e :: IOException) ->
+              if triesLeft > 1 then swap (triesLeft - 1) else ioError e
+    swap 10
+    ) `onException` removePathForcibly tmpDir
 
 -- | Atomically overwrite just the @metadata.json@ of an existing deployment
 -- (sources untouched). Used to persist late-computed fields — e.g. the
@@ -209,7 +261,9 @@ listDeployments (BundleStore root) = do
   if not exists
     then pure []
     else do
-      entries <- listDirectory root
+      -- A temporary directory is a deploy being written, not a deployment,
+      -- though it may hold a metadata.json already.
+      entries <- filter (not . isTmpName) <$> listDirectory root
       -- Filter to directories that contain metadata.json
       validEntries <- filterM (\entry -> do
         let metaFile = root </> entry </> "metadata.json"
@@ -307,11 +361,14 @@ isSeparatorChar c = c == '/' || c == '\\'
 -- of an MCP tool) and is joined to the store root, so it has the hazard of a file
 -- name: a rooted id, or one with a separator or @..@ in it, names a directory
 -- somewhere else. A safe id is a single plain path component: safe as a relative
--- path, with no separator at all, and not @.@. An id that is not safe names no
--- deployment, and the functions here treat it as they treat one that is missing.
+-- path, with no separator at all, and not @.@. Nor does it end in @.tmp@: such a
+-- name is a temporary directory ('isTmpName'), which a deployment's directory
+-- must never be mistaken for. An id that is not safe names no deployment, and
+-- the functions here treat it as they treat one that is missing.
 isSafeDeploymentId :: Text -> Bool
 isSafeDeploymentId deployId =
   isSafeRelativePath path && not (any isSeparatorChar path) && path /= "."
+    && not (isTmpName path)
  where
   path = Text.unpack deployId
 

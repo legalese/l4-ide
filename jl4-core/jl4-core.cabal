@@ -17,8 +17,13 @@ tested-with: GHC==9.10.2
 --
 -- That is not hypothetical: it is what happened between 61653b0e (which
 -- inserted `flag safe-mode` here) and this commit. See the CI step that runs
--- `cabal check` and greps `cabal sdist --list-only`.
+-- `cabal check` and greps `cabal sdist --list-only`. The `extra-source-files`
+-- line below sits under the same rule.
 data-files: libraries/*.l4
+-- Also source files, so that an edit to a library makes cabal build jl4-core
+-- again and re-embed it (L4.API.EmbeddedLibraries.TH). A new library also
+-- needs its name in L4.API.EmbeddedLibraries.
+extra-source-files: libraries/*.l4
 
 flag safe-mode
   description: Disable FETCH/POST builtins (for WASM builds). When enabled, HTTP operations return errors.
@@ -107,8 +112,10 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Skeleton
     L4.Annotation
     L4.Citations
+    L4.Coverage.Rungs
     L4.Desugar
     L4.Diagnostic
     L4.DirectiveFilter
@@ -125,6 +132,7 @@ library
     L4.ExactPrint
     L4.Export
     L4.Export.Document
+    L4.Export.ModuleInfo
     L4.Export.Render
     L4.Export.Shape
     L4.FunctionSchema
@@ -134,6 +142,7 @@ library
     L4.TypeSynonym
     L4.Lexer
     L4.Lint.AndOrDepth
+    L4.Lint.NotReach
     L4.Mixfix
     L4.Names
     L4.Nlg
@@ -146,7 +155,11 @@ library
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Print
+    L4.Prove.Lower
+    L4.Prove.Sample
+    L4.Prove.Smt
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy
@@ -163,7 +176,9 @@ library
     L4.Utils.Ratio
     L4.Crypto.SHA1
     L4.Crypto.UUID5
+    L4.Viz.GuardedRows
     L4.Viz.Ladder
+    L4.Viz.Lanes
     L4.Viz.VizExpr
     L4.Import.Resolution
     L4.Instances.Serialise
@@ -203,6 +218,7 @@ test-suite jl4-core-test
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     PrintRoundtripSpec
+    ResidualPrintScaleSpec
     RefAnnotationSpec
     MayRefuseSpec
     RefusalReportSpec
@@ -221,6 +237,10 @@ test-suite jl4-core-test
     MaxFrameDepthSpec
     HoverApiSpec
     WarningViableForkSpec
+    NegationAsFailureSpec
+    ProveSampleSpec
+    ProveSmtSpec
+    SafetySpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
@@ -229,6 +249,8 @@ test-suite jl4-core-test
     bytestring,
     containers,
     deepseq,
+    directory,
+    filepath,
     hspec,
     jl4-core,
     megaparsec,

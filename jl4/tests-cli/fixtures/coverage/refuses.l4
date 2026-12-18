@@ -1,0 +1,12 @@
+-- A rule that REFUSEs below a threshold: coverage shows the refusal as the
+-- answer in that bucket, apart from an error.
+GIVETH A NUMBER
+`fees before 2000 are not encoded` MEANS
+    REFUSE "this schedule is not encoded for years before 2000"
+
+GIVEN year IS A NUMBER
+GIVETH A NUMBER
+`the fee in` year MEANS
+    IF year >= 2000
+    THEN 100
+    ELSE `fees before 2000 are not encoded`

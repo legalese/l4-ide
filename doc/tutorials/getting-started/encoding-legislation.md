@@ -152,7 +152,7 @@ The inputs and the tests stay the same, so the tests from Step 3 confirm that th
 
 **Read "or" carefully.** In legislation, "A, B or C" usually means any one or more of them: `A OR B OR C`.
 
-**Watch negations.** "Not a public house or hotel" normally means neither: `NOT (pub OR hotel)`. The other reading, `NOT pub OR NOT hotel`, is true for almost everyone and is rarely intended. When the text is ambiguous, write down which reading you chose, in a comment or a test.
+**Watch negations.** "Not a public house or hotel" normally means neither: `NOT (pub OR hotel)`. The other reading, `(NOT pub) OR (NOT hotel)`, is true for almost everyone and is rarely intended. When the text is ambiguous, write down which reading you chose, in a comment or a test.
 
 **Keep the source next to the code.** The complete example puts the text of section 3 in a `{- ... -}` comment above the rule and marks each condition with its paragraph number.
 
@@ -257,6 +257,7 @@ Fix the draft and explain the change.
 - Cross-references point to the right provisions.
 - There are tests for each paragraph and for the edges (thresholds, empty lists, exemptions).
 - `l4 check` passes and every `#ASSERT` is satisfied.
+- Every condition can matter, and every case can be reached: [Run the checks](running-checks.md).
 
 **Example:** a reviewed draft of a governor-disqualification article, with its tests: [governor-disqualification-example.l4](governor-disqualification-example.l4)
 

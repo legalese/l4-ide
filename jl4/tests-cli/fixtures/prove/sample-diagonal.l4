@@ -1,0 +1,7 @@
+-- Two inputs and twenty numbers mentioned. The assertion is FALSE wherever x and
+-- y differ and x is none of the numbers. A check that gives both inputs the
+-- same value at every point never tries x and y different.
+ASSUME x IS A NUMBER
+ASSUME y IS A NUMBER
+
+#ASSERT x EQUALS y OR x EQUALS 1001 OR x EQUALS 2001 OR x EQUALS 3001 OR x EQUALS 4001 OR x EQUALS 5001 OR x EQUALS 6001 OR x EQUALS 7001 OR x EQUALS 8001 OR x EQUALS 9001 OR x EQUALS 10001 OR x EQUALS 11001 OR x EQUALS 12001 OR x EQUALS 13001 OR x EQUALS 14001 OR x EQUALS 15001 OR x EQUALS 16001 OR x EQUALS 17001 OR x EQUALS 18001 OR x EQUALS 19001 OR x EQUALS 20001

@@ -1,0 +1,195 @@
+-- | @l4 verify FILE@ — drafting-consistency analysis over the boolean skeleton
+-- of each @DECIDE@, using the query planner's ROBDD.
+--
+-- == What it looks for
+--
+-- Four families, all of them statements about the /propositional structure/ of
+-- a @DECIDE@, none of them about arithmetic or about the world:
+--
+-- [@unsat@] A conjunction (the whole decision, or one nested @AND@ read in the
+--   context that reaches it) that no assignment of its atoms satisfies. A
+--   decision whose body is @unsat@ is TRUE for nobody. A decision whose body is
+--   the literal @FALSE@ is not reported: it is listed as a constant.
+--
+-- [@dead-branch@] A disjunct of an @OR@ that is unsatisfiable in its context:
+--   the rule reads identically with it deleted.
+--
+-- [@vacuous-guard@] Either the scope of a seam (@scope IMPLIES requirement@) is
+--   unsatisfiable, so the rule reaches nobody; or a condition the drafter
+--   wrote is already entailed by its siblings (or an alternative already
+--   covered by the others), so it excludes (admits) nothing. The second kind is
+--   read off the rule AS WRITTEN, not off the normal form, because the normal
+--   form manufactures conjuncts nobody wrote.
+--
+-- [@unreachable-outcome@] One of a rule's two outcomes cannot be reached.
+--
+-- == How it reaches the ROBDD
+--
+-- @
+-- Decide -> L4.Analysis.Skeleton.skeletonOf           -- AND/OR/NOT over atoms
+--        -> BoolExpr Int                              -- atoms numbered by term
+--        -> L4.Decision.BooleanDecisionQuery.satisfiableIn
+-- @
+--
+-- A reduced ordered BDD is the constant @0@ node if and only if the formula is
+-- unsatisfiable, so each check answers with no search. One decision's checks
+-- share one BDD, in which each part of the rule is compiled once.
+--
+-- Carved from @unstable@, where it reads the ladder diagram. Here it reads the
+-- skeleton in "L4.Analysis.Skeleton", which reads a rule as that ladder does,
+-- and keys atoms by their term, so that two atoms are one proposition only when
+-- they are the same term.
+--
+-- The analysis is "LSP.L4.Analysis.Verify", which the language server's
+-- @l4/verify@ request runs too; this module is the command around it.
+module L4.Cli.Verify
+  ( VerifyOptions (..)
+  , verifyOptionsParser
+  , verifyCmd
+  , propositionalBound
+  ) where
+
+import Base
+import qualified Base.Text as Text
+import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy.Char8 as BSL8
+import Options.Applicative hiding (style)
+import System.Exit (ExitCode (..), exitWith)
+
+import qualified LSP.Core.Shake as Shake
+import qualified LSP.L4.Rules as Rules
+import Language.LSP.Protocol.Types (normalizedFilePathToUri)
+
+import LSP.L4.Analysis.Verify
+
+import L4.Cli.Common
+import L4.Cli.Style
+
+----------------------------------------------------------------------------
+-- The honest bound
+----------------------------------------------------------------------------
+
+-- | What a clean run does and does not prove: the @--help@ footer.
+propositionalBound :: String
+propositionalBound =
+  unlines
+    [ "WHAT IT FINDS"
+    , ""
+    , "  unsat         conditions that can never all hold at once; on a whole"
+    , "                rule, a requirement nobody can meet"
+    , "  dead branch   an alternative that can never hold where it stands"
+    , "  vacuous       a scope nobody is in, so the rule reaches nobody"
+    , "  redundant     a condition its neighbours already imply, or an"
+    , "                alternative the others already cover"
+    , "  unreachable   an outcome no input can reach"
+    , ""
+    , "WHAT A CLEAN RUN PROVES, AND WHAT IT DOES NOT"
+    , ""
+    , "  The check is PROPOSITIONAL. Each condition that is not AND, OR, NOT,"
+    , "  IMPLIES or IF / BRANCH / CONSIDER over booleans is an opaque atom:"
+    , "  `amount > 5000' and `amount > 1000' are unrelated, so no numeric, date"
+    , "  or string contradiction is visible. Two atoms are one proposition only"
+    , "  when they are the same term (--no-coalesce-atoms makes every occurrence"
+    , "  its own, which can only hide findings). Findings are sound; silence is"
+    , "  not a proof of consistency."
+    , ""
+    , "  Calls to other BOOLEAN rules, in this file or one it imports, are read"
+    , "  through: the called rule's meaning is used, though findings are"
+    , "  reported only at this rule's own conditions. A recursive rule, or one"
+    , "  too large to read through, stays an opaque atom and is named."
+    , "  WHERE and LET definitions are put in place first. A definition nested"
+    , "  in a WHERE is not checked as a rule of its own; the report counts them."
+    , ""
+    , "  A redundant condition is looked for in the rule as written: the normal"
+    , "  form the other checks read makes up clauses nobody wrote. In a guarded"
+    , "  chain, only what each row's THEN, the ELSE and the OTHERWISE say is"
+    , "  checked for it, not the tests. A condition in a local definition used"
+    , "  more than once can be reported because another use repeats it."
+    , ""
+    , "  A rule whose body is the literal TRUE or FALSE is a constant, and is not"
+    , "  checked. A rule that does not return BOOLEAN is skipped."
+    , ""
+    , "EXIT STATUS"
+    , ""
+    , "  0  no findings"
+    , "  1  the file or an option could not be used"
+    , "  2  at least one finding"
+    ]
+
+----------------------------------------------------------------------------
+-- Options
+----------------------------------------------------------------------------
+
+data VerifyOptions = VerifyOptions
+  { verifyFile      :: FilePath
+  , verifyJson      :: Bool
+  , verifyDecisions :: [Text]
+  , verifyCoalesce  :: Bool
+  , verifyMaxNodes  :: Int
+  , verifyColor     :: ColorMode
+  }
+
+verifyOptionsParser :: Parser VerifyOptions
+verifyOptionsParser = VerifyOptions
+  <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to verify")
+  <*> switch (long "json" <> help "Emit a JSON report instead of text")
+  <*> many
+        ( fmap Text.pack $ strOption
+            ( long "decision"
+           <> metavar "NAME"
+           <> help "Check only this decision (repeatable; default: every BOOLEAN DECIDE)"
+            )
+        )
+  <*> flag True False
+        ( long "no-coalesce-atoms"
+       <> help "Treat every occurrence of a condition as its own atom (weaker: can only hide findings)"
+        )
+  <*> option (eitherReader readNodes)
+        ( long "max-nodes"
+       <> metavar "N"
+       <> value 4096
+       <> showDefault
+       <> help "Skip a decision whose normal form has more than N nodes"
+        )
+  <*> colorOption
+ where
+  readNodes s = case reads s of
+    [(n, "")] | n > 0 -> Right n
+    _ -> Left ("--max-nodes must be a positive whole number, not " <> s)
+
+
+----------------------------------------------------------------------------
+-- Entry point
+----------------------------------------------------------------------------
+
+verifyCmd :: VerifyOptions -> IO ()
+verifyCmd opts = do
+  evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
+  style <- if opts.verifyJson then pure plainStyle else resolveStyle opts.verifyColor
+  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.verifyFile \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use Rules.SuccessfulTypeCheck uri
+  case mTc of
+    Just tc | tc.success && not (hasBlockingError diags) -> do
+      let cfg = VerifyConfig
+            { decisions = opts.verifyDecisions
+            , coalesceAtoms = opts.verifyCoalesce
+            , maxNodes = opts.verifyMaxNodes
+            , surface = cliSurface
+            }
+          unknown = unknownDecisions cfg tc
+      unless (null unknown) $ do
+        Text.hPutStrLn stderr ("l4 verify: no decision named " <> Text.intercalate ", " unknown <> " in " <> Text.pack opts.verifyFile)
+        exitWith (ExitFailure 1)
+      source <- readSource opts.verifyFile
+      let report = verifyModule cfg source tc
+          file = Text.pack opts.verifyFile
+      if opts.verifyJson
+        then BSL8.putStrLn (Aeson.encode (verifyJson file report))
+        else Text.putStr (verifyText style file report)
+      exitWith (if findingCount report > 0 then ExitFailure 2 else ExitSuccess)
+    _ -> do
+      putDiagnostics errs
+      Text.hPutStrLn stderr ("l4 verify: " <> Text.pack opts.verifyFile <> " could not be checked, so nothing was verified")
+      exitWith (ExitFailure 1)

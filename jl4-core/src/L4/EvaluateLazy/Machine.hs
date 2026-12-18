@@ -672,6 +672,10 @@ backward val = withPoppedFrame $ \ case
     case val of
       ValNil ->
         continueBackward (ValEnvironment Map.empty)
+      -- An ASSUMEd value is not known to be any constructor, so it neither
+      -- matches nor fails to: falling through to the next branch (or to
+      -- OTHERWISE) would answer for a value nobody supplied.
+      ValAssumed r -> stuckOnAssumed r
       _ ->
         patternMatchFailure
   Just (PatCons0 p1 env p2) -> do
@@ -679,6 +683,7 @@ backward val = withPoppedFrame $ \ case
       ValCons rf1 rf2 -> do
         pushFrame (PatCons1 rf2 env p2)
         continuePattern rf1 env p1
+      ValAssumed r -> stuckOnAssumed r
       _ ->
         patternMatchFailure
   Just (PatCons1 rf2 env p2) -> do
@@ -711,6 +716,7 @@ backward val = withPoppedFrame $ \ case
                     continuePattern r env p
             else internalException $ RuntimeTypeError
               "pattern for constructor has the wrong number of arguments"
+      ValAssumed r -> stuckOnAssumed r
       _ ->
         patternMatchFailure
   Just (PatApp1 envs rps) ->
@@ -1179,16 +1185,20 @@ expect3 = \ case
 expectNumber :: WHNF -> Machine Rational
 expectNumber = \ case
   ValNumber f -> pure f
+  -- an ASSUMEd value is waiting for an input, not of the wrong type
+  ValAssumed r -> stuckOnAssumed r
   v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
 
 expectString :: WHNF -> Machine Text
 expectString = \ case
   ValString f -> pure f
+  ValAssumed r -> stuckOnAssumed r
   v -> internalException $ RuntimeTypeError $ "expected a STRING but got: " <> prettyLayout v
 
 expectDateValue :: WHNF -> Machine Time.Day
 expectDateValue = \ case
   ValDate d -> pure d
+  ValAssumed r -> stuckOnAssumed r
   ValNumber serial -> pure (Time.utctDay (serialToUTCTime serial))
   v -> internalException $ RuntimeTypeError $ "expected a DATE but got: " <> prettyLayout v
 
@@ -2355,6 +2365,8 @@ runBinOpEquals (ValConstructor n1 rs1) (ValConstructor n2 rs2)
   | otherwise                                           = continueBackward $ ValBool False
 -- TODO: we probably also want to check ValObligations for equality
 runBinOpEquals (ValAssumed r)          _                = stuckOnAssumed r
+-- on either side: a literal pattern compares its literal with the value
+runBinOpEquals _                       (ValAssumed r)   = stuckOnAssumed r
 runBinOpEquals v1                       v2              = userException (EqualityOnUnsupportedType v1 v2)
 
 pattern ValFulfilled :: Value a

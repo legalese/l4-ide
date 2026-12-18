@@ -1,0 +1,19 @@
+-- A record built from a value that raises, passed to a rule that reads the
+-- other field, is read whole by l4 prove and field by field by L4. The
+-- assertion is FALSE under L4 (the first field is x, which is not x plus 1),
+-- and l4 prove's solver reaches the same failure as a raise: it is a
+-- counterexample, with a note, not an ENCODING DEFECT.
+DECLARE R HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+GIVEN r IS AN R
+GIVETH A NUMBER
+`first of` r MEANS r's a
+
+ASSUME x IS A NUMBER
+
+#ASSERT `first of` (R x (1 DIVIDED BY 0)) EQUALS x PLUS 1
+-- the same record, where the assertion holds under L4 and not under l4 prove's
+-- whole reading: an ENCODING DEFECT, the one known case
+#ASSERT `first of` (R x (1 DIVIDED BY 0)) EQUALS x

@@ -50,11 +50,14 @@ import {
   RequestRefreshDeployments,
   ShowNotification,
   RemoveInspectorResult,
+  ProveInspectorAssertion,
+  ProveAssertionRequestType,
   SidebarConnectionStatusChanged,
   type GetSidebarConnectionStatusResponse,
   type RemoteFunctionSchema,
 } from 'jl4-client-rpc'
 import { getTokenColors } from './theme-colors.js'
+import { revealLocation } from './reveal-location.js'
 
 export const SIDEBAR_WEBVIEW_TYPE = 'l4.deployView'
 
@@ -300,6 +303,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         `[sidebar] visibility change (visible=${webviewView.visible})`
       )
       this.visibilityEmitter.fire(webviewView.visible)
+      this.postVisibility()
     })
 
     webviewView.onDidDispose(() => {
@@ -320,6 +324,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   markReady() {
     this.ready = true
     this.readyResolve?.()
+    this.postVisibility()
+  }
+
+  /** Tell the webview whether it is on screen: the Inspector proves what it
+   *  tracks only while it is. A hidden view keeps running, as it is
+   *  retained, and still receives this. */
+  private postVisibility() {
+    if (!this.view) return
+    this.view.webview.postMessage({
+      type: 'l4-sidebar-visibility',
+      visible: this.view.visible,
+    })
   }
 
   async waitUntilReady(): Promise<void> {
@@ -373,6 +389,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.view.webview.postMessage({
       type: 'l4-sidebar-switch-tab',
       tab,
+    })
+  }
+
+  /** The Deploy tab, with this exported rule's card open. */
+  showDeployPreview(exportName: string) {
+    if (!this.view) return
+    this.view.webview.postMessage({
+      type: 'l4-sidebar-show-deploy-preview',
+      name: exportName,
     })
   }
 }
@@ -1090,19 +1115,9 @@ export function initializeSidebarMessenger(
   })
 
   // Open a file at a specific line in the editor
-  messenger.onNotification(RequestRevealLocation, async (params) => {
-    const docUri = vscode.Uri.parse(params.uri)
-    const doc =
-      vscode.workspace.textDocuments.find(
-        (d) => d.uri.toString() === params.uri
-      ) ?? (await vscode.workspace.openTextDocument(docUri))
-    const line = Math.max(0, params.line - 1) // Convert 1-based to 0-based
-    const range = new vscode.Range(line, 0, line, 0)
-    await vscode.window.showTextDocument(doc, {
-      selection: range,
-      preserveFocus: false,
-    })
-  })
+  messenger.onNotification(RequestRevealLocation, (params) =>
+    revealLocation(params.uri, params.line)
+  )
 
   // Open an arbitrary URL in the browser
   messenger.onNotification(RequestOpenUrl, (params) => {
@@ -1292,6 +1307,36 @@ export function initializeSidebarMessenger(
   // Track when the webview removes an inspector result section
   messenger.onNotification(RemoveInspectorResult, (msg) => {
     onInspectorSectionRemoved?.(msg.directiveId)
+  })
+
+  // The Inspector's proofs of the #ASSERTs it tracks. It asks again after an
+  // edit, so a request for a section cancels the one still running for it,
+  // and with it the solver.
+  const inspectorProofs = new Map<string, vscode.CancellationTokenSource>()
+  messenger.onRequest(ProveInspectorAssertion, async (params) => {
+    inspectorProofs.get(params.key)?.cancel()
+    const source = new vscode.CancellationTokenSource()
+    inspectorProofs.set(params.key, source)
+    try {
+      const proof = await client.sendRequest(
+        ProveAssertionRequestType,
+        { textDocument: { uri: params.uri }, srcPos: params.srcPos },
+        source.token
+      )
+      return { proof: proof ?? null }
+    } catch (err) {
+      if (!source.token.isCancellationRequested) {
+        outputChannel.appendLine(
+          `[inspector] Proof failed: ${err instanceof Error ? err.message : String(err)}`
+        )
+      }
+      return { proof: null }
+    } finally {
+      if (inspectorProofs.get(params.key) === source) {
+        inspectorProofs.delete(params.key)
+      }
+      source.dispose()
+    }
   })
 }
 

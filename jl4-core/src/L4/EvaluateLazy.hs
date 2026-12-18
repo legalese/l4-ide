@@ -13,6 +13,7 @@ module L4.EvaluateLazy
 , execEvalModuleWithEnv
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
+, execEvalExprsInContextOfModule
 , prettyEvalException
 , prettyRefusal
 , refusalMarker
@@ -66,6 +67,27 @@ data EvalConfig = EvalConfig
     -- ^ 'Nothing' means use the wall-clock at each evaluation (live mode).
     -- 'Just t' means use a fixed time (for tests / JL4_FIXED_NOW).
   , tracePolicy :: !TracePolicy
+  , traceOnlyIn :: !(Maybe NormalizedUri)
+    -- ^ 'Nothing', the default, evaluates every module of an import closure
+    -- under 'tracePolicy'. @Just uri@ does so for the module at @uri@ alone:
+    -- every other module's directives are evaluated all the same, and their
+    -- results kept, but collect no trace. A caller that shows the directives
+    -- of its entry module and no other's (@l4 run@) sets it to that module, so
+    -- that an @#EVALTRACE@ in an imported module costs no more than an @#EVAL@
+    -- does. The rules read it where a module is evaluated, 'LSP.L4.Rules'
+    -- ('GetLazyEvaluationDependenciesFile'), and nowhere else:
+    -- 'execEvalModuleWithEnv' evaluates the module it is given under
+    -- 'tracePolicy' whatever this says, so 'L4.API' (which calls it directly
+    -- for the module and for each import, and sets no such field) gives every
+    -- module the full policy, and so would any new caller that evaluates
+    -- modules itself instead of through the rules.
+  , traceInDiagnostic :: !Bool
+    -- ^ Whether a directive's diagnostic shows its trace after its result.
+    -- 'True', the default: the editor shows the trace there. @l4 run@ prints
+    -- each trace itself, under @Trace:@, and sets it to 'False', so that the
+    -- trace is printed once and not again with the diagnostics. The rules read
+    -- it where they turn a directive's result into a diagnostic
+    -- ('LSP.L4.Rules', 'EvaluateLazy').
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , answerInJust :: !Bool
     -- ^ When True, a directive that answers @JUST x@ reads @x@ as deep as a
@@ -85,7 +107,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy safe False postprocessTrace)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime
@@ -646,6 +668,16 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
   where
     prependToModule :: TopDecl Resolved -> Module Resolved -> Module Resolved
     prependToModule newDecl = over moduleTopDecls (newDecl :)
+
+-- | 'execEvalExprInContextOfModule' for many expressions, in one evaluation
+-- of the module: each one's result, in order, or 'Nothing' for all of them
+-- when the evaluation did not give one result for each.
+execEvalExprsInContextOfModule :: EvalConfig -> EntityInfo -> [Expr Resolved] -> (Environment, Module Resolved) -> IO [Maybe EvalDirectiveResult]
+execEvalExprsInContextOfModule _ _ [] _ = pure []
+execEvalExprsInContextOfModule evalConfig entityInfo exprs (env, m) = do
+  let directives = [ Directive emptyAnno (LazyEval emptyAnno e) | e <- exprs ]
+  (_, res) <- execEvalModuleWithEnv evalConfig entityInfo env (over moduleTopDecls (directives <>) (filterDirectivesFromModule m))
+  pure $ if length res == length exprs then map Just res else map (const Nothing) exprs
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved

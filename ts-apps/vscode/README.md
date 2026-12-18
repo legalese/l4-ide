@@ -1,8 +1,8 @@
 # L4 — Rules as Code, in VS Code
 
-**Write, test, and deploy contracts and legal rules as executable code.**
+**L4 is a programming language and neuro-symbolic tool set for law.** Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.
 
-The L4 extension turns VS Code into a workbench for computational law. Encode contracts, regulations, and policy logic as typed, API calls, AI skills and MCPs — backed by a built-in Legalese AI coding assistant, live ladder-diagram visualisations of decision logic, and one-click deployment to Legalese Cloud.
+Use it with Legalese AI auto-formalization to find [gaps and inconsistencies](https://legalese.com/l4/tutorials/getting-started/checking-rules) in drafts, understand complex relationships in your legal work or create the foundation for advanced compliance tools.
 
 [**Documentation →**](https://legalese.com/l4) &nbsp;·&nbsp; [Foundation Course](https://legalese.com/l4/courses/foundation) &nbsp;·&nbsp; [Legalese Cloud](https://legalese.cloud)
 
@@ -10,27 +10,29 @@ The L4 extension turns VS Code into a workbench for computational law. Encode co
 
 ## Why L4?
 
-Legal text is full of conditions, exceptions, and cross-references. L4 lets you encode that logic as code a computer — or a contract counterparty — can actually execute, with the rigour of a typed functional language and the readability of a structured legal clause.
+Legal text is full of conditions, exceptions and cross-references, and a draft can contradict itself or leave the case that matters undecided. L4 pairs AI with exact logic: Legalese AI writes the text as L4 rules, and L4 runs them, solves them for an outcome and proves what holds for every input. Where the text has a gap or a contradiction, the checks show it.
 
-This extension is the fastest way to write L4 rules, see what they decide, and ship them as APIs your team and your AI agents can call.
+This extension puts it all in one install: the editor, Legalese AI for advanced legal auto-formalization, the `l4` CLI, and rule deployment as "Chat with rules", API or MCP.
 
 ## What you get
 
 ### Legalese AI, in the sidebar
 
-A built-in chat that knows L4 inside and out. Describe a clause, paste a statute, or ask for a refactor — Legalese AI drafts, validates, and deploys rules with you, driving the filesystem, language server, and MCP tools directly.
+Attach a legal draft, a contract or a regulation, and Legalese AI formalizes it in L4, close to the text. Ask it to find gaps and inconsistencies, solve the rules for an outcome, or prove a property for every input. It edits the files, runs the checks, and tells you what it found and where.
 
 ### See your decisions, not just your code
 
 Click _Show decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
 
-### Live result inspector
+Click _Wizard_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided.
+
+### Live result inspector and solving
 
 Annotate rules with `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, or `#ASSERT` and watch results update live as you edit. Click _Track result_ in the codelens to pin it to the Inspector tab — no re-running, no extra terminal.
 
 ### One-click cloud deploy
 
-Mark a function with `@export`, then deploy from the sidebar. Every deployment becomes a REST API with OpenAPI spec, and an AI skill or MCP tool — automatically. Breaking-change detection warns you before you ship an incompatible update.
+Mark a function with `@export`, then deploy from the sidebar. Every deployment becomes a chat with your rules, a REST API with OpenAPI spec, and an AI skill or MCP tool — automatically. Breaking-change detection warns you before you ship an incompatible update.
 
 ### Your rules, called by any AI agent
 
@@ -50,7 +52,7 @@ Browse and search the L4 docs without leaving the editor. _Copy into new file_ d
 
 1. **Install** the extension from the VS Code Marketplace.
 2. **Open** a file with the `.l4` extension — the language server starts automatically on platform builds.
-3. **Hit the L4 icon** in the activity bar and ask Legalese AI to draft your first rule.
+3. **Hit the L4 icon** in the activity bar, open Legalese AI, and attach a draft to formalize or ask it to write your first rule.
 
 New to L4? Start with the [Foundation Course](https://legalese.com/l4/courses/foundation) or the [Getting Started tutorial](https://legalese.com/l4/tutorials).
 
@@ -99,7 +101,12 @@ The L4 sidebar (L4 icon in the activity bar) has five tabs:
 
 ### Decision graph
 
-Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation.
+Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. A `CONSIDER` is drawn as a switch, one lane per case; pick a case and the others fold away. Click a box to answer it, and the circle at the end shows the answer so far.
+
+Above an `@export` rule that can be deployed, two more codelenses come first and last:
+
+- _Show deploy preview_ opens the rule in the sidebar's Deploy tab.
+- _Wizard_ opens a Wizard tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show on the ladder_ carries the answers over to the decision graph.
 
 ### MCP — AI agent integration
 

@@ -249,18 +249,30 @@ An input declared through a synonym for `MAYBE` is a `MAYBE`, so it may be left 
 The function's published schema lists such an input as optional, as it does a plain `MAYBE NUMBER`: `GET /functions/{fn}`, `openapi.json` and MCP `tools/list` leave it out of `required`.
 
 Some requests go through a generated wrapper instead: any request with a `{}` in the value of one of its inputs, or a `null` inside a record or list; and every batch case or MCP call with a `null` in it.
-On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message.
+On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message, and a missing `BOOLEAN` is not read as `FALSE` but stops evaluation only if the rule reads it (see below).
 On both paths, an input declared through a synonym for a `MAYBE` is a `MAYBE`: it may be left out, or sent as `null` or `{}`.
 An input declared through any other synonym takes the values of the type the synonym stands for: a record's fields, one of an enum's names, a list, or a date, a time or a date and time as a string. So does a synonym below the head of a type, as in `MAYBE Hue`.
 A synonym that takes no type (`DECLARE Years IS A LIST OF Year`) is answered where the type written out is not: a required `LIST`, `TIME` or `DATETIME` input fails on this path (see the limits below), and a synonym for one does not.
 A synonym that takes a type (`DECLARE Many OF a IS A LIST OF a`, used as `Many OF NUMBER`) fails with a parser error.
 One kind of synonym differs from the type written out when the input is left out; the limits below say how.
 
+A `BOOLEAN` left out on the wrapper path, or sent as `null` in a batch case or an MCP call, is not read as `FALSE`.
+The wrapper puts a placeholder in its place, an assumed term named after the input: `` `has criminal record (not supplied)` ``.
+When the rule does not read the input, the request is answered as usual: `` `is resident` AND NOT `has criminal record` `` answers `false` when `is resident` is `false`.
+When the rule reads the input, evaluation stops with a `422` that names the placeholder: ``I could not continue evaluating, because I needed to know the value of `has criminal record (not supplied)` but it is an assumed term.``
+When the rule's answer is the input itself, the `422` says ``#EVAL produced ASSUME: `b (not supplied)` `` instead, naming the wrapper's own `#EVAL`.
+A batch case stopped this way comes back with that message as its `@error`, and an MCP call with it as its text and `isError: true`.
+Whether the rule reads the input depends on the order it evaluates its inputs in, so a missing input read first stops the request even when a later input would settle the answer.
+For `a OR b`, a request with `a` left out and `b` true fails naming `` `a (not supplied)` ``, and one with `a` true and `b` left out answers `true`.
+Sent without a `{}`, the first takes the direct path and is rejected before evaluation: `Parameter 'a': missing required parameter`.
+
 Limits:
 
 - On the wrapper path, a function with a required `LIST`, `TIME` or `DATETIME` input fails the request with a type error.
-- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request, with an error about the generated code: `incorrect indentation (got 7, should be greater than 7)`, or, when another input is required, a type error about `TODATE`.
-- On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is `FALSE`.
+- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request with a type error about the generated code, whether the value is supplied or left out, and whether or not another input is required: `The first argument of function TODATE (predefined) is expected to be of type STRING but is here of type DATE`, and the same with `TOTIME` and `TIME`, or `TODATETIME` and `DATETIME`.
+- On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is given the placeholder described above, so the request is answered when the rule does not read it.
+- On the wrapper path, a value supplied for an input declared with `ASSUME` is not used: a rule that reads the input stops on it, naming the input itself (`` `has criminal record` ``), whatever the request sends for it.
+  This holds for a `NUMBER` as for a `BOOLEAN`; the direct path uses the value.
 - A list answer of more than 200 elements comes back cut short and ending in two `null`s, with status 200, on the direct path, the wrapper path and in a batch alike.
   Each constructor around the list takes one element of that depth: a list inside the rule's own `JUST`, or in a record's field, is cut one element sooner, and a list in a record inside a record two sooner.
   So a `MAYBE` list of 200 elements comes back as 199 elements and two `null`s.
@@ -359,6 +371,84 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 ```
 
 Returns which inputs are still needed, ranked by impact on the outcome.
+
+#### Choices
+
+A `CONSIDER` on an input, in a rule that returns a boolean, is asked as one question with a case per `WHEN`.
+With this rule:
+
+```l4
+DECLARE `Employment type` IS ONE OF
+  `full-time employee`
+  `part-time employee`
+  contractor
+  intern
+
+@export
+GIVEN `employment type` IS AN `Employment type`
+      `is on the payroll` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is an employee` IF
+  CONSIDER `employment type`
+    WHEN `full-time employee` THEN TRUE
+    WHEN `part-time employee` THEN `is on the payroll`
+    WHEN contractor THEN FALSE
+```
+
+each `WHEN` is a yes-or-no atom of its own, labelled with the input and the case as the rule writes them, `` `employment type` is `part-time employee` ``, and it is listed in `stillNeeded`, `ranked`, `inputs` and `asks` like any other atom.
+A label that is a single name, such as `is on the payroll`, comes without its backticks.
+`choices` groups them, with one entry for each `CONSIDER` whose answer still matters:
+
+```json
+"choices": [
+  {
+    "choiceId": 2,
+    "label": "employment type",
+    "lanes": [
+      { "atomId": "f11ea663-ce07-5fa4-9eb4-a5bb7aec7a05", "index": 0, "label": "full-time employee", "unique": 1000000004 },
+      { "atomId": "fc8425a4-3cc0-5151-b21a-fa3041f46ae0", "index": 1, "label": "part-time employee", "unique": 1000000007 },
+      { "atomId": "a470f342-c04e-5f42-a654-f1b65ea40801", "index": 2, "label": "contractor", "unique": 1000000010 }
+    ],
+    "missing": ["intern"]
+  }
+]
+```
+
+- `label` names the input, and each lane's `label` names its case, both without backticks.
+- To answer, send the chosen case's `atomId` as `true` in `arguments`, as in `{"arguments": {"fc8425a4-3cc0-5151-b21a-fa3041f46ae0": true}}`. The choice's other cases then count as `false`, and the choice leaves `choices`.
+- The input's own value, such as `"employment type": "part-time employee"`, does not answer it: the plan reads only `true` and `false` arguments.
+- `missing` lists the cases that no `WHEN` names. To choose one, send every lane's `atomId` as `false`.
+
+The rule has no answer for a case that no `WHEN` names: evaluating it with `intern` stops with "reached a CONSIDER that has no branch for it".
+The plan says so too. When the answers reach such a case, `determined` stays `null`, nothing more is asked, and `stopsAt` names the `CONSIDER`:
+
+```json
+"stopsAt": { "choiceId": 2, "label": "employment type", "missing": ["intern"] }
+```
+
+- `stopsAt` is `null` until the answers reach a case with no `WHEN`.
+- A `CONSIDER` that evaluation never reaches does not stop it. `AND` and `OR` are read left to right, and stop at the first operand that settles them.
+- This is also why the contractor's lane is asked about: a contractor's answer is `FALSE`, but an intern's evaluation stops.
+
+#### The next question: `?route=true`
+
+```bash
+curl -X POST 'http://localhost:8080/deployments/my-rules/functions/is%20an%20employee/query-plan?route=true' \
+  -H "Content-Type: application/json" \
+  -d '{"arguments":{}}'
+```
+
+adds `route`, the question to ask next and how many questions are left:
+
+```json
+"route": { "next": { "kind": "choice", "choiceId": 2 }, "atMost": 2, "atLeast": 1, "exact": true }
+```
+
+- `next` is either `{"kind": "choice", "choiceId": …}`, an entry of `choices`, or `{"kind": "atom", "atom": {…}}`, one yes-or-no atom.
+- `atMost` is the most questions, this one included, that settle the result whatever the answers, when each question asked is the one `route` names. `atLeast` is the fewest, on the answers that settle it soonest. A choice counts as one question.
+- `exact` is `false` when the search gave up, because the result still depends on more than 40 atoms or the search went past 20000 steps. `next` is then the first ranked question, `atMost` counts every open question, and `atLeast` is `1`.
+- A case with no `WHEN` settles the route too, because evaluation stops there.
+- `route` is `null` unless the request asks for it, and once `determined` or `stopsAt` is set.
 
 A rule that may refuse to answer is not planned, whatever inputs the request gives.
 It is answered with `400` and a body that says why:
@@ -595,6 +685,8 @@ Deployments are stored on disk at `{store-path}/{deployment-id}/`:
 ```
 
 `metadata-cache.json` is a cache, written after a successful compile; the sources and `metadata.json` are what a deployment is.
+
+A deploy writes into a temporary directory of its own, `{id}.{random UUID}.tmp`, and then renames it into place. A name that ends in `.tmp` is never a deployment. On startup the service removes a `.tmp` directory left by an interrupted deploy, but only once it was last modified more than twice `--compile-timeout` plus five minutes ago, and at least ten minutes ago. So several jl4-service processes can share one store directory without one removing a deploy that another is still writing.
 
 On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities, which on this build is one: it runs GHC's non-threaded runtime. A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. The service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). A `PUT` or `POST` to a pending deployment compiles it first, from its stored sources, so the compatibility gate and the version bump compare the new bundle with what this build compiles the old one to, as an eager start does, and not with the metadata an earlier build cached; if the old sources no longer compile, the deployment is failed, as an eager start would leave it, and the gate skips it. File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
 

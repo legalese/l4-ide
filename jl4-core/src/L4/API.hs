@@ -20,8 +20,10 @@ module L4.API
   , l4SemanticTokens
   , l4Eval
   , l4VisualizeByName
+  , editorImports
   , l4CodeLenses
   , l4EvalDirective
+  , evaluateImports
   , l4Definition
   , l4References
   ) where
@@ -45,6 +47,7 @@ import L4.TypeCheck (severity, prettyCheckErrorWithContext, applyFinalSubstituti
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext(..), Severity(..), Substitution)
 import L4.Print (prettyLayout, prettyLayoutNF, prettyTypeForDisplay, ConstructorFieldNames, extractConstructorFieldNames)
 import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), directiveLabel)
+import qualified L4.Syntax
 import L4.Diagnostic (evalResultSeverity, evalResultSuccess)
 import qualified L4.Diagnostic as Diagnostic
 import L4.Annotation (emptyAnno)
@@ -55,11 +58,14 @@ import L4.EvaluateLazy.Machine (prettyEvalException)
 import L4.TracePolicy (lspDefaultPolicy)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import qualified L4.Viz.Ladder as Ladder
+import L4.Viz.Lanes (missingCasesFrom)
 import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
 import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.Import.Resolution (extractImportNames)
+import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
@@ -342,19 +348,27 @@ l4EvalDirective source line col directiveType =
             , "range" .= rangeJson
             ]
 
--- | Evaluate a list of resolved imports and combine their environments.
--- Returns the combined evaluation environment.
+-- | Evaluate each module the source imports, directly or through another, on
+-- top of the modules it imports in turn, as the language server does
+-- (@GetLazyEvaluationDependenciesFile@ in "LSP.L4.Rules"), each once; and give
+-- the environment of them all. A module evaluated on an empty environment
+-- cannot call into its own imports: a library that imports the prelude would
+-- then fail at run time with "fromMaybe is not in scope".
 evaluateImports :: EL.EvalConfig -> [ResolvedImport] -> IO ValLazy.Environment
-evaluateImports _evalConfig [] = pure mempty
-evaluateImports evalConfig imports = do
-  -- Evaluate each import and collect environments
-  envs <- forM imports $ \ri -> do
-    let tcResult = ri.riTypeChecked
-    -- Evaluate this imported module (without any #EVAL directives of its own)
-    (env, _) <- EL.execEvalModuleWithEnv evalConfig tcResult.entityInfo mempty tcResult.program
-    pure env
-  -- Combine all environments (left-biased - later imports override earlier)
-  pure $ mconcat envs
+evaluateImports evalConfig imports =
+  mconcat . Map.elems <$> foldM visit Map.empty (map (.riModuleName) imports)
+ where
+  byName = Map.fromList [(ri.riModuleName, ri) | ri <- imports]
+  -- the environment of a module and of every module beneath it
+  visit done n
+    | Map.member n done = pure done
+    | Just ri <- Map.lookup n byName = do
+        let deps = extractImportNames ri.riParsed
+        done' <- foldM visit done deps
+        let depEnv = mconcat [e | d <- deps, Just e <- [Map.lookup d done']]
+        (own, _) <- EL.execEvalModuleWithEnv evalConfig ri.riTypeChecked.entityInfo depEnv ri.riTypeChecked.program
+        pure (Map.insert n (own <> depEnv) done')
+    | otherwise = pure done
 
 -- ----------------------------------------------------------------------------
 -- JavaScript FFI Exports (WASM backend only)
@@ -626,6 +640,12 @@ prettyEvalResult fields  (EL.Reduction (EL.Reduced v))          = prettyLayoutNF
 --   "notFound": true  // indicates function no longer exists
 -- }
 -- @
+-- | The rules of the modules a file imports, drawn open in its ladders.
+editorImports :: TypeCheckWithDepsResult -> Map.Map L4.Syntax.Unique Ladder.Callee
+editorImports result = Ladder.importedCallees
+  [ (ri.riModuleName, ri.riUri, ri.riTypeChecked.substitution, ri.riTypeChecked.program)
+  | ri <- result.tcdResolvedImports ]
+
 l4VisualizeByName :: Text -> Text -> Int -> Text -> Bool -> Text
 l4VisualizeByName source uriText version functionName simplify =
   case checkWithImports emptyVFS source of
@@ -642,8 +662,9 @@ l4VisualizeByName source uriText version functionName simplify =
             [ "error" .= ("Type check error" :: Text)
             ]
         else
-          -- Use the URI from type checking result to ensure substitution lookup works correctly
-          case Ladder.visualizeByName result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          -- Use the URI from type checking result to ensure substitution lookup works correctly.
+          -- The editor's drawing: calls of the module's rules drawn open.
+          case fst <$> Ladder.editorLadderByName (editorImports result) (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)
@@ -666,12 +687,16 @@ l4VisualizeByName source uriText version functionName simplify =
 --     "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 },
 --     "command": {
 --       "id": "l4.visualize",
---       "title": "Visualize",
+--       "title": "Show decision graph",
 --       "arguments": [{ "uri": "...", "version": 0 }, "functionName", false]
 --     }
 --   }
 -- ]
 -- @
+--
+-- After it, on a rule exported with @\@export@ that could be deployed (the
+-- file has no type error and the export check does not refuse the rule), an
+-- "Wizard" lens, command @l4.askMe@, with the same arguments.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -682,12 +707,28 @@ l4CodeLenses source uriText version =
       -- Generate lenses even when there are type check errors/warnings
       -- (the LSP does the same — CodeLens is always shown after successful parse)
       let decides = Ladder.findAllVisualizableDecides result.tcdUri result.tcdModule result.tcdSubstitution
-          vizLenses = map (mkVizLens uriText version) decides
+          -- Deployable: no type error, and exported with nothing the export
+          -- check refuses. The browser has no deploy tab; this is the rule
+          -- its deploy would apply.
+          deployable = result.tcdSuccess && not (any ((== SError) . severity) result.tcdErrors)
+          exportedAt =
+            [ (r.start.line, r.start.column)
+            | deployable
+            , ef <- Export.withoutRefused (exportErrorsOf result) (Export.getExportedFunctions result.tcdModule)
+            , Just r <- [rangeOf ef.exportDecide]
+            ]
+          askable vd = (vd.vdStartLine, vd.vdStartCol) `elem` exportedAt
+          vizLenses = concat
+            [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
+                -- the visualize lens's arguments, and the rule's name
+                : [ mkVizLens "l4.askMe" "Wizard" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+            | vd <- decides
+            ]
           directiveLenses = collectDirectiveLenses (directiveToCodeLens uriText version) result.tcdModule
       in encodeJson (vizLenses <> directiveLenses)
   where
-    mkVizLens :: Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
-    mkVizLens uriTxt ver vd = Aeson.object
+    mkVizLens :: Text -> Text -> [Aeson.Value] -> Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
+    mkVizLens commandId title extraArgs uriTxt ver vd = Aeson.object
       [ "range" .= Aeson.object
           -- Monaco uses 1-indexed positions
           [ "startLineNumber" .= vd.vdStartLine
@@ -696,13 +737,13 @@ l4CodeLenses source uriText version =
           , "endColumn" .= vd.vdStartCol
           ]
       , "command" .= Aeson.object
-          [ "id" .= ("l4.visualize" :: Text)
-          , "title" .= ("Show decision graph" :: Text)
+          [ "id" .= commandId
+          , "title" .= title
           , "arguments" .=
-              [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
-              , Aeson.String vd.vdName
-              , Aeson.Bool False
-              ]
+              ( [ Aeson.object [ "uri" .= uriTxt, "version" .= ver ]
+                , Aeson.String vd.vdName
+                , Aeson.Bool False
+                ] <> extraArgs )
           ]
       ]
 

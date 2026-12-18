@@ -1,0 +1,10 @@
+-- The same as one.l4, under other rule names.
+DECLARE R HAS a IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A R
+`make2` n MEANS R n
+
+GIVEN r IS A R
+GIVETH A NUMBER
+`value2` r MEANS r's a

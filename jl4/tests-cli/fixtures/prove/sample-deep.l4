@@ -1,0 +1,10 @@
+-- A number held three records deep is checked at more than one value. Each
+-- assertion is FALSE except where the number is 0.5.
+DECLARE Inner HAS amount IS A NUMBER
+DECLARE Middle HAS inner IS AN Inner
+DECLARE Outer HAS middle IS A Middle
+
+ASSUME o IS AN Outer
+
+#ASSERT o's middle's inner's amount EQUALS 0.5
+#ASSERT o's middle EQUALS Middle (Inner 0.5)

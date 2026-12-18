@@ -1,0 +1,32 @@
+{
+  "name": "@repo/ladder-core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The ladder tree the editor draws, built from the wire IR (@repo/viz-expr), and its three-valued reading. No DOM.",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "git clean -fdx dist || echo 'git not available'",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "packageManager": "npm@11.0.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.22.0",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "@repo/boolean-analysis": "*",
+    "@repo/viz-expr": "*"
+  }
+}

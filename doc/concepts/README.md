@@ -6,6 +6,7 @@ These pages explain why L4 works the way it does: the choices behind its syntax,
 
 - [Design principles](language-design/principles.md): the five principles behind L4, and the style of writing that follows from them.
 - [Reading like the law](language-design/linguistic-syntax.md): how L4 borrows from English grammar so that code can be checked against its source text.
+- [L4 and law in Lean](language-design/l4-and-lean.md): how L4 relates to the projects that put law into Lean 4, and what L4 does not do.
 
 ## Legal modeling
 

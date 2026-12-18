@@ -9,8 +9,22 @@ module L4.Decision.BooleanDecisionQuery (
   CompiledDecisionQuery (..),
   compileDecisionQuery,
   queryDecision,
+
+  -- * Many satisfiability checks over one BDD
+  SatSession,
+  newSatSession,
+  satisfiableIn,
+
+  -- * The fewest questions
+  RouteBudget (..),
+  defaultRouteBudget,
+  RouteResult (..),
+  planRoute,
+  planRouteWith,
 ) where
 
+import qualified Data.IntMap.Strict as IntMap
+import Data.IntMap.Strict (IntMap)
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -24,7 +38,7 @@ data BoolExpr v
   | BNot !(BoolExpr v)
   | BAnd ![BoolExpr v]
   | BOr ![BoolExpr v]
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Ord, Show)
 
 type NodeId = Int
 
@@ -208,37 +222,69 @@ compileDecisionQuery order expr =
         , root
         , bdd = bdd0
         }
+
+compile :: (Ord v) => Map v Int -> BoolExpr v -> Bdd -> (NodeId, Bdd)
+compile vToIdx = \case
+  BTrue -> \bdd -> (1, bdd)
+  BFalse -> \bdd -> (0, bdd)
+  BVar v ->
+    case Map.lookup v vToIdx of
+      Nothing -> error "Internal error: var not found in order"
+      Just idx -> \bdd -> var idx bdd
+  BNot e ->
+    \bdd ->
+      let (nid, bdd1) = compile vToIdx e bdd
+       in neg nid bdd1
+  BAnd es ->
+    \bdd ->
+      foldl
+        (\(acc, bddAcc) e ->
+          let (nid, bddE) = compile vToIdx e bddAcc
+           in apply OpAnd acc nid bddE
+        )
+        (1, bdd)
+        es
+  BOr es ->
+    \bdd ->
+      foldl
+        (\(acc, bddAcc) e ->
+          let (nid, bddE) = compile vToIdx e bddAcc
+           in apply OpOr acc nid bddE
+        )
+        (0, bdd)
+        es
+
+-- | Many satisfiability checks over one BDD. Each conjunct is compiled once,
+-- memoised by its expression, and a conjunction is taken left to right, so
+-- that checks whose conjuncts share a prefix share its work through the apply
+-- memo. 'compileDecisionQuery' compiles its whole formula afresh, which for a
+-- caller asking about every part of one large formula, each against the
+-- rest, costs the whole formula every time.
+data SatSession v = SatSession
+  { ssVToIdx :: Map v Int
+  , ssBdd :: Bdd
+  , ssCompiled :: Map (BoolExpr v) NodeId
+  }
+
+-- | A session over these variables, in this order (the BDD's).
+newSatSession :: (Ord v) => [v] -> SatSession v
+newSatSession order = SatSession (Map.fromList (zip order [0 ..])) emptyBdd Map.empty
+
+-- | Is the conjunction of these satisfiable?
+satisfiableIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Bool, SatSession v)
+satisfiableIn = go 1
  where
-  compile :: (Ord v) => Map v Int -> BoolExpr v -> Bdd -> (NodeId, Bdd)
-  compile vToIdx = \case
-    BTrue -> \bdd -> (1, bdd)
-    BFalse -> \bdd -> (0, bdd)
-    BVar v ->
-      case Map.lookup v vToIdx of
-        Nothing -> error "Internal error: var not found in order"
-        Just idx -> \bdd -> var idx bdd
-    BNot e ->
-      \bdd ->
-        let (nid, bdd1) = compile vToIdx e bdd
-         in neg nid bdd1
-    BAnd es ->
-      \bdd ->
-        foldl
-          (\(acc, bddAcc) e ->
-            let (nid, bddE) = compile vToIdx e bddAcc
-             in apply OpAnd acc nid bddE
-          )
-          (1, bdd)
-          es
-    BOr es ->
-      \bdd ->
-        foldl
-          (\(acc, bddAcc) e ->
-            let (nid, bddE) = compile vToIdx e bddAcc
-             in apply OpOr acc nid bddE
-          )
-          (0, bdd)
-          es
+  go acc [] s = (acc /= 0, s)
+  go 0 _ s = (False, s)
+  go acc (c : cs) s =
+    let (nid, s1) = compiledIn c s
+        (acc', bdd') = if acc == 1 then (nid, s1.ssBdd) else apply OpAnd acc nid s1.ssBdd
+     in go acc' cs s1 {ssBdd = bdd'}
+  compiledIn c s = case Map.lookup c s.ssCompiled of
+    Just nid -> (nid, s)
+    Nothing ->
+      let (nid, bdd') = compile s.ssVToIdx c s.ssBdd
+       in (nid, s {ssBdd = bdd', ssCompiled = Map.insert c nid s.ssCompiled})
 
 queryDecision :: (Ord v) => CompiledDecisionQuery v -> Map v Bool -> DecisionQueryResult v
 queryDecision compiled bindings =
@@ -299,3 +345,124 @@ queryDecision compiled bindings =
         , impact = impactMap
         }
 
+
+-- ---------------------------------------------------------------------------
+-- The fewest questions
+-- ---------------------------------------------------------------------------
+
+-- | How far 'planRoute' searches before it gives up.
+data RouteBudget = RouteBudget
+  { maxSupport :: !Int
+    -- ^ the most variables the formula may still depend on
+  , maxStates :: !Int
+    -- ^ the most distinct restricted formulas it may solve
+  }
+  deriving stock (Eq, Show)
+
+defaultRouteBudget :: RouteBudget
+defaultRouteBudget = RouteBudget {maxSupport = 40, maxStates = 20000}
+
+data RouteResult
+  = RouteDecided
+    -- ^ the bindings already settle the formula
+  | RouteOverBudget
+  | RoutePlanned !Int !Int !Int
+    -- ^ the index of the question to ask next; the questions, this one
+    -- included, that settle the formula whatever the answers, when each next
+    -- question is the one this plan picks; and the same for the answers that
+    -- settle it soonest
+  deriving stock (Eq, Show)
+
+-- | The question to ask next so that the formula is settled after the fewest
+-- questions in the worst case.
+--
+-- A question is a list of answers, each binding some variables; a single
+-- variable is the question @[{v: True}, {v: False}]@, and a choice among
+-- lanes binds all of its variables in each answer. A question is open while
+-- the formula still depends on one of its variables. The cost of a formula is
+-- 0 once it is settled, and otherwise the least, over its open questions, of
+-- one more than the greatest cost of the formulas its answers leave. Ties go
+-- to the question whose luckiest answer settles the formula soonest, and then
+-- to the earlier question in the list. Answers that disagree with a known
+-- binding are dropped.
+--
+-- Each restricted formula is solved once (a BDD node is canonical). Past the
+-- budget the search stops and says so.
+planRoute :: (Ord v) => RouteBudget -> CompiledDecisionQuery v -> Map v Bool -> [[Map v Bool]] -> RouteResult
+planRoute = planRouteWith Set.empty
+
+-- | 'planRoute', where a formula that depends on nothing but these variables
+-- is settled too: they stand for outcomes that are neither TRUE nor FALSE
+-- (evaluation stops), and no question asks them.
+planRouteWith :: (Ord v) => Set v -> RouteBudget -> CompiledDecisionQuery v -> Map v Bool -> [[Map v Bool]] -> RouteResult
+planRouteWith sinks budget compiled known questions
+  | settled root bdd0 = RouteDecided
+  | Set.size (support root bdd0) > budget.maxSupport = RouteOverBudget
+  | otherwise = case solve root (RouteState bdd0 IntMap.empty 0) of
+      Just (Solved w b q, _) | q >= 0 -> RoutePlanned q w b
+      _ -> RouteOverBudget
+ where
+  toIdx m =
+    Map.fromList
+      [ (idx, b)
+      | (v, b) <- Map.toList m
+      , Just idx <- [Map.lookup v compiled.vToIdx]
+      ]
+  (root, bdd0) = restrictMany (toIdx known) compiled.root compiled.bdd
+
+  sinkIdx = Map.keysSet (toIdx (Map.fromSet (const False) sinks))
+  settled n bdd = isTerminal n || (not (Set.null sinkIdx) && support n bdd `Set.isSubsetOf` sinkIdx)
+
+  agrees answer = and [Map.lookup v known `elem` [Nothing, Just b] | (v, b) <- Map.toList answer]
+
+  qs :: [(Int, Set Int, [Map Int Bool])]
+  qs =
+    [ (qi, vars, answers)
+    | (qi, answers0) <- zip [0 ..] questions
+    , let answers = map toIdx (filter agrees answers0)
+    , let vars = Set.unions (map Map.keysSet answers)
+    , not (null answers)
+    , not (Set.null vars)
+    ]
+
+  solve :: NodeId -> RouteState -> Maybe (Solved, RouteState)
+  solve n st
+    | settled n st.rsBdd = Just (Solved 0 0 (-1), st)
+    | Just r <- IntMap.lookup n st.rsMemo = Just (r, st)
+    | st.rsStates >= budget.maxStates = Nothing
+    | otherwise =
+        let sup = support n st.rsBdd
+            open = [q | q@(_, vars, _) <- qs, not (Set.disjoint vars sup)]
+         in case open of
+              [] -> Nothing
+              _ -> do
+                (best, st1) <- foldlM (tryQuestion n) (Nothing, st) open
+                r <- best
+                pure (r, st1 {rsMemo = IntMap.insert n r st1.rsMemo, rsStates = st1.rsStates + 1})
+
+  tryQuestion :: NodeId -> (Maybe Solved, RouteState) -> (Int, Set Int, [Map Int Bool]) -> Maybe (Maybe Solved, RouteState)
+  tryQuestion n (best, st) (qi, _, answers) = do
+    (costs, st') <- foldlM (tryAnswer n) ([], st) answers
+    let candidate = Solved (1 + maximum (map fst costs)) (1 + minimum (map snd costs)) qi
+    pure (Just (maybe candidate (better candidate) best), st')
+
+  tryAnswer :: NodeId -> ([(Int, Int)], RouteState) -> Map Int Bool -> Maybe ([(Int, Int)], RouteState)
+  tryAnswer n (acc, st) answer = do
+    let (n', bdd') = restrictMany answer n st.rsBdd
+    (Solved w b _, st') <- solve n' st {rsBdd = bdd'}
+    pure ((w, b) : acc, st')
+
+  better a b = if key a <= key b then a else b
+  key (Solved w b q) = (w, b, q)
+
+  foldlM f z xs = foldl' (\acc x -> acc >>= \a -> f a x) (Just z) xs
+
+-- | The worst-case cost, the best-case cost, and the question that achieves
+-- them (-1 for a settled formula).
+data Solved = Solved !Int !Int !Int
+
+data RouteState = RouteState
+  { rsBdd :: !Bdd
+  , rsMemo :: !(IntMap Solved)
+  , rsStates :: !Int
+  }
