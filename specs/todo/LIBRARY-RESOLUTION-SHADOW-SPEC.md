@@ -689,4 +689,4 @@ Ruled by Meng 2026-12-19: `jl4-service` keeps the wrapper's read of the directiv
 A bundle posted straight to `/deployments` whose imported module's only errors are names it reads and never declares is therefore still deployed, because the deploy tolerates those errors, and a call that reads such a name still answers `Internal error: ... is not in scope.`
 That is the service's behaviour from before #877, not a gap #877 opens.
 A separate change on `unstable` is to answer one plain 422 that names the name and its module for every call that reaches a name the deploy tolerated as out of scope, in the file itself or in an import, with no refusal at deploy, in keeping with the ruling of 2026-10-12 on an `IMPORT` that resolves to nothing (§10).
-It is not built, and its wording and code are not ruled.
+It is not built, and its wording and code are left to that change.
