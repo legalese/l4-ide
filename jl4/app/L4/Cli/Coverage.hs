@@ -26,8 +26,13 @@
 --
 -- Candidates come from a fixed set ('sampleValues': each literal the cover
 -- points reach, one either side of it, zero; both Booleans; every
--- constructor), so the witnesses do not depend on which solver, or which
--- version of it, is installed.
+-- constructor; for a DATE, the dates the cover points write as
+-- @DATE_FROM_DMY@, the day either side of each, and a fixed list about leap
+-- days, the ends of months and years, and year 0 and before it), so the
+-- witnesses do not depend on which solver, or which version of it, is
+-- installed.
+-- Which dates are read is 'ceReadDates': the standalone report reads a DATE
+-- (and no day number), the Catala witness gate does not.
 --
 -- __Leaf level, and when it is not used.__ The cross over leaves is the
 -- finer model, and it is used unless one of these holds, in which case the
@@ -114,6 +119,10 @@ data CoverEnv ans = CoverEnv
   , ceFallbackOnUndecided :: Bool
     -- ^ cover at rung level when the leaf cross leaves any bucket undecided,
     -- for a caller that needs every bucket decided (the Catala gate)
+  , ceReadDates :: Bool
+    -- ^ read a DATE ('AtomsReadDates'), which the standalone report does; the Catala
+    -- gate does not, because its lowering has no counterpart for the date a
+    -- witness is written as (@DATE_FROM_DMY@). Neither reads a day number.
   }
 
 -- | One decision to cover: its rungs, the conditions it branches on.
@@ -196,6 +205,8 @@ coverTargetWith ce t
   mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
   env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
 
+  atomDates = if ce.ceReadDates then AtomsReadDates else AtomsRefuseDates
+
   paramOf ((given, mty), mapp) = do
     ty <- mty
     let extra = [ a | Just a <- [mapp], getUnique a /= getUnique given ]
@@ -212,7 +223,7 @@ coverTargetWith ce t
   rungLevel params why
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " atomic conditions, past the witness gate's limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env params t.ctRungs of
+    | otherwise = case lowerAtoms env atomDates params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search params rungPoints space Nothing
@@ -224,7 +235,7 @@ coverTargetWith ce t
       | null pts -> pure (Left "the rungs have no condition to cover")
       | length pts > atomLimit ->
           pure (Left (tshow (length pts) <> " leaf conditions, past the limit of " <> tshow atomLimit))
-      | otherwise -> case lowerAtoms env params (map (.cpExpr) pts) of
+      | otherwise -> case lowerAtoms env atomDates params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
             r <- search params pts space (Just t.ctRungs)

@@ -74,9 +74,15 @@
 -- can a rule of the user's) is a point where the question is not defined, and a solver's
 -- model there is reported @unknown@, and not @refuted@ ('L4.Cli.Prove'): see "Refusals"
 -- below.
--- A DATE is lowered only for @l4 prove@: the lowering that @l4 coverage@ and the
--- Catala witness gate share ('lowerAtoms') refuses it, so that what they report
--- does not move.
+-- @l4 prove@ reads a DATE and a day number. The lowering that @l4 coverage@ and the Catala
+-- witness gate share ('lowerAtoms') is asked which of the two it may read ('AtomDates'): @l4
+-- coverage@ reads a DATE, and the Catala witness gate refuses it, so that what it reports does not
+-- move. Neither reads a day number (@DATE_SERIAL@ outside the comparison of two dates, @DATE_FROM_SERIAL@,
+-- the library's @Date@ and so its @YMD@): each is refused by name, as it was. Where @l4 coverage@
+-- reads a DATE, the script says what @l4 prove@'s says of one (every date the solver chooses is a
+-- real one, a FLOOR and a MODULO by a literal are written in the Ints, the sample points include the
+-- dates a rule writes), and no more: a script of @l4 coverage@ holds none of the symbols that
+-- 'dayNumberDeclarations' declares.
 --
 -- == Refusals
 --
@@ -129,6 +135,7 @@ module L4.Prove.Lower
   , lowerObligation
   , lowerSatisfiable
   , AtomSpace (..)
+  , AtomDates (..)
   , lowerAtoms
   , assumesReadBy
   , liftModelValue
@@ -417,11 +424,16 @@ data LState = LState
     -- ^ a DATE is reached, so the script declares the sort of dates and what
     -- reads one: a script that reaches none is what it was before dates
   , lsNoDates   :: !Bool
-    -- ^ DATE is refused ('lowerAtoms')
+    -- ^ DATE is refused ('lowerAtoms', 'AtomsRefuseDates')
+  , lsNoDays    :: !Bool
+    -- ^ a day number is refused ('lowerAtoms'): @DATE_SERIAL@ and @DATE_FROM_SERIAL@ outside
+    -- the comparison of two dates, and the library's @Date@ and what reaches it, are read
+    -- as written, and so refused by name
   , lsAtoms     :: !Bool
     -- ^ what @l4 coverage@ and the Catala witness gate may lower, which is what
     -- they could before a REFUSE was, and before a MAYBE or a parametric type was
-    -- ('lowerAtoms'): each of the three stops the lowering
+    -- ('lowerAtoms'): each of the three stops the lowering. (Dates are asked
+    -- of 'lowerAtoms' by its caller: 'lsNoDates', 'lsNoDays'.)
   , lsInstKeys  :: !(Map InstInfo Unique)
     -- ^ the datatype of each instance of a type that takes a parameter, by what it is
   , lsInstOf    :: !(Map Unique InstInfo)
@@ -569,7 +581,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False []
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -680,12 +692,38 @@ data AtomSpace = AtomSpace
     -- truth values, every atom defined: @unsat@ means no input does
   }
 
+-- | What 'lowerAtoms' may read of dates. Neither reads a day number.
+data AtomDates
+  = AtomsReadDates
+    -- ^ @l4 coverage@: the DATE sort, @DATE_FROM_DMY@, @DATE_DAY@, @DATE_MONTH@ and
+    -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
+    -- date ('dayNumberOperands'), which is read with no day number
+  | AtomsRefuseDates
+    -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
+    -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
+    -- form a witness date is written in
+  deriving stock (Eq, Show)
+
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
 -- app-form argument can be two 'Unique's for one parameter) and its type.
-lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
-lowerAtoms env params written = do
+--
+-- A script that reaches no date is what it was before dates were read here: it holds
+-- none of what a date adds, and is written once. One that reaches a date is written
+-- twice, as 'lowerAsking' writes one (whether it reaches a date, and so whether a FLOOR
+-- and a MODULO by a literal are written in the Ints, is known only at the end of the
+-- first), asserts that every date the solver may choose is a real one ('wellFormed'),
+-- and refuses a DATE inside a type that contains itself ('wfPlan'); the dates the rules
+-- write are what the sampler draws from ('obDates'). It does not state the facts of day
+-- numbers ('dayFacts'), because it reads none ('lsNoDays').
+lowerAtoms :: ProveEnv -> AtomDates -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtoms env dates params written = do
   let atoms = elaborateExprs written
-  (ts, st) <- runStateT (go atoms) emptyState { lsNoDates = True, lsAtoms = True }
+      start = emptyState { lsNoDates = dates == AtomsRefuseDates, lsNoDays = True, lsAtoms = True }
+  once <- runStateT (go atoms) start
+  (ts, st) <- if (snd once).lsDates then runStateT (go atoms) start { lsDates = True } else pure once
+  -- the types that hold a date and are chosen by the solver must not contain
+  -- themselves: what makes a date a real one is written once for each of them
+  _ <- wfPlan st
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
@@ -693,12 +731,13 @@ lowerAtoms env params written = do
       script bs =
         renderScript $
           preamble st
+          <> wellFormed st
           <> [ SList [Atom "assert", sAnd (map (.def) ts)] ]
           <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
           <> [ SList [Atom "check-sat"]
              , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
   pure AtomSpace
-    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) []
+    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) (Set.toList st.lsDateLits)
     , asScript = script
     }
  where
@@ -1499,7 +1538,8 @@ wellFormed st =
 -- text, the ledger, or another time: every built-in whose type mentions a DATE
 -- and that is not lowered, with what to say of it. (@DATE_SERIAL@ and
 -- @DATE_FROM_SERIAL@ are lowered since 2026-12-18, see 'dayNumberDeclarations';
--- where DATE is refused ('lowerAtoms'), they are refused with these.)
+-- where day numbers are refused ('lowerAtoms'), they are refused with these. These
+-- are refused by name wherever 'lowerAtoms' lowers, whatever dates it reads.)
 dateRefusals :: [(Unique, Text)]
 dateRefusals =
   [ (TC.dateFromTextUnique, "DATEVALUE (text read as a date)")
@@ -1958,8 +1998,23 @@ lowerNode env cx = \case
         when days $ recordFact (SList [Atom olemmaFn, da.val, db.val])
         pure (term (dateCompare op da.val db.val) (sAnd [da.def, db.def]) SBool)
       Nothing -> do
-        ta <- real a; tb <- real b
-        pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
+        ta0 <- go a
+        if ta0.srt == SDate
+          -- two dates, in the order the evaluator gives them (year, month, day). A comparison
+          -- that is read back as its operator ('carameliseNode', which the ladder diagram
+          -- applies to the conditions `l4 coverage` takes as cover points) is no longer the
+          -- call of the overload at DATE that 'dayNumberOperands' recognises
+          then do
+            tb <- go b >>= asSort env SDate
+            unless (tb.srt == SDate) $ refuse "out of fragment: a comparison of a DATE and a non-DATE"
+            days <- gets (.lsDays)
+            when days $ recordFact (SList [Atom olemmaFn, ta0.val, tb.val])
+            pure (term (dateCompare op ta0.val tb.val) (sAnd [ta0.def, tb.def]) SBool)
+          else do
+            ta <- asSort env SReal ta0
+            unless (ta.srt == SReal) $ refuse "out of fragment: arithmetic on a non-NUMBER"
+            tb <- real b
+            pure (term (SList [Atom op, ta.val, tb.val]) (sAnd [ta.def, tb.def]) SBool)
 
   -- The comparison of two dates is not a built-in. daydate.l4 gives each of
   -- @<=@, @<@, @>=@, @>@ an overload at DATE, and each is the comparison of
@@ -2272,8 +2327,11 @@ lowerApp env cx r args
   | Just _ <- Map.lookup u env.peSels, [e] <- args = lowerExpr env cx (Proj emptyAnno e r)
   | Just d <- Map.lookup u env.peDecides = do
       noDates <- gets (.lsNoDates)
+      noDays <- gets (.lsNoDays)
       case args of
-        [a, b, c] | Set.member u env.peDateLibrary, not noDates -> libraryDate a b c
+        -- the closed form of the library's Date is a day number: where one is refused,
+        -- Date is read as it is written, and so refused where it reaches DATE_FROM_SERIAL
+        [a, b, c] | Set.member u env.peDateLibrary, not noDates, not noDays -> libraryDate a b c
         _ -> callDecide d
   | otherwise = builtin
  where
@@ -2406,16 +2464,22 @@ lowerApp env cx r args
 
   -- The checker resolves an infix operator to a call of its built-in; read it
   -- back as the operator, so there is one lowering of each.
-  -- Where DATE is refused ('lowerAtoms'), a built-in of dates is refused as any
+  -- Where dates are refused ('lowerAtoms'), a built-in of dates is refused as any
   -- other call is, as it was before dates were lowered: what `l4 coverage` and
-  -- the Catala witness gate report does not move.
+  -- the Catala witness gate report does not move. Which is refused follows what
+  -- each is asked to read: DATE_FROM_DMY and the three that read a field of a date
+  -- where a DATE is, the two of day numbers where a day number is, and, wherever
+  -- the lowering is the one of `l4 coverage` and the gate ('lsAtoms'), every built-in
+  -- that reads the clock, text, the ledger or another time ('dateRefusals').
   builtin = do
     noDates <- gets (.lsNoDates)
+    noDays <- gets (.lsNoDays)
     atoms <- gets (.lsAtoms)
-    if noDates && u `elem` (TC.dateFromDMYUnique : TC.dateDayUnique : TC.dateMonthUnique : TC.dateYearUnique
-                              : TC.dateSerialUnique : TC.dateFromSerialUnique : map fst dateRefusals)
+    if (noDates && u `elem` [TC.dateFromDMYUnique, TC.dateDayUnique, TC.dateMonthUnique, TC.dateYearUnique])
+       || (noDays && u `elem` [TC.dateSerialUnique, TC.dateFromSerialUnique])
+       || (atoms && u `elem` map fst dateRefusals)
       then refuse ("out of fragment: a call to `" <> nameOf r <> "`")
-      -- Where DATE and MAYBE are fenced off ('lowerAtoms') they are calls to a
+      -- Where MAYBE is fenced off ('lowerAtoms') NOTHING and JUST are calls to a
       -- built-in the lowering does not read, as they were.
       else if not atoms && u == TC.nothingUnique && null args then pendingCtor TC.maybeUnique TC.nothingUnique
       else if not atoms && u == TC.justUnique then justTerm
@@ -2587,11 +2651,11 @@ defineDecideAt env (MkDecide _ _ (MkAppForm _ dr params _) body) tenv instSorts 
       modify \st -> st { lsActive = u : st.lsActive }
       atoms <- gets (.lsAtoms)
       (t, facts) <- inFactScope $ case body of
-        -- Where DATE and REFUSE are fenced off ('lowerAtoms': `l4 coverage` and the
-        -- Catala witness gate), a rule that is a REFUSE and takes no input stops the
+        -- Where REFUSE is fenced off ('lowerAtoms': `l4 coverage` and the Catala witness
+        -- gate), a rule that is a REFUSE and takes no input stops the
         -- lowering as it did before a REFUSE was lowered: with the reason for its
-        -- declared sort if that is one the lowering cannot read (a STRING, a DATE),
-        -- and with "this kind of expression" otherwise.
+        -- declared sort if that is one the lowering cannot read (a STRING, and a DATE
+        -- where dates are refused), and with "this kind of expression" otherwise.
         Refuse {} | null params, atoms -> do
           _ <- maybe (refuse "out of fragment: this kind of expression") (sortOfIn env tenv) resultTy
           refuse "out of fragment: this kind of expression"

@@ -1,0 +1,29 @@
+-- A REFUSE of a date. `l4 prove` reads one as a point where the question is not decided, and `l4 coverage`
+-- does not (a DATE is read, a REFUSE is still refused): a rule that gives a date only for some inputs, and a
+-- rule that never gives one, each stop the decision that calls it.
+IMPORT daydate
+
+GIVEN flag IS A BOOLEAN
+      d IS A DATE
+GIVETH A DATE
+`the date to use` flag d MEANS
+  IF flag THEN d ELSE REFUSE "no date to use without the flag"
+
+GIVETH A DATE
+`no date at all` MEANS REFUSE "no date at all"
+
+GIVEN flag IS A BOOLEAN
+      d IS A DATE
+GIVETH A BOOLEAN
+`late by the date to use` flag d MEANS
+  `the date to use` flag d AT LEAST DATE_FROM_DMY 1 1 2020
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`late by no date at all` d MEANS
+  d AT LEAST `no date at all`
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`late and not refused` d MEANS
+  d AT LEAST DATE_FROM_DMY 1 1 2020

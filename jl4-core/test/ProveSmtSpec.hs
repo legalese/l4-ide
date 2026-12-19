@@ -19,12 +19,12 @@ import qualified Data.Set as Set
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.Lower
-  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
   , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Annotation (emptyAnno)
-import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, Name (..), RawName (..), Resolved (..), Type' (..), Unique (..), getOriginal, getUnique, rawName)
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), GivenSig (..), Lit (..), Module, Name (..), OptionallyTypedName (..), RawName (..), Resolved (..), Type' (..), TypeSig (..), Unique (..), foldTopLevelDecides, getOriginal, getUnique, rawName)
 import L4.TypeCheck.Types (CheckResult (..))
 import qualified L4.TypeCheck.Environment as TC
 
@@ -146,11 +146,133 @@ spec = describe "L4.Prove.Smt" $ do
         ty = TyApp emptyAnno pair [TyApp emptyAnno TC.numberRef [], TyApp emptyAnno TC.booleanRef []]
         maybeTy = TyApp emptyAnno TC.maybeRef [TyApp emptyAnno TC.numberRef []]
         env = error "the environment was looked at" :: ProveEnv
-        refusal params = case lowerAtoms env params [] of
+        refusal params = case lowerAtoms env AtomsRefuseDates params [] of
           Left why -> why
           Right _ -> "lowered"
     refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
     refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
+
+  -- `l4 coverage` reads a DATE, and the Catala witness gate does not (decided by Claude 2026-12-19, pending
+  -- Meng's review: a flag, `AtomDates`, that `lowerAtoms` is asked). What a script says where dates are read is
+  -- what `l4 prove`'s says of one, and no more: no day number is read, so none of the symbols of one is in it.
+  describe "lowerAtoms" $ do
+    -- the decision of this name in the program, its conditions (a conjunction, split) and the script for a
+    -- combination of their truth values
+    let decisionOf src name = do
+          (env, m) <- checkedEnv src
+          case [ d | d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) m, rawName (getOriginal r) == NormalName name ] of
+            [MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) _) _ body] ->
+              pure (env, [ ([n], ty) | MkOptionallyTypedName _ n (Just ty) _ <- givens ], conjuncts body)
+            ds -> expectationFailure ("expected one decision named " <> show name <> ", found " <> show (length ds)) >> fail "no decision"
+        conjuncts = \case
+          And _ a b -> conjuncts a <> conjuncts b
+          e -> [e]
+        atoms dates src name = do
+          (env, params, cs) <- decisionOf src name
+          pure (lowerAtoms env dates params cs, length cs)
+        script dates src name = do
+          (r, n) <- atoms dates src name
+          pure (fmap (\sp -> (sp, sp.asScript (replicate n True))) r)
+        scriptOf dates src name = script dates src name >>= \case
+          Right (_, t) -> pure t
+          Left why -> expectationFailure ("refused: " <> Text.unpack why) >> fail "refused"
+        dayNumberSymbols = ["l4.serialI", "l4.serial|", "l4.civil", "l4.dfcI", "l4.sdef", "l4.cdef", "l4.olemma", "l4.dmy"]
+        dated = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "GIVEN d IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "`dated` d MEANS"
+          , "  DATE_YEAR d MODULO 4 EQUALS 0"
+          , "  AND FLOOR (DATE_YEAR d DIVIDED BY 100) EQUALS 19"
+          , "  AND d AT LEAST DATE_FROM_DMY 1 1 2013"
+          , "  AND DATE_MONTH d EQUALS 2" ]
+
+    it "asserts that every date the solver chooses is a real one, and writes a FLOOR and a MODULO by a literal in the Ints" $ do
+      t <- scriptOf AtomsReadDates dated "dated"
+      t `shouldSatisfy` Text.isInfixOf "(assert (|l4.wfdate| |l4_d|))"
+      -- MODULO and FLOOR of a quotient by a literal, in the Ints (the second pass: the first atom is lowered before a date is reached)
+      t `shouldSatisfy` Text.isInfixOf "(mod (to_int"
+      t `shouldSatisfy` Text.isInfixOf "(div (to_int"
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ (|l4.year|"
+
+    it "writes a FLOOR and a MODULO that come before the first date in the Ints too: the lowering is made twice" $ do
+      -- no input is a date, so whether the script reaches one is known only when the first atom has been lowered
+      let late = Text.unlines
+            [ "GIVEN n IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "`late` n MEANS"
+            , "  FLOOR (n DIVIDED BY 100) EQUALS 19"
+            , "  AND n MODULO 4 EQUALS 0"
+            , "  AND DATE_YEAR (DATE_FROM_DMY 1 1 n) EQUALS 2000" ]
+      t <- scriptOf AtomsReadDates late "late"
+      t `shouldSatisfy` Text.isInfixOf "(div (to_int |l4_n|) 100)"
+      t `shouldSatisfy` Text.isInfixOf "(mod (to_int |l4_n|) 4)"
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+
+    it "writes no symbol of a day number, and the dates a rule writes are what the sampler draws from" $ do
+      Right (sp, t) <- script AtomsReadDates dated "dated"
+      forM_ dayNumberSymbols \symbol -> t `shouldNotSatisfy` Text.isInfixOf symbol
+      sp.asSpace.obDates `shouldBe` [(1, 1, 2013)]
+      -- the order of two dates is the order of their fields, with no day number
+      t `shouldSatisfy` Text.isInfixOf "|l4.datele|"
+
+    it "refuses a DATE and the built-ins of dates with the words it had, where dates are refused" $ do
+      let refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
+      refusal AtomsRefuseDates dated "dated" >>= (`shouldBe` "out of fragment: DATE")
+      -- a date read only through DATE_FROM_DMY, with no input that is one
+      let built = "GIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`built` n MEANS DATE_YEAR (DATE_FROM_DMY 1 1 n) EQUALS 2000\n"
+      refusal AtomsRefuseDates built "built" >>= (`shouldBe` "out of fragment: a call to `DATE_YEAR`")
+      -- and the same decision is read where dates are
+      refusal AtomsReadDates built "built" >>= (`shouldBe` "lowered")
+
+    it "refuses a day number by name, where dates are read as where they are refused" $ do
+      let serial = "GIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`serial` n MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 2000) AT LEAST n\n"
+          fromSerial = "IMPORT daydate\n\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`from serial` n MEANS DATE_FROM_SERIAL n EQUALS DATE_FROM_SERIAL n\n"
+          refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
+      refusal AtomsReadDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
+      refusal AtomsReadDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+      refusal AtomsRefuseDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
+      refusal AtomsRefuseDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+
+    it "writes the script it wrote before for a decision that reaches no date, whichever it is asked" $ do
+      let plain = Text.unlines
+            [ "GIVEN n IS A NUMBER"
+            , "      flag IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "`plain` n flag MEANS"
+            , "  n MODULO 4 EQUALS 0"
+            , "  AND FLOOR (n DIVIDED BY 100) EQUALS 19"
+            , "  AND flag" ]
+      readT <- scriptOf AtomsReadDates plain "plain"
+      refuseT <- scriptOf AtomsRefuseDates plain "plain"
+      readT `shouldBe` refuseT
+      -- as it was: Reals throughout, no date sort, nothing about the well-formedness of a date
+      readT `shouldNotSatisfy` Text.isInfixOf "l4.Date"
+      readT `shouldNotSatisfy` Text.isInfixOf "wfdate"
+      readT `shouldSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+
+    it "offers 19 dates where a rule writes none, and 22 where it writes one" $ do
+      -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
+      let candidates written = length (sampleValues (Obligation [] [] Map.empty Nothing [] Set.empty written) SDate)
+      candidates [] `shouldBe` 19
+      candidates [(1, 1, 2013)] `shouldBe` 22
+
+    it "refuses a DATE inside a type that contains itself, as `l4 prove` does" $ do
+      let chain = Text.unlines
+            [ "DECLARE Chain IS ONE OF"
+            , "  Last HAS `ends on` IS A DATE"
+            , "  Link HAS `rest` IS A Chain"
+            , ""
+            , "GIVEN c IS A Chain"
+            , "GIVETH A BOOLEAN"
+            , "`chained` c MEANS"
+            , "  CONSIDER c"
+            , "  WHEN Last d THEN DATE_YEAR d AT LEAST 2000"
+            , "  WHEN Link r THEN TRUE" ]
+      (r, _) <- atoms AtomsReadDates chain "chained"
+      either id (const "lowered") r `shouldBe` "out of fragment: a DATE inside a type that contains itself"
 
   -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
   -- 'normalisedText'; what the names in it are bound to is tested below): the

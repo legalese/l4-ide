@@ -62,7 +62,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture,
   polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture,
   refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, refuseLocalChainFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture,
-  datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
+  datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesCatalaGateOrderFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
 datesRecordsFixture  = fixtureDir </> "prove" </> "dates-records.l4"
@@ -97,6 +97,7 @@ datesCoverageFromSerialFixture = fixtureDir </> "prove" </> "dates-coverage-from
 datesCoverageSerialFixture = fixtureDir </> "prove" </> "dates-coverage-serial.l4"
 datesCatalaGateFixture = fixtureDir </> "prove" </> "dates-catala-gate.l4"
 datesCatalaGateSerialFixture = fixtureDir </> "prove" </> "dates-catala-gate-serial.l4"
+datesCatalaGateOrderFixture = fixtureDir </> "prove" </> "dates-catala-gate-order.l4"
 datesManyCallsFixture = fixtureDir </> "prove" </> "dates-many-calls.l4"
 expectedOrderScript = fixtureDir </> "prove" </> "expected-scripts" </> "dates-order-14-1.smt2"
 refuseImportedFixture = fixtureDir </> "prove" </> "refuse-imported" </> "main.l4"
@@ -207,7 +208,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
            , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture
-           , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript
+           , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesCatalaGateOrderFixture, datesManyCallsFixture, expectedOrderScript
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflib.l4"
@@ -2049,15 +2050,20 @@ datesSpec bin = describe "dates" $ do
       script `shouldSatisfy` ("(|l4fact_the date numbered| (+ |l4_n| 1.0))" `isInfixOf`)
       script `shouldSatisfy` ("(|l4fact_the date numbered| |l4_n|)" `isInfixOf`)
 
-  -- Only `l4 prove` reads a DATE or a day number. `l4 coverage` and the Catala witness gate
-  -- share a lowering that refuses both, so what they report is what it was (the same words
-  -- as an older `l4` build (version `dev`) gives this file, compared 2026-12-18).
-  it "leaves `l4 coverage` refusing a DATE and a day number, as it did" $ do
+  -- `l4 prove` reads a DATE and a day number; `l4 coverage` reads a DATE and not a day number (the report of what it
+  -- reads is in CliTest.CoverageDates), and the Catala witness gate reads neither. A decision of a day number that
+  -- `l4 coverage` is asked about is refused where it reads the day number, by name, and the date it is asked of is read:
+  -- before 2026-12-19 each of the three was refused at its DATE, as `out of fragment: DATE`, the words an older `l4` build
+  -- (version `dev`) gives the same file. YMD is the library's, which reaches DATE_FROM_SERIAL.
+  it "leaves `l4 coverage` refusing a day number by name, where a DATE is read" $ do
     Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
     code `shouldBe` ExitFailure 3
     sout `shouldSatisfy` ("Decision `is late`" `isInfixOf`)
-    sout `shouldSatisfy` ("NOT COVERED: out of fragment: DATE." `isInfixOf`)
-    sout `shouldSatisfy` ("NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
+    -- a DATE input, and a day number compared with a number: refused at the day number, and not at the DATE
+    sout `shouldSatisfy` ("Decision `is late`  (dates-day-numbers-coverage.l4:5:1-7:48)\n  NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
+    sout `shouldSatisfy` ("Decision `is a late number`  (dates-day-numbers-coverage.l4:9:1-11:76)\n  NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
+    -- the library's YMD reaches Date, whose head is DATE_FROM_SERIAL
+    sout `shouldSatisfy` ("Decision `is a late day`  (dates-day-numbers-coverage.l4:13:1-15:47)\n  NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`." `isInfixOf`)
     sout `shouldSatisfy` ("Coverage: NOTHING COVERED; NOT COVERED: `is late`, `is a late number`, `is a late day`." `isInfixOf`)
 
   -- What `l4 prove` compares is, first, the printed text of each definition: a name is one thing (its
@@ -2658,13 +2664,20 @@ datesSpec bin = describe "dates" $ do
       sout `shouldSatisfy` (("NOT COVERED: out of fragment: a call to `" <> builtin <> "`.") `isInfixOf`)
 
   -- The Catala witness gate shares that lowering (`lowerAtoms`), and refuses a DATE and each day-number
-  -- built-in by name, as `l4 coverage` does: each ladder keeps the exhaustive grid and the gate says why.
-  -- (The Catala lowering has no counterpart for a day number, so the export of the second file then fails,
-  -- after the gate has run and said so.)
+  -- built-in by name, which `l4 coverage` no longer does for a DATE: each ladder keeps the exhaustive grid and the gate
+  -- says why. (The Catala lowering has no counterpart for a day number, so the export of the second file then fails,
+  -- after the gate has run and said so, and has none for DATE_FROM_DMY, the form a witness date is written in.)
+  -- The words, the standard output and the exit status of the export are those of the `l4` build before `l4 coverage`
+  -- read a DATE, for each of 23 files (compared 2026-12-19: the amendment of that date to R-V7 of the verification
+  -- spec lists them).
   it "leaves the Catala witness gate refusing a DATE and each day-number built-in, and keeping the exhaustive grid" $ do
     Output code _ serr <- runL4 bin ["export", "catala", datesCatalaGateFixture]
     code `shouldBe` ExitSuccess
     serr `shouldSatisfy` ("no witness gate for `rate by year` (out of fragment: DATE); its ladder keeps the exhaustive grid" `isInfixOf`)
+    -- a ladder over the order of a date and two dates written as the library's YMD
+    Output codeO _ serrO <- runL4 bin ["export", "catala", datesCatalaGateOrderFixture]
+    codeO `shouldBe` ExitSuccess
+    serrO `shouldSatisfy` ("no witness gate for `rate by date` (out of fragment: DATE); its ladder keeps the exhaustive grid" `isInfixOf`)
     Output code' _ serr' <- runL4 bin ["export", "catala", datesCatalaGateSerialFixture]
     code' `shouldBe` ExitFailure 1
     forM_ [("fee by day number", "DATE_SERIAL"), ("fee by date of a day number", "DATE_FROM_SERIAL")] \(decision, builtin) ->

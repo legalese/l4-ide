@@ -95,6 +95,21 @@ coverageBound =
     , "  else checks it. UNDECIDED is neither, with its reason, and is never"
     , "  counted as covered."
     , ""
+    , "  A DATE is a day, a month and a year, and the solver chooses only dates"
+    , "  of the Gregorian calendar, in any year, as the evaluator reads one. A"
+    , "  date input is tried at 29 February 2000 and 1 January of year 0, the"
+    , "  dates the rule writes as DATE_FROM_DMY and the day either side of each,"
+    , "  and a fixed list of dates about leap days, the ends of months and"
+    , "  years, 1900 and 2000, and year 0 and the years before it (19 dates in"
+    , "  all where the rule writes none); a date input that no condition reads"
+    , "  is tried at several of them, not at one value. Read: the DATE sort,"
+    , "  DATE_FROM_DMY, DATE_DAY, DATE_MONTH, DATE_YEAR, and the order and"
+    , "  equality of two dates. A decision that reaches anything else of dates"
+    , "  is not covered, and the reason names it: a day number (DATE_SERIAL,"
+    , "  except in the comparison of two dates; DATE_FROM_SERIAL, so also the"
+    , "  library's Date and YMD, a date plus days, the days between two dates),"
+    , "  the clock, text read as a date, TIME and DATETIME."
+    , ""
     -- The next paragraph came after the example run that was ruled on, and
     -- was ruled separately (CROSSWORD).
     , "  An input that no condition reads is tried at one value only (zero, for"
@@ -206,7 +221,8 @@ coverageWith opts evalConfig = do
             { ceEval = evalConfig, ceTc = tc, ceImportEnv = importEnv
             , ceSolver = msolver, ceSolverSecs = opts.covTimeout
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
-            , ceFallbackOnUndecided = False }
+            , ceFallbackOnUndecided = False
+            , ceReadDates = True }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do
