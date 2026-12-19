@@ -31,6 +31,7 @@ executable l4
     jl4-core,
     jl4-lsp,
     aeson,
+    aeson-pretty,
     attoparsec,
     bytestring,
     cassava,
@@ -66,6 +67,7 @@ executable l4
     L4.Cli.Deploy
     L4.Cli.Format
     L4.Cli.Install
+    L4.Cli.Lts
     L4.Cli.Nlg
     L4.Cli.Prove
     L4.Cli.Render
@@ -117,6 +119,7 @@ test-suite jl4-test
     aeson-pretty,
     bytestring,
     containers,
+    directory,
     Glob,
     filepath,
     hspec,
