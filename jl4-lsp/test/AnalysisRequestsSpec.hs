@@ -154,6 +154,23 @@ refuseAndMaybe = Text.unlines
   , "#ASSERT (m EQUALS NOTHING) OR (m EQUALS m)"
   ]
 
+-- | l4-cli-test's @dates-big-month.l4@: the first #ASSERT holds at every month;
+-- the second is false only at a month of a million or more, where the
+-- evaluator stops at its limit of recursion depth (or, in the editor, at a
+-- budget or at the request's timeout, whichever comes first), so it is
+-- unknown, as in @l4 prove@, and not an encoding defect.
+bigMonth :: Text
+bigMonth = Text.unlines
+  [ "IMPORT daydate"
+  , ""
+  , "\xA7 `Big month`"
+  , "    GIVEN m IS A NUMBER"
+  , ""
+  , "#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES DATE_DAY (Date 1 m 2020) EQUALS 1"
+  , ""
+  , "#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES (m AT MOST 999999 OR DATE_DAY (Date 1 m 2020) EQUALS 2)"
+  ]
+
 -- | Whether the stand-in solver has started on a script, and is waiting,
 -- within the seconds: its @z3.alive@ is there.
 solverStartsWithin :: Server -> Int -> IO Bool
@@ -364,6 +381,21 @@ spec = describe "the analysis requests" do
         let report = reportText . snd =<< answer
         report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False ("out of fragment" `Text.isInfixOf`)
+
+    it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
+      withRealSolver \server -> do
+        open server "rules" 1 bigMonth
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (120 :: Int)]
+        answer <- nextAnswer server 300
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        -- the editor's report says DEFECT where l4 prove says ENCODING DEFECT
+        report `shouldSatisfy` maybe False (not . ("DEFECT" `Text.isInfixOf`))
+        -- the stop is the recursion depth: on truenas, 2026-12-19, the whole
+        -- example took 19 s; the request allows 120 s, so that a slower
+        -- machine reaches the depth before the editor's own time-out
+        report `shouldSatisfy` maybe False ("the evaluator stopped at a limit there before it could say: Stack overflow" `Text.isInfixOf`)
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do

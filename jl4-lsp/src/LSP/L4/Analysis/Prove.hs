@@ -101,7 +101,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import L4.Print (prettyLayout)
@@ -459,6 +459,12 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
   Just (Assertion (Errored (UserEvalException (Stuck (t :| _))))) ->
     Left (Unknown ("the evaluator is stuck on " <> termName t
                    <> ", which is not among the inputs this assertion reads"))
+  -- A limit is not the evaluator's answer: it stopped before it had one, as
+  -- `l4 prove` says (carried by the sync of 2026-12-19).
+  Just (Assertion (Errored exc))
+    | isLimitStop exc ->
+        Left (Unknown ("the evaluator stopped at a limit before it could decide it: "
+                       <> oneLine (Text.unlines (prettyEvalException exc))))
   Just (Assertion (Errored exc)) -> Left (Evaluated OError (oneLine (Text.unlines (prettyEvalException exc))))
   Just (Reduction _) -> Left (Unknown "the evaluator reported this #ASSERT as an #EVAL")
   Nothing -> Left (Unknown "the evaluator reported no result for this #ASSERT")
@@ -737,6 +743,13 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
         Reduction (ReducedErrored (UserEvalException (Stuck (t :| _)))) -> EvOther (stuckOn (termName t))
         Reduction (ReducedUndetermined (t :| _)) -> EvOther (stuckOn (termName t))
         Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
+        -- A limit, or the evaluator's limit of recursion depth, is not an
+        -- answer about the assertion: the replay of such a point says unknown,
+        -- as `l4 prove` does (see 'isDepthStop'; carried by the sync of
+        -- 2026-12-19).
+        Reduction (ReducedErrored exc)
+          | isLimitStop exc || isDepthStop exc ->
+              EvStopped ("stopped at a limit there before it could say: " <> oneLine (Text.unlines (prettyEvalException exc)))
         -- A defect of the evaluator, which the lowering cannot model and an
         -- assertion cannot be said to raise: only errors a rule's author can
         -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
@@ -777,8 +790,18 @@ termName = \case
   TField t f _ -> termName t <> "'s `" <> nameToText (getOriginal f) <> "`"
   _ -> "an input"
 
--- | What the evaluator said at one point. 'EvStopped' is a timeout, which is
--- not an answer about the assertion.
+-- | Whether the evaluator stopped at its limit of recursion depth, which it
+-- reaches in the library's @Date@ at a month of about a million. As in
+-- @l4 prove@ ('L4.Cli.Prove.isDepthStop', decided by Claude 2026-12-18,
+-- pending Meng's review), that is the evaluator's limit and not an answer
+-- about the assertion.
+isDepthStop :: EvalException -> Bool
+isDepthStop = \case
+  UserEvalException (StackOverflow _) -> True
+  _ -> False
+
+-- | What the evaluator said at one point. 'EvStopped' is a timeout, a limit or
+-- the limit of recursion depth, none of which is an answer about the assertion.
 data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
 
 -- | What the solver's own values for the two parts of the assertion say about
