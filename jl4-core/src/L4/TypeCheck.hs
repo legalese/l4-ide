@@ -6211,8 +6211,9 @@ prettyCheckError (SuppliedComputedField fieldName) =
   , "Remove this field from the constructor."
   ]
 prettyCheckError (ActionPatternReference n referent) =
-  -- Wording ruled by Meng 2026-09-16 (PATTERN-REFERENCE-RULE-SPEC §4 R5): the fact,
-  -- the referent, and the one thing to do if a placeholder was meant. Nothing else.
+  -- The notice says the fact, the referent, and the one thing to do if a
+  -- placeholder was meant, and nothing else: the wording of
+  -- PATTERN-REFERENCE-RULE-SPEC §10, item 2.
   [ "In this action, " <> quotedName n <> " refers to"
   , ""
   , "  " <> prettyLayout referent <> definedAt (rangeOf referent)
