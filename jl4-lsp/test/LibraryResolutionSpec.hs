@@ -415,11 +415,12 @@ spec = around withSandbox $
         res <- resolveIn sb "zzmod"
         [ p | (_, FileCandidate _ p) <- res.existing ] `shouldBe` [rootCopy]
 
-      -- `Zzself.l4` that writes `IMPORT zzself` must not be offered itself, since either
-      -- suggested fix would make it import itself; it is set apart, so that
-      -- the messages can say that a module cannot import itself. Linux
-      -- evidence: the stand-in says yes, as a Mac does, and the file is still
-      -- refused, still not a near miss, and still recognised as the importer.
+      -- `Zzself.l4` that writes `IMPORT zzself` must not be offered itself,
+      -- since either suggested fix would make it import itself; it is set
+      -- apart, so that the messages can say that a module cannot import itself.
+      -- Linux evidence: the stand-in says yes, as a Mac does, and the file is
+      -- still refused, still not a near miss, and still recognised as the
+      -- importer.
       it "refuses the importing file under other capitals, and sets it apart from the near misses" $ \sb -> do
         self <- plant sb.siblingDir "Zzself"
         let resolveFrom probe = resolveLibraryWith probe AmbientLibraries sb.rootDir

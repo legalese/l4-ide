@@ -104,9 +104,8 @@ spec = describe "a file passed over because of its capitals, in the editor (#108
         hasSkippedVariantCode d
       other -> expectationFailure ("expected exactly one warning, got " <> show (map (._message) other))
 
-  -- The file passed over is
-  -- the importing file itself, so the editor's copy says what is true and
-  -- offers no fix that would make the file import itself.
+  -- The file passed over is the importing file itself, so the editor's copy
+  -- says what is true and offers no fix that would make the file import itself.
   it "says so when the file passed over is the importing file itself" $ do
     ds <- diagnosticsOfFile "self" "Math.l4" [("Math.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")]
     case warnings ds of

@@ -6696,9 +6696,8 @@ spec bin = do
   -- ... is not in scope. Please report this as a bug.", which buried the error
   -- in the import. Such a file is not evaluated at all now, as a file with an
   -- error of its own is not, and each command that evaluates says why it
-  -- stopped. The
-  -- controls, the same files over a clean import and a file over an import
-  -- that only warns, are still evaluated.
+  -- stopped. The controls, the same files over a clean import and a file over
+  -- an import that only warns, are still evaluated.
   describe "a file whose import has errors is not evaluated (#1025)" $ do
     mRepl <- runIO locateReplBinary
     mLsp <- runIO locateLspBinary
@@ -7639,12 +7638,12 @@ spec bin = do
         serr `shouldSatisfy` ("I could not find a module with this name: zzNothingLikeIt" `isInfixOf`)
         serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
 
-    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?"
-    -- would import itself (CLAUDE.md §5). It is told what is true instead.
-    -- macOS: an `l4` from before the rule loaded the file as its own
-    -- import and failed with a GraphException (measured on HFS+ for
-    -- `Zzself.l4` and for this `Foo.l4` on 2026-11-21 UTC, and on
-    -- APFS for `Zzself.l4`). Linux: the line is the evidence.
+    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?" would
+    -- import itself (CLAUDE.md §5). It is told what is true instead. macOS: an
+    -- `l4` from before the rule loaded the file as its own import and failed
+    -- with a GraphException (measured on HFS+ for `Zzself.l4` and for this
+    -- `Foo.l4` on 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line
+    -- is the evidence.
     it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
       sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
         absDir <- makeAbsolute dir

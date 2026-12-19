@@ -610,20 +610,19 @@ data FileTierAnswer
 -- Under 'EmbeddedStdlibOnly' the ladder is the embedded copy alone, whatever the
 -- environment and the working directory hold.
 --
--- __Capitals count__ (smucclaw/l4-ide#1080). A file tier holds the module only when its folder has an
--- entry spelled exactly @<modName>.l4@. The embedded tier and every in-memory
--- map already compared names exactly; the file tiers asked 'doesFileExist',
--- which a case-insensitive disk answers yes for any capitalisation, and the
--- hit was then loaded under the asked spelling. So on a Mac
--- @IMPORT dayDate@ found @daydate.l4@ through @JL4_LIBRARY_PATH@ or the XDG
+-- __Capitals count__ (smucclaw/l4-ide#1080). A file tier holds the module only
+-- when its folder has an entry spelled exactly @<modName>.l4@. The embedded
+-- tier and every in-memory map already compared names exactly; the file tiers
+-- asked 'doesFileExist', which a case-insensitive disk answers yes for any
+-- capitalisation, and the hit was then loaded under the asked spelling. So on a
+-- Mac @IMPORT dayDate@ found @daydate.l4@ through @JL4_LIBRARY_PATH@ or the XDG
 -- store (there with no shadow warning, because the embedded tier, compared
--- exactly, missed), loaded a second
--- copy beside an @IMPORT daydate@, and fooled the exporters' "is this the
--- stdlib" checks; on Linux, in the web playground and in jl4-service the same
--- line failed. The rule is stated once, in "L4.Import.ModuleNameCase": a file
--- the disk reports is refused only on a positive sighting of a case variant
--- ('ModuleNameCase.CaseVariantEntries'), never on a name the listing merely
--- spells in another Unicode normal form.
+-- exactly, missed), loaded a second copy beside an @IMPORT daydate@, and fooled
+-- the exporters' "is this the stdlib" checks; on Linux, in the web playground
+-- and in jl4-service the same line failed. The rule is stated once, in
+-- "L4.Import.ModuleNameCase": a file the disk reports is refused only on a
+-- positive sighting of a case variant ('ModuleNameCase.CaseVariantEntries'),
+-- never on a name the listing merely spells in another Unicode normal form.
 resolveLibrary :: LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
 resolveLibrary = resolveLibraryWith realLibraryProbe
 
@@ -1319,28 +1318,26 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
                    <> ".l4 in the project root or beside the importing file."
                  ]
 
-    -- The skipped-variant warning (smucclaw/l4-ide#1080). The import resolved, but a file
-    -- ranked above the copy it used has the module's name in other capitals
-    -- (design probe P12: @Math.l4@ beside a file that writes @IMPORT math@).
-    -- Before the case rule a Mac used that file and the shadow warning said
-    -- so; under the rule the file is not a copy, and without this nothing
+    -- The skipped-variant warning (smucclaw/l4-ide#1080). The import resolved,
+    -- but a file ranked above the copy it used has the module's name in other
+    -- capitals (design probe P12: @Math.l4@ beside a file that writes @IMPORT
+    -- math@). Before the case rule a Mac used that file and the shadow warning
+    -- said so; under the rule the file is not a copy, and without this nothing
     -- would say it was passed over. On Linux nothing ever did.
     --
     -- Unlike the shadow warning it is printed whether or not JL4_LIBRARY_PATH
     -- is set: the file passed over is the user's own, not ambient machine
     -- state, and the message names files by their name and the tier in words,
     -- never by path, so it is the same on every machine and cannot make a
-    -- golden machine-dependent. Warned once per
-    -- configuration per session, as the shadow warning is, because two rules
-    -- resolve every import.
+    -- golden machine-dependent. Warned once per configuration per session, as
+    -- the shadow warning is, because two rules resolve every import.
     --
     -- Not said about an IMPORT written inside the embedded library:
-    -- @currency@'s @IMPORT jurisdiction@
-    -- would otherwise tell a user with a @Jurisdiction.l4@ in the project
-    -- root to change an IMPORT they cannot see and did not write. The library
-    -- is still kept from loading that file; it is only not reported. A
-    -- library loaded from a folder tier (the XDG store, the editor bundle)
-    -- has a @file:@ URI and is not recognised as one.
+    -- @currency@'s @IMPORT jurisdiction@ would otherwise tell a user with a
+    -- @Jurisdiction.l4@ in the project root to change an IMPORT they cannot see
+    -- and did not write. The library is still kept from loading that file; it
+    -- is only not reported. A library loaded from a folder tier (the XDG store,
+    -- the editor bundle) has a @file:@ URI and is not recognised as one.
     --
     -- When the only file passed over is the importing file itself (@Math.l4@
     -- that writes @IMPORT math@), the warning says that, and that a module
