@@ -383,11 +383,16 @@ data ModuleInfo = ModuleInfo
     -- ^ enum type unique -> [(variant name, variant constructor ref)]
   , miSynonyms     :: Map Unique ([Unique], Type' Resolved)
     -- ^ synonym type unique -> (its parameters, its body)
-  , miTagged       :: Map Unique (Text, [(Text, Resolved, [(Text, Type' Resolved)])])
+  , miTagged       :: Map Unique (Text, [TaggedCtor])
     -- ^ for an enum type with a constructor that carries fields: the type's
     -- name, and each constructor's name, ref and fields (none for one that
     -- carries none), in declaration order
   }
+
+-- | A constructor of a type written tagged: its name, its ref, and each of its
+-- fields' name, type and @TYPICALLY@ (a payload field takes one as a record's
+-- does, Lane C L7; card L7R, option A).
+type TaggedCtor = (Text, Resolved, [(Text, Type' Resolved, Maybe (Expr Resolved))])
 
 -- | Flatten a module's own top-level + nested DECLAREs. Does not
 -- follow IMPORTs — use 'compiledAllDeclares' (populated at bundle
@@ -425,7 +430,7 @@ buildModuleInfo decls = ModuleInfo
     conOf (MkConDecl _ c fs) =
       ( rawNameToText (rawName (getActual c))
       , c
-      , [ (rawNameToText (rawName (getActual fn)), fty) | MkTypedName _ fn fty _ _ <- fs ]
+      , [ fieldOf f | f <- fs ]
       )
 
     recordFor :: Declare Resolved -> Maybe (Unique, (Resolved, [(Text, Type' Resolved, Maybe (Expr Resolved))]))
@@ -493,7 +498,7 @@ lookupEnum :: ModuleInfo -> Type' Resolved -> Maybe [(Text, Resolved)]
 lookupEnum mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miEnumVariants
 lookupEnum _ _                 = Nothing
 
-lookupTagged :: ModuleInfo -> Type' Resolved -> Maybe (Text, [(Text, Resolved, [(Text, Type' Resolved)])])
+lookupTagged :: ModuleInfo -> Type' Resolved -> Maybe (Text, [TaggedCtor])
 lookupTagged mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miTagged
 lookupTagged _ _                 = Nothing
 
@@ -722,7 +727,7 @@ wireFormError mi ty0 val = case val of
           | Just (_, _, decl@(_ : _)) <- findCtor k ctors
           , Just fields <- constructorFieldsOf inner ->
               listToMaybe
-                [ e | (fname, fty) <- decl, Just v <- [lookup fname fields], Just e <- [wireFormError mi fty v] ]
+                [ e | (fname, fty, _) <- decl, Just v <- [lookup fname fields], Just e <- [wireFormError mi fty v] ]
         _ -> Just (taggedFormMessage tagged)
     -- An enumeration, a type none of whose constructors carries fields, is
     -- the name of one of them. A name it does not have was refused on the
@@ -841,7 +846,7 @@ constructorFieldsOf = \case
   _ -> Nothing
 
 -- | A constructor of a tagged type, by name.
-findCtor :: Text -> [(Text, Resolved, [(Text, Type' Resolved)])] -> Maybe (Text, Resolved, [(Text, Type' Resolved)])
+findCtor :: Text -> [TaggedCtor] -> Maybe TaggedCtor
 findCtor s ctors = listToMaybe [ c | c@(n, _, _) <- ctors, n == s ]
 
 -- | What a request is told when it sends a constructor that carries fields as
@@ -851,7 +856,7 @@ bareConstructorMessage s = "the constructor `" <> s <> "` carries fields, so it 
 
 -- | What a request is told when it sends a value of a tagged type in a form
 -- that is neither a constructor's name nor {"Card": {its fields}}.
-taggedFormMessage :: (Text, [(Text, Resolved, [(Text, Type' Resolved)])]) -> Text
+taggedFormMessage :: (Text, [TaggedCtor]) -> Text
 taggedFormMessage (tyName, ctors) =
   "a `" <> tyName <> "` is the name of a constructor that carries no fields ("
     <> Text.intercalate ", " [ n | (n, _, []) <- ctors ]
@@ -932,9 +937,43 @@ nonEitherValue mi ctx path ty = \case
           [(k, given)]
             | Just (_, ref, decl@(_ : _)) <- findCtor k ctors
             , Just inner <- constructorFieldsOf given -> do
+                -- A payload field takes its TYPICALLY as a record's field does
+                -- (Lane C L7; card L7R, option A): by the decision the JSON
+                -- decoder takes ('L4.Presumption.fillDecision'), listed in
+                -- @presumed@ by its path from the input (@s.Circle.radius@),
+                -- with a key that matches no field refused where a field took
+                -- its default, and every field that nothing fills refused in
+                -- the decoder's words, together.
                 let innerMap = Map.fromList inner
-                argExprs <- forM decl $ \(fname, fty) ->
-                  fnLiteralToExprTyped mi ctx (path <> [k, fname]) fty (Map.lookup fname innerMap)
+                    ctorPath = path <> [k]
+                    decided =
+                      [ (fname, fty, fieldPath, fillDecision ctx.fcSoft (isJust (stripMaybe fty)) mDefault supplied)
+                      | (fname, fty0, mDefault) <- decl
+                      , let fieldPath = ctorPath <> [fname]
+                            fty       = expandSyn mi fty0
+                            supplied  = maybe Absent suppliedValue (Map.lookup fname innerMap)
+                      ]
+                    declNames   = [ f | (f, _, _) <- decl ]
+                    unknown     = [ f | (f, _) <- inner, f `notElem` declNames ]
+                    pathTo f    = Eval.renderPresumedPath (ctorPath <> [f])
+                    tookDefault = or [ True | (_, _, _, UseDefault _) <- decided ]
+                    missing     = [ (Eval.renderPresumedPath fieldPath, withheldText why)
+                                  | (_, _, fieldPath, RefuseMissing why) <- decided ]
+                when (tookDefault && not (null unknown)) $
+                  fillError (unrecognisedMessage "field" [ (pathTo f, pathTo <$> nearestName f declNames) | f <- unknown ])
+                unless (null missing) $
+                  fillError (missingFieldsMessage missing)
+                argExprs <- forM decided $ \(fname, fty, fieldPath, decision) -> do
+                  let fieldTxt = "field '" <> Eval.renderPresumedPath fieldPath <> "'"
+                  case decision of
+                    UseDefault d                   -> rootFill ctx fieldPath d
+                    UseNothing                     -> rootFill ctx fieldPath nothingExpr
+                    NullIsNothing                  -> pure nothingExpr
+                    -- unreachable: every field that is absent and that
+                    -- nothing fills was refused above, with the others
+                    RefuseMissing why              -> fillError (fieldTxt <> " is missing" <> withheldText why)
+                    RefuseNull spelling hasDefault -> fillError (fieldTxt <> " " <> nullRefusalText spelling hasDefault)
+                    UseValue                       -> fnLiteralToExprTyped mi ctx fieldPath fty (Map.lookup fname innerMap)
                 pure (App emptyAnno ref argExprs)
           _ -> fillError (taggedFormMessage tagged)
     | Just (ctorRef, decl) <- lookupRecord mi ty -> do

@@ -1,0 +1,20 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+typically-payload-decode.l4:34:1-28:
+  RIGHT OF (Circle OF 1)
+  NOTE: Circle.radius took its default 1 (declared at typically-payload-decode.l4:13:43-44)
+typically-payload-decode.l4:35:1-26:
+  RIGHT OF (Disc OF 7)
+  NOTE: Disc.radius took its default 7 (declared at typically-payload-decode.l4:14:43-44)
+typically-payload-decode.l4:36:1-29:
+  RIGHT OF (Rect OF 2, 5)
+  NOTE: Rect.width took its default 2 (declared at typically-payload-decode.l4:15:43-44)
+typically-payload-decode.l4:37:1-25:
+  RIGHT OF (Rect OF 3, 5)
+typically-payload-decode.l4:43:1-30:
+  Missing required field 'Rect.height' in JSON object
+typically-payload-decode.l4:50:1-39:
+  Unknown field 'Circle.radious' (did you mean 'Circle.radius'?). Something left out beside it takes its TYPICALLY default, so a name that matches nothing is refused rather than ignored, in case it misspells the one left out
+typically-payload-decode.l4:56:1-36:
+  Field 'Circle.radius' is null, which means the value is not known, and that never takes the TYPICALLY default: supply a value, or leave it out to use the default

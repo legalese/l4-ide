@@ -1,0 +1,32 @@
+-- A TYPICALLY on a payload field of an enum constructor is taken when a case
+-- leaves the field out, as a record field's is (Lane C L7; card L7R, option A,
+-- 2026-12-09). Circle and Disc share a field name with different defaults, so
+-- the default is looked up per constructor.
+
+DECLARE Shape IS ONE OF
+  Circle HAS radius IS A NUMBER TYPICALLY 1
+  Disc   HAS radius IS A NUMBER TYPICALLY 7
+  Rect   HAS width  IS A NUMBER TYPICALLY 2
+             height IS A NUMBER
+  Dot
+
+@export default Area of a shape
+GIVEN s IS A Shape
+GIVETH A NUMBER
+`area of` MEANS
+  CONSIDER s
+  WHEN Circle r THEN r TIMES r TIMES 3
+  WHEN Disc r THEN r
+  WHEN Rect w h THEN w TIMES h
+  WHEN Dot THEN 0
+
+-- A type whose one constructor is named like it is read as a record, so the
+-- same default is taken from a case that leaves the field out.
+DECLARE Deposit IS ONE OF
+  Deposit HAS amount IS A NUMBER TYPICALLY 5
+              note   IS A STRING
+
+@export Amount of a deposit
+GIVEN d IS A Deposit
+GIVETH A NUMBER
+`amount of` MEANS d's amount

@@ -206,7 +206,8 @@ it and is given no value. A **rule's own `GIVEN`** that carries one may be left 
 that names the rule's inputs, and a **record field** that carries one may be left out of a `WITH`
 construction: the call or the construction takes the default. So may a field of an `ONE OF`
 alternative that carries data (`Rect HAS width IS A NUMBER TYPICALLY 2, height IS A NUMBER`: `Rect WITH height IS 5`). A record built from every one of its defaults is written `T WITHAL`. And at the boundary (`l4 batch`, the
-service) a case that leaves the fact out takes it and says so under `presumed`; an exported schema
+service) a case that leaves the fact out takes it and says so under `presumed`, and so does a case that gives such an
+alternative without that field (`{"s": {"Rect": {"height": 5}}}` lists `s.Rect.width`); an exported schema
 lists such an input as optional, with its default.
 
 **Write** it beside the type, and leave the field out where the usual value is what the source means:

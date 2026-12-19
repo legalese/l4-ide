@@ -1,0 +1,13 @@
+[
+  {"s": {"Circle": {"radius": 2}}},
+  {"s": {"Circle": {}}},
+  {"s": {"Circle": null}},
+  {"s": {"Disc": {}}},
+  {"s": {"Rect": {"height": 5}}},
+  {"s": {"Rect": {"width": 3, "height": 5}}},
+  {"s": {"Rect": {"width": 3}}},
+  {"s": {"Circle": {"radious": 2}}},
+  {"s": {"Circle": {"radius": null}}},
+  {"s": {"Circle": {"radius": {}}}},
+  {"s": "Dot"}
+]

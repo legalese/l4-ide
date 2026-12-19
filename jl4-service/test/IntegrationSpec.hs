@@ -6479,6 +6479,80 @@ spec = describe "integration" do
           call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00-06:00[America/Chicago]"
             >>= (`shouldCarry` Answers (Aeson.String "2026-11-01T07:30:00Z"))
 
+  -- A TYPICALLY on a payload field of a constructor is taken from a case that
+  -- leaves the field out, as a record field's is (Lane C L7, ruled 2026-10-12;
+  -- card L7R, option A, marked 2026-12-09). The direct path had no default slot
+  -- for a constructor's field and the decoder looked defaults up by record
+  -- type, so a case had to give every field though the schema said it need not.
+  describe "takes a payload field's TYPICALLY default from a case that leaves it out" do
+    aroundAll (\k -> withServiceFromSources "payload-default" [("payload.l4", payloadDefaultJL4)] (curry k)) do
+      let call baseUrl mgr fn extra args = evalFunction baseUrl mgr "payload-default" fn (Aeson.object (["arguments" Aeson..= args] <> extra))
+          -- a pad of 1 keeps a request on the direct path, a pad of {} sends it
+          -- through the wrapper (see 'wireCases'). A {} or a null anywhere in a
+          -- request sends it through the wrapper whatever the pad
+          -- ('requiresWrapperEvaluation'), so a constructor written {} or null,
+          -- and a field written null or {}, are read by the wrapper alone; the
+          -- tests below that give a constructor no fields say so, and the
+          -- direct path's are the ones that leave a key out
+          paths = [["pad" Aeson..= (1 :: Int)], ["pad" Aeson..= Aeson.object []]]
+          shape v pad = Aeson.object (("s" Aeson..= v) : pad)
+          deposit v pad = Aeson.object (("d" Aeson..= v) : pad)
+          con name fields = Aeson.object [name Aeson..= Aeson.object fields]
+          presumedBy resp = wireAt resp ["contents", "presumed"]
+          listed ps = Right (Aeson.toJSON (ps :: [Text]))
+      it "gives the default of a field left out and lists it by its path, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \pad -> do
+          circle <- call baseUrl mgr "area of" [] (shape (con "Circle" []) pad)
+          circle `shouldCarry` Answers (Aeson.Number 3)
+          presumedBy circle `shouldBe` listed ["s.Circle.radius"]
+          rect <- call baseUrl mgr "area of" [] (shape (con "Rect" ["height" Aeson..= (5 :: Int)]) pad)
+          rect `shouldCarry` Answers (Aeson.Number 10)
+          presumedBy rect `shouldBe` listed ["s.Rect.width"]
+          whole <- call baseUrl mgr "area of" [] (shape (con "Rect" ["width" Aeson..= (3 :: Int), "height" Aeson..= (5 :: Int)]) pad)
+          whole `shouldCarry` Answers (Aeson.Number 15)
+          presumedBy whole `shouldBe` listed []
+      it "takes a constructor's own null as no fields given (the wrapper, which a null always takes)" \(baseUrl, mgr) ->
+        forM_ paths \pad -> do
+          nul <- call baseUrl mgr "area of" [] (shape (Aeson.object ["Circle" Aeson..= Aeson.Null]) pad)
+          nul `shouldCarry` Answers (Aeson.Number 3)
+          presumedBy nul `shouldBe` listed ["s.Circle.radius"]
+      it "looks the default up per constructor, since two may share a field name" \(baseUrl, mgr) ->
+        forM_ paths \pad -> do
+          disc <- call baseUrl mgr "area of" [] (shape (con "Disc" []) pad)
+          disc `shouldCarry` Answers (Aeson.Number 7)
+          presumedBy disc `shouldBe` listed ["s.Disc.radius"]
+      it "refuses a field that nothing fills, in the decoder's words, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \pad ->
+          call baseUrl mgr "area of" [] (shape (con "Rect" ["width" Aeson..= (3 :: Int)]) pad)
+            >>= (`shouldCarry` Refuses "Missing required field 's.Rect.height' in JSON object")
+      it "refuses a key that matches no field where a field took its default, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \pad ->
+          call baseUrl mgr "area of" [] (shape (con "Circle" ["radious" Aeson..= (2 :: Int)]) pad)
+            >>= (`shouldCarry` Refuses "Unknown field 's.Circle.radious' (did you mean 's.Circle.radius'?)")
+      it "keeps a field's own null and {} as not known, and refuses them (the wrapper, which a null or {} always takes)" \(baseUrl, mgr) -> do
+        call baseUrl mgr "area of" [] (shape (con "Circle" ["radius" Aeson..= Aeson.Null]) [])
+          >>= (`shouldCarry` Refuses "Field 's.Circle.radius' is null, which means the value is not known")
+        call baseUrl mgr "area of" [] (shape (con "Circle" ["radius" Aeson..= Aeson.object []]) [])
+          >>= (`shouldCarry` Refuses "Field 's.Circle.radius' is {}, which means the value is not known")
+      it "refuses a field left out when presumption is hard, on both paths" \(baseUrl, mgr) -> do
+        forM_ paths \pad ->
+          call baseUrl mgr "area of" ["presumption" Aeson..= ("hard" :: Text)] (shape (con "Rect" ["height" Aeson..= (5 :: Int)]) pad)
+            >>= (`shouldCarry` Refuses "Missing required field 's.Rect.width' in JSON object (it has a TYPICALLY default, but presumption is hard")
+        -- a constructor with no fields given is read by the wrapper; the pad is
+        -- given, since under hard a MAYBE input left out is refused too
+        call baseUrl mgr "area of" ["presumption" Aeson..= ("hard" :: Text)] (shape (con "Circle" []) ["pad" Aeson..= Aeson.object []])
+          >>= (`shouldCarry` Refuses "Missing required field 's.Circle.radius' in JSON object (it has a TYPICALLY default, but presumption is hard")
+      -- the same declaration, written as one constructor named like its type, is
+      -- read as a record: one answer from the direct path and the wrapper, which
+      -- l4 batch gives too
+      it "gives a type whose only constructor is named like it one answer on both paths" \(baseUrl, mgr) ->
+        forM_ paths \pad -> do
+          left <- call baseUrl mgr "amount of" [] (deposit (Aeson.object ["note" Aeson..= ("x" :: Text)]) pad)
+          left `shouldCarry` Answers (Aeson.Number 5)
+          presumedBy left `shouldBe` listed ["d.amount"]
+          call baseUrl mgr "amount of" [] (deposit (Aeson.object ["note" Aeson..= ("x" :: Text), "amout" Aeson..= (9 :: Int)]) pad)
+            >>= (`shouldCarry` Refuses "Unknown field 'd.amout' (did you mean 'd.amount'?)")
+
   -- A type whose only constructor is named like it and carries fields is what
   -- DECLARE T HAS declares, to the evaluator, so JSONDECODE reads it as a
   -- record; the schemas and the direct path read it so too, and every path
@@ -8781,6 +8855,42 @@ typeParamsJL4 = Text.unlines
   , "  CONSIDER o's inner"
   , "  WHEN JUST n THEN n"
   , "  WHEN NOTHING THEN -1"
+  ]
+
+-- | Rules with a constructor whose payload fields take a TYPICALLY, and a type
+-- whose one constructor is named like it (Lane C L7; card L7R, option A). Circle
+-- and Disc share a field name with different defaults.
+payloadDefaultJL4 :: Text
+payloadDefaultJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Shape IS ONE OF"
+  , "  Circle HAS radius IS A NUMBER TYPICALLY 1"
+  , "  Disc   HAS radius IS A NUMBER TYPICALLY 7"
+  , "  Rect   HAS width  IS A NUMBER TYPICALLY 2"
+  , "             height IS A NUMBER"
+  , "  Dot"
+  , ""
+  , "@export Area of a shape"
+  , "GIVEN s IS A Shape"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`area of` MEANS"
+  , "  CONSIDER s"
+  , "  WHEN Circle r THEN r TIMES r TIMES 3"
+  , "  WHEN Disc r THEN r"
+  , "  WHEN Rect w h THEN w TIMES h"
+  , "  WHEN Dot THEN 0"
+  , ""
+  , "DECLARE Deposit IS ONE OF"
+  , "  Deposit HAS amount IS A NUMBER TYPICALLY 5"
+  , "              note   IS A STRING"
+  , ""
+  , "@export Amount of a deposit"
+  , "GIVEN d IS A Deposit"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`amount of` MEANS d's amount"
   ]
 
 recordLikeJL4 :: Text

@@ -608,7 +608,7 @@ A result writes a `DATE` as `"2026-01-31"`, a `TIME` as `"10:30:00"` and a `DATE
 
 A fact whose type is a list of choices (`DECLARE Colour IS ONE OF Red, Green, Blue`) is given as the name of one choice, written as text: `"c": "Red"`, or a `Red` cell in a CSV file.
 A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, is given as an object with the choice's name as its one key, holding its facts: `"s": {"Circle": {"size": 3}}`.
-Every one of those facts must be given, even one with a usual value, because `l4 batch` does not fill it in there (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)).
+A fact of the choice that has a usual value may be left out, and the case takes it, as for a record (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)); every other fact of it must be given.
 The choice's name alone, `"s": "Circle"`, is an error that says how to write it.
 Anything else given for such a fact, a name that is not one of its choices, a number, or an object in another form, is an error on that line, naming the fact and the forms it accepts:
 
@@ -717,7 +717,9 @@ The command exits with status 0 when every case was `success` or `refused`, and 
 It checks that every fact the rules need is in the case (with `--presumption soft`, a fact that has a usual value may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `valid` that a run refuses, and `invalid` that a run answers.
 
 **It judges those types, and the forms of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, or, for a choice that carries facts, an object with its name as the one key (`{"Circle": {"size": 3}}`). A name that is none, the bare name of a choice that carries facts, or a value in another form is `invalid` with the message a run gives: ``Expected a `Party` for field 'p' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"``. The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
-The facts inside a choice that carries them are not judged, as a record's fields are not: `{"Circle": {}}` is `valid`, and the run refuses it for its missing `size`.
+The facts of the choice itself are judged as the run judges them, which a record's fields are not: with `Circle HAS size IS A NUMBER`, `"s": {"Circle": {}}` is `invalid` with `Missing required field 's.Circle.size' in JSON object`, and with a usual value for `size` it is `valid` and the run takes it.
+A key that matches no fact, where a fact left out takes its usual value, and a fact given as `null` or `{}` that is not a `MAYBE`, are `invalid` there too.
+What is nested further down, such as a record inside the choice's facts, or a choice that takes a type (`Wrapper OF NUMBER`), is let through, and a run refuses what is wrong in it.
 For any other type, such as a `DATE` or a list of numbers, whatever is given is let through, and a bad value fails only when the case is run: an `EITHER` given in another form inside a record is `valid`. With this rule:
 
 ```l4

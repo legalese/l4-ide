@@ -1,0 +1,56 @@
+-- A TYPICALLY on a payload field of an enum constructor is taken when JSON
+-- text for the constructor leaves the field out, as a record field's is (Lane C
+-- L7, ruled 2026-10-12; card L7R, option A, marked 2026-12-09).
+--
+-- `JSONDECODE` reads a constructor that carries fields as {"Circle": {its
+-- fields}}. Before, every field had to be given, though a `WITH` construction
+-- and the published schema both said a defaulted one need not be. A case sent
+-- to `l4 batch` or the decision service is read the same way, so they take the
+-- same default (the tests of those readers are in jl4/tests-cli and
+-- jl4-service/test).
+
+DECLARE Shape IS ONE OF
+  Circle HAS radius IS A NUMBER TYPICALLY 1
+  Disc   HAS radius IS A NUMBER TYPICALLY 7
+  Rect   HAS width  IS A NUMBER TYPICALLY 2
+             height IS A NUMBER
+  Dot
+
+-- a constructor's own {} means "no fields given" and takes every default
+GIVETH AN EITHER STRING Shape
+`a circle left empty` MEANS JSONDECODE "{\"Circle\":{}}"
+
+-- the default is looked up per constructor: Disc shares the field name `radius`
+GIVETH AN EITHER STRING Shape
+`a disc left empty` MEANS JSONDECODE "{\"Disc\":{}}"
+
+-- a field left out among others takes its default, and one that is written wins
+GIVETH AN EITHER STRING Shape
+`a rect with no width` MEANS JSONDECODE "{\"Rect\":{\"height\":5}}"
+
+GIVETH AN EITHER STRING Shape
+`a rect with both` MEANS JSONDECODE "{\"Rect\":{\"width\":3,\"height\":5}}"
+
+#EVAL `a circle left empty`
+#EVAL `a disc left empty`
+#EVAL `a rect with no width`
+#EVAL `a rect with both`
+
+-- a field with no default is still refused
+GIVETH AN EITHER STRING Shape
+`a rect with no height` MEANS JSONDECODE "{\"Rect\":{\"width\":3}}"
+
+#EVAL `a rect with no height`
+
+-- a key that matches no field is refused where a field took its default, so a
+-- misspelling does not quietly take the default
+GIVETH AN EITHER STRING Shape
+`a circle with a misspelt field` MEANS JSONDECODE "{\"Circle\":{\"radious\":2}}"
+
+#EVAL `a circle with a misspelt field`
+
+-- a field's own null is "not known" and never takes the default (T3)
+GIVETH AN EITHER STRING Shape
+`a circle with a null radius` MEANS JSONDECODE "{\"Circle\":{\"radius\":null}}"
+
+#EVAL `a circle with a null radius`
