@@ -1,9 +1,11 @@
 # Pattern names refer when they can — retiring `EXACTLY`
 
-**Status on `main`, 2026-12-15: written for `unstable`, and brought to `main` with the change that carries R1, R2, R3, R5, R7 and §6 there.
+**Status on `main`, 2026-12-20: written for `unstable`, and brought to `main` with the change that carries R1, R2, R3, R5, R7 and §6 there.
 That change was built on 2026-12-12 and revised to 2026-12-14, with `main`'s #1014 and #1023 merged in; at that merge it passed `jl4-test`, `jl4-core-test`, `jl4-lsp-test`, `jl4-mlir-test`, `jl4-service-test`, `l4-cli-test`, `l4-agreement-test` and `doc/test-docs.sh`.
 It was revised again on 2026-12-15, after that merge, and `etc/verify-branch.sh` (which runs `jl4-test`, `jl4-core-test`, `jl4-service-test`, `l4-cli-test` and `doc/test-docs.sh`), `jl4-mlir-test`, `jl4-lsp-test` and `l4-agreement-test` then passed, apart from two `jl4-test` slices that select no examples on a branch based on `main` and six steps that need `etc/*.mjs` scripts that `main` does not have.
 The checker's reading of a rule's action changed once more on 2026-12-18: the type a rule is declared to have now reaches the head of its action before the arguments are read ("Limits of this change", the bullet on a parameterised action type), and the verification claims above are for the revision they name, not for that change.
+On 2026-12-20 `main` (632d1af83) was merged in, and at the commit "check: the comment on the notice's wording says what the wording is, and where it is written", the last of this change that touches code, `etc/verify-branch.sh --base 632d1af83` passed the build, `jl4-test` (2,113 examples over its slices), `l4-cli-test` (771, 7 pending), `jl4-core-test` (1,103), `jl4-service-test` (615), `doc/test-docs.sh`, prettier and the commit trailers, and `jl4-lsp-test` (227), `jl4-mlir-test` and `l4-agreement-test` (418) passed run apart from it.
+The steps of that run that failed are the two `jl4-test` slices that select no examples on a branch based on `main`, and eight steps that need `etc/*.mjs` scripts that `main` does not have: the three conditional probes, `check-corpus-goldens`, `check-canon-citations` and its self-test, and `sync-canon` and its self-test.
 It is proposed, not merged: until it merges, `main` has none of what the next section lists.
 Everything under the heading "Status on `unstable`" is `unstable`'s text, as it stood on 2026-12-12, when this copy was made, except as listed here.**
 
