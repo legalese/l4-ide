@@ -26,7 +26,7 @@ import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParserWithHintPass)
 import L4.Print (prettyLayout)
-import L4.Syntax (Name (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import L4.Syntax (Expr (..), Lit (..), Name (..), NamedExpr (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
 import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
@@ -90,6 +90,26 @@ spec = do
     readsBackAsItself "a § with no name whose first content is a subsection" bareThenSubsectionsSrc
     readsBackAsItself "a section with a name and nothing of its own, then a § with no name" namedThenBareSectionSrc
     readsBackAsItself "a WHERE on the HENCE operand of an obligation, in an IF branch" whereOnHenceSrc
+  -- ENV and FETCH are keywords with a prefix grammar, and built-ins. Unapplied
+  -- they are names, and bare they would read as the start of `ENV <expression>`
+  -- and swallow the line after them.
+  describe "prettyLayout output reads back, with a built-in that spells a keyword in an expression" $ do
+    readsBackAsItself "an unapplied ENV" unappliedEnvSrc
+    readsBackAsItself "an unapplied FETCH, passed as an argument" fetchArgumentSrc
+    readsBackAsItself "an ENV as the field of a projection" projectedEnvSrc
+    -- Where a built-in keyword is source, in each arm that prints a name. A
+    -- name given several arguments, or inputs with WITH, does not check against
+    -- ENV, so these two are built by hand.
+    let environment = MkName emptyAnno (NormalName "ENV")
+        builtinEnv = Ref environment (MkUnique 'b' 1 builtinUri) environment
+        input = MkName emptyAnno (NormalName "key")
+        inputName = Def (MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))) input
+    it "prints a built-in ENV given several arguments, with backticks" $
+      prettyLayout (App emptyAnno builtinEnv [Lit emptyAnno (StringLit emptyAnno "a"), Lit emptyAnno (StringLit emptyAnno "b")] :: Expr Resolved)
+        `shouldBe` "`ENV` OF \"a\", \"b\""
+    it "prints a built-in ENV given an input with WITH, with backticks" $
+      prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
+        `shouldBe` "`ENV` WITH key IS \"x\""
   describe "prettyLayout names" $ do
     let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
     it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
@@ -1124,4 +1144,45 @@ whereOnHenceSrc = T.unlines
   , "             WITHIN deadline"
   , "             WHERE deadline MEANS lim TIMES 2"
   , "  ELSE FULFILLED"
+  ]
+
+-- | The built-in ENV, not applied, with a rule after it that the text of a bare
+-- ENV would take for its argument.
+unappliedEnvSrc :: T.Text
+unappliedEnvSrc = T.unlines
+  [ "GIVETH A FUNCTION FROM STRING TO MAYBE OF STRING"
+  , "reader MEANS `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in FETCH, not applied, passed to a rule that applies it.
+fetchArgumentSrc :: T.Text
+fetchArgumentSrc = T.unlines
+  [ "GIVEN g IS A FUNCTION FROM STRING TO STRING"
+  , "      s IS A STRING"
+  , "GIVETH A STRING"
+  , "`call it` g s MEANS g s"
+  , ""
+  , "GIVETH A STRING"
+  , "`call fetch` MEANS `call it` `FETCH` \"https://example.com\""
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in ENV, as the field of a projection: the checker resolves the field
+-- as any term and applies it to the base, so this checks and runs.
+projectedEnvSrc :: T.Text
+projectedEnvSrc = T.unlines
+  [ "GIVEN key IS A STRING"
+  , "GIVETH A MAYBE OF STRING"
+  , "`the setting` key MEANS key's `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
   ]
