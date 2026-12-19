@@ -343,6 +343,7 @@ Alice's duty and Bob's are each listed twice with `WAITUNTIL 3` and 16 times wit
 With `WAITUNTIL 12` each is listed 1,024 times, a result too long to print here.
 The number doubles with each window the `#TRACE` waits, so a longer wait makes the run slow.
 Checking the input first in one of the rules does not prevent this: if `x` first checks `n`, as an end-of-term check does, `WAITUNTIL 12` still lists Alice's duty once and Bob's 11 times.
+So do two functions that work out the same next period in different ways, one used in each rule, even when both rules check part of it, such as its year: declare one function and use it in both.
 
 Writing the input the same way does not always prevent it either.
 With the `WITHIN 1` of the examples above, each of these was measured to list Alice's duty and Bob's 1,024 times with `WAITUNTIL 12`:
