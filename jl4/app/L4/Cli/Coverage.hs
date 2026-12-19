@@ -29,8 +29,9 @@
 -- constructor; for a DATE, the dates written as @DATE_FROM_DMY@ in the cover
 -- points and in the rules they call, the day either side of each, and a fixed list about leap
 -- days, the ends of months and years, and year 0 and before it), so the
--- witnesses do not depend on which solver, or which version of it, is
--- installed.
+-- witnesses among them do not depend on which solver, or which version of it,
+-- is installed (the solver's own claims of 'Impossible', and the witnesses it
+-- finds, do).
 -- Which dates are read is 'ceReadDates': the standalone report reads a DATE
 -- (and no day number), the Catala witness gate does not.
 --

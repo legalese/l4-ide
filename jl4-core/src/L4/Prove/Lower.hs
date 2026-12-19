@@ -769,7 +769,7 @@ data AtomDates
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
     -- operands of the operator itself (the leaves of the ladder, in 'compareOp'), unless the
-    -- file defines an order of dates of its own for that operator, which is refused with
+    -- file or a module it imports defines an order of dates of its own for that operator, which is refused with
     -- "this file defines its own order of dates" ('ownDateOrders')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as

@@ -181,7 +181,7 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`.``
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
-  A file that defines an order of two dates of its own, an overload `__GEQ__`, `__LEQ__`, `__LT__` or `__GT__` over two dates that is not the library's (it may compare the years alone), is not read as if it were the calendar's: a decision that compares two dates with that operator is covered by its conditions as written, and the report says that the file defines its own order of dates.
+  An overload `__GEQ__`, `__LEQ__`, `__LT__` or `__GT__` over two dates, defined in the file or in a module it imports, that does not compare the day numbers of its two parameters in order as the library's does (it may compare the years alone) is an order of dates of its own, and is not read as if it were the calendar's: a decision that compares two dates with that operator is covered by its conditions as written, and the report says that the file defines its own order of dates.
 - **Proved impossible** is the solver's claim alone, and nothing else checks it.
 - **Undecided** is neither, with its reason, and is never counted as covered.
 - **An input that no condition reads** is tried at one value only.

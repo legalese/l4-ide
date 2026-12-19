@@ -55,7 +55,8 @@ spec :: FilePath -> Spec
 spec bin = describe "l4 coverage, over a DATE" $ do
   describe "the report" $ do
     -- The status is part of the claim, so it is asserted, not assumed. Each report is that of the decisions the command asks for (every
-    -- decision of the file, but for `refuse.l4`), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
+    -- decision of the file, but for `refuse.l4`, `own-order.l4` and `own-order-unrelated.l4`, whose overloads `__GEQ__` and
+    -- the others are decisions of the file and are left out), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
     -- unless the report says otherwise below.
     it "covers a ladder over a date and a period written as two comparisons, with a witness at each boundary" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "ladder.l4"] (dir </> "expected/ladder.txt")
@@ -97,8 +98,8 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         (dir </> "expected/refuse.txt")
 
   describe "against the evaluator" $ do
-    -- Cost, measured 2026-12-19 on nye with z3 4.16.0 at a load of about 40: 46 s for the 13 cases below, each with its
-    -- coverage run and its folds of the evaluator.
+    -- Cost, measured 2026-12-19 on nye with z3 4.16.0 at a load of about 40: 46 to 49 s for the 10 examples of `l4 coverage,
+    -- over a DATE` as that group then was, most of it these 13 cases, each with its coverage run and its folds of the evaluator.
     it "reports no bucket proved impossible that a date realises, and each witness realises its own bucket" $ withZ3 $
       withSystemTempDirectory "l4-coverage-dates" \tmp ->
         mapM_ (checkCase bin tmp) cases
