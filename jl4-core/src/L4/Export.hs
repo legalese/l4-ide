@@ -767,9 +767,8 @@ isContractResult = \case
 -- declarations around the inlined body of the exported rule
 -- ('Backend.Jl4.evaluateDirectAST' in @jl4-service@), and a helper is evaluated
 -- in its own defining environment, so its read of one is not bound and the call
--- fails with an assumed term. The prelude's @TBD@ is not refused
--- ('isPreludeTbd'). The modules given are the ones the module imports,
--- transitively.
+-- fails with an assumed term. The modules given are the ones the module
+-- imports, transitively.
 --
 -- This is its own pass, not a part of type checking: the errors of a type check
 -- stop the file from evaluating, and a refused @\@export@ is no reason to stop
@@ -854,20 +853,6 @@ allDecidesFromModule (MkModule _ _ section) = collectSection section
     Section _ sub -> collectSection sub
     _ -> []
 
--- | Is this the prelude's @TBD@, the placeholder that stands for an answer
--- nobody has written yet? It is found by its name and by the module that
--- declares it, so a rule of one's own that is called @TBD@ is not it.
---
--- Decided by Claude 2026-12-09, pending Meng's review: the prelude's TBD is
--- exempt, as ruling R7 exempts it from refusal analysis
--- (@specs/todo/IMPLICIT-PROPS-DESIGN.md@ §11.9, on @unstable@). A rule that
--- reads it, itself or through a helper, deploys as it does on @main@, and
--- answers for every input that does not evaluate the @TBD@.
-isPreludeTbd :: Assume Resolved -> Bool
-isPreludeTbd (MkAssume _ _ (MkAppForm _ name _ _) _) =
-  resolvedToText name == "TBD"
-    && "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique name).moduleUri).getUri
-
 -- | A rule that an @export may call: its name, and the names that its body
 -- calls ('collectReachedUniques'). The second is not worked out until it is
 -- asked for.
@@ -880,8 +865,7 @@ data CalledRule = MkCalledRule Resolved (Set.Set Unique)
 -- twice, once with each path.
 --
 -- It follows a call with named arguments and a computed field as well as a
--- plain call ('collectReachedUniques'). The prelude's @TBD@ is not an ASSUME
--- that it reports ('isPreludeTbd').
+-- plain call ('collectReachedUniques').
 --
 -- The rules to follow come with what each calls, which every export that
 -- reaches the rule shares ('checkExports'), so that a rule's body is read once
@@ -903,7 +887,6 @@ assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
       [ (u, a)
       | u <- refs
       , Just a <- [Map.lookup u allAssumes]
-      , not (isPreludeTbd a)
       ]
     hits = [(a, path) | (u, a) <- reached, (u, null path) `Set.notMember` found]
     found' = found <> Set.fromList [(u, null path) | (u, _) <- reached]

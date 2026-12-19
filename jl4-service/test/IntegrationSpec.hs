@@ -4209,33 +4209,31 @@ spec = describe "integration" do
         Right (Left err) -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
         Right (Right (fns, _meta)) -> Map.size fns `shouldBe` 40
 
-    -- The prelude's TBD is exempt from the check ('isPreludeTbd' in L4/Export.hs),
-    -- as it is on `main`. The service reads the prelude from its embedded copy,
-    -- so this pins that the check recognises the TBD there too, and not only in
+    -- The prelude's TBD is a REFUSE, not an ASSUME, so an @export that reads it
+    -- has no ASSUME for the check to refuse. The service reads the prelude from
+    -- its embedded copy, so this pins that it is one there too, and not only in
     -- the editor's tree.
     it "publishes an @export that reads the prelude's TBD, itself or through a helper" do
       logger <- newLogger False
-      result <- compileBundle logger "test" $ Map.singleton "tbd.l4" $ Text.unlines
-        [ "IMPORT prelude"
-        , ""
-        , "GIVEN n IS A NUMBER"
-        , "GIVETH A NUMBER"
-        , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
-        , ""
-        , "@export Draft"
-        , "GIVEN n IS A NUMBER"
-        , "GIVETH A NUMBER"
-        , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
-        , ""
-        , "@export Draft through a helper"
-        , "GIVEN n IS A NUMBER"
-        , "GIVETH A NUMBER"
-        , "`draft via` n MEANS `pending` n"
-        ]
+      result <- compileBundle logger "test" $ Map.singleton "tbd.l4" tbdBundleJL4
       case result of
         Right (_fns, meta) ->
           List.sort [fs.fsName | fs <- meta.metaFunctions] `shouldBe` ["draft", "draft via"]
         Left err -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+
+    -- A rule that reads the prelude's TBD answers for an input that does not
+    -- reach it, and refuses, with the reason that the prelude gives, for one
+    -- that does: the answer that a rule's own REFUSE gets.
+    it "answers an input that avoids the prelude's TBD, and refuses one that reaches it" do
+      let reason = "TBD: this rule has not been written yet"
+      withServiceFromSources "tbd-refuse" [("tbd.l4", tbdBundleJL4)] \baseUrl mgr ->
+        forM_ ["draft", "draft via"] \fn -> do
+          let call n = evalFunction baseUrl mgr "tbd-refuse" fn
+                (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (n :: Int)]])
+          answered <- call 5
+          answered `shouldCarry` Answers (Aeson.Number 5)
+          refused <- call 0
+          refused `shouldCarry` RefusedWith reason
 
     -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
     -- deployed: the export check refuses it, and the service no longer takes a
@@ -4407,6 +4405,28 @@ mayRefuseMainJL4 = Text.unlines
   , "GIVETH A BOOLEAN"
   , "DECIDE planned IF adult AND resident"
   ]
+
+-- | Two published rules that read the prelude's TBD for an input of 0 or less:
+-- one in its own body, and one through a helper.
+tbdBundleJL4 :: Text
+tbdBundleJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft through a helper"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft via` n MEANS `pending` n"
+  ]
+
 -- | A clause group published with @export, under the given signature lines
 -- (none: no GIVEN at all).
 exportedSizeGroup :: [Text] -> Text

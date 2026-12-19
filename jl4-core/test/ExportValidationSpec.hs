@@ -618,8 +618,9 @@ spec = do
               ]
         problems src `shouldBe` Right [(Just 8, "age of", Just "as at year", "through age")]
 
-      -- The prelude's TBD is an ASSUME that nobody can supply, and on `main` a
-      -- rule that reads it deploys and answers wherever the TBD is not reached.
+      -- The prelude's TBD is a REFUSE, not an ASSUME: a rule that reads it has
+      -- nothing for the boundary to supply, so the check reports nothing, and the
+      -- rule answers wherever the TBD is not reached.
       describe "the prelude's TBD" $ do
         let draft body =
               [ "IMPORT prelude"
@@ -645,7 +646,7 @@ spec = do
                 ++ [ "`draft` n MEANS `pending` n" ]
           problems src `shouldBe` Right []
 
-        it "is still refused when a rule of one's own is called TBD" $ do
+        it "is refused when a rule of one's own that is called TBD is an ASSUME" $ do
           let src = Text.unlines
                 [ "ASSUME TBD IS A NUMBER"
                 , ""
