@@ -134,6 +134,23 @@ givenVerdicts = "\xA7 `the rules`\n    GIVEN `the amount` IS A NUMBER\n#ASSERT `
 dateVerdicts :: Text
 dateVerdicts = "\xA7 `the rules`\n    GIVEN y IS A NUMBER\n#ASSERT DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n#ASSERT FLOOR y EQUALS y IMPLIES DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n"
 
+-- | A rule that refuses on a negative number, with an #ASSERT whose premises
+-- keep it from the refusal, and an #ASSERT over a MAYBE input. Since #1123
+-- `l4 prove` lowers both; the editor's library lowers the MAYBE, but still
+-- refuses a REFUSE as out of fragment (D1 of the sync of 2026-12-19).
+refuseAndMaybe :: Text
+refuseAndMaybe = Text.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`clamped` n MEANS IF n AT LEAST 0 THEN n ELSE REFUSE \"negative\""
+  , ""
+  , "\xA7 `Claims`"
+  , "    GIVEN n IS A NUMBER"
+  , "          m IS A MAYBE NUMBER"
+  , "#ASSERT (n AT LEAST 0) IMPLIES (`clamped` n) AT LEAST 0"
+  , "#ASSERT (m EQUALS NOTHING) OR (m EQUALS m)"
+  ]
+
 -- | Whether the stand-in solver has started on a script, and is waiting,
 -- within the seconds: its @z3.alive@ is there.
 solverStartsWithin :: Server -> Int -> IO Bool
@@ -333,6 +350,17 @@ spec = describe "the analysis requests" do
         let report = reportText . snd =<< answer
         report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
+
+    -- Pins a D1 difference: on the same file `l4 prove` proves both.
+    it "proves an #ASSERT over a MAYBE, and still calls one over a REFUSE out of fragment, where l4 prove now decides it" do
+      withRealSolver \server -> do
+        open server "rules" 1 refuseAndMaybe
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("out of fragment" `Text.isInfixOf`)
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do
