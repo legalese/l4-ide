@@ -62,6 +62,8 @@
   let moved = false
 
   const MIN_ZOOM = 0.1
+  /** How far a zoom button zooms, as Svelte Flow's own buttons do. */
+  const ZOOM_STEP = 1.2
   const nodeId = (id: NodeId) => `n${id}`
 
   /** Text widths in the type faces the stylesheet uses, in the ladder's own font. */
@@ -164,6 +166,18 @@
     if (!v) return
     moved = false
     void flow.setViewport(v, { duration })
+  }
+
+  /**
+   * Zoom in or out by a step, about the middle of the view. It is the reader's own zoom, so a
+   * resize no longer fits the picture again. Svelte Flow's `zoomIn` and `zoomOut` would do
+   * nothing here: `useSvelteFlow` inside a `SvelteFlowProvider` hands them out bound to the
+   * store from before the flow mounted, which has no pan and zoom yet. `setZoom` reads the
+   * store when it is called, as `setViewport` (`fit`) does.
+   */
+  function zoomBy(factor: number) {
+    moved = true
+    void flow.setZoom(flow.getZoom() * factor, { duration: 150 })
   }
 
   function canvasSize(): { w: number; h: number } | undefined {
@@ -502,7 +516,7 @@
         class="icon"
         title="Zoom out"
         aria-label="Zoom out"
-        onclick={() => void flow.zoomOut({ duration: 150 })}
+        onclick={() => zoomBy(1 / ZOOM_STEP)}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true"
           ><circle cx="7" cy="7" r="4.5" /><path
@@ -528,7 +542,7 @@
         class="icon"
         title="Zoom in"
         aria-label="Zoom in"
-        onclick={() => void flow.zoomIn({ duration: 150 })}
+        onclick={() => zoomBy(ZOOM_STEP)}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true"
           ><circle cx="7" cy="7" r="4.5" /><path
