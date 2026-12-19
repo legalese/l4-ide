@@ -2,6 +2,7 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 module ImportResolutionSpec (spec) where
 
+import Control.Monad (forM_)
 import Test.Hspec
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -169,6 +170,34 @@ spec = describe "Import Resolution" $ do
           r.tcdSuccess `shouldBe` True
           length r.tcdResolvedImports `shouldBe` 1
 
+  -- A parser that knows some mixfix rules' forms takes only their words as
+  -- keywords. So a module is parsed with the forms of its imports' rules as
+  -- well as its own, as the language server parses it, or a call to an
+  -- imported rule would not parse once the module has a rule of its own.
+  describe "Mixfix calls to imported rules" $ do
+    let claims = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "§ `Claims`"
+          , ""
+          , "DECLARE Claim HAS filed IS A DATE"
+          , ""
+          , "GIVEN claim IS A Claim, deadline IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "claim `was filed by` deadline MEANS claim's filed `is before` (Date 31 12 2024) AND claim's filed `is before` deadline"
+          ]
+    it "parse in a module with rules of its own" $ do
+      case checkWithImports emptyVFS claims of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
+
+    it "parse in an imported module with rules of its own" $ do
+      let vfs = vfsFromList [("claims", claims)]
+          source = "IMPORT claims\nIMPORT daydate\n\n#EVAL (Claim WITH filed IS Date 1 6 2024) `was filed by` (Date 1 1 2025)\n"
+      case checkWithImports vfs source of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
+
   describe "Error handling" $ do
     it "reports missing module errors" $ do
       let result = checkWithImports emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER"
@@ -191,13 +220,29 @@ spec = describe "Import Resolution" $ do
       let vfs = vfsFromList [("helper.l4", "DECLARE y IS A NUMBER")]
       importErrors vfs "IMPORT HELPER\nDECLARE x IS A NUMBER" `shouldSatisfy` any ("Did you mean `helper`?" `Text.isInfixOf`)
 
+    -- A file `rates.L4` that no IMPORT reaches: named, with what to do.
+    it "names a file whose ending is capitalised and says to rename it" $ do
+      let vfs = vfsFromList [("rates.L4", "DECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT rates\nDECLARE x IS A NUMBER" `shouldBe`
+        [ "Module not found: rates (searched: embedded libraries, project VFS)\n\
+          \`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." ]
+
+    -- Two files, each with its own fault, give two lines: the capitals line
+    -- first, then the line for the ending, whatever order the files are in.
+    it "gives the line for wrong capitals and then the line for a wrong ending" $
+      forM_ [[("RATES", "DECLARE y IS A NUMBER"), ("rates.L4", "DECLARE z IS A NUMBER")]
+            , [("rates.L4", "DECLARE z IS A NUMBER"), ("RATES", "DECLARE y IS A NUMBER")]] $ \ files ->
+        importErrors (vfsFromList files) "IMPORT rates\nDECLARE x IS A NUMBER" `shouldBe`
+          [ "Module not found: rates (searched: embedded libraries, project VFS)\n\
+            \Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n\
+            \`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." ]
+
     it "adds nothing when no module is that close" $
       importErrors emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER" `shouldBe`
         ["Module not found: nonexistent (searched: embedded libraries, project VFS)"]
 
-    -- Review finding A, as revised by GM (2026-11-21): a module is never
-    -- offered as a spelling of its own IMPORT, which would make it import
-    -- itself; it is told what is true instead.
+    -- A module is never offered as a spelling of its own IMPORT, which would
+    -- make it import itself; it is told what is true instead.
     it "tells the module being checked that it cannot import itself" $ do
       let vfs = vfsFromList [("Foo", "DECLARE y IS A NUMBER")]
       either id (const ["(no import error)"]) (checkWithImportsAndUri vfs "Foo" "IMPORT foo\nDECLARE x IS A NUMBER")

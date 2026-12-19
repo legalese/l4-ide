@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Messenger } from 'vscode-messenger-webview'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
   import {
@@ -84,6 +84,8 @@
     | 'render'
     | 'preview'
     | 'deployments' = $state('docs')
+  /** Whether VS Code shows the sidebar; the extension says when it changes. */
+  let sidebarVisible: boolean = $state(true)
   let menuOpen: boolean = $state(false)
 
   // Render tab state
@@ -398,7 +400,7 @@
     }
   })
 
-  // Pick a drafting-policy document (text or PDF) via the extension's
+  // Pick a drafting-policy document (text, PDF or Word) via the extension's
   // native file picker, reusing the AI chat attachment flow.
   async function pickDraftingPolicy() {
     if (!messenger) return
@@ -802,6 +804,23 @@
   // Track expanded tool cards by key (survives re-renders from file edits)
   // Key format: "deploymentId/functionName" for deploy tab, "preview/functionName" for preview tab
   let expandedCards: Set<string> = $state(new Set())
+
+  // The "Show deploy preview" lens names a rule: open its card once the Deploy tab lists it.
+  let deployPreviewFor: string | null = $state(null)
+  $effect(() => {
+    const name = deployPreviewFor
+    if (name === null || activeTab !== 'preview') return
+    if (!functions.some((f) => f.name === name)) return
+    deployPreviewFor = null
+    const next = new Set(expandedCards)
+    next.add('.local/' + name)
+    expandedCards = next
+    void tick().then(() =>
+      document
+        .querySelector(`.tool-card[data-export="${CSS.escape(name)}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    )
+  })
 
   function isCardExpanded(key: string): boolean {
     return expandedCards.has(key)
@@ -1473,6 +1492,16 @@
         activeTab = msg.tab as typeof activeTab
       }
 
+      if (msg?.type === 'l4-sidebar-show-deploy-preview') {
+        activeTab = 'preview'
+        deployView = 'preview'
+        deployPreviewFor = String(msg.name)
+      }
+
+      if (msg?.type === 'l4-sidebar-visibility') {
+        sidebarVisible = msg.visible === true
+      }
+
       if (msg?.type === 'l4-sidebar-clear-file') {
         activeFileUri = ''
         activeFileName = ''
@@ -1642,7 +1671,11 @@
         <DocsPanel {messenger} navTarget={docNav} />
       </div>
       <div class="tab-pane" hidden={activeTab !== 'inspector'}>
-        <InspectorPanel {messenger} {onLearnMore} />
+        <InspectorPanel
+          {messenger}
+          {onLearnMore}
+          active={activeTab === 'inspector' && sidebarVisible}
+        />
       </div>
       <div class="tab-pane render-pane" hidden={activeTab !== 'render'}>
         <div class="render-stage">
@@ -2747,7 +2780,7 @@
     display: flex;
     border-bottom: 1px solid var(--vscode-panel-border, #444);
     flex-shrink: 0;
-    padding: 0 18px;
+    padding: 2px 18px 0;
     gap: 14px;
   }
 
@@ -3322,7 +3355,7 @@
   }
   .render-tray-format:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   /* Matches the deployment Integrate popover's install buttons. */
   .render-tray-cta {
@@ -3402,7 +3435,7 @@
     opacity: 1;
   }
   .render-check:focus-within .toggle {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .visually-hidden {
@@ -3444,7 +3477,7 @@
   }
   .ai-prefs-input:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   .ai-policy-row {
     display: flex;

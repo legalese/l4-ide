@@ -1431,6 +1431,12 @@ order-dependence under lazy `AND`/`OR` written down. The taxonomy row is split: 
 apply / is not in force" is a value or gate that savings and transitional provisions can reach;
 "the model does not cover this" is `REFUSE`.
 
+Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written, carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
+This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
+Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
+This branch's query planners draw `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
+On `main`, every query planner declines such a rule (`planDecline`).
+
 **Consequence to carry, so two documents do not contradict.** The split reclassifies Reg CF's
 pre-commencement case, which `specs/todo/lexipedia-superset/CORPUS-TRACK.md` §8 ruling R2 and
 `regcf.l4:135-143` record as a curated refusal, and the temporal design's generated "not in force
@@ -2762,6 +2768,12 @@ Branch `props/rx4-export-arity`, cut from `unstable` at `6e9b57bb`. Cite **R-X4*
   > Give `severity exceeds` a definition (DECIDE or MEANS), or take what it is asked about as an
   > ordinary input of `qualifies`, or remove the @export.
 
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** `main` is to refuse both spellings of an assumed rule with inputs of its own that an exported rule reads itself with the one code `check/export-function-input`, as a warning that leaves the rule out of the deploy.
+  The arity code and the two channels described here stay as they are until the next sync of `main` and `unstable` rules on them, together with the severity.
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** the refusal that `main` is to make of an `ASSUME` that an `@export` reaches through another rule or an import has the code `check/export-assume-reached`.
+  It exists only on `main`, and retires when `main` takes this branch's read-set (`assumesReadBy`), which makes an `ASSUME` that a helper reads an input of the export.
+  Corrected 2026-12-19: only the half for an `ASSUME` that a rule of the same file reaches retires so.
+  The half for an `ASSUME` of an imported module, read directly or through an imported rule, stays until that read-set crosses `IMPORT` (R-X3), which `assumesReadBy` does not yet: it closes over the bodies of one module.
 - **Nine cases in `jl4-core/test/ExportValidationSpec.hs`**, including the two that keep the gate
   honest in the other direction: a nullary `ASSUME` is a value and still passes, and an app-form
   `ASSUME` no export reads still passes. One asserts the arrow spelling is **not** reclassified — a

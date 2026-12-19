@@ -1,0 +1,46 @@
+-- `l4 coverage` and the Catala witness gate (`l4 export catala`) still refuse a REFUSE: `l4 prove` reads one as a point
+-- that is not decided, and the lowering they share does not (`lowerAtoms`). The three shapes are a rule of no input that is
+-- a REFUSE, a rule with an input that refuses in one branch, and a REFUSE written inside the condition itself.
+GIVETH A BOOLEAN
+`no answer at all` MEANS REFUSE "no answer at all"
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`no answer below 0` n MEANS IF n AT LEAST 0 THEN n GREATER THAN 5 ELSE REFUSE "no answer below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`refused in the condition` n MEANS n AT LEAST 1 AND (IF n GREATER THAN 9 THEN TRUE ELSE REFUSE "refused in the condition")
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`bare` n MEANS n AT LEAST 1 AND `no answer at all`
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`with an input` n MEANS n AT LEAST 1 AND `no answer below 0` n
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee with an input` n MEANS
+  BRANCH
+    IF `no answer below 0` n THEN 10
+    IF n GREATER THAN 5 THEN 5
+    OTHERWISE 0
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee refused in the condition` n MEANS
+  BRANCH
+    IF n AT LEAST 1 AND (IF n GREATER THAN 9 THEN TRUE ELSE REFUSE "refused in the condition") THEN 10
+    OTHERWISE 0
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee bare` n MEANS
+  BRANCH
+    IF n AT LEAST 1 AND `no answer at all` THEN 10
+    OTHERWISE 0

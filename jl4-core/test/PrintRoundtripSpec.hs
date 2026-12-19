@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Round-trip coverage for the 'L4.Print.prettyLayout' whole-module printer
@@ -62,11 +63,26 @@ spec = do
     -- A § can carry a GIVEN on the line below its heading, and the heading
     -- may have no name.
     roundtrips "a § with no name that has a GIVEN" ["§\n    GIVEN a IS NUMBER"] bareSectionGivenSrc
+    -- The grammar needs AT and WITH, and reads the events by layout, each at
+    -- the indentation of the first. On main a module that is run again leaves
+    -- its #TRACE out; here `l4 batch` and the REPL keep it (D3 of the sync of
+    -- 2026-12-19), and these examples pin its printed form.
+    roundtrips "a #TRACE, with AT and WITH and its events indented below it" ["#TRACE `the duty` AT 0 WITH\n  PARTY Alice\n  DOES pay\n  AT 2\n  PARTY Bob\n"] traceSrc
+    -- Bare, `AT start WHERE start MEANS 0 WITH` does not parse: the WHERE ends
+    -- the start where the parser wants a WITH.
+    roundtrips "a #TRACE whose start is a WHERE, in brackets" ["#TRACE `the duty` AT (", ") WITH\n  PARTY Alice"] traceWhereSrc
   -- Layouts that break lines, standing where something else is on the line
-  -- before them or where a group would flatten their line breaks. These cases
-  -- pin no text: they hold the printer to printing rules that re-parse and give
-  -- the same answers.
+  -- before them or where a group (an AND, OR, RAND or ROR opens one) would
+  -- flatten their line breaks. These cases pin no text: they hold the printer
+  -- to printing rules that re-parse and give the same answers.
   describe "prettyLayout output re-parses into rules that answer the same" $ do
+    keepsMeaning "a BRANCH wherever it stands" branchContextsSrc
+    keepsMeaning "a named call with several arguments inside an AND or an OR" namedCallSrc
+    keepsMeaning "a LET wherever it stands" letContextsSrc
+    keepsMeaning "a chain of obligations joined by RAND or ROR" obligationChainSrc
+    keepsMeaning "an obligation nested in another or in a BRANCH" obligationNestedSrc
+    keepsMeaning "a decimal literal longer than a Double holds" longDecimalSrc
+    keepsMeaning "a lambda whose input has no written type" untypedLambdaSrc
     keepsMeaning "a § with no name between two sections" bareSectionSrc
     keepsMeaning "a rule under a § with no name that has a GIVEN, called from a section beside it" bareSectionGivenMeaningSrc
   -- A tree that checks is no proof that it is the same one. The printed text is
@@ -619,4 +635,449 @@ listTypeSrc = T.unlines
   [ "GIVEN xs IS A LIST OF NUMBER"
   , "GIVETH A NUMBER"
   , "DECIDE `len` xs IS 1"
+  ]
+
+-- | A BRANCH lays out one arm to a line, and the parser reads the arms from
+-- the BRANCH keyword's own column, so a BRANCH has to indent from where it
+-- stands: the whole body, an OTHERWISE, an operand of AND or PLUS, an
+-- argument, the condition of an IF. Inside an AND its line breaks must also
+-- survive the group the AND opens.
+branchContextsSrc :: T.Text
+branchContextsSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`branch as body` x MEANS"
+  , "  BRANCH"
+  , "    IF x GREATER THAN 10 THEN 30"
+  , "    IF x GREATER THAN 5 THEN 20"
+  , "    IF x GREATER THAN 1 THEN 10"
+  , "    OTHERWISE 0"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`branch in otherwise` x MEANS"
+  , "  BRANCH"
+  , "    IF x GREATER THAN 10 THEN 30"
+  , "    OTHERWISE"
+  , "      (BRANCH"
+  , "         IF x GREATER THAN 5 THEN 20"
+  , "         OTHERWISE 0)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A NUMBER"
+  , "`branch arm conditions` x b MEANS"
+  , "  BRANCH"
+  , "    IF x GREATER THAN 10 AND b THEN 30"
+  , "    IF x GREATER THAN 5 OR b THEN 20"
+  , "    OTHERWISE 0"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`branch under and` x b MEANS"
+  , "  b AND (BRANCH IF x GREATER THAN 1 THEN TRUE"
+  , "                OTHERWISE FALSE)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`branch in sum` x MEANS"
+  , "  1 PLUS"
+  , "    (BRANCH"
+  , "       IF x GREATER THAN 5 THEN 20"
+  , "       OTHERWISE 0)"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`plus one` n MEANS n PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`branch in call` x MEANS"
+  , "  `plus one` OF"
+  , "    (BRANCH"
+  , "       IF x GREATER THAN 5 THEN 20"
+  , "       OTHERWISE 0)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`branch in if` x MEANS"
+  , "  IF"
+  , "    (BRANCH"
+  , "       IF x GREATER THAN 5 THEN TRUE"
+  , "       OTHERWISE FALSE)"
+  , "  THEN 1"
+  , "  ELSE 2"
+  , ""
+  , "#ASSERT (LIST (`branch as body` 12), (`branch as body` 7), (`branch as body` 3), (`branch as body` 0)) EQUALS (LIST 30, 20, 10, 0)"
+  , "#ASSERT (LIST (`branch in otherwise` 12), (`branch in otherwise` 7), (`branch in otherwise` 3)) EQUALS (LIST 30, 20, 0)"
+  , "#ASSERT (LIST (`branch arm conditions` 12 TRUE), (`branch arm conditions` 12 FALSE), (`branch arm conditions` 3 TRUE), (`branch arm conditions` 3 FALSE)) EQUALS (LIST 30, 20, 20, 0)"
+  , "#ASSERT (LIST (`branch under and` 2 TRUE), (`branch under and` 0 TRUE), (`branch under and` 2 FALSE)) EQUALS (LIST TRUE, FALSE, FALSE)"
+  , "#ASSERT (LIST (`branch in sum` 7), (`branch in sum` 3)) EQUALS (LIST 21, 1)"
+  , "#ASSERT (LIST (`branch in call` 7), (`branch in call` 3)) EQUALS (LIST 21, 1)"
+  , "#ASSERT (LIST (`branch in if` 7), (`branch in if` 3)) EQUALS (LIST 1, 2)"
+  ]
+
+-- | A named call with several arguments prints them one to a line, and inside
+-- an AND or an OR the line breaks must survive the group the connective opens.
+-- `first only` is not symmetric in its arguments, so one that lost its name,
+-- or swapped with its neighbour, changes an answer.
+namedCallSrc :: T.Text
+namedCallSrc = T.unlines
+  [ "GIVEN p IS A BOOLEAN"
+  , "      q IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`first only` p q MEANS p AND (NOT q)"
+  , ""
+  , "GIVEN p IS A BOOLEAN"
+  , "      q IS A BOOLEAN"
+  , "      r IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`first and last` p q r MEANS p AND (NOT q) AND r"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`with under and` x b MEANS"
+  , "  b AND (`first only` WITH p IS b, q IS (x GREATER THAN 5))"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`with under or` x b MEANS"
+  , "  (`first only` WITH q IS (x GREATER THAN 5), p IS b) OR (NOT b)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`three with under and` x b MEANS"
+  , "  b AND (`first and last` WITH p IS b, q IS (x GREATER THAN 5), r IS TRUE)"
+  , ""
+  , "#ASSERT (LIST (`with under and` 2 TRUE), (`with under and` 7 TRUE), (`with under and` 2 FALSE)) EQUALS (LIST TRUE, FALSE, FALSE)"
+  , "#ASSERT (LIST (`with under or` 2 TRUE), (`with under or` 7 TRUE), (`with under or` 7 FALSE)) EQUALS (LIST TRUE, FALSE, TRUE)"
+  , "#ASSERT (LIST (`three with under and` 2 TRUE), (`three with under and` 7 TRUE), (`three with under and` 2 FALSE)) EQUALS (LIST TRUE, FALSE, FALSE)"
+  ]
+
+-- | A LET lays out its bindings and its body one to a line, and the parser
+-- reads them from the LET keyword's own column, so a LET has to indent from
+-- where it stands, and its line breaks must survive the group an AND opens.
+letContextsSrc :: T.Text
+letContextsSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`let under and` x b MEANS"
+  , "  b AND (LET y IS x"
+  , "         IN y GREATER THAN 3)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "      b IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`let two bindings under and` x b MEANS"
+  , "  b AND (LET"
+  , "           y IS x PLUS 1"
+  , "           z IS y TIMES 2"
+  , "         IN z GREATER THAN 5)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`let in sum` x MEANS"
+  , "  1 PLUS (LET y IS x"
+  , "          IN y TIMES 2)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`let in otherwise` x MEANS"
+  , "  BRANCH"
+  , "    IF x GREATER THAN 10 THEN 30"
+  , "    OTHERWISE LET y IS x PLUS 1"
+  , "              IN y TIMES 2"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`plus one` n MEANS n PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`let in call` x MEANS"
+  , "  `plus one` OF (LET y IS x"
+  , "                 IN y TIMES 2)"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`let in if` x MEANS"
+  , "  IF (LET y IS x"
+  , "      IN y GREATER THAN 3) THEN 1 ELSE 2"
+  , ""
+  , "#ASSERT (LIST (`let under and` 7 TRUE), (`let under and` 2 TRUE), (`let under and` 7 FALSE)) EQUALS (LIST TRUE, FALSE, FALSE)"
+  , "#ASSERT (LIST (`let two bindings under and` 7 TRUE), (`let two bindings under and` 1 TRUE), (`let two bindings under and` 7 FALSE)) EQUALS (LIST TRUE, FALSE, FALSE)"
+  , "#ASSERT (LIST (`let in sum` 7), (`let in sum` 2)) EQUALS (LIST 15, 5)"
+  , "#ASSERT (LIST (`let in otherwise` 12), (`let in otherwise` 7)) EQUALS (LIST 30, 16)"
+  , "#ASSERT (LIST (`let in call` 7), (`let in call` 2)) EQUALS (LIST 15, 5)"
+  , "#ASSERT (LIST (`let in if` 7), (`let in if` 2)) EQUALS (LIST 1, 2)"
+  ]
+
+-- | A chain of obligations joined by RAND or ROR, each operand on several
+-- lines. `outcomes` runs a contract against ten lists of events: the first has
+-- both parties act in time, and each of the others gets one party, one amount
+-- or one deadline wrong, so an operand that changed in the print, or a RAND
+-- printed as a ROR, changes an answer.
+obligationChainSrc :: T.Text
+obligationChainSrc = T.unlines
+  [ "DECLARE Who IS ONE OF Seller, Buyer"
+  , "DECLARE Act IS ONE OF"
+  , "  deliver"
+  , "  pay HAS amount IS A NUMBER"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`both obligations` lim MEANS"
+  , "  (PARTY Buyer"
+  , "   MUST pay n PROVIDED n AT LEAST lim"
+  , "   WITHIN 5)"
+  , "  RAND"
+  , "  (PARTY Seller"
+  , "   MUST deliver"
+  , "   WITHIN 3)"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`either obligation` lim MEANS"
+  , "  (PARTY Buyer"
+  , "   MUST pay n PROVIDED n AT LEAST lim"
+  , "   WITHIN 5)"
+  , "  ROR"
+  , "  (PARTY Seller"
+  , "   MUST deliver"
+  , "   WITHIN 3)"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`both obligations and a third` lim MEANS"
+  , "  (PARTY Buyer"
+  , "   MUST pay n PROVIDED n AT LEAST lim"
+  , "   WITHIN 5)"
+  , "  RAND"
+  , "  (PARTY Seller"
+  , "   MUST deliver"
+  , "   WITHIN 3)"
+  , "  RAND"
+  , "  FULFILLED"
+  , ""
+  , "-- TRUE when the events fulfil the contract, run from time 0."
+  , "GIVEN contract IS A DEONTIC Who Act"
+  , "      events IS A LIST OF EVENT Who Act"
+  , "GIVETH A BOOLEAN"
+  , "`is fulfilled by` contract events MEANS"
+  , "  CONSIDER EVALTRACE contract 0 events"
+  , "  WHEN FULFILLED THEN TRUE"
+  , "  OTHERWISE FALSE"
+  , ""
+  , "-- One answer for each list of events below, in order. Each list after the"
+  , "-- first gets one part of an obligation wrong, or leaves one obligation out."
+  , "GIVEN contract IS A DEONTIC Who Act"
+  , "      lim IS A NUMBER"
+  , "GIVETH A LIST OF BOOLEAN"
+  , "`outcomes` contract lim MEANS"
+  , "  LIST -- both act in time"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, EVENT Seller deliver 2, WAITUNTIL 10)"
+  , "     , -- only the seller acts"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 2, WAITUNTIL 10)"
+  , "     , -- only the buyer acts"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, WAITUNTIL 10)"
+  , "     , -- both act in time, but the buyer pays too little"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay (lim MINUS 1)) 1, EVENT Seller deliver 2, WAITUNTIL 10)"
+  , "     , -- both act, but the buyer pays after its deadline"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 2, EVENT Buyer (pay lim) 6, WAITUNTIL 10)"
+  , "     , -- both act, but the seller delivers after its deadline"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 1, EVENT Seller deliver 4, WAITUNTIL 10)"
+  , "     , -- only the buyer acts, and pays too little"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay (lim MINUS 1)) 1, WAITUNTIL 10)"
+  , "     , -- only the buyer acts, after its deadline"
+  , "       `is fulfilled by` contract (LIST EVENT Buyer (pay lim) 6, WAITUNTIL 10)"
+  , "     , -- only the seller acts, after its deadline"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 4, WAITUNTIL 10)"
+  , "     , -- nobody acts"
+  , "       `is fulfilled by` contract (LIST WAITUNTIL 10)"
+  , ""
+  , "#ASSERT `outcomes` (`both obligations` 10) 10 EQUALS (LIST TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`either obligation` 10) 10 EQUALS (LIST TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`both obligations and a third` 10) 10 EQUALS (LIST TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)"
+  ]
+
+-- | An obligation nested in another's HENCE or LEST, or in the arm of a
+-- BRANCH, is not the first thing on its line, and the parser reads each part
+-- of an obligation from the column of its own PARTY. `outcomes` runs a
+-- contract against ten lists of events, so a nested obligation that moved to
+-- another HENCE or LEST, or lost its amount or its deadline, changes an
+-- answer. At a limit of 2 both BRANCHes take their OTHERWISE.
+obligationNestedSrc :: T.Text
+obligationNestedSrc = T.unlines
+  [ "DECLARE Who IS ONE OF Seller, Buyer"
+  , "DECLARE Act IS ONE OF"
+  , "  deliver"
+  , "  pay HAS amount IS A NUMBER"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`in a hence` lim MEANS"
+  , "  PARTY Seller"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE"
+  , "    PARTY Buyer"
+  , "    MUST pay n PROVIDED n AT LEAST lim"
+  , "    WITHIN 5"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`in a lest` lim MEANS"
+  , "  PARTY Seller"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE FULFILLED"
+  , "  LEST"
+  , "    PARTY Buyer"
+  , "    MUST pay n PROVIDED n AT LEAST lim"
+  , "    WITHIN 5"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`two deep` lim MEANS"
+  , "  PARTY Seller"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE"
+  , "    (PARTY Buyer"
+  , "     MUST pay n PROVIDED n AT LEAST lim"
+  , "     WITHIN 5"
+  , "     HENCE"
+  , "       (PARTY Seller"
+  , "        MUST deliver"
+  , "        WITHIN 7))"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`in a branch` lim MEANS"
+  , "  BRANCH"
+  , "    IF lim GREATER THAN 5 THEN"
+  , "      (PARTY Seller"
+  , "       MUST deliver"
+  , "       WITHIN 3)"
+  , "    OTHERWISE FULFILLED"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`in a hence with a branch` lim MEANS"
+  , "  PARTY Seller"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE"
+  , "    PARTY Buyer"
+  , "    MUST pay n PROVIDED BRANCH"
+  , "                          IF lim GREATER THAN 3 THEN n AT LEAST lim"
+  , "                          OTHERWISE n EQUALS 0"
+  , "    WITHIN 5"
+  , ""
+  , "-- TRUE when the events fulfil the contract, run from time 0."
+  , "GIVEN contract IS A DEONTIC Who Act"
+  , "      events IS A LIST OF EVENT Who Act"
+  , "GIVETH A BOOLEAN"
+  , "`is fulfilled by` contract events MEANS"
+  , "  CONSIDER EVALTRACE contract 0 events"
+  , "  WHEN FULFILLED THEN TRUE"
+  , "  OTHERWISE FALSE"
+  , ""
+  , "-- One answer for each list of events below, in order."
+  , "GIVEN contract IS A DEONTIC Who Act"
+  , "      lim IS A NUMBER"
+  , "GIVETH A LIST OF BOOLEAN"
+  , "`outcomes` contract lim MEANS"
+  , "  LIST -- the seller delivers, then the buyer pays in time"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, WAITUNTIL 20)"
+  , "     , -- the seller delivers, then the buyer pays too little"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay (lim MINUS 1)) 3, WAITUNTIL 20)"
+  , "     , -- the seller delivers, then the buyer pays nothing"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay 0) 3, WAITUNTIL 20)"
+  , "     , -- the seller delivers, then the buyer pays after its deadline, which runs from the delivery"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 7, WAITUNTIL 20)"
+  , "     , -- the seller delivers, the buyer pays, and the seller delivers again in time"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, EVENT Seller deliver 5, WAITUNTIL 20)"
+  , "     , -- the seller delivers, the buyer pays, and the seller delivers again too late"
+  , "       `is fulfilled by` contract (LIST EVENT Seller deliver 1, EVENT Buyer (pay lim) 3, EVENT Seller deliver 12, WAITUNTIL 20)"
+  , "     , -- the seller misses its deadline, then the buyer pays in time"
+  , "       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay lim) 6, WAITUNTIL 20)"
+  , "     , -- the seller misses its deadline, then the buyer pays too little"
+  , "       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay (lim MINUS 1)) 6, WAITUNTIL 20)"
+  , "     , -- the seller misses its deadline, then the buyer pays too late"
+  , "       `is fulfilled by` contract (LIST WAITUNTIL 4, EVENT Buyer (pay lim) 12, WAITUNTIL 20)"
+  , "     , -- nobody acts"
+  , "       `is fulfilled by` contract (LIST WAITUNTIL 20)"
+  , ""
+  , "#ASSERT `outcomes` (`in a hence` 10) 10 EQUALS (LIST TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`in a lest` 10) 10 EQUALS (LIST TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`two deep` 10) 10 EQUALS (LIST FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`in a branch` 10) 10 EQUALS (LIST TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`in a branch` 2) 2 EQUALS (LIST TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)"
+  , "#ASSERT `outcomes` (`in a hence with a branch` 10) 10 EQUALS (LIST TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)"
+  , "#ASSERT `outcomes` (`in a hence with a branch` 2) 2 EQUALS (LIST FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)"
+  ]
+
+traceSrc :: T.Text
+traceSrc = T.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the duty` MEANS"
+  , "  PARTY Alice"
+  , "  MUST pay"
+  , "  WITHIN 5"
+  , ""
+  , "#TRACE `the duty` AT 0 WITH"
+  , "  PARTY Alice DOES pay AT 2"
+  , "  PARTY Bob DOES deliver AT 3"
+  ]
+
+traceWhereSrc :: T.Text
+traceWhereSrc = T.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the duty` MEANS"
+  , "  PARTY Alice"
+  , "  MUST pay"
+  , "  WITHIN 5"
+  , ""
+  , "#TRACE `the duty` AT (start WHERE start MEANS 0) WITH"
+  , "  PARTY Alice DOES pay AT 2"
+  ]
+
+-- | A literal with more digits than a Double holds. Printed through a Double,
+-- 0.1234567890123456789 becomes 0.12345678901234568, and each of the two
+-- assertions takes the other equation.
+longDecimalSrc :: T.Text
+longDecimalSrc = T.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A STRING"
+  , "DECIDE `long decimal` 0.1234567890123456789 IS \"long\""
+  , "DECIDE `long decimal` n IS \"other\""
+  , ""
+  , "#ASSERT `long decimal` 0.1234567890123456789 EQUALS \"long\""
+  , "#ASSERT `long decimal` 0.12345678901234568 EQUALS \"other\""
+  ]
+
+-- | The checker gives the lambda's input a type variable of its own making; a
+-- printer that writes it out, as `GIVEN x IS x5`, names a type that does not
+-- exist, and the printed module does not check.
+untypedLambdaSrc :: T.Text
+untypedLambdaSrc = T.unlines
+  [ "`the same thing` MEANS GIVEN x YIELD x"
+  , ""
+  , "GIVEN amount IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`passed through` amount MEANS `the same thing` amount + 1"
+  , ""
+  , "#ASSERT `passed through` 41 EQUALS 42"
   ]

@@ -68,6 +68,7 @@ library
     containers,
     binary,
     directory,
+    process,
     Glob,
 
   if !os(windows)
@@ -99,6 +100,12 @@ library
     LSP.Core.Types.Shake
 
     LSP.L4.Actions
+    LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Protocol
+    LSP.L4.Analysis.Prove
+    LSP.L4.Analysis.Report
+    LSP.L4.Analysis.Solver
+    LSP.L4.Analysis.Verify
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.DocumentSymbols
@@ -163,8 +170,13 @@ test-suite jl4-lsp-test
   import: defaults
   type: exitcode-stdio-1.0
   hs-source-dirs: test
+  -- GHC.Stats, which LibraryResolutionSpec reads to count the bytes a check
+  -- allocates, needs the runtime's statistics on.
+  ghc-options: "-with-rtsopts=-T"
   main-is: Spec.hs
   other-modules:
+    AnalysisProtocolSpec
+    AnalysisRequestsSpec
     AtomKeySizeSpec
     AtomKeySweepSpec
     BlockingErrorsSpec
@@ -202,6 +214,7 @@ test-suite jl4-lsp-test
     StateGraphLensSpec
     UnknownAnnotationLspSpec
     VisualiseExpansionOptInSpec
+    TraceScopeSpec
   -- FileCheckedSpec talks to the server.
   build-tool-depends:
     hspec-discover:hspec-discover,

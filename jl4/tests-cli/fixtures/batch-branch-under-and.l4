@@ -1,0 +1,11 @@
+-- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
+-- inside an AND has to print as source that parses. Printed on one line with
+-- its pieces jammed together (`BRANCHIF x GREATER THAN 1 THEN TRUEOTHERWISE
+-- FALSE`) it does not, and the row comes back "error" with a parse diagnostic.
+@export default a branch inside a conjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `ok` x b IF
+    b AND (BRANCH IF x GREATER THAN 1 THEN TRUE
+                 OTHERWISE FALSE)

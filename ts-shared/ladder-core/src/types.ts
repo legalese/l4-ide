@@ -8,6 +8,10 @@
  * P0 keeps the input types local so the kernel runs under `tsx` with zero
  * workspace deps. P2 swaps these for `@repo/viz-expr` (the wire IR), which is
  * structurally identical bar the `label?` discussed below.
+ *
+ * The input IR also carries what the editor's decision graph draws: CONSIDER lanes
+ * (`Or.consider`, `And.lane`) and their case chips (`Leaf.chip`), built by
+ * `viz-adapter.ts` and read by `values.ts` and `consider.ts`.
  */
 
 /* ----------------------------------------------------------------- input IR */
@@ -58,6 +62,26 @@ export interface Leaf {
    * `inlineExprs`). From the wire `UBoolVar.canInline`; absent on every other leaf kind.
    */
   readonly canInline?: boolean;
+  /**
+   * A CASE CHIP: the first box of a CONSIDER lane, the proposition "the scrutinee is this
+   * case" (`Or.consider`). The reader PICKS a chip rather than answering it: picking one
+   * makes the others false, because exactly one case holds. A chip with no `unique` (a case
+   * the CONSIDER has no branch for) cannot be picked.
+   */
+  readonly chip?: true;
+  /**
+   * A chip's case, in parts, for a renderer that draws them apart: the pattern or keyword as
+   * written (`JUST c`, `OTHERWISE`), the names the pattern binds (`c`), and for OTHERWISE the
+   * cases it stands for. Set on every chip; `label` keeps the whole case in one string.
+   */
+  readonly chipCase?: ChipCase;
+}
+
+/** The parts of a chip's case (`Leaf.chipCase`). */
+export interface ChipCase {
+  readonly pattern: string;
+  readonly binds: readonly string[];
+  readonly covers: readonly string[];
 }
 
 /**
@@ -101,6 +125,22 @@ export interface And {
    * open panel always conducts by what is drawn inside it.
    */
   readonly call?: boolean;
+  /**
+   * One lane of a CONSIDER (`Or.consider`): `args[0]` is what selects the lane (a case chip,
+   * a condition, or the inert ELSE / OTHERWISE keyword of an IF or BRANCH chain) and the
+   * rest is the lane's result. `"missing"` marks a case the CONSIDER has no branch for: its
+   * result is a FALSE box saying evaluation would stop there.
+   */
+  readonly lane?: "arm" | "missing";
+}
+
+/** What makes an `Or` a CONSIDER (`Or.consider`). */
+export interface ConsiderInfo {
+  /** `"pattern"`: a CONSIDER whose lanes start with case chips. `"condition"`: an IF or
+   *  BRANCH chain whose lanes start with their conditions, the first that holds winning. */
+  readonly kind: "pattern" | "condition";
+  /** What is looked at, as written; empty for a condition chain. */
+  readonly scrutinee: string;
 }
 
 export interface Or {
@@ -108,6 +148,12 @@ export interface Or {
   readonly id: NodeId;
   readonly args: readonly IRExpr[];
   readonly label?: string;
+  /**
+   * This OR is a CONSIDER drawn as a switch: a leading inert heading, then one `And` per arm
+   * with `lane` set. It is NOT an ordinary OR: its lanes exclude each other, the first that
+   * is taken decides, and its value follows `considerOutcome` rather than the OR of the lanes.
+   */
+  readonly consider?: ConsiderInfo;
 }
 
 export interface Not {

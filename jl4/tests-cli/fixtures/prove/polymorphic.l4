@@ -1,0 +1,62 @@
+-- `l4 prove` reads a rule that is defined for any type (`GIVEN a IS A TYPE`, as the prelude's `isJust` and `fromMaybe` are) at each type
+-- a call gives it: a call at two types is two rules in the script, as if each were written for its type. The types are found from the
+-- arguments; where they do not say (`isNothing NOTHING`) the call is refused by name.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Pair a b
+  HAS first  IS A a
+      second IS A b
+
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+GIVETH A BOOLEAN
+`same` x y MEANS x EQUALS y
+
+GIVEN a IS A TYPE
+      b IS A TYPE
+      p IS A Pair OF a, b
+GIVETH AN a
+`first of` p MEANS p's first
+
+GIVEN m IS A MAYBE NUMBER
+      d IS A MAYBE DATE
+GIVETH A BOOLEAN
+`both present` m d MEANS isJust m AND isJust d
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A NUMBER
+`default refuses` m MEANS fromMaybe (REFUSE "no default for NOTHING") m
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A BOOLEAN
+`nothing alone` m MEANS isNothing NOTHING
+
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`two instances` c n MEANS `same` c red AND `same` n 5
+
+§ `Claims`
+    GIVEN m IS A MAYBE NUMBER
+          d IS A MAYBE DATE
+          n IS A NUMBER
+          c IS A Colour
+          p IS A Pair OF NUMBER, BOOLEAN
+          q IS A Pair OF Colour, NUMBER
+
+#ASSERT isJust m EQUALS NOT (m EQUALS NOTHING)
+#ASSERT isJust d AND isJust m
+#ASSERT `both present` m d IMPLIES NOT (m EQUALS NOTHING)
+#ASSERT `both present` m d IMPLIES NOT (d EQUALS NOTHING)
+#ASSERT fromMaybe 0 m AT LEAST 0
+#ASSERT (NOT (m EQUALS NOTHING)) IMPLIES fromMaybe 0 m EQUALS fromMaybe 7 m
+#ASSERT `two instances` c n IMPLIES (c EQUALS red AND n EQUALS 5)
+#ASSERT `first of` p EQUALS p's first
+#ASSERT `first of` q EQUALS q's first
+#ASSERT `default refuses` m EQUALS `default refuses` m
+#ASSERT NOT (m EQUALS NOTHING) IMPLIES `default refuses` m EQUALS `default refuses` m
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `nothing alone` m

@@ -36,12 +36,16 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## parse/
 
-| Code                      | Meaning                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `parse/indentation`       | A token is not indented as the construct it is in requires.              |
-| `parse/tab-character`     | A tab outside a string, a comment and an annotation: one for each run.   |
-| `parse/unexpected-<kind>` | A token of this kind cannot come here, see below.                        |
-| `parse/syntax-error`      | Any other syntax error, including a character that cannot start a token. |
+| Code                                     | Meaning                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| `parse/indentation`                      | A token is not indented as the construct it is in requires.              |
+| `parse/tab-character`                    | A tab outside a string, a comment and an annotation: one for each run.   |
+| `parse/unexpected-<kind>`                | A token of this kind cannot come here, see below.                        |
+| `parse/second-hence`                     | A `HENCE` for a rule that already has one.                               |
+| `parse/second-lest`                      | A `LEST` for a rule that already has one.                                |
+| `parse/hence-after-lest`                 | A `HENCE` after the rule's `LEST`.                                       |
+| `parse/hence-or-lest-belongs-to-no-rule` | A `HENCE` or `LEST` that belongs to no rule.                             |
+| `parse/syntax-error`                     | Any other syntax error, including a character that cannot start a token. |
 
 `<kind>` is one of:
 
@@ -222,7 +226,7 @@ Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which 
 
 | Code                          | Meaning                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in its capitals.                                          |
+| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in capitals or case folding.                              |
 | `import/cycle`                | Files import each other in a ring.                                                                                                             |
 | `import/folder-ignored`       | An `IMPORT` has a folder in front of the module name; the folder is ignored and the module is looked for by its name alone.                    |
 | `import/module-has-errors`    | An imported module has errors, or could not be checked.                                                                                        |

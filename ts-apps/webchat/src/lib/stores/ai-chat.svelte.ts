@@ -1741,7 +1741,6 @@ export function createAiChatStore(
     const m = getMessenger()
     const empty = {
       'fs.read': 'always',
-      'fs.create': 'always',
       'fs.edit': 'always',
       'fs.delete': 'always',
       'l4.evaluate': 'always',

@@ -59,19 +59,37 @@ textarea:not([rows]) {
   scroll-margin-block: 5ex;
 }
 
+/* ===== Cmd/Ctrl-click links ======================================
+
+A Cmd/Ctrl-click on a deployed function's card or an Inspector result
+shows its source. While the key is held (`nav-key`, set in
++layout.svelte), the label under the mouse shows it is a link, as the
+editor's go-to-definition does: a pointer, and its name underlined. */
+:root.nav-key .nav-link:hover {
+  cursor: pointer;
+}
+:root.nav-key .nav-link:hover .nav-name {
+  text-decoration: underline;
+}
+
 /* ===== Focus rings ===============================================
 
-Both VSCode (via `--vscode-focusBorder`) and the browser's default
-`:focus-visible` outline tend to render orange in dark themes. We
-rebrand both to the crimson used by the Deploy / Submit primary
-buttons so keyboard focus stays on-brand across every tab — inputs,
-buttons, the docs tab, the chat input, etc. */
-:root {
-  --vscode-focusBorder: #c8376a;
-}
+Keyboard focus is marked in the text's colour, as in the editor's own
+fields, across every tab: a 1px outline on buttons and other controls,
+and on a text field or list its own 1px border brightening instead (an
+outline beside the border reads as a double line). (VS Code sets
+--vscode-focusBorder on <html> itself, so it can't be restyled here.) */
 :focus-visible {
-  outline: 1px solid #c8376a;
+  outline: 1px solid var(--vscode-foreground);
   outline-offset: 1px;
+}
+:where(
+    input:not([type='checkbox'], [type='radio']),
+    textarea,
+    select
+  ):focus-visible {
+  outline: none;
+  border-color: var(--vscode-foreground);
 }
 /* Let elements that already paint their own focus style (the chat
    input box uses a border-color shift, for example) keep control by

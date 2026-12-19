@@ -23,7 +23,8 @@
 -- it does not.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library (R-V6):
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
+-- @Z3_EXE@ if set, else the @z3@ in the folder that holds this program, else
+-- @z3@ on @PATH@ ('locateSolver'). A missing solver is a named failure,
 -- because the verdicts were the thing asked for.
 --
 -- Where z3 gives no answer (a timeout, a failure to start, or its own
@@ -41,6 +42,8 @@ module L4.Cli.Prove
   , Solver (..)
   , findZ3
   , samplePointsUpTo
+  , readTimeoutSeconds
+  , inSafeMode
   ) where
 
 import Base
@@ -57,10 +60,10 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
-import System.Environment (lookupEnv)
+import System.Directory (canonicalizePath, createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
+import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
-import System.FilePath (takeBaseName, (</>))
+import System.FilePath (getSearchPath, takeBaseName, takeDirectory, (</>))
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -73,7 +76,7 @@ import L4.Evaluate.ValueLazy (Environment, NF (..))
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.EvaluateLazy
   ( AssertionOutcome (..)
-  , EvalConfig
+  , EvalConfig (..)
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
@@ -110,13 +113,13 @@ proveBound =
     , "  is listed with the evaluator's answer and is not proved again."
     , ""
     , "  `proved' is relative to the fragment: BOOLEAN, NUMBER (exact"
-    , "  rationals), DATE (below), records and enumerations, IF / BRANCH /"
-    , "  CONSIDER, the arithmetic and comparison operators, ROUND / FLOOR /"
-    , "  CEILING (exact), and calls to other DECIDEs, which are unfolded. A"
-    , "  point at which the assertion would RAISE (a division by zero, say)"
-    , "  counts against it. STRING, LIST, MAYBE, recursion, lambdas,"
-    , "  transcendental functions and regulative rules are refused by name,"
-    , "  as unknown."
+    , "  rationals), DATE (below), records and enumerations, MAYBE and types"
+    , "  of your own that take parameters (below), IF / BRANCH / CONSIDER, the"
+    , "  arithmetic and comparison operators, ROUND / FLOOR / CEILING (exact),"
+    , "  and calls to other DECIDEs, which are unfolded. A point at which the"
+    , "  assertion would RAISE (a division by zero, say) counts against it."
+    , "  STRING, LIST, recursion, lambdas, transcendental functions and"
+    , "  regulative rules are refused by name, as unknown."
     , ""
     , "  A DATE is a day, a month and a year of the Gregorian calendar, in ANY"
     , "  year (L4's dates have no first or last one, so none is assumed): every"
@@ -143,14 +146,64 @@ proveBound =
     , "  month, and read as written if it does not. l4 run"
     , "  stops at a recursion depth of about a million months in `Date`; that"
     , "  stop is not a counterexample here, and a claim false only at such a"
-    , "  month is unknown. A REFUSE of a date, which the library's `YMD` has"
-    , "  and so can a rule of one's own in an imported file (one in the file"
-    , "  being proved makes the claim unknown, usually as out of fragment), is a"
-    , "  point at which the assertion is not decided: it is never a counterexample,"
-    , "  and a claim that holds only where no REFUSE is reached has to say so in"
-    , "  its premises, or the answer is unknown, naming the point. The clock"
-    , "  (TODAY), text read as a date, the ledger's questions and the sorts"
-    , "  TIME and DATETIME are refused by name, as unknown."
+    , "  month is unknown. The clock (TODAY), text read as a date, the ledger's"
+    , "  questions and the sorts TIME and DATETIME are refused by name, as"
+    , "  unknown."
+    , ""
+    , "  A REFUSE the assertion reaches, of a sort the proof reads, in a rule of"
+    , "  this file or of an imported one (the library's `YMD` has one, for a day,"
+    , "  month and year that make no date), is a point at which the assertion is"
+    , "  not decided: a point at which the evaluator refuses is not reported as a"
+    , "  counterexample. A claim that holds only where no REFUSE is reached has"
+    , "  to say so in its premises, or the answer is unknown, naming the point"
+    , "  and the rule's own sentence (it can be refuted instead, where the"
+    , "  solver's one counterexample is a point that refuses nothing). A REFUSE"
+    , "  in a branch not taken, in a second operand of AND, OR or IMPLIES that is"
+    , "  not evaluated, or in a local nothing uses, does not count; one in a"
+    , "  field of a record that a rule returns or is given is the limit below. A"
+    , "  REFUSE has no type of its own: it takes one from where it is used (the"
+    , "  other arm of an IF, an operand, a parameter, a field and a declared type"
+    , "  are examples), and where nothing there says it (an occurrence of a local"
+    , "  that is a REFUSE and is compared there only with itself, or with"
+    , "  NOTHING, whatever other occurrences say) it is refused by name; so is a"
+    , "  CONSIDER with a NOTHING or JUST pattern whose subject has no type yet,"
+    , "  the reason naming the pattern."
+    , ""
+    , "  A record, or a JUST, whose field or payload can raise or refuse (a"
+    , "  division, a REFUSE) and that is returned from a rule, passed to one or"
+    , "  held in a field of another record, is counted by the solver as undefined"
+    , "  as a whole, where `l4 run' reads only what the claim reads. Where the"
+    , "  claim reads another field of it, or only the head, and does not keep"
+    , "  away from the point at which that part raises or refuses, the line is an"
+    , "  ENCODING DEFECT (a known limit) where the evaluator says the claim holds"
+    , "  there, refuted with a note where it finds the claim false there, and"
+    , "  unknown where it refuses there; where the premises keep away from it,"
+    , "  proved. It counts more points as undefined than L4 does, so it can cost"
+    , "  a verdict, and does not by itself make a claim proved. Where an IF,"
+    , "  BRANCH or CONSIDER has a REFUSE anywhere in one of its arms (the whole"
+    , "  arm, or a field of the record it builds) or in a local an arm names, and"
+    , "  its arms are otherwise built in place by one constructor, the record is"
+    , "  read field by field."
+    , ""
+    , "  A MAYBE of a number, a BOOLEAN, a DATE, a choice, a record or another"
+    , "  MAYBE can be an input, a field, a rule's answer or an argument: NOTHING"
+    , "  and JUST x are read as the evaluator builds them, CONSIDER matches"
+    , "  them, and EQUALS compares two as `l4 run' does. A MAYBE DATE the"
+    , "  solver chooses holds a real date. A counterexample prints as L4,"
+    , "  `m = JUST OF 2' or `m = NOTHING'. A JUST whose contents do not show"
+    , "  their own type (JUST NOTHING, a JUST of a REFUSE) is refused by name"
+    , "  wherever it stands, even beside a value that tells it, and so is a"
+    , "  NOTHING whose type this command cannot tell from where it is used."
+    , ""
+    , "  A type of your own with parameters (DECLARE Pair a b HAS ...) is read at"
+    , "  each instance the file uses, each instance a datatype of its own: a Pair"
+    , "  of NUMBER, BOOLEAN and a Pair of BOOLEAN, NUMBER are two. A constructor"
+    , "  is read at the instance its arguments give; one with no fields takes the"
+    , "  instance its position says, or is refused by name where nothing does."
+    , "  A rule defined for any type (GIVEN a IS A TYPE), the prelude's isJust"
+    , "  and fromMaybe among them, is read at each type a call gives it, and"
+    , "  refused by name where the arguments do not say. More than 128"
+    , "  instances of types with parameters are refused by name."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
@@ -213,10 +266,11 @@ proveBound =
     , "  (six do not): each arm reads its subject again, and a subject written"
     , "  inline is written out each time. A chain of WHERE or LET names, nested"
     , "  ROUNDs, nested calls and the comparison of two deeply nested records are"
-    , "  each written down once or in one step, and do not reach it. A record"
-    , "  nested so deep that its smallest value has more than half a million parts"
-    , "  leaves the evaluator nothing it can check a proof against: that is"
-    , "  unknown too."
+    , "  written down once or in one step, and did not reach it in the cases"
+    , "  measured (a chain of 30 names, each the one before used twice, among"
+    , "  them). A record nested so deep that its smallest value has more than"
+    , "  half a million parts leaves the evaluator nothing it can check a proof"
+    , "  against: that is unknown too."
     , ""
     , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
     , "  a status other than 0 and 1, prints nothing or runs out of memory has"
@@ -228,7 +282,8 @@ proveBound =
     , "  memory. The question that used up z3's memory is the one given to"
     , "  cvc5, whose memory is not limited."
     , ""
-    , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
+    , "  Two solvers. z3 (Z3_EXE, else the z3 in the folder that holds l4,"
+    , "  links followed, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, a crash, running out of memory, or its own"
     , "  unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
@@ -276,12 +331,12 @@ data ProveOptions = ProveOptions
 proveOptionsParser :: Parser ProveOptions
 proveOptionsParser = ProveOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation; past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
         )
   <*> optional
         ( strOption
@@ -398,8 +453,9 @@ readSolverKind = \case
   other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
 
 -- | Where a solver is: its variable first (a path that does not exist is a
--- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
--- is not there).
+-- hard failure, 'Left'), then, for z3, the one shipped beside this program,
+-- then its name on @PATH@ ('Right' 'Nothing' when it is in neither place).
+-- The middle step is #978's (main), carried by the sync of 2026-12-19.
 locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
 locateSolver k = do
   configured <- lookupEnv (Text.unpack (kindEnv k))
@@ -407,7 +463,47 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> findExecutable (Text.unpack (kindName k))
+    _ -> do
+      let name = Text.unpack (kindName k)
+      shipped <- case k of
+        Z3 -> besideProgram name
+        Cvc5 -> pure Nothing
+      Right <$> maybe (onPath name) (pure . Just) shipped
+
+-- | The executable of this name in the folder that holds this program, with
+-- links followed: the VS Code extension ships the z3 that l4-ide pins
+-- (@etc/z3.pin@) beside @l4@ and @jl4-lsp@, so that the l4 a link on @PATH@
+-- points to finds it too. That folder is the installer's, not the user's,
+-- unlike the current directory.
+besideProgram :: String -> IO (Maybe FilePath)
+besideProgram name =
+  try (getExecutablePath >>= canonicalizePath) >>= \case
+    Left (_ :: IOException) -> pure Nothing
+    Right exe -> listToMaybe <$> findExecutablesInDirectories [takeDirectory exe] name
+
+-- | The first executable of this name in a directory on @PATH@, and nowhere
+-- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
+-- on Windows that also looks in the current folder, so a @z3.exe@ left in a
+-- folder of rules would be run by whoever runs @l4 prove@ there (from main's
+-- #938).
+onPath :: String -> IO (Maybe FilePath)
+onPath name = do
+  dirs <- getSearchPath
+  listToMaybe <$> findExecutablesInDirectories dirs name
+
+-- | @--timeout@: a whole number of seconds from 1 to 86400. 0 timed every
+-- obligation out at once, and a negative number meant no limit (from main's
+-- #938, for @l4 prove@ and @l4 coverage@).
+readTimeoutSeconds :: String -> Either String Int
+readTimeoutSeconds s = case reads s of
+  [(n, "")] | n >= 1 && n <= 86400 -> Right n
+  _ -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> s)
+
+-- | The evaluator of @l4 prove@, @l4 verify@ and @l4 coverage@ makes no
+-- @FETCH@ or @POST@ request: a replayed counterexample or a sample point is
+-- not a run of the rule (from main's #938).
+inSafeMode :: EvalConfig -> EvalConfig
+inSafeMode cfg = cfg { safeMode = True }
 
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
@@ -448,8 +544,8 @@ openSolver k exe = do
               | otherwise -> Right (Text.pack out')
       }
 
--- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
--- on @PATH@.
+-- | @Z3_EXE@ first (a path that does not exist is a hard failure), then the
+-- z3 beside this program ('besideProgram'), then @z3@ on @PATH@.
 findZ3 :: IO (Either Text Solver)
 findZ3 = locateSolver Z3 >>= \case
   Left why -> pure (Left why)
@@ -600,7 +696,7 @@ data Asked = Asked
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits =<< makeEvalConfig opts.proveFixedNow
+  evalConfig <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
@@ -609,7 +705,7 @@ proveWith opts evalConfig = do
   for_ (twiceNamed opts.proveSolvers) \k -> do
     Text.hPutStrLn stderr ("l4 prove: --solver " <> kindName k <> " is given twice")
     exitWith (ExitFailure 1)
-  (errs, res) <- runOneshot evalConfig opts.proveFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.proveFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -625,6 +721,7 @@ proveWith opts evalConfig = do
     _ -> pure ()
   case res of
     (Just tc, Just evals, importEnv) -> do
+      refuseUnlessClosureChecks "l4 prove" diags
       let mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
           env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
           directives = _foldNodeType (: []) tc.module' :: [Directive Resolved]
@@ -764,8 +861,10 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     | fv <- ob.obFree, fv.fvUnique.moduleUri /= entryUri ]
   -- R-V4: analyzeSafety's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
-  -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise. L6, a date or time built from a value that may not make
+  -- matching branch, and the TOTAL a caller inherits from one, and a REFUSE,
+  -- which is a point where the question is not decided, and so is reported, from
+  -- the replay, as unknown: 'EvRefused'), and named refusals otherwise. L6, a
+  -- date or time built from a value that may not make
   -- one, is such a side condition for DATE_FROM_DMY, whose lowering is defined
   -- only where the call makes a date (the same clause for the TIME and DATETIME
   -- constructors, which the lowering refuses, stays a refusal): the issue is
@@ -776,7 +875,7 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
-    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL", "REFUSE"]
     , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 
@@ -1126,10 +1225,7 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
 
   -- every constructor the sorts of the inputs reach that a sample value can
   -- use, and those a set of points used
-  usable =
-    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
-    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
-  ctorNumbers = constructorNumbers ob
+  usable = [ c | fv <- ob.obFree, c <- usableConstructorNumbers ob fv.fvSort ]
 
   -- The first point the evaluator disagrees at. A point it stopped at is
   -- not a disagreement, so the check goes on past it, and reports the first

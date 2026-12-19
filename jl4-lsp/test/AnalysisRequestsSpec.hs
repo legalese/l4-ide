@@ -1,0 +1,487 @@
+-- | The analysis requests (@l4/verify@, @l4/coverage@, @l4/prove@) as a client
+-- meets them: a cancelled one stops, solver and all; a solver is stopped at
+-- the request's timeout; no more run at once than @--max-analyses@ allows,
+-- the rest waiting their turn; and a long analysis holds up no other request.
+-- The solver is @l4-solver-stub@, l4-cli-test's stand-in, told never to
+-- answer, so that an analysis runs for as long as an example needs; it is a
+-- program, not a shell script, so these examples run on Windows too.
+-- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
+-- tree has no such suite, and its commands are a separate implementation (D1
+-- of the sync of 2026-12-19), so the last examples run the library's own
+-- verdicts with a real z3 instead.
+-- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
+-- same way, and so is the Inspector's @l4/proveAssertion@, which gives a
+-- verdict again without a solver when an edit leaves the assertion as it was.
+module AnalysisRequestsSpec (spec) where
+
+import Control.Concurrent (threadDelay)
+import Control.Concurrent.Chan (readChan)
+import Control.Exception (IOException, evaluate, try)
+import Control.Monad (when)
+import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
+import qualified Data.Aeson as Aeson
+import Data.Aeson.Types (Parser, parseMaybe)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode (..))
+import System.FilePath ((<.>), (</>))
+import System.Process (proc, readCreateProcessWithExitCode)
+import System.Timeout (timeout)
+
+import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
+
+import Test.Hspec
+
+-- | One assertion for @l4/prove@ to give the solver.
+rules :: Text
+rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `the amount`\n"
+
+-- | For a hover: an assertion over an ASSUME that holds (line 2, from 0), and
+-- one the evaluator decides (line 4).
+hoverRules :: Text
+hoverRules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n\n#ASSERT 1 PLUS 1 EQUALS 2\n"
+
+-- | Decisions that keep @l4/verify@ busy for seconds: each an OR of eight
+-- pairs of conditions, about half a second each on a laptop.
+slowRules :: Text
+slowRules = Text.unlines (concatMap decision [1 .. 20 :: Int])
+ where
+  decision n =
+    [ "GIVEN " <> Text.intercalate "\n      " [ "c" <> tshow i <> " IS A BOOLEAN" | i <- [1 .. 16 :: Int] ]
+    , "GIVETH A BOOLEAN"
+    , "DECIDE `rule " <> tshow n <> "` IF"
+    , "       " <> Text.intercalate "\n    OR " [ "(c" <> tshow (2 * k + 1) <> " AND c" <> tshow (2 * k + 2) <> ")" | k <- [0 .. 7 :: Int] ]
+    , ""
+    ]
+  tshow = Text.pack . show
+
+-- | A server whose z3 never answers a script: it keeps its arguments in
+-- @z3.args@ when it starts on one, and then rewrites @z3.alive@ every tenth of
+-- a second until it is stopped (or a minute has passed).
+withStandInSolver :: [String] -> (Server -> IO a) -> IO a
+withStandInSolver = withStubSolver "Hangs"
+
+-- | A server whose z3 answers every script @unsat@, keeping the script in
+-- @z3.in@.
+withAnsweringSolver :: (Server -> IO a) -> IO a
+withAnsweringSolver = withStubSolver "Says \"unsat\" 0" []
+
+-- | A server whose z3 is @l4-solver-stub@, copied to @bin@ in the server's
+-- directory: it answers @--version@ at once, and a script as the reply says
+-- (l4-cli-test's @StubReply@, written as 'show' writes it).
+withStubSolver :: String -> [String] -> (Server -> IO a) -> IO a
+withStubSolver reply args = withClientUsing prepare (object [])
+ where
+  prepare dir = do
+    stub <- solverStub
+    let bin = dir </> "bin"
+        exe = bin </> "z3" <.> exeExtension
+    createDirectoryIfMissing True bin
+    copyFile stub exe
+    writeFile (dir </> "z3.reply") reply
+    pure (args, [("Z3_EXE", exe)])
+
+-- | @l4-solver-stub@: @L4_SOLVER_STUB_BIN@, else on @PATH@, else what
+-- @cabal list-bin@ names. It is jl4's, which depends on this package, so this
+-- suite cannot name it as a build tool; @cabal build all@ builds it.
+solverStub :: IO FilePath
+solverStub = do
+  fromEnv <- lookupEnv "L4_SOLVER_STUB_BIN"
+  onPath <- maybe (findExecutable "l4-solver-stub") (pure . Just) fromEnv
+  found <- case onPath of
+    Just p -> pure (Just p)
+    Nothing -> do
+      listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:l4-solver-stub"]) "")
+      case listed :: Either IOException (ExitCode, String, String) of
+        Right (ExitSuccess, out, _) -> do
+          let p = takeWhile (`notElem` ("\r\n" :: String)) out
+          ok <- doesFileExist p
+          pure (if ok then Just p else Nothing)
+        _ -> pure Nothing
+  maybe (fail "l4-solver-stub not found: run cabal build all first, or set L4_SOLVER_STUB_BIN") pure found
+
+-- | A server whose z3 is a real one: @Z3_EXE@, else @z3@ on @PATH@. Without
+-- one the example is pending, or fails under @Z3_CHECK_REQUIRED=1@, as
+-- l4-cli-test's @withZ3@ does.
+withRealSolver :: (Server -> IO ()) -> IO ()
+withRealSolver body = do
+  configured <- lookupEnv "Z3_EXE"
+  found <- case configured of
+    Just p | not (null p) -> pure (Just p)
+    _ -> findExecutable "z3"
+  required <- lookupEnv "Z3_CHECK_REQUIRED"
+  case found of
+    Just z3 -> withClientUsing (\_ -> pure ([], [("Z3_EXE", z3)])) (object []) body
+    Nothing
+      | required == Just "1" -> expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
+      | otherwise -> pendingWith "skipped: z3 not found (set Z3_EXE or put z3 on PATH); no verdict was measured"
+
+-- | One #ASSERT that holds and one that does not, over an ASSUME.
+assumeVerdicts :: Text
+assumeVerdicts = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n\n#ASSERT `the amount` ABOVE 0\n"
+
+-- | The same two, over a section GIVEN, which is how unstable's rules take an
+-- input that @l4 prove@ quantifies over.
+givenVerdicts :: Text
+givenVerdicts = "\xA7 `the rules`\n    GIVEN `the amount` IS A NUMBER\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n#ASSERT `the amount` ABOVE 0\n"
+
+-- | A date built from an input: refuted where the year is not a whole number,
+-- proved where it is. The safety analysis flags this file's DATE_FROM_DMY,
+-- which the lowering encodes, so the library must not refuse it (as
+-- @l4 prove@ does not).
+dateVerdicts :: Text
+dateVerdicts = "\xA7 `the rules`\n    GIVEN y IS A NUMBER\n#ASSERT DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n#ASSERT FLOOR y EQUALS y IMPLIES DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n"
+
+-- | A rule that refuses on a negative number, with an #ASSERT whose premises
+-- keep it from the refusal, and an #ASSERT over a MAYBE input. Since #1123
+-- `l4 prove` proves the first (and decides the second by evaluation, so it
+-- asks no solver about it: measured on truenas, 2026-12-19); the editor's
+-- library proves the second with the solver, through #1123's lowering of a
+-- MAYBE, but still refuses the first as out of fragment (D1 of the sync of
+-- 2026-12-19).
+refuseAndMaybe :: Text
+refuseAndMaybe = Text.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`clamped` n MEANS IF n AT LEAST 0 THEN n ELSE REFUSE \"negative\""
+  , ""
+  , "\xA7 `Claims`"
+  , "    GIVEN n IS A NUMBER"
+  , "          m IS A MAYBE NUMBER"
+  , "#ASSERT (n AT LEAST 0) IMPLIES (`clamped` n) AT LEAST 0"
+  , "#ASSERT (m EQUALS NOTHING) OR (m EQUALS m)"
+  ]
+
+-- | A type of one's own that takes parameters, read at an instance: the
+-- editor's library lowers it through the same core as @l4 prove@ (#1123).
+parametricVerdicts :: Text
+parametricVerdicts = Text.unlines
+  [ "DECLARE Pair a b"
+  , "  HAS first  IS A a"
+  , "      second IS A b"
+  , ""
+  , "\xA7 `Claims`"
+  , "    GIVEN p IS A Pair OF NUMBER, BOOLEAN"
+  , "#ASSERT p's first PLUS 1 ABOVE p's first"
+  , "#ASSERT p's first ABOVE 0"
+  ]
+
+-- | l4-cli-test's @dates-big-month.l4@: the first #ASSERT holds at every month;
+-- the second is false only at a month of a million or more, where the
+-- evaluator stops at its limit of recursion depth (or, in the editor, at a
+-- budget or at the request's timeout, whichever comes first), so it is
+-- unknown, as in @l4 prove@, and not an encoding defect.
+bigMonth :: Text
+bigMonth = Text.unlines
+  [ "IMPORT daydate"
+  , ""
+  , "\xA7 `Big month`"
+  , "    GIVEN m IS A NUMBER"
+  , ""
+  , "#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES DATE_DAY (Date 1 m 2020) EQUALS 1"
+  , ""
+  , "#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES (m AT MOST 999999 OR DATE_DAY (Date 1 m 2020) EQUALS 2)"
+  ]
+
+-- | Whether the stand-in solver has started on a script, and is waiting,
+-- within the seconds: its @z3.alive@ is there.
+solverStartsWithin :: Server -> Int -> IO Bool
+solverStartsWithin server secs = go (secs * 10)
+ where
+  go n = do
+    started <- doesFileExist (server.root </> "z3.alive")
+    if started || n <= 0 then pure started else threadDelay 100_000 >> go (n - 1)
+
+-- | Whether the stand-in solver has stopped, waiting up to ten seconds for it
+-- to: its @z3.alive@ count stays the same for a second.
+solverEnds :: Server -> IO Bool
+solverEnds server = go (10 :: Int) =<< count
+ where
+  count = do
+    r <- try (readFile (server.root </> "z3.alive") >>= \s -> evaluate (length s) >> pure s)
+    pure (either (const Nothing) Just (r :: Either IOException String))
+  go 0 _ = pure False
+  go n earlier = do
+    threadDelay 1_000_000
+    now <- count
+    if now == earlier && now /= Nothing then pure True else go (n - 1) now
+
+request :: Server -> Int -> Text -> [(Aeson.Key, Value)] -> IO ()
+request server = requestOn server "rules"
+
+requestOn :: Server -> String -> Int -> Text -> [(Aeson.Key, Value)] -> IO ()
+requestOn server file n method params = send server $ object
+  [ "jsonrpc" .= ("2.0" :: Text)
+  , "id" .= n
+  , "method" .= method
+  , "params" .= object (("textDocument" .= object ["uri" .= docUri server file]) : params)
+  ]
+
+-- | Hover at a line and character, counted from 0.
+hover :: Server -> Int -> Int -> Int -> IO ()
+hover server n line character =
+  request server n "textDocument/hover" ["position" .= object ["line" .= line, "character" .= character]]
+
+-- | What a hover answer shows, if it shows anything.
+hoverShows :: Value -> Maybe Text
+hoverShows = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "contents") >>= (.: "value"))
+
+-- | Whether the answering solver was given a script.
+wasAsked :: Server -> IO Bool
+wasAsked server = doesFileExist (server.root </> "z3.in")
+
+-- | Ask for the verdict on the @#ASSERT@ that starts at a line and column,
+-- counted from 1.
+proveAssertion :: Server -> Int -> Int -> Int -> IO ()
+proveAssertion server n line column =
+  request server n "l4/proveAssertion" ["srcPos" .= object ["line" .= line, "column" .= column]]
+
+-- | A @l4/proveAssertion@ answer's verdict, the line its range starts on, and
+-- its text; 'Nothing' for a null result.
+proofOf :: Value -> Maybe (Text, Int, Text)
+proofOf = parseMaybe $ Aeson.withObject "answer" \o -> do
+  r <- o .: "result"
+  (,,) <$> r .: "verdict" <*> (r .: "range" >>= (.: "start") >>= (.: "line")) <*> r .: "text"
+
+-- | Whether an answer is a null result.
+isNull :: Value -> Bool
+isNull = (== Just Null) . parseMaybe (Aeson.withObject "answer" (.: "result"))
+
+-- | The answer to a request, with nothing else asked meanwhile.
+answerTo :: Server -> Int -> IO Value
+answerTo server n = nextAnswer server 30 >>= \case
+  Just (m, a) | m == n -> pure a
+  other -> fail ("expected the answer to " <> show n <> ", not " <> show other)
+
+-- | Forget that the answering solver was asked.
+forgetAsked :: Server -> IO ()
+forgetAsked server = removeFile (server.root </> "z3.in")
+
+cancel :: Server -> Int -> IO ()
+cancel server n = notify server "$/cancelRequest" (object ["id" .= n])
+
+-- | The next answer to one of this client's requests, if one comes within the
+-- given seconds; what else the server says meanwhile is passed over.
+nextAnswer :: Server -> Int -> IO (Maybe (Int, Value))
+nextAnswer server secs = timeout (secs * 1_000_000) go
+ where
+  go = readChan server.inbox >>= maybe go pure . parseMaybe answer
+  answer :: Value -> Parser (Int, Value)
+  answer = Aeson.withObject "answer" \o -> do
+    method <- o .:? "method" :: Parser (Maybe Text)
+    when (method /= Nothing) (fail "a message from the server, not an answer")
+    (,Object o) <$> o .: "id"
+
+-- | An answer's error code, or 'Nothing' for a result.
+errorCode :: Value -> Maybe Int
+errorCode = parseMaybe (Aeson.withObject "answer" \o -> o .: "error" >>= (.: "code"))
+
+-- | The text report of an analysis's result.
+reportText :: Value -> Maybe Text
+reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "text"))
+
+requestCancelled :: Int
+requestCancelled = -32800
+
+spec :: Spec
+spec = describe "the analysis requests" do
+  it "answers a cancelled l4/prove as cancelled, and stops its solver" do
+    withStandInSolver [] \server -> do
+      open server "rules" 1 rules
+      request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+      solverStartsWithin server 30 `shouldReturn` True
+      cancel server 2
+      fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (2, Just requestCancelled)
+      solverEnds server `shouldReturn` True
+
+  it "stops the solver at l4/prove's timeout, and answers then" do
+    withStandInSolver [] \server -> do
+      open server "rules" 1 rules
+      request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (2 :: Int)]
+      solverStartsWithin server 30 `shouldReturn` True
+      -- the stand-in would answer nothing for a minute
+      answer <- nextAnswer server 15
+      fmap fst answer `shouldBe` Just 2
+      fmap (Text.isInfixOf "timeout after 2s") (reportText . snd =<< answer) `shouldBe` Just True
+      solverEnds server `shouldReturn` True
+
+  it "runs no more at once than --max-analyses; the next waits its turn, and can be cancelled while it waits" do
+    withStandInSolver ["--max-analyses", "1"] \server -> do
+      open server "rules" 1 rules
+      request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+      solverStartsWithin server 30 `shouldReturn` True
+      -- the one slot is the prover's, so this waits
+      request server 3 "l4/verify" []
+      nextAnswer server 2 `shouldReturn` Nothing
+      cancel server 3
+      fmap (fmap errorCode) <$> nextAnswer server 30 `shouldReturn` Just (3, Just requestCancelled)
+      -- and this one runs once the prover gives its slot back
+      request server 4 "l4/verify" []
+      cancel server 2
+      first <- nextAnswer server 30
+      second <- nextAnswer server 30
+      let byId = [(n, errorCode a) | Just (n, a) <- [first, second]]
+      lookup 2 byId `shouldBe` Just (Just requestCancelled)
+      lookup 4 byId `shouldBe` Just Nothing
+      solverEnds server `shouldReturn` True
+
+  -- l4/verify's report is pure: it must be worked out before the request
+  -- returns, not while the answer is sent, where it held up every message.
+  it "works out a long l4/verify on the request's own thread: other requests are answered meanwhile, and a cancel stops it" do
+    withStandInSolver [] \server -> do
+      open server "slow" 1 slowRules
+      open server "rules" 1 rules
+      requestOn server "slow" 2 "l4/verify" []
+      threadDelay 500_000
+      requestOn server "rules" 3 "textDocument/hover" ["position" .= object ["line" .= (0 :: Int), "character" .= (8 :: Int)]]
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (3, Nothing)
+      cancel server 2
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (2, Just requestCancelled)
+
+  it "holds its slot while it works out a long l4/verify" do
+    withStandInSolver ["--max-analyses", "1"] \server -> do
+      open server "slow" 1 slowRules
+      open server "rules" 1 rules
+      requestOn server "slow" 2 "l4/verify" []
+      threadDelay 500_000
+      -- the one slot is verify's, so the prover waits and starts no solver
+      request server 3 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+      solverStartsWithin server 2 `shouldReturn` False
+      cancel server 2
+      fmap (fmap errorCode) <$> nextAnswer server 3 `shouldReturn` Just (2, Just requestCancelled)
+      solverStartsWithin server 30 `shouldReturn` True
+      cancel server 3
+      fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
+      solverEnds server `shouldReturn` True
+
+  -- The library is main's, adapted to this tree's core by the sync of
+  -- 2026-12-19; these run its verdicts end to end with a real solver.
+  describe "with a real z3" do
+    it "proves one #ASSERT and refutes another over an ASSUME" do
+      withRealSolver \server -> do
+        open server "rules" 1 assumeVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        (reportText . snd =<< answer) `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+
+    it "proves one #ASSERT and refutes another over a section GIVEN" do
+      withRealSolver \server -> do
+        open server "rules" 1 givenVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        (reportText . snd =<< answer) `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+
+    it "proves and refutes an #ASSERT over a date built from an input, as l4 prove does" do
+      withRealSolver \server -> do
+        open server "rules" 1 dateVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
+
+    -- Pins a D1 difference: on the same file `l4 prove` proves the first.
+    it "proves an #ASSERT over a MAYBE, and still calls one over a REFUSE out of fragment, where l4 prove now decides it" do
+      withRealSolver \server -> do
+        open server "rules" 1 refuseAndMaybe
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("out of fragment" `Text.isInfixOf`)
+
+    it "proves and refutes an #ASSERT over a type that takes parameters" do
+      withRealSolver \server -> do
+        open server "rules" 1 parametricVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
+
+    it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
+      withRealSolver \server -> do
+        open server "rules" 1 bigMonth
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (120 :: Int)]
+        answer <- nextAnswer server 300
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        -- the editor's report says DEFECT where l4 prove says ENCODING DEFECT
+        report `shouldSatisfy` maybe False (not . ("DEFECT" `Text.isInfixOf`))
+        -- the stop is the recursion depth: on truenas, 2026-12-19, the whole
+        -- example took 19 s; the request allows 120 s, so that a slower
+        -- machine reaches the depth before the editor's own time-out
+        report `shouldSatisfy` maybe False ("the evaluator stopped at a limit there before it could say: Stack overflow" `Text.isInfixOf`)
+
+  describe "a hover" do
+    it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        hover server 2 2 10
+        answer <- nextAnswer server 30
+        (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
+        wasAsked server `shouldReturn` True
+
+    it "asks no solver about anything but such an #ASSERT, and adds nothing there" do
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        -- the ASSUME, and the #ASSERT the evaluator decides
+        hover server 2 0 10
+        hover server 3 4 10
+        answers <- traverse (const (nextAnswer server 30)) [2, 3 :: Int]
+        length [ () | Just _ <- answers ] `shouldBe` 2
+        [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "assertion is" `Text.isInfixOf` t ] `shouldBe` []
+        wasAsked server `shouldReturn` False
+
+    it "is answered as cancelled when the pointer moves away, and stops its solver" do
+      withStandInSolver [] \server -> do
+        open server "rules" 1 hoverRules
+        hover server 2 2 10
+        solverStartsWithin server 30 `shouldReturn` True
+        cancel server 2
+        fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (2, Just requestCancelled)
+        solverEnds server `shouldReturn` True
+
+  describe "l4/proveAssertion, for the Inspector" do
+    it "answers null where no #ASSERT over an ASSUME starts, asking no solver" do
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        -- the ASSUME, inside the #ASSERT but not where it starts, and the
+        -- #ASSERT the evaluator decides
+        proveAssertion server 2 1 1
+        proveAssertion server 3 3 2
+        proveAssertion server 4 5 1
+        answers <- traverse (const (nextAnswer server 30)) [2, 3, 4 :: Int]
+        [ n | Just (n, a) <- answers, isNull a ] `shouldMatchList` [2, 3, 4]
+        wasAsked server `shouldReturn` False
+
+    it "proves the #ASSERT that starts there, and proves it again only when an edit changes it" do
+      withAnsweringSolver \server -> do
+        open server "rules" 1 hoverRules
+        proveAssertion server 2 3 1
+        first <- answerTo server 2
+        proofOf first `shouldSatisfy` \case
+          Just ("proved", 3, t) -> "\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf` t
+          _ -> False
+        wasAsked server `shouldReturn` True
+        forgetAsked server
+        -- a line above it moves it, but leaves it as it was
+        change server "rules" 2 ("-- a note\n" <> hoverRules)
+        _ <- awaitChecked server "rules" (ofVersion 2)
+        proveAssertion server 3 4 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 3) `shouldReturn` Just ("proved", 4)
+        wasAsked server `shouldReturn` False
+        -- and an edit to it is proved anew
+        change server "rules" 3 (Text.replace "PLUS 1" "PLUS 2" hoverRules)
+        _ <- awaitChecked server "rules" (ofVersion 3)
+        proveAssertion server 4 3 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
+        wasAsked server `shouldReturn` True

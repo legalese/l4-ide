@@ -74,6 +74,20 @@ spec = describe "a bundle with a ring of imports" do
       , ("right.l4", "IMPORT left\n\nDECIDE `the other rate` IS 3\n")
       ]
 
+  -- @5 `lies within` 1 10@ parses only once the parser reads every input after
+  -- a keyword, which the first parse retries with when it fails. A file's
+  -- imports come from that same parse, so the ring is still found.
+  it "is refused when a file parses only on the first parse's retry" do
+    refusedFor "ring of imports" $ Map.fromList
+      [ ("left.l4", exported ["right"] "IF 5 `lies within` 1 10 THEN x ELSE 0" <> Text.unlines
+          [ ""
+          , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "x `lies within` low high MEANS x >= low AND x <= high"
+          ])
+      , ("right.l4", "IMPORT left\n\nDECIDE `the rate` IS 2\n")
+      ]
+
   it "is refused when a file imports itself, and that is not a missing module" do
     (why, logLines) <- compiled $ Map.fromList
       [ ("solo.l4", exported ["solo"] "x TIMES 2") ]

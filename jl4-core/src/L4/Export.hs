@@ -1128,8 +1128,9 @@ checkOneExportInputs mod' synonyms assumes decide@(MkDecide _ tySig (MkAppForm _
 -- Since legalese/l4-ide#779 the arrow form is refused by 'checkExports', with
 -- every other input that has no JSON form: a warning at the @\@export@, and the
 -- rule is not deployed. The app form is refused here, as an error, because
--- 'checkExports' reads only an input's type (assumed, not ruled, in the sync
--- of #779 into this branch: the two spellings are refused in two channels).
+-- 'checkExports' reads only an input's type, so this branch refuses the two
+-- spellings in two channels, with two codes; @specs\/todo\/IMPLICIT-PROPS-DESIGN.md@
+-- §11.21 says what @main@ does and what the next sync decides.
 --
 -- Ruled R-X4, 2026-09-07 (@specs\/todo\/IMPLICIT-PROPS-DESIGN.md@ §11.20).
 -- Teaching the export path to /accept/ an assumed predicate, as an enumerated

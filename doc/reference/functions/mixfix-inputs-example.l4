@@ -1,0 +1,26 @@
+-- A word of a mixfix function followed by two inputs in a row.
+
+GIVEN amount IS A NUMBER
+      minimum IS A NUMBER
+      maximum IS A NUMBER
+GIVETH A NUMBER
+amount `kept between` minimum maximum MEANS
+  IF amount < minimum
+  THEN minimum
+  ELSE IF amount > maximum
+       THEN maximum
+       ELSE amount
+
+`the lowest award` MEANS 100
+`the highest award` MEANS 5000
+`the claimed amount` MEANS 7500
+
+#EVAL 7500 `kept between` 100 5000
+
+-- The inputs can be names, and can go on to a line that starts right of
+-- where the call starts.
+`the award` MEANS
+  `the claimed amount` `kept between` `the lowest award`
+    `the highest award`
+
+#EVAL `the award`

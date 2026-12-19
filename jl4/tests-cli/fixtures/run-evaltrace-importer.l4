@@ -1,0 +1,10 @@
+IMPORT `run-evaltrace`
+
+§ RunEvalTraceImporterFixture
+
+-- Fixture for "l4 run keeps a trace for the file it is given and for no other
+-- module": it imports run-evaltrace.l4, whose #EVALTRACE is not shown, and has
+-- an #EVALTRACE of its own, which is.
+-- The IMPORT comes before the section header, as in jl4-core/libraries/daydate.l4.
+
+#EVALTRACE doubleNot FALSE

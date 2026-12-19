@@ -1,11 +1,12 @@
-import type { IRExpr, IRId, Unique } from '@repo/viz-expr'
-import { typicallyBridge } from '@repo/viz-expr'
+import type { Consider, IRExpr, IRId, Unique } from '@repo/viz-expr'
+import { considerChildren, typicallyBridge } from '@repo/viz-expr'
 import { match } from 'ts-pattern'
 import type { Assignment } from './assignment.js'
 import type { EvalResult } from './eval.js'
 import { type UBoolVal } from './type.js'
 import {
   compileDecisionQuery,
+  considerVars,
   type CompiledDecisionQuery,
 } from '@repo/boolean-analysis'
 
@@ -90,6 +91,15 @@ function collectVarOrder(expr: IRExpr): Unique[] {
       .with({ $type: 'And' }, (a) => a.args.forEach(go))
       .with({ $type: 'Or' }, (o) => o.args.forEach(go))
       .with({ $type: 'App' }, (app) => app.args.forEach(go))
+      // the CONSIDER's own variables (its cases), then what its lanes hold
+      .with({ $type: 'Consider' }, (c) => {
+        for (const u of considerVars(c))
+          if (!seen.has(u)) {
+            seen.add(u)
+            out.push(u)
+          }
+        considerChildren(c).forEach(go)
+      })
       .otherwise(() => {})
   }
   go(expr)
@@ -111,6 +121,7 @@ function containsApp(expr: IRExpr): boolean {
       })
       .with({ $type: 'And' }, (a) => a.args.forEach(go))
       .with({ $type: 'Or' }, (o) => o.args.forEach(go))
+      .with({ $type: 'Consider' }, (c) => considerChildren(c).forEach(go))
       .with({ $type: 'UBoolVar' }, () => {})
       .otherwise(() => {})
   }
@@ -164,7 +175,7 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
       return { ...o, args: filtered }
     })
     .with({ $type: 'Implies' }, (i): IRExpr => {
-      // The seam (ladder DESIGN §25), restricted classically — this function computes a
+      // The IMPLIES seam, restricted classically — this function computes a
       // VALUE, and `¬scope ∨ requirement` is the value. Note the first branch: a FALSE
       // scope collapses the rule to TRUE. That is sound, and it is also precisely the
       // collapse that loses "the rule never bit you" — see `expandImplies`.
@@ -180,11 +191,42 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
       return { ...i, scope, requirement }
     })
     .with({ $type: 'App' }, (app): IRExpr => {
+      const given = assignment.getCall(app.atomId)?.$type
+      if (given === 'TrueV') return { $type: 'TrueE', id: app.id } as IRExpr
+      if (given === 'FalseV') return { $type: 'FalseE', id: app.id } as IRExpr
       const args = app.args.map((x) => restrictExpr(x, assignment))
       return { ...app, args }
     })
     .with({ $type: 'InertE' }, (inert) => inert) // Inert elements pass through unchanged
+    .with({ $type: 'Consider' }, (c): IRExpr => restrictConsider(c, assignment))
     .exhaustive()
+}
+
+/**
+ * A CONSIDER under the answers so far: a picked case collapses it to that lane's result; a
+ * ruled-out case drops its lane; otherwise each lane's condition and result are restricted.
+ */
+function restrictConsider(c: Consider, assignment: Assignment): IRExpr {
+  const picked = c.arms.find(
+    (a) => a.name && assignment.get(a.name.unique)?.$type === 'TrueV'
+  )
+  if (picked) return restrictExpr(picked.body, assignment)
+  const arms = c.arms
+    .filter(
+      (a) => !(a.name && assignment.get(a.name.unique)?.$type === 'FalseV')
+    )
+    .map((a) => ({
+      ...a,
+      guard:
+        a.guard.$type === 'Condition'
+          ? {
+              ...a.guard,
+              condition: restrictExpr(a.guard.condition, assignment),
+            }
+          : a.guard,
+      body: restrictExpr(a.body, assignment),
+    }))
+  return { ...c, arms }
 }
 
 function exprToText(expr: IRExpr): string {
@@ -206,6 +248,19 @@ function exprToText(expr: IRExpr): string {
         return `${app.fnName.label}(${args})`
       })
       .with({ $type: 'InertE' }, (inert) => `... "${inert.text}"`)
+      .with({ $type: 'Consider' }, (c) => {
+        const arms = c.arms.map((a) => {
+          const g = a.guard
+          const head =
+            g.$type === 'Pattern'
+              ? `WHEN ${g.pattern}`
+              : g.$type === 'Otherwise'
+                ? g.keyword
+                : `IF ${go(g.condition)}`
+          return `${head} → ${go(a.body)}`
+        })
+        return `(CONSIDER ${c.scrutinee} ${arms.join('; ')})`
+      })
       .exhaustive()
   return go(expr)
 }
@@ -226,6 +281,12 @@ function collectSubtreeVars(expr: IRExpr): Map<IRId, Set<Unique>> {
       .with({ $type: 'And' }, (a) => unionUniqueSets(a.args.map(go)))
       .with({ $type: 'Or' }, (o) => unionUniqueSets(o.args.map(go)))
       .with({ $type: 'App' }, (app) => unionUniqueSets(app.args.map(go)))
+      .with({ $type: 'Consider' }, (c) =>
+        unionUniqueSets([
+          new Set(considerVars(c)),
+          ...considerChildren(c).map(go),
+        ])
+      )
       .otherwise(() => new Set<Unique>())
 
     memo.set(e.id, vars)
@@ -249,6 +310,7 @@ function collectSubtreeIds(expr: IRExpr): Map<IRId, Set<IRId>> {
       .with({ $type: 'And' }, (a) => a.args)
       .with({ $type: 'Or' }, (o) => o.args)
       .with({ $type: 'App' }, (app) => app.args)
+      .with({ $type: 'Consider' }, (c) => considerChildren(c))
       .otherwise(() => [])
 
     const out = new Set<IRId>([e.id])
@@ -275,6 +337,7 @@ function collectParentMap(expr: IRExpr): Map<IRId, IRId | null> {
       .with({ $type: 'And' }, (a) => a.args)
       .with({ $type: 'Or' }, (o) => o.args)
       .with({ $type: 'App' }, (app) => app.args)
+      .with({ $type: 'Consider' }, (c) => considerChildren(c))
       .otherwise(() => [])
 
     for (const c of children) go(c, e.id)
@@ -321,7 +384,7 @@ export class PartialEvalAnalyzer {
     }
 
     // v2 question ordering: read per-atom priors from boolean TYPICALLY defaults
-    // (the shared extraction; §8) and hand them to the info-gain ranker. Absent
+    // (the shared extraction, `typicallyBridge`) and hand them to the info-gain ranker. Absent
     // priors default to 0.5, so this is a no-op for modules without TYPICALLY.
     const { weights } = typicallyBridge(expr)
     this.#compiled = compileDecisionQuery(expr, varOrder, weights)

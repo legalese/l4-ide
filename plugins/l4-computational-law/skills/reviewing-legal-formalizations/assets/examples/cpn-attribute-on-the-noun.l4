@@ -1,0 +1,75 @@
+-- A quality that the text attaches to one thing is written as a field of THAT thing.
+-- Fault class S1 in references/fault-classes.md.
+--
+-- Anti-social Behaviour, Crime and Policing Act 2014 (UK), s 43(1) and the appeal grounds in s 46.
+-- Contains public sector information licensed under the Open Government Licence v3.0.
+-- The words were read on 2026-12-15 from the Legal Data Hunter index's copy of the consolidated Act, not from the official page. That copy shows no paragraph labels, so a label such as (a) here is the author's reading of the order.
+--
+--   s 43(1):  "An authorised person may issue a community protection notice to an individual
+--              aged 16 or over, or a body, if satisfied on reasonable grounds that--
+--              (a) the conduct of the individual or body is having a detrimental effect, of a
+--                  persistent or continuing nature, on the quality of life of those in the
+--                  locality, and
+--              (b) the conduct is unreasonable."
+--   s 46:     appeal "on any of the following grounds. ... That the conduct specified in the
+--              community protection notice-- ... has not been of a persistent or continuing
+--              nature, ..."
+--
+-- The two sections do not use the quality the same way. Section 43 says the EFFECT is of a
+-- persistent or continuing nature. The appeal ground says the CONDUCT has not been. Written
+-- as one BOOLEAN per section, `persistent` looks like the same fact in both places and the
+-- difference never shows. Written as a field of the thing the words describe, the appeal
+-- ground does not type-check against the notice test, and the encoder has to say which
+-- reading it takes.
+
+DECLARE Effect HAS
+    `is detrimental to the quality of life of those in the locality` IS A BOOLEAN
+    `is of a persistent or continuing nature`                        IS A BOOLEAN
+
+DECLARE Conduct HAS
+    `took place`                                  IS A BOOLEAN
+    `has this effect on the locality`             IS AN Effect
+    `is unreasonable`                             IS A BOOLEAN
+    `has been repeated or has gone on over time`  IS A BOOLEAN
+
+-- s 43(1)(a) and (b): the grounds on which the notice may issue.
+-- "persistent or continuing" is read off the EFFECT, as the section words it.
+@ref Anti-social Behaviour, Crime and Policing Act 2014 s 43(1)(a)-(b)
+GIVEN conduct IS A Conduct
+GIVETH A BOOLEAN
+`s 43(1) test is met on the facts of` conduct MEANS
+        conduct's `has this effect on the locality`'s `is detrimental to the quality of life of those in the locality`
+    AND conduct's `has this effect on the locality`'s `is of a persistent or continuing nature`
+    AND conduct's `is unreasonable`
+
+-- s 46 persistence ground: "the conduct ... has not been of a persistent or continuing nature".
+-- The words attach the quality to the CONDUCT. Reading A takes the words as printed.
+-- Reading B takes the quality from the EFFECT, so that the ground tracks s 43(1)(a).
+-- The text does not say which is meant; both are written down, neither is chosen.
+@ref Anti-social Behaviour, Crime and Policing Act 2014 s 46 persistence ground
+GIVEN conduct IS A Conduct
+GIVETH A BOOLEAN
+`s 46 persistence ground, reading A: the conduct itself has not been persistent` conduct MEANS
+    NOT conduct's `has been repeated or has gone on over time`
+
+GIVEN conduct IS A Conduct
+GIVETH A BOOLEAN
+`s 46 persistence ground, reading B: the effect has not been persistent` conduct MEANS
+    NOT conduct's `has this effect on the locality`'s `is of a persistent or continuing nature`
+
+-- The discriminating example: one act, once, whose harm goes on.
+-- It meets s 43(1)(a), so the notice may issue. On reading A it also makes out the persistence ground,
+-- so the same fact pattern is a ground to issue and a ground of appeal. On reading B it does not.
+`a single act with a continuing effect` MEANS
+    Conduct
+        WITH `took place` IS TRUE
+             `has this effect on the locality` IS
+                 Effect
+                     WITH `is detrimental to the quality of life of those in the locality` IS TRUE
+                          `is of a persistent or continuing nature` IS TRUE
+             `is unreasonable` IS TRUE
+             `has been repeated or has gone on over time` IS FALSE
+
+#ASSERT `s 43(1) test is met on the facts of` `a single act with a continuing effect`
+#ASSERT `s 46 persistence ground, reading A: the conduct itself has not been persistent` `a single act with a continuing effect`
+#ASSERT NOT `s 46 persistence ground, reading B: the effect has not been persistent` `a single act with a continuing effect`

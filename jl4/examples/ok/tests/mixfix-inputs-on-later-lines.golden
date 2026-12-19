@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-inputs-on-later-lines.l4:24:1-14:
+  25
+mixfix-inputs-on-later-lines.l4:27:1-28:21:
+  10
+mixfix-inputs-on-later-lines.l4:31:1-32:11:
+  TRUE

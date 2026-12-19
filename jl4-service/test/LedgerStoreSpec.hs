@@ -547,7 +547,8 @@ restartItems dep = describe "restart (§8)" do
       bracket (openSqliteStore dir) snd \ _ -> pure ()
       doesFileExist (dir </> ledgerFileName) `shouldReturn` True
       listDeployments bundles `shouldReturn` []
-      cleanupStore logger bundles
+      -- A maximum age of 0 sweeps every temporary directory: the widest sweep.
+      cleanupStore logger 0 bundles
       doesFileExist (dir </> ledgerFileName) `shouldReturn` True
 
 ----------------------------------------------------------------------------

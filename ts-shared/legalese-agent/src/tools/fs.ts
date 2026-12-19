@@ -26,9 +26,11 @@ import {
   renderDirectiveResults,
   type DirectiveSnapshotStore,
 } from './directive-snapshot.js'
+import { downloadText, isAddress, type DownloadDeps } from './download.js'
 
-/** What the fs tools need from the host. */
-export interface FsToolContext {
+/** What the fs tools need from the host. `auth` and `fetch` serve a
+ *  copy from an address (see download.ts). */
+export interface FsToolContext extends DownloadDeps {
   workspace: Workspace
   l4: L4Language
   /** `fs__edit_file`'s private directive snapshot store. Keeping this
@@ -117,7 +119,7 @@ function isL4Path(fsPath: string): boolean {
  * compile gets a compact directive diff, plus any warnings. Warnings are
  * the only signal for code that compiles but likely isn't what was meant.
  */
-async function reportL4File(
+export async function reportL4File(
   ctx: FsToolContext,
   r: ResolvedPath,
   body: string,
@@ -238,6 +240,11 @@ export async function fsReadFile(
   }
 
   const isDir = stat.isDirectory
+  if (!isDir && /\.docx$/i.test(r.fsPath)) {
+    throw new Error(
+      `${r.relative} is a Word file: read it with docx__read, and write changes and comments into a copy of it with docx__review.`
+    )
+  }
   const hasKeywords =
     typeof args.search_keywords === 'string' &&
     args.search_keywords.trim().length > 0
@@ -717,7 +724,7 @@ export function isHtmlPath(fsPath: string): boolean {
 /** `foo.l4` as `foo-3.l4`. The counter always goes on the requested name
  *  and never bumps a number already in it: `section-33.l4` becoming
  *  `section-34.l4` would read as a different section. */
-function numberedPath(fsPath: string, n: number): string {
+export function numberedPath(fsPath: string, n: number): string {
   const ext = path.extname(fsPath)
   const stem = path.basename(fsPath, ext)
   return path.join(path.dirname(fsPath), `${stem}-${n}${ext}`)
@@ -752,6 +759,11 @@ export async function fsCreateFileDetailed(
   args: FsCreateArgs
 ): Promise<FsCreateResult> {
   const r = ctx.workspace.resolvePath(args.path)
+  if (/\.docx$/i.test(r.fsPath)) {
+    throw new Error(
+      `${r.relative} is a Word file: write it with docx__create, from Markdown.`
+    )
+  }
   if (args.content === undefined) {
     if (await ctx.workspace.stat(r.fsPath)) {
       throw new Error(`File already exists: ${r.relative}`)
@@ -1280,7 +1292,9 @@ export interface FsCopyArgs {
 /**
  * Copy a text file in one step, optionally over an existing file and
  * removing the source (a move), instead of rebuilding it with
- * `fs__create_file` and many `fs__edit_file` calls.
+ * `fs__create_file` and many `fs__edit_file` calls. `from` can also be
+ * the address of a file on an allowed site (see download.ts): it is
+ * downloaded straight into `to`.
  *
  * The source is read as the editor sees it (unsaved changes included).
  * A new target goes through {@link Workspace.createFile}; an existing
@@ -1296,6 +1310,7 @@ export async function fsCopyFileDetailed(
   if (typeof args.from !== 'string' || typeof args.to !== 'string') {
     throw new Error("fs__copy_file: 'from' and 'to' are required paths.")
   }
+  if (isAddress(args.from)) return copyFromAddress(ctx, args)
   const from = ctx.workspace.resolvePath(args.from)
   const to = ctx.workspace.resolvePath(args.to)
   if (from.fsPath === to.fsPath) {
@@ -1322,7 +1337,30 @@ export async function fsCopyFileDetailed(
       `File already exists: ${to.relative}. Set overwrite to replace it.`
     )
   }
-  if (dest) {
+  await writeCopy(ctx, to, !!dest, text)
+  let body = `${args.deleteSource ? 'Moved' : 'Copied'} ${from.relative} to ${to.relative}${dest ? ' (replaced the existing file)' : ''}`
+  if (args.deleteSource) {
+    const how = await ctx.workspace.deleteFile(from)
+    if (how === 'trashed') body += `; ${from.relative} is in the trash`
+  }
+  const { text: output, state } = await reportL4File(ctx, to, body)
+  return {
+    output,
+    relative: to.relative,
+    uri: to.uri,
+    ...(state ? { state } : {}),
+  }
+}
+
+/** A new target goes through {@link Workspace.createFile}; an existing
+ *  one is replaced in one {@link Workspace.applyEdits} change. */
+async function writeCopy(
+  ctx: FsToolContext,
+  to: ResolvedPath,
+  exists: boolean,
+  text: string
+): Promise<void> {
+  if (exists) {
     const current = await ctx.workspace.readDocument(to.uri)
     await ctx.workspace.applyEdits([
       {
@@ -1335,11 +1373,32 @@ export async function fsCopyFileDetailed(
   } else {
     await ctx.workspace.createFile(to, text)
   }
-  let body = `${args.deleteSource ? 'Moved' : 'Copied'} ${from.relative} to ${to.relative}${dest ? ' (replaced the existing file)' : ''}`
+}
+
+/** A copy whose `from` is an address. The target is checked before the
+ *  download, so a refused copy costs nothing. */
+async function copyFromAddress(
+  ctx: FsToolContext,
+  args: FsCopyArgs
+): Promise<FsCreateResult> {
+  const url = args.from.trim()
   if (args.deleteSource) {
-    const how = await ctx.workspace.deleteFile(from)
-    if (how === 'trashed') body += `; ${from.relative} is in the trash`
+    throw new Error(
+      `fs__copy_file: deleteSource removes a workspace file; ${url} is an address.`
+    )
   }
+  const to = ctx.workspace.resolvePath(args.to)
+  const dest = await ctx.workspace.stat(to.fsPath)
+  if (dest && !dest.isFile) throw new Error(`Not a file: ${to.relative}`)
+  if (dest && !args.overwrite) {
+    throw new Error(
+      `File already exists: ${to.relative}. Set overwrite to replace it.`
+    )
+  }
+  const text = await downloadText(ctx, url)
+  await writeCopy(ctx, to, !!dest, text)
+  const lines = text.split('\n').length
+  const body = `Copied ${url} to ${to.relative} (${lines} lines${dest ? ', replaced the existing file' : ''})`
   const { text: output, state } = await reportL4File(ctx, to, body)
   return {
     output,
