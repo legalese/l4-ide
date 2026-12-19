@@ -456,8 +456,9 @@ Add the premises that keep the claim away from the refusal and it is proved or r
 A claim that is also false at a point that refuses nothing can still be refuted there, because the solver's counterexample is one point, and it may be a point that does not refuse.
 A refusal in a branch that is not taken, in the second operand of `AND`, `OR` or `IMPLIES` where the first settles the answer, or in a `WHERE` or `LET` name that nothing uses, does not count; a refusal in a field of a record that a rule returns or is given is the limit below.
 A `REFUSE` has no type of its own: `l4 prove` takes it from the position it is in (the other arm of an `IF`, an operand, a parameter it is passed to, a field it fills, a declared type are examples).
-Where nothing there says it, as for a name that is a `REFUSE` and is only compared with itself or with `NOTHING`, it is refused by name, as `unknown`.
-Where an arm of an `IF`, a `BRANCH` or a `CONSIDER` holds a `REFUSE`, written in it or in a local it names, and the other arms build a record in place with one constructor, the record is read field by field, as an `IF` of two such records is: a field that does not divide or refuse is proved where the claim keeps away from the refusal.
+Where nothing there says it, as for an occurrence of a name that is a `REFUSE` and is compared there only with itself or with `NOTHING`, it is refused by name, as `unknown`, whatever other occurrences of the same name say.
+A `CONSIDER` whose subject has no type yet and that has a `NOTHING` or a `JUST` pattern is refused by name too, the reason naming the pattern and not the subject.
+Where an `IF`, a `BRANCH` or a `CONSIDER` has a `REFUSE` anywhere in one of its arms (the whole arm, or a field of the record it builds) or in a local an arm names, and its arms are otherwise built in place by one constructor, the record is read field by field, as an `IF` of two such records is: a field that does not divide or refuse is proved where the claim keeps away from the refusal.
 Where the `REFUSE` is reached through a rule the arm calls, or through a second local, it is not seen there, and the record is read whole (see Limits).
 What reaches the limit of a record read whole (see Limits) includes a record, or a `JUST`, whose field or payload can raise or refuse (a division, a `REFUSE`) and that is returned from a rule, passed to one or held in a field of another record, when the claim reads another field of it or only its head.
 The solver counts the whole value as undefined, where `l4 run` reads only what the claim reads.
@@ -516,7 +517,7 @@ The types come from the arguments.
 Where they do not say (`isNothing NOTHING`, or a parameter that only the answer holds) the call is refused by name, as `unknown`.
 The prelude's functions over a list or text stay refused for the list or the text.
 
-What `l4 prove` refuses here, by name, as `unknown`: a `JUST` or a `NOTHING` whose type it cannot tell from the position it is in (`JUST NOTHING` on its own), a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
+What `l4 prove` refuses here, by name, as `unknown`: a `JUST` whose contents do not show their own type (`JUST NOTHING`, a `JUST` of a `REFUSE`), wherever it stands and even beside a value that tells it, a `NOTHING` whose type it cannot tell from the position it is in, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
 A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
 ## Limits
@@ -552,8 +553,8 @@ These are stated here because you would otherwise find them out from a wrong con
   Where it does not know, the record is treated as raising if any part of it would, even where L4 would never look at that part.
   That includes a record passed to another rule, returned by one, or held in a field of another record, and a `JUST` is one, whatever it holds: `isJust (JUST (1 DIVIDED BY n))` reaches it.
   It can include a record built inside the assertion by an `IF`, a `BRANCH` or a `CONSIDER` and read only in part, where its arms are not all built in place by one constructor (an arm that calls a rule is not).
-  A `BRANCH` or a `CONSIDER` in which no arm holds a `REFUSE`, written in it or in a local it names, is read whole in that way even where its arms are built in place by one constructor.
-  An `IF`, a `BRANCH` or a `CONSIDER` in which an arm holds a `REFUSE` in that way, and the others are built in place by one constructor, is read field by field.
+  A `BRANCH` or a `CONSIDER` with no `REFUSE` anywhere in an arm, or in a local an arm names, is read whole in that way even where its arms are built in place by one constructor.
+  An `IF`, a `BRANCH` or a `CONSIDER` with a `REFUSE` anywhere in an arm (the whole arm, or a field of the record it builds), or in a local an arm names, whose arms are otherwise built in place by one constructor, is read field by field.
   The list of shapes read whole is not complete: what decides it is whether `l4 prove` knows, at the place a field is read, which constructor built the record.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.

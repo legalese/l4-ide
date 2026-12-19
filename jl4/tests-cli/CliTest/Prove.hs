@@ -61,7 +61,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
   maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture,
   polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture,
-  refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture,
+  refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, refuseLocalChainFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture,
   datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesManyCallsFixture, expectedOrderScript :: FilePath
 premisesReplayFixture = fixtureDir </> "prove" </> "premises-replay.l4"
 datesCalendarFixture = fixtureDir </> "prove" </> "dates-calendar.l4"
@@ -118,6 +118,7 @@ parametricRefusedFixture = fixtureDir </> "prove" </> "parametric-refused.l4"
 refuseFieldsFixture = fixtureDir </> "prove" </> "refuse-fields.l4"
 recordReadWholeFixture = fixtureDir </> "prove" </> "record-read-whole.l4"
 refuseLocalSortFixture = fixtureDir </> "prove" </> "refuse-local-sort.l4"
+refuseLocalChainFixture = fixtureDir </> "prove" </> "refuse-local-chain.l4"
 parametricLoopFixture = fixtureDir </> "prove" </> "parametric-loop.l4"
 placeholderDeep22Fixture = fixtureDir </> "prove" </> "placeholder-deep22.l4"
 placeholderDeep30Fixture = fixtureDir </> "prove" </> "placeholder-deep30.l4"
@@ -213,7 +214,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture
            , maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture
            , polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture
-           , refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture
+           , refuseFieldsFixture, recordReadWholeFixture, refuseLocalSortFixture, refuseLocalChainFixture, parametricLoopFixture, placeholderDeep22Fixture, placeholderDeep30Fixture
            , fixtureDir </> "prove" </> "refuse-imported" </> "reflibn.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndays.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownedited.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownassumed.l4"
@@ -2310,7 +2311,8 @@ datesSpec bin = describe "dates" $ do
         unwords (rowFor n sout) `shouldSatisfy` ("but the evaluator says it holds there; where a record is read whole this is the known case in the limits" `isInfixOf`)
 
     -- A REFUSE or a NOTHING under an IF, in a local, passed to a rule or compared with a value whose type is fixed gets that type: the
-    -- value of the local is written where it is used, and was bound by a let that hid the REFUSE from the use that told its type
+    -- value of the local is bound by name, as any local's is, and the use that tells the type rewrites the binding (the first version
+    -- wrote the value where it is used, which a chain of locals made as long as 2 to the power of the chain: the test after this one)
     it "reads a local that is an IF of a REFUSE and a NOTHING where the type is fixed by a parameter or by the other side of an EQUALS" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseLocalSortFixture]
       code `shouldBe` ExitFailure 3
@@ -2320,6 +2322,25 @@ datesSpec bin = describe "dates" $ do
         unwords (rowFor n sout) `shouldSatisfy` ((": The model refuses to answer: " <> sentence) `isInfixOf`)
       forM_ [41, 42, 43] \n -> verdictOf n sout `shouldBe` "proved"
       sout `shouldNotSatisfy` ("whose type cannot be told" `isInfixOf`)
+
+    -- A chain of locals whose type is told only by the claim, each an IF of the one before (used twice) and a NOTHING, is as long as the chain
+    -- (the script is 4,623 characters for 14 locals and 9,103 for 30), and the heap is capped at 300 MB so that a version that doubles at each
+    -- local stops at once and does not take the host's memory: 14 locals was proved, 18 was "too large to send to a solver" at about 580 MB,
+    -- 20 took 2 GB (measured 2026-12-19 on the version that wrote the value at each use)
+    it "reads a chain of 14, 20 and 30 locals of a type that only the claim tells, in a script as long as the chain, in a heap of 300 MB" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseLocalChainFixture, "+RTS", "-M300m", "-RTS"]
+      code `shouldBe` ExitFailure 3
+      forM_ [12, 29, 52] \n -> verdictOf n sout `shouldBe` "proved"
+      verdictOf 85 sout `shouldBe` "unknown"
+      unwords (rowFor 85 sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
+      unwords (rowFor 85 sout) `shouldSatisfy` (": The model refuses to answer: w0" `isInfixOf`)
+      sout `shouldNotSatisfy` ("too large to send to a solver" `isInfixOf`)
+      withSystemTempDirectory "l4-prove-smt" \dir -> do
+        Output code' _ _ <- runL4 bin ["prove", refuseLocalChainFixture, "--emit-smt", dir, "+RTS", "-M300m", "-RTS"]
+        code' `shouldBe` ExitSuccess
+        forM_ [12, 29, 52, 85 :: Int] \n -> do
+          script <- readFile (dir </> ("refuse-local-chain-" <> show n <> "-1.smt2"))
+          length script `shouldSatisfy` (< 20000)
 
     -- the placeholder of a sort that is a datatype with fields is one constant, named where it is used: a record nested 22 levels deep
     -- with two fields at each took 1.9 GB before (the builder's measurement on the commit before the fix), and now the script is

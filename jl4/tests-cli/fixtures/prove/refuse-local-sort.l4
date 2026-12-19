@@ -1,6 +1,6 @@
 -- A local that is a REFUSE or a NOTHING, whose value is an IF of the two (so it is not a bare REFUSE), gets its type from where it is used:
 -- passed to a rule whose parameter is a MAYBE NUMBER, or compared with an input that is one. The same expression written in place is read,
--- and so is the local. (The value of such a local is written where it is used and is not bound, which would have hidden it.)
+-- and so is the local. (The value of such a local is bound by name, as any local's is, and the use that tells its type rewrites the binding.)
 IMPORT prelude
 
 GIVEN n IS A NUMBER

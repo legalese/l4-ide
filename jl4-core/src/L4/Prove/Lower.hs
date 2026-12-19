@@ -521,10 +521,11 @@ lowerAsking env assertion written = do
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
     (u : _) -> Left ("the type `" <> typeName u <> "` contains itself and has no other form, which the solver cannot represent, so l4 prove does not try")
+  -- the size first, which stops counting at the limit: the scan below walks a script that is no bigger
+  when (exceedsAtoms commands) $ Left tooLarge
   -- a REFUSE whose sort nothing in the script gave it has no value to write
   when (any mentionsPending commands) $
     Left "out of fragment: a REFUSE or a NOTHING whose type cannot be told from where it is used"
-  when (exceedsAtoms commands) $ Left tooLarge
   pure Obligation
     { obCommands  = commands
     , obFree      = free
@@ -604,6 +605,12 @@ charge n = do
   used <- gets (.lsSteps)
   when (used + n > maxSteps) $ refuse tooLarge
   modify \st -> st { lsSteps = used + n }
+
+-- | The atoms of an expression, in order.
+atomsOf :: SExpr -> [Text]
+atomsOf = \case
+  Atom x -> [x]
+  SList ys -> concatMap atomsOf ys
 
 -- | Does the value name the symbol that stands for a REFUSE?
 mentionsRefused :: SExpr -> Bool
@@ -1618,8 +1625,22 @@ asSort _ s t = case (t.srt, s) of
         ph <- placeholderOf s
         pure t { val = ph, srt = s }
   (SPending (PCtor base), SData k) -> do
+    -- A local of a pending sort is bound by name where it is used more than once ('shareLocal'), so
+    -- what has to be rewritten is the value of the term and the value of each binding it names,
+    -- directly or through another: each binding once, however often it is named (a chain of locals
+    -- that each name the one before twice is as long as the chain, not twice as long at each step).
+    st0 <- get
+    let bindings = Map.fromList [ b | gs <- Map.elems st0.lsBound, g <- gs, b <- g ]
+        namesOf seen = \case
+          [] -> seen
+          a : as
+            | Set.member a seen -> namesOf seen as
+            | Just e <- Map.lookup a bindings -> namesOf (Set.insert a seen) (atomsOf e <> as)
+            | otherwise -> namesOf seen as
+        named = Set.toList (namesOf Set.empty (atomsOf t.val))
     -- the placeholder of the instance, where a REFUSE was joined with a constructor
-    ph <- if mentionsRefused t.val then Just <$> placeholderOf s else pure Nothing
+    ph <- if mentionsRefused t.val || any (mentionsRefused . (bindings Map.!)) named
+            then Just <$> placeholderOf s else pure Nothing
     st <- get
     let ctors = Map.findWithDefault [] k st.lsTypes
         -- a symbol of a constructor, or the placeholder a REFUSE is, at this instance
@@ -1632,12 +1653,16 @@ asSort _ s t = case (t.srt, s) of
           SList xs -> SList <$> traverse swap xs
     if baseOf st k /= base
       then refuse "out of fragment: a value built by a constructor of one type where another is expected"
-      else case swap t.val of
-        Just v -> pure t { val = v, srt = s
-                         , fdefs = case (v, t.val) of
-                             (Atom c, Atom a) | a /= refusedAtom -> Just (c, [])
-                             _ -> Nothing }
-        Nothing -> refuse "out of fragment: a value built by a constructor that its type does not have with no fields"
+      else case (swap t.val, traverse (\n -> (,) n <$> swap (bindings Map.! n)) named) of
+        (Just v, Just rewritten) -> do
+          let new = Map.fromList rewritten
+          unless (null rewritten) $
+            modify \st' -> st' { lsBound = Map.map (map (map (\(sy, e) -> (sy, Map.findWithDefault e sy new)))) st'.lsBound }
+          pure t { val = v, srt = s
+                 , fdefs = case (v, t.val) of
+                     (Atom c, Atom a) | Map.member a st.lsPending -> Just (c, [])
+                     _ -> Nothing }
+        _ -> refuse "out of fragment: a value built by a constructor that its type does not have with no fields"
   (SPending _, _) -> refuse "out of fragment: a REFUSE or a NOTHING whose type cannot be told from where it is used"
   _ -> pure t
 
@@ -2039,10 +2064,9 @@ shareLocal gid u t = do
   let name c i = "|l4." <> c <> Text.pack (show k) <> maybe "" (\n -> "." <> Text.pack (show n)) (i :: Maybe Int) <> "|"
       share c sym | isSmall c = ([], c)
                   | otherwise = ([(sym, c)], Atom sym)
-      -- the value of a term whose sort is not told yet is not bound: a use that tells it
-      -- rewrites the value where it is written, and a binding would hide it
-      (bv, v') | isPending t.srt = ([], t.val)
-               | otherwise = share t.val (name "v" Nothing)
+      -- the value of a term whose sort is not told yet is bound too: a use that tells the sort
+      -- rewrites the binding with it ('asSort'), so that it is written once
+      (bv, v') = share t.val (name "v" Nothing)
       (bd, d') = share t.def (name "d" Nothing)
       (bh, h', fdefs') = case t.fdefs of
         Nothing -> ([], d', Nothing)

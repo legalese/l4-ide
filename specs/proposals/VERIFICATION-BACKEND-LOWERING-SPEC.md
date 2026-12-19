@@ -711,10 +711,10 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    It is never observable: it can reach the goal only where the term it stands for is undefined, and the script asks for `defined AND goal`.
 4. **How a `REFUSE` learns its sort (decided by Claude 2026-12-18, pending Meng's review).**
    The checker types a `REFUSE` with a fresh variable that its context fixes, and the tree does not keep it, so the lowering cannot ask the checker.
-   A `REFUSE` is lowered to a term of a pending sort that joins with any sort: the other arm of an `IF` or `BRANCH`, the other branches of a `CONSIDER`, the other side of an `EQUALS`, the parameter it is passed to, the field it fills, the operand of an operator or a field read, the constructor a pattern names (`TRUE`, `FALSE`, or a constructor of a type the file declares; not `JUST` or `NOTHING`, for which the lowering stops with "out of fragment: the pattern `JUST`", the reason naming the pattern and not the type), and, for a rule whose every branch refuses, the rule's declared result type.
+   A `REFUSE` is lowered to a term of a pending sort that joins with any sort: the other arm of an `IF` or `BRANCH`, the other branches of a `CONSIDER`, the other side of an `EQUALS`, the parameter it is passed to, the field it fills, the operand of an operator or a field read, the constructor a pattern names (`TRUE`, `FALSE`, or a constructor of a type the file declares; not `JUST` or `NOTHING`, for which the lowering stops with "out of fragment: the pattern `JUST`", the reason naming the pattern and not the type, whether the subject is a `REFUSE` or a local of a pending sort), and, for a rule whose every branch refuses, the rule's declared result type.
    The positions are examples of one mechanism, which is that the position tells the sort, and not a closed list: the one measured to be refused by name is a `REFUSE` that nothing around it gives a sort to.
    Where it meets a sort it takes that sort's placeholder.
-   Where nothing fixes it (a name that is a `REFUSE` and is only compared with itself, `REFUSE "a" EQUALS REFUSE "b"`) the lowering stops with "out of fragment: EQUALS between two values whose type cannot be told", and a term of a pending sort that reached a script by a path that does not coerce it is caught by a scan of the finished script and stopped with "a REFUSE or a NOTHING whose type cannot be told from where it is used".
+   Where nothing at its own place fixes it (an occurrence of a name that is a `REFUSE` and is compared there only with itself, `REFUSE "a" EQUALS REFUSE "b"`; this is decided for each occurrence, whatever other occurrences of the name say) the lowering stops with "out of fragment: EQUALS between two values whose type cannot be told", and a term of a pending sort that reached a script by a path that does not coerce it is caught by a scan of the finished script and stopped with "a REFUSE or a NOTHING whose type cannot be told from where it is used".
    The scan was reached once, on 2026-12-19, by a local bound to an IF of a REFUSE and a NOTHING (a binding hid the pending symbol from the use that told its type), and that shape is read since (item 4 of the amendment of 2026-12-19, below); no other shape is known to reach it, which is not a proof that none does.
    A script of a file with no `REFUSE` is the script it was: the pending sort is made only by a `REFUSE`.
 5. **Laziness is the division by zero's.**
@@ -733,7 +733,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    `record-read-whole.l4` pins six shapes: a record a rule returns with a field that divides, one with a field that refuses, a checked record (`IF ... THEN Item ... ELSE REFUSE ...`) a rule returns, a record built in place and passed to a rule, `isJust (JUST (100 DIVIDED BY n))`, and a rule that returns `JUST (100 DIVIDED BY n)` compared with `NOTHING` (the evaluator never reads the payload).
    A refusal in such a field used to be `unknown`, out of fragment; the same shapes with a division in the field were already the defect on the base build.
    Making a call's result carry its fields' definedness would remove it for both; it is not built.
-   Where an arm of an `IF`, a `BRANCH` or a `CONSIDER` holds a `REFUSE`, written in it or in a local it names, and the other arms build a record in place with one constructor, the record is read field by field (item 2 of the amendment of 2026-12-19, below), and does not reach the limit.
+   Where an `IF`, a `BRANCH` or a `CONSIDER` has a `REFUSE` anywhere in one of its arms (the whole arm, or a field of the record it builds) or in a local an arm names, and its arms are otherwise built in place by one constructor, the record is read field by field (item 2 of the amendment of 2026-12-19, below), and does not reach the limit.
    Where the `REFUSE` is reached through a call or through a second local, the syntactic check that finds it does not (`mayRefuse` looks one local deep), and the record is read whole.
    The shapes that reach the limit are not a closed list: what decides it is whether, where a field is read, the lowering knows which constructor built the record, which it does not for a record from a call, from a field, or from an arm that is not built in place (a reviewer measured an `IF` whose other arm is a rule's answer, a record held in a field of a record built in place, and a `BRANCH` or a `CONSIDER` whose arm names a local that names the `REFUSE`).
 
@@ -792,7 +792,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    Everything that was refused for a list or text stays so: a prelude rule over a list (`listToMaybe`) is refused for the list.
    A record held in a field of an instance has the limit of a record held in a field of another record.
 
-**Amendment 2026-12-19 to the three amendments above (decided by Claude 2026-12-19, pending Meng's review; the findings of two adversarial passes over `1eb0b9f48`): five fixes.**
+**Amendment 2026-12-19 to the three amendments above (decided by Claude 2026-12-19, pending Meng's review; the findings of two adversarial passes over `1eb0b9f48`, and a sixth fix for a finding of a later pass): six fixes.**
 
 1. **The fence is tested before the environment is looked at.**
    `l4 coverage` builds a `ProveEnv` for every decision, and the first look at its types folds every node of every module.
@@ -813,13 +813,20 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    The script for 22 levels is 3,979 characters and for 30 levels 5,131.
    Measured on the head of this branch on 2026-12-19, as the peak resident size of each process (`/usr/bin/time -l`, on a host with a load average of about 33): `l4`'s own process, writing the script (`--emit-smt`), 67.2 MiB at 22 levels and 67.3 MiB at 30; z3, a separate process, 538 MiB at 22 levels (1.2 s of CPU time), which is also the whole `l4 prove` run; the whole `l4 prove` run at 30 levels 1.14 GiB, in z3, which gave no answer in the default 10 s (`unknown (timeout)`); z3 alone given 60 s on the 30-level script gave no answer (8.1 s of CPU time) and peaked at 7.4 GiB (a reviewer measured 5.8 GiB on another run).
    The test pins the size of the script, not the memory of the solver.
-4. **A local of a pending sort is not bound.**
+4. **A local of a pending sort is read where a use tells its type.**
    The value of a `WHERE` or `LET` local whose term has a pending sort (an IF of a REFUSE and a NOTHING) was bound by a `let` of the group, so the use that told its type rewrote the name and the binding kept the pending symbol, which the scan refused.
-   The value of such a local is now written where it is used (`shareLocal`), so that a local passed to a rule whose parameter is a `MAYBE NUMBER`, or compared with an input that is one, is read as the same expression written in place is: `refuse-local-sort.l4`.
-   The cost is that the value is repeated at each use; the limit on the size of a script bounds it.
+   The first version of this fix wrote the value of such a local where it is used (`shareLocal`), so that a local passed to a rule whose parameter is a `MAYBE NUMBER`, or compared with an input that is one, is read as the same expression written in place is: `refuse-local-sort.l4`.
+   Its cost was that the value was repeated at each use, which item 6 corrects: the value is bound by name, as any local's is, and the use that tells the type rewrites the value and the bindings it names (`asSort`).
 5. **An instance is named from what it is an instance of.**
    The reason for a type that holds itself named it from the user's types, in which an instance is not, and said `?`.
    It now says the declared name and the sorts of the arguments (`Loop OF NUMBER`, `Loop OF (MAYBE OF BOOLEAN)`): `parametric-loop.l4`.
+6. **A chain of locals of a pending sort is as long as the chain (decided by Claude 2026-12-19, pending Meng's review; a finding of a later adversarial pass, which found it in the first version of item 4).**
+   With the value written at each use, a chain of locals in which each is an IF of the one before, used twice, and a `NOTHING` doubled in size at each local, and a rewrite of the value by the use that told its type walked it as a tree (`refuse-local-chain.l4`).
+   Measured by a reviewer on 2026-12-19: 14 locals was proved in 0.97 s of CPU time, 16 was `unknown`, too large to send to a solver, 18 took 2.0 s and 469 MB, and 20 took 7.9 s and 2.16 GB.
+   The value is now bound by name, as the value of any local is, and `asSort` rewrites the value of the term and the value of each binding it names, directly or through another, each binding once.
+   The check of the size of a script now comes before the scan for a leftover pending symbol, because it stops counting at its limit and the scan does not.
+   Measured by the builder on 2026-12-19, as the peak resident size of the process (`/usr/bin/time -l`): 18 locals, before, `unknown` (too large to send to a solver), 1.94 s of CPU time and 577 MiB; after, `proved`, 0.13 s and 68 MiB; the four claims of `refuse-local-chain.l4` (14, 20 and 30 locals proved, and 20 with no premise `unknown` at the refusal), 0.49 s and 75 MiB, scripts of 4,623, 6,303, 9,103 and 6,280 characters.
+   A test runs the file in a heap capped at 300 MB, so that a version that doubles at each local stops at once.
 
 ### R-V8 — Three verdicts; every `unknown` names its reason; every run ends with a coverage line. ANSWERED 2026-09-07.
 
