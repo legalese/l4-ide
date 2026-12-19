@@ -417,6 +417,9 @@ evalCrashFixture = fixtureDir </> "eval-crash.l4"
 runEvalTraceFixture :: FilePath
 runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
 
+runEvalTraceImporterFixture :: FilePath
+runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
+
 -- | A @#TRACE@ whose act lands before its @AFTER@ window opens: a nullity the
 -- run REPORTS (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X6) beside a live residual.
 earlyActFixture :: FilePath
@@ -1370,7 +1373,7 @@ runSuite = do
 coreFixtures :: [FilePath]
 coreFixtures =
   [ cleanFixture, evalFixture, errorFixture, garbageFixture
-  , evalCrashFixture, runEvalTraceFixture
+  , evalCrashFixture, runEvalTraceFixture, runEvalTraceImporterFixture
   , breachTraceFixture, breachInputsFixture
   , batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson
   , batchCodeFixture, batchExponentCsv, batchMaybeFixture, batchMaybeBadJson, batchMaybeTextJson
@@ -1925,6 +1928,34 @@ spec bin = do
         traceBlock `shouldSatisfy` ("Trace:" `T.isInfixOf`)
         traceBlock `shouldNotSatisfy` (T.pack placeholder `T.isInfixOf`)
         traceBlock `shouldSatisfy` ("┌ doubleNot OF TRUE" `T.isInfixOf`)
+
+    -- `l4 run` given one file collects the trace of that file's own
+    -- #EVALTRACEs only (traceOnlyFor, from main's #850). A trace collected for
+    -- an imported module costs time and memory but changes no output, so what
+    -- an example that runs the binary can see is the other half: an importing
+    -- file still shows its own trace and nothing of the module it imports.
+    -- Were `l4 run` to name its entry file wrongly, its own trace would be the
+    -- one that went missing.
+    it "shows the entry file's #EVALTRACE, and nothing of the module it imports" $ do
+      Output code sout _ <- runL4 bin ["run", runEvalTraceImporterFixture]
+      code `shouldBe` ExitSuccess
+      T.count "Evaluation[" (T.pack sout) `shouldBe` 1
+      sout `shouldSatisfy` ("┌ doubleNot OF FALSE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    -- The entry file is named to the rules by the path as given, so a path must
+    -- find its own trace however it is spelled: a bare file name, run from
+    -- inside the fixture directory, and an absolute path.
+    it "shows the trace of a file given by a bare file name" $ do
+      Output code sout _ <- runL4In (Just fixtureDir) Nothing bin ["run", "run-evaltrace.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
+
+    it "shows the trace of a file given by an absolute path" $ do
+      absFile <- makeAbsolute runEvalTraceFixture
+      Output code sout _ <- runL4 bin ["run", absFile]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("┌ doubleNot OF TRUE" `isInfixOf`)
 
     it "`--trace full` says the same as the default" $ do
       Output _ dflt _ <- runL4 bin ["run", runEvalTraceFixture]
@@ -9744,6 +9775,12 @@ spec bin = do
       unless ("0 finding(s)." `isInfixOf` sout) $
         expectationFailure ("expected a zero-finding summary\n" ++ sout ++ serr)
 
+    -- It printed an empty report and exited 0 (from main's #938).
+    it "refuses a --decision that names nothing, exit 1" $ do
+      Output code _ serr <- runL4 bin ["verify", "--decision", "no such rule", verifyCleanFixture]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("no such rule" `isInfixOf`)
+
     it "states its propositional bound in the report, not only in the source" $ do
       Output _ sout _ <- runL4 bin ["verify", verifyCleanFixture]
       sout `shouldSatisfy` ("PROPOSITIONAL" `isInfixOf`)
@@ -10478,6 +10515,25 @@ spec bin = do
 
     it "fails on a module that does not typecheck" $
       expectFail bin ["verify", errorFixture]
+
+  -- The file itself checks, but what it imports does not: `l4 check` and
+  -- `l4 run` refuse it, and so must each analysis, rather than report on the
+  -- file as if the import were not there (main's #938 review, 713546ab2).
+  describe "l4 prove, verify and coverage on a file whose imports do not check" $
+    forM_ ["prove", "verify", "coverage"] \cmd -> do
+      it (cmd <> " exits 1 on a file that imports a file that does not parse") $ do
+        Output code sout serr <- runL4 bin [cmd, fixtureDir </> "analysis-imports" </> "unparsed" </> "main.l4"]
+        code `shouldBe` ExitFailure 1
+        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
+        (sout <> serr) `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
+
+      it (cmd <> " exits 1 on a file that imports a module that does not exist") $ do
+        Output code sout serr <- runL4 bin [cmd, fixtureDir </> "analysis-imports" </> "missing" </> "main.l4"]
+        code `shouldBe` ExitFailure 1
+        (sout <> serr) `shouldSatisfy` ("no such module" `isInfixOf`)
+        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
 
   OpenFisca.spec bin
   Yscript.spec bin

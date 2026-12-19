@@ -543,12 +543,19 @@ spec bin = describe "l4 prove" $ do
 
   -- Finding 6 (the audit's numbering): an unwritable --emit-smt directory is
   -- a one-line refusal, not a raw exception.
-  it "refuses an --emit-smt directory it cannot create in one line, exit 1" $ do
-    Output code _ serr <- runL4 bin ["prove", numbersFixture, "--emit-smt", "/dev/null/x"]
-    code `shouldBe` ExitFailure 1
-    serr `shouldSatisfy` ("l4 prove: cannot write the scripts to /dev/null/x" `isInfixOf`)
-    serr `shouldNotSatisfy` ("CallStack" `isInfixOf`)
-    length (lines serr) `shouldBe` 1
+  -- A directory inside a file cannot be made on any platform, where
+  -- /dev/null/x is POSIX only (main's #938 made this Windows-safe).
+  it "refuses an --emit-smt directory it cannot create in one line, exit 1" $
+    withSystemTempDirectory "l4-prove-emit" \tmp -> do
+      let file = tmp </> "a-file"
+          target = file </> "x"
+      writeFile file ""
+      Output code _ serr <- runL4 bin ["prove", numbersFixture, "--emit-smt", target]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` (("l4 prove: cannot write the scripts to " <> target) `isInfixOf`)
+      serr `shouldNotSatisfy` ("CallStack" `isInfixOf`)
+      length (lines serr) `shouldBe` 1
+      listDirectory tmp `shouldReturn` ["a-file"]
 
   -- The numbering suffix for a second binder of one spelling (`x#2`) must not
   -- meet a binder whose own name is `x#2`: '#' is escaped inside names.

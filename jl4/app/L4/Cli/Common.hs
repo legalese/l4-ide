@@ -330,9 +330,11 @@ makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
 -- with no trace ('traceOnlyIn'), because @l4 run FILE@ prints the results of
 -- @FILE@ and of no other module. The entry module is named the way
 -- 'oneshotL4ActionWithDiags' names it to the rules: 'normalizeFilePath' of the
--- path as given. @RunConfigSpec@ in @l4-cli-test@ runs the rules under this
--- config: it changes nothing the tests of the binary can see of an imported
--- module. (A review addition of the port of this to main, legalese/l4-ide#850.)
+-- path as given. On main, @RunConfigSpec@ in @l4-cli-test@ runs the rules
+-- under this config; this tree has no such spec (the sync of 2026-12-19 left
+-- it out), and @l4-cli-test@'s examples of @l4 run@ on a bare file name, an
+-- absolute path and an importing file pin what the binary shows. (A review
+-- addition of the port of this to main, legalese/l4-ide#850.)
 traceOnlyFor :: FilePath -> EvalConfig -> EvalConfig
 traceOnlyFor file cfg =
   cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
