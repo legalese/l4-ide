@@ -11,7 +11,6 @@
   import {
     RenderAsLadder,
     RenderRuleTab,
-    OpenCallInTab,
     ApplyLadderAnswers,
     ToggleSimplify,
     QueryPlanRequestType,
@@ -101,16 +100,6 @@
     })
   }
 
-  /** Open the rule a call drawn open calls in a tab of its own. */
-  function openCall(call: number) {
-    if (!info) return
-    messenger?.sendNotification(OpenCallInTab, HOST_EXTENSION, {
-      verDocId: info.verDocId,
-      call,
-      rule: ruleOf(info),
-    })
-  }
-
   function unfold(unique: number) {
     if (!info || !backendApi) return
     void new L4Connection(backendApi, ruleOf(info))
@@ -169,7 +158,6 @@
       {model}
       onunfold={unfold}
       onreveal={reveal}
-      onopencall={openCall}
       simplified={{
         on: simplified,
         available: simplifies,
