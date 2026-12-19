@@ -4139,7 +4139,7 @@ spec bin = do
 
     it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
       residualOf [lestLayoutRepro] >>= (`shouldBe`
-        "PARTY Buyer MUST payment EXACTLY 100 WITHIN 7 HENCE FULFILLED LEST PARTY Buyer MUST payment EXACTLY 120 WITHIN 14")
+        "PARTY Buyer MUST payment (EXACTLY 100) WITHIN 7 HENCE FULFILLED LEST PARTY Buyer MUST payment (EXACTLY 120) WITHIN 14")
 
     it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
       residualAfterDelivery lestLayoutFixture "sameLine" >>= (`shouldBe`
