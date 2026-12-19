@@ -2,7 +2,7 @@
 
 As built on `main` by legalese/l4-ide#547.
 Source spec: none.
-The rule came from `unstable`, where it was written for smucclaw/l4-ide#932; this page describes only what `main` has.
+The rule came from `unstable`, where it was written for smucclaw/l4-ide#932; this page describes only what `main` has, except the two bullets on R-NOT-2, which describe `unstable` (`main` refuses a one-line `NOT a AND b` instead, #846).
 
 Scope: the operand-bracketing rule of `prettyLayout` (`parensIfOpenTailed`, its four call sites, and a `scanOp` that flattens a chain through the checker's desugared form).
 No other spec under `specs/` owns `prettyLayout` grouping.
