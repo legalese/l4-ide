@@ -909,18 +909,31 @@ instance LayoutPrinterWithName a => LayoutPrinter (Import a) where
 
 instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) where
   printWithLayout = \ case
-    -- An anonymous section carries no heading, so it adds no LEVEL either: its
-    -- children stay at `i`. Incrementing here pushed every top-level `§` in the
-    -- module out to `§§` (the module's root section is the anonymous one), and
-    -- section-qualified resolution is level-sensitive — `\`Beta\`.yes` stopped
-    -- resolving in the re-emitted `cross-section-qualified-additive.l4` for
-    -- exactly this reason, and re-resolved as soon as the headings were shifted
-    -- back by one.
+    -- A section with no name prints its heading when it has a GIVEN, or when a
+    -- declaration comes first in it. A bare `§` is written in a module, and
+    -- without its heading the declarations under it join the section before it,
+    -- and its GIVEN is lost. It prints none, and its children stand at its own
+    -- level, when nothing follows it or a subsection does and it has no GIVEN:
+    -- the parser reads a run of `§` as one heading, even across lines, so a bare
+    -- `§` above another heading would be one heading with the counts added
+    -- together, and qualification ignores a section with no name, so its
+    -- subsections can stand where it stood. A GIVEN stands between the heading
+    -- and what follows, so the headings of a section with a GIVEN stay apart.
+    -- It adds no LEVEL then either: its children stay at `i`. Incrementing here
+    -- pushed every top-level `§` in the module out to `§§` (the module's root
+    -- section is the anonymous one), and section-qualified resolution is
+    -- level-sensitive — `\`Beta\`.yes` stopped resolving in the re-emitted
+    -- `cross-section-qualified-additive.l4` for exactly this reason, and
+    -- re-resolved as soon as the headings were shifted back by one.
     --
     -- The parser cannot put a section binder on the anonymous root section
-    -- (there is no § to indent past), so there is nothing to print here.
-    (i, MkSection _ Nothing _ _ ds)    ->
-      vcatHard (map (printWithLayout . (i ,)) ds)
+    -- (there is no § to indent past), so the 'Module' instance prints the root's
+    -- children without asking.
+    (i, MkSection _ Nothing _ mgiven ds)
+      | not (givenIsPrinted mgiven)
+      , let kept = filter (not . printsNothing) ds
+      , not (startsWithDeclaration kept) ->
+          vcatHard (map (printWithLayout . (i ,)) kept)
     (i, MkSection _ name maka mgiven ds) ->
       let
         -- In a desugared module each section-GIVEN parameter also has a 0-ary
@@ -930,26 +943,51 @@ instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) wher
         -- elaborations: printing both would emit the binder twice, and the
         -- re-parsed module would be a duplicate definition.
         binders = sectionGivenNames mgiven
-        visible = filter (not . isSectionBinderElaboration binders) ds
+        visible = filter (not . printsNothing) (filter (not . isSectionBinderElaboration binders) ds)
       in
       vcatHard $
-        [ pretty (replicate i '§') <+>
-          case maka of
-            Nothing  -> maybe mempty printWithLayout name
-            Just aka -> maybe mempty printWithLayout name <+> printWithLayout aka
+        [ hsep $
+            pretty (replicate i '§')
+              : foldMap (\ n -> [printWithLayout n]) name
+              <> foldMap (\ aka -> [printWithLayout aka]) maka
         ]
         -- The taught spelling: on the line below the heading, indented past the
         -- §. 'indent' wraps only the signature -- wrapping the rest would nest
         -- every following declaration, which prints flat at column 1.
         <> (case mgiven of
-              Just g@(MkGivenSig _ (_ : _)) -> [indent 4 (printWithLayout g)]
-              _                             -> [])
-        <> case visible of
-          [] -> mempty
-          _ -> map (printWithLayout . (i + 1 ,)) visible
+              Just g | givenIsPrinted mgiven -> [indent 4 (printWithLayout g)]
+              _                              -> [])
+        <> map (printWithLayout . (i + 1 ,)) visible
+
+-- | Does a section print a GIVEN of its own? An empty one does not.
+givenIsPrinted :: Maybe (GivenSig a) -> Bool
+givenIsPrinted = \ case
+  Just (MkGivenSig _ (_ : _)) -> True
+  _                           -> False
+
+-- | Does a declaration, and not a section, come first? The heading of a section
+-- with no name and no GIVEN is printed only then.
+startsWithDeclaration :: [TopDecl a] -> Bool
+startsWithDeclaration = \ case
+  Section{} : _ -> False
+  _ : _         -> True
+  []            -> False
+
+-- | A section with no name, no GIVEN and nothing in it prints as nothing, and its
+-- place in the lines of the section around it is left out, so that it does not
+-- leave an empty line there. The directive filter can leave one.
+printsNothing :: TopDecl a -> Bool
+printsNothing = \ case
+  Section _ (MkSection _ Nothing _ mgiven ds) -> not (givenIsPrinted mgiven) && all printsNothing ds
+  _                                           -> False
 
 instance LayoutPrinterWithName a => LayoutPrinter (Module  a) where
   printWithLayout = \ case
+    -- The module's own section carries no heading, so it adds no LEVEL either:
+    -- its children stand at level 1, and it is not asked whether it needs a
+    -- heading.
+    MkModule _ _ (MkSection _ Nothing _ _ ds) ->
+      vcatHard (map (printWithLayout . (1 ,)) (filter (not . printsNothing) ds))
     MkModule _ _ sect -> printWithLayout (1, sect)
 
 instance LayoutPrinterWithName a => LayoutPrinter (TopDecl a) where
