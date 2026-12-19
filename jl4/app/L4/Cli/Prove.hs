@@ -41,6 +41,8 @@ module L4.Cli.Prove
   , Solver (..)
   , findZ3
   , samplePointsUpTo
+  , readTimeoutSeconds
+  , inSafeMode
   ) where
 
 import Base
@@ -57,10 +59,10 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
+import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
-import System.FilePath (takeBaseName, (</>))
+import System.FilePath (getSearchPath, takeBaseName, (</>))
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -73,7 +75,7 @@ import L4.Evaluate.ValueLazy (Environment, NF (..))
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.EvaluateLazy
   ( AssertionOutcome (..)
-  , EvalConfig
+  , EvalConfig (..)
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
@@ -276,12 +278,12 @@ data ProveOptions = ProveOptions
 proveOptionsParser :: Parser ProveOptions
 proveOptionsParser = ProveOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation; past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
         )
   <*> optional
         ( strOption
@@ -407,7 +409,31 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> findExecutable (Text.unpack (kindName k))
+    _ -> Right <$> onPath (Text.unpack (kindName k))
+
+-- | The first executable of this name in a directory on @PATH@, and nowhere
+-- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
+-- on Windows that also looks in the current folder, so a @z3.exe@ left in a
+-- folder of rules would be run by whoever runs @l4 prove@ there (from main's
+-- #938).
+onPath :: String -> IO (Maybe FilePath)
+onPath name = do
+  dirs <- getSearchPath
+  listToMaybe <$> findExecutablesInDirectories dirs name
+
+-- | @--timeout@: a whole number of seconds from 1 to 86400. 0 timed every
+-- obligation out at once, and a negative number meant no limit (from main's
+-- #938, for @l4 prove@ and @l4 coverage@).
+readTimeoutSeconds :: String -> Either String Int
+readTimeoutSeconds s = case reads s of
+  [(n, "")] | n >= 1 && n <= 86400 -> Right n
+  _ -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> s)
+
+-- | The evaluator of @l4 prove@, @l4 verify@ and @l4 coverage@ makes no
+-- @FETCH@ or @POST@ request: a replayed counterexample or a sample point is
+-- not a run of the rule (from main's #938).
+inSafeMode :: EvalConfig -> EvalConfig
+inSafeMode cfg = cfg { safeMode = True }
 
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
@@ -600,7 +626,7 @@ data Asked = Asked
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits =<< makeEvalConfig opts.proveFixedNow
+  evalConfig <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).

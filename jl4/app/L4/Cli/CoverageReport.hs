@@ -68,7 +68,7 @@ import qualified L4.TypeCheck as TC
 import L4.Cli.Common
 import L4.EvaluateLazy (EvalConfig)
 import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..), findZ3)
+import L4.Cli.Prove (Solver (..), findZ3, inSafeMode, readTimeoutSeconds)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -143,12 +143,12 @@ coverageOptionsParser = CoverageOptions
        <> help "List every witness of every bucket, and every bucket proved impossible, not the first witness and the first few"
         )
   <*> switch (long "json" <> help "Write the report as JSON to standard output; the coverage line goes to standard error")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give the solver this long per bucket; past it the bucket is undecided"
+       <> help "Give the solver this long per bucket (1 to 86400); past it the bucket is undecided"
         )
   <*> fixedNowParser
   <*> evalLimitsParser
@@ -174,7 +174,7 @@ data Entry = Entry
 
 coverageCmd :: CoverageOptions -> IO ()
 coverageCmd opts = do
-  evalConfig <- withEvalLimits opts.covLimits =<< makeEvalConfig opts.covFixedNow
+  evalConfig <- withEvalLimits opts.covLimits . inSafeMode =<< makeEvalConfig opts.covFixedNow
   guardRunStop "l4 coverage" evalConfig (coverageWith opts evalConfig)
 
 -- | 'coverageCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
