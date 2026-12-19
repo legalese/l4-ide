@@ -1550,16 +1550,21 @@ cutOutRepeats
 cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] repeats
   where
     -- the leaves of the left operand that the right has too, in the order the
-    -- left has them, found with one table of the right's names by hash, so that
-    -- a compound with nothing repeated costs the leaves it has and not their
-    -- product
-    namesR = IntMap.fromListWith (<>) [ (hashStableName sn, [sn]) | (sn, _) <- leavesR ]
-    repeats =
-      [ leaf
-      | leaf@(sn, _) <- leavesL
-      , Just sns <- [IntMap.lookup (hashStableName sn) namesR]
-      , sn `elem` sns
-      ]
+    -- left has them, found with one table of the names of the smaller side by
+    -- hash, so that a compound with nothing repeated costs the leaves it has
+    -- and not their product, and a chain nested to the right, whose left has
+    -- one leaf at every level, does not tabulate the rest of the chain at each
+    -- one
+    repeats
+      | length leavesL <= length leavesR =
+          let namesL = tabulate leavesL
+              common = tabulate [ leaf | leaf <- leavesR, memberOf (fst leaf) namesL ]
+          in [ leaf | leaf <- leavesL, memberOf (fst leaf) common ]
+      | otherwise =
+          let namesR = tabulate leavesR
+          in [ leaf | leaf <- leavesL, memberOf (fst leaf) namesR ]
+    tabulate leaves = IntMap.fromListWith (<>) [ (hashStableName sn, [sn]) | (sn, _) <- leaves ]
+    memberOf sn table = maybe False (sn `elem`) (IntMap.lookup (hashStableName sn) table)
     go _ _ fromLeft fromRight [] = (reverse fromLeft, reverse fromRight)
     go ls rs fromLeft fromRight (leaf@(sn, _) : rest)
       | adjacent == isAnd = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
