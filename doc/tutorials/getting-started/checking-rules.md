@@ -124,15 +124,14 @@ An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is decided by the eva
 
 `l4 coverage` and `l4 prove` take `--json` for a machine-readable report, and `l4 verify` takes `--format json`.
 
-| Exit | `verify`                                                                  | `coverage`                                 | `prove`                                     |
-| ---- | ------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------- |
-| 0    | no findings                                                               | every case decided                         | everything proved or holds                  |
-| 1    | findings, a `--decision` naming no rule, or the file could not be checked | the file could not be checked              | the file could not be checked, or no solver |
-| 2    |                                                                           | a case undecided                           | a claim refuted or failing                  |
-| 3    |                                                                           | a rule covered only roughly, or not at all | a claim unknown                             |
-| 4    |                                                                           |                                            | an `ENCODING DEFECT`                        |
+| Exit | `verify`                                                                                                                                      | `coverage`                                                                                           | `prove`                                                                                                         |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 0    | no findings                                                                                                                                   | every case decided                                                                                   | everything proved or holds                                                                                      |
+| 1    | findings, a `--decision` naming no rule, the file could not be checked, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` | the file could not be checked, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` | the file could not be checked, no solver, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` |
+| 2    |                                                                                                                                               | a case undecided                                                                                     | a claim refuted or failing                                                                                      |
+| 3    |                                                                                                                                               | a rule covered only roughly, or not at all                                                           | a claim unknown                                                                                                 |
+| 4    |                                                                                                                                               |                                                                                                      | an `ENCODING DEFECT`                                                                                            |
 
-All three also exit 1 when an evaluation goes past `--eval-timeout` or `--max-eval-memory-mb`, whatever else they found.
 A step limit (`--max-steps`) stops only the evaluation it is reached in: `l4 coverage` and `l4 prove` then report that case or claim as not covered or unknown, which on its own gives exit 3.
 `l4 COMMAND --help` says exactly what each check does and does not establish.
 
