@@ -2972,10 +2972,10 @@ startsKeywordInput hints = \ case
 -- that a module being edited is not parsed twice for each mistake in it.
 mayBeInputsInARow :: [PosToken] -> PError -> Bool
 mayBeInputsInARow ts e = case splitAtError e ts of
-  (before, errorToken : _) ->
+  (preceding, errorToken : _) ->
     errorToken.range.start.column > 1
       && startsKeywordInput emptyMixfixHintRegistry errorToken.payload
-      && case reverse before of
+      && case reverse preceding of
            previous : _ -> endsInput previous.payload
            [] -> False
   (_, []) -> False
@@ -2994,15 +2994,16 @@ mayBeInputsInARow ts e = case splitAtError e ts of
 -- not say why.
 explainInputCounts :: MixfixHintRegistry -> [PosToken] -> PError -> PError
 explainInputCounts hints ts e = case splitAtError e ts of
-  (before, errorToken : _)
+  (preceding, errorToken : _)
     | startsKeywordInput hints errorToken.payload
-    , Just kw <- keywordBefore (0 :: Int) (reverse before)
+    , Just kw <- keywordBefore (0 :: Int) (reverse preceding)
     , counts@(_ : _ : _) <- Map.toList (mixfixInputCounts kw hints) ->
         PError
           { message = Text.stripEnd e.message <> "\n" <> note kw (concatMap snd counts)
           , range = e.range
           , origin = e.origin
           , code = e.code
+          , fixes = e.fixes
           }
   _ -> e
   where
@@ -3031,9 +3032,9 @@ explainInputCounts hints ts e = case splitAtError e ts of
 -- | The tokens a parser reads (not spaces, comments or annotations), split at
 -- a parse error's position.
 splitAtError :: PError -> [PosToken] -> ([PosToken], [PosToken])
-splitAtError e = span before . filter significant
+splitAtError e = span beforeError . filter significant
   where
-    before t = (t.range.start.line, t.range.start.column) < (e.range.start.line, e.range.start.column)
+    beforeError t = (t.range.start.line, t.range.start.column) < (e.range.start.line, e.range.start.column)
     significant t = case t.payload of
       TSpaces _ -> False
       TAnnotations _ -> False
