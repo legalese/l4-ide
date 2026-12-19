@@ -119,7 +119,7 @@ Each of these fails or reads wrong in a first draft. The slug after it is the se
 - `DECLARE` declares types only. A constant or a function is `name MEANS value` or `DECIDE name IS …`. `reference/types/DECLARE`
 - Layout matters. `IF … THEN … ELSE` steps in line by line. In a `BRANCH`, each `IF` and the `OTHERWISE` line up in one column, indented further than `BRANCH`. `reference/control-flow/BRANCH`
 - A function has one `GIVEN`. Further inputs follow on the same line after commas, or on the lines below, lined up under the first name. `reference/functions/GIVEN#given`
-- On one line, `NOT` covers the rest of the line, so `NOT a AND b` is refused. Write `(NOT a) AND b` or `NOT (a AND b)`. `reference/errors#not-followed-by-and-or-implies-or-unless-on-one-line`
+- `NOT` binds tighter than `AND`, `OR` and `IMPLIES`, so `NOT a AND b` means `(NOT a) AND b`. For the other grouping write `NOT (a AND b)`. `reference/operators/logical#how-far-does-not-reach`
 - A field access next to a function's arguments needs brackets, either way round: `f (r's foo)` passes a field to `f`, and `(f r)'s foo` reads a field of what `f` returns. Without brackets, both fail. `reference/errors#field-access-as-an-argument`
 - Nothing converts implicitly. Use `TOSTRING`, `TONUMBER`, `TODATE` and the others. `reference/types/coercions`
 - `IMPORT` lines come first, and the prelude needs one too: `IMPORT prelude`. A name with a hyphen is backticked: ``IMPORT `excel-date` ``. `reference/libraries#import`
