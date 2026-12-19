@@ -16,13 +16,15 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, promissoryFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
 promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
 -- the worked example on the reference page
 saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-example.l4"
+-- a rule whose HENCE is a REFUSE the evaluator reaches
+refuseFixture = fixtureDir </> "lts-refuse.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
 
 spec :: FilePath -> Spec
@@ -85,6 +87,26 @@ spec bin = describe "l4 lts" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]
     code `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("after 12 events, the clock stands at 740015" `isInfixOf`)
+
+  -- A REFUSE the evaluator reaches is a designed outcome, not an error: the
+  -- list says so with the reason, as every surface that runs a trace does.
+  it "shows a REFUSE the evaluator reaches as a standing that could not be worked out, with its reason, and exits 0" do
+    (code, sout, serr) <- l4 ["lts", refuseFixture]
+    code `shouldBe` ExitSuccess
+    serr `shouldBe` ""
+    -- the trace that reaches it: no standing, and the refusal's own words
+    sout `shouldSatisfy` ("Standing: could not be worked out — The model refuses to answer:" `isInfixOf`)
+    sout `shouldSatisfy` ("the lease does not say what follows payment" `isInfixOf`)
+    -- the trace that has not: the act that would reach it is one that could not be tried
+    sout `shouldSatisfy` ("What could not be tried:" `isInfixOf`)
+    sout `shouldSatisfy` ("Tenant does `pay rent` now (at 0) — The model refuses to answer:" `isInfixOf`)
+    (jcode, json) <- jsonRun run ["lts", "--json", refuseFixture]
+    jcode `shouldBe` ExitSuccess
+    case json of
+      Array rs | (r : _) <- toList rs -> do
+        (field "standing" r >>= stringAt "status") `shouldBe` Just "notEvaluated"
+        (field "standing" r >>= stringAt "why") `shouldSatisfy` maybe False ("the lease does not say what follows payment" `isInfixOf`)
+      other -> expectationFailure ("expected an array of reports, got " <> show other)
 
   it "--contract exits 1, and says so, for a name that is no rule" do
     (code, _, serr) <- l4 ["lts", "--contract", "nothing", obligationFixture]

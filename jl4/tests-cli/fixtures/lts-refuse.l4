@@ -1,0 +1,21 @@
+-- A rule whose HENCE is a REFUSE: the evaluator reaches it when the tenant pays.
+-- `l4 lts` shows that as a designed outcome, with the reason, and not as an error.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  repair
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN 7
+  HENCE REFUSE "the lease does not say what follows payment"
+
+-- the tenant pays, and the rule that follows is the refusal
+#TRACE `rent` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 2
+
+-- nothing has happened yet: the act that would pay reaches the refusal
+#TRACE `rent` AT 0 WITH
