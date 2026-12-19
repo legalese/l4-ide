@@ -75,6 +75,8 @@ export type SessionsApiDetailCode =
   /** 409 on every git route until the harness's first commit has
    *  written `state/git/main.bundle`. */
   | 'no_commits_yet'
+  /** 409: `PATCH { archived: true }` while the session's state is live. */
+  | 'session_live'
 
 export const SESSIONS_API_DETAIL_CODES: readonly SessionsApiDetailCode[] = [
   'not_initialized',
@@ -85,6 +87,7 @@ export const SESSIONS_API_DETAIL_CODES: readonly SessionsApiDetailCode[] = [
   'unavailable',
   'internal',
   'no_commits_yet',
+  'session_live',
 ]
 
 export interface ApiError {
@@ -180,6 +183,8 @@ export interface SessionSummary {
   state: SessionState
   /** From `session.json`, when set. */
   seedBase?: SeedBase
+  /** True while the user has it archived. */
+  archived?: boolean
 }
 
 const sessionSummary: Check<SessionSummary> = obj({
@@ -189,6 +194,7 @@ const sessionSummary: Check<SessionSummary> = obj({
   lastActivity: epochMs,
   state: sessionState,
   seedBase: optional(seedBase),
+  archived: optional(bool()),
 })
 
 export interface ListSessionsResponse {

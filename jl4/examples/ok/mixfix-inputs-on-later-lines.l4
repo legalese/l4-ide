@@ -1,0 +1,32 @@
+-- The inputs after a mixfix keyword may go on to a later line right of where
+-- the call starts, as the arguments of a function may go on right of its
+-- name.
+§ `Inputs on later lines`
+
+GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER, cap IS A NUMBER
+GIVETH A NUMBER
+x `limited by` low high cap MEANS
+  IF x < low THEN low ELSE IF x > high THEN high ELSE IF x > cap THEN cap ELSE x
+
+GIVEN x IS A NUMBER, y IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+GIVETH A BOOLEAN
+x `together with` y `lie within` low high MEANS
+  x >= low AND x <= high AND y >= low AND y <= high
+
+`the minimum` MEANS 10
+`the maximum` MEANS 50
+`the cap` MEANS 25
+requested MEANS 40
+
+granted MEANS requested `limited by` `the minimum`
+                `the maximum` `the cap`
+
+#EVAL granted                                                -- 25
+
+-- A call that starts with a number.
+#EVAL 5 `limited by` 10
+        50 `the cap`                                         -- 10
+
+-- The inputs of a later keyword.
+#EVAL 20 `together with` 30 `lie within` 18
+        65                                                   -- TRUE

@@ -176,16 +176,28 @@ test("viz-expr's runtime decoder keeps a nested expansion, and still decodes a r
 
 /* ------------------------------------------------------------ C2: leaf mode unchanged */
 
+/** The baseline predates the CONSIDER index (`chipsByConsider`, `considerOfChip`); these
+ *  captures hold no CONSIDER, so both are empty, and everything else is as it was. */
+const withEmptyConsiderIndex = (b: unknown) => ({
+  ...(b as object),
+  chipsByConsider: [],
+  considerOfChip: [],
+});
+
 test("default mode decodes every capture exactly as the adapter did before the change", () => {
   for (const m of MODULES) {
     const funs = CAP.modules[m]!.funDecls;
     const base = BASE.modules[m]!;
     assert.equal(funs.length, base.length, m);
     funs.forEach((f, i) => {
-      assert.deepEqual(ser(fromVizFunDecl(f)), base[i], `${m}[${i}] default`);
+      assert.deepEqual(
+        ser(fromVizFunDecl(f)),
+        withEmptyConsiderIndex(base[i]),
+        `${m}[${i}] default`,
+      );
       assert.deepEqual(
         ser(fromVizFunDecl(f, { calls: "leaf" })),
-        base[i],
+        withEmptyConsiderIndex(base[i]),
         `${m}[${i}] leaf`,
       );
     });
@@ -425,7 +437,10 @@ test("expand mode: a call leaf with no expansion stays a leaf", () => {
           k === "expansion" ? undefined : v,
         ),
       );
-      assert.deepEqual(ser(fromVizFunDecl(f, { calls: "expand" })), base);
+      assert.deepEqual(
+        ser(fromVizFunDecl(f, { calls: "expand" })),
+        withEmptyConsiderIndex(base),
+      );
     });
 });
 

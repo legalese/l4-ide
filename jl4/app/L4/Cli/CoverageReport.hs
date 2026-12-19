@@ -21,8 +21,8 @@
 -- [witnessed] some input realises it, found among a fixed set of candidates
 --   and confirmed by the evaluator, which also gives the decision's answer
 --   there;
--- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@
---   else @PATH@) proved;
+-- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@,
+--   else beside this program, else @PATH@) proved;
 -- [undecided] neither, with the reason: no solver, a timeout, a solver
 --   answer of @unknown@, an input the evaluator could not run.
 --
@@ -68,7 +68,7 @@ import qualified L4.TypeCheck as TC
 import L4.Cli.Common
 import L4.EvaluateLazy (EvalConfig)
 import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..), findZ3)
+import L4.Cli.Prove (Solver (..), findZ3, inSafeMode, readTimeoutSeconds)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -187,12 +187,12 @@ coverageOptionsParser = CoverageOptions
        <> help "List every witness of every bucket, and every bucket proved impossible, not the first witness and the first few"
         )
   <*> switch (long "json" <> help "Write the report as JSON to standard output; the coverage line goes to standard error")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give the solver this long per bucket; past it the bucket is undecided"
+       <> help "Give the solver this long per bucket (1 to 86400); past it the bucket is undecided"
         )
   <*> fixedNowParser
   <*> evalLimitsParser
@@ -218,13 +218,13 @@ data Entry = Entry
 
 coverageCmd :: CoverageOptions -> IO ()
 coverageCmd opts = do
-  evalConfig <- withEvalLimits opts.covLimits =<< makeEvalConfig opts.covFixedNow
+  evalConfig <- withEvalLimits opts.covLimits . inSafeMode =<< makeEvalConfig opts.covFixedNow
   guardRunStop "l4 coverage" evalConfig (coverageWith opts evalConfig)
 
 -- | 'coverageCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 coverageWith :: CoverageOptions -> EvalConfig -> IO ()
 coverageWith opts evalConfig = do
-  (errs, res) <- runOneshot evalConfig opts.covFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.covFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -236,6 +236,7 @@ coverageWith opts evalConfig = do
       putDiagnostics errs
       exitWith (ExitFailure 1)
     (Just tc, importEnv) -> do
+      refuseUnlessClosureChecks "l4 coverage" diags
       let all' = decideTargets tc
           wanted = opts.covDecisions
           unknown = [ n | n <- wanted, n `notElem` map fst all' ]

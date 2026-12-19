@@ -1,284 +1,194 @@
+<!--
+  The ladder panel in VS Code. The extension sends a rule's ladder (RenderAsLadder), after the
+  code lens and after every edit; answers given so far carry over to the new ladder by atomId.
+  The same page is a rule's own tab, opened from a call drawn open (RenderRuleTab): its
+  requests then name the rule, so that the server answers from that rule's drawing.
+-->
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
-  import { RenderAsLadderInfo } from '@repo/viz-expr'
+  import { onMount } from 'svelte'
+  import type { RenderAsLadderInfo } from '@repo/viz-expr'
   import { LadderApiForWebview } from '$lib/ladder-api-for-webview'
   import {
     RenderAsLadder,
+    RenderRuleTab,
+    ApplyLadderAnswers,
     ToggleSimplify,
     QueryPlanRequestType,
     makeRenderAsLadderSuccessResponse,
     WebviewFrontendIsReadyNotification,
+    RequestRevealLocation,
     type WebviewFrontendIsReadyMessage,
     type LadderBackendApi,
   } from 'jl4-client-rpc'
   import { Messenger } from 'vscode-messenger-webview'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
-  import type { WebviewApi } from 'vscode-webview'
-
   import {
-    LirContext,
-    LirRegistry,
-    LadderEnv,
-    LadderFlow,
-    type FunDeclLirNode,
-    elicitationOverrideFromQueryPlan,
-    VizDeclLirSource,
+    LadderModel,
+    LadderView,
+    L4Connection,
+    type UBoolValue,
   } from 'l4-ladder-visualizer'
 
-  /**************************
-      Set up Lir
-  ****************************/
+  let messenger: Messenger | undefined
+  let backendApi: LadderBackendApi | undefined
+  let model: LadderModel | undefined = $state.raw()
+  let info: RenderAsLadderInfo | undefined
+  let simplified = $state(false)
+  /** Whether the other Simplified setting draws this rule differently (the server checks). */
+  let simplifies: boolean | undefined = $state()
+  let error: string | undefined = $state()
+  /** In a rule's own tab: the rule's requests name it. */
+  let ownTab = false
+  const ruleOf = (i: RenderAsLadderInfo | undefined) =>
+    ownTab && i ? i.funDecl.name.label : undefined
 
-  const lirRegistry = new LirRegistry()
-  const context = new LirContext()
-  const nodeInfo = { registry: lirRegistry, context }
-
-  /**************************
-      FunDeclLirNode maker
-  ****************************/
-
-  const LADDER_VIZ_ROOT_TYPE = 'VizFunDecl'
-
-  let backendApi: LadderBackendApi
-  let ladderEnv: LadderEnv
-
-  // To get around how calling onMount with an async function is not ideal
-  // (There are also other benefits to using an #await block)
-  const placeholderAlwaysPendingPromise = new Promise<{
-    funDeclLirNode: FunDeclLirNode
-    env: LadderEnv
-  }>(() => {})
-  let renderLadderPromise: Promise<{
-    funDeclLirNode: FunDeclLirNode
-    env: LadderEnv
-  }> = $state(placeholderAlwaysPendingPromise)
-
-  async function makeFunDeclLirNodeAndSetLirRoot(
-    ladderEnv: LadderEnv,
-    renderLadderInfo: RenderAsLadderInfo
-  ) {
-    const funDeclLirNode = await VizDeclLirSource.toLir(
-      nodeInfo,
-      ladderEnv,
-      renderLadderInfo.funDecl
-    )
-    lirRegistry.setRoot(context, LADDER_VIZ_ROOT_TYPE, funDeclLirNode)
-    return { env: ladderEnv, funDeclLirNode }
+  /** A rule's ladder, with the answers given so far when it is the same rule. */
+  async function show(
+    next: RenderAsLadderInfo,
+    answers?: ReadonlyMap<string, UBoolValue>
+  ): Promise<void> {
+    const sameRule =
+      info !== undefined &&
+      info.verDocId.uri === next.verDocId.uri &&
+      info.funDecl.name.label === next.funDecl.name.label
+    const carried = answers ?? (sameRule ? model?.answers() : undefined)
+    const folds = sameRule ? model?.foldedCalls() : undefined
+    const m = new LadderModel(next.funDecl, {
+      l4Connection: new L4Connection(backendApi!, ruleOf(next)),
+      verDocId: next.verDocId,
+    })
+    if (carried) m.applyAnswers(carried)
+    if (folds) m.applyFolds(folds)
+    m.setDeclined(await declineOf(next))
+    info = next
+    simplifies = next.simplifies
+    model = m
+    error = undefined
   }
 
-  /**************************
-        VSCode
-  ****************************/
+  /** The planner declines a rule that may refuse to answer: the ladder then gives no verdict. */
+  async function declineOf(
+    next: RenderAsLadderInfo
+  ): Promise<string | undefined> {
+    try {
+      const r = await backendApi!.sendClientRequest(QueryPlanRequestType, {
+        fnName: next.funDecl.name.label,
+        bindings: {},
+        verDocId: next.verDocId,
+        rule: ruleOf(next),
+      })
+      return r && 'kind' in r && r.kind === 'declined' ? r.error : undefined
+    } catch {
+      return undefined
+    }
+  }
 
-  let vsCodeApi: WebviewApi<null>
-  let messenger: Messenger
-
-  let currentLadderGraphId: import('l4-ladder-visualizer').LirId | null = null
-  let lastQueryPlanBindingsKey: string | null = null
-  let queryPlanInFlight = false
-  let queryPlanNeedsRerun = false
-  let simplified = $state(false)
+  /** Show the rule in its file (a Cmd/Ctrl-click on the head). */
+  function reveal() {
+    const line = info?.funDecl.line
+    if (!info || line === undefined) return
+    messenger?.sendNotification(RequestRevealLocation, HOST_EXTENSION, {
+      uri: info.verDocId.uri,
+      line,
+    })
+  }
 
   function toggleSimplify() {
     simplified = !simplified
-    if (messenger) {
-      messenger.sendNotification(ToggleSimplify, HOST_EXTENSION, {
-        shouldSimplify: simplified,
-      })
-    }
+    messenger?.sendNotification(ToggleSimplify, HOST_EXTENSION, {
+      shouldSimplify: simplified,
+    })
   }
 
-  function bindingsKey(bindings: Record<string, boolean>) {
-    const entries = Object.entries(bindings).sort(([a], [b]) =>
-      a.localeCompare(b)
-    )
-    return JSON.stringify(entries)
-  }
-
-  function getCurrentAtomBindings(): {
-    verDocId: { uri: string; version: number }
-    fnName: string
-    bindings: Record<string, boolean>
-  } | null {
-    if (!ladderEnv) return null
-    const docId = ladderEnv.getVersionedTextDocIdentifier()
-    const top = ladderEnv.getTopFunDeclLirNode(context)
-    const ladderGraph = top.getBody(context)
-
-    const out: Record<string, boolean> = {}
-    for (const [unique, val] of ladderGraph.getBindings(context).getEntries()) {
-      if (!val) continue
-      const atomId =
-        ladderGraph.getAtomIdForUnique(context, unique) ??
-        ladderGraph.getLabelForUnique(context, unique)
-      if (val.$type === 'TrueV') {
-        out[atomId] = true
-      } else if (val.$type === 'FalseV') {
-        out[atomId] = false
-      }
-    }
-
-    return { verDocId: docId, fnName: top.getFunName(context), bindings: out }
-  }
-
-  async function refreshQueryPlan(): Promise<void> {
-    const curr = getCurrentAtomBindings()
-    if (!curr || !backendApi) return
-
-    const nextKey = `${curr.verDocId.uri}|${curr.fnName}|${bindingsKey(curr.bindings)}`
-    if (lastQueryPlanBindingsKey === nextKey) return
-
-    const resp = await backendApi.sendClientRequest(QueryPlanRequestType, curr)
-    if (!resp) return
-    lastQueryPlanBindingsKey = nextKey
-
-    const ladderGraph = ladderEnv.getTopFunDeclLirNode(context).getBody(context)
-
-    ladderGraph.setElicitationOverride(
-      context,
-      elicitationOverrideFromQueryPlan(context, ladderGraph, resp)
-    )
-  }
-
-  function scheduleQueryPlanRefresh() {
-    if (queryPlanInFlight) {
-      queryPlanNeedsRerun = true
-      return
-    }
-    queryPlanInFlight = true
-    void refreshQueryPlan()
+  function unfold(unique: number) {
+    if (!info || !backendApi) return
+    void new L4Connection(backendApi, ruleOf(info))
+      .inlineExprs([unique], info.verDocId)
       .catch((e: unknown) => {
-        console.warn('query-plan failed', e)
-      })
-      .finally(() => {
-        queryPlanInFlight = false
-        if (queryPlanNeedsRerun) {
-          queryPlanNeedsRerun = false
-          scheduleQueryPlanRefresh()
-        }
+        error = e instanceof Error ? e.message : String(e)
       })
   }
 
-  // This needs to be inside onMount so that acquireVsCodeApi does not get looked up during SSR or pre-rendering
+  // acquireVsCodeApi must not be looked up during prerendering
   onMount(() => {
-    /*************************************************************
-              Init VSCode API and Messenger
-    *************************************************************/
-
     // eslint-disable-next-line no-undef
-    vsCodeApi = acquireVsCodeApi()
+    const vsCodeApi = acquireVsCodeApi()
+    // The editor's colours for L4, when the theme or the user's own colours change
+    window.addEventListener('message', (event) => {
+      const msg = event.data
+      if (msg?.type === 'l4-token-colors' && msg.colors)
+        for (const [key, value] of Object.entries(
+          msg.colors as Record<string, string>
+        ))
+          document.documentElement.style.setProperty(`--l4-tok-${key}`, value)
+    })
     messenger = new Messenger(vsCodeApi, { debugLog: true })
+    backendApi = new LadderApiForWebview(messenger, (next) => show(next))
 
-    /*************************************************************
-                 Init LadderBackendApi
-    *************************************************************/
-
-    /** Helper: Make / update the LadderFlow component (also updates ladderEnv) */
-    const makeLadderFlow = async (
-      ladderInfo: RenderAsLadderInfo
-    ): Promise<void> => {
-      // Re-make / update ladderEnv using the verDocId from the new ladderInfo,
-      // just in case
-      ladderEnv = LadderEnv.make(
-        lirRegistry,
-        ladderInfo.verDocId,
-        backendApi,
-        LADDER_VIZ_ROOT_TYPE
-      )
-      renderLadderPromise = makeFunDeclLirNodeAndSetLirRoot(
-        ladderEnv,
-        ladderInfo
-      )
-      await renderLadderPromise
-
-      currentLadderGraphId = ladderEnv
-        .getTopFunDeclLirNode(context)
-        .getBody(context)
-        .getId()
-      lastQueryPlanBindingsKey = null
-      scheduleQueryPlanRefresh()
-    }
-    backendApi = new LadderApiForWebview(messenger, makeLadderFlow)
-
-    /*************************************************************
-           webview x vscode extension messenger
-        communication initialization and handler registration
-    *************************************************************/
-
+    messenger.onRequest(RenderAsLadder, async (next: RenderAsLadderInfo) => {
+      await show(next)
+      return makeRenderAsLadderSuccessResponse()
+    })
+    messenger.onRequest(RenderRuleTab, async (next: RenderAsLadderInfo) => {
+      ownTab = true
+      await show(next)
+      return makeRenderAsLadderSuccessResponse()
+    })
+    messenger.onRequest(ApplyLadderAnswers, async ({ answers }) => {
+      if (info) {
+        const map = new Map<string, UBoolValue>(
+          Object.entries(answers).map(([k, b]) => [k, b ? 'TrueV' : 'FalseV'])
+        )
+        await show(info, map)
+      }
+      return makeRenderAsLadderSuccessResponse()
+    })
+    messenger.start()
     messenger.sendNotification(
       WebviewFrontendIsReadyNotification,
       HOST_EXTENSION,
       { $type: 'webviewReady' } as WebviewFrontendIsReadyMessage
     )
-
-    messenger.onRequest(
-      RenderAsLadder,
-      async (renderLadderInfo: RenderAsLadderInfo) => {
-        await makeLadderFlow(renderLadderInfo)
-        return makeRenderAsLadderSuccessResponse()
-      }
-    )
-
-    messenger.start()
-
-    const sub = lirRegistry.subscribe((_ctx, id) => {
-      if (!currentLadderGraphId) return
-      if (!id.isEqualTo(currentLadderGraphId)) return
-      scheduleQueryPlanRefresh()
-    })
-    onDestroy(() => sub.unsubscribe())
   })
 </script>
 
-<!-- TODO: Make this a Svelte snippet or smtg like that so it can be shared between the vscode webview and jl4 webview pane -->
-<div class="ladder-toolbar">
-  <label class="simplify-toggle">
-    <input type="checkbox" checked={simplified} onchange={toggleSimplify} />
-    Simplified
-  </label>
+<div class="ladder-panel">
+  {#if model}
+    <LadderView
+      {model}
+      onunfold={unfold}
+      onreveal={reveal}
+      simplified={{
+        on: simplified,
+        available: simplifies,
+        toggle: toggleSimplify,
+      }}
+    />
+  {:else}
+    <p class="waiting">Loading the decision graph…</p>
+  {/if}
+  {#if error}
+    <p class="error" role="alert">{error}</p>
+  {/if}
 </div>
 
-{#await renderLadderPromise}
-  <p>Loading Ladder Diagram...</p>
-{:then ladder}
-  <!-- TODO: Think more about whether to use #key -- which destroys and rebuilds the component --- or have
-  flow-base work with the reactive node prop (i.e., have LadderFlow
-  update the relevant internals without destroying and rebuilding the component).
-  Going with #key for now because it feels conceptually simpler -->
-  {#key ladder.funDeclLirNode}
-    <div class="slightly-shorter-than-full-viewport-height">
-      <LadderFlow {context} node={ladder.funDeclLirNode} env={ladder.env} />
-    </div>
-  {/key}
-{:catch error}
-  <p>Error loading Ladder Diagram: {error.message}</p>
-{/await}
-
 <style>
-  .ladder-toolbar {
-    display: flex;
-    align-items: center;
-    padding: 4px 8px;
-    background: var(--vscode-sideBarSectionHeader-background, #252526);
-    border-bottom: 1px solid var(--vscode-panel-border, #444);
+  .ladder-panel {
+    position: relative;
+    height: 100svh;
   }
-
-  .simplify-toggle {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .waiting {
+    margin: 12px;
     font-family: var(--vscode-font-family, sans-serif);
-    font-size: var(--vscode-font-size, 13px);
-    color: var(--vscode-foreground);
-    cursor: pointer;
-    user-select: none;
+    color: var(--vscode-descriptionForeground);
   }
-
-  .simplify-toggle input[type='checkbox'] {
-    cursor: pointer;
-  }
-
-  .slightly-shorter-than-full-viewport-height {
-    height: calc(98svh - 30px);
+  .error {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    margin: 0;
+    font-family: var(--vscode-font-family, sans-serif);
+    font-size: 12px;
+    color: var(--vscode-errorForeground, #c0392b);
   }
 </style>

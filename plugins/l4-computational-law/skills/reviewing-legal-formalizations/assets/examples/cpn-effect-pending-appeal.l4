@@ -1,0 +1,55 @@
+-- A sentence that says what is the case, or is of no effect, addresses no one.
+-- Fault class F1 in references/fault-classes.md (must-be taken for must-do).
+--
+-- Anti-social Behaviour, Crime and Policing Act 2014 (UK), s 46, on a community protection notice
+-- while an appeal is pending, and s 43(3) for the three kinds of requirement a notice may impose.
+-- Contains public sector information licensed under the Open Government Licence v3.0.
+-- The words were read on 2026-12-15 from the Legal Data Hunter index's copy of the consolidated Act, not from the official page. That copy shows no paragraph labels, so a label such as (a) here is the author's reading of the order.
+--
+--   "While an appeal against a community protection notice is in progress--
+--    (a) a requirement imposed by the notice to stop doing specified things remains in effect,
+--        unless the court orders otherwise, but
+--    (b) any other requirement imposed by the notice is of no effect.
+--    For this purpose an appeal is 'in progress' until it is finally determined or is withdrawn."
+--
+-- No one is told to do anything. A formalization that writes "the council MUST suspend the
+-- requirement", or "the court MUST ..." invents a party and a breach the text does not contain,
+-- and then has no answer to the only question the sentence settles: is this requirement in
+-- effect today? That is a BOOLEAN over the facts, so it is written as one.
+
+DECLARE `Kind of requirement` IS ONE OF
+    `stop doing specified things`
+    `do specified things`
+    `take reasonable steps to achieve specified results`
+
+DECLARE `Stage of an appeal` IS ONE OF
+    `no appeal has been made`
+    `appeal made and not yet determined or withdrawn`
+    `appeal finally determined`
+    `appeal withdrawn`
+
+@ref Anti-social Behaviour, Crime and Policing Act 2014 s 46: "in progress"
+GIVEN stage IS A `Stage of an appeal`
+GIVETH A BOOLEAN
+`an appeal is in progress at` stage MEANS
+    stage EQUALS `appeal made and not yet determined or withdrawn`
+
+@ref Anti-social Behaviour, Crime and Policing Act 2014 s 46: effect of the notice pending appeal
+GIVEN kind              IS A `Kind of requirement`
+      stage             IS A `Stage of an appeal`
+      `the court orders otherwise` IS A BOOLEAN
+GIVETH A BOOLEAN
+`a requirement of the notice is in effect` kind stage `the court orders otherwise` MEANS
+    IF `an appeal is in progress at` stage
+    THEN     kind EQUALS `stop doing specified things`
+         AND NOT `the court orders otherwise`
+    ELSE TRUE
+
+-- The same notice, the same requirements, at four moments.
+#ASSERT `a requirement of the notice is in effect` `do specified things` `no appeal has been made` FALSE
+#ASSERT `a requirement of the notice is in effect` `stop doing specified things` `appeal made and not yet determined or withdrawn` FALSE
+#ASSERT NOT `a requirement of the notice is in effect` `do specified things` `appeal made and not yet determined or withdrawn` FALSE
+#ASSERT NOT `a requirement of the notice is in effect` `take reasonable steps to achieve specified results` `appeal made and not yet determined or withdrawn` FALSE
+#ASSERT NOT `a requirement of the notice is in effect` `stop doing specified things` `appeal made and not yet determined or withdrawn` TRUE
+#ASSERT `a requirement of the notice is in effect` `do specified things` `appeal withdrawn` FALSE
+#ASSERT `a requirement of the notice is in effect` `do specified things` `appeal finally determined` FALSE

@@ -257,6 +257,9 @@ export class WasmLspHandler {
       case 'l4/queryPlan':
         return this.handleQueryPlan(params)
 
+      case 'l4/ask':
+        return this.handleAsk(params)
+
       case 'workspace/executeCommand':
         return this.handleExecuteCommand(params)
 
@@ -574,6 +577,34 @@ export class WasmLspHandler {
     } catch {
       return null
     }
+  }
+
+  /**
+   * Handle l4/ask request: the Wizard's next question for a rule, given the values of its
+   * inputs. A rule that may refuse to answer is declined; an error is thrown, for the Ask
+   * tab to show.
+   */
+  private async handleAsk(params: unknown): Promise<unknown> {
+    const p = params as {
+      fnName: string
+      values?: Record<string, unknown>
+      answers?: Record<string, boolean>
+      verDocId: { uri: string; version: number }
+    }
+    const uri = p.verDocId.uri
+    const content = this.documentContents.get(uri)
+    if (!content) return null
+    const result = (await this.bridge.ask(
+      content,
+      uri,
+      p.fnName,
+      p.values ?? {},
+      p.answers ?? {}
+    )) as { error?: string; kind?: string } | null
+    if (result?.kind === 'declined') return result
+    if (!result) return null
+    if (result.error) throw new Error(result.error)
+    return result
   }
 
   /**

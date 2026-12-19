@@ -14,8 +14,8 @@ import {
  */
 const CATEGORY_SETTING: Record<PermissionCategory, string> = {
   'fs.read': 'legaleseAi.permissions.readFiles',
-  'fs.create': 'legaleseAi.permissions.createFiles',
   'fs.edit': 'legaleseAi.permissions.editFiles',
+  'fs.move': 'legaleseAi.permissions.moveFiles',
   'fs.delete': 'legaleseAi.permissions.deleteFiles',
   'l4.evaluate': 'legaleseAi.permissions.evaluateL4',
   'l4.refactor': 'legaleseAi.permissions.refactorL4',

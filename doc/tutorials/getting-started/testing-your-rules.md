@@ -151,6 +151,8 @@ When the reason is a fact nobody supplied, as here, it is under `"undetermined"`
 
 The same holds for a bare yes-or-no fact, left open the same way, asserted directly. `#ASSERT NOT b` has to know the value of `b`, and stops; `#ASSERT b` gets as far as `b` itself without stopping — but that is no verdict either, so it reports the same way rather than as `assertion failed`. (Older files leave such a fact open with `ASSUME b IS A BOOLEAN`; the report reads the same.)
 
+To check such an assertion for every value the fact could take, instead of for none, use `l4 prove`: see [Proving an assertion: `l4 prove`](../../concepts/reviewing/proving-assertions.md).
+
 ### What a refusal looks like
 
 A fourth outcome is neither a verdict nor a breakdown. A rule can be written to _decline_ a case with `REFUSE "..."`: this case is outside what the encoding covers, and here is the sentence saying so. A grant scheme that began in 2016 has nothing to say about 2015, so an encoding of its funding limit declines to:
@@ -315,6 +317,7 @@ Run the whole suite with `l4 run loan-rules.l4`.
 
 ## Next steps
 
+- [Find gaps and contradictions](checking-rules.md): check every case, not only the examples you wrote.
 - [Fix errors](debugging-type-errors.md): when the file does not type-check.
 - [Manage rules in git and CI](version-control-for-rules.md): run these tests on every change.
 - [Regulative rules](../../reference/regulative/README.md): `PARTY`, `MUST`, `MAY`, `SHANT` and `DEONTIC`.

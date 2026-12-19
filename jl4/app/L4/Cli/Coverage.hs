@@ -344,16 +344,23 @@ coverTargetWith ce t
       [] -> Witnessed [ r | Right r <- rows ]
 
   -- A bucket no candidate realises: the solver says it is impossible, or gives
-  -- a witness the evaluator must confirm.
-  viaSolver params exprs space bs = Bucket bs <$> case ce.ceSolver of
-    Nothing -> pure (Undecided "no candidate realises every combination, and no SMT solver was found to decide the rest")
-    Just solver -> do
-      out <- solver.solverRun ce.ceSolverSecs (space.asScript bs)
+  -- a witness the evaluator must confirm. Where the encoding reads a record
+  -- cautiously ('asCautious'), its @unsat@ may rule out an input L4 gives a
+  -- value at, so the solver is asked again without definedness, and only an
+  -- @unsat@ there is impossible (from main's #938).
+  viaSolver params exprs space bs = Bucket bs <$> solveOnce True (space.asScript bs)
+   where
+    solveOnce withDefinedness script = case ce.ceSolver of
+     Nothing -> pure (Undecided "no candidate realises every combination, and no SMT solver was found to decide the rest")
+     Just solver -> do
+      out <- solver.solverRun ce.ceSolverSecs script
       case out of
         Left why -> pure (Undecided ("the solver could not decide a combination: " <> why))
         Right txt -> case parseSExprs txt of
           Right (answer : rest) -> case readCheckSat answer of
-            Just CsUnsat -> pure Impossible
+            Just CsUnsat
+              | withDefinedness && space.asCautious -> solveOnce False (space.asUnguarded bs)
+              | otherwise -> pure Impossible
             Just CsSat | (SList pairs : _) <- rest -> do
               let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
                   lifted = for space.asSpace.obFree \fv ->
@@ -365,7 +372,9 @@ coverTargetWith ce t
                   [v] <- atomVectors params exprs [args]
                   if v == Just bs
                     then witnessed [args] True
-                    else pure (Undecided "the solver's witness for a combination does not realise it in L4 (an encoding defect)")
+                    else pure (Undecided (if withDefinedness
+                      then "the solver's witness for a combination does not realise it in L4 (an encoding defect)"
+                      else "ruled out only by reading a record built with a field that may raise as raising whole, which L4 does not"))
             _ -> pure (Undecided ("the solver said unknown for a combination" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear))
           _ -> pure (Undecided "unreadable solver output")
 
