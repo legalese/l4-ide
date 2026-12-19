@@ -21,6 +21,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as Builder
 import qualified Data.ByteString.Lazy as LBS
 import Data.Aeson (toJSON)
+import Data.Foldable (toList)
 import Data.List (sortBy)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -40,9 +41,9 @@ import Logging (Logger, logInfo, logWarn)
 import Ledger (ledgerDeployment)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
-import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension)
+import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Control.Applicative ((<|>))
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 
 -- | Say, at WARN, which files of a bundle have the name of a standard library
 -- module and a different text.
@@ -80,14 +81,14 @@ logStdlibStandIns logger deployId l4Files =
 --
 -- When a module the import could have found differs from it only in capital
 -- letters, the line also carries a @hint@ field, the sentence the command line
--- prints (smucclaw/l4-ide#1080, ruling 2: every surface gives the hint,
--- assumed (GM, 2026-11-21), for Meng's review). The modules it could have
--- found are the built-in stdlib's and the bundle's @.l4@ files in the two
--- folders the resolver probes for this importer: its own, and the session
--- root, which 'Jl4.typecheckAndEvalBundle' takes from the bundle's first
--- path. The importing file itself is never offered: @Foo.l4@ that writes
--- @IMPORT foo@ would otherwise be told to import itself. Lookups were always
--- exact here; only the hint is new.
+-- prints (smucclaw/l4-ide#1080). It is on the operator's log line only: the
+-- deploying client does not see it. The modules it could have found are the
+-- built-in stdlib's and the bundle's @.l4@ files in the two folders the
+-- resolver probes for this importer: its own, and the session root, which
+-- 'Jl4.typecheckAndEvalBundle' takes from the bundle's first path. The
+-- importing file itself is never offered: @Foo.l4@ that writes @IMPORT foo@
+-- would otherwise be told to import itself. Lookups were always exact here;
+-- only the hint is new.
 logUnresolvedImports :: Logger -> Text -> [FilePath] -> [(FilePath, Text)] -> IO ()
 logUnresolvedImports logger deployId bundlePaths unresolved =
   forM_ unresolved $ \(path, modName) ->
@@ -96,17 +97,31 @@ logUnresolvedImports logger deployId bundlePaths unresolved =
       , ("file", toJSON path)
       , ("module", toJSON modName)
       ]
-      <> [ ("hint", toJSON h)
-         | Just h <- [ caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
-                         <|> selfImportHint modName (Text.pack (takeBaseName path)) ] ]
+      <> [ ("hint", toJSON (Text.intercalate "\n" hints))
+         | let hints =
+                 toList (caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
+                           <|> selfImportHint modName (Text.pack (takeBaseName path)))
+                 <> toList (wrongEndingHint modName (otherFilesReachableFrom path))
+         , not (null hints) ]
   where
     rootDir = case bundlePaths of
       (firstPath : _) -> [normalise (takeDirectory firstPath)]
       [] -> []
     reachableFrom importer =
       [ Text.pack (takeBaseName f)
-      | f <- bundlePaths
+      | f <- filesReachableFrom importer
       , takeExtension f == ".l4"
+      ]
+    -- The file names, ending included, of the bundle's other files in the same
+    -- folders: where a @rates.L4@ that no IMPORT can reach is found.
+    otherFilesReachableFrom importer =
+      [ Text.pack (takeFileName f)
+      | f <- filesReachableFrom importer
+      , takeExtension f /= ".l4"
+      ]
+    filesReachableFrom importer =
+      [ f
+      | f <- bundlePaths
       , normalise f /= normalise importer
       , normalise (takeDirectory f) `elem` (normalise (takeDirectory importer) : rootDir)
       ]

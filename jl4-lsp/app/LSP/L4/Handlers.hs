@@ -549,8 +549,7 @@ handlers evalConfig slots proofs recorder =
             let vizConfig = Ladder.getVizConfig . (.vizState) $ recentViz
             -- A module whose imports did not all typecheck is not evaluated,
             -- as a module with errors of its own is not ('evaluable'), and the
-            -- ladder is told why (decided by Claude 2026-11-25, pending Meng's
-            -- review).
+            -- ladder is told why.
             evalDeps <- liftIO $ runAction "l4/evalApp" ide $
               use SuccessfulTypeCheck vizConfig.moduleUri >>= \case
                 Just tc | not (evaluable tc) ->

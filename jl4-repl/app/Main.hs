@@ -286,6 +286,11 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
+          -- A module that has already been loaded is found in the engine's
+          -- virtual file system before any folder is looked at, so a rename or
+          -- deletion of its file is not seen at the next line, whatever the
+          -- folder listings say; ':load', ':reload' and ':reset' read it again
+          -- (specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md, 11.7).
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
@@ -375,7 +380,7 @@ syncStoreWithDisk st loaded = do
 -- On a disk that ignores capitals, as macOS and Windows disks do by default, a
 -- file renamed from @lib.l4@ to @Lib.l4@ can still be read as @lib.l4@, but an
 -- @IMPORT lib@ no longer finds it: the import ladder asks the folder's listing
--- too ('ModuleNameCase.classifyEntry', in "LSP.L4.Rules"), and this asks it
+-- too ('ModuleNameCase.classifyIn', in "LSP.L4.Rules"), and this asks it
 -- the same way. A name the folder lists in another Unicode form, as HFS+ does,
 -- still counts as listed, and so does a folder that cannot be listed.
 listedAsSpelled :: FilePath -> IO Bool
@@ -414,8 +419,7 @@ checkLoadedFile st uri = do
 -- a module the file imports, directly or not, has errors: nothing is evaluated
 -- then, as nothing is in a file with errors of its own (smucclaw/l4-ide#1025,
 -- 'Rules.evaluable'). It names the module, or modules, and what is wrong with
--- each, and for one that @:import@ added, says that @:reset@ removes it
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- each, and for one that @:import@ added, says that @:reset@ removes it.
 fileImportsHaveErrors :: ReplState -> NormalizedUri -> IO Text
 fileImportsHaveErrors st uri = brokenImports st uri >>= \case
   [] -> pure importsHaveErrors
@@ -481,7 +485,7 @@ importsHaveErrors = "A module this file imports has errors, so nothing is evalua
 -- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
 -- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
 -- name under other capitals is still told that a module cannot import itself
--- (smucclaw/l4-ide#1080; assumed, not ruled).
+-- (smucclaw/l4-ide#1080).
 standInFor :: ReplState -> LSP.NormalizedFilePath -> FilePath -> IO ()
 standInFor st replNfp contextFile = do
   Rules.ImporterStandIns ref <- Shake.getIdeGlobalState st.ideState

@@ -2391,9 +2391,9 @@ evaluateModule presumption file input moduleContext = do
     -- gave them before it stopped evaluating a module whose import has errors
     -- (smucclaw/l4-ide#1025). A deployed file's environment is built from the
     -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates an
-    -- imported file whose only errors are implicit inputs, so going through
-    -- 'Rules.EvaluateLazy' here would refuse on the wrapper path a call the
-    -- direct path answers (decided by Claude 2026-11-25, pending Meng's review).
+    -- imported file whose only errors are names it reads and never declares
+    -- ('isOutOfScope' in 'Compiler'), so going through 'Rules.EvaluateLazy'
+    -- here would refuse on the wrapper path a call the direct path answers.
     fmap snd <$> Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
   -- The evaluator hit the allocation limit on a Shake thread, which reports
   -- an exception as a diagnostic. Raise it again here, on the calling thread,

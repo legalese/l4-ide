@@ -61,7 +61,7 @@ import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Lexer (PError(..), PosToken, execLexer)
 import L4.Syntax
@@ -333,25 +333,26 @@ typecheckWithDependenciesLocated
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
 typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated [] Nothing
 
--- | 'typecheckWithDependencies', told every module name the host can see.
--- When an import is not found and one of those names differs from it only in
--- capital letters, the error says so, on a line of its own after the usual
--- one (smucclaw/l4-ide#1080, ruling 2: every surface gives the hint, assumed
--- (GM, 2026-11-21), for Meng's review). The lookup itself is unchanged: a
--- name is found only under its exact spelling, as it always was here.
+-- | 'typecheckWithDependencies', told every module name the host can see. When
+-- an import is not found and one of those names differs from it only in capital
+-- letters, the error says so, on a line of its own after the usual one
+-- (smucclaw/l4-ide#1080). The command line, the editor, the REPL and the web
+-- playground show it in the error; jl4-service puts it in the @hint@ field of
+-- its operator's log line instead, which the deploying client does not see. The
+-- lookup itself is unchanged: a name is found only under its exact spelling, as
+-- it always was here.
 --
 -- A module whose resolution is in progress is never offered, because
 -- importing it would be a cycle; the module being checked is not among them,
 -- so a host leaves its name out of @knownNames@ itself (as
 -- 'L4.API.VirtualFS.checkWithImportsAndUri' and
--- 'L4.API.VirtualFS.checkWithImportsLocated' do). Assumed, not ruled: the
--- editor and the command line leave out only the importing file.
+-- 'L4.API.VirtualFS.checkWithImportsLocated' do). The editor and the command
+-- line leave out only the importing file.
 --
 -- When the module being checked writes its own name under other capitals
 -- (@Foo@ writing @IMPORT foo@) and no other name is near, the line is
 -- 'selfImportHint' instead, which says so and that a module cannot import
--- itself (review finding A, as revised by GM on 2026-11-21; assumed, not
--- ruled). Not for the same shape in a module further down: the error names
+-- itself. Not for the same shape in a module further down: the error names
 -- no file, so its "this file" would point at the module being checked.
 typecheckWithDependenciesKnowing
   :: forall m. Monad m
@@ -399,12 +400,16 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
       
       case importResult of
         Left (ModuleNotFound modName searched importing) ->
-          pure $ Left
+          let reachable = filter (`notElem` importing) knownNames
+              -- The capitals line, or the line for the file whose name is the
+              -- module's own, then the line for a file that no IMPORT can reach.
+              hints = toList (caseVariantHint modName reachable
+                                <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                        <> toList (wrongEndingHint modName reachable)
+          in pure $ Left
             ( rangeOfImportOf [modName]
             , [ "Module not found: " <> modName <> " (searched: " <> Text.intercalate ", " searched <> ")"
-                  <> maybe "" ("\n" <>)
-                       (caseVariantHint modName (filter (`notElem` importing) knownNames)
-                          <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                  <> foldMap ("\n" <>) hints
               ]
             )
         Left (ParseError modName errs) ->
