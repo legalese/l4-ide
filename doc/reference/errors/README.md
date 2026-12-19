@@ -1118,10 +1118,11 @@ Or give the `GIVETH` a type that holds a value, `Act OF NUMBER`, and apply the f
 
 **A wrong value in an action whose type has a type parameter.** An argument that does not fit is reported at the argument, as [Argument of the wrong type](#argument-of-the-wrong-type): `label` in a field `IS A NUMBER`, or `price` itself in `handm`'s field `IS A MAYBE OF a`.
 If two fields have the same type parameter, as in `pair HAS x IS AN a, y IS AN a`, and two arguments disagree about it, the later one is reported: the `label` of `pair price label`.
+Where the rule's `GIVETH` names the type, as `GIVETH A DEONTIC Actor (Act OF NUMBER)` does, the argument that does not fit it is reported wherever it stands: the `label` of `pair label price` as well.
 When the argument is a name, bare or in brackets, the message is one of its own: it says the name refers to something already in scope and does not fit there, and ends "There are two ways to fix this": if the thing the name names was meant, the action's type is wrong there, and if a name that stands for anything was meant, it needs a spelling nothing else is using.
 A literal, an expression or a name written with `EXACTLY`, such as `"x"`, `(LIST label)` or `(EXACTLY label)`, gets the plain message, "The first argument of function …" (or the second, and so on) "is expected to be of type", without them.
-A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported against the whole definition, without the two ways: `MUST hand price`, with `price MEANS 5`, is `check/type-mismatch` on the definition, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`", and so is `MUST handm (JUST price)`.
-When the first argument is the odd one out, both are reported: `pair label price`, with a `GIVETH` of `Act OF NUMBER`, draws the error on the definition and one at `price`, which is the right value.
+A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported at the argument in the same way, when the `GIVETH` names a type that holds no function: `MUST hand price`, with `price MEANS 5` and `GIVETH A DEONTIC Actor (Act OF STRING)`, gets the message for a name, and `MUST handm (JUST price)` the plain one.
+Where the `GIVETH` names a type that holds a function, as in `Act OF (FUNCTION FROM NUMBER TO NUMBER)`, it is reported on the whole definition instead: "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
 
 **Values that would compare, but are refused.** A value is refused when its type mentions a function only as a type parameter that no field uses: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
 So is a name whose declared type is a `MAYBE OF` a function and whose value is `NOTHING`.
@@ -1196,8 +1197,10 @@ Where the field's type is settled and holds no function, which is a number, a te
 This holds for any name refused here, whatever the function is: one the file defines, a rule's input, a `WHERE` local, or an imported one.
 A later use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST` or the argument of a function that takes a value of any type, finds both and draws `check/ambiguous-identifier`.
 So does the same name in a later action under `HENCE` whose field holds a function: it is refused, and it finds the placeholder as well as the function.
-Where the field holds a function or a `LIST OF` functions, or its type is a type parameter of the action's type that no earlier argument of the same action has settled, the name is left as it was written, and a later use of it is the function, as it is anywhere else.
-The rule's `GIVETH` does not settle the type parameter for this, because the action is read before it: with `GIVETH A DEONTIC Actor (Act OF NUMBER)` and a function `count`, `MUST hand count` is not bound, and neither is `pair count 5`, while `pair 5 count` is.
+Where the field holds a function or a `LIST OF` functions, or its type is a type parameter of the action's type that is not settled when the action is read, the name is left as it was written, and a later use of it is the function, as it is anywhere else.
+The rule's `GIVETH` settles the type parameter when it names a type that holds no function: with `GIVETH A DEONTIC Actor (Act OF NUMBER)` and a function `count`, `MUST hand count`, `pair count 5` and `pair 5 count` are all bound.
+It does not settle it where it names a type that holds a function, where it leaves the parameter open (`GIVEN a IS A TYPE` and `Act OF a`), or for the action of a rule that has no `GIVETH`: there `MUST hand count` and `pair count 5` are not bound, and `pair 5 count`, where the `5` settles the parameter, is bound.
+An action under the `HENCE` or `LEST` of such a rule gets the action type that the rule's own action made, unless that has a type variable of the rule in it, so `MUST hand 5` followed by `HENCE MUST hand count PROVIDED count > 0` draws the refusal alone.
 
 ---
 

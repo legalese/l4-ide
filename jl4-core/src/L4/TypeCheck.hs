@@ -2184,7 +2184,7 @@ checkExprWith pr ec (LetIn ann ds e) t = pr $ do
       nlgExpr re
   setAnnResolvedType t Nothing (LetIn ann rds re)
 checkExprWith pr ec e t = pr $ errorContext (WhileCheckingExpression e) do
-  (re, rt) <- inferExpr e
+  (re, rt) <- inferExprGiven (Just t) e
   expect ec t rt
   -- Store the expected type in the annotation so it's available during evaluation
   setAnnResolvedType t Nothing re
@@ -2205,22 +2205,100 @@ checkMultiWayIf ann es e t = do
   e' <- checkExpr ExpectIfBranchesContext e t
   pure (MultiWayIf ann es' e')
 
+-- | The type of a regulative rule, and the rule checked.
+--
+-- Where the rule is checked against a type, as the body of a function with a
+-- @GIVETH@ is, the action type that the type says the rule has goes to the
+-- head of the action ('givenActionType'), and not only to the check that
+-- follows the rule. An action of a type with a type parameter is the case that
+-- needs it: in @DEONTIC Actor (Act OF NUMBER)@ the field of an @Act OF a@ is a
+-- @NUMBER@ when the arguments are read, and not an @a@ that nothing has
+-- settled, so a name there that is refused as a function can be kept as the
+-- name of its placeholder ('inferPatternAt').
+--
+-- The party and the action of the rule stay fresh variables, so that what the
+-- rule's type does not fit is reported as it is where this is not done: by the
+-- check that follows the rule.
+inferRegulative :: Maybe (Type' Resolved) -> Anno -> Deonton Name -> Check (Expr Resolved, Type' Resolved)
+inferRegulative expected ann (MkDeonton ann'' e1 e2 me3 me4 me5) = do
+  party <- fresh (NormalName "party")
+  action <- fresh (NormalName "action")
+  given <- givenActionType expected
+  ob <- checkDeonton ann'' e1 e2 me3 me4 me5 party action given
+  pure (Regulative ann ob, contract party action)
+
+-- | The party type and the action type of a contract type, as the type stands
+-- now, through type synonyms; 'Nothing' for any type that is not the type of a
+-- contract.
+contractPartsNow :: Type' Resolved -> Check (Maybe (Type' Resolved, Type' Resolved))
+contractPartsNow t = do
+  t' <- expandHeadNow t
+  pure case t' of
+    TyApp _ c [party, action] | getUnique c == getUnique contractRef -> Just (party, action)
+    _                                                                -> Nothing
+
+-- | The party type and the action type that the type a rule is expected to
+-- have gives it, if that type is the type of a contract and its action has in it
+-- neither a function nor a type variable of the rule.
+--
+-- It is not given where the action holds a function. A pinned value is refused
+-- where the place it fills holds a function, and for an action whose type has
+-- a parameter that place is known only when the parameter is, so giving the
+-- type would refuse rules that are not refused now: a @DEONTIC Actor (Act OF
+-- (FUNCTION FROM NUMBER TO NUMBER))@ whose action pins a name defined further
+-- down the file. What is refused is not changed here.
+--
+-- It is not given where the action holds a type variable of the rule
+-- (@GIVEN a IS A TYPE@ and @Act OF a@) either. A field of that type is settled
+-- by what the rule's type says, and a name refused as a function would be kept
+-- as a placeholder of the type variable, which draws an error of its own where
+-- the name is used again; the rule is read as it is where the type is not given.
+givenContractParts :: Maybe (Type' Resolved) -> Check (Maybe (Type' Resolved, Type' Resolved))
+givenContractParts Nothing = pure Nothing
+givenContractParts (Just t) = do
+  parts <- contractPartsNow t
+  case parts of
+    Nothing                -> pure Nothing
+    Just (party, action) -> do
+      holdsFunction <- holdsFunctionNow action
+      holdsVariable <- mentionsTypeVariableNow action
+      pure (if holdsFunction || holdsVariable then Nothing else Just (party, action))
+
+-- | The action type that the type a rule is expected to have gives it, as the
+-- head of its action is read against it ('checkActionPattern'): see
+-- 'givenContractParts'.
+givenActionType :: Maybe (Type' Resolved) -> Check (Maybe (Type' Resolved))
+givenActionType expected = fmap snd <$> givenContractParts expected
+
+-- | Unify a type that is to be the type of a contract, made of fresh
+-- variables, with the type the expression is expected to have, before the
+-- expression is read, for an @RAND@ or an @ROR@, whose operands are checked
+-- against that type as the follow-up of a @HENCE@ is, and for a @BRANCH@, whose
+-- branches are. It is done only where the expected type is the type of a contract
+-- that 'givenContractParts' gives, and all or nothing ('unifyOrLeaveAlone'),
+-- so that any other type is left to the check that follows the expression and
+-- reports it, once, as it is where this is not done.
+givenContractType :: Maybe (Type' Resolved) -> Type' Resolved -> Check ()
+givenContractType expected t = do
+  parts <- givenContractParts expected
+  for_ parts \ (party, action) -> void (unifyOrLeaveAlone t (contract party action))
+
 checkDeonton
   :: Anno -> Expr Name -> RAction Name
   -> Maybe (Expr Name) -> Maybe (Expr Name) -> Maybe (Expr Name)
-  -> Type' Resolved -> Type' Resolved -> Check (Deonton Resolved)
-checkDeonton ann party action due hence lest partyT actionT = do
+  -> Type' Resolved -> Type' Resolved -> Maybe (Type' Resolved) -> Check (Deonton Resolved)
+checkDeonton ann party action due hence lest partyT actionT given = do
   partyR <- checkExprExact ExpectRegulativePartyContext party partyT
-  (actionR, boundByPattern) <- checkAction action actionT
+  (actionR, boundByPattern) <- checkAction action actionT given
   let rTy = contract partyT actionT
   dueR <- traverse (\e -> checkExpr ExpectRegulativeDeadlineContext e number) due
   henceR <- traverse (\e -> extendKnownMany boundByPattern $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
   lestR <- traverse (\e -> checkExpr ExpectRegulativeFollowupContext e rTy) lest
   pure (MkDeonton ann partyR actionR dueR henceR lestR)
 
-checkAction :: RAction Name -> Type' Resolved -> Check (RAction Resolved, [CheckInfo])
-checkAction MkAction {anno, modal, action, provided = mprovided} actionT = do
-  (pat, bounds) <- checkActionPattern action actionT
+checkAction :: RAction Name -> Type' Resolved -> Maybe (Type' Resolved) -> Check (RAction Resolved, [CheckInfo])
+checkAction MkAction {anno, modal, action, provided = mprovided} actionT given = do
+  (pat, bounds) <- checkActionPattern action actionT given
   -- NOTE: the provided clauses must evaluate to booleans
   provided <- forM mprovided \provided ->
     extendKnownMany bounds do
@@ -2370,10 +2448,19 @@ exactlyReplacement = \ case
 -- its only meaning besides the field, since the field is a placeholder there.
 -- It is then refused as a function that cannot be compared, once however many
 -- functions there are: see 'actionArgumentOverloadedFunctions'.
-checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkActionPattern action actionT =
+--
+-- __The action type the rule is given.__ The pattern is unified with @actionT@,
+-- the action of the rule, and nothing else. When the type the rule is expected to
+-- have says what its action type is ('givenActionType'), the head fills a slot of
+-- that type: @given@. A constructor at the head is unified with it before its
+-- arguments are read, all or nothing ('givenToHead'), so that the place an
+-- argument fills is known by what the type says of its parameter, and a head
+-- that does not fit the type is left to the check that follows, which reports it
+-- as it does where @given@ is not known.
+checkActionPattern :: Pattern Name -> Type' Resolved -> Maybe (Type' Resolved) -> Check (Pattern Resolved, [CheckInfo])
+checkActionPattern action actionT given =
   enterActionPattern $
-    checkPattern ExpectRegulativeActionContext action actionT
+    checkPatternAt (Just (fromMaybe actionT given)) ExpectRegulativeActionContext action actionT
       `afterIfClean` \ _ -> warnDropExactly action
 
 -- | How a bare name written in a regulative action pattern reads (R1).
@@ -2787,13 +2874,21 @@ considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
         addWarning $ PatternMatchRedundant redundant
 
 inferExpr :: Expr Name -> Check (Expr Resolved, Type' Resolved)
-inferExpr g = softprune $ errorContext (WhileCheckingExpression g) do
-  (re, te) <- inferExpr' g
+inferExpr = inferExprGiven Nothing
+
+-- | 'inferExpr' for an expression that the caller checks against a type, which
+-- it gives here before the expression is read, when it has it. Only a rule, an
+-- @RAND@, an @ROR@ and a @BRANCH@ read it ('inferRegulative',
+-- 'givenContractType'); any other expression is inferred, and the caller's check
+-- of the type that comes back is what reports one that does not fit.
+inferExprGiven :: Maybe (Type' Resolved) -> Expr Name -> Check (Expr Resolved, Type' Resolved)
+inferExprGiven expected g = softprune $ errorContext (WhileCheckingExpression g) do
+  (re, te) <- inferExpr' expected g
   re' <- setAnnResolvedType te Nothing re
   pure (re', te)
 
-inferExpr' :: Expr Name -> Check (Expr Resolved, Type' Resolved)
-inferExpr' g =
+inferExpr' :: Maybe (Type' Resolved) -> Expr Name -> Check (Expr Resolved, Type' Resolved)
+inferExpr' expected g =
   case g of
     And ann e1 e2 -> do
       -- Set inert context to AND for subexpressions before desugaring
@@ -2819,6 +2914,7 @@ inferExpr' g =
       partyT <- fresh (NormalName "party")
       actT <- fresh (NormalName "action")
       let contractT = contract partyT actT
+      givenContractType expected contractT
       checkBinOp contractT contractT contractT "AND" RAnd ann e1' e2'
     ROr ann e1 e2 -> do
       -- Set inert context to OR for subexpressions
@@ -2827,6 +2923,7 @@ inferExpr' g =
       partyT <- fresh (NormalName "party")
       actT <- fresh (NormalName "action")
       let contractT = contract partyT actT
+      givenContractType expected contractT
       checkBinOp contractT contractT contractT "OR" ROr ann e1' e2'
     Implies ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName impliesName) g ann e1 e2
@@ -3008,13 +3105,10 @@ inferExpr' g =
       pure (re, v)
     MultiWayIf ann es e -> do
       v <- fresh (NormalName "multiwayif")
+      givenContractType expected v
       re <- checkMultiWayIf ann es e v
       pure (re, v)
-    Regulative ann (MkDeonton ann'' e1 e2 me3 me4 me5) -> do
-      party <- fresh (NormalName "party")
-      action <- fresh (NormalName "action")
-      ob <- checkDeonton ann'' e1 e2 me3 me4 me5 party action
-      pure (Regulative ann ob, contract party action)
+    Regulative ann d -> inferRegulative expected ann d
     Consider ann e branches -> do
       v <- fresh (NormalName "consider")
       re <- checkConsider ExpectConsiderBranchesContext ann e branches v
@@ -3423,8 +3517,8 @@ inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g)
       -- first @#TRACE@, where it arrived as "trying to check equality on types
       -- that do not support it" with nothing to say which name was at fault.
       -- Argument position only: at the head a function-typed action already fails
-      -- the rule's declared @DEONTIC OF …@ type, and that message is the better
-      -- one.
+      -- the action type the rule is declared to have, and that message is the
+      -- better one.
       --
       -- The pattern then stands in the slot at a type of its own, not at the
       -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
@@ -3500,6 +3594,7 @@ inferPatternApp slot ann n ps = do
   -- 1.
   (rn, pt) <- resolveConstructor n
   t <- instantiate pt
+  givenToHead slot t (length ps)
 
   -- 2. - 5.
   (rps, rt, extend) <- matchPatFunTy slot rn t ps
@@ -3507,6 +3602,29 @@ inferPatternApp slot ann n ps = do
   ann' <- setAnnResolvedType rt (Just Constructor) ann
 
   pure (PatApp ann' rn rps, rt, extend)
+
+-- | The head of a regulative action is a constructor applied to arguments, and
+-- the type its slot holds is known ('checkActionPattern'): unify the type the
+-- constructor makes with it, before the arguments are read, all or nothing
+-- ('unifyOrLeaveAlone'). A variable of the constructor is then what the slot
+-- makes of it, as it is for the arguments of a constructor within the pattern
+-- ('argumentSlots'), and a name that is refused as a function can be kept as a
+-- placeholder where its field's type is that variable.
+--
+-- Only the head does it, and only where its slot is a type and not a variable
+-- that nothing has bound, which is the rule's own action when it is not told its
+-- type. A head that does not fit is not unified at all, and its error is the one
+-- it was: the check that follows the pattern reports it.
+givenToHead :: Maybe (Type' Resolved) -> Type' Resolved -> Int -> Check ()
+givenToHead slot t nargs = do
+  pos <- asks (.actionPatternPos)
+  case (pos, slot, t) of
+    (AtActionHead, Just s, Fun _ onts rt) | length onts == nargs -> do
+      s' <- walkHead s
+      case s' of
+        InfVar {} -> pure ()
+        _         -> void (unifyOrLeaveAlone s' rt)
+    _ -> pure ()
 
 -- | pattern tree, vaguely adapted from lower your guards
 data PatTree' i n
@@ -4929,6 +5047,29 @@ settledAndComparableNow = go synonymExpansionFuel
             Nothing -> and <$> traverse (go fuel) ts
         _             -> pure True
 
+-- | Does this type have a type variable of the rule in it, as the type stands
+-- now, through type synonyms? A type variable, the one a @GIVEN a IS A TYPE@
+-- brings into scope, stands for any type and may be a function.
+mentionsTypeVariableNow :: Type' Resolved -> Check Bool
+mentionsTypeVariableNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun _ onts r -> or <$> traverse (go fuel) (r : map optionallyNamedTypeType onts)
+        Forall _ _ t -> go fuel t
+        TyApp _ n ts -> do
+          isVariable <- asks \ env -> case Map.lookup (getUnique n) env.entityInfo of
+            Just (_, KnownTypeVariable) -> True
+            _                           -> False
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t'            -> go (fuel - 1) t'
+            Nothing | isVariable -> pure True
+                    | otherwise  -> or <$> traverse (go fuel) ts
+        _            -> pure False
+
 -- | Walk the type of a pinned value and the type of the slot it fills together,
 -- after the substitution so far and through type synonyms. Is there an unsolved
 -- variable in the value's type at a place where the slot holds a function, with
@@ -5492,7 +5633,7 @@ desugarUnaryOpToFunction name g ann e  = do
 inferOperatorApp :: Maybe (Int -> ExpectationContext) -> Expr Name -> Check (Expr Resolved, Type' Resolved)
 inferOperatorApp argContext = \ case
   App ann n es -> inferApp argContext ann n es
-  e            -> inferExpr' e
+  e            -> inferExpr' Nothing e
 
 -- | The operands of a binary operator expression with this annotation, by
 -- position. 'Nothing' if the operator is not written in the source.
