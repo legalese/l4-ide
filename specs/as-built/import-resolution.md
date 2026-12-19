@@ -153,7 +153,7 @@ The source spec records the case rule as its §11 on `unstable`, which is not on
   That includes the wrapper's read of the directive results straight from the heap (`evaluateModule` in `jl4-service/src/Backend/Jl4.hs`), which this change keeps on purpose.
   It is `main`'s existing behaviour and not a gap this change opens: `main` already tolerates these names at deploy and evaluates without the import (`isOutOfScope` in `jl4-service/src/Compiler.hs`), and `jl4-service/test/IntegrationSpec.hs` pins the answer and says it pins today's answer, not the right one.
   A separate change on `unstable`, carried to `main` later, is to answer one plain 422 that names the name and its module for every call that reaches a name the deploy tolerated as out of scope, in the file itself or in an import, with no refusal at deploy, in keeping with the ruling of 2026-10-12 on an `IMPORT` that resolves to nothing.
-  It is not built, and its wording and code are not ruled.
+  It is not built, and its wording and code are left to that change.
 - **Diagnostic codes.**
   Ruled by Meng 2026-12-19: `import/case-variant-skipped` keeps its name, and its row in `jl4-lsp/DIAGNOSTIC-CODES.md` says the names differ only in capitals or case folding; `import/module-not-found` keeps its code for the refusal of a name spelled with other capitals, with the meaning "No module has this name, spelled with these capitals."
 - **Choices of the case rule.**
