@@ -653,7 +653,7 @@ proveWith opts evalConfig = do
   for_ (twiceNamed opts.proveSolvers) \k -> do
     Text.hPutStrLn stderr ("l4 prove: --solver " <> kindName k <> " is given twice")
     exitWith (ExitFailure 1)
-  (errs, res) <- runOneshot evalConfig opts.proveFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.proveFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -669,6 +669,7 @@ proveWith opts evalConfig = do
     _ -> pure ()
   case res of
     (Just tc, Just evals, importEnv) -> do
+      refuseUnlessClosureChecks "l4 prove" diags
       let mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
           env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
           directives = _foldNodeType (: []) tc.module' :: [Directive Resolved]

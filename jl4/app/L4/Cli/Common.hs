@@ -30,6 +30,7 @@ module L4.Cli.Common
   , runOneshotWithDiagnostics
   , runOneshotVerbose
   , hasBlockingError
+  , refuseUnlessClosureChecks
 
     -- * Several files in one run
   , filesParser
@@ -81,13 +82,13 @@ import qualified Options.Applicative as Options
 import System.FilePath (takeDirectory)
 import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBuffering, nativeNewline, stderr, stdout)
 import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
-import System.Exit (ExitCode, exitFailure, exitSuccess)
+import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import Control.Applicative ((<|>))
 import Control.Monad (unless, when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
 import LSP.Core.Types.Location (normalizeFilePath)
-import LSP.L4.BlockingErrors (hasBlockingError)
+import LSP.L4.BlockingErrors (hasBlockingError, isBlockingDiagnostic)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
 import qualified LSP.L4.SharedSession as SharedSession
@@ -644,6 +645,22 @@ runInSession open file act = do
   notices <- open.takeNotices
   listed <- traverse (uncurry renderDiagnostics) byModule
   pure (notices <> listed, concatMap snd byModule, result)
+
+-- | Stop a command that analyses a file (@l4 prove@, @l4 verify@,
+-- @l4 coverage@) with exit 1 when the file does not pass @l4 check@: its own
+-- type check can succeed while an @IMPORT@ resolves to no module, or names a
+-- file that does not parse ('hasBlockingError'), and the command would then
+-- report on the file as if the import were not there (@l4 verify@ and
+-- @l4 coverage@ exited 0). Only the blocking errors are printed, without the
+-- evaluator's own lines. From main's #938 review (713546ab2), whose tests
+-- pin exit 1 for both cases in each command.
+refuseUnlessClosureChecks :: Text -> [FileDiagnostic] -> IO ()
+refuseUnlessClosureChecks cmd diags = when (hasBlockingError diags) do
+  rendered <- traverse (uncurry renderDiagnostics) (Map.toList byModule)
+  putDiagnostics (rendered <> [cmd <> ": the file, or a file it imports, does not check"])
+  exitWith (ExitFailure 1)
+  where
+    byModule = Map.fromListWith (flip (<>)) [ (fd.fdFilePath, [fd]) | fd <- diags, isBlockingDiagnostic fd ]
 
 -- | A module's diagnostics in the words a run of one file prints them in.
 renderDiagnostics :: NormalizedUri -> [FileDiagnostic] -> IO Text

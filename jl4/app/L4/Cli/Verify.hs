@@ -431,7 +431,7 @@ verifyCmd opts = do
 -- | 'verifyCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 verifyWith :: VerifyOptions -> EvalConfig -> IO ()
 verifyWith opts evalConfig = do
-  (errs, mTc) <- runOneshot evalConfig opts.verifyFile \nfp -> do
+  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.verifyFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     Shake.use Rules.SuccessfulTypeCheck uri
@@ -441,6 +441,7 @@ verifyWith opts evalConfig = do
       putDiagnostics errs
       exitWith (ExitFailure 1)
     Just tc -> do
+      refuseUnlessClosureChecks "l4 verify" diags
       putDiagnostics errs
       -- A --decision that names no decision of the file is an error, as in
       -- l4 coverage: it used to print an empty report and exit 0 (from main's

@@ -180,7 +180,7 @@ coverageCmd opts = do
 -- | 'coverageCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 coverageWith :: CoverageOptions -> EvalConfig -> IO ()
 coverageWith opts evalConfig = do
-  (errs, res) <- runOneshot evalConfig opts.covFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.covFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -192,6 +192,7 @@ coverageWith opts evalConfig = do
       putDiagnostics errs
       exitWith (ExitFailure 1)
     (Just tc, importEnv) -> do
+      refuseUnlessClosureChecks "l4 coverage" diags
       let all' = decideTargets tc
           wanted = opts.covDecisions
           unknown = [ n | n <- wanted, n `notElem` map fst all' ]
