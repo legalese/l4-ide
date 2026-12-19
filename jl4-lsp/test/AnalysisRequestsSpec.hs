@@ -127,6 +127,13 @@ assumeVerdicts = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1
 givenVerdicts :: Text
 givenVerdicts = "\xA7 `the rules`\n    GIVEN `the amount` IS A NUMBER\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n#ASSERT `the amount` ABOVE 0\n"
 
+-- | A date built from an input: refuted where the year is not a whole number,
+-- proved where it is. The safety analysis flags this file's DATE_FROM_DMY,
+-- which the lowering encodes, so the library must not refuse it (as
+-- @l4 prove@ does not).
+dateVerdicts :: Text
+dateVerdicts = "\xA7 `the rules`\n    GIVEN y IS A NUMBER\n#ASSERT DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n#ASSERT FLOOR y EQUALS y IMPLIES DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n"
+
 -- | Whether the stand-in solver has started on a script, and is waiting,
 -- within the seconds: its @z3.alive@ is there.
 solverStartsWithin :: Server -> Int -> IO Bool
@@ -316,6 +323,16 @@ spec = describe "the analysis requests" do
         answer <- nextAnswer server 90
         fmap fst answer `shouldBe` Just 2
         (reportText . snd =<< answer) `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+
+    it "proves and refutes an #ASSERT over a date built from an input, as l4 prove does" do
+      withRealSolver \server -> do
+        open server "rules" 1 dateVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do

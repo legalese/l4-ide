@@ -101,7 +101,7 @@ import L4.EvaluateLazy
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), prettyEvalException, prettyRefusal)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import L4.Print (prettyLayout)
@@ -743,6 +743,13 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
         -- A defect of the evaluator, which the lowering cannot model and an
         -- assertion cannot be said to raise: only errors a rule's author can
         -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
+        -- DATE_FROM_DMY of a day, a month or a year that is not a whole number
+        -- stops evaluation as a type error of the evaluator's, but it is the
+        -- rule's author who can cause it, as 30 February is, and the lowering
+        -- says the call is not defined there: it counts as raising, as in
+        -- `l4 prove` (carried with 'dateCalls' by the sync of 2026-12-19).
+        Reduction (ReducedErrored (InternalEvalException (RuntimeTypeError msg)))
+          | "DATE_FROM_DMY expects integer" `Text.isPrefixOf` msg -> EvRaised msg
         Reduction (ReducedErrored exc@(InternalEvalException _)) ->
           EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
         Reduction (ReducedErrored exc) -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
