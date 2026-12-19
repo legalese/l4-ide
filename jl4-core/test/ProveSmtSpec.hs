@@ -386,6 +386,68 @@ spec = describe "L4.Prove.Smt" $ do
       readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x AT LEAST 5 AND x LESS THAN 10" ] <> numbersGeq))
         >>= (`shouldBe` "lowered")
 
+    -- The same for every other operator that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
+    -- `builtinUnaryFunctions`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the
+    -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a at the top level
+    -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines.
+    it "refuses a read-back node of any other operator that the file defines as a local, where a date is read" $ do
+      let local operand result name body =
+            [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A " <> result, "    `" <> name <> "` a b MEANS " <> body ]
+          localNot = [ "  WHERE", "    GIVEN a IS A BOOLEAN", "    GIVETH A BOOLEAN", "    `__NOT__` a MEANS a" ]
+          program condition definition = Text.unlines ([ "GIVEN d IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` d x MEANS " <> condition ] <> definition)
+          cases :: [(Text.Text, Text.Text, [Text.Text])]
+          cases =
+            [ ("__PLUS__", "DATE_YEAR d PLUS 1 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10")
+            , ("__MINUS__", "DATE_YEAR d MINUS 1 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__MINUS__" "a TIMES 10")
+            , ("__TIMES__", "DATE_YEAR d TIMES 2 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__TIMES__" "a PLUS b")
+            , ("__DIVIDE__", "DATE_YEAR d DIVIDED BY 2 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__DIVIDE__" "a TIMES b")
+            , ("__MODULO__", "DATE_YEAR d MODULO 4 EQUALS 0 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__MODULO__" "a TIMES b")
+            , ("__AND__", "DATE_MONTH d EQUALS 1 AND DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__AND__" "a OR b")
+            , ("__OR__", "DATE_MONTH d EQUALS 1 OR DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__OR__" "a AND b")
+            , ("__IMPLIES__", "DATE_MONTH d EQUALS 1 IMPLIES DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__IMPLIES__" "a OR b")
+            , ("__NOT__", "NOT (DATE_MONTH d EQUALS 1) AND x LESS THAN 3", localNot)
+            ]
+          readBack form src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+      forM_ cases \(name, condition, definition) -> do
+        got <- readBack AtomsReadBack (program condition definition)
+        (name, got) `shouldBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
+        -- the same without the local definition is read
+        without <- readBack AtomsReadBack (program condition [])
+        (name, without) `shouldBe` (name, "lowered")
+        -- the rungs as the checker wrote them are not read back, so they are not refused for it
+        written <- readBack AtomsAsWritten (program condition definition)
+        (name, written) `shouldNotBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
+      -- a script that reaches no date is what it was, whatever the file defines
+      readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x PLUS 1 GREATER THAN 5 AND x LESS THAN 3" ] <> local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10"))
+        >>= (`shouldBe` "lowered")
+
+    -- A top-level definition of one of those names is left alone, as the libraries' are: a file that imports a library, or each of them
+    -- alone, still reads the leaves of a date (decided by Claude 2026-12-19, pending Meng's review).
+    it "reads the leaves of a date, for each operator, in a file that imports the libraries" $ do
+      let condition = Text.intercalate "\n  AND "
+            [ "DATE_YEAR d PLUS 1 GREATER THAN 5", "DATE_YEAR d MINUS DATE_YEAR e GREATER THAN 1", "x TIMES 2 LESS THAN 20", "x DIVIDED BY 2 LESS THAN 7"
+            , "x MODULO 2 EQUALS 0", "NOT (DATE_MONTH d EQUALS 12)", "(DATE_MONTH d EQUALS 1 OR x EQUALS 3)", "(DATE_MONTH d EQUALS 1 IMPLIES x EQUALS 3)"
+            , "d AT LEAST e", "d EQUALS e" ]
+          program imports = Text.unlines (map (\i -> "IMPORT " <> i) imports <> [ "", "GIVEN d IS A DATE", "      e IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` d e x MEANS", "  " <> condition ])
+          libraries = [ "actus", "actus-core", "actus-daycount", "actus-events", "actus-schedule", "actus-state", "actus-terms", "calendar", "currency", "date-compat"
+                      , "datetime", "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction", "legal-persons", "llm", "math", "negation-as-failure", "periods"
+                      , "prelude", "time", "timezone" ]
+          quoted name = if Text.any (== '-') name then "`" <> name <> "`" else name
+          readBack src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs)))
+      -- the leaves that a file with the library's order of dates reads, with the prelude too
+      forM_ [ [ "daydate" ], [ "prelude", "daydate" ] ] \imports -> do
+        got <- readBack (program imports)
+        (imports, got) `shouldBe` (imports, "lowered")
+      -- no library defines, other than at the top level, any of the names: each alone leaves every operator read (the leaves that need
+      -- the library's order of dates are not asked of them)
+      forM_ libraries \library -> do
+        (env, params, cs) <- decisionOf (program [ "daydate", quoted library ]) "ordered"
+        (library, either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs))) `shouldBe` (library, "lowered")
+
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
       let candidates written = length (sampleValues (Obligation [] [] Map.empty Nothing [] Set.empty written) SDate)
