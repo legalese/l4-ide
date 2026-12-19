@@ -57,7 +57,7 @@ function activityStatuses(store: Store) {
 describe('a local conversation in the chat store', () => {
   test('takes its generated title while the turn streams', async () => {
     const store = await streamingTurn()
-    expect(store.currentTitle).toBe('New conversation')
+    expect(store.currentTitle).toBe('New session')
 
     store.onTitle({ conversationId: CONV, title: 'A short title' })
 

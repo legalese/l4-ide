@@ -152,16 +152,14 @@ DECIDE `the rule holds` IF `has a permit` IMPLIES `paid the fee`
 
 When two of these words appear in the same rule, the tighter one is worked out first. From tightest to loosest:
 
-1. `NOT` (tightest)
-2. `AND`
-3. `OR`
-4. `IMPLIES` (loosest)
+1. `AND`
+2. `OR`
+3. `IMPLIES` (loosest)
 
 This means:
 
 ```l4
 a OR b AND c        -- means: a OR (b AND c)
-NOT a AND b         -- means: (NOT a) AND b
 ```
 
 Use parentheses to say something different:

@@ -20,6 +20,7 @@ module L4.Cli.Common
     -- * Evaluation config
   , makeEvalConfig
   , makeRunEvalConfig
+  , traceOnlyFor
   , makeTracePolicyForEval
   , makeTracePolicyForRun
   , makeTracePolicyForTrace
@@ -325,6 +326,17 @@ makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
   cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
   pure cfg { traceInDiagnostic = False }
 
+-- | The trace policy for @file@ alone: a module @file@ imports is evaluated
+-- with no trace ('traceOnlyIn'), because @l4 run FILE@ prints the results of
+-- @FILE@ and of no other module. The entry module is named the way
+-- 'oneshotL4ActionWithDiags' names it to the rules: 'normalizeFilePath' of the
+-- path as given. @RunConfigSpec@ in @l4-cli-test@ runs the rules under this
+-- config: it changes nothing the tests of the binary can see of an imported
+-- module. (A review addition of the port of this to main, legalese/l4-ide#850.)
+traceOnlyFor :: FilePath -> EvalConfig -> EvalConfig
+traceOnlyFor file cfg =
+  cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
+
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
 makeTracePolicyForEval =
@@ -338,13 +350,16 @@ makeTracePolicyForEval =
 -- @full@. A plain @#EVAL@ (or @#ASSERT@) never collects one, whatever the mode,
 -- and keeps its "no trace captured" line.
 --
--- The policy is global, not per module. 'LSP.L4.Rules' evaluates every module
--- in the import closure with the one 'EvalConfig', and @l4 run@ prints only the
--- entry module's results, so an @#EVALTRACE@ inside an IMPORTed module is
--- collected and then discarded: its cost is paid and its trace shown nowhere.
--- (Measured on a 100000-step @#EVALTRACE@ in a library: 0.57 s and 205 MB
--- before this policy, 2.59 s and 1.4 GB after.) A policy that depends on the
--- module is the real fix; it is not built.
+-- The policy is for the entry module alone when @l4 run@ is given one file
+-- ('traceOnlyFor' sets 'traceOnlyIn'). @l4 run@ prints only the entry module's
+-- results, so an @#EVALTRACE@ inside an IMPORTed module is evaluated, as an
+-- @#EVAL@ is, and collects no trace. Before that, 'LSP.L4.Rules' evaluated
+-- every module in the import closure under the one policy, and the trace was
+-- collected and then discarded. (Measured 2026-12-03 on nye for the review of
+-- legalese/l4-ide#850, on a 100000-step @#EVALTRACE@ in an imported module:
+-- 1.7 s and 1.0 GB with the trace collected, 0.25 s and 0.2 GB with it not.)
+-- Given several files, @l4 run@ evaluates them in shared sessions
+-- ('overSeveralFiles'), and every module keeps the policy.
 makeTracePolicyForRun :: TraceTextMode -> TracePolicy
 makeTracePolicyForRun = \case
   TraceTextNone -> makeTracePolicyForEval

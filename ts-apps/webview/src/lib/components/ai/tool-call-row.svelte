@@ -143,6 +143,29 @@
         click: to ? 'open' : null,
       }
     }
+    if (name === 'docx__read')
+      return {
+        running: 'Reading…',
+        settled: 'Read',
+        target: path,
+        click: 'open',
+      }
+    if (name === 'docx__create')
+      return {
+        running: 'Creating…',
+        settled: 'Created',
+        target: path,
+        // A taken name gets a `-N`: open the file it wrote, once it has.
+        click: call.status === 'done' ? 'open' : null,
+      }
+    if (name === 'docx__review')
+      return {
+        running: 'Reviewing…',
+        settled: 'Reviewed',
+        target: path,
+        // Opens the reviewed copy, once there is one.
+        click: call.status === 'done' ? 'open' : null,
+      }
     if (name === 'fs__delete_file')
       return {
         running: 'Deleting…',
@@ -157,6 +180,15 @@
         target: path,
         click: 'open',
       }
+    if (name === 'l4__analyse') {
+      const analysis = typeof a.analysis === 'string' ? a.analysis : null
+      return {
+        running: 'Analysing…',
+        settled: 'Analysed',
+        target: path && analysis ? `${path} · ${analysis}` : path,
+        click: 'open',
+      }
+    }
     if (name === 'l4__refactor') {
       // `action` is the discriminator on the refactor tool's args.
       // Today we ship `rename`; new actions plug in here without

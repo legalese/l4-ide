@@ -364,6 +364,10 @@ data LState = LState
     -- ^ the facts about day numbers that the term being lowered relies on,
     -- newest first, for the scope it is in (the goal, or the body of one rule):
     -- see 'recordFact'
+  , lsCautious  :: !Bool
+    -- ^ a constructor was given a field that may raise, so some 'def' may
+    -- say a record raises where L4, which reads only the fields it needs,
+    -- gives a value ('Term'); read by 'lowerAtoms' (from main's #938)
   }
 
 type L = StateT LState (Either Text)
@@ -458,7 +462,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False Set.empty False [] False
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -543,7 +547,17 @@ data AtomSpace = AtomSpace
     -- are what 'sampleValues' draws candidates from. Its commands are unused.
   , asScript :: [Bool] -> Text
     -- ^ the script whose models realise this combination of the atoms'
-    -- truth values, every atom defined: @unsat@ means no input does
+    -- truth values, every atom defined: @unsat@ means no input does, unless
+    -- 'asCautious'
+  , asCautious :: !Bool
+    -- ^ some atom's definedness is read cautiously (a record built with a
+    -- field that may raise, read as raising whole), so an @unsat@ of
+    -- 'asScript' may rule out an input L4 gives a value at; 'asUnguarded'
+    -- does not (from main's #938)
+  , asUnguarded :: [Bool] -> Text
+    -- ^ 'asScript' without its definedness: @unsat@ means no input realises
+    -- the combination, whatever raises, and a model may be an input at which
+    -- an atom raises
   }
 
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
@@ -552,20 +566,28 @@ lowerAtoms :: ProveEnv -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> E
 lowerAtoms env params written = do
   let atoms = elaborateExprs written
   (ts, st) <- runStateT (go atoms) emptyState { lsNoDates = True }
+  -- A type that contains itself and has no other form, and a script past the
+  -- size limit, are refused here as 'lowerObligation' refuses them (from
+  -- main's #938).
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    _ : _ -> Left "out of fragment: a type that contains itself and has no other form"
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
   let free = reverse st.lsFree
-      script bs =
-        renderScript $
-          preamble st
-          <> [ SList [Atom "assert", sAnd (map (.def) ts)] ]
-          <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
-          <> [ SList [Atom "check-sat"]
-             , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+      commands defined bs =
+        preamble st
+        <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
+        <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
+        <> [ SList [Atom "check-sat"]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+  when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
   pure AtomSpace
     { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Map.keysSet st.lsFunsDone) []
-    , asScript = script
+    , asScript = renderScript . commands True
+    , asCautious = st.lsCautious
+    , asUnguarded = renderScript . commands False
     }
  where
   go atoms = do
@@ -1766,6 +1788,7 @@ lowerApp env cx r args
           refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
         -- building a record never raises; reading a field raises only if that
         -- field's own expression does
+        when (any ((/= tru) . (.def)) ts) $ modify \st -> st { lsCautious = True }
         pure (TermF (sApp cd.cdSymbol (map (.val) ts)) (sAnd (map (.def) ts)) srt'
                     tru (Just (cd.cdSymbol, map (.def) ts)))
       _ -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")

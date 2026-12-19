@@ -1,6 +1,6 @@
 /**
- * LadderModel (E1 Step 3). The load-bearing claim: feeding the RAW wire FunDecl to the existing
- * Evaluator + PartialEvalAnalyzer keeps the IMPLIES seam alive to the verdict — the §25f fix,
+ * LadderModel. The load-bearing claim: feeding the RAW wire FunDecl to the existing
+ * Evaluator + PartialEvalAnalyzer keeps the IMPLIES seam alive to the verdict,
  * end-to-end, WITHOUT `expandImplies`. So the sharp tests are the two the old header could not
  * express: a vacuous scope reads `NotApplicable` (not "TRUE"), and a met requirement under an
  * unknown scope stays `Undetermined` (not settled).
@@ -64,7 +64,7 @@ const SCOPE = 3
 const REQUIREMENT = 6
 
 describe('LadderModel — the seam survives to the verdict', () => {
-  it('scope FALSE ⇒ NotApplicable, and the function value is a vacuous TRUE (§25f)', async () => {
+  it('scope FALSE ⇒ NotApplicable, and the function value is a vacuous TRUE', async () => {
     const m = mk()
     m.setValue(4, 'FalseV') // upper = false ⇒ scope AND is false
     await m.recompute()
@@ -134,25 +134,11 @@ describe('LadderModel — projection and elicitation', () => {
     expect(m.cycleValue(4)).toBe(true) // a UBoolVar does
   })
 
-  it('the viewSpec projects valuation, and eliminable states mirror the analysis 1:1', async () => {
+  it('an answer reaches the valuation of the group it decides', async () => {
     const m = mk()
     m.setValue(4, 'FalseV') // scope false ⇒ the function short-circuits
     await m.recompute()
-    const vs = m.viewSpec
-    expect(vs.valuation.get(SCOPE)).toBe('FalseV')
-
-    // This is LadderModel's own contract: whatever the analysis calls irrelevant shows up as
-    // `eliminable`, keyed by NodeId (IRId.id) — nothing more, nothing less. We assert the
-    // PROJECTION is faithful, not what the analyzer chooses to mark (that is its own suite).
-    const expected = new Set(
-      [...(m.analysis?.irrelevantRootIds ?? [])].map((ir) => ir.id)
-    )
-    const eliminable = new Set(
-      [...vs.states.entries()]
-        .filter(([, s]) => s === 'eliminable')
-        .map(([id]) => id)
-    )
-    expect(eliminable).toEqual(expected)
+    expect(m.valuation.get(SCOPE)).toBe('FalseV')
   })
 })
 
@@ -234,9 +220,8 @@ describe('LadderModel — Unique-space bindings and labels (the sidebar surface)
  * Unique is per occurrence (WHERE-INLINING-SPEC §9.6), so keying a click by Unique alone
  * answered one copy and left its twin unknown.
  *
- * The fixture is the shape this branch's jl4-lsp sends for `may lend jointly` in
- * `ts-shared/ladder-svg/standalone/examples/joint-loan.l4` with no expansions asked for
- * (captured 2026-10-06): labels, Uniques and the shared atomId are as captured, and
+ * The fixture is the shape jl4-lsp sent for a joint-loan example's `may lend jointly`
+ * with no expansions asked for (captured 2026-10-06): labels, Uniques and the shared atomId are as captured, and
  * `` `is creditworthy` OF a `` is drawn twice, as Uniques 157 and 166 with one atomId.
  */
 describe('LadderModel — a click binds every copy of the proposition (atomId)', () => {
@@ -386,5 +371,91 @@ describe('LadderModel — two mixfix calls sharing a head keyword stay two propo
     expect(m.valuation.get(EXECUTED)).toBe('TrueV')
     expect(m.valuation.get(159)).toBe('TrueV')
     expect(m.verdict).toBe('Holds')
+  })
+})
+
+describe('LadderModel — a variable used only as a call argument', () => {
+  // `top` MEANS `fb` (p): the call is one box, and p is drawn nowhere else, so the adapter
+  // indexes no p. The evaluator still evaluates the call's argument.
+  const app = (value: 'TrueV' | 'UnknownV'): VizFunDecl => ({
+    $type: 'FunDecl',
+    id: iid(300),
+    name: nm('top', 30),
+    params: [],
+    body: {
+      $type: 'App',
+      id: iid(301),
+      fnName: nm('fb', 31),
+      atomId: 'atom-fb',
+      args: [{ ...(ubool(302, 32, 'p') as object), value } as IRExpr],
+    },
+  })
+  const calls: unknown[][] = []
+  const answering = {
+    l4Connection: {
+      evalApp: async (...args: unknown[]) => {
+        calls.push(args)
+        return { $type: 'EvalAppResult', value: 'TrueV' }
+      },
+    } as unknown as L4Connection,
+    verDocId: {} as VersionedDocId,
+  }
+
+  it('an unknown argument leaves the call unknown, without asking the server', async () => {
+    const m = new LadderModel(app('UnknownV'), answering)
+    await m.recompute()
+    expect(m.valuation.get(301)).toBe('UnknownV')
+    expect(m.verdict).toBe('Undetermined')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('a call box is answered as a whole, by its atomId, without asking the server', async () => {
+    const m = new LadderModel(app('UnknownV'), answering)
+    const before = calls.length
+    expect(m.canAnswer(301)).toBe(true)
+    expect(m.answer(301, 'FalseV')).toBe(true)
+    await m.recompute()
+    expect(m.verdict).toBe('Fails')
+    expect(m.answers()).toEqual(new Map([['atom-fb', 'FalseV']]))
+    // the Ask tab's answers, by atomId, reach the call too
+    const other = new LadderModel(app('UnknownV'), answering)
+    other.applyAnswers(new Map([['atom-fb', 'TrueV']]))
+    await other.recompute()
+    expect(other.verdict).toBe('Holds')
+    // undone, the call is open again
+    expect(m.undo()).toBe(true)
+    await m.recompute()
+    expect(m.answerOf(301)).toBe('UnknownV')
+    expect(m.verdict).toBe('Undetermined')
+    expect(calls.length).toBe(before)
+  })
+
+  it("the argument's value on the wire is used", async () => {
+    const m = new LadderModel(app('TrueV'), answering)
+    await m.recompute()
+    expect(calls).toHaveLength(1)
+    expect(m.verdict).toBe('Holds')
+  })
+})
+
+describe('LadderModel — uniques the server makes up', () => {
+  it('a unique from 1000000000 up costs no more than a small one', async () => {
+    // The language server numbers a CONSIDER's lanes and boolean calls from 1000000000.
+    const big = 1_000_000_007
+    const fn: VizFunDecl = {
+      $type: 'FunDecl',
+      id: iid(400),
+      name: nm('big', 40),
+      params: [],
+      body: and(401, [ubool(402, big, 'lane'), ubool(403, 41, 'small')]),
+    }
+    const m = new LadderModel(fn, deps)
+    const t = Date.now()
+    m.setValue(402, 'TrueV')
+    m.setValue(403, 'TrueV')
+    await m.recompute()
+    expect(m.verdict).toBe('Holds')
+    m.undo()
+    expect(Date.now() - t).toBeLessThan(500)
   })
 })

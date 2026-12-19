@@ -47,7 +47,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { FunDecl as VizFunDecl } from "@repo/viz-expr";
 import { fromVizFunDecl } from "../src/viz-adapter.js";
-import { layout, estimateMetrics, defaultViewSpec } from "../src/index.js";
+import {
+  layout,
+  estimateMetrics,
+  defaultViewSpec,
+  verdictFor,
+} from "../src/index.js";
 
 const mayPurchaseAlcohol = JSON.parse(
   readFileSync(
@@ -91,4 +96,5 @@ test("real LSP golden: no valuation yet, and the tree flows through layout()", (
   );
   assert.ok(scene.prims.length > 0, "renders");
   assert.ok(scene.size.w > 0 && scene.size.h > 0, "has extent");
+  assert.equal(verdictFor(fn, valuation), "Undetermined", "nothing is decided");
 });

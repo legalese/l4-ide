@@ -1,6 +1,7 @@
 export { ROBDD } from './robdd.js'
 export {
   compileDecisionQuery,
+  considerVars,
   type CompiledDecisionQuery,
   type DecisionQueryResult,
   type VarImpact,

@@ -14,6 +14,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 - [Types as legal categories](https://legalese.com/l4/concepts/type-system/algebraic-types) — why algebraic data types fit legal structure
 - [Exhaustiveness](https://legalese.com/l4/concepts/type-system/exhaustiveness) — every case of a determination handled
 - [Type theory](https://legalese.com/l4/concepts/type-system/type-theory) — the formal foundations of L4's type system
+- [L4 and law in Lean](doc/concepts/language-design/l4-and-lean.md) — how L4 relates to the projects that put law into Lean 4, and what L4 does not do
 
 ## What You Get From a Single L4 File
 
@@ -32,6 +33,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
 - **Try the web editor:** <https://play.legalese.com/>
 - **Encode a law or a contract:** [Encoding an Act or a Contract From Scratch](#encoding-an-act-or-a-contract-from-scratch) — prerequisites, and where to get an `l4` binary without building one
+- **Get the `l4` command line:** `curl -fsSL https://legalese.com/l4/install.sh | sh` on macOS or Linux, or the VS Code extension's **L4: Install L4 CLI** command, which puts the `l4` that ships with it on your `PATH`
 - **Browse encoded law:** [L4 Commons](#l4-commons) — a public corpus of L4 encodings of existing legal text
 - **Learn L4:** [Foundation Course](https://legalese.com/l4/courses/foundation) — no prior programming experience required
 - **Deploy your L4 projects to Legalese Cloud:** [Deploy your rules](https://legalese.com/l4/tutorials/deploying-rules/exporting-rules-for-deployment) — publish rules as APIs that apps and AI agents can call
@@ -102,6 +104,11 @@ Legalese also has a separate tool, its `go` pipeline, which is not part of this 
 It takes a _finished_ encoding, checks it, projects it to DMN, BPMN, a web wizard and so on, and writes a conversion report.
 It validates and projects an encoding; it does not produce one.
 
+## Releases
+
+The VS Code extension is released from `main` under tags named `l4-ide-build-<n>` on this repository's [releases page](https://github.com/legalese/l4-ide/releases).
+Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
+
 ## L4 Commons
 
 [L4 Commons](https://github.com/legalese/commons) is a public corpus of L4 encodings of existing legal text: statutes, regulations and standard-form contracts.
@@ -135,11 +142,13 @@ The directory keeps the old name: the repository was called `canon` until Octobe
 
 **TypeScript (npm workspaces + Turborepo):**
 
-| Package                             | Purpose                                    |
-| ----------------------------------- | ------------------------------------------ |
-| [ts-apps/vscode](ts-apps/vscode/)   | VS Code extension                          |
-| [ts-apps/jl4-web](ts-apps/jl4-web/) | Web-based editor (Svelte)                  |
-| [ts-shared](ts-shared/)             | Shared libraries (RPC client, visualizers) |
+| Package                             | Purpose                                                       |
+| ----------------------------------- | ------------------------------------------------------------- |
+| [ts-apps/vscode](ts-apps/vscode/)   | VS Code extension                                             |
+| [ts-apps/jl4-web](ts-apps/jl4-web/) | Web-based editor (Svelte)                                     |
+| [ts-apps/webview](ts-apps/webview/) | The VS Code extension's webview UI (Svelte)                   |
+| [ts-apps/webchat](ts-apps/webchat/) | Legalese AI web chat (Svelte)                                 |
+| [ts-shared](ts-shared/)             | Shared libraries (RPC client, visualizers, Legalese AI agent) |
 
 **Documentation:** The language reference, tutorials, courses, and concept guides are published at [legalese.com/l4](https://legalese.com/l4); their source is in [doc/](doc/).
 
@@ -187,28 +196,6 @@ L4 ships with foundational libraries for building legal and commercial applicati
 - [Currency](https://legalese.com/l4/reference/libraries/currency) — ISO 4217 currency codes with integer minor-unit storage
 - [Legal Persons](https://legalese.com/l4/reference/libraries/legal-persons) — individuals, corporations, partnerships, LLCs, trusts
 - [Holdings](https://legalese.com/l4/reference/libraries/holdings) — debt and equity ownership: cap tables, vesting, convertible notes and SAFEs, liquidation preferences
-
-## How L4 Compares With Law in Lean
-
-Lean 4 describes itself as "an open-source programming language and proof assistant" ([lean-lang.org](https://lean-lang.org)).
-In 2026 a number of projects have used it to put law into machine-checkable form.
-Lexifina, whose [global-law](https://github.com/lexifina/global-law) describes itself as "The world's law in git", publishes Lean 4 encodings such as [lean-us-law](https://github.com/lexifina/lean-us-law), which writes the federal law of the United States "in Lean 4, so that a proof checker can check what the text says about itself and find where it fails".
-Other projects have followed that approach for other countries: [lean-canadian-law](https://github.com/richardsondx/lean-canadian-law) calls itself "the Canadian version of what Lexifina did for the United States".
-The [Lean Law Map, a world atlas of law in Lean 4](https://lszoszk.github.io/lean-law-map/) catalogues these projects, and others that model executable rules or legal reasoning in Lean.
-
-The two approaches are built for different jobs.
-
-- **Lean** is a general-purpose proof assistant.
-  Its law projects range from whole corpora encoded as structured data, whose cross-references Lean's kernel checks, to Lean models of rules, such as the tax systems in [lean-tax-models](https://github.com/lexifina/lean-tax-models).
-- **L4** is a typed, layout-sensitive language for executable legal rules, written to be read by lawyers.
-  A rule is run on the facts of a case, and the result can come with a trace; rules can also be drawn as ladder diagrams and put into prose with `@nlg` text.
-  L4 has regulative rules with deadlines and consequences (`MUST … WITHIN … HENCE … LEST`), a decision service that exposes rules as REST and MCP endpoints, and exports to other notations.
-
-L4's own limits are these.
-L4 does not check that an encoding says what its source says: a domain expert reading it against the source turns an encoding from `draft` to `reviewed`, and the `encoding-a-subject` skill says nothing automated substitutes for that.
-And `l4 prove` asks an SMT solver (z3, then cvc5), whose answer is what proves; the evaluator replays each counterexample and spot-checks each proof.
-
-For who is formalising law and how, see the list [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources), which Legalese maintains and appears in, and the survey [Comparing formal readings of law](https://github.com/legalese/legal-formalization-resources/blob/main/surveys/comparing-formal-readings-of-law.md#9-neighbours-in-the-proof-assistant-world), whose section 9 covers the Lean projects.
 
 ## Real-World Impact
 

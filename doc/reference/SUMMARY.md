@@ -57,6 +57,7 @@
 - [Standard libraries](libraries/README.md)
   - [How IMPORT finds libraries](libraries/resolution.md)
   - [prelude](libraries/prelude.md)
+  - [negation-as-failure](libraries/negation-as-failure.md)
   - [math](libraries/math.md)
   - [daydate](libraries/daydate.md)
   - [time](libraries/time.md)

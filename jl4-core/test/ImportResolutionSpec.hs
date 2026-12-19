@@ -169,6 +169,34 @@ spec = describe "Import Resolution" $ do
           r.tcdSuccess `shouldBe` True
           length r.tcdResolvedImports `shouldBe` 1
 
+  -- A parser that knows some mixfix rules' forms takes only their words as
+  -- keywords. So a module is parsed with the forms of its imports' rules as
+  -- well as its own, as the language server parses it, or a call to an
+  -- imported rule would not parse once the module has a rule of its own.
+  describe "Mixfix calls to imported rules" $ do
+    let claims = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "§ `Claims`"
+          , ""
+          , "DECLARE Claim HAS filed IS A DATE"
+          , ""
+          , "GIVEN claim IS A Claim, deadline IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "claim `was filed by` deadline MEANS claim's filed `is before` (Date 31 12 2024) AND claim's filed `is before` deadline"
+          ]
+    it "parse in a module with rules of its own" $ do
+      case checkWithImports emptyVFS claims of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
+
+    it "parse in an imported module with rules of its own" $ do
+      let vfs = vfsFromList [("claims", claims)]
+          source = "IMPORT claims\nIMPORT daydate\n\n#EVAL (Claim WITH filed IS Date 1 6 2024) `was filed by` (Date 1 1 2025)\n"
+      case checkWithImports vfs source of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
+
   describe "Error handling" $ do
     it "reports missing module errors" $ do
       let result = checkWithImports emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER"

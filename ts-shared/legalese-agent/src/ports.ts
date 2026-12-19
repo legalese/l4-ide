@@ -3,7 +3,7 @@
  * interfaces. The core never imports `vscode` (or any other host API);
  * each host supplies adapters:
  *
- *   port               VS Code adapter (ts-apps/vscode/src/ai/)     cloud adapter (ts-apps/cloud-agent)
+ *   port               VS Code adapter (ts-apps/vscode/src/ai/)     cloud session adapter
  *   AuthProvider       AuthManager (sealed session / API key)       agent key chain
  *   Workspace          VsCodeWorkspace (workspace fs + edits)       Node fs confined to repo/
  *   L4Language         VsCodeL4Language (language client)           jl4-lsp over stdio
@@ -102,6 +102,9 @@ export interface Workspace {
   readDirectory(fsPath: string): Promise<WorkspaceDirEntry[]>
   /** Read a file from disk as UTF-8. Throws when it doesn't exist. */
   readFile(fsPath: string): Promise<string>
+  /** Read a file from disk as bytes (a Word file). Throws when it
+   *  doesn't exist. */
+  readBytes(fsPath: string): Promise<Uint8Array>
   /**
    * Current text of a document as the editor sees it (may include
    * unsaved changes), with its line-ending style. Offsets in
@@ -116,6 +119,12 @@ export interface Workspace {
    * tab, or the HTML preview for `.html`); headless hosts just write.
    */
   createFile(target: ResolvedPath, content: string): Promise<void>
+  /**
+   * Create a new file holding `bytes` (a Word file), creating parent
+   * directories. Must fail when the file exists. Nothing is opened: an
+   * editor can't show it.
+   */
+  createBinaryFile(target: ResolvedPath, bytes: Uint8Array): Promise<void>
   /**
    * Apply text replacements (possibly across several files) as one
    * change and persist them to disk. Throws when the host refuses.
@@ -199,6 +208,21 @@ export interface SemanticTokensSnapshot {
   data: ArrayLike<number>
 }
 
+/** The analyses `l4__analyse` runs: the language server's `l4/verify`,
+ *  `l4/coverage` and `l4/prove`. */
+export type L4AnalysisKind = 'verify' | 'coverage' | 'prove'
+
+/** The options of an analysis, named as the server names them. Each reads
+ *  its own: verify `decisions` and `maxNodes`, coverage `decisions`, `all`
+ *  and `timeout`, prove `timeout`. */
+export interface L4AnalysisOptions {
+  decisions?: string[]
+  maxNodes?: number
+  all?: boolean
+  /** Seconds for each solver call and evaluation. */
+  timeout?: number
+}
+
 export interface L4Language {
   /**
    * Make sure the language server has the document open (triggering a
@@ -229,6 +253,19 @@ export interface L4Language {
     uri: string
     version: number
   }): Promise<ExportedFunctionInfo[]>
+  /**
+   * Run one of the server's analyses on a file as the server has it, and
+   * return its plain-text report. Aborting `signal` cancels the request,
+   * which stops the analysis. Rejects with the server's error, whose numeric
+   * `code` says why (see `analysisFailure`). Optional: a host whose server
+   * has no analyses leaves it out.
+   */
+  analyse?(
+    uri: string,
+    kind: L4AnalysisKind,
+    options: L4AnalysisOptions,
+    signal: AbortSignal
+  ): Promise<{ text: string }>
 }
 
 // ── EditorContext ─────────────────────────────────────────────────────
@@ -288,6 +325,9 @@ export interface ToolCallContext {
   /** Server conversation id, or the turn id before one is assigned. */
   conversationId: string
   turnId: string
+  /** Aborted when the turn is stopped. A tool that can take long stops
+   *  with it; the others finish and the turn ends after them. */
+  signal?: AbortSignal
 }
 
 export type ToolCallStatus = 'pending-approval' | 'running' | 'done' | 'error'
