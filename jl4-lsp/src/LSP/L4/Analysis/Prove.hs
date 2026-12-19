@@ -7,7 +7,7 @@
 -- run@ usually stops with "assertion could not be evaluated ... it is an
 -- assumed term" (an @EvalException@ of kind 'Stuck'), and sometimes answers
 -- TRUE or FALSE from the value it does not have.
--- This command lowers each such assertion to SMT-LIB2 ("L4.Prove.Lower"),
+-- This module lowers each such assertion to SMT-LIB2 ("L4.Prove.Lower"),
 -- asks a solver whether its negation has a solution, and reports one of
 -- three verdicts:
 --
@@ -19,7 +19,7 @@
 --   evaluator at a limit, or the solver's own @unknown@.
 --
 -- and, outside the three, @ENCODING DEFECT@: the solver and the evaluator
--- disagree. That is a bug in this command, and it is reported as one rather
+-- disagree. That is a bug in this prover, and it is reported as one rather
 -- than resolved in either oracle's favour: on @sat@, a model at which the
 -- evaluator says the assertion holds, or is still stuck on an @ASSUME@ the
 -- lowering did not give a value; on @unsat@, a sample point at which it does
@@ -35,12 +35,13 @@
 -- @CVC5_EXE@ if set, else @cvc5@ on @PATH@. A z3 that answers with output it
 -- cannot read is an encoding defect, and cvc5 is not asked. cvc5's answers
 -- are checked by the evaluator as z3's are; without it, the run is z3's
--- alone. @--solver@ chooses the solvers and their order.
+-- alone. The request's @solvers@ ('ProveConfig') choose the solvers and
+-- their order.
 --
 -- Each evaluation, of a counterexample or at one of the up to 64 sample points
--- of a proof's check, is given @--timeout@ seconds: one that does not finish is
--- not an answer about the assertion. The evaluator runs in safe mode, so
--- @FETCH@ and @POST@ make no request.
+-- of a proof's check, is given the request's @timeout@ in seconds: one that
+-- does not finish, or stops at a limit, is not an answer about the assertion.
+-- The evaluator runs in safe mode, so @FETCH@ and @POST@ make no request.
 --
 --
 -- This module is the engine and its two reports, JSON and text, of the
