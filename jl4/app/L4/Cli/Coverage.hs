@@ -236,7 +236,7 @@ coverTargetWith ce t
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " atomic conditions, past the witness gate's limit of " <> tshow atomLimit))
     -- the rungs are the conditions as the checker wrote them: a call is the call of the definition it chose
-    | otherwise = case lowerAtoms env atomDates AtomsAsWritten params t.ctRungs of
+    | otherwise = case lowerAtoms env atomDates params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search params rungPoints space Nothing
@@ -248,8 +248,8 @@ coverTargetWith ce t
       | null pts -> pure (Left "the rungs have no condition to cover")
       | length pts > atomLimit ->
           pure (Left (tshow (length pts) <> " leaf conditions, past the limit of " <> tshow atomLimit))
-      -- the leaves are what the ladder diagram read back, a comparison as the built-in's node whichever definition it was
-      | otherwise -> case lowerAtoms env atomDates AtomsReadBack params (map (.cpExpr) pts) of
+      -- the leaves are what the ladder diagram read back, an operator as the built-in's node only where the call is of the built-in
+      | otherwise -> case lowerAtoms env atomDates params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
             r <- search params pts space (Just t.ctRungs)

@@ -136,7 +136,6 @@ module L4.Prove.Lower
   , lowerSatisfiable
   , AtomSpace (..)
   , AtomDates (..)
-  , AtomForm (..)
   , lowerAtoms
   , assumesReadBy
   , liftModelValue
@@ -201,10 +200,6 @@ data ProveEnv = ProveEnv
   , peDateLibrary :: !(Set Unique)
     -- ^ the definitions that are the library's @Date day month year@, with every
     -- definition it reaches the library's own ('isLibraryDate')
-  , peOwnOperators :: Set Text
-    -- ^ the operators that the ladder diagram reads back by name ('readBackOperator') of which the
-    -- modules define something harmful ('ownOperators'). Lazy, so that an
-    -- environment that is not asked pays nothing, and then built once.
   }
 
 -- | The definitions of an environment, the outermost @Decide@s of its modules
@@ -223,110 +218,6 @@ libraryDatesOf decides = Set.fromList
   , nameOf r == "Date"
   , isLibraryDate decides d
   ]
-
--- | The names of the operators that 'carameliseNode' reads back ('readBackOperator') of which the
--- modules of the environment define something that is not harmless: where one is, the ladder
--- diagram's read-back nodes of that operator are refused where a date is read, in the places that
--- 'refuseOwnOperator' lists.
---
--- For the four orders (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) and @__EQUALS__@, which the lowering
--- reads at the sort of dates, a defining occurrence of the name is harmless only if it is a top-level
--- definition of two parameters (the type parameters it takes, as in @GIVEN a IS A TYPE@, are not
--- parameters here) and
---
--- * for an order, its body is exactly the same comparison of the day numbers of its two parameters, in
---   order, as the library's @Day a AT LEAST Day b@ ('dayNumberOfIn'; the library's own four are, so a
---   file that imports @daydate@ and defines no other has none, and a copy of one in a file is the
---   same), or
--- * for any of the five, one of its two parameters has a declared type that cannot be a date
---   ('typeMayBeDate': a number, a record, @MAYBE NUMBER@, a TIME, @SET OF a@; the prelude's four orders
---   over @MAYBE NUMBER@, its @__EQUALS__@ over @SET OF a@, and the four of @time@ and @datetime@ are such), so
---   the checker cannot have chosen it for two dates.
---
--- A parameter with no declared type and a type that is not known may be a date, a synonym that takes
--- no arguments counts by what it names (@DECLARE Money IS A NUMBER@ cannot be one, a synonym of
--- a record cannot, one of a DATE can), and a synonym that takes arguments (@DECLARE Const a IS A
--- NUMBER@, over @Const OF DATE@) is taken to be possibly a date whatever it stands for.
---
--- For the other operators (@__PLUS__@, @__MINUS__@, @__TIMES__@, @__DIVIDE__@, @__MODULO__@, @__AND__@,
--- @__OR__@, @__IMPLIES__@, @__CONS__@, @__NOT__@) only a defining occurrence that is not a top-level
--- definition counts, and a top-level definition of any number of parameters is left alone: the
--- checker reports a top-level definition for the built-in sorts as ambiguous with the built-in
--- one, a top-level definition for anything else is lowered as the built-in's node and refused
--- there (arithmetic on a non-NUMBER, a non-BOOLEAN condition), and the libraries define
--- @__PLUS__@ and @__MINUS__@ over DATE and over @SET OF a@, and @__MINUS__@ over TIME, at the top level.
---
--- Every other defining occurrence of an order or of @__EQUALS__@ counts, whatever its type, because its
--- types are not read, and so does one of any of the names that is not a top-level definition. They are
--- found by walking every module (@toList@ over the 'Module' gives each 'Resolved' in it,
--- and a 'Def' of one of the names is a defining occurrence), so it does not matter which form binds
--- the name; a local of a WHERE or a LET, a lambda, a parameter and a pattern are each pinned in
--- 'ProveSmtSpec'.
---
--- (Decided by Claude 2026-12-19, pending Meng's review: a refusal by name from the defining
--- occurrences of the name, over reading the overload from the checker, which does not keep it in the
--- tree, and over a reading of the forms a definition may take, which a re-attack showed to be
--- incomplete. The parameter test is kept for a top-level definition of two parameters because
--- without it a file that imports the prelude, as 52 of the 61 files under jl4/examples that write
--- @IS A DATE@ do, would have every comparison of dates refused; 'ProveSmtSpec' pins both directions
--- and @coverage-dates/prelude-ladder.l4@ pins the prelude's case.)
-ownOperators :: [Module Resolved] -> Map Unique (Declare Resolved) -> Map Unique (Decide Resolved) -> Set Text
-ownOperators mods types decides = Set.fromList
-  [ name
-  | (name, calendar) <- judged <> [ (n, Nothing) | n <- others ]
-  , any (not . harmless name calendar) (definitionsOf name)
-  ]
- where
-  -- the operators read at the sort of dates, and for an order the built-in comparison of numbers
-  -- that the calendar's is made of
-  judged =
-    [ ("__GEQ__", Just TC.geqNumberUnique), ("__LEQ__", Just TC.leqNumberUnique)
-    , ("__LT__", Just TC.ltNumberUnique), ("__GT__", Just TC.gtNumberUnique)
-    , ("__EQUALS__", Nothing) ]
-  -- the other operators that 'readBackOperator' knows
-  others =
-    [ "__PLUS__", "__MINUS__", "__TIMES__", "__DIVIDE__", "__MODULO__", "__AND__", "__OR__"
-    , "__IMPLIES__", "__CONS__", "__NOT__" ]
-  -- every defining occurrence of each of the names, in every module, once
-  defining = nubOrdOn getUnique
-    [ r | m <- mods, r@(Def _ _) <- toList m, nameOf r `elem` (map fst judged <> others) ]
-  definitionsOf name = [ r | r <- defining, nameOf r == name ]
-  harmless name calendar r
-    | name `elem` others = Map.member (getUnique r) decides
-    | otherwise = case Map.lookup (getUnique r) decides of
-        Just (MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) _) (MkAppForm _ _ args _) body)
-          | [a, b] <- [ ty | MkOptionallyTypedName _ _ ty _ <- givens, not (isKind ty) ] ->
-              not (maybeDate a && maybeDate b)
-                || (case (calendar, drop (length args - 2) args) of
-                      (Just numberUnique, [p1, p2]) -> calendarOrder name numberUnique p1 p2 body
-                      _ -> False)
-        _ -> False
-  isKind = \case Just (Type _) -> True; _ -> False
-  -- a parameter that is not declared may be a date
-  maybeDate = maybe True typeMayBeDate
-  typeMayBeDate = \case
-    TyApp _ r args
-      | u == TC.dateUnique -> True
-      | null args, u `elem` [TC.numberUnique, TC.booleanUnique, TC.stringUnique, TC.timeUnique, TC.datetimeUnique] -> False
-      | Just (MkDeclare _ _ _ (SynonymDecl _ t)) <- Map.lookup u types -> not (null args) || typeMayBeDate t
-      | Just _ <- Map.lookup u types -> False   -- a record, an enumeration, an opaque type
-      | null args -> True                       -- a type that is not known
-      | otherwise -> False                      -- a type applied to arguments: MAYBE NUMBER, SET OF a
-      where u = getUnique r
-    _ -> True
-  calendarOrder name numberUnique p1 p2 body = case comparison name numberUnique body of
-    Just (x, y)
-      | Just (App _ q1 []) <- dayNumberOfIn decides x, getUnique q1 == getUnique p1
-      , Just (App _ q2 []) <- dayNumberOfIn decides y, getUnique q2 == getUnique p2 -> True
-    _ -> False
-  -- the comparison of the same name, as a call of its built-in over numbers or as its node
-  comparison name numberUnique = \case
-    App _ g [x, y] | getUnique g == numberUnique -> Just (x, y)
-    Geq _ x y | name == "__GEQ__" -> Just (x, y)
-    Leq _ x y | name == "__LEQ__" -> Just (x, y)
-    Lt _ x y | name == "__LT__" -> Just (x, y)
-    Gt _ x y | name == "__GT__" -> Just (x, y)
-    _ -> Nothing
 
 -- | The date that an expression is the day number of: @DATE_SERIAL x@, or a call of any rule whose
 -- body is exactly @DATE_SERIAL@ of its one parameter, gives @x@ ('dayNumberOperands').
@@ -372,7 +263,6 @@ mkProveEnv mods0 entities = ProveEnv
       ]
   , peEntities = entities
   , peDateLibrary = libraryDatesOf decides
-  , peOwnOperators = ownOperators mods (Map.fromList [ (getUnique r, d) | (r, d) <- declares ]) decides
   }
  where
   mods = map elaborateUpdates mods0
@@ -554,10 +444,6 @@ data LState = LState
     -- they could before a REFUSE was, and before a MAYBE or a parametric type was
     -- ('lowerAtoms'): each of the three stops the lowering. (Dates are asked
     -- of 'lowerAtoms' by its caller: 'lsNoDates', 'lsNoDays'.)
-  , lsReadBack  :: !Bool
-    -- ^ the expressions are those that the ladder diagram read back ('AtomsReadBack'),
-    -- in which a call of an operator of any definition is the built-in's node, which
-    -- 'refuseOwnOperator' refuses where it is lowered through 'lowerExpr' and at the places it lists
   , lsInstKeys  :: !(Map InstInfo Unique)
     -- ^ the datatype of each instance of a type that takes a parameter, by what it is
   , lsInstOf    :: !(Map Unique InstInfo)
@@ -705,7 +591,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False []
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -822,32 +708,11 @@ data AtomDates
     -- ^ @l4 coverage@: the DATE sort, @DATE_FROM_DMY@, @DATE_DAY@, @DATE_MONTH@ and
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
-    -- operands of the operator itself (the leaves of the ladder, in 'compareOp'). Of the
-    -- expressions that the ladder diagram read back ('AtomsReadBack'), a node of an operator is
-    -- refused where the file or a module it imports defines the operator's name harmfully
-    -- ('ownOperators': for an order or @__EQUALS__@ as anything but the calendar comparison or a
-    -- top-level rule of two parameters one of which cannot be a date, for the others as anything
-    -- but a top-level definition), and a date is read, where the node is lowered through 'lowerExpr'
-    -- and at the places that 'refuseOwnOperator' lists
+    -- operands of the operator itself (in 'compareOp')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
     -- form a witness date is written in
-  deriving stock (Eq, Show)
-
--- | What 'lowerAtoms' is given: the expressions as the checker wrote them, or as the ladder
--- diagram read them back.
-data AtomForm
-  = AtomsAsWritten
-    -- ^ the rungs of a decision (@l4 coverage@ at rung level): a call is the call of the
-    -- definition the checker chose, and a comparison node is the built-in's
-  | AtomsReadBack
-    -- ^ the leaves of the ladder diagram, which reads a call of an operator back as the built-in's
-    -- node by its raw name ('carameliseNode', 'readBackOperator'), whichever definition the checker
-    -- chose. Where a date is read, and the file or a module it imports defines one of those names
-    -- that is harmful ('ownOperators'), such a node is refused ('refuseOwnOperator': where it is
-    -- lowered through 'lowerExpr', and at the places that it lists), since which definition it was
-    -- is forgotten.
   deriving stock (Eq, Show)
 
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
@@ -861,12 +726,11 @@ data AtomForm
 -- and refuses a DATE inside a type that contains itself ('wfPlan'); the dates the rules
 -- write are what the sampler draws from ('obDates'). It does not state the facts of day
 -- numbers ('dayFacts'), because it reads none ('lsNoDays').
-lowerAtoms :: ProveEnv -> AtomDates -> AtomForm -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
-lowerAtoms env dates form params written = do
+lowerAtoms :: ProveEnv -> AtomDates -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtoms env dates params written = do
   let atoms = elaborateExprs written
       start = emptyState
-        { lsNoDates = dates == AtomsRefuseDates, lsNoDays = True, lsAtoms = True
-        , lsReadBack = form == AtomsReadBack }
+        { lsNoDates = dates == AtomsRefuseDates, lsNoDays = True, lsAtoms = True }
   once <- runStateT (go atoms) start
   (ts, st) <- if (snd once).lsDates then runStateT (go atoms) start { lsDates = True } else pure once
   -- the types that hold a date and are chosen by the solver must not contain
@@ -1587,8 +1451,7 @@ positiveIntegerConstant env = go (8 :: Int)
               go (left - 1) body
         _ -> Nothing
 
--- | The two sides and the divisor of a quotient whose divisor is such a number. It matches a read-back
--- node itself, so its caller guards it ('guardReadBack').
+-- | The two sides and the divisor of a quotient whose divisor is such a number.
 quotientByConstant :: ProveEnv -> Expr Resolved -> Maybe (Expr Resolved, Expr Resolved, Integer)
 quotientByConstant env = \case
   DividedBy _ a b -> withConstant a b
@@ -1997,72 +1860,7 @@ universeOf e = e : concatMap universeOf (toListOf (gplate @(Expr Resolved)) e)
 lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
 lowerExpr env cx e = do
   charge 1
-  guardReadBack env e
   lowerNode env cx e
-
--- | The operator whose name 'carameliseNode' reads a call back as this node of ('isBuiltinBinary',
--- 'isBuiltinUnary': the keys of @builtinBinFunctions@ and @builtinUnaryFunctions@ in "L4.Desugar").
-readBackOperator :: Expr Resolved -> Maybe Text
-readBackOperator = \case
-  Plus {}      -> Just "__PLUS__"
-  Minus {}     -> Just "__MINUS__"
-  Times {}     -> Just "__TIMES__"
-  DividedBy {} -> Just "__DIVIDE__"
-  Modulo {}    -> Just "__MODULO__"
-  Lt {}        -> Just "__LT__"
-  Leq {}       -> Just "__LEQ__"
-  Gt {}        -> Just "__GT__"
-  Geq {}       -> Just "__GEQ__"
-  And {}       -> Just "__AND__"
-  Or {}        -> Just "__OR__"
-  Implies {}   -> Just "__IMPLIES__"
-  Cons {}      -> Just "__CONS__"
-  Equals {}    -> Just "__EQUALS__"
-  Not {}       -> Just "__NOT__"
-  _            -> Nothing
-
--- | The refusal for a node that is read back ('refuseOwnOperator'), named by its constructor. Every
--- place that matches such a node and lowers what is below it by itself, instead of lowering the node
--- through 'lowerExpr', must call this on the node first; the sites are listed in
--- 'refuseOwnOperator'.
-guardReadBack :: ProveEnv -> Expr Resolved -> L ()
-guardReadBack env e = for_ (readBackOperator e) (refuseOwnOperator env)
-
--- | The ladder diagram reads a call of one of the operators of 'readBackOperator' back as the
--- built-in's node by its raw name ('carameliseNode'), whichever definition the checker chose,
--- and forgets which it was. Where a date is read, and the file defines something of that name
--- that is not harmless ('ownOperators'), a node of it is refused where it is lowered. A @NOT@, @AND@, @OR@
--- or @IMPLIES@ that the ladder draws as its structure is never lowered (the leaves below it are), so
--- nothing is refused for it, and its leaves are read as written.
---
--- What this guarantees is stated by where it is made: in 'lowerExpr', for every expression that is
--- lowered as an expression (a node is dispatched in 'lowerNode', which only 'lowerExpr' calls), and in
--- each place that matches a read-back node itself and lowers what is below it without lowering the node,
--- through 'guardReadBack'. The places in this module, besides 'lowerNode' and 'readBackOperator', that
--- match or build a node of the constructors of 'readBackOperator' were read one by one (2026-12-19):
---
--- * 'quotientByConstant' matches a quotient (the node, and the checker's call of the built-in), and its
---   caller, the FLOOR branch of 'lowerBuiltin', lowers the two sides of the quotient itself: it is
---   guarded there, and it is the one place found that lowers the sides of a matched node itself;
--- * 'ownOperators' ('comparison') matches the four orders in the body of a definition and lowers nothing;
--- * the table of built-in operators and the case of @NOT@ in 'lowerBuiltin' build the node and lower it
---   through 'lowerExpr';
--- * the FLOOR branch builds the quotient node that it has matched, to guard it;
--- * 'exactValue' builds a node to print a model value and lowers nothing.
---
--- (@L4.Coverage.Rungs@ matches @And@ and @Not@ in the written conditions, to split them into rungs; it
--- lowers nothing.) The list is a reading of this module, not a proof. A match added later that lowers the
--- operands of such a node itself is not covered by this.
--- A script that reaches no date is what it was ('lsDates', which the second pass starts with where the
--- first reached a date), and so are the rungs as the checker wrote them ('AtomsAsWritten'), where a
--- call is the call of the definition chosen.
--- (Decided by Claude 2026-12-19, pending Meng's review: the refusal is conservative, and covers a
--- node that was not read back but sits in the body of a rule that a read-back leaf calls.)
-refuseOwnOperator :: ProveEnv -> Text -> L ()
-refuseOwnOperator env name = do
-  guarded <- gets (\st -> st.lsAtoms && st.lsReadBack && st.lsDates)
-  when (guarded && Set.member name env.peOwnOperators) $
-    refuse ("out of fragment: this file defines its own `" <> name <> "`")
 
 lowerNode :: ProveEnv -> Ctx -> Expr Resolved -> L Term
 lowerNode env cx = \case
@@ -2214,12 +2012,7 @@ lowerNode env cx = \case
       Nothing -> do
         ta0 <- go a
         if ta0.srt == SDate
-          -- two dates, in the order the evaluator gives them (year, month, day). A comparison
-          -- that is read back as its operator ('carameliseNode', which the ladder diagram
-          -- applies to the conditions `l4 coverage` takes as cover points) is no longer the
-          -- call of the overload at DATE that 'dayNumberOperands' recognises, and which overload it
-          -- was is forgotten: it is the calendar's order where no definition of this name is
-          -- anything else ('refuseOwnOperator', in 'lowerExpr', for every node that is lowered through it, and so in every branch)
+          -- two dates, in the order the evaluator gives them (year, month, day)
           then do
             tb <- go b >>= asSort env SDate
             unless (tb.srt == SDate) $ refuse "out of fragment: a comparison of a DATE and a non-DATE"
@@ -2724,9 +2517,6 @@ lowerApp env cx r args
         case quotientByConstant env x of
           -- in the Ints where the script reaches a date ('positiveIntegerConstant')
           Just (a, b, k) | dates -> do
-            -- the quotient is matched here and its sides lowered here, so the node is not lowered
-            -- by 'lowerExpr': it is guarded as the node it is ('guardReadBack')
-            guardReadBack env (DividedBy emptyAnno a b)
             ta <- realArg a; tb <- realArg b
             pure (term (SList [Atom "to_real", SList [Atom "div", SList [Atom "to_int", ta.val], intLit k]])
                        (sAnd [ta.def, tb.def, SList [Atom "not", SList [Atom "=", tb.val, realLit 0]]]) SReal)

@@ -19,15 +19,25 @@ import qualified Data.Set as Set
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.Lower
-  ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), AtomForm (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
   , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Annotation (emptyAnno)
-import L4.Desugar (carameliseExpr)
+import L4.Desugar (carameliseExprByUnique)
 import L4.Syntax (AppForm (..), Decide (..), Expr (..), GivenSig (..), Lit (..), Module, Name (..), OptionallyTypedName (..), RawName (..), Resolved (..), Type' (..), TypeSig (..), Unique (..), foldTopLevelDecides, getOriginal, getUnique, rawName)
 import L4.TypeCheck.Types (CheckResult (..))
 import qualified L4.TypeCheck.Environment as TC
+
+-- | How the conditions given to 'lowerAtoms' are taken: as the checker wrote them (the rungs of @l4 coverage@), or as the ladder
+-- diagram reads them back, an operator as the built-in's node only where the call is of the built-in ('carameliseExprByUnique'; the
+-- leaves of @l4 coverage@).
+data Form = AsWritten | ReadBack
+  deriving stock (Eq, Show)
+
+readForm :: Form -> [Expr Resolved] -> [Expr Resolved]
+readForm AsWritten = id
+readForm ReadBack = map carameliseExprByUnique
 
 spec :: Spec
 spec = describe "L4.Prove.Smt" $ do
@@ -147,7 +157,7 @@ spec = describe "L4.Prove.Smt" $ do
         ty = TyApp emptyAnno pair [TyApp emptyAnno TC.numberRef [], TyApp emptyAnno TC.booleanRef []]
         maybeTy = TyApp emptyAnno TC.maybeRef [TyApp emptyAnno TC.numberRef []]
         env = error "the environment was looked at" :: ProveEnv
-        refusal params = case lowerAtoms env AtomsRefuseDates AtomsAsWritten params [] of
+        refusal params = case lowerAtoms env AtomsRefuseDates params [] of
           Left why -> why
           Right _ -> "lowered"
     refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
@@ -172,7 +182,7 @@ spec = describe "L4.Prove.Smt" $ do
           e -> [e]
         atoms dates src name = do
           (env, params, cs) <- decisionOf src name
-          pure (lowerAtoms env dates AtomsAsWritten params cs, length cs)
+          pure (lowerAtoms env dates params cs, length cs)
         script dates src name = do
           (r, n) <- atoms dates src name
           pure (fmap (\sp -> (sp, sp.asScript (replicate n True))) r)
@@ -256,41 +266,42 @@ spec = describe "L4.Prove.Smt" $ do
       readT `shouldNotSatisfy` Text.isInfixOf "wfdate"
       readT `shouldSatisfy` Text.isInfixOf "(to_real (to_int (/ "
 
-    -- The ladder diagram reads a call of `__GEQ__` and the others back as the operator (`carameliseExpr`), forgetting
-    -- which overload it was, and `l4 coverage` takes its cover points from it: the leaf `d AT LEAST e` of two dates is
-    -- read as the calendar's order only where no definition of that operator may be another (decided by Claude 2026-12-19,
-    -- pending Meng's review). The four operators each have a file of its own order, which compares the years alone.
-    it "refuses the order of two dates read back as its operator where the file defines an order of its own, for each of four operators" $ do
+    -- The ladder diagram reads an operator's call back as the built-in's node only where the call is of the built-in the checker resolved
+    -- ('carameliseExprByUnique'), and `l4 coverage` takes its cover points from it. So the leaf `d AT LEAST e` of two dates, where the file
+    -- defines an order of its own (it compares the years alone, for each of the four operators), is the call of that definition, lowered by
+    -- its body as a rung is, and not the calendar's order (decided by Claude 2026-12-20, pending Meng's review).
+    it "lowers the order of two dates by the file's own order and not as the calendar's, for each of four operators" $ do
       let ownOrder name keyword = Text.unlines
             [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN"
             , "`" <> name <> "` MEANS DATE_YEAR a " <> keyword <> " DATE_YEAR b"
             , ""
             , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
             , "`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ]
-          leaves dates src = do
+          libraryOrder keyword = "IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n"
+          scriptOfForm form dates src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env dates AtomsReadBack params (map carameliseExpr cs)))
-          calls dates src = do
-            (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env dates AtomsAsWritten params cs))
+            pure (fmap (\sp -> sp.asScript (replicate (length cs) True)) (lowerAtoms env dates params (readForm form cs)))
       forM_ [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN") ] \(name, keyword) -> do
         let src = ownOrder name keyword
-        leaves AtomsReadDates src >>= (`shouldBe` ("out of fragment: this file defines its own `" <> name <> "`"))
-        leaves AtomsRefuseDates src >>= (`shouldNotBe` "lowered")
-        -- the call of the file's overload, which is what a rung is, is read as it is written
-        calls AtomsReadDates src >>= (`shouldBe` "lowered")
-        -- the library's order of dates, which is the calendar's, is read in the same form
-        leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
-          >>= (`shouldBe` "lowered")
+        own <- scriptOfForm ReadBack AtomsReadDates src
+        library <- scriptOfForm ReadBack AtomsReadDates (libraryOrder keyword)
+        (name, either id (const "lowered") own) `shouldBe` (name, "lowered")
+        (name, either id (const "lowered") library) `shouldBe` (name, "lowered")
+        -- the file's order is not the calendar's, in the script
+        (name, own == library) `shouldBe` (name, False)
+        -- a leaf read back by identity is the call, which is what a rung is
+        written <- scriptOfForm AsWritten AtomsReadDates src
+        (name, written) `shouldBe` (name, own)
+        -- the Catala witness gate refuses dates
+        refused <- scriptOfForm ReadBack AtomsRefuseDates src
+        (name, either id (const "lowered") refused) `shouldNotBe` (name, "lowered")
 
-    -- Which definitions of the five operators make the leaf of two dates refused, and which do not (decided by Claude 2026-12-19,
-    -- pending Meng's review). A definition counts when it is not the calendar comparison and may take two dates; the forms whose
-    -- parameter types are not read (a local, a lambda, a parameter, a pattern) always count. A definition that cannot take two
-    -- dates, such as the prelude's over MAYBE NUMBER, which 52 of the 61 files under jl4/examples that write IS A DATE import,
-    -- does not, or no file that imports the prelude would have a date read. The cases are pinned in both directions, for each of
-    -- the five operators, so that neither the traversal (which finds a definition at any depth) nor the test of the types
-    -- (which lets the harmless ones pass) can be taken out unseen.
-    it "pins the definitions that make an operator own against those that do not, for each of five operators" $ do
+    -- Which definitions of the five operators the call `d AT LEAST e` of two dates (and the others) reaches, for the forms a definition may take:
+    -- the file's own top-level definition is called and lowered by its body, a definition that is not a top-level rule of two parameters (a local,
+    -- a LET-bound function, a top-level rule of no parameters, a polymorphic rule) is refused by the form it is, and a name that another rule binds,
+    -- or a library's overload, is not in scope here, so the leaf is the library's order (decided by Claude 2026-12-20, pending Meng's review).
+    -- The cases are pinned for each of the five operators.
+    it "lowers the call of a definition that is the file's own and refuses the other forms by what they are, for each of five operators" $ do
       let operators = [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN"), ("__EQUALS__", "EQUALS") ]
           -- where the operator is EQUALS the second condition is not one, since a local EQUALS over dates is in scope there
           second keyword = if keyword == "EQUALS" then "DATE_MONTH d LESS THAN 7" else "DATE_MONTH d EQUALS 1"
@@ -345,17 +356,20 @@ spec = describe "L4.Prove.Smt" $ do
           -- the leaf, read back as the operator, as `l4 coverage` takes it from the ladder diagram
           leaf src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs)))
-      forM_ cases \(what, program, refused) -> forM_ operators \(name, keyword) -> unless (name == "__EQUALS__" && what `elem` notForEquals) $ do
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm ReadBack cs)))
+          refusalOf what name
+            | what `elem` [ "a local of a WHERE", "a function that a LET binds", "a function that a WHERE binds" ] = "out of fragment: a call to `" <> name <> "`"
+            | what == "a top-level rule of no parameters whose value is a function" = "out of fragment: `" <> name <> "` applied to 2 of its 0 parameters"
+            | what == "a top-level rule over a type variable" = "out of fragment: the polymorphic definition `" <> name <> "`"
+            | otherwise = "lowered"
+      forM_ cases \(what, program, _) -> forM_ operators \(name, keyword) -> unless (name == "__EQUALS__" && what `elem` notForEquals) $ do
         got <- leaf (program name keyword)
-        (what, name, got) `shouldBe` (what, name, if refused then "out of fragment: this file defines its own `" <> name <> "`" else "lowered")
+        (what, name, got) `shouldBe` (what, name, refusalOf what name)
 
-
-    -- The refusal is made in each branch of the lowering of a comparison and of EQUALS, and not in the one for two dates alone: a local order of
-    -- numbers is read back as the built-in one, and where it is applied to two day numbers the branch for day numbers would
-    -- otherwise read it as the calendar's (decided by Claude 2026-12-19, pending Meng's review). Each case has a local definition of
-    -- the operator, which the checker accepts only as a local, and a leaf that is read back as the built-in operator.
-    it "refuses a read-back node of an operator that the file defines itself, in each branch of a comparison and of EQUALS where a date is read" $ do
+    -- The call of a local definition of an operator's name is refused by that name in each branch of a comparison and of EQUALS where a date is
+    -- read, as a rung as the checker wrote it is: a local order of numbers is not read as the built-in one, and where it is applied to two day numbers
+    -- the branch for day numbers does not read it as the calendar's (decided by Claude 2026-12-20, pending Meng's review).
+    it "refuses by name the call of a local definition of an operator, in each branch of a comparison and of EQUALS where a date is read" $ do
       let header = [ "GIVEN d IS A DATE", "      e IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN" ]
           local operand name body = [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A BOOLEAN", "    `" <> name <> "` a b MEANS " <> body ]
           program imports condition definition = Text.unlines (map ("IMPORT " <>) imports <> header <> [ "`ordered` d e x MEANS " <> condition ] <> definition)
@@ -372,27 +386,27 @@ spec = describe "L4.Prove.Smt" $ do
             ]
           readBack form src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm form cs)))
       forM_ cases \(what, name, imports, condition, definition) -> do
-        got <- readBack AtomsReadBack (program imports condition definition)
-        (what, got) `shouldBe` (what, "out of fragment: this file defines its own `" <> name <> "`")
+        got <- readBack ReadBack (program imports condition definition)
+        (what, got) `shouldBe` (what, "out of fragment: a call to `" <> name <> "`")
+        -- the leaf read back by identity is refused as the rung as the checker wrote it is
+        written <- readBack AsWritten (program imports condition definition)
+        (what, written) `shouldBe` (what, got)
         -- the same without the local definition is read (with the library's order of dates, which a leaf of two dates needs)
-        without <- readBack AtomsReadBack (program (nub ("daydate" : imports)) condition [])
+        without <- readBack ReadBack (program (nub ("daydate" : imports)) condition [])
         (what, without) `shouldBe` (what, "lowered")
-        -- the rungs as the checker wrote them are not read back, so they are not refused for it (what they refuse is the local function)
-        written <- readBack AtomsAsWritten (program imports condition definition)
-        (what, written) `shouldNotBe` (what, "out of fragment: this file defines its own `" <> name <> "`")
-      -- a script that reaches no date is what it was, whatever the file defines
-      readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x AT LEAST 5 AND x LESS THAN 10" ] <> numbersGeq))
-        >>= (`shouldBe` "lowered")
+      -- a script that reaches no date is refused by the same name (it was read as the built-in's order, legalese/l4-ide#1133)
+      readBack ReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x AT LEAST 5 AND x LESS THAN 10" ] <> numbersGeq))
+        >>= (`shouldBe` "out of fragment: a call to `__GEQ__`")
 
-    -- The same for the other operators that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
-    -- `builtinUnaryFunctions`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the
-    -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a, and `__MINUS__` over TIME, at the top level
-    -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines. The whole condition is
-    -- given to `lowerAtoms` as one atom, where `l4 coverage` splits an `AND`, `OR`, `IMPLIES` or `NOT` that is the structure of the decision into leaves, so
-    -- for those four this test is about `lowerAtoms`, and `own-local-structure.l4` is the end-to-end case.
-    it "refuses a read-back node of any other operator that the file defines as a local, where a date is read" $ do
+    -- The same for the other operators that the ladder diagram can read back ('carameliseNodeByUnique': the 14 names of `builtinBinFunctions` and
+    -- `__NOT__`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the built-in for the
+    -- built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a, and `__MINUS__` over TIME, at the top level
+    -- (decided by Claude 2026-12-20, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines. The whole condition
+    -- is given to `lowerAtoms` as one atom, where `l4 coverage` splits an `AND`, `OR`, `IMPLIES` or `NOT` that is the structure of the decision into
+    -- leaves, so for those four this test is about `lowerAtoms`, and `own-local-structure.l4` and `own-local-date-all.l4` are the end-to-end cases.
+    it "refuses by name the call of a local definition of any other operator, where a date is read" $ do
       let local operand result name body =
             [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A " <> result, "    `" <> name <> "` a b MEANS " <> body ]
           localNot = [ "  WHERE", "    GIVEN a IS A BOOLEAN", "    GIVETH A BOOLEAN", "    `__NOT__` a MEANS a" ]
@@ -411,24 +425,25 @@ spec = describe "L4.Prove.Smt" $ do
             ]
           readBack form src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm form cs)))
       forM_ cases \(name, condition, definition) -> do
-        got <- readBack AtomsReadBack (program condition definition)
-        (name, got) `shouldBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
+        got <- readBack ReadBack (program condition definition)
+        (name, got) `shouldBe` (name, "out of fragment: a call to `" <> name <> "`")
+        -- the leaf read back by identity is refused as the rung as the checker wrote it is
+        written <- readBack AsWritten (program condition definition)
+        (name, written) `shouldBe` (name, got)
         -- the same without the local definition is read
-        without <- readBack AtomsReadBack (program condition [])
+        without <- readBack ReadBack (program condition [])
         (name, without) `shouldBe` (name, "lowered")
-        -- the rungs as the checker wrote them are not read back, so they are not refused for it
-        written <- readBack AtomsAsWritten (program condition definition)
-        (name, written) `shouldNotBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
-      -- a script that reaches no date is what it was, whatever the file defines
-      readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x PLUS 1 GREATER THAN 5 AND x LESS THAN 3" ] <> local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10"))
-        >>= (`shouldBe` "lowered")
+      -- a script that reaches no date is refused as well, by the same name, and the same file without the local definition is read
+      readBack ReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x PLUS 1 GREATER THAN 5 AND x LESS THAN 3" ] <> local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10"))
+        >>= (`shouldBe` "out of fragment: a call to `__PLUS__`")
 
-    -- The one place that matches a read-back node and lowers its sides itself, instead of lowering the node: the quotient inside FLOOR
-    -- (`quotientByConstant`), where the divisor is a whole number or a name for one and a date is read. A local `__DIVIDE__` is refused there
-    -- as well (decided by Claude 2026-12-19, pending Meng's review); CEILING and a divisor that is not a constant are lowered through the node.
-    it "refuses a local quotient inside FLOOR, the one place that lowers a read-back node's sides itself, where a date is read" $ do
+    -- The one place that matches a quotient and lowers its sides itself, instead of lowering the node: the quotient inside FLOOR
+    -- (`quotientByConstant`), where the divisor is a whole number or a name for one and a date is read. It matches the built-in's quotient, as the
+    -- node or as the call of the built-in, and a call of a local `__DIVIDE__` is neither, so it is refused there by name (decided by Claude 2026-12-20,
+    -- pending Meng's review); CEILING and a divisor that is not a constant are lowered through the node.
+    it "refuses by name a local quotient inside FLOOR, the one place that lowers a quotient's sides itself, where a date is read" $ do
       let header = [ "GIVEN d IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN" ]
           four = [ "GIVETH A NUMBER", "`four` MEANS 4", "" ]
           local = [ "  WHERE", "    GIVEN a IS A NUMBER", "          b IS A NUMBER", "    GIVETH A NUMBER", "    `__DIVIDE__` a b MEANS a TIMES b" ]
@@ -446,26 +461,26 @@ spec = describe "L4.Prove.Smt" $ do
             ]
           readBack form src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm form cs)))
       forM_ cases \(what, condition, preamble, definition) -> do
         let imports = [ "daydate" | "d AT LEAST d" `Text.isInfixOf` condition ]
-        got <- readBack AtomsReadBack (program imports preamble condition definition)
-        (what, got) `shouldBe` (what, "out of fragment: this file defines its own `__DIVIDE__`")
+        got <- readBack ReadBack (program imports preamble condition definition)
+        (what, got) `shouldBe` (what, "out of fragment: a call to `__DIVIDE__`")
         -- without the local definition the same is read
-        without <- readBack AtomsReadBack (program imports preamble (Text.replace "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " "" condition) [])
+        without <- readBack ReadBack (program imports preamble (Text.replace "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " "" condition) [])
         (what, without) `shouldBe` (what, "lowered")
       -- the quotient is written in the Ints, which is what the site is for: the script says so
       (env, params, cs) <- decisionOf (program [] [] (floorOf "4") []) "ordered"
-      case lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs) of
+      case lowerAtoms env AtomsReadDates params (readForm ReadBack cs) of
         Right sp -> sp.asScript (replicate (length cs) True) `shouldSatisfy` Text.isInfixOf "div"
         Left why -> expectationFailure (Text.unpack why)
-      -- the rungs as the checker wrote them are not read back: a local `__DIVIDE__` is not refused as one
+      -- the rungs as the checker wrote them are refused for the same call
       (envW, paramsW, csW) <- decisionOf (program [] [] (floorOf "4") local) "ordered"
-      either id (const "lowered") (lowerAtoms envW AtomsReadDates AtomsAsWritten paramsW csW)
-        `shouldNotBe` "out of fragment: this file defines its own `__DIVIDE__`"
+      either id (const "lowered") (lowerAtoms envW AtomsReadDates paramsW (readForm AsWritten csW))
+        `shouldBe` "out of fragment: a call to `__DIVIDE__`"
 
-    -- A top-level definition of one of those names is left alone, as the libraries' are: a file that imports a library, or each of them
-    -- alone, still reads the leaves of a date (decided by Claude 2026-12-19, pending Meng's review).
+    -- A top-level definition of one of those names, as the libraries' are, does not stop the leaves of a date being read: a file that imports a
+    -- library, or each of them alone, still reads the leaves of a date (decided by Claude 2026-12-19, pending Meng's review).
     it "reads the leaves of a date, for each operator, in a file that imports the libraries" $ do
       let condition = Text.intercalate "\n  AND "
             [ "DATE_YEAR d PLUS 1 GREATER THAN 5", "DATE_YEAR d MINUS DATE_YEAR e GREATER THAN 1", "x TIMES 2 LESS THAN 20", "x DIVIDED BY 2 LESS THAN 7"
@@ -478,7 +493,7 @@ spec = describe "L4.Prove.Smt" $ do
           quoted name = if Text.any (== '-') name then "`" <> name <> "`" else name
           readBack src = do
             (env, params, cs) <- decisionOf src "ordered"
-            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs)))
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm ReadBack cs)))
       -- the leaves that a file with the library's order of dates reads, with the prelude too
       forM_ [ [ "daydate" ], [ "prelude", "daydate" ] ] \imports -> do
         got <- readBack (program imports)
@@ -487,7 +502,7 @@ spec = describe "L4.Prove.Smt" $ do
       -- the library's order of dates are not asked of them)
       forM_ libraries \library -> do
         (env, params, cs) <- decisionOf (program [ "daydate", quoted library ]) "ordered"
-        (library, either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs))) `shouldBe` (library, "lowered")
+        (library, either id (const "lowered") (lowerAtoms env AtomsReadDates params (readForm ReadBack cs))) `shouldBe` (library, "lowered")
 
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at

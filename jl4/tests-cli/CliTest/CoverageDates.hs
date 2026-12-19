@@ -76,14 +76,15 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
     it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number read any way but the comparison of two dates" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
-    -- Where a file defines its own order of dates as a top-level definition of two parameters, the leaf of a ladder (`d AT LEAST e`, read back as the operator, the
-    -- overload forgotten) is not read as the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,
+    -- Where a file defines its own order of dates as a top-level definition of two parameters, the leaf of a ladder (`d AT LEAST e`) is the call of that
+    -- definition and is lowered by its body, and is not the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,
     -- `__LT__` and `__GT__` of the file, which compare the years alone: at 1 January and 1 June 2000 each differs
-    -- from the calendar's order (checked 2026-12-19 with `l4 run` against the built-in day numbers), and so a
-    -- combination of their conditions that the calendar makes impossible is realised. Each is covered by its conditions
-    -- as written, which calls the file's overload as it is, and the report says why (exit 3, as for any decision at rung level).
-    it "does not read the calendar's order of two dates where the file defines an order of its own, for each of four operators" $ withZ3 $
-      expectReport bin (ExitFailure 3)
+    -- from the calendar's order (checked 2026-12-19 with `l4 run` against the built-in day numbers), and so a combination of their conditions that the
+    -- calendar makes impossible is realised, and the one that the file's order makes impossible (equal years and the order false, or equal years and the
+    -- order true for `LESS THAN` and `GREATER THAN`) is reported so (checked by hand against the four definitions 2026-12-20; decided by Claude 2026-12-20,
+    -- pending Meng's review). Each decision is covered at leaf level, exit status 0.
+    it "reads the order of two dates by the file's own order, where the file defines one, for each of four operators" $ withZ3 $
+      expectReport bin ExitSuccess
         [ "coverage", "--all"
         , "--decision", "in a year no earlier, but an earlier month", "--decision", "in a year no later, but a later month"
         , "--decision", "not in an earlier year, but an earlier month", "--decision", "not in a later year, but a later month"
@@ -102,18 +103,18 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         , dir </> "own-order-forms.l4" ]
         (dir </> "expected/own-order-forms.txt")
     -- The same for a leaf that compares two dates by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`) and for
-    -- EQUALS, which the ladder diagram also reads back by its name: a local order of numbers, and a local equality of dates or of numbers, are not
+    -- EQUALS, which the ladder diagram also reads back as the operator only where the call is of the built-in: a local order of numbers, and a local equality of dates or of numbers, are not
     -- read as the calendar's (the six decisions of the two fixtures each differ from the calendar's reading, the three of the order at 1 January 2000 and 1 January 2001 and
     -- the three of the equality at 1 January and 1 June 2000, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
     it "does not read the order of two day numbers as the calendar's where the file defines a local order of numbers" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-order.l4"] (dir </> "expected/own-local-order.txt")
     it "does not read the equality of two dates as the calendar's where the file defines a local equality, of dates or of numbers" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-equality.l4"] (dir </> "expected/own-local-equality.txt")
-    -- And for the other operators that are read back by their names, where the definition is a local, a date is read and the lowering reaches the call: a local `__PLUS__` over
+    -- And for the other operators that are read back as the operator where the call is of the built-in, where the definition is a local and a date is read: a local `__PLUS__` over
     -- numbers, and a local `__AND__` and `__NOT__` (the three decisions each differ from the built-in reading under `l4 run`, checked 2026-12-19).
     it "does not read the built-in sum, conjunction and negation where the file defines a local one, in a decision that reads a date" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-operators.l4"] (dir </> "expected/own-local-operators.txt")
-    -- And for the one place that matches a read-back node itself and lowers its sides itself: the quotient inside FLOOR, by a whole number or by a
+    -- And for the one place that matches a quotient itself and lowers its sides itself: the quotient inside FLOOR, by a whole number or by a
     -- name for one, which is written in the integers where a date is read (the three decisions each differ from the built-in reading at 1 January of
     -- year 125, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
     it "does not read the quotient inside FLOOR as the built-in where the file defines a local quotient, in a decision that reads a date" $
