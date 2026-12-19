@@ -133,6 +133,64 @@ data CheckError =
     -- on the @NOT@'s own line: @NOT a AND b@, or @NOT (a) AND b@. Both read
     -- as @NOT (a AND b)@, which is silently not what most readers take them
     -- to say (ruling R-NOT-1; specs/as-built/not-reach.md). See 'L4.Lint.NotReach'.
+  | ActionPatternReference Name Name
+    -- ^ R5 of @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@: a bare name in an
+    -- ARGUMENT slot of a regulative action was read as a reference (R1) to
+    -- something that is not a lexical local — a same-module top-level, an
+    -- @ASSUME@d term, or an imported name. It is a notice and asks the drafter
+    -- for nothing: severity 'SInfo'.
+    --
+    -- Its job is the one thing a marker-free design cannot otherwise make
+    -- loud — a top-level name added LATER capturing what used to be a
+    -- wildcard. Lexical locals do not draw it (that reading is unambiguous),
+    -- nor do constructors, nor the action HEAD ('AtActionHead').
+    --
+    -- Arguments: the name as written in the pattern, and the referent's
+    -- defining name (whose range is the definition site).
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
+    -- ^ An argument slot of a regulative action pins a value of a __function__
+    -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
+    -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
+    -- against a pinned value is an equality test, and two functions cannot be
+    -- compared, so no event could ever match: the run dies with \"trying to
+    -- check equality on types that do not support it\" at the first @#TRACE@.
+    --
+    -- Refused at check time rather than at the first trace (spec §4 R7): the
+    -- reading cannot be what the drafter meant, and the two corrections — pin
+    -- something comparable, or spell the placeholder as a name nothing else
+    -- uses — are the same two R7 already offers for a reference that does not
+    -- fit its slot.
+    --
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
+  | ActionPatternNotComparableHolds (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose type is not a function type
+    -- but holds one among the arguments of a type application: a @LIST OF@
+    -- functions. Comparing two lists compares their elements, and no function
+    -- can be compared. The field types of a record are not read.
+    --
+    -- Arguments: the pinned expression, as checked, and its type.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
+  | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
+    -- ^ The same refusal for a name in an argument slot whose every meaning
+    -- is a function, once field selectors are left out (a field of any record
+    -- is a placeholder there), where more than one function has the name:
+    -- @MUST pay max@ with the prelude's two @max@. The checker could not pick
+    -- one of them, and need not: no function can be compared, so the answer is
+    -- the same for each.
+    --
+    -- Arguments: the name as written, and each function that has it, by its
+    -- defining name and its type. One function is 'ActionPatternNotComparable'.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -184,6 +242,55 @@ data CheckWarning
     -- clause of the group: it is a rule of its own, and the names after its
     -- head are its inputs. Carries the head's range, the name, the number of
     -- patterns each clause above has, and the definition's input names.
+  | DeprecatedExactly DeprecatedExactlyInfo
+    -- ^ An @EXACTLY@ written in a regulative action pattern. Since R1 of
+    -- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@ a bare name there already
+    -- refers to what it names and a parenthesised expression already reads as
+    -- an expression, so the keyword is redundant. Deprecated, not removed: it
+    -- still parses and still means exactly what it meant.
+    --
+    -- Only fires inside a deontic action. R6 was decided DEONTIC-ONLY, so
+    -- @EXACTLY@ remains the /only/ way to pin a value in a
+    -- @CONSIDER … WHEN@ and is not deprecated there.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Everything 'DeprecatedExactly' needs to phrase its advice.
+data DeprecatedExactlyInfo = MkDeprecatedExactlyInfo
+  { range :: Maybe SrcRange
+    -- ^ The range of the @EXACTLY@ keyword itself — the warning's anchor, so
+    -- the squiggle sits under the word being retired rather than under the
+    -- whole pattern.
+  , advice :: ExactlyAdvice
+    -- ^ Whether the keyword can be dropped here, and what to write if it can.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What the 'DeprecatedExactly' warning can honestly advise, which depends on
+-- how R1 would read the operand once the keyword is gone.
+--
+-- R3 as first drafted claimed the drop was always meaning-preserving, on the
+-- reasoning that an operand resolving to nothing is already an error today. It
+-- is — but that error is \"could not find a definition\", and under R1 the
+-- bare name becomes a silently-matching placeholder instead, which is the very
+-- defect (smucclaw\/l4-ide#955) the rule exists to remove. So the advice is
+-- conditional, and there are __two__ ways for it to be withheld, not one.
+data ExactlyAdvice
+  = DropTheKeyword Text
+    -- ^ The pasteable text that replaces @EXACTLY \<operand\>@: the bare name
+    -- for a name operand, the parenthesised expression otherwise. Safe: a
+    -- literal is already a literal in pattern position, a constructor is
+    -- already a constructor pattern, and a reference is what @EXACTLY@ meant.
+  | KeepItUnresolved
+    -- ^ A bare-name operand that names nothing in scope, or only a field
+    -- selector: R1 would read it as a fresh placeholder matching anything.
+  | KeepItShadowedByConstructor Name
+    -- ^ A bare-name operand that names __both__ a data constructor and a
+    -- value. @EXACTLY n@ evaluates @n@ as an expression, which is the value;
+    -- the bare name takes R1's first row, which is the constructor. Both
+    -- readings type-check and they mean different things, so the drop would
+    -- silently change the rule. Carries the operand as written.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -230,6 +337,14 @@ data ExpectationContext =
   | ExpectDecideSignatureContext (Maybe SrcRange) -- actual result type range from the signature, if it exists
   | ExpectRegulativePartyContext -- party clause of obligation
   | ExpectRegulativeActionContext -- action clause of obligation
+  | ExpectActionPatternReferenceContext Name
+    -- ^ R7: a bare name in a regulative action pattern that R1 read as a
+    -- REFERENCE, being checked against the slot it fills. It gets its own
+    -- context because its type mismatch is the one diagnostic the R1
+    -- principle deliberately does not correct: the checker cannot tell a
+    -- wrongly-typed reference from a wildcard that wants a different
+    -- spelling, so the message names BOTH corrections. Carries the name as
+    -- written.
   | ExpectRegulativeDeadlineContext -- within clause of obligation
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
@@ -279,9 +394,10 @@ data Severity = SWarn | SError | SInfo
 severity :: CheckErrorWithContext -> Severity
 severity (MkCheckErrorWithContext e _) =
   case e of
-    CheckInfo {}    -> SInfo
-    CheckWarning {} -> SWarn
-    _               -> SError
+    CheckInfo {}              -> SInfo
+    CheckWarning {}           -> SWarn
+    ActionPatternReference {} -> SInfo
+    _                         -> SError
 
 -- | The stable diagnostic code of a checker diagnostic.
 --
@@ -331,6 +447,11 @@ checkErrorCode = \ case
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
   NotReachesConnective {}        -> "check/negation-reaches-over-connective"
+  ActionPatternReference {}      -> "lint/action-pattern-reference"
+  ActionPatternNotComparable {}  -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -341,6 +462,7 @@ checkWarningCode = \ case
   PatternClauseUnreachable {} -> "lint/unreachable-clause"
   ClauseAnnotationUnused {}   -> "lint/misplaced-clause-annotation"
   ClauseArityChanged {}       -> "lint/clause-arity-changed"
+  DeprecatedExactly {}        -> "lint/deprecated-exactly"
 
 -- | Is this candidate still viable? Only 'SError'-severity diagnostics fail
 -- a candidate. A warning attached along the way must NOT influence name
@@ -431,7 +553,13 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (PatternClauseUnreachable r _ _)) = Just r
   rangeOf (CheckWarning (ClauseAnnotationUnused r _ _ _ _)) = Just r
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
+  rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (NotReachesConnective site)       = Just site.range
+  rangeOf (ActionPatternReference n _)      = rangeOf n
+  rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
   rangeOf _                                 = Nothing
 
 -- | A token in a mixfix pattern, representing either a keyword (part of the function name)
@@ -619,11 +747,51 @@ data CheckEnv =
     -- a computed field in a record constructor.
     , errorContext         :: !CheckErrorContext
     , sectionStack         :: ![NonEmpty Text]
+    , localBindings        :: !(Set Unique)
+    -- ^ Uniques of the lexical LOCAL bindings currently in scope: function
+    -- parameters, WHERE\/LET bindings, pattern variables, and type variables.
+    -- These are introduced during body inference (via 'extendKnownMany') as
+    -- opposed to module-level bindings and imported ones (introduced via
+    -- 'extendKnownGlobalMany', or by 'unionImportedCheckEnv'). 'TermKind'
+    -- cannot tell the two apart: a WHERE local and a top-level @MEANS@ are
+    -- both 'Computable'. Name resolution does not read this set; the one
+    -- reader is 'L4.TypeCheck.actionNameReading'.
+    , actionPatternPos     :: !ActionPatternPos
+    -- ^ Where in a /regulative action pattern/ the checker currently is, if
+    -- anywhere. This is the flag that switches on R1 of
+    -- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@: a bare name inside a
+    -- deontic action refers to what it names, while the very same production
+    -- inside a @CONSIDER … WHEN@ still binds a fresh name (R6 was decided
+    -- DEONTIC-ONLY). Nothing in the pattern itself distinguishes the two
+    -- sites, so the distinction has to be carried down from the caller.
+    --
+    -- Set by 'L4.TypeCheck.checkActionPattern' and stepped inward by
+    -- 'L4.TypeCheck.descendActionPattern'; cleared by
+    -- 'L4.TypeCheck.leaveActionPattern' whenever the checker descends from a
+    -- pattern into an /expression/, because an expression may contain a
+    -- @CONSIDER@ of its own whose branch patterns are not action patterns.
     , unlessOperand        :: !(Maybe SrcRange)
     -- ^ The source range of @r@ while @l UNLESS r@ is checked. The checker
     -- reads it as @l AND (NOT r)@ ('L4.Parser.infixUnless'), so that a type
     -- error in @r@ names UNLESS rather than a NOT the author never wrote.
     }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | Where the checker is with respect to a regulative action pattern.
+-- See 'CheckEnv.actionPatternPos'.
+data ActionPatternPos
+  = NotInActionPattern
+    -- ^ An ordinary pattern: a @CONSIDER … WHEN@ branch, or a multi-clause
+    -- @DECIDE@ head. A bare name binds (the pre-existing behaviour).
+  | AtActionHead
+    -- ^ The outermost pattern of a @MUST@\/@MAY@\/@SHANT@\/@DO@ action. R1
+    -- applies, but the R5 notice does not: a bare action name denoting a
+    -- module-level action IS the idiom here, and the head has a declared
+    -- expected type to catch an accidental capture.
+  | InActionArgument
+    -- ^ An argument slot inside an action pattern, at any depth. R1 applies
+    -- and so does the R5 notice: this is the position that had no net.
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
@@ -669,6 +837,8 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry =
     , computedFields = Map.empty
     , errorContext = None
     , sectionStack = []
+    , localBindings = Set.empty
+    , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
     }
 
@@ -1340,6 +1510,40 @@ orElse m1 m2 = do
         [] -> runCheck m2 e s
         xs -> xs
 
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
+-- | Run the computation, then, along each outcome of it that reports a
+-- diagnostic the predicate picks out, replace that outcome's result with what
+-- the follow-up makes of it. The diagnostics stay: the follow-up changes what
+-- the outcome says to the code that reads it, never whether it reports them.
+--
+-- Like 'afterIfClean', the test sees what the computation itself reports.
+afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
+afterIfReported picks m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -1620,10 +1824,26 @@ extendKnown :: CheckInfo -> Check a -> Check a
 extendKnown ci =
   extendKnownMany [ci]
 
--- | Make many 'CheckInfo's known for the given scope.
+-- | Make many 'CheckInfo's known for the given scope, marking them as lexical
+-- LOCAL bindings (parameters, WHERE\/LET, pattern variables, type variables).
+-- Use 'extendKnownGlobalMany' instead for module-level bindings.
 extendKnownMany :: [CheckInfo] -> Check a -> Check a
 extendKnownMany cis = do
+  local (markLocalBindings cis . extendEnv cis)
+
+-- | Like 'extendKnownMany', but does NOT mark the bindings as locals. Used for
+-- the names a module defines at its top level.
+extendKnownGlobalMany :: [CheckInfo] -> Check a -> Check a
+extendKnownGlobalMany cis = do
   local (extendEnv cis)
+
+-- | Record the 'Unique's of the given 'CheckInfo's as in-scope lexical locals.
+markLocalBindings :: [CheckInfo] -> CheckEnv -> CheckEnv
+markLocalBindings cis env =
+  env { localBindings = foldl' insertCi env.localBindings cis }
+  where
+    insertCi :: Set Unique -> CheckInfo -> Set Unique
+    insertCi acc ci = foldl' (\s r -> Set.insert (getUnique r) s) acc ci.names
 
 -- | Extend the scope of the 'CheckEnv' with all '[CheckInfo]'.
 extendEnv :: [CheckInfo] -> CheckEnv -> CheckEnv
@@ -1647,6 +1867,8 @@ extendEnv cis env =
     , mixfixRegistry = e.mixfixRegistry
     , computedFields = e.computedFields
     , sectionStack = e.sectionStack
+    , localBindings = e.localBindings
+    , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
     }
     where

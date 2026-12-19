@@ -1,6 +1,27 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+promissory-note.l4:92:27-39:
+  I found a problem while checking the definition of `Payment Obligations`:
+    In this action, `The Lender` refers to
+    
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+promissory-note.l4:105:35-47:
+  I found a problem while checking the definition of `Payment Obligations`:
+    In this action, `The Lender` refers to
+    
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+promissory-note.l4:113:43-55:
+  I found a problem while checking the definition of `Payment Obligations`:
+    In this action, `The Lender` refers to
+    
+      The Lender (qualified at section Promissory Note.Parties) (defined at promissory-note.l4:46:1-13)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
 promissory-note.l4:167:1-30:
   Money OF "USD", 2077.49370354708
 promissory-note.l4:169:1-31:
@@ -13,10 +34,8 @@ promissory-note.l4:179:1-191:111:
   FULFILLED
 promissory-note.l4:195:1-196:108:
   PARTY `The Borrower`
-  MUST `pay monthly installment to` EXACTLY `The Lender`
-                                     `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`
+  MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`
   WITHIN `Default After Days Beyond Commencement`
   HENCE FULFILLED
   LEST PARTY `The Borrower`
-       MUST `pay monthly installment to` EXACTLY `The Lender`
-                                          `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`
+       MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`

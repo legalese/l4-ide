@@ -1,6 +1,6 @@
 # Deadlines and consequences
 
-A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, `EXACTLY`), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
+A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, and what a name in the action means), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
 
 ```text
 PARTY party
@@ -155,14 +155,60 @@ GIVETH A DEONTIC Party Action
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
 
-## EXACTLY
+## A name in an action
 
-The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md):
+The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md): an event counts only if it fits it.
+What a name in the action means depends on what the name already stands for:
 
 - a value, such as `pay 1000` or `deliver "goods"`, matches only that value;
-- a name, such as `pay amount`, matches anything and binds the name for `PROVIDED` and for the rules after `HENCE` and `LEST`. This holds even when a name with that spelling is already defined: with `GIVEN price IS A NUMBER`, `MUST pay price` matches a payment of any amount.
+- a name that already means something in scope refers to it, and matches only an event that carries that value. That covers an input of the rule, a local value, a value defined elsewhere in the file, and one that is imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
+- a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE`.
 
-`EXACTLY` turns an expression into a value to match. Use it to compare with an input or another defined value:
+A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
+A name that is only a field, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
+A field whose name is also a value in scope, a constant of the file or an input of the rule, refers to that value like any other name, and a value of another type than the slot's is a type mismatch.
+A field whose name is also a function in scope is refused.
+The function can be one the file defines or an imported one, such as the prelude's `sum`, `count` or `max`.
+The field is a placeholder where it is written, so the name's only other meaning is the function, and an action cannot be compared with a function: `l4 check` says so (`check/action-pattern-not-comparable`).
+With `IMPORT prelude`, a field called `sum` is such a case:
+
+```l4
+IMPORT prelude
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS sum IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`pay a sum` MEANS
+  PARTY Buyer
+  MUST `pay invoice` sum
+  WITHIN 30
+```
+
+```text
+This pins a value that cannot be compared.
+
+  sum (defined at prelude.l4:267:1-4)
+
+is of type
+
+  FUNCTION FROM LIST OF NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+When several functions have the name, as the prelude's two `max` do, the error lists each one with its type: see [A function named in an action](../errors/README.md#a-function-named-in-an-action).
+Give the placeholder another name, one that nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``.
+Where the field holds a value that can be compared, which is a number, a text, a date, a list or a `MAYBE` of such a type, or a record, whose fields are not looked into, a use of the refused name later in the same rule, in its `PROVIDED` or after `HENCE`, is a use of the placeholder, and draws no error of its own.
+A use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST`, finds both and draws `check/ambiguous-identifier`, and so does the same name in a later action under `HENCE` whose field holds a function.
+
+A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.
+If an input of the rule has the same name as a definition at the top of the file, the name is ambiguous in the action as it is in the rest of the rule, and `l4 check` says so (`check/ambiguous-identifier`): rename one of the two.
 
 ```l4
 DECLARE Party IS ONE OF Buyer
@@ -172,11 +218,40 @@ GIVEN price IS A NUMBER
 GIVETH A DEONTIC Party Action
 `pay the price` price MEANS
   PARTY Buyer
-  MUST payment (EXACTLY price)
+  MUST payment price
   WITHIN 10
+
+#TRACE `pay the price` 100 AT 0 WITH
+  PARTY Buyer DOES payment 99 AT 1
+  PARTY Buyer DOES payment 100 AT 2
 ```
 
-`EXACTLY` can also come before the whole action: `MUST EXACTLY payment price`.
+The payment of 99 does not fit, so it does not count; the payment of 100 does.
+
+To compare with something computed, put the expression in brackets: `MUST payment (price PLUS 50)`.
+Without the brackets, `PLUS 50` would read as another argument of `payment`.
+
+When a name written as an argument of the action refers to a value defined at the top of the file, or imported, `l4 check` adds a note that says which one, and where it is defined.
+There is no note for a name that is the action itself, for an input or other local value, or for an expression in brackets, such as `(price PLUS 50)`.
+A name alone in brackets, ``(`standard deposit`)``, is the same as the name without them and draws the same note.
+The note asks for nothing.
+It is there so that a rule keeps meaning what it says if a file later defines a name that a placeholder was already using.
+If a placeholder was meant, choose a name that is not already taken.
+
+### EXACTLY (deprecated)
+
+`EXACTLY` before a name or an expression says to compare an event's value with it.
+`l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`) and says what to write instead: the name without the keyword, or the expression with its brackets.
+The rule means the same with the keyword as without it, except in the two cases at the end of this section.
+
+```l4
+MUST payment (EXACTLY price)   -- deprecated
+MUST payment price             -- means the same
+```
+
+The warning does not suggest dropping the keyword where that would change the rule.
+That is the case when the name refers to nothing in scope, so that without the keyword it would be a placeholder, and the case when the name is both a value and a constructor, so that without the keyword it would be the constructor.
+Fix the name there.
 
 ## RAND and ROR
 

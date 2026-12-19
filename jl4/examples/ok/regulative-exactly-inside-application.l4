@@ -1,0 +1,35 @@
+-- EXACTLY inside an expression that an action reads as an expression.
+--
+-- `pay (double (EXACTLY price))` is the application of a function, so the
+-- action's argument is read as an expression, and the `EXACTLY` is written in an
+-- argument of that application. The keyword is deprecated there as it is
+-- anywhere in an action: `l4 check` gives `lint/deprecated-exactly`, with the
+-- advice to write `price` in place of the `EXACTLY`.
+--
+-- The advice holds. The second rule is the first with the keyword dropped: it
+-- checks with no warning, and the same event fulfils both.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVEN x IS A NUMBER
+double x MEANS x TIMES 2
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`exactly inside an applied function` price MEANS
+    PARTY Buyer MUST pay (double (EXACTLY price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`the same without the keyword` price MEANS
+    PARTY Buyer MUST pay (double price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `exactly inside an applied function` 5 AT 0 WITH
+  PARTY Buyer DOES pay 10 AT 1
+
+#TRACE `the same without the keyword` 5 AT 0 WITH
+  PARTY Buyer DOES pay 10 AT 1

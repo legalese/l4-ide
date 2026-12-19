@@ -106,7 +106,7 @@ GIVEN price IS A NUMBER
 GIVETH A DEONTIC Party Action
 DECIDE `the buyer pays` IS
     PARTY Buyer
-    MUST  `pay` (EXACTLY price)
+    MUST  `pay` price
     WITHIN 30
     HENCE FULFILLED
     LEST  BREACH BY Buyer BECAUSE "the buyer did not pay within 30 days"
@@ -126,7 +126,8 @@ Each of these fails or reads wrong in a first draft. The slug after it is the se
 - After `IMPORT daydate`, a date is `Date 15 1 2025` (day, month, year) or `YMD 2025 1 15`. `Date` rolls an impossible date forward; `YMD` refuses it. `TODAY` needs a `TIMEZONE IS "…"` in scope. `reference/libraries/daydate#building-a-date`
 - `CONCAT` takes its strings after commas, `CONCAT "a", "b"`; it is not written between them. `reference/builtins#text`
 - A case the rules leave out is not `FALSE` and not zero. Write `REFUSE "reason"` as a definition of its own, named for what is not encoded, and use that name where the rule needs it. `reference/control-flow/REFUSE`
-- A duty's type is `DEONTIC Party Action`. An action is a constructor, applied without `WITH`. A plain name inside an action matches anything, so compare with `EXACTLY`. Every `LEST BREACH` gets a `BECAUSE "reason"`, and with `SHANT`, doing the action is the breach. `reference/regulative/PARTY`
+- A duty's type is `DEONTIC Party Action`. An action is a constructor, applied without `WITH`. Every `LEST BREACH` gets a `BECAUSE "reason"`, and with `SHANT`, doing the action is the breach. `reference/regulative/PARTY`
+- A name inside an action that already means something, such as an input, stands for that value, so only an event carrying it counts; a name nothing else uses matches anything. A computed value goes in brackets, `(price PLUS 50)`. `EXACTLY` is deprecated. `reference/regulative/consequences#a-name-in-an-action`
 - `@export` goes directly above the `GIVEN`, never between `GIVETH` and `DECIDE`. Only types with a JSON form cross it: not a function, an `EVENT` or a `DEONTIC`. `reference/errors#an-export-with-an-input-or-result-that-cannot-be-sent-yet`
 - A rule's `@nlg` goes after its name, or between the `GIVEN` block and the `DECIDE`; never above the `GIVEN`. `reference/syntax/nlg#where-to-put-it`
 

@@ -86,6 +86,7 @@ In each input position:
 - a value (`0`, `"Saturday"`, `TRUE`, `Water`, `EMPTY`) matches only that value;
 - the `GIVEN` name for that position matches anything;
 - any other name also matches anything, and stands for that input inside its own clause;
+- an expression in brackets, such as ``(`the threshold` PLUS 0)``, matches only an input equal to the value of the expression;
 - a constructor with an argument goes in parentheses: `(JUST a)`, `(x FOLLOWED BY rest)`.
 
 ```l4
@@ -98,6 +99,23 @@ DECIDE `parking fee` FALSE day        IS 10
 ```
 
 `` `parking fee` FALSE "Monday" `` gives `10`: the second clause does not match `"Monday"`, so the third is used.
+
+An expression in brackets is computed, and an input matches it when it is equal to the result:
+
+```l4
+`the threshold` MEANS 18
+
+GIVEN adult IS A BOOLEAN
+      age IS A NUMBER
+GIVETH A STRING
+DECIDE `age band` TRUE (`the threshold` PLUS 0) IS "at the threshold"
+DECIDE `age band` adult age IS "another age"
+```
+
+`` `age band` TRUE 18 `` gives `"at the threshold"`, and `` `age band` TRUE 17 `` gives `"another age"`.
+
+A name alone in brackets, ``(`the threshold`)``, is a new name, like a name without brackets, so it matches anything: with it in the first clause above, `` `age band` TRUE 17 `` gives `"at the threshold"`.
+To compare with a name, write `EXACTLY` before it: `` EXACTLY `the threshold` ``.
 
 The clauses mean the same as one `DECIDE` whose body is a [CONSIDER](../control-flow/CONSIDER.md) with one `WHEN` per clause; a clause that matches anything acts like `OTHERWISE`.
 

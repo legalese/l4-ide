@@ -55,6 +55,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
@@ -1071,6 +1074,272 @@ GIVETH A DEONTIC Party Action
 ```
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge` (defined at rent.l4:5:1-27)
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `rent.l4`:
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name written as an argument of an action refers to what it names when it names something in scope (see [A name in an action](../regulative/consequences.md#a-name-in-an-action)).
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
+An event matches the action only when its argument equals what the name refers to, and two functions cannot be compared, so no event could match.
+This error is the only one given for the mistake: the action expects a `NUMBER` there, but that is not reported as a second error.
+
+**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**A value that holds a function.** A value that holds a function cannot be compared either: a `LIST OF` functions, or a `MAYBE` of one, since comparing two lists compares their elements.
+The error is given once, and says that the type holds a function:
+
+```text
+This pins a value that cannot be compared.
+
+  `the steps` (defined at steps.l4:8:1-12)
+
+is of type
+
+  LIST OF FUNCTION FROM NUMBER TO NUMBER
+
+which holds a function. An action written with a value in it accepts only
+events carrying that same value, which means comparing the two, and a
+function cannot be compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+`l4 check` does not look inside a record: a rule that names a value of a record type with a function field checks, and the first `#TRACE` of it stops with "Trying to check equality on types that do not support it".
+
+**A function named in an action whose type has a type parameter.** Take this declaration:
+
+```l4
+DECLARE Act OF a IS ONE OF
+    hand  HAS item  IS AN a
+    handm HAS mitem IS A MAYBE OF a
+```
+
+and a rule whose `GIVETH` fills the type parameter with a function: `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER))`.
+`l4 check` does not refuse `MUST hand bump` or `MUST handm (JUST step)`, for lambdas `bump` and `step` defined below the rule.
+The rule checks, and its first `#TRACE` stops with the same message.
+So does a rule whose input has the rule's own type parameter as its type, such as `GIVEN a IS A TYPE` and `v IS AN a`, with `GIVETH A DEONTIC Actor (Act OF a)` and `MUST hand v`, when it is traced with a function.
+To write such a rule so that it works, name a placeholder that nothing else in scope uses: ``MUST hand `any function` `` checks, and a trace with any function fulfils it.
+Or give the `GIVETH` a type that holds a value, `Act OF NUMBER`, and apply the function in brackets: `MUST hand (bump 3)`, which requires the number that `bump 3` gives, and not `bump`.
+
+**A wrong value in an action whose type has a type parameter.** An argument that does not fit is reported at the argument, as [Argument of the wrong type](#argument-of-the-wrong-type): `label` in a field `IS A NUMBER`, or `price` itself in `handm`'s field `IS A MAYBE OF a`.
+If two fields have the same type parameter, as in `pair HAS x IS AN a, y IS AN a`, and two arguments disagree about it, the later one is reported: the `label` of `pair price label`.
+When the argument is a name, bare or in brackets, the message is one of its own: it says the name refers to something already in scope and does not fit there, and ends "There are two ways to fix this": if the thing the name names was meant, the action's type is wrong there, and if a name that stands for anything was meant, it needs a spelling nothing else is using.
+A literal, an expression or a name written with `EXACTLY`, such as `"x"`, `(LIST label)` or `(EXACTLY label)`, gets the plain message, "The first argument of function …" (or the second, and so on) "is expected to be of type", without them.
+A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported against the whole definition, without the two ways: `MUST hand price`, with `price MEANS 5`, is `check/type-mismatch` on the definition, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`", and so is `MUST handm (JUST price)`.
+When the first argument is the odd one out, both are reported: `pair label price`, with a `GIVETH` of `Act OF NUMBER`, draws the error on the definition and one at `price`, which is the right value.
+
+**Values that would compare, but are refused.** A value is refused when its type mentions a function only as a type parameter that no field uses: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
+So is a name whose declared type is a `MAYBE OF` a function and whose value is `NOTHING`.
+To name such a value, write the constructor out, without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+A value of a type that does not mention a function does not fit, and is an [Argument of the wrong type](#argument-of-the-wrong-type).
+
+A value whose type is not settled in the file is refused in the same way, though it would compare, when the action holds a function, or a type that holds one, where the value is written.
+These are `EXACTLY NOTHING` where the action holds a `MAYBE OF` a function, `EXACTLY (LIST)` in a `LIST OF` functions, a value of the file that works for any element type (`` `no items` MEANS EMPTY ``, with `GIVEN a IS A TYPE` and `GIVETH A LIST OF a`) where the action holds a `LIST OF` functions, and `EXACTLY None` of a type `Opt OF a` where it holds an `Opt OF` a function.
+Where the value cannot fit at all, as `EXACTLY NOTHING` cannot where the action holds a function itself, the error is [Argument of the wrong type](#argument-of-the-wrong-type).
+The bare constructor, `NOTHING`, `None` or `EMPTY` written without the keyword, is a constructor pattern and is not refused.
+
+**A name with no signature, defined below the rule.** A lambda or a constant that has no signature and is defined lower in the file than the rule is refused where the action holds a function.
+The error says what the value cannot be, in a message about the place it is written:
+
+```text
+This pins a value that cannot be compared.
+
+  bump (defined at later.l4:10:1-5)
+
+is written where the action holds a value of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+and a value of that type cannot be compared: it is, or holds, a function.
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two, so no event could ever match
+this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+The same error is given when such a name is part of a larger value: the first element of a `FOLLOWED BY` pattern, or its rest, a list or a `MAYBE` made of the name (`LIST bump`, `JUST bump`), or an argument of a constructor (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that type parameter).
+This holds where the rule's own action type says what the argument holds.
+It does not hold where the argument's type is a type parameter that only the rule's `GIVETH` fills: see "A function named in an action whose type has a type parameter" above.
+A value whose own type is fully known is judged by that type: a number written where the action holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
+A constant defined below the rule is refused with this message too, and not as a type mismatch, although a number can be compared: `MUST scale seven`, with `seven MEANS 7` below the rule.
+
+Where the action holds a number and the name is a lambda defined below the rule, the rule gives no sign that the name is a function.
+The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as [Argument of the wrong type](#argument-of-the-wrong-type).
+If an earlier rule has already used the lambda where the action holds a number, the messages at the lambda's definition, and at a later rule that uses it where the action holds a function, name that type, `NUMBER`, and not the lambda's own type.
+
+**A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
+The field is a placeholder where it is written, so the name's only other meaning is the function.
+A field spelled like a value, a constant of the file or an input of the rule, refers to that value instead, and a value that does not fit there is [Argument of the wrong type](#argument-of-the-wrong-type).
+With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
+When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
+
+```text
+This pins a value that cannot be compared.
+
+  max
+
+names each of these functions, and no function can be compared:
+
+  max (defined at prelude.l4:405:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
+  max (defined at prelude.l4:304:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+Give the placeholder a name that nothing else in scope uses.
+[A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
+The positions are those of the prelude's own source, and change when it does.
+
+Where the field's type is settled and holds no function, which is a number, a text, a date, a list or a `MAYBE` of such a type, or a record, whose fields are not looked into, a use of the refused name later in the same rule, in its `PROVIDED` or after `HENCE`, is a use of the placeholder, and draws no error of its own.
+This holds for any name refused here, whatever the function is: one the file defines, a rule's input, a `WHERE` local, or an imported one.
+A later use that leaves open whether the name means the placeholder or the function, such as an item of a `LIST` or the argument of a function that takes a value of any type, finds both and draws `check/ambiguous-identifier`.
+So does the same name in a later action under `HENCE` whose field holds a function: it is refused, and it finds the placeholder as well as the function.
+Where the field holds a function or a `LIST OF` functions, or its type is a type parameter of the action's type that no earlier argument of the same action has settled, the name is left as it was written, and a later use of it is the function, as it is anywhere else.
+The rule's `GIVETH` does not settle the type parameter for this, because the action is read before it: with `GIVETH A DEONTIC Actor (Act OF NUMBER)` and a function `count`, `MUST hand count` is not bound, and neither is `pair count 5`, while `pair 5 count` is.
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (defined at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** The note is information, and by itself the file checks; it can stand beside another error about the same name, such as [Argument of the wrong type](#argument-of-the-wrong-type) for a value that does not fit where it is written.
+A name written as an argument of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
+The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
+It is not given for a name that is the action itself, for an input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
+It is not given for a name that is ambiguous, or one that names a function, because each of those is an error of its own: see [Several definitions with the same name](#several-definitions-with-the-same-name) and [A function named in an action](#a-function-named-in-an-action).
+
+**What to do:** Nothing, if the rule says what you meant.
+If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
+[A name in an action](../regulative/consequences.md#a-name-in-an-action) says how a name in an action is read.
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+This form of the warning, which says to drop the keyword, is given only when nothing else is wrong with the action: its arguments and the elements of a `FOLLOWED BY` pattern must check, and so must the action's type.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit where it is written, you see only that error, and not this warning, for any `EXACTLY` in the action, whichever argument or element of a `FOLLOWED BY` pattern the error is in.
+An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not hide the warning.
+
+The warning has two other forms, for the two cases where dropping the keyword would change what the rule requires.
+Its first line is then `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by the reason.
+The first case is a name after `EXACTLY` that names nothing in scope, so that without the keyword it would be a new name that matches anything.
+Say what the name should refer to, or give the placeholder a spelling that says so.
+The second case is a name that is both a value and a constructor, so that without the keyword it would be the constructor.
+Rename one of the two, so that the name means one thing where it is written.
+The keyword can go after that.
+These two forms are given whatever else is wrong with what follows `EXACTLY`.
+The first stands beside the error `check/unknown-identifier` for the name.
+The second stands beside `check/ambiguous-identifier` when the constructor and the value have the same type, and alone when their types differ and the value is the one that fits.
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 

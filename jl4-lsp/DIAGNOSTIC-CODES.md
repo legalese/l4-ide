@@ -64,6 +64,7 @@ Its message names the one the author wrote.
 
 | Code                                     | Meaning                                                            |
 | ---------------------------------------- | ------------------------------------------------------------------ |
+| `check/action-pattern-not-comparable`    | An action pins a value that cannot be compared, e.g. a function.   |
 | `check/ambiguous-identifier`             | Several definitions fit this name, and none can be chosen.         |
 | `check/ambiguous-operator`               | Several types fit this operator, and none can be chosen.           |
 | `check/ambiguous-type`                   | Several types have this name, and none can be chosen.              |
@@ -95,15 +96,17 @@ Its message names the one the author wrote.
 
 ## lint/
 
-Warnings, except `lint/redundant-lang-en`, which is a hint.
+Warnings, except `lint/redundant-lang-en`, which is a hint, and `lint/action-pattern-reference`, which is Information.
 
 | Code                               | Source   | Meaning                                                     |
 | ---------------------------------- | -------- | ----------------------------------------------------------- |
+| `lint/action-pattern-reference`    | `check`  | A bare name in an action was read as a reference.           |
 | `lint/ambiguous-nlg`               | `parser` | Two `@nlg` in one language on one name.                     |
 | `lint/and-or-same-indentation`     | `linter` | AND and OR at one indentation.                              |
 | `lint/annotation-not-attached`     | `parser` | An `@nlg` attached to nothing.                              |
 | `lint/annotation-without-location` | `parser` | An annotation with no source location: a bug.               |
 | `lint/clause-arity-changed`        | `check`  | A definition after clauses that is not another clause.      |
+| `lint/deprecated-exactly`          | `check`  | An EXACTLY in an action, which is deprecated.               |
 | `lint/empty-nlg`                   | `parser` | An `@nlg` with no text.                                     |
 | `lint/export-untyped-given`        | `export` | An `@export` with a GIVEN that has no written type.         |
 | `lint/lang-overridden`             | `parser` | A `@lang` line that a later one overrides.                  |

@@ -1,0 +1,2 @@
+executing contract `exactly inside an applied function` with 5 at 0 with the following events: party `Buyer` did `pay` with 10 at 1
+executing contract `the same without the keyword` with 5 at 0 with the following events: party `Buyer` did `pay` with 10 at 1

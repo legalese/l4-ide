@@ -1,0 +1,35 @@
+-- A name in an action argument that is a field of the action and also a value
+-- of another type refers to the value, and the error is the one for a
+-- reference that does not fit its slot: `check/type-mismatch`, with its two
+-- corrections.
+--
+-- In an argument slot a field of the action is a placeholder, so it is not one
+-- of the meanings the reference resolves among. `amount` is a field of
+-- `deliver`, which holds a Thing, and the input of the rule, which is a
+-- NUMBER. `rate` is a field of `pay`, which holds a NUMBER, and a text defined
+-- at the top of the file. Neither is reported as an ambiguity between the field
+-- and the value, which would list the field as a meaning the reference has.
+--
+-- The second rule draws the note that `rate` refers to the text beside the
+-- error, since the reference itself checks.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Thing IS ONE OF
+    Widget
+
+DECLARE Action IS ONE OF
+    deliver HAS amount IS A Thing
+    pay     HAS rate IS A NUMBER
+
+rate MEANS "high"
+
+GIVEN amount IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`input of another type` amount MEANS
+    PARTY Buyer MUST deliver amount WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constant of another type` MEANS
+    PARTY Buyer MUST pay rate WITHIN 30 HENCE FULFILLED LEST BREACH

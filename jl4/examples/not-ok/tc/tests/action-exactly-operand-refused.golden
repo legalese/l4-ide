@@ -1,0 +1,164 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 37:42-37:46
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      rate
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      rate (defined at action-exactly-operand-refused.l4:30:1-5) of type FUNCTION FROM NUMBER TO NUMBER
+      rate (defined at action-exactly-operand-refused.l4:25:20-24) of type FUNCTION FROM Action TO NUMBER
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 41:37-41:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      fee (defined at action-exactly-operand-refused.l4:33:1-4)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 46:28-46:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      pay (defined at action-exactly-operand-refused.l4:26:5-10)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      STRING
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 51:29-51:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+
+      price
+
+    in place of the EXACTLY and this rule means exactly what it means now.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 55:29-55:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+
+    What follows it does not name anything in scope. Written without the
+    keyword it would not be a reference at all: it would be a brand new
+    name, and a new name in an action matches anything. So removing the
+    keyword would change what this rule requires.
+
+    Say what the name should refer to, or -- if a placeholder really is
+    what you want -- give it a spelling that says so.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 55:37-55:44
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      nothing
+
+    which I have inferred to be of type: 
+
+      NUMBER
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 60:30-60:66
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      deliver (defined at action-exactly-operand-refused.l4:27:5-12)
+
+    is expected to be of type
+
+      LIST OF NUMBER
+
+    but is here of type
+
+      LIST OF STRING
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 65:32-65:39
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-exactly
+  Message:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+
+      count
+
+    in place of the EXACTLY and this rule means exactly what it means now.
+
+File: action-exactly-operand-refused.l4
+  Hidden: no
+  Range: 70:30-70:82
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      deliver (defined at action-exactly-operand-refused.l4:27:5-12)
+
+    is expected to be of type
+
+      LIST OF NUMBER
+
+    but is here of type
+
+      LIST OF STRING

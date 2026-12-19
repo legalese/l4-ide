@@ -4,6 +4,7 @@
 -- Integration tests that require mlir-opt / wasmtime are separate.
 module Main (main) where
 
+import Control.Monad (when)
 import qualified Data.Text as Text
 import System.Exit (ExitCode (..), exitFailure, exitSuccess)
 import System.Directory (findExecutable)
@@ -23,7 +24,8 @@ import L4.MLIR.Dialect.SCF
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Lower (lowerProgramWithInfo, lowerProgramWithDiagnostics)
 import L4.MLIR.Pipeline (compileToMLIR)
-import L4.MLIR.Schema (bundleExports, applyDiagnostics, encodeBundle)
+import L4.MLIR.Schema (DeonticExpr (..), bundleExports, applyDiagnostics, encodeBundle, patternToDeonticExpr)
+import L4.Syntax (Decide (..), Deonton (..), Expr (..), Module (..), RAction (..), Section (..), TopDecl (..))
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -59,6 +61,7 @@ main = do
     , test "@export ASSUMEs become args"       testExportAssumePromotion
     , test "internal callers fill via extern"  testInternalCallFillsAssumes
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
+    , test "an action that names an input maps as the name" testActionNamingAnInput
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
@@ -203,6 +206,24 @@ main = do
     , test "fnValue node + enter_fn/exit_fn"   testTraceFnValueAndContext
     , test "NOT-range disambiguation"          testTraceNotRangeDisambiguation
     , test "returnType enriched from EntityInfo" testReturnTypeEnrichedFromEntityInfo
+    , test "EXACTLY CONSIDER → supported:false"  $
+        testComputedPatternUnsupported []
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` MEANS"
+          , "  CONSIDER n"
+          , "    WHEN EXACTLY 3 THEN 6"
+          , "    OTHERWISE 0" ]
+    , test "bracketed-expression CONSIDER → supported:false" $
+        testComputedPatternUnsupported [ "`the limit` MEANS 5", "" ]
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` MEANS"
+          , "  CONSIDER n"
+          , "    WHEN (`the limit` PLUS 1) THEN 6"
+          , "    OTHERWISE 0" ]
+    , test "a computed pattern in the last branch → supported:false" $
+        testComputedPatternUnsupported [ "`the limit` MEANS 5", "" ]
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` MEANS"
+          , "  CONSIDER n"
+          , "    WHEN 4 THEN 5"
+          , "    WHEN (`the limit` PLUS 1) THEN 6" ]
     ]
   if and results
     then do
@@ -995,6 +1016,80 @@ testInternalCallFillsAssumes = do
           && T.isInfixOf "func.call @is_adult" mlir
       && Text.isInfixOf "arith.cmpf" mlir
 
+-- | An action that is a name of an input of the rule is a reference, and it
+-- maps as the name does: a parameter reference, as a 'PatVar' does. An @EXACTLY@
+-- before the name is the same pinned name. A name that is only an action stays a
+-- bare name. A name of a value the file defines is rule source, since the
+-- runtime would look a parameter reference for it up in the arguments and not
+-- find it. An action that carries a pinned name or expression is rule source,
+-- spelled as the command line spells it.
+--
+-- Contract rules are left out of a bundle, so this goes through
+-- 'patternToDeonticExpr' itself.
+testActionNamingAnInput :: IO Bool
+testActionNamingAnInput =
+  case checkWithImportsAndUri emptyVFS "main" source of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let MkModule _ _ (MkSection _ _ _ decls) = r.tcdModule
+              got = [ patternToDeonticExpr (`elem` ["chosen", "price"]) pat
+                    | Decide _ (MkDecide _ _ _ (Regulative _ (MkDeonton _ _ (MkAction _ _ pat _) _ _ _))) <- decls
+                    ]
+              want =
+                [ DEParam "chosen"
+                , DEParam "chosen"
+                , DEName "pay"
+                , DELiteral "payment price"
+                , DELiteral "payment (price PLUS 50)"
+                , DELiteral "fixed"
+                ]
+          when (got /= want) $
+            putStrLn $ "\n    expected " <> show want <> "\n    got      " <> show got
+          pure (got == want)
+  where
+    source = T.unlines
+      [ "DECLARE Party IS ONE OF Buyer"
+      , "DECLARE Act IS ONE OF"
+      , "  pay"
+      , "  payment HAS amount IS A NUMBER"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input` chosen MEANS"
+      , "  PARTY Buyer MUST chosen WITHIN 1"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`pins an input` chosen MEANS"
+      , "  PARTY Buyer MUST (EXACTLY chosen) WITHIN 1"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an action` MEANS"
+      , "  PARTY Buyer MUST pay WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment price WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`brackets an expression in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment (price PLUS 50) WITHIN 1"
+      , ""
+      , "fixed MEANS pay"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names a value of the file` MEANS"
+      , "  PARTY Buyer MUST fixed WITHIN 1"
+      ]
+
 -- | When the @export-ed function's parameter type is DECLAREd in an
 -- IMPORTed module (not in the main file), the schema must still expand
 -- the record's fields. Regression test for the ASEAN Cosmetic Directive
@@ -1032,6 +1127,30 @@ testSchemaUsesImportedDeclares = do
             && T.isInfixOf "\"propertyOrder\"" json
       unless ok $
         putStrLn $ "\n    schema missing imported fields. got:\n    " <> T.unpack json
+      pure ok
+  where
+    unless b act = if b then pure () else act
+
+-- | A @CONSIDER@ whose @WHEN@ compares the scrutinee with a computed value,
+-- written @EXACTLY expr@ or as an expression in brackets (both parse to
+-- 'PatExpr'), cannot be evaluated as a guard by the WASM backend. It used to
+-- always match (return @trueI1@) and ship as @supported: true@, so every input
+-- took that branch; now the enclosing function is flagged @supported: false@,
+-- so the proxy routes it to a fallback evaluator. The first argument is what
+-- the file has above the exported rule, the second the rule, from its @GIVEN@.
+testComputedPatternUnsupported :: [T.Text] -> [T.Text] -> IO Bool
+testComputedPatternUnsupported before body = do
+  let src = T.unlines (before <> ("@export Compute" : body))
+  case schemaWithDiagnostics src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck failed: " <> show errs
+      pure False
+    Right json -> do
+      let ok = T.isInfixOf "\"supported\":false" json
+            && T.isInfixOf "computed-expression pattern" json
+      unless ok $
+        putStrLn $ "\n    expected supported:false for the computed pattern. got:\n    "
+          <> T.unpack (T.take 600 json)
       pure ok
   where
     unless b act = if b then pure () else act
