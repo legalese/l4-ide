@@ -43,6 +43,7 @@ import LSP.L4.Rules
 
 import qualified Hover
 import qualified KeywordList
+import qualified LtsList
 import qualified SemanticTokens
 
 main :: IO ()
@@ -121,6 +122,7 @@ main = do
     describe "lsp" $ SemanticTokens.semanticTokenTests evalConfig semanticTokenFiles examplesRoot
     describe "lsp hover" $ Hover.hoverTests evalConfig hoverFiles examplesRoot
     KeywordList.keywordListTests dataDir
+    describe "l4 lts" LtsList.spec
   where
     tests evalConfig (tcOk, nlgOk) files root =
       forM_ files $ \inputFile -> do

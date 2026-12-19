@@ -1,0 +1,50 @@
+`no subletting` — before anything has happened, the clock stands at 0 (the #TRACE on line 27)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant SHANT sublet — in force until 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - nothing happens by 30 (the clock reaches 31) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does sublet now (at 0) → then:
+          · Tenant MUST `pay damages` — due within 10 from now
+
+  Next deadline: 30 (Tenant: sublet)
+
+  Steps, in order:
+    at —: Tenant (as written; not yet resolved) SHANT — no more events; still waiting
+
+`no subletting` — after 1 event, the clock stands at 5 (the #TRACE on line 30)
+    PARTY Tenant DOES sublet AT 5
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay damages` — due by 15 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Tenant does `pay damages` now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 15 (the clock reaches 16) → Tenant is in breach: MUST `pay damages` was due by 15; the clock reached 16 without it
+
+  Next deadline: 15 (Tenant: `pay damages`)
+
+  Steps, in order:
+    at 5: Tenant does sublet at 5; Tenant SHANT — done; on to the fallback
+    at 5: Tenant (as written; not yet resolved) MUST — no more events; still waiting
+
+`no subletting` — after 1 event, the clock stands at 31 (the #TRACE on line 34)
+    WAITUNTIL OF 31
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 0: the clock runs to 31 with nothing happening; Tenant (as written; not yet resolved) SHANT — deadline 30 passed without the act; on to what follows
+
+`no subletting, no remedy` — after 1 event, the clock stands at 5 (the #TRACE on line 38)
+    PARTY Tenant DOES sublet AT 5
+  Standing: BREACHED — Tenant is in breach: did what MUST NOT be done — sublet, at 5.
+
+  Steps, in order:
+    at 5: Tenant does sublet at 5; Tenant SHANT — done; that is a breach

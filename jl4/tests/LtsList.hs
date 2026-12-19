@@ -1,0 +1,192 @@
+-- | @l4 lts@'s output over the corpus, pinned byte for byte.
+--
+-- What the goldens are for, beyond "it still prints the same":
+--
+-- * @contracts@ is the classic corpus file: a live position whose only act is
+--   a bare pattern BINDER — @PARTY B MUST return@, where @return@ names
+--   nothing the file declares — so it is where the list has to say that ANY
+--   act by B discharges the contract, and two explicit breaches.
+-- * @obligation@, @prohibition@, @permission@, @compound@ and @branch@ are one
+--   fixture for each shape of rule the list reads: an obligation with its
+--   consequence and its fallback, a prohibition respected and violated, a
+--   permission unused, @RAND@ and @ROR@ at each of their positions, and a
+--   consequence chosen by @BRANCH@.
+-- * @compound@ also holds the two shapes that tried the what-if hardest: a
+--   condition the tenant's act fails beside an old match on the other side, and
+--   an @ROR@ whose alternatives each declare a breach, which the evaluator
+--   leaves unreduced.
+-- * @out-of-order@ is a trace whose events are not in time order, which the
+--   machine reads as written; @named-clock@ is one whose start and last event
+--   are stamped by a name, which the list asks the evaluator to work out.
+-- * @named-deadline@ is the limit: a deadline written as a name is not known
+--   before an event makes the machine work it out, and the list says so.
+--
+-- Two properties over all of them. The step log changes no result: the machine
+-- is run over every file of the corpus and of the documentation that holds a
+-- @#TRACE@, with the log on and with it off, and each directive prints the
+-- same.
+-- And the default output names no Haskell constructor. A reader who does not program does not know what a
+-- @ValObligation@ is, and the golden alone would not notice if one crept in.
+module LtsList (spec) where
+
+import Base
+import qualified Base.Text as Text
+import qualified Data.Aeson.Encode.Pretty as AesonPretty
+import qualified Data.ByteString.Lazy as BL
+import qualified Data.Text.Encoding as Text
+import System.Directory (doesDirectoryExist, listDirectory)
+import System.FilePath ((</>), takeExtension)
+import Test.Hspec
+import Test.Hspec.Golden
+
+import L4.API.VirtualFS (checkWithImports, emptyVFS, TypeCheckWithDepsResult (..))
+import L4.EvaluateLazy
+  ( execEvalModuleWithDeonticLog
+  , execEvalModuleWithEnv
+  , prettyEvalDirectiveResult
+  , resolveEvalConfig
+  )
+import L4.EvaluateLazy.Machine (emptyEnvironment)
+import L4.Lts.List
+import L4.Lts.WhatIf (Rig (..), tracesOf)
+import L4.TracePolicy (apiDefaultPolicy)
+
+import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+
+import qualified Paths_jl4
+
+fixedNow :: UTCTime
+fixedNow = UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0)
+
+-- | Where a case's source lives. The golden is named for the stem, under
+-- @examples/lts/expected/@.
+data Case = MkCase
+  { csStem   :: String
+  , csSource :: FilePath -> FilePath
+    -- ^ the source, given the @jl4@ data dir
+  }
+
+-- | The classic corpus file, which the property below reads.
+contractsCase :: Case
+contractsCase = MkCase "contracts" (\ d -> d </> "examples" </> "ok" </> "contracts.l4")
+
+cases :: [Case]
+cases =
+  [ contractsCase
+  , MkCase "obligation" (\ d -> d </> "examples" </> "lts" </> "obligation.l4")
+  , MkCase "prohibition" (\ d -> d </> "examples" </> "lts" </> "prohibition.l4")
+  , MkCase "permission" (\ d -> d </> "examples" </> "lts" </> "permission.l4")
+  , MkCase "compound" (\ d -> d </> "examples" </> "lts" </> "compound.l4")
+  , MkCase "branch" (\ d -> d </> "examples" </> "lts" </> "branch.l4")
+  , MkCase "named-deadline" (\ d -> d </> "examples" </> "lts" </> "named-deadline.l4")
+  , MkCase "out-of-order" (\ d -> d </> "examples" </> "lts" </> "out-of-order.l4")
+  , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4")
+  ]
+
+-- | Every @.l4@ file under a directory, in a stable order.
+l4FilesUnder :: FilePath -> IO [FilePath]
+l4FilesUnder dir = do
+  entries <- sort <$> listDirectory dir
+  fmap concat $ for entries \ e -> do
+    let path = dir </> e
+    isDir <- doesDirectoryExist path
+    if isDir then l4FilesUnder path else pure [ path | takeExtension path == ".l4" ]
+
+-- | The reports of a case, in order.
+reportsOf :: Case -> IO [TraceReport]
+reportsOf c = do
+  dataDir <- Paths_jl4.getDataDir
+  src <- Text.readFile (c.csSource dataDir)
+  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+  r <- case checkWithImports emptyVFS src of
+    Left errs -> fail (c.csStem <> ": typecheck failed: " <> show errs)
+    Right r -> pure r
+  let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
+  fmap catMaybes $ for (tracesOf r.tcdModule) \ tr -> reportOf rig tr
+
+goldenOf :: String -> String -> Text -> IO (Golden Text)
+goldenOf stem ext output = do
+  dataDir <- Paths_jl4.getDataDir
+  let root = dataDir </> "examples" </> "lts" </> "expected"
+  pure Golden
+    { output = output
+    , encodePretty = Text.unpack
+    , writeToFile = Text.writeFile
+    , readFromFile = Text.readFile
+    , goldenFile = root </> (stem <> ext)
+    , actualFile = Just (root </> (stem <> ext <> ".actual"))
+    , failFirstTime = True
+    }
+
+-- | Constructor names a reader must never see. Every 'StepOutcome', 'Branch',
+-- 'NormPlacement', 'Verdict' and value constructor the list renders from; if a
+-- new one is added to the back end, add it here.
+constructorNames :: [Text]
+constructorNames =
+  [ "Waiting", "PartyMismatch", "ActionMismatch", "GuardFailed", "Matched", "Expired", "Breached"
+  , "Joined", "ToHence", "ToLest", "ToBreach"
+  , "Created", "InEffect", "Violated", "Lapsed", "UnreducedBreaches"
+  , "Discharging", "Breaching", "BreachingUnreduced", "Advancing", "PassedOver", "Untried", "AllBreached"
+  , "GuardFalse", "WrongAct", "WrongParty", "NoTaker"
+  , "ValObligation", "ValBreached", "ValFulfilled", "ValROp"
+  , "DeadlineMissed", "ExplicitBreach", "MkBlame", "MkBlameEntry", "KnownParty", "UnforcedParty"
+  , "UnforcedDeadline", "NoDeadline", "Remaining"
+  , "neverMatches", "NEVERMATCHES"
+  ]
+
+spec :: Spec
+spec = do
+  describe "golden" $ forM_ cases \ c -> do
+    it (c.csStem <> " lists to stable text (with the step log)") $ do
+      reports <- reportsOf c
+      goldenOf c.csStem ".txt" (Text.intercalate "\n" (map (renderReport True) reports))
+
+    it (c.csStem <> " lists to stable JSON (with the step log)") $ do
+      reports <- reportsOf c
+      let cfg = AesonPretty.defConfig {AesonPretty.confIndent = AesonPretty.Spaces 2, AesonPretty.confCompare = compare}
+          bytes = AesonPretty.encodePretty' cfg (map (reportJson True) reports)
+      goldenOf c.csStem ".json" (Text.decodeUtf8 (BL.toStrict bytes) <> "\n")
+
+  describe "the step log changes no result" $
+    it "gives every directive of every corpus and doc file that holds a #TRACE the same result with the log on as off" $ do
+      dataDir <- Paths_jl4.getDataDir
+      cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+      found <- fmap concat $ for [dataDir </> "examples", dataDir </> ".." </> "doc"] l4FilesUnder
+      files <- fmap catMaybes $ for found \ f -> do
+        src <- Text.readFile f
+        -- a file that asks the network, or reads the environment, is not run
+        pure if "#TRACE" `Text.isInfixOf` src && not (any (`Text.isInfixOf` src) ["FETCH", "POST", "ENV"]) then Just (f, src) else Nothing
+      -- the harness must have found the corpus, or the property says nothing
+      length files `shouldSatisfy` (>= 25)
+      forM_ files \ (f, src) -> do
+        r <- case checkWithImports emptyVFS src of
+          Left errs -> fail (f <> ": typecheck failed: " <> show errs)
+          Right r -> pure r
+        (_, plain) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+        (_, logged) <- execEvalModuleWithDeonticLog cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+        (f, map (prettyEvalDirectiveResult . fst) logged) `shouldBe` (f, map prettyEvalDirectiveResult plain)
+
+  describe "the text names no constructor" $ forM_ cases \ c ->
+    it c.csStem $ do
+      reports <- reportsOf c
+      let txt = Text.intercalate "\n" (map (renderReport True) reports)
+          -- a plain substring search: the names are capitalised and the
+          -- prose is not, so "Expired" is caught and "expired" is allowed
+          hits = [ n | n <- constructorNames, n `Text.isInfixOf` txt ]
+      hits `shouldBe` []
+
+  describe "contracts: a live position" $
+    it "the first trace owes B a return, lists the tick as breaching and ANY act by B as discharging" $ do
+      reports <- reportsOf contractsCase
+      case reports of
+        (rp : _) -> do
+          rp.rpStanding `shouldBe` InProgress
+          rp.rpClock `shouldBe` Just 10
+          fmap fst rp.rpNext `shouldBe` Just 14
+          let txt = renderReport False rp
+          txt `shouldSatisfy` Text.isInfixOf "B MUST return — due by 14 (4 from now)"
+          txt `shouldSatisfy` Text.isInfixOf "B does anything now (at 10) → fulfilled"
+          txt `shouldSatisfy` Text.isInfixOf "this obligation's pattern matches any act by B: the rule binds `return` rather than naming an act"
+          txt `shouldSatisfy` Text.isInfixOf "the verdict above is one act's, not the set's: `return` = delivery was replayed, and another member may end elsewhere"
+          txt `shouldNotSatisfy` Text.isInfixOf "What could not be tried:"
+        [] -> expectationFailure "no reports"

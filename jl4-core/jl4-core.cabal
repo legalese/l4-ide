@@ -124,6 +124,7 @@ library
     L4.EvaluateLazy
     L4.EvaluateLazy.Machine
     L4.EvaluateLazy.ContractFrame
+    L4.EvaluateLazy.DeonticStep
     L4.EvaluateLazy.Exceptions
     L4.EvaluateLazy.GraphViz2
     L4.EvaluateLazy.GraphVizOptions
@@ -141,6 +142,9 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Lts.List
+    L4.Lts.Marking
+    L4.Lts.WhatIf
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Mixfix
@@ -241,6 +245,12 @@ test-suite jl4-core-test
     ProveSampleSpec
     ProveSmtSpec
     SafetySpec
+    ContractSource
+    LtsTestSupport
+    DeonticStepSpec
+    LtsMarkingSpec
+    LtsWhatIfSpec
+    LtsListSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

@@ -79,6 +79,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 import qualified RunConfigSpec
 import CliTest.Common
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.Lts as Lts
 import qualified CliTest.Prove as Prove
 import qualified CliTest.Report as Report
 import qualified CliTest.Verify as Verify
@@ -779,6 +780,8 @@ spec bin = do
       sout `shouldSatisfy` ("batch" `isInfixOf`)
       sout `shouldSatisfy` ("trace" `isInfixOf`)
       sout `shouldSatisfy` ("state-graph" `isInfixOf`)
+      -- as a command, on a line of its own: the word alone is in "#EVAL results"
+      sout `shouldSatisfy` any ("  lts " `isPrefixOf`) . lines
       sout `shouldSatisfy` ("nlg" `isInfixOf`)
 
   describe "l4 deploy / redeploy / undeploy / deployments (no network)" $ do
@@ -5429,6 +5432,7 @@ spec bin = do
   Prove.spec bin
   Verify.spec bin
   Coverage.spec bin
+  Lts.spec bin
   buildVersionSpec bin
   buildIdentitySpec
 
