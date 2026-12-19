@@ -5,9 +5,10 @@ module BundleStoreSpec (spec) where
 import Test.Hspec
 
 import BundleStore
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.Async (concurrently, forConcurrently)
 import Control.Exception (SomeException, finally, try)
-import Control.Monad (forM_)
+import Control.Monad (forM, forM_)
 import Data.Aeson (Value, eitherDecodeFileStrict', encode, encodeFile, object, (.=))
 import qualified Data.ByteString as BS
 import Data.List (isSuffixOf)
@@ -15,8 +16,11 @@ import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
-import System.Directory (doesDirectoryExist, doesFileExist, createDirectoryIfMissing, listDirectory, removePathForcibly)
+import Data.Time (addUTCTime, getCurrentTime)
+import Logging (Logger, newLoggerTo)
+import System.Directory (doesDirectoryExist, doesFileExist, createDirectoryIfMissing, listDirectory, removePathForcibly, setModificationTime)
 import System.FilePath ((</>))
+import System.IO (IOMode (WriteMode), hClose, openFile)
 import System.IO.Temp (createTempDirectory, getCanonicalTemporaryDirectory)
 
 import TestStoreDir (withStoreDir)
@@ -67,11 +71,15 @@ spec = describe "BundleStore" do
     describe "isSafeDeploymentId" do
       it "accepts a plain name, as the API's own ids are" \_ -> do
         mapM_ (\p -> (p, isSafeDeploymentId p) `shouldBe` (p, True))
-          ["a", "my-deploy_1", "0b1d5c7e-2f4a-4a8e-9c3d-6e7f8a9b0c1d", "a.b"]
+          ["a", "my-deploy_1", "0b1d5c7e-2f4a-4a8e-9c3d-6e7f8a9b0c1d", "a.b", "tmp", "a.tmp.b", "a.tmpx"]
 
       it "refuses an id that is not one plain path component" \_ -> do
         mapM_ (\p -> (p, isSafeDeploymentId p) `shouldBe` (p, False))
           ["", ".", "..", "../x", "a/b", "a/", "/abs", "//abs", "\\rooted", "a\\b", "C:", "c:x", "a\0b"]
+
+      it "refuses a temporary directory's name, which is never a deployment" \_ -> do
+        mapM_ (\p -> (p, isSafeDeploymentId p) `shouldBe` (p, False))
+          [".tmp", "a.tmp", "a.0b1d5c7e-2f4a-4a8e-9c3d-6e7f8a9b0c1d.tmp"]
 
     describe "saveBundle and loadBundle" do
       it "round-trips sources and metadata" \store -> do
@@ -113,6 +121,24 @@ spec = describe "BundleStore" do
         loadedMeta.smDeploymentVersion `shouldBe` Just "1.0.0"
         loadedMeta.smDescription `shouldBe` Just "intended use"
 
+      it "leaves no temporary directory behind" \store -> do
+        saveBundle store "once" (Map.singleton "main.l4" "DECIDE f IS TRUE") someMeta
+        saveBundle store "once" (Map.singleton "main.l4" "DECIDE f IS FALSE") someMeta
+        listDirectory store.storePath `shouldReturn` ["once"]
+
+      it "puts concurrent deploys of one id in place, each in a directory of its own" \store -> do
+        let bundles = [Map.singleton "main.l4" (Text.pack ("DECIDE f IS " <> show i)) | i <- [1 .. 4 :: Int]]
+        dones <- forM bundles \srcs -> do
+          done <- newEmptyMVar
+          _ <- forkIO (try (saveBundle store "same" srcs someMeta) >>= putMVar done)
+          pure done
+        results <- mapM takeMVar dones
+        [show e | Left (e :: SomeException) <- results] `shouldBe` []
+        -- the last one in place wins, whole: its sources are one bundle's
+        (loaded, _) <- loadBundle store "same"
+        loaded `shouldSatisfy` (`elem` bundles)
+        listDirectory store.storePath `shouldReturn` ["same"]
+
       it "overwrites existing deployment atomically" \store -> do
         let sources1 = Map.singleton "main.l4" "DECIDE f IS TRUE"
             sources2 = Map.singleton "main.l4" "DECIDE f IS FALSE"
@@ -124,14 +150,14 @@ spec = describe "BundleStore" do
         loadedSources `shouldBe` sources2
         loadedMeta.smVersion `shouldBe` "v2"
 
-      -- Regression for smucclaw/l4-ide#850. The tmp staging dir name is
-      -- deterministic (@<id>.tmp@), so an interrupted deploy can leave a stale
-      -- staging dir behind — the nginx `requires` restart cascade during
-      -- `nixos-rebuild switch` is exactly such an interruption. If the next
-      -- deploy does not clean that dir first, it writes the NEW sources on top
-      -- of the stale ones and the atomic swap installs the MERGED result; a
-      -- recompile then picks up the stale src/l4 copy and fails import
-      -- resolution while still reporting the deployment as "ready".
+      -- Regression for smucclaw/l4-ide#850. The tmp staging dir name used to
+      -- be deterministic (@<id>.tmp@), so an interrupted deploy could leave a
+      -- stale staging dir behind (the nginx `requires` restart cascade during
+      -- `nixos-rebuild switch` is exactly such an interruption), and the next
+      -- deploy wrote the NEW sources on top of the stale ones; the atomic swap
+      -- then installed the MERGED result. Each deploy now writes into a
+      -- temporary directory of its own ('newTmpDirName'), so a leftover
+      -- @<id>.tmp@ is never written into; 'cleanupStore' removes it later.
       it "cleans a leftover tmp staging dir so a redeploy replaces, not merges (smucclaw/l4-ide#850)" \store -> do
         let deployId = "ifema-cross-defaults"
             staleTmpSources =
@@ -142,7 +168,7 @@ spec = describe "BundleStore" do
               ]
             meta = StoredMetadata "v1" "2025-01-01T00:00:00Z" Nothing Nothing Nothing
         -- Simulate the leftover from an interrupted previous deploy: an old
-        -- src/l4 file staged in the reused tmp dir that was never swapped in.
+        -- src/l4 file staged in a tmp dir that was never swapped in.
         createDirectoryIfMissing True (staleTmpSources </> "src" </> "l4")
         writeFile (staleTmpSources </> "src" </> "l4" </> "find-cross-defaults.l4")
           "IMPORT ifema-definitions\nDECIDE f IS TRUE"
@@ -198,6 +224,60 @@ spec = describe "BundleStore" do
         deployIds <- listDeployments store
         deployIds `shouldBe` []
 
+      it "skips a temporary directory, even one that holds a metadata.json already" \store -> do
+        saveBundle store "deploy-a" (Map.singleton "a.l4" "DECIDE a IS TRUE") someMeta
+        tmpName <- newTmpDirName "deploy-b"
+        createDirectoryIfMissing True (store.storePath </> tmpName </> "sources")
+        encodeFile (store.storePath </> tmpName </> "metadata.json") someMeta
+        listDeployments store `shouldReturn` ["deploy-a"]
+
+    describe "newTmpDirName" do
+      it "gives two deploys of the same id two names, each a temporary name and no deployment id" \_ -> do
+        a <- newTmpDirName "same"
+        b <- newTmpDirName "same"
+        a `shouldNotBe` b
+        forM_ [a, b] \n -> do
+          n `shouldSatisfy` List.isPrefixOf "same."
+          n `shouldSatisfy` isTmpName
+          isSafeDeploymentId (Text.pack n) `shouldBe` False
+
+    describe "staleTmpAge" do
+      it "is ten minutes at least, and twice the compile timeout and five minutes more for a long one" \_ -> do
+        map staleTmpAge [-1, 0, 60, 120, 150, 600] `shouldBe` [600, 600, 600, 600, 600, 1500]
+
+    describe "cleanupStore" do
+      it "removes an old temporary directory, and keeps a recent one and every deployment" \store -> do
+        let root = store.storePath
+            maxAge = staleTmpAge 60
+        saveBundle store "old-deploy" (Map.singleton "main.l4" "DECIDE f IS TRUE") someMeta
+        oldTmp <- newTmpDirName "crashed"
+        recentTmp <- newTmpDirName "in-progress"
+        forM_ [oldTmp, recentTmp] \n -> do
+          createDirectoryIfMissing True (root </> n </> "sources")
+          writeFile (root </> n </> "sources" </> "main.l4") "DECIDE f IS TRUE"
+        -- set last: writing into a directory moves its modification time
+        now <- getCurrentTime
+        let longAgo = addUTCTime (negate (maxAge + 60)) now
+        setModificationTime (root </> oldTmp) longAgo
+        setModificationTime (root </> "old-deploy") longAgo
+        withQuietLogger \logger -> cleanupStore logger maxAge store
+        doesDirectoryExist (root </> oldTmp) `shouldReturn` False
+        doesDirectoryExist (root </> recentTmp) `shouldReturn` True
+        (srcs, _) <- loadBundle store "old-deploy"
+        Map.keys srcs `shouldBe` ["main.l4"]
+
+      it "removes the recent one at a later start, once it is old" \store -> do
+        let root = store.storePath
+            maxAge = staleTmpAge 60
+        tmpName <- newTmpDirName "crashed"
+        createDirectoryIfMissing True (root </> tmpName </> "sources")
+        withQuietLogger \logger -> cleanupStore logger maxAge store
+        doesDirectoryExist (root </> tmpName) `shouldReturn` True
+        now <- getCurrentTime
+        setModificationTime (root </> tmpName) (addUTCTime (negate (maxAge + 1)) now)
+        withQuietLogger \logger -> cleanupStore logger maxAge store
+        doesDirectoryExist (root </> tmpName) `shouldReturn` False
+
     describe "deleteBundle" do
       it "removes a deployment from disk" \store -> do
         let meta = StoredMetadata "v1" "2025-01-01T00:00:00Z" Nothing Nothing Nothing
@@ -213,6 +293,19 @@ spec = describe "BundleStore" do
         ok `shouldBe` True
 
   idsOutsideTheStore
+
+-- | Metadata for a bundle whose metadata does not matter to the test.
+someMeta :: StoredMetadata
+someMeta = StoredMetadata "v1" "2025-01-01T00:00:00Z" Nothing Nothing Nothing
+
+-- | A logger that writes to a file of its own, out of the test's output.
+withQuietLogger :: (Logger -> IO a) -> IO a
+withQuietLogger act = do
+  tmp <- getCanonicalTemporaryDirectory
+  dir <- createTempDirectory tmp "jl4-bundle-store-spec-log"
+  (do h <- openFile (dir </> "service.jsonl") WriteMode
+      (newLoggerTo h False >>= act) `finally` hClose h)
+    `finally` removePathForcibly dir
 
 -- | Create a temp store, run the test, then clean up.
 withTempStore :: (BundleStore -> IO ()) -> IO ()

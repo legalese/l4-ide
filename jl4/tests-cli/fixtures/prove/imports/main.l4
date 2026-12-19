@@ -1,0 +1,6 @@
+-- An #ASSERT that reads an ASSUME of an imported file. The replay gives values
+-- to the ASSUMEs of the file it was asked about only, so this is unknown, and
+-- the reason says so.
+IMPORT limits
+
+#ASSERT `the cap` AT LEAST 0

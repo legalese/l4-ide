@@ -1,0 +1,11 @@
+-- At x = 0 the second guard raises, but the first has already decided: the
+-- rule gives 1 there. No combination of the two conditions holds that input,
+-- so the decision is not covered, rather than its x = 0 rows called
+-- impossible.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`split` x MEANS
+  BRANCH
+    IF x EQUALS 0 THEN 1
+    IF 10 / x GREATER THAN 2 THEN 2
+    OTHERWISE 3

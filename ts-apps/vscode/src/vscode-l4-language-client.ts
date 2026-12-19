@@ -1,4 +1,8 @@
-import { LanguageClient, Disposable } from 'vscode-languageclient/node.js'
+import {
+  LanguageClient,
+  Disposable,
+  type CancellationToken,
+} from 'vscode-languageclient/node.js'
 import { type L4RpcRequestType, L4LanguageClient } from 'jl4-client-rpc'
 
 export class VSCodeL4LanguageClient implements L4LanguageClient {
@@ -25,11 +29,16 @@ export class VSCodeL4LanguageClient implements L4LanguageClient {
     return this.client.start()
   }
 
+  /** With a `token`, cancelling it sends `$/cancelRequest`; the request
+   *  then rejects with the server's RequestCancelled error. */
   async sendRequest<P extends object, R>(
     type: L4RpcRequestType<P, R>,
-    params: P
+    params: P,
+    token?: CancellationToken
   ): Promise<R | null> {
-    return this.client.sendRequest(type.method, params)
+    return token
+      ? this.client.sendRequest(type.method, params, token)
+      : this.client.sendRequest(type.method, params)
   }
 
   onNotification(

@@ -4,12 +4,13 @@
 -- over a module that imports a library whose rules call the rules of a library
 -- THAT library imports (smucclaw/l4-ide#1116, review of its fix).
 --
--- 'l4Eval' evaluates each resolved import on its own, over an empty
--- environment ('L4.API.evaluateImports'), and gives the module the union of what
--- they made. Each import's rules therefore close over the import's own
--- definitions and the initial environment, and over nothing of what it imports.
--- @excel-date@ imports @daydate@, and its @`Excel 1900 epoch days`@ calls
--- @Day@, a rule of @daydate@.
+-- 'l4Eval' evaluates each resolved import on top of the imports it has itself
+-- ('L4.API.evaluateImports', main's #829, carried by the sync of 2026-12-19),
+-- and gives the module the union of what they made. Until that sync it
+-- evaluated each import on its own, over an empty environment, so that each
+-- import's rules closed over nothing of what it imports; the measurements below
+-- are of that form. @excel-date@ imports @daydate@, and its
+-- @`Excel 1900 epoch days`@ calls @Day@, a rule of @daydate@.
 --
 -- Measured 2026-11-26, with the module below:
 --

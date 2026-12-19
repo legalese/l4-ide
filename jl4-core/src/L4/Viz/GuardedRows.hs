@@ -204,10 +204,14 @@ exclusive a b = case (a, b) of
 
 -- | @BRANCH@ short-circuits; the And\/Or expansion does not. Expanding a chain whose
 -- guards perform I\/O would therefore change how often the effect runs, so bail.
+-- The type checker turns @FETCH e@ into a call of the @fetch@ builtin, so a
+-- checked expression has that call where the parser had a 'Fetch' node.
 hasEffectfulNode :: Expr Resolved -> Bool
 hasEffectfulNode = anyOf cosmosExpr $ \case
   Fetch {} -> True
   Post {}  -> True
+  App _ r _ -> getUnique r `elem` [TC.fetchUnique, TC.postUnique]
+  Var _ r -> getUnique r `elem` [TC.fetchUnique, TC.postUnique]
   _        -> False
 
 -- | Is this body a literal @TRUE@ \/ @FALSE@? Drives the two collapses that make the

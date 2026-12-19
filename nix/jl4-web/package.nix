@@ -39,10 +39,6 @@ buildNpmPackage rec {
 
     pushd ./ts-shared
 
-    pushd ./type-utils
-    npm run build
-    popd
-
     pushd ./viz-expr
     npm run build
     popd
@@ -56,10 +52,6 @@ buildNpmPackage rec {
     popd
 
     pushd ./l4-highlight
-    npm run build
-    popd
-
-    pushd ./layout-ir
     npm run build
     popd
 

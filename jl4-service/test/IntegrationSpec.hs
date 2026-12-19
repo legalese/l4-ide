@@ -63,7 +63,7 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
 import TestStoreDir (withStoreDir)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
@@ -1781,6 +1781,86 @@ spec = describe "integration" do
           Nothing -> expectationFailure ("Failed to decode batch response: " <> show (responseBody resp))
           Just batch -> map (\c -> c.presumed) batch.cases `shouldBe` [["has capacity"], []]
 
+  describe "a BOOLEAN ASSUME left uncertain on the wrapper path (smucclaw/l4-ide#992)" do
+    -- A {} anywhere in a request sends it through the generated wrapper.
+    -- The missing GIVEN BOOLEANs are tested under "missing BOOLEAN on the
+    -- wrapper path" above.
+    let uncertain = Aeson.object []
+
+    -- This pins the answer, not the wrapper's binding for the ASSUME. The
+    -- wrapper binds an ASSUME with a LET around the call, and that LET never
+    -- reaches the rule's body: the rule reads the module's own ASSUME, so
+    -- evaluation stops on it whatever the LET binds. A value supplied for an
+    -- ASSUME is ignored on this path for the same reason; that is not fixed
+    -- here. 'evaluateDirectAST' in Backend/Jl4.hs explains why the direct
+    -- path binds ASSUMEs around the inlined body instead.
+    it "refuses, naming the rule's own ASSUME, when a BOOLEAN ASSUME is left uncertain" do
+      withServiceFromSources "w1-assume" [("eligible.l4", assumeBooleanJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "w1-assume" "eligible"
+          (Aeson.object
+            [ "arguments" Aeson..= Aeson.object
+                [ "is resident" Aeson..= True
+                , "has criminal record" Aeson..= uncertain
+                ]
+            ])
+        assertStopsOn resp "has criminal record"
+        responseBody resp `shouldNotSatisfy` (BS8.isInfixOf "(not supplied)" . LBS.toStrict)
+
+  describe "an input name that needs backticks but has no space, on the wrapper path" do
+    -- The wrapper names its own variables after each input (supplied_<name>,
+    -- unwrapped_<name>, converted_<name>) and binds an ASSUME under its own
+    -- name. Each must be backticked whenever it is not a plain identifier,
+    -- not only when it contains a space: `LET supplied_self-employed =` does
+    -- not parse, so every wrapper request to such a rule failed.
+    let uncertain = Aeson.object []
+        taxDue args = Aeson.object [ "arguments" Aeson..= Aeson.object (("unused flag" Aeson..= uncertain) : args) ]
+        income = "net-income" Aeson..= (1000 :: Int)
+        filed = "filing-date" Aeson..= ("2025-01-31" :: Text)
+
+    it "answers when the hyphenated BOOLEAN, NUMBER and DATE are supplied" do
+      withServiceFromSources "hy-all" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-all" "tax%20due" $
+          taxDue ["self-employed" Aeson..= True, income, filed]
+        resp `shouldCarry` Answers (Aeson.Number 100)
+
+    it "stops and names a hyphenated BOOLEAN that is left out" do
+      withServiceFromSources "hy-bool" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-bool" "tax%20due" $ taxDue [income, filed]
+        assertStopsOn resp "self-employed (not supplied)"
+
+    -- On this path a missing NUMBER is named by the decoder, as for any input
+    -- (the limits in jl4-service/README.md); main's wrapper gives the direct
+    -- path's message instead.
+    it "names a hyphenated NUMBER that is left out" do
+      withServiceFromSources "hy-num" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-num" "tax%20due" $
+          taxDue ["self-employed" Aeson..= True, filed]
+        resp `shouldCarry` Refuses "Missing required field 'net-income'"
+
+    it "stops and names a hyphenated BOOLEAN ASSUME that is left uncertain" do
+      withServiceFromSources "hy-assume" [("eligible.l4", hyphenatedAssumeJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-assume" "eligible" $ Aeson.object
+          [ "arguments" Aeson..= Aeson.object
+              [ "is resident" Aeson..= True, "unused flag" Aeson..= uncertain, "on-record" Aeson..= uncertain ] ]
+        assertStopsOn resp "on-record"
+
+    -- `on-motorway` is read by the rule, and the input beside it carries the
+    -- {} that sends the request through the wrapper.
+    it "answers when a hyphenated BOOLEAN that the rule reads is supplied, true or false" do
+      withServiceFromSources "hy-motorway" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        let call onMotorway = evalFunction baseUrl mgr "hy-motorway" "speed%20limit" $ Aeson.object
+              [ "arguments" Aeson..= Aeson.object [ "on-motorway" Aeson..= (onMotorway :: Bool), "unused flag" Aeson..= uncertain ] ]
+        on <- call True
+        on `shouldCarry` Answers (Aeson.Number 70)
+        off <- call False
+        off `shouldCarry` Answers (Aeson.Number 30)
+
+    it "stops and names a hyphenated BOOLEAN that the rule reads and the request leaves out" do
+      withServiceFromSources "hy-motorway-missing" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-motorway-missing" "speed%20limit" $ Aeson.object
+          [ "arguments" Aeson..= Aeson.object [ "unused flag" Aeson..= uncertain ] ]
+        assertStopsOn resp "on-motorway (not supplied)"
+
   describe "field name sanitization (hyphen remapping)" do
     it "accepts hyphenated field names and hyphenated function name in URL" do
       withServiceFromSources "hyphen-eval" [("spaced.l4", spacedFieldsJL4)] \baseUrl mgr -> do
@@ -3416,8 +3496,9 @@ spec = describe "integration" do
     -- A rule written as DECIDE clauses is the same rule as the CONSIDER
     -- it stands for, so its plan and its ladder must be the same: the same
     -- inputs, the same questions, the same nodes. Compared whole, modulo the
-    -- numbering of nodes ('withoutNodeIds'), so that a clause group drawn as
-    -- one leaf that asks nothing (or one that names a generated binding) fails.
+    -- numbering of nodes and the head as written ('withoutNodeIds'), so that a
+    -- clause group drawn as one leaf that asks nothing (or one that names a
+    -- generated binding) fails.
     describe "a BOOLEAN rule written as DECIDE clauses" do
       let sameAsHandWritten :: Text -> Text -> Text -> SpecWith ()
           sameAsHandWritten name clauses hand =
@@ -8162,6 +8243,15 @@ assertNotSupplied resp name =
     other ->
       expectationFailure ("Expected evaluation to stop on " <> show name <> ", got: " <> show other)
 
+-- | Assert an evaluation stopped, with a message that names the given term.
+assertStopsOn :: Response LBS.ByteString -> Text -> IO ()
+assertStopsOn resp term =
+  case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+    Just (SimpleError (InterpreterError msg)) ->
+      msg `shouldSatisfy` Text.isInfixOf ("`" <> term <> "`")
+    other ->
+      expectationFailure ("Expected evaluation to stop on " <> show term <> ", got: " <> show other)
+
 -- | Poll a deployment until its status is "ready", with a timeout in seconds.
 pollUntilReady :: String -> Manager -> String -> Int -> IO ()
 pollUntilReady baseUrl mgr deployId timeoutSec = go timeoutSec
@@ -8427,12 +8517,15 @@ testOptions = Options
 
 -- | A JSON answer without the numbers the visualizer gave its nodes: the
 -- @id@ and @unique@ fields, the per-node @impact@ table keyed by them, and the
--- document version. What is left is the shape of the answer and its atom ids.
+-- document version; and without the ladder's @head@, the rule's head as written,
+-- which clauses and the CONSIDER they stand for write differently, and its
+-- @line@, where the rule starts. What is left is the shape of the answer and
+-- its atom ids.
 withoutNodeIds :: Aeson.Value -> Aeson.Value
 withoutNodeIds = \case
   Aeson.Object o ->
     Aeson.Object (Aeson.KeyMap.map withoutNodeIds
-      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId"]) o))
+      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head", "line"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
 

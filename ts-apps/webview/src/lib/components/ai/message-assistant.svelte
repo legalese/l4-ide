@@ -168,7 +168,8 @@
      *  post-creation; opening it shows the new content as a plain
      *  editor tab — no diff). For `edited` it points at the FIRST
      *  edit call in the turn, so the applied-diff view shows the
-     *  full turn-wide delta rather than just the last edit. */
+     *  full turn-wide delta rather than just the last edit. A move's
+     *  two rows share one. */
     callId: string
   }
   const fileChanges = $derived.by<FileChange[]>(() => {
@@ -193,12 +194,18 @@
     }
     type Touch = { path: string; kind: 'created' | 'edited' | 'deleted' }
     /** The files a finished call changed: one `path` for create / edit
-     *  / delete; a copy's `to`, and for a move also its `from`. */
-    function touches(name: string, argsJson: string): Touch[] {
+     *  / delete; a copy's `to`, and for a move also its `from`; the copy
+     *  a Word review wrote. */
+    function touches(
+      name: string,
+      argsJson: string,
+      result: string | undefined
+    ): Touch[] {
       let a: {
         path?: string
         from?: string
         to?: string
+        output?: string
         overwrite?: boolean
         deleteSource?: boolean
       }
@@ -212,6 +219,21 @@
       if (name === 'fs__edit_file') return one('edited')
       if (name === 'fs__create_file') return one('created')
       if (name === 'fs__delete_file') return one('deleted')
+      if (name === 'docx__review' || name === 'docx__create') {
+        // The file its result says it wrote: a taken name gets a `-N`.
+        // Without a result, the name it asked for.
+        const wrote = /^Wrote (.+?\.docx): /im.exec(result ?? '')?.[1]
+        const out =
+          name === 'docx__create'
+            ? (wrote ?? a.path)
+            : (wrote ??
+              a.output ??
+              a.path?.replace(
+                /(\.docx)?$/i,
+                (ext) => `-reviewed${ext || '.docx'}`
+              ))
+        return out ? [{ path: out, kind: 'created' }] : []
+      }
       if (name !== 'fs__copy_file' || !a.to) return []
       const out: Touch[] = [
         { path: a.to, kind: a.overwrite ? 'edited' : 'created' },
@@ -224,7 +246,11 @@
     for (const b of blocks) {
       if (b.kind !== 'tool-call' || b.call.status !== 'done') continue
       const call = b.call
-      for (const { path, kind } of touches(call.name, call.argsJson)) {
+      for (const { path, kind } of touches(
+        call.name,
+        call.argsJson,
+        call.result
+      )) {
         let state = byPath.get(path)
         if (!state) {
           state = {
@@ -437,7 +463,9 @@
             {@render filesAction?.()}
           </div>
           <ul class="review-list">
-            {#each fileChanges as change (change.callId)}
+            <!-- Keyed by path: one row per path, while a move's two rows
+                 (its source and its target) share a call id. -->
+            {#each fileChanges as change (change.path)}
               <li class="review-row">
                 <span class="review-action review-action-{change.action}"
                   >{change.action}</span

@@ -32,6 +32,9 @@ Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in sep
 Edit `skills/<name>/` here.
 The entries under `.claude/skills/` are symlinks.
 The plugin is published from `plugins/l4-computational-law/` on `main`, and `legalese/legal-formalization-resources` lists it from there (its PR #24).
+In this tree, since the sync of `main` into `unstable` (#1121), that folder is kept by hand and not generated from `skills/`: the generator refuses it, because its `README.md` lacks the notice described below.
+A release zips `writing-l4-rules.skill` and `l4-plugin.zip` from that folder, and `encoding-a-subject.skill` from `skills/` (`.github/workflows/main-tag.yml`).
+The two copies of `writing-l4-rules` differ (`skills/` has the longer `SKILL.md` and a `references/` folder), so an edit under `skills/writing-l4-rules/` reaches no release until it is carried into `plugins/l4-computational-law/skills/writing-l4-rules/`.
 Thomas ruled on 2026-12-18 that no bundle is generated into that repository any more: `etc/build-plugin-bundle.mjs` refuses an output directory or a `--marketplace-root` in a git clone of it, before it writes anything.
 The generator empties its output directory except for `.git` and does not keep anything else you put there, so regenerating in place deletes your own files too: name only a directory it generated, never the clone's root.
 Before it deletes anything it refuses an output path that contains `..` or is a symbolic link, and, when `--marketplace-root` is given, one that does not lie inside the marketplace root once both paths are resolved.

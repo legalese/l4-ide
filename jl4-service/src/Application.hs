@@ -131,7 +131,7 @@ defaultMain = do
   logInfo logger "Initializing bundle store"
     [("path", toJSON storePath)]
   store <- BundleStore.initStore storePath
-  BundleStore.cleanupStore logger store
+  BundleStore.cleanupStore logger (BundleStore.staleTmpAge options.compileTimeout) store
 
   -- The instance ledger's store (OPERATIONAL-LOWERING-SPEC §3.7) is chosen
   -- here, so a misconfiguration stops the service at start. It is opened by

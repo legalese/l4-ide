@@ -17,6 +17,10 @@ module TestData (
   assumeParamJL4,
   assumeHelperJL4,
   refuseJL4,
+  assumeBooleanJL4,
+  hyphenatedInputsJL4,
+  hyphenatedAssumeJL4,
+  hyphenatedMotorwayJL4,
   importedRecordDeclJL4,
   importedRecordMainJL4,
   dnfBlowupJL4,
@@ -2363,4 +2367,64 @@ fib n MEANS IF n < 2 THEN n ELSE fib (n MINUS 1) PLUS fib (n MINUS 2)
 GIVEN k IS A NUMBER
 GIVETH A NUMBER
 `big then rate` MEANS fib k PLUS `the rate`
+|]
+
+-- | A BOOLEAN that is an ASSUME rather than a GIVEN. The wrapper binds it with
+-- a LET around the call, which does not reach the rule's body.
+assumeBooleanJL4 :: Text
+assumeBooleanJL4 =
+  [i|
+ASSUME `has criminal record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `has criminal record`
+|]
+
+-- | Inputs whose names need backticks but contain no space. The wrapper names
+-- its own variables after each input (`supplied_<name>`, `unwrapped_<name>`,
+-- `converted_<name>`), so each of those must be backticked as well.
+hyphenatedInputsJL4 :: Text
+hyphenatedInputsJL4 =
+  [i|
+@export default tax due
+GIVEN `self-employed` IS A BOOLEAN
+      `net-income`    IS A NUMBER
+      `filing-date`   IS A DATE
+      `unused flag`   IS A BOOLEAN
+GIVETH A NUMBER
+`tax due` MEANS
+    IF   `self-employed`
+    THEN `net-income` / 10
+    ELSE 0
+|]
+
+-- | A BOOLEAN ASSUME whose name needs backticks but contains no space.
+hyphenatedAssumeJL4 :: Text
+hyphenatedAssumeJL4 =
+  [i|
+ASSUME `on-record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `on-record`
+|]
+
+-- | A BOOLEAN input whose name needs backticks but contains no space, in a
+-- function whose answer depends on it. A @{}@ on the other input sends the
+-- request through the generated wrapper.
+hyphenatedMotorwayJL4 :: Text
+hyphenatedMotorwayJL4 =
+  [i|
+@export default speed limit
+GIVEN `on-motorway` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A NUMBER
+`speed limit` MEANS
+    IF   `on-motorway`
+    THEN 70
+    ELSE 30
 |]
