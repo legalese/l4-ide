@@ -6,6 +6,12 @@ use it. It also holds the _Wizard_, which asks a rule's questions one at a time.
 
 ![a ladder with a CONSIDER](./images-for-docs/ladder.png)
 
+> **Status, 2026-12-19.** This page describes the renderer as it runs on `main`.
+> On `unstable`, since the sync of `main` (legalese/l4-ide#1121), the language server sends it a different tree, and some of what follows does not happen:
+> no code lens opens the _Wizard_; a `CONSIDER` arrives as rows, one per case, so there are no case chips, no lanes and no _no answer_ at a case with no branch;
+> a call of another rule is a closed box, never a frame drawn open; and the header does not show the rule's head as written, so Cmd/Ctrl-click on it does nothing.
+> The code for all of these is kept for a later port; until then, read the rows of the tables below that mention them as describing `main`.
+
 ## Reading a ladder
 
 | On the picture                        | In the rule                                                |
