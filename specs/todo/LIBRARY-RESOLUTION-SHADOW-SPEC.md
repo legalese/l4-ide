@@ -48,8 +48,8 @@
 > **Amended 2026-11-21 — capitals count in a module name (§11).** Built on branch
 > `fix/import-case-1080`, on `unstable` since #856 (2026-11-22) and not on `main`:
 > every tier matches a module name exactly, where the folder tiers used to
-> accept any capitalisation on a case-insensitive disk. Its rulings are Meng's,
-> of 2026-12-19 (§11.3, §11.4).
+> accept any capitalisation on a case-insensitive disk. Its rulings are in §11.3
+> and §11.4, each with who ruled it and when.
 
 **Status:** Implemented on branch (2026-07)
 **Author:** Meng Wong, with analysis from Claude
@@ -528,15 +528,15 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
 
 ### 11.3 Rulings
 
-- **C1 = exact case on every tier, plus a hint in the not-found error**, and fix `jl4/experiments/carInsurance.l4:2` in the same branch: option C of the #1080 design, which is not this spec's Option C (the `--library-path` flag of §4). Ruled by Meng 2026-12-19, as part of C4.
+- **C1 = exact case on every tier, plus a hint in the not-found error**, and fix `jl4/experiments/carInsurance.l4:2` in the same branch: option C of the #1080 design, which is not this spec's Option C (the `--library-path` flag of §4). Ruled by Meng 2026-12-19, with C4 and the choices in §11.4.
   Measured: P1, P2, P4, P6 to P10 above, and the sweep in §11.5, which finds `carInsurance.l4` the only tracked file the rule changes.
   The hint is one line, second in the message, only when a module of nearly that name is visible:
   ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``
   With several: ``Capital letters count in a module name: `dayDate` is a different name from each of these. Did you mean one of: `DayDate`, `daydate`?``
   When a name offered differs by more than capitals (§11.2): ``Module names must match exactly, letter for letter: `strasse` and `straße` are different names. Did you mean `straße`?``
-- **C2 = the hint on every surface**: the CLI and the language server, the web playground (its in-browser checker, `l4Check`, through `checkWithImportsLocated`) and `jl4-service`. Ruled by Meng 2026-12-19, as part of C4.
+- **C2 = the hint where each host can show it**: the CLI and the language server, so the editor and the REPL, and the web playground (its in-browser checker, `l4Check`, through `checkWithImportsLocated`); in `jl4-service` it is the `hint` field of the operator's `WARN` line, which the deploying client does not see. Ruled by Meng 2026-12-19, with C4 and the choices in §11.4.
   The core owns the comparison and the sentence (`ModuleNameCase`), and each host supplies only the names it can see.
-- **C3 = warn when a variant above the winner is skipped**, even when the import resolves (P12), once per configuration per session, like the shadow warning, naming the skipped file. Ruled by Meng 2026-12-19, as part of C4.
+- **C3 = warn when a variant above the winner is skipped**, even when the import resolves (P12), once per configuration per session, like the shadow warning, naming the skipped file. Ruled by Meng 2026-12-19, with C4 and the choices in §11.4.
   Its text, for P12:
   ``Warning | [Import Resolution] `IMPORT math` did not use `Math.l4` beside the importing file, because capital letters count in a module name: `Math` and `math` are different names.``
   ``It used the standard library's `math` instead.``
@@ -552,8 +552,8 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
 - **C6 = this section is the owning record**, and `specs/as-built/import-resolution.md` says where the rule stands relative to `main`. Ruled by Meng 2026-12-19, as condition 2 of C4.
 - **C7 = the skipped-variant warning in the editor**: published as a Warning diagnostic on the `IMPORT` line, with the log line's text. Ruled by Meng 2026-12-19; its own commit, which reverts alone.
   `GetImports` publishes it on every check, from `ImportOutcome.skippedCaseVariantWarning`, so it is never given for an `IMPORT` inside the embedded library (§11.4), and it is pinned by `jl4-lsp/test/SkippedVariantDiagnosticSpec.hs` (P12's text and range, the text for `Math.l4` writing `IMPORT math`, and two controls).
-  Because the command line runs the same rule and prints every diagnostic, `l4 check` prints it too, after the log line, and `--json` carries one more `diagnostics` entry (measured on P12); keeping it out of the command line would need the rule to know its host (ruled by Meng 2026-12-19).
-  The log line is kept everywhere it is written, once per session (ruled by Meng 2026-12-19), because `jl4-repl` by default shows log lines and not diagnostics; the cost is that `l4 check` prints the warning more than once (§11.7).
+  Because the command line runs the same rule and prints every diagnostic, `l4 check` prints it too, after the log line, and `--json` carries one more `diagnostics` entry (measured on P12); that they print it twice is ruled by Meng 2026-12-19 (§11.7), and keeping it out of the command line would need the rule to know its host.
+  The log line is kept, once per configuration per session (§11.7), because `jl4-repl` by default shows log lines and not diagnostics; the cost is that `l4 check` prints the warning more than once (§11.7).
 
 **C8 = the case rule in the `writing-l4-rules` skill**: one paragraph under "Imports" in `skills/writing-l4-rules/SKILL.md`, saying that a module name is written with its file's exact capitals, that the error names the spelling when the capitals are all that is wrong, and which `l4` and language-server binaries that holds for; in this repository only, on the condition that the `legalese/l4-plugin` bundle is not regenerated here and `etc/build-plugin-bundle.mjs` is not run, since GM takes the regeneration to Meng separately. Ruled (GM, 2026-11-21), not assumed.
 
@@ -670,7 +670,7 @@ Each is ruled as built.
 - **`l4 check` and `l4 run` print the skipped-variant warning twice**: once as the log line, and once as the diagnostic, in the block of diagnostics the command line prints.
   Measured 2026-11-22 UTC on HFS+, under `sandbox-exec` with the network denied, with an `l4` built from this branch merged with `unstable` at a12991789, which carries the fix for printing a diagnostic more than once (smucclaw/l4-ide#1082): P12 prints it twice under `l4 check` and under `l4 run`, and `l4 check --json` has 2 `diagnostics` entries, each carrying it once; with nothing else wrong (`IMPORT math` and `#EVAL 1 PLUS 1` beside `Math.l4`), the same, and all three exit 0.
   Before that merge, this branch alone printed it 3 times for P12 (the log line, then a block each time the file's diagnostics changed, the second added by the checker's error), and `--json` had 3 entries, measured 2026-11-21 UTC.
-  The log line is kept (ruled by Meng 2026-12-19) because the REPL shows nothing else: `jl4-repl` shows only log lines at Warning and above unless started with `--verbose` (`jl4-repl/app/Main.hs`, its recorder's filter), and a host with no editor prints its diagnostics as a log line at Info (`LogDiagsDiffButNoLspEnv`, `jl4-lsp/src/LSP/Core/Shake.hs`); measured the same day, and again on 2026-11-22 UTC with the merged build, for P12 and for `Math.l4` writing `IMPORT math`, the REPL printed the log line and no diagnostic. The editor shows the diagnostic in its list of problems and the log line only in its output channel, since the server logs to stderr (`jl4-lsp/app/Server.hs`; read, not measured). `l4 batch` shows neither for a file that checks: the row's `diagnostics` is empty and nothing else is printed (measured).
+  The log line is kept because the REPL shows nothing else: `jl4-repl` shows only log lines at Warning and above unless started with `--verbose` (`jl4-repl/app/Main.hs`, its recorder's filter), and a host with no editor prints its diagnostics as a log line at Info (`LogDiagsDiffButNoLspEnv`, `jl4-lsp/src/LSP/Core/Shake.hs`); measured the same day, and again on 2026-11-22 UTC with the merged build, for P12 and for `Math.l4` writing `IMPORT math`, the REPL printed the log line and no diagnostic. The editor shows the diagnostic in its list of problems and the log line only in its output channel, since the server logs to stderr (`jl4-lsp/app/Server.hs`; read, not measured). `l4 batch` shows neither for a file that checks: the row's `diagnostics` is empty and nothing else is printed (measured).
   Ruled by Meng 2026-12-19: the log line is kept everywhere, as today, and not dropped on the hosts that show the diagnostic (`l4 check`, `l4 run`, the editor).
 - **The Unicode residual** of C5.
 
@@ -682,11 +682,12 @@ Ruled by Meng 2026-12-19: a file whose import has errors is not evaluated at all
 The alternative, to evaluate the file and answer each line that reads a name from the broken module with a plain error that names that module, is not built and was not chosen.
 `doc/reference/errors/README.md`, "An imported module has errors", says what each command does.
 
-Ruled by Meng 2026-12-19: where nothing is evaluated for that reason, the decision graph says why, in "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.", and the REPL names the module, and for a module that `:import` added says that `:reset` removes it.
-The port to `main` also tells the REPL's user to start it again once the module is fixed, because `main` lacks #878; `unstable` has #878, which makes `:reload` and `:reset` read the files again, and its message has no such advice.
+Ruled by Meng 2026-12-19: where nothing is evaluated for that reason, the decision graph says why, in "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it."
+The REPL names the module, and for a module that `:import` added says that `:reset` removes it.
+The port to `main` also tells the REPL's user to start it again once the module is fixed, which Meng ruled on the same day for `main`, because `main` lacks #878; `unstable` has #878, which makes `:reload` and `:reset` read the files again, and its message has no such advice.
 
-Ruled by Meng 2026-12-19: `jl4-service` keeps the wrapper's read of the directive results straight from the heap (`evaluateModule` in `jl4-service/src/Backend/Jl4.hs`).
+Until the change below lands, `jl4-service` keeps the wrapper's read of the directive results straight from the heap (`evaluateModule` in `jl4-service/src/Backend/Jl4.hs`).
 A bundle posted straight to `/deployments` whose imported module's only errors are names it reads and never declares is therefore still deployed, because the deploy tolerates those errors, and a call that reads such a name still answers `Internal error: ... is not in scope.`
 That is the service's behaviour from before #877, not a gap #877 opens.
-A separate change on `unstable` is to answer one plain 422 that names the name and its module for every call that reaches a name the deploy tolerated as out of scope, in the file itself or in an import, with no refusal at deploy, in keeping with the ruling of 2026-10-12 on an `IMPORT` that resolves to nothing (§10).
-It is not built, and its wording and code are left to that change.
+Ruled by Meng 2026-12-19: the port to `main` keeps the service as `main` has it, and a separate change on `unstable`, carried to `main` later, answers one plain 422 that names the name and its module for every call that reaches a name the deploy tolerated as out of scope, in the file itself or in an import, with no refusal at deploy, in keeping with the ruling of 2026-10-12 on an `IMPORT` that resolves to nothing (§10).
+It is not built; its wording and code come back to Meng to rule when that change is made.
