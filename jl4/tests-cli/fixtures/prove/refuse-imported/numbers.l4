@@ -1,0 +1,31 @@
+-- A REFUSE reached through a rule of an imported file, and through a chain of rules, two levels deep, in the file being proved
+-- and across the import. Each claim without a premise that excludes the refusal is unknown, saying where and what the rule said;
+-- with one it is proved or, where it is false at a point that refuses nothing, refuted.
+IMPORT reflibn
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`level one` n MEANS IF n AT LEAST 0 THEN n ELSE REFUSE "level one has no answer below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`level two` n MEANS `level one` n PLUS 1
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`level three` n MEANS `level two` n TIMES 2
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT `level three` n AT LEAST 2
+#ASSERT (n AT LEAST 0) IMPLIES `level three` n AT LEAST 2
+#ASSERT (n AT LEAST 0) IMPLIES `level three` n GREATER THAN 2
+
+#ASSERT `the root twice` n AT LEAST 0
+#ASSERT (n AT LEAST 0) IMPLIES `the root twice` n EQUALS n PLUS n
+#ASSERT (n AT LEAST 0) IMPLIES `the root twice` n EQUALS n
+
+#ASSERT (`the pair` n)'s second GREATER THAN (`the pair` n)'s first
+#ASSERT (n AT LEAST 0) IMPLIES (`the pair` n)'s second GREATER THAN (`the pair` n)'s first
+#ASSERT (n AT LEAST 0) IMPLIES (`the pair` n)'s second EQUALS (`the pair` n)'s first

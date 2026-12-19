@@ -1,5 +1,5 @@
 -- A rule of one's own in an imported file whose answer is a REFUSE of a DATE, as the library's `YMD`
--- has one. (In the file being proved the same rule is unknown, out of fragment.)
+-- has one.
 IMPORT daydate
 
 GIVETH A DATE

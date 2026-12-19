@@ -1,0 +1,16 @@
+-- Rules of one's own in an imported file that refuse, of a number and of a record, and a rule that calls one of them.
+DECLARE Pair
+  HAS first  IS A NUMBER
+      second IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the root` n MEANS IF n AT LEAST 0 THEN n ELSE REFUSE "the library has no root of a number below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the root twice` n MEANS `the root` n PLUS `the root` n
+
+GIVEN n IS A NUMBER
+GIVETH A Pair
+`the pair` n MEANS IF n AT LEAST 0 THEN Pair n (n PLUS 1) ELSE REFUSE "the library has no pair of a number below 0"

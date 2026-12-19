@@ -1412,7 +1412,7 @@ A trace in which the Passenger takes the replacement sailing and nobody demands 
 
 **Nothing asserts a non-dominator automatically today.**
 `l4 state-graph` prints the answer and exits 0 (`jl4/app/L4/Cli/StateGraph.hs:106-108`), the directives are five, `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE` and `#ASSERT` (`jl4-core/src/L4/Lexer.hs:102-109`), and a grep for imports of `L4.StateGraph.Dominators` over every `.hs` file finds that print, the DOT drawing code and the module's own test (`jl4-core/test/DominatorsSpec.hs`), and nothing that checks.
-Nor does `l4 prove`, which refuses regulative rules (`jl4/app/L4/Cli/Prove.hs:118`).
+Nor does `l4 prove`, which refuses regulative rules (`jl4/app/L4/Cli/Prove.hs:118-119`).
 So the check is a CLI run whose printed output an encoder, or a test script, reads, with the two traces beside it.
 A script has to fail closed on each of these:
 

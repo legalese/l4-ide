@@ -1,7 +1,7 @@
--- A REFUSE in the file being proved, in five shapes, and the reason `l4 prove` gives for each. Each claim is unknown, out of fragment.
--- Where the lowering stops at a REFUSE it cannot lower (a date refused with an input, a refusal in a branch, a refusal of a number)
--- the reason is only "this kind of expression". Where it gets past one (a rule of no inputs that is a REFUSE of a DATE lowers to a
--- placeholder) or never reads one (a refusal in a local that nothing uses), the check of the file names it ("refuses: ...").
+-- A REFUSE in the file being proved, in five shapes. A claim that reaches the refusal is unknown, saying where and what the
+-- rule said, and not refuted there; one whose premises keep it from the refusal, or that has the refusal in a local that nothing
+-- uses, is proved.
+-- (Before a REFUSE was lowered each of the five was unknown, out of fragment.)
 IMPORT daydate
 
 GIVETH A DATE

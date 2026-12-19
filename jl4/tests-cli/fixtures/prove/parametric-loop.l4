@@ -1,0 +1,12 @@
+-- A type that takes a parameter and holds an instance of itself, with no other form, cannot be written for the solver; the reason names the
+-- instance, with the arguments it was given (Loop OF NUMBER, Loop OF (MAYBE OF BOOLEAN)), where it once named "?".
+DECLARE Loop a
+  HAS v    IS AN a
+      next IS A Loop OF a
+
+§ `Claims`
+    GIVEN l IS A Loop OF NUMBER
+          c IS A Loop OF (MAYBE OF BOOLEAN)
+
+#ASSERT l's v EQUALS l's v
+#ASSERT c's next's v EQUALS c's v

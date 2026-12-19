@@ -700,10 +700,7 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
 
   -- every constructor the sorts of the inputs reach that a sample value can
   -- use, and those a set of points used
-  usable =
-    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
-    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
-  ctorNumbers = constructorNumbers ob
+  usable = [ c | fv <- ob.obFree, c <- usableConstructorNumbers ob fv.fvSort ]
 
   -- The first point the evaluator disagrees at. A point it did not finish at
   -- is not a disagreement, so the check goes on past it, and reports the
