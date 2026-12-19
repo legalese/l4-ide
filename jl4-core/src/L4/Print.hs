@@ -93,13 +93,14 @@ instance LayoutPrinter Name where
 instance LayoutPrinter Resolved where
   printWithLayout r = case getActual r of
     -- A built-in's name is not text a user wrote, so it is not quoted for being
-    -- a keyword: the built-in type variable is called `A`, which is a keyword,
-    -- and every built-in polymorphic type would print it in backticks (`FOR ALL
-    -- `A` LIST OF `A``) where the checker's messages and the editor's completion
-    -- details show it bare. Where a built-in is source (FETCH, ENV, POST, and
-    -- LIST at a type's head) the bare keyword is the syntax. A name that a user
-    -- wrote and that spells a keyword refers to something of the user's own, and
-    -- keeps its backticks.
+    -- a keyword where it is shown and not read back: the built-in type variable
+    -- is called `A`, which is a keyword, and no user wrote it, so a built-in
+    -- polymorphic type shows as `FOR ALL A LIST OF A` and not as `FOR ALL `A`
+    -- LIST OF `A``. Where a name is SOURCE, in an expression, 'printSourceName'
+    -- prints it instead, backticks and all: `ENV` and `FETCH` are keywords with a
+    -- prefix grammar, and bare they read as the start of `ENV <expression>`.
+    -- A name that a user wrote and that spells a keyword refers to something of
+    -- the user's own, and keeps its backticks in both.
     MkName _ (NormalName t) | uniqueIsBuiltin (getUnique r) -> pretty (quoteUnlessIdentifier t)
     n -> printWithLayout n
 
@@ -107,6 +108,15 @@ instance LayoutPrinter Resolved where
 -- 'builtinUri' module ('L4.TypeCheck.Environment.TH').
 uniqueIsBuiltin :: Unique -> Bool
 uniqueIsBuiltin u = u.moduleUri == builtinUri
+
+-- | A name in the position of an expression, where it is source that has to read
+-- back as the name it is: printed as a user would have to write it, a keyword
+-- quoted, whether or not it is a built-in's. (The 'Resolved' instance leaves a
+-- built-in's keyword bare, which is right for a type and wrong here: an unapplied
+-- @ENV@ or @FETCH@ is a name, and bare it starts a prefix keyword and swallows
+-- the line after it. An applied one is printed by 'prefixKeywordBuiltin'.)
+printSourceName :: HasName a => a -> Doc ann
+printSourceName = printWithLayout . getName
 
 instance LayoutPrinter RawName where
   printWithLayout = \ case
@@ -652,12 +662,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- The left of 's is an atom to the parser ('L4.Parser.projection' reads
     -- it with 'atomicExpr'): a literal, a name or a bracketed expression.
     -- A REFUSE is none of these, so it is bracketed here.
+    --
+    -- The field is source too: the checker resolves it as any term, applied to
+    -- the base, so it can be a built-in, and `key's `ENV`` has to keep its
+    -- backticks ('printSourceName').
     Proj       _ e1@Refuse{} n ->
-      surround (printWithLayout e1) "(" ")" <> "'s" <+> printWithLayout n
+      surround (printWithLayout e1) "(" ")" <> "'s" <+> printSourceName n
     Proj       _ e1 n ->
-      parensIfNeeded e1 <> "'s" <+> printWithLayout n
+      parensIfNeeded e1 <> "'s" <+> printSourceName n
     Var        _ n ->
-      printWithLayout n
+      printSourceName n
     Lam        _ given expr ->
       printWithLayout given <+> "YIELD" <+> printWithLayout expr
     -- FETCH/ENV survive type checking as ordinary applications of their builtin
@@ -667,7 +681,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- with a prefix grammar, so that never re-parses.
     App        _ n [e] | Just kw <- prefixKeywordBuiltin (rawName (getName n)) ->
       kw <+> parensIfNeeded e
-    App        _ n es -> printWithLayout n <> case es of
+    App        _ n es -> printSourceName n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
     -- Several arguments go one to a line, aligned under the first. `vcatHard`,
@@ -677,7 +691,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- argument's name fused to the first one's value, parse/unexpected-AND at
     -- the AND. Outside a group the text is the same as before.
     AppNamed   _ n namedExpr _ ->
-          printWithLayout n
+          printSourceName n
       <+> "WITH"
       <+> hang 2 (align (vcatHard (fmap printWithLayout namedExpr)))
     IfThenElse _ cond then' else' ->
