@@ -130,7 +130,7 @@ An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is decided by the eva
 | 1    | findings, a `--decision` naming no rule, or the file could not be checked | the file could not be checked              | the file could not be checked, or no solver |
 | 2    |                                                                           | a case undecided                           | a claim refuted or failing                  |
 | 3    |                                                                           | a rule covered only roughly, or not at all | a claim unknown                             |
-| 4    |                                                                           |                                            | a `DEFECT`                                  |
+| 4    |                                                                           |                                            | an `ENCODING DEFECT`                        |
 
 `l4 COMMAND --help` says exactly what each check does and does not establish.
 

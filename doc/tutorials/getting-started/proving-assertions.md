@@ -162,8 +162,8 @@ An assertion that takes longer is undecided; the command line can give it more t
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
 - **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `MAYBE`, dates (a day, a month and a year, in any year: see [Proving assertions](../../concepts/reviewing/proving-assertions.md)), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-  `l4 prove` on the command line also reads types of your own that take a parameter.
-- **What is refused,** as undecided, "out of fragment": text (`STRING`), lists, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+  Types of your own that take a parameter (`DECLARE Pair a b HAS …`) are in range too, at each instance the file uses.
+- **What is refused,** as undecided, "out of fragment": text (`STRING`), the clock (`TODAY`) and the types `TIME` and `DATETIME`, lists, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A `REFUSE`.** `l4 prove` reads a `REFUSE` that an assertion reaches as a point where it is not decided, never as a counterexample: an assertion that reaches one is undecided, with the values and the rule's own sentence, unless its premises keep it away (see [Proving assertions](../../concepts/reviewing/proving-assertions.md)).
   The editor's hover, Inspector and `l4/prove` still refuse an assertion over a rule that can `REFUSE`, as out of fragment.
 - **Only assertions.** It proves what you asserted.
@@ -240,7 +240,8 @@ The last lines count the assertions and each verdict, say what was not attempted
 
 ### Options
 
-- `--timeout N`: the seconds each solver, and each run of the evaluator, gets for each assertion: a whole number from 1 to 86400, 10 if you leave it out.
+- `--timeout N`: the seconds each solver gets for each assertion: a whole number from 1 to 86400, 10 if you leave it out.
+- `--eval-timeout SECONDS` and `--max-eval-memory-mb MB`: limits on each run of the evaluator, none unless you give them; a run that goes past either stops there, with status 1.
 - `--solver z3`, `--solver cvc5`, or both in the order you want: which solvers are asked.
 - `--json`: one JSON object a line, one for each `#ASSERT`, with its verdict, the solver's values and the number of sample points at which the evaluator agreed with a proof.
 
@@ -249,13 +250,13 @@ Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of
 
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                              |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0 |
-| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                       |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
-| 4      | a defect (outranks the others)                                                                                                                                                                                       |
+| status | meaning                                                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                               |
+| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE` or `CVC5_EXE` names a file that does not exist, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                        |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                           |
+| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                     |
 
 So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect.
 

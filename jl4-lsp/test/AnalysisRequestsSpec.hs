@@ -154,6 +154,20 @@ refuseAndMaybe = Text.unlines
   , "#ASSERT (m EQUALS NOTHING) OR (m EQUALS m)"
   ]
 
+-- | A type of one's own that takes parameters, read at an instance: the
+-- editor's library lowers it through the same core as @l4 prove@ (#1123).
+parametricVerdicts :: Text
+parametricVerdicts = Text.unlines
+  [ "DECLARE Pair a b"
+  , "  HAS first  IS A a"
+  , "      second IS A b"
+  , ""
+  , "\xA7 `Claims`"
+  , "    GIVEN p IS A Pair OF NUMBER, BOOLEAN"
+  , "#ASSERT p's first PLUS 1 ABOVE p's first"
+  , "#ASSERT p's first ABOVE 0"
+  ]
+
 -- | l4-cli-test's @dates-big-month.l4@: the first #ASSERT holds at every month;
 -- the second is false only at a month of a million or more, where the
 -- evaluator stops at its limit of recursion depth (or, in the editor, at a
@@ -381,6 +395,16 @@ spec = describe "the analysis requests" do
         let report = reportText . snd =<< answer
         report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False ("out of fragment" `Text.isInfixOf`)
+
+    it "proves and refutes an #ASSERT over a type that takes parameters" do
+      withRealSolver \server -> do
+        open server "rules" 1 parametricVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        let report = reportText . snd =<< answer
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
     it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
       withRealSolver \server -> do
