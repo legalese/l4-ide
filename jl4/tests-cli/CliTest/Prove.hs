@@ -2215,10 +2215,11 @@ datesSpec bin = describe "dates" $ do
     forM_ [35, 39] \n -> verdictOf n sout `shouldBe` "proved"
     sout `shouldNotSatisfy` ("out of fragment" `isInfixOf`)
 
-  -- A REFUSE the proof reaches is a point at which the claim is not decided (Meng's ruling, as for the library's
-  -- `YMD`): in a rule that takes an input, in each position and over each sort, a claim with no premise that keeps it
-  -- from the REFUSE is unknown, naming the point and the rule's own sentence, and never refuted; one whose premises do
-  -- is proved; and one that is false at a point that reaches no REFUSE is refuted, the evaluator agreeing.
+  -- A REFUSE the proof reaches is a point at which the claim is not decided (the semantics RATCHET asks for, which the
+  -- library's `YMD` already has): in a rule that takes an input, in each position and over each sort tried here, a claim
+  -- with no premise that keeps it from the REFUSE is unknown, naming the point and the rule's own sentence, and is not
+  -- refuted at it; one whose premises do is proved; and one that is false at a point that reaches no REFUSE is refuted,
+  -- the evaluator agreeing.
   describe "a REFUSE the proof reaches" $ do
     let sentenceOf n sout sentence = do
           verdictOf n sout `shouldBe` "unknown"
@@ -2285,7 +2286,7 @@ datesSpec bin = describe "dates" $ do
       jsonAt ["verdict"] (recordAt 90 rs) `shouldBe` Aeson.String (T.pack "proved")
 
     -- An arm that is a REFUSE keeps what the other arm builds (finding of the adversarial passes, 2026-12-19): a record built by a known
-    -- constructor in one arm of an IF, a BRANCH, a CONSIDER or a LET and a REFUSE in the other is read field by field, so a field that
+    -- constructor in one arm of an IF, a BRANCH, a CONSIDER or a LET and a REFUSE written in the other (or in a local it names) is read field by field, so a field that
     -- does not divide is proved where the claim keeps away from the refusal. Before, such a claim was an ENCODING DEFECT.
     it "keeps the fields of the record an arm builds where the other arm is a REFUSE, in an IF, a BRANCH, a CONSIDER, a LET and a WHERE" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", refuseFieldsFixture]
@@ -2321,7 +2322,9 @@ datesSpec bin = describe "dates" $ do
       sout `shouldNotSatisfy` ("whose type cannot be told" `isInfixOf`)
 
     -- the placeholder of a sort that is a datatype with fields is one constant, named where it is used: a record nested 22 levels deep
-    -- with two fields at each took 1.9 GB and 9 s to write, and 30 levels would not have fitted in memory
+    -- with two fields at each took 1.9 GB before (the builder's measurement on the commit before the fix), and now the script is
+    -- 3,979 characters (5,131 at 30 levels); l4's own process takes about 67 MiB at either depth, and z3 is a separate process
+    -- (538 MiB at 22 levels, 1.14 GiB at 30 in the default 10 s), so the test pins the size of the script and not the memory
     it "writes the placeholder of a record nested 22 and 30 levels deep once, and the script is the size of the levels" $
       forM_ [(placeholderDeep22Fixture, "placeholder-deep22-106-1.smt2"), (placeholderDeep30Fixture, "placeholder-deep30-138-1.smt2")] \(fixture, file) ->
         withSystemTempDirectory "l4-prove-smt" \dir -> do

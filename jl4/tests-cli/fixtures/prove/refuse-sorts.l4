@@ -1,6 +1,6 @@
 -- A REFUSE of each sort the proof reads, in a rule that takes an input: BOOLEAN, DATE, an enumeration, a record, a record that holds a
 -- date and a choice that can hold itself. Each rule answers where the input is not below 0 and refuses below it, so a claim with
--- no premise is unknown (never refuted), and one that says "not below 0" is proved or refuted at a point where nothing refuses.
+-- no premise is unknown (not refuted there), and one that says "not below 0" is proved or refuted at a point where nothing refuses.
 IMPORT daydate
 
 DECLARE Colour IS ONE OF red, green, blue

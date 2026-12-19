@@ -1,7 +1,7 @@
--- An arm that is a REFUSE keeps what the other arm builds: a record built by a known constructor in one arm of an IF, a BRANCH, a CONSIDER
--- or a LET, and a REFUSE in the other, is read field by field, so that reading a field that does not divide is proved where the claim
--- keeps away from the refusal (the head of the REFUSE arm is not reached, and none of its fields is defined). Each rule reads the field
--- inside its own body. A record RETURNED from a rule is read whole, as it was (see record-read-whole.l4).
+-- An arm that is a REFUSE keeps what the other arm builds: where an arm of an IF, a BRANCH, a CONSIDER or a LET holds a REFUSE, written in
+-- it or in a local it names, and the other arms build a record in place by one constructor, the record is read field by field, so that
+-- reading a field that does not divide is proved where the claim keeps away from the refusal (the head of the REFUSE arm is not reached,
+-- and none of its fields is defined). Each rule reads the field inside its own body. A record RETURNED from a rule is read whole (see record-read-whole.l4).
 IMPORT daydate
 
 DECLARE Item

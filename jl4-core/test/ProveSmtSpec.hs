@@ -132,15 +132,9 @@ spec = describe "L4.Prove.Smt" $ do
                        , SList [ SList [Atom "l4_x", SList [Atom "/", SList [Atom "-", Atom "1"], Atom "3"]]
                                , SList [Atom "|l4.goal|", Atom "false"] ] ]
 
-  -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
-  -- 'normalisedText'; what the names in it are bound to is tested below): the
-  -- printed text, a natural-language annotation in square brackets and the white space between
-  -- words left out, a name between backticks and a string between quotes exactly as they are. The
-  -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
-  -- was hidden that way.
   -- `l4 coverage` and the Catala witness gate lower through `lowerAtoms`, and `l4 coverage` builds a
   -- `ProveEnv` for every decision: the first look at its types folds every node of every module, and
-  -- cost a file of ten decisions with an input of a type that takes parameters 9 times as long as before
+  -- cost a file of ten decisions with an input of a type that takes parameters about 8 times as long as before
   -- such a type was read (measured 2026-12-19: 1.1 s of CPU time, and 9.1 s with the look first). The type is refused
   -- before the environment is looked at, so that a lowering for which it is not even built costs what it did.
   -- The environment here is one that fails if it is looked at.
@@ -158,6 +152,12 @@ spec = describe "L4.Prove.Smt" $ do
     refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
     refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
 
+  -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
+  -- 'normalisedText'; what the names in it are bound to is tested below): the
+  -- printed text, a natural-language annotation in square brackets and the white space between
+  -- words left out, a name between backticks and a string between quotes exactly as they are. The
+  -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
+  -- was hidden that way.
   describe "the text of a definition, as it is compared with the library's" $ do
     it "leaves out an annotation in square brackets, and reads white space between words as one space" $ do
       normalisedText "DECIDE Date [the date %day%/%month%] day   month\n    year IS x" `shouldBe` "DECIDE Date day month year IS x"

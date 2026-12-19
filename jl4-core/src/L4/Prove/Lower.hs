@@ -70,9 +70,10 @@
 -- that calls itself. Any other @Date@ is read as it is
 -- written, as a rule is: a refusal as recursion if it still reaches that rule, and
 -- as written if it does not.
--- A REFUSE of any sort (the library's @YMD@ has one, for a DATE, and so can a rule of
--- the user's) is a point where the question is not defined, and a solver's model
--- there is reported @unknown@, never @refuted@ ('L4.Cli.Prove'): see "Refusals" below.
+-- A REFUSE of a sort this module reads (the library's @YMD@ has one, for a DATE, and so
+-- can a rule of the user's) is a point where the question is not defined, and a solver's
+-- model there is reported @unknown@, and not @refuted@ ('L4.Cli.Prove'): see "Refusals"
+-- below.
 -- A DATE is lowered only for @l4 prove@: the lowering that @l4 coverage@ and the
 -- Catala witness gate share ('lowerAtoms') refuses it, so that what they report
 -- does not move.
@@ -779,7 +780,7 @@ sortOfIn env tenv = \case
   -- A type that takes parameters. Where `l4 coverage` and the Catala witness gate lower
   -- ('lowerAtoms') it is refused before the environment is looked at: they build one for
   -- each decision, and the first look at its types folds every node of every module, which
-  -- cost them 9 times as long on a file of 10 decisions with a type that takes parameters
+  -- cost them about 8 times as long on a file of 10 decisions with a type that takes parameters
   -- (measured 2026-12-19, 1.1 s of CPU time before and 9.1 s with the look first).
   TyApp _ r args -> do
     atoms <- gets (.lsAtoms)
@@ -859,8 +860,7 @@ finishInstance k ctors = do
 -- fields are sorted with each parameter standing for the sort it is given. A
 -- constructor is the one the user declared, so that the evaluator is given it.
 -- (Decided by Claude 2026-12-18, pending Meng's review: a type that takes parameters is
--- monomorphised at each instance, each a datatype of its own; a polymorphic RULE
--- over such a type is refused by name, since it is the same question one level up.)
+-- monomorphised at each instance, each a datatype of its own.)
 parametricSort :: ProveEnv -> Resolved -> Declare Resolved -> [Sort] -> L Sort
 parametricSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) argSorts = case td of
   SynonymDecl _ ty -> sortOfIn env tenv ty
@@ -1567,9 +1567,10 @@ refusedAtom = "|l4.refused|"
 -- is said as a division by zero is said (@def@ is false), reported differently
 -- ('L4.Cli.Prove': a raise is refuted, a refusal is unknown) and given its
 -- value only by the position that learns its sort ('asSort'). Its value is never
--- observable, because the script asks for @defined AND goal@. Like every term of a
--- pending sort, its value is exactly 'refusedAtom', and what is built from two of
--- them (an IF whose arms both refuse, a CONSIDER) is again exactly that.
+-- observable, because the script asks for @defined AND goal@. Like every term of the
+-- sort 'PRefused', its value is exactly 'refusedAtom', and what is built from two of
+-- them (an IF whose arms both refuse, a CONSIDER) is again exactly that. (A term of
+-- the sort 'PCtor' is not: its symbol is one of @|l4.pending.N|@.)
 refusedTerm :: Term
 refusedTerm = TermF (Atom refusedAtom) fls (SPending PRefused) fls Nothing
 

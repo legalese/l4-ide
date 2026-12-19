@@ -1,6 +1,6 @@
--- What still reaches the limit that a record is read whole: a record, or a JUST, whose field or payload can raise or refuse, RETURNED FROM a
+-- Some shapes that reach the limit that a record is read whole: a record, or a JUST, whose field or payload can raise or refuse, RETURNED FROM a
 -- rule or PASSED TO one, of which the claim reads another field or only the head, is counted as raising at every read, and the evaluator
--- (which reads only what the claim reads) says it holds: an ENCODING DEFECT (exit 4), never a `proved`. It is sound and noisier. Each claim
+-- (which reads only what the claim reads) says it holds there: an ENCODING DEFECT (exit 4), not a `proved`. It can cost a verdict. Each claim
 -- starts with a test of n that always holds, so that the evaluator cannot decide it by itself.
 IMPORT prelude
 

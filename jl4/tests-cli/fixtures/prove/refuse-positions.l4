@@ -1,6 +1,6 @@
--- A REFUSE the proof reaches is a point at which the claim is not decided: it is never a counterexample.
+-- A REFUSE the proof reaches is a point at which the claim is not decided: a point at which the evaluator refuses is not a counterexample.
 -- Here it stands in each position of a rule that takes an input, over NUMBER, and each position has three claims:
---   no premises: unknown, saying the point and the REFUSE's own sentence, never refuted;
+--   no premises: unknown, saying the point and the REFUSE's own sentence, not refuted at it;
 --   premises that exclude the REFUSE: proved;
 --   a premise that excludes the REFUSE and a claim that is false where none is reached: refuted, the evaluator agreeing.
 -- The last block is the control: a REFUSE that the evaluator never reaches does not make a claim undefined.
