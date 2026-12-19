@@ -111,6 +111,7 @@ import L4.Prove.Smt
 import qualified L4.Safety as Safety
 import L4.Syntax
 import qualified L4.TypeCheck as TC
+import L4.TypeCheck.Environment (dateFromDMYUnique)
 
 import LSP.L4.Analysis.Report
 import LSP.L4.Analysis.Solver
@@ -167,9 +168,16 @@ type Lowered = [(Maybe SrcRange, Expr Resolved, Either Verdict Obligation)]
 
 lowerAssertions :: ProveInputs -> Lowered
 lowerAssertions inp =
-  [ (r, e, classify entryUri env outcomes safety r e) | (r, e) <- assertsOf tc ]
+  [ (r, e, classify entryUri env outcomes safety dateCalls r e) | (r, e) <- assertsOf tc ]
  where
   tc = inp.checked
+  -- the calls of DATE_FROM_DMY in this file, by where they are: the safety
+  -- analysis's L6 names one by its range (see 'classify'); as `l4 prove`
+  -- has it (unstable's #1089 and #1110, layered in by the sync of 2026-12-19)
+  dateCalls = Set.fromList
+    [ rg | top <- _foldNodeType (: []) tc.module' :: [Expr Resolved]
+         , ex@(App _ c _) <- Safety.universeExpr top
+         , getUnique c == dateFromDMYUnique, Just rg <- [rangeOf ex] ]
   deps = Rules.transitiveDependencies tc
   env = mkProveEnv (tc.module' : map (.module') deps) (tc.entityInfo <> foldMap (.entityInfo) deps)
   outcomes = Map.fromList [ (r, d.result) | d <- inp.evaluations, Just r <- [d.range] ]
@@ -414,8 +422,8 @@ assertionText source mr e =
 -- | Is this @#ASSERT@ an obligation, and if so, its lowering.
 classify
   :: NormalizedUri -> ProveEnv -> Map SrcRange EvalDirectiveValue -> Map Unique [Safety.SafetyIssue]
-  -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
-classify entryUri env outcomes safety mr e = case outcome of
+  -> Set SrcRange -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
+classify entryUri env outcomes safety dateCalls mr e = case outcome of
   -- An #ASSERT that reads an ASSUME says something about every value the
   -- ASSUME could take, so what the evaluator made of it, with no value, is not
   -- an answer, whatever it is. Usually it stops with 'Stuck' ("it is an assumed
@@ -469,18 +477,22 @@ classify entryUri env outcomes safety mr e = case outcome of
   -- module declares could not be given its model value: refuse it here
   -- rather than report the replay's failure as an encoding defect.
   importedBinders ob =
-    [ "out of fragment: `" <> fv.fvName <> "` is an ASSUME of an imported module"
+    [ "out of fragment: `" <> fv.fvName <> "` is a section GIVEN of an imported module"
     | fv <- ob.obFree, fv.fvUnique.moduleUri /= entryUri ]
   -- The safety analysis's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
   -- matching branch, and the TOTAL a caller inherits from one), and named
   -- refusals otherwise: a rule that reaches I/O, a REFUSE or a recursion is
-  -- never reported proved.
+  -- never reported proved. L6, a date or time built from a value that may not
+  -- make one, is such a side condition for a DATE_FROM_DMY of this file
+  -- ('dateCalls'), whose lowering is defined only where the call makes a
+  -- date, as in `l4 prove`.
   refusalsIn ob =
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
     , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 
 -- | What the safety analysis found, in the words of a rule author. The analysis
