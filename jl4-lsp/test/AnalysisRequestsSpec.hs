@@ -136,8 +136,11 @@ dateVerdicts = "\xA7 `the rules`\n    GIVEN y IS A NUMBER\n#ASSERT DATE_YEAR (DA
 
 -- | A rule that refuses on a negative number, with an #ASSERT whose premises
 -- keep it from the refusal, and an #ASSERT over a MAYBE input. Since #1123
--- `l4 prove` lowers both; the editor's library lowers the MAYBE, but still
--- refuses a REFUSE as out of fragment (D1 of the sync of 2026-12-19).
+-- `l4 prove` proves the first (and decides the second by evaluation, so it
+-- asks no solver about it: measured on truenas, 2026-12-19); the editor's
+-- library proves the second with the solver, through #1123's lowering of a
+-- MAYBE, but still refuses the first as out of fragment (D1 of the sync of
+-- 2026-12-19).
 refuseAndMaybe :: Text
 refuseAndMaybe = Text.unlines
   [ "GIVEN n IS A NUMBER"
@@ -351,7 +354,7 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
-    -- Pins a D1 difference: on the same file `l4 prove` proves both.
+    -- Pins a D1 difference: on the same file `l4 prove` proves the first.
     it "proves an #ASSERT over a MAYBE, and still calls one over a REFUSE out of fragment, where l4 prove now decides it" do
       withRealSolver \server -> do
         open server "rules" 1 refuseAndMaybe
