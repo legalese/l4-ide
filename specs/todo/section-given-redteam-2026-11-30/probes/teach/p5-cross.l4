@@ -1,0 +1,13 @@
+§ `1`
+    GIVEN alpha IS A NUMBER
+
+GIVETH A NUMBER
+f MEANS alpha PLUS g
+
+§ `2`
+    GIVEN beta IS A NUMBER
+
+GIVETH A NUMBER
+g MEANS beta TIMES 2
+
+#EVAL f WITH alpha IS 1, beta IS 2

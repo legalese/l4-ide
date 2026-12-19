@@ -1,0 +1,7 @@
+GIVEN `paid so far` IS A NUMBER
+      instalments  IS A LIST OF NUMBER
+GIVETH A NUMBER
+`total paid` `paid so far` instalments MEANS
+    CONSIDER instalments
+      WHEN EMPTY THEN `paid so far`
+      WHEN i FOLLOWED BY rest THEN `total paid` WITH instalments IS rest

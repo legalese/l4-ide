@@ -1,0 +1,7 @@
+IMPORT v5lib
+§ `Mine`
+    GIVEN rate IS A NUMBER TYPICALLY 7
+GIVETH A NUMBER
+`my fee` MEANS rate PLUS `lib fee`
+#EVAL `my fee`
+#EVAL `my fee` WITH rate IS 1

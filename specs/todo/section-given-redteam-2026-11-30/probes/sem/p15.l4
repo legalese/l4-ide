@@ -1,0 +1,10 @@
+DECLARE Person HAS name IS A STRING
+DECLARE Firm HAS name IS A STRING
+§ `S`
+    GIVEN firm IS A Firm
+
+GIVEN p IS A Person
+GIVETH A STRING
+f p MEANS name
+
+#EVAL f WITH p IS (Person WITH name IS "p"), firm IS (Firm WITH name IS "firm")

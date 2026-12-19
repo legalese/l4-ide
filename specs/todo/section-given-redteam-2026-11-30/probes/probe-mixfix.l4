@@ -1,0 +1,13 @@
+DECLARE Person HAS age IS A NUMBER
+
+GIVEN a IS A Person
+      b IS A Person
+GIVETH A BOOLEAN
+a `is older than` b MEANS a's age > b's age
+
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A BOOLEAN
+`check` p q MEANS p `is older than` q AND all (GIVEN x YIELD x `is older than` q) (LIST p)
+
+#EVAL `check` (Person 3) (Person 2)
