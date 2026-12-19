@@ -516,10 +516,17 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
     _             -> surround (printWithLayout t) "(" ")"
 
 -- | The head of a type application, without an annotation ('bareName'): a TYPE
--- never carries one into print. A built-in's name is not quoted for being a
--- keyword, as in the 'Resolved' instance.
+-- never carries one into print.
+--
+-- `LIST` is a keyword, and the parser reads it as a name here and nowhere else
+-- ('L4.Parser.tyApp' reads a type's head with @tokenAsName (TKeywords TKList) <|>
+-- name@), so it is printed bare here, as every corpus type spells it, and quoted
+-- like any other keyword everywhere else: a function, a section or a field
+-- written @`LIST`@ keeps its backticks. A built-in's name is not quoted for being
+-- a keyword, as in the 'Resolved' instance.
 typeHead :: LayoutPrinterWithName a => a -> Doc ann
 typeHead n
+  | rawNameToText (rawName (getName n)) == "LIST" = "LIST"
   | isBuiltinName n = printRawName quoteUnlessIdentifier (rawName (getName n))
   | otherwise = bareName n
 
@@ -2452,7 +2459,9 @@ quoteIfNeeded n
   -- (the first word of `LESS THAN`) and its source spells it with backticks
   -- for exactly this reason; dropping them printed `DECIDE LESS p q IS`,
   -- which the parser rejects with "unexpected LESS, expecting identifier".
-  | Map.member n Lexer.keywords && n `notElem` keywordsUsableAsNames = quote n
+  -- `LIST` is quoted like any other keyword; only a type's head prints it bare,
+  -- see 'typeHead'.
+  | Map.member n Lexer.keywords = quote n
   | otherwise = quoteUnlessIdentifier n
 
 -- | 'quoteIfNeeded' for every reason but being a keyword: a name that does not
@@ -2473,14 +2482,6 @@ quoteUnlessIdentifier n = case Text.uncons n of
   where
     -- Match lexer: identifiers can contain alphanumeric chars and underscores
     isIdentChar x = isAlphaNum x || x == '_'
-
--- | Keywords the grammar ALSO accepts in name position, so they need no
--- backticks. There is exactly one: 'L4.Parser.tyApp' reads a type head with
--- @tokenAsName (TKeywords TKList) <|> name@, which is why every corpus type is
--- spelled @LIST OF NUMBER@ and not @`LIST` OF NUMBER@. Grep 'tokenAsName' in
--- the parser before adding to this list.
-keywordsUsableAsNames :: [Text.Text]
-keywordsUsableAsNames = ["LIST"]
 
 quote :: Text.Text -> Text.Text
 quote n = "`" <> n <> "`"

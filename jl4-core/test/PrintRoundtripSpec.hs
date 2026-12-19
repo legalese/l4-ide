@@ -100,6 +100,14 @@ spec = do
     it "prints a built-in ENV given an input with WITH, with backticks" $
       prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
         `shouldBe` "`ENV` WITH key IS \"x\""
+  -- LIST is a keyword, and the parser takes it as a name only at the head of a
+  -- type. Anywhere else a name that spells it needs its backticks.
+  describe "prettyLayout output re-parses into rules that answer the same, with LIST in a name" $ do
+    keepsMeaning "a function named LIST" listFunctionSrc
+    keepsMeaning "a section named LIST" listSectionSrc
+    keepsMeaning "a field named LIST" listFieldSrc
+    -- The one place where it stays bare, as every corpus type spells it.
+    roundtrips "a type headed by LIST, bare" ["LIST OF NUMBER"] listTypeSrc
   describe "prettyLayout names" $ do
     -- An inference variable is a generated name, so its seed is quoted for every
     -- reason but being a keyword.
@@ -569,4 +577,46 @@ projectedEnvSrc = T.unlines
   , "GIVEN x IS A NUMBER"
   , "GIVETH A NUMBER"
   , "answer x MEANS x PLUS 1"
+  ]
+
+-- | LIST is a keyword, and the parser takes it as a name only at the head of a
+-- type. A function written `LIST` printed as @DECIDE LIST n IS@, which does not
+-- parse.
+listFunctionSrc :: T.Text
+listFunctionSrc = T.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LIST` n IS n PLUS 1"
+  , ""
+  , "#ASSERT `LIST` 2 EQUALS 3"
+  ]
+
+listSectionSrc :: T.Text
+listSectionSrc = T.unlines
+  [ "§ `LIST`"
+  , "x MEANS 1"
+  , ""
+  , "§ Other"
+  , "y MEANS `LIST`.x PLUS 1"
+  , ""
+  , "#ASSERT y EQUALS 2"
+  ]
+
+listFieldSrc :: T.Text
+listFieldSrc = T.unlines
+  [ "DECLARE Holder HAS"
+  , "  `LIST` IS A NUMBER"
+  , ""
+  , "GIVEN h IS A Holder"
+  , "GIVETH A NUMBER"
+  , "DECIDE `get` h IS h's `LIST`"
+  , ""
+  , "#ASSERT `get` (Holder 4) EQUALS 4"
+  ]
+
+listTypeSrc :: T.Text
+listTypeSrc = T.unlines
+  [ "GIVEN xs IS A LIST OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `len` xs IS 1"
   ]

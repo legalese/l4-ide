@@ -44,6 +44,10 @@ source = T.unlines
   , "GIVETH A NUMBER"
   , "DECIDE `ENV` n IS n PLUS 2"
   , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LIST` n IS n PLUS 3"
+  , ""
   , "-- LI"
   , "-- FE"
   , "-- EN"
@@ -75,8 +79,8 @@ spec = do
   describe "completion labels" do
     it "type-checks the module" $ tc.success `shouldBe` True
 
-    it "offers the built-in type LIST bare" $
-      labelsOf "LI" "LIST" `shouldBe` ["LIST"]
+    it "offers the built-in type LIST bare and a function that a user called LIST with its backticks" $
+      labelsOf "LI" "LIST" `shouldMatchList` ["LIST", "`LIST`"]
 
     it "offers the built-in function FETCH bare" $
       labelsOf "FE" "FETCH" `shouldBe` ["FETCH"]
