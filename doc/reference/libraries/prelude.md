@@ -179,4 +179,4 @@ All of these give a `Dictionary k v`.
 | `id`     | `x`: a           | a      | `x` itself                                                                           |
 | `const`  | `x`: a, `y`: b   | a      | `x`, ignoring `y`                                                                    |
 | `APPEND` | `x`, `y`: STRING | STRING | Written between its inputs, `x APPEND y`: the two strings joined, like `CONCAT x, y` |
-| `TBD`    | none             | a      | A placeholder of any type for a value not yet decided; evaluating it is an error     |
+| `TBD`    | none             | a      | A placeholder of any type for a rule not yet written; evaluating it refuses          |
