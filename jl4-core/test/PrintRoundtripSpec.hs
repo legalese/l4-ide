@@ -58,8 +58,9 @@ spec = do
     roundtrips "several WITH arguments in a rule body, one nested in another"
       ["pair WITH x IS (combine WITH a IS 2, b IS 3), y IS n"] multiArgBodySrc
     -- The grammar needs AT and WITH, and reads the events by layout, each at
-    -- the indentation of the first. A module that is run again leaves its
-    -- #TRACE out, so these are held only here.
+    -- the indentation of the first. On main a module that is run again leaves
+    -- its #TRACE out; here `l4 batch` and the REPL keep it (D3 of the sync of
+    -- 2026-12-19), and these examples pin its printed form.
     roundtrips "a #TRACE, with AT and WITH and its events indented below it" ["#TRACE `the duty` AT 0 WITH\n  PARTY Alice\n  DOES pay\n  AT 2\n  PARTY Bob\n"] traceSrc
     -- Bare, `AT start WHERE start MEANS 0 WITH` does not parse: the WHERE ends
     -- the start where the parser wants a WITH.
