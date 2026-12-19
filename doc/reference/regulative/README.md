@@ -75,5 +75,6 @@ See [DEONTIC: Evaluation](DEONTIC.md#evaluation) and [EVENT](EVENT.md).
 - [BECAUSE](BECAUSE.md): reasons for a breach
 - [DEONTIC](DEONTIC.md): the type of rules, and `EVALTRACE`
 - [EVENT](EVENT.md): events and `WAITUNTIL`
+- [What is owed now: `l4 lts`](lts-list.md): what a contract owes after the events so far, what would discharge it, what would breach it, and the next deadline
 
 [How obligations unfold](../../concepts/legal-modeling/regulative-rules.md) explains the model, and [Foundation module 6](../../courses/foundation/module-6-regulative.md) teaches it step by step.
