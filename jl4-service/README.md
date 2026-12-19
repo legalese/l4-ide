@@ -127,7 +127,7 @@ Poll the returned job at `GET /deployments/{id}/updates/{job}`:
 
 #### An `@export` that cannot be sent
 
-An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)) is left out of the deployment, and the file's other exports are deployed.
+An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)), or that reaches an `ASSUME` through another rule or an imported file ([the reference entry](../doc/reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)), is left out of the deployment, and the file's other exports are deployed.
 The deployment names each one it left out, with the reasons the editor and `l4 check` give, in a `refusedExports` field: in the applied job, and in the `metadata` of `GET /deployments/{id}` and of the list.
 
 ```json
