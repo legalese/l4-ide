@@ -1,0 +1,182 @@
+-- For each of the 15 names of the operators that the ladder diagram can read a call back as (`__PLUS__` ... `__NOT__`), a decision that defines a local
+-- definition of that name, with parameters, and uses it, in a script that reaches a date (`DATE_YEAR d`). The call is of the local definition: the diagram
+-- reads an operator back as the built-in only where the checker resolved the call to the built-in, so each decision is refused by the name of the local
+-- definition and none is covered. (Generated 2026-12-20; the fixture without a date is `own-local-no-date-all.l4`.)
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __PLUS__` MEANS
+  x PLUS 1 GREATER THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__PLUS__` a b MEANS a TIMES 10
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __MINUS__` MEANS
+  x MINUS 1 GREATER THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__MINUS__` a b MEANS a TIMES 10
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __TIMES__` MEANS
+  x TIMES 2 GREATER THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__TIMES__` a b MEANS a PLUS b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __DIVIDE__` MEANS
+  x DIVIDED BY 2 GREATER THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__DIVIDE__` a b MEANS a TIMES b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __MODULO__` MEANS
+  x MODULO 4 EQUALS y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__MODULO__` a b MEANS a TIMES b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __LT__` MEANS
+  x LESS THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__LT__` a b MEANS a GREATER THAN b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __LEQ__` MEANS
+  x AT MOST y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__LEQ__` a b MEANS a GREATER THAN b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __GT__` MEANS
+  x GREATER THAN y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__GT__` a b MEANS a LESS THAN b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __GEQ__` MEANS
+  x AT LEAST y AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__GEQ__` a b MEANS a LESS THAN b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __EQUALS__` MEANS
+  x EQUALS y AND DATE_YEAR d AT LEAST 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__EQUALS__` a b MEANS a AT LEAST b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __CONS__` MEANS
+  (x FOLLOWED BY y) GREATER THAN 5 AND DATE_YEAR d EQUALS 2000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__CONS__` a b MEANS a PLUS b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __AND__` MEANS
+  (DATE_YEAR d EQUALS 2000) AND (x LESS THAN 3)
+  WHERE
+    GIVEN a IS A BOOLEAN
+          b IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__AND__` a b MEANS a OR b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __OR__` MEANS
+  (DATE_YEAR d EQUALS 2000) OR (x LESS THAN 3)
+  WHERE
+    GIVEN a IS A BOOLEAN
+          b IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__OR__` a b MEANS a AND b
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __IMPLIES__` MEANS
+  (DATE_YEAR d EQUALS 2000) IMPLIES (x LESS THAN 3)
+  WHERE
+    GIVEN a IS A BOOLEAN
+          b IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__IMPLIES__` a b MEANS a OR b
+
+GIVEN x IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`a local __NOT__` MEANS
+  (NOT (DATE_YEAR d EQUALS 2000)) AND x LESS THAN 3
+  WHERE
+    GIVEN a IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__NOT__` a MEANS a

@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "prelude-ladder.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "own-local-no-date.l4", "own-local-no-date-all.l4", "own-local-date-all.l4", "own-top-level-calls.l4", "prelude-ladder.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/prelude-ladder.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/own-local-no-date.txt", "expected/own-local-no-date-all.txt", "expected/own-local-date-all.txt", "expected/own-top-level-calls.txt", "expected/prelude-ladder.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -118,11 +118,27 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- year 125, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
     it "does not read the quotient inside FLOOR as the built-in where the file defines a local quotient, in a decision that reads a date" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", "--decision", "a local quotient in a floor", "--decision", "a let quotient in a floor", "--decision", "a local quotient by a name in a floor", dir </> "own-local-floor.l4"] (dir </> "expected/own-local-floor.txt")
-    -- What is not refused: a `NOT` (and likewise an `AND`, `OR` or `IMPLIES`) that the ladder diagram draws as its structure is never lowered, so a
-    -- local `__NOT__` beside it is not refused and the leaves are read as written (decided by Claude 2026-12-19, pending Meng's review: this is a
-    -- limit of where the refusal is made, pinned so that it is not mistaken for a guarantee).
-    it "reads the leaves of a NOT that the ladder draws as its structure, where the file defines a local NOT" $ withZ3 $
-      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-structure.l4"] (dir </> "expected/own-local-structure.txt")
+    -- The same where no date is read (legalese/l4-ide#1133): a local definition of an operator's name is the call of that definition, not the
+    -- built-in's node, whether or not the decision reads a date (the four decisions each differ from the built-in reading under `l4 run`, checked
+    -- 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
+    it "does not read a call of a local operator as the built-in, in a decision that reads no date, and refuses the local definition by name" $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-no-date.l4"] (dir </> "expected/own-local-no-date.txt")
+    -- A file's own top-level definition of an operator's name, called from a leaf, is lowered as the call of that definition (the diagram does not read it back as the
+    -- built-in's node): the file's own order of dates, its own `__CONS__` over numbers and its own `__NOT__` over dates, each in a decision that reads a date; the report
+    -- is at leaf level, and each bucket claimed impossible follows from the definition (checked by hand 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
+    it "covers a decision at leaf level where it calls the file's own top-level order of dates, CONS and NOT, by the definitions of the file" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
+    -- The 15 names that the diagram can read a call back as, one decision each that defines a local of the name and uses it: without a date
+    -- (legalese/l4-ide#1133) and with one. The tables are generated (the header of each fixture says so) and the refusal is by the name of the local definition.
+    it "refuses by name the local definition of each of the 15 operator names that a decision calls, where it reads no date" $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-no-date-all.l4"] (dir </> "expected/own-local-no-date-all.txt")
+    it "refuses by name the local definition of each of the 15 operator names that a decision calls, where it reads a date" $ withZ3 $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-date-all.l4"] (dir </> "expected/own-local-date-all.txt")
+    -- A NOT that is the call of a local `__NOT__` is not the built-in's NOT: the ladder diagram reads an operator back by the definition the checker
+    -- resolved, so this call is drawn as a call, and a local definition that takes a parameter is refused by name (decided by Claude 2026-12-20,
+    -- pending Meng's review).
+    it "does not read a call of a local NOT as the built-in's NOT, and refuses the local definition by name" $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-structure.l4"] (dir </> "expected/own-local-structure.txt")
     -- A definition of that name over something that cannot be a date, a record here, is not an order of dates, and the checker cannot have chosen
     -- it for two of them, so the leaf is read as the calendar's.
     it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date, as a top-level rule" $ withZ3 $

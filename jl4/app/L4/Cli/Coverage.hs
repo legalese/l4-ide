@@ -292,8 +292,10 @@ coverTargetWith ce t
              | otherwise -> p : go (Set.insert a seen) ps
       Nothing -> p : go seen ps
 
-  -- no simplification: a cover point is what the author wrote
-  vizCfg = LadderViz.mkVizConfig
+  -- no simplification: a cover point is what the author wrote. An operator is read back by the
+  -- definition the checker resolved and not by its spelling, so that a definition of the file's own
+  -- is a call and not the built-in (decided by Claude 2026-12-20, pending Meng's review).
+  vizCfg = LadderViz.withReadBackByIdentity $ LadderViz.mkVizConfig
     LSP.VersionedTextDocumentIdentifier { LSP._uri = LSP.fromNormalizedUri (moduleUriOf tc.module'), LSP._version = 1 }
     tc.module' tc.substitution False
 
