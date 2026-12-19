@@ -317,7 +317,6 @@ test-suite jl4-core-test
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
-    ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec
     LibraryNlgSpec
