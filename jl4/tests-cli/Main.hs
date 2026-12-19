@@ -10524,6 +10524,8 @@ spec bin = do
       it (cmd <> " exits 1 on a file that imports a file that does not parse") $ do
         Output code sout serr <- runL4 bin [cmd, fixtureDir </> "analysis-imports" </> "unparsed" </> "main.l4"]
         code `shouldBe` ExitFailure 1
+        -- it says why: the imported file's parse error, which names that file
+        (sout <> serr) `shouldSatisfy` ("helper.l4" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
