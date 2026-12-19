@@ -1,0 +1,17 @@
+-- `l4 batch` re-prints the module and evaluates the printed text. A number
+-- literal that is printed through a Double keeps only the digits a Double holds,
+-- so 0.1234567890123456789 comes back as 0.12345678901234568, a
+-- different number, and the second equation of `long decimal` below is taken
+-- for the first. `l4 run` answers "other" here: k is 0, not 0.123...
+
+GIVEN n IS A NUMBER
+GIVETH A STRING
+DECIDE `long decimal` 0.1234567890123456789 IS "long"
+DECIDE `long decimal` n IS "other"
+
+@export
+GIVEN k IS A NUMBER
+GIVETH A STRING
+DECIDE probe k IS `long decimal` 0.12345678901234568
+
+#EVAL probe 0

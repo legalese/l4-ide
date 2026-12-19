@@ -19,6 +19,7 @@ import {
   layout,
   estimateMetrics,
   defaultViewSpec,
+  verdictFor,
 } from "../src/index.js";
 import type { NodeId, UBoolValue, Scene } from "../src/index.js";
 
@@ -64,6 +65,11 @@ const drawWire = (body: VizIRExpr): Scene => {
   );
 };
 
+const verdictOf = (body: VizIRExpr) => {
+  const { fn, valuation } = fromVizFunDecl(fnOf(body));
+  return verdictFor(fn, valuation);
+};
+
 test("an Implies from the wire survives into the kernel as a seam with two sinks", () => {
   const s = drawWire(wire("TrueV", "TrueV"));
   assert.equal(
@@ -80,6 +86,11 @@ test("an Implies from the wire survives into the kernel as a seam with two sinks
     seam && seam.kind === "text" && seam.text === "IMPLIES",
     "the drafter's spelling rides the wire",
   );
+  // The editor's tree keeps the seam too, and reads a verdict off it.
+  const { fn } = fromVizFunDecl(fnOf(wire("TrueV", "TrueV")));
+  assert.equal(fn.body.$type, "Implies");
+  assert.equal(verdictOf(wire("TrueV", "TrueV")), "Complies");
+  assert.equal(verdictOf(wire("TrueV", "FalseV")), "InBreach");
 });
 
 test("the wire preserves the N/A case the classical expansion destroys", () => {
@@ -94,6 +105,7 @@ test("the wire preserves the N/A case the classical expansion destroys", () => {
     s.prims.some((p) => p.kind === "text" && p.text.startsWith("N/A")),
     "and it says so",
   );
+  assert.equal(verdictOf(wire("FalseV", "FalseV")), "NotApplicable");
 });
 
 test("valuation is lifted from BOTH sides of the seam", () => {

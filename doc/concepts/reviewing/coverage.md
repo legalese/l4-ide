@@ -151,7 +151,7 @@ A run that covered nothing exits 3, not 0, so that a file with no conditions is 
 | `--json`            | write the report as JSON on standard output; the closing coverage line goes to standard error             |
 | `--timeout SECONDS` | give the solver this long per bucket; past it the bucket is undecided (default 10)                        |
 
-The solver is [z3](https://github.com/Z3Prover/z3), found through `Z3_EXE` if you set it, and otherwise on your `PATH`.
+The solver is [z3](https://github.com/Z3Prover/z3), found through `Z3_EXE` if you set it, then in the folder that holds `l4` (following a link to `l4`), and otherwise on your `PATH`.
 Without it, a bucket that none of the tried inputs produces is `UNDECIDED`, and the run exits 2; every other bucket is reported as usual.
 
 ## Limits

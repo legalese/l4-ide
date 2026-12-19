@@ -95,6 +95,7 @@ import L4.Print (prettyLayout)
 import L4.Syntax
 
 import L4.Cli.Common
+import L4.Cli.Prove (inSafeMode)
 import L4.EvaluateLazy (EvalConfig)
 
 ----------------------------------------------------------------------------
@@ -424,13 +425,13 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 
 verifyCmd :: VerifyOptions -> IO ()
 verifyCmd opts = do
-  evalConfig <- withEvalLimits opts.verifyLimits =<< makeEvalConfig opts.verifyFixedNow
+  evalConfig <- withEvalLimits opts.verifyLimits . inSafeMode =<< makeEvalConfig opts.verifyFixedNow
   guardRunStop "l4 verify" evalConfig (verifyWith opts evalConfig)
 
 -- | 'verifyCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 verifyWith :: VerifyOptions -> EvalConfig -> IO ()
 verifyWith opts evalConfig = do
-  (errs, mTc) <- runOneshot evalConfig opts.verifyFile \nfp -> do
+  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.verifyFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     Shake.use Rules.SuccessfulTypeCheck uri
@@ -440,7 +441,19 @@ verifyWith opts evalConfig = do
       putDiagnostics errs
       exitWith (ExitFailure 1)
     Just tc -> do
+      refuseUnlessClosureChecks "l4 verify" diags
       putDiagnostics errs
+      -- A --decision that names no decision of the file is an error, as in
+      -- l4 coverage: it used to print an empty report and exit 0 (from main's
+      -- #938).
+      let known = map decideName (topLevelDecides tc)
+          unknownNames =
+            [ w | w <- opts.verifyDecisions
+                , not (any (\nm -> w == nm || w == stripBackticks nm) known) ]
+      unless (null unknownNames) $ do
+        hPutStrLn stderr ("l4 verify: no decision named " <> Text.unpack (Text.intercalate ", " unknownNames)
+                          <> " in " <> opts.verifyFile)
+        exitWith (ExitFailure 1)
       let reports = analyseModule opts tc
           total = length (concatMap reportFindings reports)
           nested = nestedNotVisited tc

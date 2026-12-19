@@ -36,12 +36,16 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## parse/
 
-| Code                      | Meaning                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `parse/indentation`       | A token is not indented as the construct it is in requires.              |
-| `parse/tab-character`     | A tab outside a string, a comment and an annotation: one for each run.   |
-| `parse/unexpected-<kind>` | A token of this kind cannot come here, see below.                        |
-| `parse/syntax-error`      | Any other syntax error, including a character that cannot start a token. |
+| Code                                     | Meaning                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| `parse/indentation`                      | A token is not indented as the construct it is in requires.              |
+| `parse/tab-character`                    | A tab outside a string, a comment and an annotation: one for each run.   |
+| `parse/unexpected-<kind>`                | A token of this kind cannot come here, see below.                        |
+| `parse/second-hence`                     | A `HENCE` for a rule that already has one.                               |
+| `parse/second-lest`                      | A `LEST` for a rule that already has one.                                |
+| `parse/hence-after-lest`                 | A `HENCE` after the rule's `LEST`.                                       |
+| `parse/hence-or-lest-belongs-to-no-rule` | A `HENCE` or `LEST` that belongs to no rule.                             |
+| `parse/syntax-error`                     | Any other syntax error, including a character that cannot start a token. |
 
 `<kind>` is one of:
 

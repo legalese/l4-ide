@@ -82,7 +82,7 @@ Compiles the constitutive subset of `FILE` to a literate Catala module, printed 
 | `--output FILE`  | write the generated `.catala_en` to `FILE` instead of stdout                                        |
 | `--boolean-only` | emit only the plain boolean rendering — no exception ladders, no witness gates or equivalence grids |
 
-If z3 is not installed (it is found through `Z3_EXE`, then `PATH`), a ladder whose conditions have any impossible combination cannot be gated.
+If z3 is not installed (it is found through `Z3_EXE`, then in the folder that holds `l4`, following a link to `l4`, then `PATH`), a ladder whose conditions have any impossible combination cannot be gated.
 It then keeps the older check, an exhaustive grid that re-runs a freshly built copy of the ladder over every combination of its conditions; that grid does not look at the rule you ship, and it stops at eight conditions, past which the rule is emitted in the plain boolean rendering instead.
 The command says which ladders fell back, and why, on standard error.
 Ladders with more than twelve conditions are not gated either.

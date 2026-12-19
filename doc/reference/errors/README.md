@@ -15,6 +15,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Incorrect indentation](#incorrect-indentation)
 - [A tab character](#a-tab-character)
 - [A HENCE or LEST for a rule that already has one](#a-hence-or-lest-for-a-rule-that-already-has-one)
+- [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
 - [Field access as an argument](#field-access-as-an-argument)
@@ -197,6 +198,12 @@ If the file also has another character L4 cannot read, such as a curly quote fro
 
 ---
 
+<a id="parse-second-lest"></a>
+
+<a id="parse-second-hence"></a>
+
+<a id="parse-hence-after-lest"></a>
+
 ### A HENCE or LEST for a rule that already has one
 
 **Error:** `This LEST lines up with the clauses of the rule that starts with PARTY at line 12, column 5. That rule already has a LEST, and a rule has one.`
@@ -235,6 +242,39 @@ If it is the Seller's, do that:
 
 A second `HENCE` is refused the same way, and so is a `HENCE` written after the rule's `LEST`, with `It comes after that rule's LEST. Write HENCE before LEST.`
 When what follows that `HENCE` is not in brackets, the message adds `If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST.`, because a rule written after the `HENCE`, moved before the `LEST` without brackets, can take the `LEST` itself.
+
+---
+
+<a id="parse-hence-or-lest-belongs-to-no-rule"></a>
+
+### A HENCE or LEST that no rule can take
+
+**Error:** `This LEST is at column 1, so it is not part of the rule that starts with PARTY at line 8, column 3: on a later line, a LEST at column 1, where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule.`
+
+```l4
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`sale` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 7
+LEST BREACH BY Seller
+```
+
+A `HENCE` or `LEST` on a line of its own at the column where its definition starts, or left of both that column and its rule's clauses, ends the definition, so no rule can take it (see [Which rule a HENCE or LEST belongs to](../regulative/consequences.md#which-rule-a-hence-or-lest-belongs-to)).
+The message names the outermost rule above it and says where to write it.
+Here it goes on: `To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column 3, in line with that rule's clauses.`
+
+**How to fix it:** write the keyword where the message says, and put what follows the `HENCE` in brackets when the message asks for that too, or the rule written there takes the keyword.
+If the keyword's body is on the next line, move the body with it.
 
 ---
 

@@ -25,6 +25,7 @@ import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMess
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import L4.Syntax
+import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
 import qualified L4.TypeCheck as TypeCheck
 import qualified L4.Lint.AndOrDepth as Lint
@@ -139,9 +140,10 @@ data FirstParse = MkFirstParse
   deriving anyclass NFData
 
 -- | The modules a file imports, each with the range of its @IMPORT@, from a
--- first parse that needs no mixfix hints. Unlike 'GetImports', whose full parse
--- needs the hints of every imported module, this has an answer for a file in an
--- import cycle. An @IMPORT@ that resolves to no module is left out.
+-- first parse that needs no mixfix hints ('GetFirstParse'). Unlike
+-- 'GetImports', whose full parse needs the hints of every imported module,
+-- this has an answer for a file in an import cycle. An @IMPORT@ that resolves
+-- to no module is left out.
 type instance RuleResult GetImportEdges = [(Maybe SrcRange, NormalizedUri)]
 data GetImportEdges = GetImportEdges
   deriving stock (Generic, Show, Eq)
@@ -1664,9 +1666,11 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           Import _ (MkImport a n _) -> [(rangeOf a, n)]
           _ -> []
         -- No diagnostics here: 'GetParsedAst' reports what does not parse.
-        found = case Parser.execProgramParserForTokens uri contents tokens of
+        -- The parse that finds the module's mixfix rules, before the parser
+        -- knows them ('Parser.execProgramParserForMixfixHints', #1109).
+        found = case Parser.execProgramParserForMixfixHints uri contents tokens of
           Left _errs -> Nothing
-          Right (firstProg, _) -> Just MkFirstParse
+          Right firstProg -> Just MkFirstParse
             { ownMixfixHints = Parser.buildMixfixHintRegistry firstProg
               -- import syntax needs no mixfix hints
             , importNames = foldTopDecls extractImport firstProg
@@ -2074,7 +2078,14 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
   define shakeRecorder $ \GetLazyEvaluationDependenciesFile f -> do
     imports <- dependencyImports f
     tcRes   <- use_  SuccessfulTypeCheck f
-    ([],) . Just <$> evaluateOn evalConfig imports tcRes
+    -- A caller that shows the directives of one module only has the others
+    -- evaluated with no trace ('EvaluateLazy.traceOnlyIn'): collecting a trace
+    -- nobody reads costs time and memory in proportion to the work the
+    -- directive does.
+    let moduleConfig = case evalConfig.traceOnlyIn of
+          Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
+          _                       -> evalConfig
+    ([],) . Just <$> evaluateOn moduleConfig imports tcRes
 
   -- A module whose imports did not all typecheck is not evaluated, as a module
   -- with errors of its own is not ('evaluable').

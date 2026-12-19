@@ -1,342 +1,95 @@
-<!-- DEMO page for Ladder Visualizer,
- mostly for local development / manual testing -->
-
+<!-- A page for trying the ladder by hand (`npm run dev`): a sample rule with a CONSIDER. -->
 <script lang="ts">
-  import { Schema } from 'effect'
-  import { FunDecl } from '@repo/viz-expr'
-  import { VizDeclLirSource } from '$lib/data/viz-expr-to-lir.js'
-  import { LirContext, LirRegistry, type LirRootType } from '@repo/layout-ir'
-  import { LadderEnv } from '$lib/ladder-env.js'
-  import Flow from '$lib/displayers/flow/flow.svelte'
-  import LadderSvg from '$lib/displayers/svg/ladder-svg.svelte'
-  import { DARK_PALETTE } from '@repo/ladder-svg'
+  import type { FunDecl } from '@repo/viz-expr'
   import { mockLadderBackendApi } from 'jl4-client-rpc'
+  import { L4Connection, LadderModel, LadderView } from '$lib/index.js'
 
-  // TODO: This stuff should just be replaced with the tailwind on hovered classes
-  let isHovered = $state(false)
+  const leaf = (id: number, unique: number, label: string) => ({
+    $type: 'UBoolVar' as const,
+    id: { id },
+    name: { unique, label },
+    value: 'UnknownV' as const,
+    canInline: false,
+    atomId: `atom-${unique}`,
+  })
 
-  const mockVersionedDocId = {
-    uri: 'file://local.ladder',
-    version: 1,
-  }
-
-  /***************************
-      Example 1
-  ****************************/
-
-  const LADDER_VIZ_ROOT_TYPE_1: LirRootType = 'VizFunDecl_1'
-
-  // Parse JSON object into IRExpr
-  const example1 = {
-    $type: 'FunDecl' as const,
-    id: { id: 100 },
-    name: { label: 'Example 1', unique: 1 },
-    params: [],
+  const sample: FunDecl = {
+    $type: 'FunDecl',
+    id: { id: 1 },
+    name: { unique: 1, label: 'is entitled to paid sick leave' },
+    params: [{ unique: 2, label: 'worker' }],
     body: {
-      $type: 'And' as const,
+      $type: 'And',
+      id: { id: 2 },
       args: [
+        leaf(3, 10, 'the worker has served at least 3 months'),
         {
-          $type: 'Or' as const,
-          args: [
-            {
-              $type: 'UBoolVar' as const,
-              value: 'TrueV' as const,
-              id: { id: 1 },
-              name: { label: 'eats', unique: 2 },
-              canInline: false,
-              atomId: 'atom-2',
-            },
-            {
-              $type: 'UBoolVar' as const,
-              value: 'UnknownV' as const,
-              id: { id: 2 },
-              name: {
-                label: 'walkswalkswalkswalkswalkswalkswalkswalkswalkswalks',
-                unique: 3,
-              },
-              canInline: false,
-              atomId: 'atom-3',
-            },
-          ],
-          id: { id: 3 },
-        },
-        {
-          $type: 'UBoolVar' as const,
-          value: 'TrueV' as const,
+          $type: 'Consider',
           id: { id: 4 },
-          name: { label: 'swims', unique: 4 },
-          canInline: false,
-          atomId: 'atom-4',
-        },
-      ],
-      id: { id: 5 },
-    },
-  }
-
-  const decode = Schema.decodeSync(FunDecl)
-  const decl = decode(example1)
-
-  // Set up Lir
-  const lirRegistry = new LirRegistry()
-  const context = new LirContext()
-  const nodeInfo = { registry: lirRegistry, context }
-
-  const mockEnv1 = LadderEnv.make(
-    lirRegistry,
-    mockVersionedDocId,
-    mockLadderBackendApi,
-    LADDER_VIZ_ROOT_TYPE_1
-  )
-  const funDeclLirNodePromise = VizDeclLirSource.toLir(nodeInfo, mockEnv1, decl)
-  funDeclLirNodePromise.then((funDeclLirNode) => {
-    lirRegistry.setRoot(context, LADDER_VIZ_ROOT_TYPE_1, funDeclLirNode)
-  })
-
-  /***************************
-      Example 2
-  ****************************/
-
-  const LADDER_VIZ_ROOT_TYPE_2: LirRootType = 'VizFunDecl_2'
-
-  const example2 = {
-    $type: 'FunDecl' as const,
-    id: { id: 200 },
-    name: { label: 'Example 2', unique: 5 },
-    params: [],
-    body: {
-      $type: 'And' as const,
-      args: [
-        {
-          $type: 'Or' as const,
-          args: [
+          scrutinee: "the worker's employment type",
+          missing: [],
+          arms: [
             {
-              $type: 'UBoolVar' as const,
-              value: 'FalseV' as const,
-              id: { id: 1 },
-              name: { label: 'flies', unique: 6 },
-              canInline: false,
-              atomId: 'atom-6',
-            },
-            {
-              $type: 'UBoolVar' as const,
-              value: 'TrueV' as const,
-              id: { id: 2 },
-              name: { label: 'runs', unique: 7 },
-              canInline: false,
-              atomId: 'atom-7',
-            },
-            {
-              $type: 'And' as const,
-              args: [
-                {
-                  $type: 'UBoolVar' as const,
-                  value: 'UnknownV' as const,
-                  id: { id: 3 },
-                  name: { label: 'swims', unique: 8 },
-                  canInline: false,
-                  atomId: 'atom-8',
-                },
-                {
-                  $type: 'UBoolVar' as const,
-                  value: 'TrueV' as const,
-                  id: { id: 4 },
-                  name: { label: 'dives', unique: 9 },
-                  canInline: false,
-                  atomId: 'atom-9',
-                },
-              ],
               id: { id: 5 },
+              name: { unique: 20, label: 'employment type is full-time' },
+              atomId: 'atom-20',
+              guard: { $type: 'Pattern', pattern: 'full-time' },
+              binds: [],
+              covers: [],
+              body: {
+                $type: 'TrueE',
+                id: { id: 6 },
+                name: { unique: 3, label: 'TRUE' },
+              },
+            },
+            {
+              id: { id: 7 },
+              name: { unique: 21, label: 'employment type is part-time' },
+              atomId: 'atom-21',
+              guard: { $type: 'Pattern', pattern: 'part-time' },
+              binds: [],
+              covers: [],
+              body: leaf(8, 11, 'the worker works at least 2 days a week'),
+            },
+            {
+              id: { id: 9 },
+              name: { unique: 22, label: 'employment type is OTHERWISE' },
+              atomId: 'atom-22',
+              guard: { $type: 'Otherwise', keyword: 'OTHERWISE' },
+              binds: [],
+              covers: ['casual', 'intern'],
+              body: {
+                $type: 'FalseE',
+                id: { id: 10 },
+                name: { unique: 4, label: 'FALSE' },
+              },
             },
           ],
-          id: { id: 6 },
         },
         {
-          $type: 'UBoolVar' as const,
-          value: 'TrueV' as const,
-          id: { id: 7 },
-          name: { label: 'jumps', unique: 10 },
-          canInline: false,
-          atomId: 'atom-10',
-        },
-        {
-          $type: 'UBoolVar' as const,
-          value: 'FalseV' as const,
-          id: { id: 8 },
-          name: { label: 'jogs', unique: 11 },
-          canInline: false,
-          atomId: 'atom-11',
-        },
-        {
-          $type: 'UBoolVar' as const,
-          value: 'FalseV' as const,
-          id: { id: 9 },
-          name: { label: 'reads', unique: 12 },
-          canInline: false,
-          atomId: 'atom-12',
-        },
-        {
-          $type: 'UBoolVar' as const,
-          value: 'TrueV' as const,
-          id: { id: 10 },
-          name: { label: 'writes', unique: 13 },
-          canInline: false,
-          atomId: 'atom-13',
-        },
-        {
-          $type: 'Or' as const,
+          $type: 'Or',
+          id: { id: 11 },
           args: [
-            {
-              $type: 'UBoolVar' as const,
-              value: 'UnknownV' as const,
-              id: { id: 11 },
-              name: { label: 'sketches', unique: 14 },
-              canInline: false,
-              atomId: 'atom-14',
-            },
-            {
-              $type: 'UBoolVar' as const,
-              value: 'FalseV' as const,
-              id: { id: 12 },
-              name: { label: 'paints', unique: 15 },
-              canInline: false,
-              atomId: 'atom-15',
-            },
+            leaf(12, 12, 'the worker has a medical certificate'),
+            leaf(13, 13, 'the absence is at most 2 days'),
           ],
-          id: { id: 13 },
-        },
-        {
-          $type: 'UBoolVar' as const,
-          value: 'TrueV' as const,
-          id: { id: 14 },
-          name: { label: 'codes', unique: 16 },
-          canInline: false,
-          atomId: 'atom-16',
         },
       ],
-      id: { id: 15 },
     },
-  }
+  } as FunDecl
 
-  const funDecl2 = decode(example2)
-  const mockEnv2 = LadderEnv.make(
-    lirRegistry,
-    mockVersionedDocId,
-    mockLadderBackendApi,
-    LADDER_VIZ_ROOT_TYPE_2
-  )
-  const funDeclLirNode2Promise = VizDeclLirSource.toLir(
-    nodeInfo,
-    mockEnv2,
-    funDecl2
-  )
-  funDeclLirNode2Promise.then((funDeclLirNode2) => {
-    lirRegistry.setRoot(context, LADDER_VIZ_ROOT_TYPE_2, funDeclLirNode2)
+  const model = new LadderModel(sample, {
+    l4Connection: new L4Connection(mockLadderBackendApi),
+    verDocId: { uri: 'file:///sample.l4', version: 1 },
   })
-
-  /***************************
-      Example 3 — the E1 Step 4 displayer
-  ****************************/
-
-  // The SAME decoded FunDecl as Example 2, drawn through ladder-core + ladder-svg instead
-  // of Dagre + SvelteFlow. This dev route is the ONLY place the Svelte half of Step 4 is
-  // exercised live: neither IDE app is touched, because mounting the toggle there is
-  // Step 5 (E1-IDE-INTEGRATION.md:105) and §2 wants the old renderer intact until then.
-  // It costs nothing to run — no LSP, no VS Code.
-  const svgDeps = {
-    l4Connection: mockEnv2.getL4Connection(),
-    verDocId: mockVersionedDocId,
-  }
-
-  // Seam S8's proof, live: ticking this swaps the diagram's `Palette` AND darkens the card,
-  // so the two can be compared. It is a real test of the contract only because `LadderSvg`
-  // pushes the change through `LadderController.setTheme` — a palette read once at mount
-  // would leave a white diagram sitting on the dark card, which is S8's complaint verbatim.
-  let svgPalette = $state(false)
 </script>
 
-<h1 class="text-4xl font-bold text-center">Ladder Visualizer demo page</h1>
-<section class="flex items-center justify-center my-8">
-  <h2 class="text-2xl italic text-center text-gray-700 w-3/4">
-    Examples of visualizing Boolean formulas as ladder diagrams, starting from a
-    'json' of the IRExpr that eventually gets transformed into a SvelteFlow
-    graph
-  </h2>
-</section>
-<section id="example 1" class="example w-3/4 mx-auto space-y-4">
-  <div class="viz-container-with-height">
-    {#await funDeclLirNodePromise}
-      <p>Loading Example 1...</p>
-    {:then funDeclLirNode}
-      <Flow {context} node={funDeclLirNode} env={mockEnv1} />
-    {:catch error}
-      <p>Error loading Example 1: {error.message}</p>
-    {/await}
-  </div>
-</section>
-<!-- TODO: Use a svelte snippet to reduce code duplication -->
-<section id="example 2" class="example w-3/4 mx-auto my-2 space-y-4">
-  <div class="viz-container-with-height">
-    {#await funDeclLirNode2Promise}
-      <p>Loading Example 2...</p>
-    {:then funDeclLirNode2}
-      <Flow {context} node={funDeclLirNode2} env={mockEnv2} />
-    {:catch error}
-      <p>Error loading Example 2: {error.message}</p>
-    {/await}
-  </div>
-  <section class="json-visualisation space-y-2">
-    <input type="checkbox" id="example-2-json" class="peer hidden" />
-    <label
-      for="example-2-json"
-      class="inline-flex w-fit cursor-pointer p-2 rounded-lg transition-colors"
-      onmouseover={() => (isHovered = true)}
-      onmouseout={() => (isHovered = false)}
-      onfocus={() => (isHovered = true)}
-      onblur={() => (isHovered = false)}
-      style="background-color: {isHovered
-        ? 'var(--accent)'
-        : 'var(--ladder-color-button)'}"
-    >
-      <h4>Expand to view source JSON of the IRExpr</h4>
-    </label>
-    <pre
-      class="max-h-0 overflow-hidden peer-checked:max-h-[500px] transition-[max-height] duration-300 ease-in-out bg-gray-100 p-2 rounded-md">
-      <code>
-        {JSON.stringify(example2, null, 2)}
-      </code>
-    </pre>
-  </section>
-</section>
-
-<section id="example 3" class="example w-3/4 mx-auto my-2 space-y-4">
-  <h3 class="text-lg font-semibold">
-    Example 2, drawn by <code>LadderSvg</code> (E1 Step 4)
-  </h3>
-  <p class="text-sm text-gray-600">
-    Same <code>FunDecl</code>, no Dagre and no SvelteFlow. The header shows a
-    <b>verdict</b>, not <code>evaluates to …</code>. Drag to pan; ⌘/ctrl-wheel
-    to zoom at the pointer; double-click or <b>fit</b> to re-frame.
-  </p>
-  <label class="text-sm inline-flex items-center gap-2">
-    <input type="checkbox" bind:checked={svgPalette} /> dark palette (seam S8)
-  </label>
-  <div
-    class="viz-container-with-height"
-    style={svgPalette ? 'background:#1e1f22; padding:0.5rem' : ''}
-  >
-    <LadderSvg
-      funDecl={funDecl2}
-      deps={svgDeps}
-      palette={svgPalette ? DARK_PALETTE : 'screen'}
-    />
-  </div>
-</section>
+<div class="page">
+  <LadderView {model} />
+</div>
 
 <style>
-  .viz-container-with-height {
-    /* Seems best to set some kind of viewport-based height in the 'outermost' containing div */
-    height: 70svh;
-    margin-top: 1rem;
-    margin-bottom: 2rem;
+  .page {
+    height: 100vh;
   }
 </style>

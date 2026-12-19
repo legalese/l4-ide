@@ -10,6 +10,7 @@ module L4.Cli.Run
   , runOptionsParser
   , bareRunOptionsParser
   , runCmd
+  , runEvalConfig
   ) where
 
 import Base (for_, toList)
@@ -79,13 +80,29 @@ runOptionsOver files = RunOptions
 -- Entry point
 ----------------------------------------------------------------------------
 
+-- | The config @l4 run@ evaluates under, before its limits ('withEvalLimits').
+-- A trace is collected only to be printed, and only by the text output:
+-- 'evalResultToJson' carries none, and collecting one under --json would cost
+-- time and memory for a value that is dropped. So --json asks for none.
+--
+-- For one file, the trace policy holds for that file alone ('traceOnlyFor'): a
+-- module it imports is evaluated with no trace, since @l4 run@ prints the
+-- results of that file and of no other module. Several files share the
+-- sessions their imports are evaluated in ('overSeveralFiles'), so there every
+-- module keeps the policy, as before (decided by Claude 2026-12-19, pending
+-- Meng's review).
+runEvalConfig :: RunOptions -> IO EvalConfig
+runEvalConfig opts = do
+  cfg <- makeRunEvalConfig traceMode opts.runFixedNow
+  pure $ case opts.runFiles of
+    file :| [] -> traceOnlyFor file cfg
+    _ -> cfg
+ where
+  traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
+
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
-  -- A trace is collected only to be printed, and only by the text output:
-  -- 'evalResultToJson' carries none, and collecting one under --json would cost
-  -- time and memory for a value that is dropped. So --json asks for none.
-  let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
-  evalConfig <- withEvalLimits opts.runLimits =<< makeRunEvalConfig traceMode opts.runFixedNow
+  evalConfig <- withEvalLimits opts.runLimits =<< runEvalConfig opts
   case opts.runFiles of
     file :| [] -> do
       run <- runOneshotWithDiagnostics evalConfig file runFile

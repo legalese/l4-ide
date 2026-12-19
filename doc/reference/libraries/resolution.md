@@ -464,9 +464,9 @@ Consequences:
 - Which is why the supported dev workflow is still the `JL4_LIBRARY_PATH` pin:
   it outranks the embed deterministically, with no rebuild.
 
-This was measured for a checkout. A build from somewhere else — `cabal install`
-from an sdist, a Nix build — reads the `libraries/` of the directory it is built
-in; this page does not claim to have measured those.
+This describes a `cabal build` in a checkout. A build from somewhere else —
+`cabal install` from an sdist, a Nix build — reads the `libraries/` of the
+directory it is built in; this page does not claim to have checked those.
 
 This is documented at the code site too
 (`jl4-core/src/L4/API/EmbeddedLibraries/TH.hs`) and in
