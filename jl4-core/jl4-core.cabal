@@ -143,6 +143,7 @@ library
     L4.TypeSynonym
     L4.Lexer
     L4.Lts.Marking
+    L4.Lts.WhatIf
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Mixfix
@@ -244,8 +245,10 @@ test-suite jl4-core-test
     ProveSmtSpec
     SafetySpec
     ContractSource
+    LtsTestSupport
     DeonticStepSpec
     LtsMarkingSpec
+    LtsWhatIfSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
