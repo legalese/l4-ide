@@ -11,7 +11,7 @@
 module Main where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent (forkIO)
+import Control.Concurrent (forkIO, threadDelay)
 import Control.Exception (IOException, finally, try)
 import Control.Monad (forM, forM_, unless, void, when)
 import qualified Data.Char as Char
@@ -3013,6 +3013,44 @@ spec bin = do
         answers [0, 2, 4, 6] rs `shouldBe` ["1", "2", "3", "4"]
         map (T.takeWhile (/= ':')) (answers [1, 3, 5] rs) `shouldBe` ["Reloaded", "Loaded", "REPL reset. Reloaded"]
         fresh repl work ["x"] `shouldReturn` ["4"]
+
+    -- The REPL runs on, so the listing of a folder that was read at the load is
+    -- kept (`FolderListing`) while the folder is unchanged. It is kept only if
+    -- the folder had been still for two seconds when it was read, so the
+    -- example makes the folder still before the REPL starts: the harness
+    -- creates `repl-stderr.log` in the folder, which changes it, so the example
+    -- creates that file first, and then leaves the folder alone for three
+    -- seconds. The folder is read when main.l4 loads (`IMPORT helper`, a file
+    -- the folder holds); `zzmod.l4` is there, not imported. Renamed to
+    -- `Zzmod.l4` between two lines, then imported, it must be refused. A listing
+    -- kept from the load still has `zzmod.l4`, and on a case-insensitive disk
+    -- (macOS, Windows) the disk says yes to `zzmod.l4`, so a listing that was
+    -- not read again would agree with the disk and the import would load
+    -- `Zzmod.l4` as `zzmod`. The rename changes the folder's times, so the next
+    -- resolution reads it again. On a case-sensitive disk (Linux) the disk says
+    -- no to `zzmod.l4`, and the answer is a refusal whatever the listing says:
+    -- there it cannot fail for a stale listing. It guards only
+    -- where listings are kept: on Windows nothing is kept, and it is pending.
+    it "refuses a file renamed to other capitals after the folder was listed at the load" $ withRepl \repl ->
+      if Info.os == "mingw32" then pendingWith "nothing is kept on Windows" else
+      withSystemTempDirectory "l4-repl-edit" \work -> do
+        writeFile (work </> "helper.l4") "`the helper` MEANS 1\n"
+        writeFile (work </> "main.l4") "IMPORT helper\n\nx MEANS `the helper`\n"
+        writeFile (work </> "zzmod.l4") "`the zz` MEANS 5\n"
+        writeFile (work </> "repl-stderr.log") ""
+        threadDelay 3000000
+        rs <- replSession repl work ["main.l4"]
+          [ Send "1 PLUS 1"
+          , OnDisk (renameFile (work </> "zzmod.l4") (work </> "Zzmod.l4"))
+          , Send ":import zzmod"
+          , Send "`the zz`"
+          ]
+        case rs of
+          [firstLine, _, nextLine] -> do
+            T.strip firstLine `shouldBe` "2"
+            T.strip nextLine `shouldNotBe` "5"
+            nextLine `shouldSatisfy` T.isInfixOf "Failed to type check expression"
+          other -> expectationFailure ("Expected 3 replies, got " ++ show other)
 
     it "sees a definition added to the loaded file, at :reload" $ withRepl \repl ->
       withSystemTempDirectory "l4-repl-edit" \work -> do
@@ -6657,10 +6695,9 @@ spec bin = do
   -- every #EVAL and #ASSERT that read a name from it answered "Internal error:
   -- ... is not in scope. Please report this as a bug.", which buried the error
   -- in the import. Such a file is not evaluated at all now, as a file with an
-  -- error of its own is not (decided by Claude 2026-11-25, pending Meng's
-  -- review), and each command that evaluates says why it stopped. The
-  -- controls, the same files over a clean import and a file over an import
-  -- that only warns, are still evaluated.
+  -- error of its own is not, and each command that evaluates says why it
+  -- stopped. The controls, the same files over a clean import and a file over
+  -- an import that only warns, are still evaluated.
   describe "a file whose import has errors is not evaluated (#1025)" $ do
     mRepl <- runIO locateReplBinary
     mLsp <- runIO locateLspBinary
@@ -7527,7 +7564,7 @@ spec bin = do
         code `shouldBe` ExitSuccess
         serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
 
-    -- Review finding A, for the warning, as revised by GM (2026-11-21):
+    -- The warning for a file that passed over only itself:
     -- `Math.l4` that writes `IMPORT math` passes over only itself. It is told
     -- that, and that a module cannot import itself, and is never told to
     -- change the IMPORT to `Math` or to rename itself to `math.l4`. macOS: an
@@ -7555,6 +7592,44 @@ spec bin = do
         code `shouldBe` ExitSuccess
         serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
 
+    -- `rates.L4` beside `IMPORT rates`: the file is there, and no spelling of
+    -- the IMPORT reaches it, because an IMPORT names no ending. The error
+    -- says so and says to rename it, on every disk: a case-insensitive disk
+    -- answers yes for `rates.l4` and the listing refuses it, a case-sensitive
+    -- one answers no and the listing finds it.
+    it "names a file whose name ends in .L4 and says to rename it" $
+      sandbox "l4-1080-wrong-ending" [("rates.L4", "DECIDE rate IS 3\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: rates" `isInfixOf`)
+        serr `shouldSatisfy` ("`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." `isInfixOf`)
+        serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
+
+    -- The same, with capitals wrong too, and beside the line for a file that
+    -- only differs in its capitals: two lines, each for its own file. The
+    -- files are in two folders, because a case-insensitive disk holds only
+    -- one of `Rates.L4` and `RATES.l4` in one.
+    it "gives each its own line when one file has the wrong capitals and another the wrong ending" $
+      sandbox "l4-1080-two-lines" [("Rates.L4", "DECIDE rate IS 3\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        absDir <- makeAbsolute dir
+        let store = absDir </> "xdg" </> "jl4" </> "libraries"
+        createDirectoryIfMissing True store
+        writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
+        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        code `shouldNotBe` ExitSuccess
+        -- the capitals line comes first, then the line for the ending (a
+        -- diagnostic's message is printed indented)
+        serr `shouldSatisfy` (("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n    \
+                              \`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`.") `isInfixOf`)
+
+    -- The control: a file that is not a module file under any name says nothing.
+    it "says nothing about a file with another ending" $
+      sandbox "l4-1080-other-ending" [("rates.txt", "notes\n"), ("main.l4", "IMPORT rates\n")] \dir -> do
+        Output code _ serr <- checkIn dir
+        code `shouldNotBe` ExitSuccess
+        serr `shouldSatisfy` ("I could not find a module with this name: rates" `isInfixOf`)
+        serr `shouldSatisfy` (not . ("cannot use" `isInfixOf`))
+
     -- The control: a name with no near twin gets the message it always had.
     it "adds nothing to the message when no module is that close" $
       sandbox "l4-1080-control" [("main.l4", "IMPORT zzNothingLikeIt\n")] \dir -> do
@@ -7563,13 +7638,12 @@ spec bin = do
         serr `shouldSatisfy` ("I could not find a module with this name: zzNothingLikeIt" `isInfixOf`)
         serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
 
-    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?"
-    -- would import itself (CLAUDE.md §5). It is told what is true instead
-    -- (review finding A, as revised by GM on 2026-11-21; wording assumed, not
-    -- ruled). macOS: an `l4` from before the rule loaded the file as its own
-    -- import and failed with a GraphException (measured on HFS+ for
-    -- `Zzself.l4` and for this `Foo.l4` on 2026-11-21 UTC, and on
-    -- APFS for `Zzself.l4`). Linux: the line is the evidence.
+    -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?" would
+    -- import itself (CLAUDE.md §5). It is told what is true instead. macOS: an
+    -- `l4` from before the rule loaded the file as its own import and failed
+    -- with a GraphException (measured on HFS+ for `Zzself.l4` and for this
+    -- `Foo.l4` on 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line
+    -- is the evidence.
     it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
       sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
         absDir <- makeAbsolute dir
