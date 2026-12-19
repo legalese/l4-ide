@@ -1,0 +1,13 @@
+-- `l4 batch` re-prints the module and checks the printed text. A lambda whose
+-- input has no written type, `GIVEN x YIELD x`, gets a type variable from the
+-- checker, and a printer that writes that variable out, as `GIVEN x IS x5`,
+-- produces text the checker rejects: there is no x5.
+
+`the same thing` MEANS GIVEN x YIELD x
+
+@export An input passed through a lambda with no written type
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`passed through` amount MEANS `the same thing` amount + 1
+
+#EVAL `passed through` 41

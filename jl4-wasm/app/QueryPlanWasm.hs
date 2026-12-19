@@ -1,9 +1,10 @@
 {-# LANGUAGE CPP #-}
 -- | Query plan computation for WASM: the JavaScript export of the web
--- editor's query planner, 'L4.Decision.EditorQueryPlan.l4QueryPlan'.
-module QueryPlanWasm (l4QueryPlan) where
+-- editor's query planner, 'L4.Decision.EditorQueryPlan.l4QueryPlan', and of
+-- its Wizard, 'L4.Decision.EditorQueryPlan.l4Ask'.
+module QueryPlanWasm (l4QueryPlan, l4Ask) where
 
-import L4.Decision.EditorQueryPlan (l4QueryPlan)
+import L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask)
 
 #if defined(wasm32_HOST_ARCH)
 import qualified Data.Text as Text
@@ -27,5 +28,20 @@ js_l4_query_plan source uri functionName bindingsJson =
       (Text.pack $ fromJSString uri)
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString bindingsJson)
+
+-- | The Wizard: the next question for a rule, given the values of its inputs (a
+-- JSON object by name) and the answers to boxes (a JSON object by atomId).
+foreign export javascript "l4_ask"
+  js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
+
+js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
+js_l4_ask source uri functionName valuesJson answersJson =
+  toJSString . Text.unpack <$>
+    l4Ask
+      (Text.pack $ fromJSString source)
+      (Text.pack $ fromJSString uri)
+      (Text.pack $ fromJSString functionName)
+      (Text.pack $ fromJSString valuesJson)
+      (Text.pack $ fromJSString answersJson)
 
 #endif

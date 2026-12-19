@@ -1130,6 +1130,51 @@ mkPError orig errCode (m, s, e) =
     , code = errCode
     }
 
+-- | An error the parser raises with a code of its own, where a plain 'fail'
+-- would get @parse/syntax-error@ ('parseErrorCode'). It is the parser's custom
+-- error component, and its message is what 'showErrorComponent' shows.
+data ParseFailure = ParseFailure
+  { kind :: ParseFailureKind
+  , message :: String
+  }
+  deriving stock (Show, Eq, Ord)
+
+-- | What a 'ParseFailure' is about. Each has its code in 'parseFailureCode'.
+data ParseFailureKind
+  = SecondHence
+    -- ^ A @HENCE@ for a rule that already has one ('L4.Parser.obligation').
+  | SecondLest
+    -- ^ A @LEST@ for a rule that already has one.
+  | HenceAfterLest
+    -- ^ A @HENCE@ for a rule, written after that rule's @LEST@.
+  | HenceOrLestBelongsToNoRule
+    -- ^ A @HENCE@ or @LEST@ at or left of the column where its definition
+    -- starts, so that it belongs to no rule.
+  deriving stock (Show, Eq, Ord, Enum, Bounded)
+
+instance ShowErrorComponent ParseFailure where
+  showErrorComponent pf = pf.message
+
+-- | The code of a 'ParseFailure'. No wildcard, so that a new kind has to have
+-- a code. See 'L4.TypeCheck.Types.checkErrorCode' for what a code promises.
+parseFailureCode :: ParseFailureKind -> Text
+parseFailureCode = \ case
+  SecondHence                -> "parse/second-hence"
+  SecondLest                 -> "parse/second-lest"
+  HenceAfterLest             -> "parse/hence-after-lest"
+  HenceOrLestBelongsToNoRule -> "parse/hence-or-lest-belongs-to-no-rule"
+
+-- | The code of an error component of a parser: the lexer has none ('Void'),
+-- and the parser's is a 'ParseFailure'.
+class ShowErrorComponent e => HasParseErrorCode e where
+  customErrorCode :: e -> Text
+
+instance HasParseErrorCode Void where
+  customErrorCode = absurd
+
+instance HasParseErrorCode ParseFailure where
+  customErrorCode pf = parseFailureCode pf.kind
+
 -- | The errors of a bundle, in order, each with its code. The first argument
 -- says where they came from; the second names the kind of a token of the
 -- stream, or 'Nothing' if a token of this stream has no kind that is safe to
@@ -1137,7 +1182,7 @@ mkPError orig errCode (m, s, e) =
 bundleToPErrors ::
   ( VisualStream s
   , TraversableStream s
-  , ShowErrorComponent e
+  , HasParseErrorCode e
   ) =>
   Text -> (Token s -> Maybe Text) -> ParseErrorBundle s e -> NonEmpty PError
 bundleToPErrors orig tokenKind bundle =
@@ -1153,14 +1198,17 @@ bundleToPErrors orig tokenKind bundle =
 -- A code must not contain anything the user wrote, so that tools can group by
 -- it. An unexpected token contributes its KIND ('tokenKindSlug'). A 'Label' is
 -- free text from a parser, which may quote the source, so it is not used.
--- Anything else, such as the messages of 'fail', is @parse/syntax-error@.
-parseErrorCode :: (Token s -> Maybe Text) -> ParseError s e -> Text
+-- An error the parser raises with a code of its own ('ParseFailure') has that
+-- code. Anything else, such as the messages of 'fail', is
+-- @parse/syntax-error@.
+parseErrorCode :: HasParseErrorCode e => (Token s -> Maybe Text) -> ParseError s e -> Text
 parseErrorCode tokenKind = \ case
   TrivialError _ (Just (Tokens (t :| _))) _ -> maybe syntaxError unexpectedCode (tokenKind t)
   TrivialError _ (Just EndOfInput) _        -> unexpectedCode endOfInputSlug
   TrivialError _ (Just (Label _)) _         -> syntaxError
   TrivialError _ Nothing _                  -> syntaxError
   FancyError _ fancy
+    | custom : _ <- [customErrorCode e | ErrorCustom e <- toList fancy] -> custom
     | any isIndentationError fancy -> "parse/indentation"
     | otherwise                    -> syntaxError
  where

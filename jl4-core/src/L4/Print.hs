@@ -20,7 +20,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Prettyprinter
 import Prettyprinter.Render.Text
 import qualified Data.List.NonEmpty as NE
-import L4.Utils.Ratio (prettyRatio)
+import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Evaluate.Operators
 import L4.Names
 import L4.Desugar
@@ -180,12 +180,38 @@ instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where
     MkOptionallyNamedType _ _ ty ->
       printWithLayout ty
 
+-- | Does this type mention an inference variable?
+--
+-- An 'InfVar' is a hole the CHECKER opened while inferring, and the 'Type''
+-- instance renders it as its seed name plus a global counter — @x809@,
+-- @purpose254@. That gensym is not an identifier in any scope, so emitting one
+-- turns a binder the author deliberately left unannotated into a reference to
+-- something undefined. See 'OptionallyTypedName' below.
+hasInferenceVariable :: Type' a -> Bool
+hasInferenceVariable = \ case
+  InfVar{}        -> True
+  Type _          -> False
+  TyApp _ _ ps    -> any hasInferenceVariable ps
+  Fun _ args ty   -> any (hasInferenceVariable . ontType) args || hasInferenceVariable ty
+  Forall _ _ ty   -> hasInferenceVariable ty
+  where
+    ontType (MkOptionallyNamedType _ _ t) = t
+
 instance LayoutPrinterWithName a => LayoutPrinter (OptionallyTypedName a) where
   printWithLayout = \ case
     MkOptionallyTypedName _ a ty ->
+      -- Drop an annotation the checker invented. `GIVEN x YIELD x` type-checks
+      -- to `MkOptionallyTypedName x (Just (InfVar "x" 12))`, which printed as
+      -- `GIVEN x IS x12 YIELD x` — source that parses and then fails with "I
+      -- could not find a definition for the identifier x12". The binder's type
+      -- is optional in the grammar precisely because it can be re-inferred, so
+      -- the repair is to emit what the author wrote and let the checker do its
+      -- job again. This is the gensym leak PR legalese#206 reported as
+      -- `GIVEN purpose IS purpose254` reaching the DMN exporter's raw-L4
+      -- fallback.
       printWithLayout a <> case ty of
-        Nothing -> mempty
-        Just ty' -> space <> "IS" <+> printWithLayout ty'
+        Just ty' | not (hasInferenceVariable ty') -> space <> "IS" <+> printWithLayout ty'
+        _ -> mempty
 
 instance LayoutPrinterWithName a => LayoutPrinter (TypedName a) where
   printWithLayout = \ case
@@ -422,9 +448,15 @@ instance LayoutPrinterWithName a => LayoutPrinter (Directive a) where
       "#EVALTRACE" <+> printWithLayout e
     Check _ e ->
       "#CHECK" <+> printWithLayout e
-    Contract _ e t stmts -> hsep $
-      "#TRACE" <+> printWithLayout e <+> printWithLayout t :
-      map printWithLayout stmts
+    -- NOTE: AT and WITH are mandatory in the #TRACE grammar, and the events
+    -- are parsed with layout ('lmany'), so they must each go on their own
+    -- (indented) line for the printed directive to round-trip through the
+    -- parser (e.g. for @l4 batch@'s print-and-reparse of the module).
+    -- A start with an open tail is bracketed: bare, @AT s WHERE s MEANS …
+    -- WITH@ does not re-parse ("unexpected WHERE, expecting %, OF, WITH").
+    Contract _ e t stmts -> vcatHard $
+      ("#TRACE" <+> printWithLayout e <+> "AT" <+> parensIfOpenTailed t <+> "WITH") :
+      map (indent 2 . printWithLayout) stmts
     Assert _ e ->
       "#ASSERT" <+> printWithLayout e
     -- An expression with an open tail is bracketed, so that a BECAUSE in it,
@@ -899,7 +931,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (LocalDecl a) where
 
 instance LayoutPrinter Lit where
   printWithLayout = \ case
-    NumericLit _ t -> pretty (prettyRatio t)
+    -- exact, not through Double: a re-printed module must be the same program
+    NumericLit _ t -> pretty (prettyRatioExact t)
     StringLit _ t -> surround (pretty $ escapeSourceStringLiteral t) "\"" "\""
 
 instance LayoutPrinterWithName a => LayoutPrinter (BranchLhs a) where

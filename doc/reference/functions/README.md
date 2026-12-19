@@ -37,6 +37,14 @@ mom and dad `have a baby named` kid MEANS
 - A word of the name can be a quoted identifier with spaces, such as `` `is entitled to` ``, so the words can be legal phrases.
 - The words that are not inputs act as keywords of that function. When a call mixes inputs and words, L4 finds the function by those words.
 
+A word can be followed by more than one input, such as ``amount `kept between` minimum maximum``.
+
+**Example file:** [mixfix-inputs-example.l4](mixfix-inputs-example.l4)
+
+- Each input but the last is a name, a number or text, a field such as `claim's amount`, or something in parentheses. The last input can be any expression.
+- The inputs can go on to the next line if that line starts to the right of where the call starts.
+- Every function with the same word must take the same number of inputs after it. If they do not, L4 reads only one input after that word, and the error names the functions.
+
 An infix function can also be a later operand of a built-in operator such as `AND`, `OR`, `PLUS` or `EQUALS`:
 
 ```l4

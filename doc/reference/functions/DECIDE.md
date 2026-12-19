@@ -176,8 +176,10 @@ DECIDE `colour rule` Blue  b     IS NOT b
 L4 reads each clause knowing what the clauses above it have already settled, so this is read as the nested `CONSIDER` a drafter would write: one question about the colour, and for `Red` one question about `b`.
 A clause whose pattern is a new name, such as `DECIDE warm other IS FALSE`, matches anything that reaches it, and is read as `OTHERWISE`.
 
-The decision graph draws a `CONSIDER` as one box, labelled with the `CONSIDER`, and a rule written as clauses is that same box, with the same label.
-A `CONSIDER` that means the same but is written another way, such as `WHEN Red THEN b` in place of the nested `CONSIDER` on `b`, is a box with another label.
+The decision graph draws a `CONSIDER` as a switch: one lane for each `WHEN`, with the case at its start and the result after it.
+Picking a case rules out the others, and their lanes fold to just the case.
+A rule written as clauses is drawn as the `CONSIDER` it stands for.
+A `CONSIDER` that means the same but is written another way, such as `WHEN Red THEN b` in place of the nested `CONSIDER` on `b`, is drawn as that other `CONSIDER`.
 
 **Clauses too long to read.**
 Clauses that come to more than 20,000 parts when written out as their CONSIDER are not drawn or planned.
@@ -190,8 +192,9 @@ These clauses are too long to draw: written out as the CONSIDER they stand for, 
 ```
 
 **At most 300 boxes.**
-A rule written as clauses is also refused when its picture would come to more than 300 boxes.
-Clauses that read as one `CONSIDER` are one box, however many rows they have, so this is reached by clauses that read as something else.
+When the lanes of a rule written as clauses would come to more than 300 boxes, each `CONSIDER` it reads as is drawn as one box instead.
+The rule is refused only when that picture, too, would come to more than 300 boxes.
+Clauses that read as one `CONSIDER` are then one box, however many rows they have, so this is reached by clauses that read as something else.
 One way is a first clause that gives an input a new name, such as `DECIDE rule m a b IS …` for a rule whose `GIVEN` calls its first input `n`: L4 reads that as a test of the input, with the clauses after it as the other answer, and draws its result, which can be long.
 The query plan reaches the limit sooner than the picture does, because the service simplifies the picture first, and an `OR` of `AND`s, rewritten as an `AND` of `OR`s, can grow far past its own size.
 An `OR` of six `AND`s of two inputs each, as the result of such a first clause, is drawn in VS Code, and its query plan is refused with this message:

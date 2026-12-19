@@ -34,6 +34,8 @@ export function uriOf(fsPath: string): string {
 /** A workspace of in-memory files under {@link ROOT}. */
 export class MemoryWorkspace implements Workspace {
   readonly files = new Map<string, string>()
+  /** Files that aren't text (Word files), by path. */
+  readonly binary = new Map<string, Uint8Array>()
   readonly created: string[] = []
   readonly deleted: string[] = []
   /** Set by a test that needs one file under two names. */
@@ -51,6 +53,18 @@ export class MemoryWorkspace implements Workspace {
 
   get(rel: string): string | undefined {
     return this.files.get(path.join(ROOT, rel))
+  }
+
+  getBytes(rel: string): Uint8Array | undefined {
+    return this.binary.get(path.join(ROOT, rel))
+  }
+
+  putBytes(rel: string, bytes: Uint8Array): void {
+    this.binary.set(path.join(ROOT, rel), bytes)
+  }
+
+  private allPaths(): string[] {
+    return [...this.files.keys(), ...this.binary.keys()]
   }
 
   resolvePath(p: string): ResolvedPath {
@@ -76,7 +90,7 @@ export class MemoryWorkspace implements Workspace {
 
   private isDir(fsPath: string): boolean {
     if (fsPath === ROOT) return true
-    for (const f of this.files.keys()) {
+    for (const f of this.allPaths()) {
       if (f.startsWith(fsPath + '/')) return true
     }
     return false
@@ -91,13 +105,17 @@ export class MemoryWorkspace implements Workspace {
         size: Buffer.byteLength(file),
       }
     }
+    const bytes = this.binary.get(fsPath)
+    if (bytes !== undefined) {
+      return { isDirectory: false, isFile: true, size: bytes.length }
+    }
     if (this.isDir(fsPath)) return { isDirectory: true, isFile: false }
     return null
   }
 
   async readDirectory(fsPath: string): Promise<WorkspaceDirEntry[]> {
     const names = new Map<string, boolean>()
-    for (const f of this.files.keys()) {
+    for (const f of this.allPaths()) {
       if (!f.startsWith(fsPath + '/')) continue
       const rest = f.slice(fsPath.length + 1)
       const [head, ...tail] = rest.split('/')
@@ -111,9 +129,25 @@ export class MemoryWorkspace implements Workspace {
   }
 
   async readFile(fsPath: string): Promise<string> {
+    const bytes = this.binary.get(fsPath)
+    if (bytes) return Buffer.from(bytes).toString('utf8')
     const text = this.files.get(fsPath)
     if (text === undefined) throw new Error(`ENOENT: ${fsPath}`)
     return text
+  }
+
+  async readBytes(fsPath: string): Promise<Uint8Array> {
+    const bytes = this.binary.get(fsPath)
+    if (bytes) return bytes
+    return new TextEncoder().encode(await this.readFile(fsPath))
+  }
+
+  async createBinaryFile(target: ResolvedPath, bytes: Uint8Array) {
+    if (this.files.has(target.fsPath) || this.binary.has(target.fsPath)) {
+      throw new Error('exists')
+    }
+    this.binary.set(target.fsPath, bytes)
+    this.created.push(target.relative)
   }
 
   async readDocument(
@@ -124,7 +158,9 @@ export class MemoryWorkspace implements Workspace {
   }
 
   async createFile(target: ResolvedPath, content: string): Promise<void> {
-    if (this.files.has(target.fsPath)) throw new Error('exists')
+    if (this.files.has(target.fsPath) || this.binary.has(target.fsPath)) {
+      throw new Error('exists')
+    }
     this.files.set(target.fsPath, content)
     this.created.push(target.relative)
   }
@@ -147,6 +183,7 @@ export class MemoryWorkspace implements Workspace {
 
   async deleteFile(target: ResolvedPath): Promise<'trashed' | 'deleted'> {
     this.files.delete(target.fsPath)
+    this.binary.delete(target.fsPath)
     this.deleted.push(target.relative)
     return 'deleted'
   }

@@ -275,6 +275,48 @@ describe('SessionsApiClient', () => {
     assert.equal(calls[0]!.init.body, '{"title":"Lease review"}')
   })
 
+  test('archive: PATCH with the flag', async () => {
+    const { api, calls } = client(() =>
+      json(200, { title: 'Lease review', archived: true })
+    )
+    await api.archiveSession(SID, true)
+    assert.equal(calls[0]!.init.method, 'PATCH')
+    assert.equal(
+      calls[0]!.url,
+      `https://sessions.legalese.cloud/sessions/${SID}`
+    )
+    assert.equal(calls[0]!.init.body, '{"archived":true}')
+  })
+
+  test('archive: 409 session_live asks to stop the session first', async () => {
+    const { api } = client(() => json(409, { error: 'session_live' }))
+    await assert.rejects(api.archiveSession(SID, true), (err: unknown) => {
+      assert.ok(err instanceof SessionsApiError)
+      assert.equal(err.code, 'session_live')
+      assert.match(err.message, /Stop it before archiving it/)
+      return true
+    })
+  })
+
+  test('list: keeps the archived flag', async () => {
+    const { api } = client(() =>
+      json(200, {
+        sessions: [
+          {
+            sessionId: SID,
+            title: 'Lease review',
+            created: 1,
+            lastActivity: 2,
+            state: 'sleeping',
+            archived: true,
+          },
+        ],
+      })
+    )
+    const { sessions } = await api.listSessions()
+    assert.equal(sessions[0]!.archived, true)
+  })
+
   test('DELETE: 204 with no body', async () => {
     const { api, calls } = client(() => new Response(null, { status: 204 }))
     await api.deleteSession(SID)

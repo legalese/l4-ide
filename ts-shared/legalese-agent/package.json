@@ -12,6 +12,14 @@
     "./protocol": {
       "types": "./dist/protocol/index.d.ts",
       "default": "./dist/protocol/index.js"
+    },
+    "./docx-engine": {
+      "types": "./dist/docx-engine.d.ts",
+      "default": "./dist/docx-engine.js"
+    },
+    "./docx-browser": {
+      "types": "./dist/docx-browser.d.ts",
+      "default": "./dist/docx-browser.js"
     }
   },
   "files": [
@@ -42,6 +50,8 @@
     "typescript-eslint": "^8.16.0"
   },
   "dependencies": {
+    "@stll/folio-agents": "0.20.0",
+    "@stll/folio-core": "0.94.4",
     "jl4-client-rpc": "*"
   }
 }

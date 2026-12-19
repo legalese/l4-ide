@@ -6,6 +6,7 @@
 
 - [Design principles](language-design/principles.md)
 - [Reading like the law](language-design/linguistic-syntax.md)
+- [L4 and law in Lean](language-design/l4-and-lean.md)
 
 ## Legal modeling
 

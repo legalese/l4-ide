@@ -117,7 +117,7 @@ defaultMain = do
   logInfo logger "Initializing bundle store"
     [("path", toJSON storePath)]
   store <- BundleStore.initStore storePath
-  BundleStore.cleanupStore logger store
+  BundleStore.cleanupStore logger (BundleStore.staleTmpAge options.compileTimeout) store
   registry <- newTVarIO Map.empty
   pendingUpd <- newTVarIO Map.empty
   tasksReg <- newTVarIO Map.empty

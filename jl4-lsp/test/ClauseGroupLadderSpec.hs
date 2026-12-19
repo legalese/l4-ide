@@ -6,10 +6,10 @@
 -- clauses not yet tried; none of them has a source range. Both ladders read the
 -- generated LETs through, prune what earlier clauses settled, and join the
 -- CONSIDERs on one input, so that the group is the CONSIDER a drafter would
--- write. These ladders draw a CONSIDER as one box whose atomId hashes its
--- printed text, so each hand-written form is the CONSIDER as the clauses read
--- through, nested where a table's rows are, and the two must print and be named
--- alike.
+-- write. These ladders draw a BOOLEAN CONSIDER as a lane per WHEN, each named
+-- for its input and pattern, so each hand-written form is the CONSIDER as the
+-- clauses read through, nested where a table's rows are, and the two must draw
+-- and be named alike.
 module ClauseGroupLadderSpec (spec) where
 
 import Control.Exception (evaluate)
@@ -42,15 +42,22 @@ import CheckSource (checkSource)
 
 import Test.Hspec
 
--- | Each leaf of a ladder, as its label and atomId, in drawing order.
+-- | Each leaf of a ladder, as its label and atomId, in drawing order. A lane of
+-- a CONSIDER counts as a leaf, before what it holds.
 leaves :: V.IRExpr -> [(T.Text, T.Text)]
 leaves = \ case
   V.And _ xs           -> concatMap leaves xs
   V.Or _ xs            -> concatMap leaves xs
   V.Not _ x            -> leaves x
-  V.UBoolVar _ n _ _ a -> [(n.label, a)]
-  V.App _ n xs a       -> (n.label, a) : concatMap leaves xs
+  V.UBoolVar _ n _ _ a _ -> [(n.label, a)]
+  V.App _ n xs a _     -> (n.label, a) : concatMap leaves xs
+  V.Consider _ _ arms _ -> concatMap arm arms
   _                    -> []
+  where
+    arm a =
+      [ (n.label, i) | Just n <- [a.name], Just i <- [a.atomId] ]
+        <> (case a.guard of V.ConditionGuard c -> leaves c; _ -> [])
+        <> leaves a.body
 
 -- | The top-level definition called @rule@.
 ruleOf :: TypeCheckResult -> Decide Resolved

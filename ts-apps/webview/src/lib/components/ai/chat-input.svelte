@@ -532,8 +532,8 @@
       <button
         class="icon-btn"
         onclick={onNewConversation}
-        title="New conversation"
-        aria-label="New conversation"
+        title="New session"
+        aria-label="New session"
       >
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
@@ -553,8 +553,8 @@
       <button
         class="icon-btn"
         onclick={onOpenHistory}
-        title="Conversation history"
-        aria-label="Conversation history"
+        title="Session history"
+        aria-label="Session history"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <circle

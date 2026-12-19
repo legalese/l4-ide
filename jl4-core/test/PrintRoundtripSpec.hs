@@ -26,6 +26,7 @@ import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParserWithHintPass)
 import L4.Print (prettyLayout)
 import L4.TracePolicy (apiDefaultPolicy)
+import L4.TypeCheck (prettyCheckErrorWithContext)
 import Test.Hspec
 
 spec :: Spec
@@ -46,6 +47,13 @@ spec = do
     roundtrips "a REFUSE projected with 's" ["(REFUSE \"no record\")'s amount"] refuseProjectionSrc
     roundtrips "an #ASSERT REFUSED, with and without a reason" ["#ASSERT REFUSED r BECAUSE \"not modelled\"", "#ASSERT REFUSED r\n"] assertRefusedSrc
     roundtrips "an #ASSERT REFUSED of a BREACH with a BECAUSE of its own" ["#ASSERT REFUSED (BREACH BECAUSE \"b\") BECAUSE \"a\"", "#ASSERT REFUSED (BREACH BECAUSE \"b\")\n"] assertRefusedBreachSrc
+    -- The grammar needs AT and WITH, and reads the events by layout, each at
+    -- the indentation of the first. A module that is run again leaves its
+    -- #TRACE out, so these are held only here.
+    roundtrips "a #TRACE, with AT and WITH and its events indented below it" ["#TRACE `the duty` AT 0 WITH\n  PARTY Alice\n  DOES pay\n  AT 2\n  PARTY Bob\n"] traceSrc
+    -- Bare, `AT start WHERE start MEANS 0 WITH` does not parse: the WHERE ends
+    -- the start where the parser wants a WITH.
+    roundtrips "a #TRACE whose start is a WHERE, in brackets" ["#TRACE `the duty` AT (", ") WITH\n  PARTY Alice"] traceWhereSrc
   -- Layouts that break lines, standing where something else is on the line
   -- before them or where a group (an AND, OR, RAND or ROR opens one) would
   -- flatten their line breaks. These cases pin no text: they hold the printer
@@ -56,6 +64,8 @@ spec = do
     keepsMeaning "a LET wherever it stands" letContextsSrc
     keepsMeaning "a chain of obligations joined by RAND or ROR" obligationChainSrc
     keepsMeaning "an obligation nested in another or in a BRANCH" obligationNestedSrc
+    keepsMeaning "a decimal literal longer than a Double holds" longDecimalSrc
+    keepsMeaning "a lambda whose input has no written type" untypedLambdaSrc
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -68,14 +78,21 @@ keepsMeaning name src =
     printed <- holdsEvery (length asserts) "source" src
     void $ holdsEvery (length asserts) "printed module" (printed <> "\n" <> T.unlines asserts)
 
--- | Check and run a module, and require @n@ directive results, each an
--- assertion that holds. Gives the module as @l4 batch@ prints it.
+-- | Check and run a module, which has to check without an error, and require
+-- @n@ directive results, each an assertion that holds. Gives the module as
+-- @l4 batch@ prints it.
 holdsEvery :: Int -> String -> T.Text -> IO T.Text
 holdsEvery n what src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
   case checkWithImports (vfsFromList []) src of
     Left errs -> do
       expectationFailure ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
+      pure ""
+    -- A module that does not check still runs, and its assertions can hold:
+    -- a printed input `GIVEN x IS x5` names a type that does not exist, and
+    -- `l4 batch` refuses the module, but the evaluator never reads the type.
+    Right r | not r.tcdSuccess -> do
+      expectationFailure ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
       pure ""
     Right r -> do
       (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
@@ -618,4 +635,63 @@ obligationNestedSrc = T.unlines
   , "#ASSERT `outcomes` (`in a branch` 2) 2 EQUALS (LIST TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)"
   , "#ASSERT `outcomes` (`in a hence with a branch` 10) 10 EQUALS (LIST TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)"
   , "#ASSERT `outcomes` (`in a hence with a branch` 2) 2 EQUALS (LIST FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)"
+  ]
+
+traceSrc :: T.Text
+traceSrc = T.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the duty` MEANS"
+  , "  PARTY Alice"
+  , "  MUST pay"
+  , "  WITHIN 5"
+  , ""
+  , "#TRACE `the duty` AT 0 WITH"
+  , "  PARTY Alice DOES pay AT 2"
+  , "  PARTY Bob DOES deliver AT 3"
+  ]
+
+traceWhereSrc :: T.Text
+traceWhereSrc = T.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF pay, deliver"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the duty` MEANS"
+  , "  PARTY Alice"
+  , "  MUST pay"
+  , "  WITHIN 5"
+  , ""
+  , "#TRACE `the duty` AT (start WHERE start MEANS 0) WITH"
+  , "  PARTY Alice DOES pay AT 2"
+  ]
+
+-- | A literal with more digits than a Double holds. Printed through a Double,
+-- 0.1234567890123456789 becomes 0.12345678901234568, and each of the two
+-- assertions takes the other equation.
+longDecimalSrc :: T.Text
+longDecimalSrc = T.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A STRING"
+  , "DECIDE `long decimal` 0.1234567890123456789 IS \"long\""
+  , "DECIDE `long decimal` n IS \"other\""
+  , ""
+  , "#ASSERT `long decimal` 0.1234567890123456789 EQUALS \"long\""
+  , "#ASSERT `long decimal` 0.12345678901234568 EQUALS \"other\""
+  ]
+
+-- | The checker gives the lambda's input a type variable of its own making; a
+-- printer that writes it out, as `GIVEN x IS x5`, names a type that does not
+-- exist, and the printed module does not check.
+untypedLambdaSrc :: T.Text
+untypedLambdaSrc = T.unlines
+  [ "`the same thing` MEANS GIVEN x YIELD x"
+  , ""
+  , "GIVEN amount IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`passed through` amount MEANS `the same thing` amount + 1"
+  , ""
+  , "#ASSERT `passed through` 41 EQUALS 42"
   ]

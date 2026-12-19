@@ -13,7 +13,12 @@ const decodeInlineExprsResult = makeVizInfoDecoder()
  * The software design here was inspired by VSCode-Lean's 'EditorConnection' and 'EditorApi'.
  */
 export class L4Connection {
-  constructor(private readonly api: LadderBackendApi) {}
+  /** `rule`: in a rule's own tab, the rule as drawn, so that the backend answers from its
+   *  drawing (`l4/ruleLadder`); else the decision graph's. */
+  constructor(
+    private readonly api: LadderBackendApi,
+    private readonly rule?: string
+  ) {}
 
   // TODO: Think about how we can remove the need for consumers of L4Connection to supply a `verDocId`
   // it feels like something that L4Connection can just get by itself from LadderEnv; or perhaps it can be passed in when L4Connection is created
@@ -26,6 +31,7 @@ export class L4Connection {
     const params: InlineExprsRequestParams = {
       uniques,
       verDocId,
+      ...(this.rule === undefined ? {} : { rule: this.rule }),
     }
     const renderLadderInfoEither = decodeInlineExprsResult(
       await this.api.sendClientRequest(InlineExprsRequestType, params)
@@ -48,6 +54,7 @@ export class L4Connection {
       appExpr,
       args,
       verDocId,
+      ...(this.rule === undefined ? {} : { rule: this.rule }),
     }
     return this.api.sendClientRequest(EvalAppRequestType, params)
   }

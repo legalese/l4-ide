@@ -129,12 +129,15 @@ export const BUILTIN_TOOLS: AiTool[] = [
     function: {
       name: 'fs__copy_file',
       description:
-        'Copy a text file to another path in one step. `overwrite` replaces an existing file at `to`; `deleteSource` removes `from` afterwards, making it a move.',
+        "Copy a text file to another path in one step. `from` can also be an address, to work from a copy of L4 found elsewhere without reading it: a file in the Legalese Commons repository (its `https://github.com/legalese/commons/blob/…` page or raw link), a play.legalese.com link to a program, or a deployment's source file, `<deploymentUrl>/deployments/<deployment>/files/<path>`; no other sites. `overwrite` replaces an existing file at `to`; `deleteSource` removes `from` afterwards, making it a move.",
       parameters: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          from: { type: 'string', description: 'Workspace path to copy.' },
+          from: {
+            type: 'string',
+            description: 'Workspace path or address to copy.',
+          },
           to: {
             type: 'string',
             description: 'Workspace path of the copy.',
@@ -149,6 +152,127 @@ export const BUILTIN_TOOLS: AiTool[] = [
           },
         },
         required: ['from', 'to'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'docx__read',
+      description:
+        'Read a Word (.docx) file: its paragraphs, each as `[id]` and the number Word shows on it, with tracked changes accepted; or its footnotes; or its comments, each as `[id]`.',
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', description: 'Workspace path.' },
+          show: {
+            type: 'string',
+            enum: ['text', 'footnotes', 'comments'],
+            description: 'What to read. Default text.',
+          },
+          from: {
+            type: 'number',
+            description: 'The paragraph (or note) to start at, from 1.',
+          },
+          search: {
+            type: 'string',
+            description: 'Only the paragraphs that contain this text.',
+          },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'docx__create',
+      description:
+        "Create a new Word (.docx) file from Markdown, with Word styles and Word list numbering. `#` is the title, `##` and `###` headings; a blank line between paragraphs. `1.` items are numbered by Word, nested by indenting them under an item: 1. → 1.1 → (a) → (i); a list starts at the number its first item has. `-` items are bullets. A paragraph indented under an item belongs to it. `**bold**`, `*italic*`, `[text](https://…)`, `>` for an indented quote. `| a | b |` rows make a table, ruled when a `|---|---|` line follows the first row (leave it out for signature blocks). A line `---` starts a new page. Don't type numbers such as 1.1 or (a) into the text: Word adds them. No file is replaced: a taken name gets the first free `-N`.",
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Workspace path of the new file, ending in .docx.',
+          },
+          content: {
+            type: 'string',
+            description: 'The document, in Markdown.',
+          },
+        },
+        required: ['path', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'docx__review',
+      description:
+        "Write changes and comments into a copy of a Word (.docx) file, as tracked changes and Word comments by Legalese AI, and save it as a new file. The file itself is never changed. Each call writes a whole new copy of the file, so send every finding in one call. A finding names a paragraph by its id from docx__read: `quote` picks words in it; `comment` comments on them; `replace` gives new wording for them; `insertAfter` adds new paragraphs after the paragraph. `comments` replies to or resolves the file's own comments.",
+      parameters: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          path: { type: 'string', description: 'The Word file.' },
+          output: {
+            type: 'string',
+            description:
+              'Path of the copy. Default: `<name>-reviewed.docx` beside the file. A taken name gets the first free `-N`.',
+          },
+          findings: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                paragraph: {
+                  type: 'string',
+                  description: 'The paragraph id from docx__read.',
+                },
+                quote: {
+                  type: 'string',
+                  description:
+                    'Exact words of the paragraph. Required with replace.',
+                },
+                comment: {
+                  type: 'string',
+                  description: 'The Word comment.',
+                },
+                replace: {
+                  type: 'string',
+                  description: 'New wording for the quoted words.',
+                },
+                insertAfter: {
+                  type: 'string',
+                  description:
+                    'New paragraphs, one per line, formatted and numbered like this one: leave their numbers out.',
+                },
+              },
+              required: ['paragraph'],
+            },
+          },
+          comments: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: {
+                  type: 'string',
+                  description: 'A comment id from docx__read.',
+                },
+                reply: { type: 'string' },
+                resolved: { type: 'boolean' },
+              },
+              required: ['id'],
+            },
+          },
+        },
+        required: ['path'],
       },
     },
   },

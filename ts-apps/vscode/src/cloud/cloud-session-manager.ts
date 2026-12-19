@@ -65,7 +65,7 @@ import {
   type SeedFile,
   type SeedSource,
 } from './seed.js'
-import type { SessionsApi } from './sessions-api.js'
+import { SessionsApiError, type SessionsApi } from './sessions-api.js'
 
 /** Progress of {@link CloudSessionManager.runInCloud}, and of
  *  adding files before a later prompt (`adding-files`). */
@@ -1201,6 +1201,24 @@ export class CloudSessionManager {
     const state = await this.deps.api.stopSession(sid)
     this.setState(sid, state)
     this.poller.poke(sid, state)
+    return state
+  }
+
+  /**
+   * The session's state on the server now, `undefined` once it's gone
+   * (404). For a check before a delete: the list a history shows can be
+   * old, and the session may have started since in another window.
+   */
+  async currentState(sid: string): Promise<SessionState | undefined> {
+    let state: SessionState
+    try {
+      ;({ state } = await this.deps.api.getSession(sid))
+    } catch (err) {
+      if (err instanceof SessionsApiError && err.status === 404)
+        return undefined
+      throw err
+    }
+    if (this.sessions.has(sid)) this.setState(sid, state)
     return state
   }
 

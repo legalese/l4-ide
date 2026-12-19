@@ -57,6 +57,7 @@ import {
   type RemoteFunctionSchema,
 } from 'jl4-client-rpc'
 import { getTokenColors } from './theme-colors.js'
+import { revealLocation } from './reveal-location.js'
 
 export const SIDEBAR_WEBVIEW_TYPE = 'l4.deployView'
 
@@ -388,6 +389,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     this.view.webview.postMessage({
       type: 'l4-sidebar-switch-tab',
       tab,
+    })
+  }
+
+  /** The Deploy tab, with this exported rule's card open. */
+  showDeployPreview(exportName: string) {
+    if (!this.view) return
+    this.view.webview.postMessage({
+      type: 'l4-sidebar-show-deploy-preview',
+      name: exportName,
     })
   }
 }
@@ -1105,19 +1115,9 @@ export function initializeSidebarMessenger(
   })
 
   // Open a file at a specific line in the editor
-  messenger.onNotification(RequestRevealLocation, async (params) => {
-    const docUri = vscode.Uri.parse(params.uri)
-    const doc =
-      vscode.workspace.textDocuments.find(
-        (d) => d.uri.toString() === params.uri
-      ) ?? (await vscode.workspace.openTextDocument(docUri))
-    const line = Math.max(0, params.line - 1) // Convert 1-based to 0-based
-    const range = new vscode.Range(line, 0, line, 0)
-    await vscode.window.showTextDocument(doc, {
-      selection: range,
-      preserveFocus: false,
-    })
-  })
+  messenger.onNotification(RequestRevealLocation, (params) =>
+    revealLocation(params.uri, params.line)
+  )
 
   // Open an arbitrary URL in the browser
   messenger.onNotification(RequestOpenUrl, (params) => {

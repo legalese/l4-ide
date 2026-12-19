@@ -1,4 +1,5 @@
-import { App, IRId } from '@repo/viz-expr'
+import type { App, Consider, IRId } from '@repo/viz-expr'
+import { considerOutcome } from '@repo/ladder-core'
 import type { UBoolVal, Expr, EvUBoolVar, Not, Or, And } from './type.js'
 import {
   TrueVal,
@@ -96,7 +97,8 @@ export const Evaluator: LadderEvaluator = {
           }
         })
         .with({ $type: 'UBoolVar' }, (expr: EvUBoolVar) => {
-          const result = assignment.get(expr.name.unique) as UBoolVal
+          // Unseeded means unanswered: unknown, never undefined.
+          const result = assignment.get(expr.name.unique) ?? new UnknownVal()
           const newIntermediate = intermediate.set(expr.id, result)
           return {
             result,
@@ -124,6 +126,41 @@ export const Evaluator: LadderEvaluator = {
             intermediate: finalIntermediate,
             consultedUniques: child.consultedUniques,
             shortCircuitedRoots: child.shortCircuitedRoots,
+          }
+        })
+        .with({ $type: 'Implies' }, async (expr) => {
+          // The IMPLIES seam. The VALUE is the classical one — three-valued
+          // `¬scope ∨ requirement` — and this evaluator returns a value, so that is all
+          // it can say. It is the PICTURE that must not stop there: a vacuous TRUE means
+          // "the rule never bit", not "complies", and telling those apart is what
+          // ladder-core's two lamps are for. Nothing here can recover the distinction,
+          // which is exactly why the seam had to become a node rather than sugar.
+          const [scope, requirement] = await Promise.all([
+            eval_(expr.scope, intermediate),
+            eval_(expr.requirement, intermediate),
+          ])
+          const { result, shortCircuitedRoots } = evalOrChain(
+            [negate(scope.result), requirement.result],
+            [expr.scope.id, expr.requirement.id]
+          )
+
+          const finalIntermediate = combineIntermediates([
+            scope.intermediate,
+            requirement.intermediate,
+          ]).set(expr.id, result)
+
+          return {
+            result,
+            intermediate: finalIntermediate,
+            consultedUniques: unionSets([
+              scope.consultedUniques,
+              requirement.consultedUniques,
+            ]),
+            shortCircuitedRoots: unionSets([
+              shortCircuitedRoots,
+              scope.shortCircuitedRoots,
+              requirement.shortCircuitedRoots,
+            ]),
           }
         })
         .with({ $type: 'And' }, async (expr: And) => {
@@ -177,6 +214,16 @@ export const Evaluator: LadderEvaluator = {
           }
         })
         .with({ $type: 'App' }, async (expr: App) => {
+          // A call the reader answered as a whole: their answer, not the call's.
+          const given = assignment.getCall(expr.atomId)
+          if (given) {
+            return {
+              result: given,
+              intermediate: intermediate.set(expr.id, given),
+              consultedUniques: new Set<Unique>(),
+              shortCircuitedRoots: new Set<IRId>(),
+            }
+          }
           const argResults = await Promise.all(
             expr.args.map((arg) => eval_(arg, intermediate))
           )
@@ -216,8 +263,10 @@ export const Evaluator: LadderEvaluator = {
             // A call that refuses has no TRUE or FALSE to give. The rule that
             // makes it may refuse too, so the planner has declined it, and the
             // ladder shows that sentence and gives no answer; the call is
-            // unknown, not a problem in evaluating it. Any other error stays one.
-            if (!isRefusal(err)) throw err
+            // unknown, not a problem in evaluating it. So is a call that needs
+            // an ASSUMEd term's value: nobody has given it. Any other error
+            // stays one.
+            if (!isRefusal(err) && !needsAssumedTerm(err)) throw err
             const res = new UnknownVal()
             return {
               result: res,
@@ -252,6 +301,64 @@ export const Evaluator: LadderEvaluator = {
             ),
           }
         })
+        .with({ $type: 'Consider' }, async (expr: Consider) => {
+          // A CONSIDER takes one lane (ladder-core's `considerOutcome`, the rule the
+          // picture draws). A WHEN or OTHERWISE is selected by its own proposition, the
+          // arm's unique, and its value is recorded under the arm's id, which is the id
+          // of the chip the ladder draws for it. An IF / BRANCH arm is selected by its
+          // condition, and its ELSE by none of the conditions holding.
+          const kind = expr.arms.some((a) => a.guard.$type === 'Condition')
+            ? 'condition'
+            : 'pattern'
+          const guards = await Promise.all(
+            expr.arms.map(async (arm): Promise<EvalResult | null> => {
+              if (arm.guard.$type === 'Condition')
+                return eval_(arm.guard.condition, intermediate)
+              if (arm.name === null) return null
+              const result = assignment.get(arm.name.unique) ?? new UnknownVal()
+              intermediate.set(arm.id, result)
+              return {
+                result,
+                intermediate: new Map([[arm.id, result]]),
+                consultedUniques: new Set([arm.name.unique]),
+                shortCircuitedRoots: new Set<IRId>(),
+              }
+            })
+          )
+          const bodies = await Promise.all(
+            expr.arms.map((arm) => eval_(arm.body, intermediate))
+          )
+          const missingGuard = kind === 'condition' ? 'TrueV' : 'UnknownV'
+          const outcome = considerOutcome(
+            kind,
+            [
+              ...guards.map((g) => (g ? toVEBoolValue(g.result) : 'TrueV')),
+              ...expr.missing.map(() => missingGuard),
+            ],
+            [
+              ...bodies.map((b) => toVEBoolValue(b.result)),
+              ...expr.missing.map(() => 'FalseV' as const),
+            ]
+          )
+          const result = toUBoolVal(outcome.value)
+          const parts = [...guards.filter((g) => g !== null), ...bodies]
+          const finalIntermediate = combineIntermediates(
+            parts.map((p) => p.intermediate)
+          ).set(expr.id, result)
+          // the results of the lanes that cannot be taken are not reached
+          const notTaken = expr.arms
+            .filter((_, i) => outcome.taken[i] === 'FalseV')
+            .map((arm) => arm.body.id)
+          return {
+            result,
+            intermediate: finalIntermediate,
+            consultedUniques: unionSets(parts.map((p) => p.consultedUniques)),
+            shortCircuitedRoots: unionSets([
+              new Set(notTaken),
+              ...parts.map((p) => p.shortCircuitedRoots),
+            ]),
+          }
+        })
         .with({ $type: 'InertE' }, (inert) => {
           // Inert elements evaluate to the identity for their containing operator:
           // InertAnd → True (identity for AND), InertOr → False (identity for OR)
@@ -276,6 +383,15 @@ export const Evaluator: LadderEvaluator = {
       AndChain, OrChain
 ****************************/
 
+/** Three-valued negation: unknown stays unknown. (The `Not` arm's rule, reusable.) */
+function negate(val: UBoolVal): UBoolVal {
+  return match(val)
+    .with(P.when(isTrueVal), () => new FalseVal())
+    .with(P.when(isFalseVal), () => new TrueVal())
+    .with(P.when(isUnknownVal), () => new UnknownVal())
+    .exhaustive()
+}
+
 /** Whether l4/evalApp answered with a refusal: the language server marks one
  * with `{"kind": "refused"}` in the error's data, and writes it as
  * "The model refuses to answer:" in the message, which is all that reaches a
@@ -293,6 +409,16 @@ export function isRefusal(err: unknown): boolean {
   return (
     typeof message === 'string' &&
     message.includes('The model refuses to answer')
+  )
+}
+
+/** Whether l4/evalApp failed because the call needs the value of an ASSUMEd term (the
+ * evaluator is stuck: "… but it is an assumed term."). */
+export function needsAssumedTerm(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const message = (err as { message?: unknown }).message
+  return (
+    typeof message === 'string' && message.includes('but it is an assumed term')
   )
 }
 
