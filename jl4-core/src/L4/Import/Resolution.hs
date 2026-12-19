@@ -321,12 +321,14 @@ typecheckWithDependenciesLocated
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
 typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated [] Nothing
 
--- | 'typecheckWithDependencies', told every module name the host can see.
--- When an import is not found and one of those names differs from it only in
--- capital letters, the error says so, on a line of its own after the usual
--- one (smucclaw/l4-ide#1080: every surface gives the hint). The lookup itself
--- is unchanged: a name is found only under its exact spelling, as it always
--- was here.
+-- | 'typecheckWithDependencies', told every module name the host can see. When
+-- an import is not found and one of those names differs from it only in capital
+-- letters, the error says so, on a line of its own after the usual one
+-- (smucclaw/l4-ide#1080). The command line, the editor, the REPL and the web
+-- playground show it in the error; jl4-service puts it in the @hint@ field of
+-- its operator's log line instead, which the deploying client does not see. The
+-- lookup itself is unchanged: a name is found only under its exact spelling, as
+-- it always was here.
 --
 -- A module whose resolution is in progress is never offered, because
 -- importing it would be a cycle; the module being checked is not among them,

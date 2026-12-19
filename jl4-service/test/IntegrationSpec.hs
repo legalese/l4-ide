@@ -183,12 +183,12 @@ spec = describe "integration" do
 
   -- smucclaw/l4-ide#1025: `l4 run` and the editor do not evaluate a file whose
   -- import has errors. The service deploys a bundle whose imported file's only
-  -- error is a name it reads and never declares, which 'Compiler' tolerates as
-  -- an implicit input, and it builds a deployed file's environment as it did
+  -- error is a name it reads and never declares, which 'Compiler' tolerates
+  -- ('isOutOfScope'), and it builds a deployed file's environment as it did
   -- before, without the imported file. So a function that reads nothing from
   -- that file is answered on the direct path, and the wrapper path, which a
-  -- `{}` for an input takes, must answer it too, not refuse what the direct path
-  -- answers.
+  -- `{}` for an input takes, must answer it too, not refuse what the direct
+  -- path answers.
   --
   -- A function that does read a name from the imported file is the limit
   -- doc/reference/errors/README.md documents: on both paths it answers an
