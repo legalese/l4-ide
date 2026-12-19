@@ -459,10 +459,10 @@ A `REFUSE` has no type of its own: `l4 prove` takes it from the position it is i
 Where nothing there says it, as for an occurrence of a name that is a `REFUSE` and is compared there only with itself or with `NOTHING`, it is refused by name, as `unknown`, whatever other occurrences of the same name say.
 A `CONSIDER` whose subject has no type yet and that has a `NOTHING` or a `JUST` pattern is refused by name too, the reason naming the pattern and not the subject.
 Where an `IF`, a `BRANCH` or a `CONSIDER` has a `REFUSE` anywhere in one of its arms (the whole arm, or a field of the record it builds) or in a local an arm names, and its arms are otherwise built in place by one constructor, the record is read field by field, as an `IF` of two such records is: a field that does not divide or refuse is proved where the claim keeps away from the refusal.
-Where the `REFUSE` is reached through a rule the arm calls, or through a second local, it is not seen there, and the record is read whole (see Limits).
+Where the `REFUSE` is reached through a rule the arm calls, or through a second local, a `BRANCH` or a `CONSIDER` does not see it there and reads the record whole (see Limits); an `IF` whose two arms are built in place by one constructor was read field by field in the case measured (a field that calls a rule that refuses).
 What reaches the limit of a record read whole (see Limits) includes a record, or a `JUST`, whose field or payload can raise or refuse (a division, a `REFUSE`) and that is returned from a rule, passed to one or held in a field of another record, when the claim reads another field of it or only its head.
 The solver counts the whole value as undefined, where `l4 run` reads only what the claim reads.
-Where the claim does not keep away from the point at which that part raises or refuses, the line is an `ENCODING DEFECT` (exit status 4) where the evaluator says the claim holds there, and `refuted`, with a note, where it finds the claim false there too; where the claim's premises keep away from that point, it is `proved`.
+Where the claim does not keep away from the point at which that part raises or refuses, the line is an `ENCODING DEFECT` (exit status 4) where the evaluator says the claim holds there, `refuted`, with a note, where it finds the claim false there, and `unknown` where it refuses there; where the claim's premises keep away from that point, it is `proved`.
 Counting more points as undefined than L4 does can cost you a verdict, and does not by itself make a claim `proved`.
 Two examples that reach it are `isJust (JUST (1 DIVIDED BY n))` and a rule that returns `JUST (x DIVIDED BY y)` compared with `NOTHING`, since `l4 run` never reads the payload ([record-read-whole](../../../jl4/tests-cli/fixtures/prove/record-read-whole.l4)).
 The same already happened, before `REFUSE` was read, for `1 DIVIDED BY n` in a field of a record that a rule returns.
@@ -559,5 +559,6 @@ These are stated here because you would otherwise find them out from a wrong con
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
   If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
+  If it refuses there, the line is `unknown`.
   Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `ENCODING DEFECT` entry above means, if a record is read whole there.
-  Either way it can cost you a verdict but cannot give you a wrong one.
+  In each case it can cost you a verdict but cannot give you a wrong one.
