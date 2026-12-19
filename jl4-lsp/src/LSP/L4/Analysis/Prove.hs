@@ -15,8 +15,8 @@
 --   value of what it reads, within the fragment.
 -- [@refuted@] the solver found values at which it does not hold, and the
 --   evaluator, run at those values, agrees.
--- [@unknown@] with its reason: out of fragment, a timeout, or the solver's own
---   @unknown@.
+-- [@unknown@] with its reason: out of fragment, a timeout, a stop of the
+--   evaluator at a limit, or the solver's own @unknown@.
 --
 -- and, outside the three, @ENCODING DEFECT@: the solver and the evaluator
 -- disagree. That is a bug in this command, and it is reported as one rather
@@ -43,8 +43,12 @@
 -- @FETCH@ and @POST@ make no request.
 --
 --
--- This module is the engine and its two reports, JSON and text, shared by
--- @l4 prove@ and the language server's @l4/prove@ request.
+-- This module is the engine and its two reports, JSON and text, of the
+-- language server's @l4/prove@ request, its hover verdict and its Inspector.
+-- In this tree the @l4 prove@ command does not use it: the command has its own
+-- implementation, in @jl4/app/L4/Cli/Prove.hs@, and the two can give different
+-- reports on one file (D1 of the sync of @main@ into @unstable@,
+-- legalese/l4-ide#1121).
 module LSP.L4.Analysis.Prove
   ( ProveConfig (..)
   , defaultProveConfig
@@ -460,7 +464,10 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     Left (Unknown ("the evaluator is stuck on " <> termName t
                    <> ", which is not among the inputs this assertion reads"))
   -- A limit is not the evaluator's answer: it stopped before it had one, as
-  -- `l4 prove` says (carried by the sync of 2026-12-19).
+  -- `l4 prove` says (carried by the sync of 2026-12-19). Unlike `l4 prove`,
+  -- this is reached only by an #ASSERT that reads no input: one that does is
+  -- lowered above, whatever its run with no value gave, and a limit at the
+  -- point the solver chooses is read by the replay ('evalAt').
   Just (Assertion (Errored exc))
     | isLimitStop exc ->
         Left (Unknown ("the evaluator stopped at a limit before it could decide it: "
