@@ -1,11 +1,11 @@
 # Specification: TYPICALLY Keyword for Default Values
 
 > Ruled for removal on 2026-12-10, and not yet removed.
-> Meng's later wording for the same decision is "deprecate" (2026-12-11).
-> `TYPICALLY` is still in `unstable` and in its prereleases, and it is not in the lexer or type checker of `main` or of any stable release.
-> `main` has no keyword and no type checking for it; what it carries is TypeScript that reads a `typically` field of the ladder data, and comments and specs that name it (checked 2026-12-20 on `unstable` at `ee213e656` and `main` at `632d1af83`).
+> Meng later called this decision a deprecation (2026-12-11).
+> `TYPICALLY` is still in `unstable` and in its prereleases.
+> `main` and the stable releases have no keyword and no type checking for it; `main` carries only TypeScript that reads a `typically` field of the ladder data, and comments and specs that name it (checked 2026-12-20 on `unstable` at `ee213e656` and `main` at `632d1af83`).
 > GM proposed on 2026-12-10 to record that `TYPICALLY` is to be removed, and Meng approved it, adding:
-> Meng, 2026-12-10: "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind.
+> "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind.
 > But for now let's resolve to build alternative ways to achieve the same way of doing a default.
 > There's potentially a lot to unwind -- the typically spec has coupled together with a bunch of other language features Iirc."
 > Correcting that the same day: "Sorry not the same way of doing a default but allowing the author to specify default values"
