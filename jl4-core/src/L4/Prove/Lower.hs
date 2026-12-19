@@ -697,7 +697,8 @@ data AtomDates
   = AtomsReadDates
     -- ^ @l4 coverage@: the DATE sort, @DATE_FROM_DMY@, @DATE_DAY@, @DATE_MONTH@ and
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
-    -- date ('dayNumberOperands'), which is read with no day number
+    -- date ('dayNumberOperands'), which is read with no day number, and where both are
+    -- operands of the operator itself (the leaves of the ladder, in 'compareOp')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
@@ -2464,9 +2465,9 @@ lowerApp env cx r args
 
   -- The checker resolves an infix operator to a call of its built-in; read it
   -- back as the operator, so there is one lowering of each.
-  -- Where dates are refused ('lowerAtoms'), a built-in of dates is refused as any
-  -- other call is, as it was before dates were lowered: what `l4 coverage` and
-  -- the Catala witness gate report does not move. Which is refused follows what
+  -- Where dates are refused (the Catala witness gate; 'lowerAtoms'), or day numbers
+  -- are (it and `l4 coverage`), a built-in of dates is refused as any other call is, as
+  -- it was before dates were lowered: what the gate reports does not move. Which is refused follows what
   -- each is asked to read: DATE_FROM_DMY and the three that read a field of a date
   -- where a DATE is, the two of day numbers where a day number is, and, wherever
   -- the lowering is the one of `l4 coverage` and the gate ('lsAtoms'), every built-in

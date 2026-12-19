@@ -2053,8 +2053,9 @@ datesSpec bin = describe "dates" $ do
   -- `l4 prove` reads a DATE and a day number; `l4 coverage` reads a DATE and not a day number (the report of what it
   -- reads is in CliTest.CoverageDates), and the Catala witness gate reads neither. A decision of a day number that
   -- `l4 coverage` is asked about is refused where it reads the day number, by name, and the date it is asked of is read:
-  -- before 2026-12-19 each of the three was refused at its DATE, as `out of fragment: DATE`, the words an older `l4` build
-  -- (version `dev`) gives the same file. YMD is the library's, which reaches DATE_FROM_SERIAL.
+  -- before 2026-12-19 `is late` and `is a late day` were refused at their DATE input, as `out of fragment: DATE` (the words
+  -- an older `l4` build (version `dev`) gives the same file); `is a late number` has none and was refused at DATE_SERIAL, as
+  -- it is now. YMD is the library's, which reaches DATE_FROM_SERIAL.
   it "leaves `l4 coverage` refusing a day number by name, where a DATE is read" $ do
     Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
     code `shouldBe` ExitFailure 3
@@ -2652,7 +2653,7 @@ datesSpec bin = describe "dates" $ do
       calendar <- readFile (dir </> "dates-calendar-13-1.smt2")
       forM_ ["l4.civil", "l4.serialI", "l4.dfcI"] \symbol -> calendar `shouldNotSatisfy` (symbol `isInfixOf`)
 
-  -- Only `l4 prove` reads a DATE or a day number: `l4 coverage` refuses each built-in by name, and a
+  -- Only `l4 prove` reads a day number: `l4 coverage` refuses each built-in by name, and a
   -- file that has one and nothing else that is a DATE shows it (take the name out of the list the
   -- shared lowering refuses by name and the message changes).
   it "leaves `l4 coverage` refusing DATE_FROM_SERIAL and DATE_SERIAL by name, each alone" $
@@ -2668,8 +2669,8 @@ datesSpec bin = describe "dates" $ do
   -- says why. (The Catala lowering has no counterpart for a day number, so the export of the second file then fails,
   -- after the gate has run and said so, and has none for DATE_FROM_DMY, the form a witness date is written in.)
   -- The words, the standard output and the exit status of the export are those of the `l4` build before `l4 coverage`
-  -- read a DATE, for each of 23 files (compared 2026-12-19: the amendment of that date to R-V7 of the verification
-  -- spec lists them).
+  -- read a DATE, for each of 23 files (compared 2026-12-19: the amendment of 2026-12-19 on `l4 coverage` reading dates,
+  -- under R-V7 of the verification spec, lists them).
   it "leaves the Catala witness gate refusing a DATE and each day-number built-in, and keeping the exhaustive grid" $ do
     Output code _ serr <- runL4 bin ["export", "catala", datesCatalaGateFixture]
     code `shouldBe` ExitSuccess

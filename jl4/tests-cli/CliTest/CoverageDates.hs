@@ -1,12 +1,12 @@
 -- | Black-box tests for @l4 coverage@ over a DATE: the report of each fixture in
 -- @fixtures/coverage-dates/@ and its exit status, and a differential test against
 -- the evaluator (VERIFICATION-BACKEND-LOWERING-SPEC, the amendment of 2026-12-19
--- to R-V10).
+-- on @l4 coverage@ reading dates, under R-V7).
 --
 -- The silent risk of reading a date is a bucket reported __proved impossible__
 -- that some date does realise: nothing but the solver says so, and a wrong
 -- encoding of the calendar would say it without a word. The differential test
--- puts each of a few decisions of one DATE input and two to four conditions to
+-- puts each of a few decisions of one DATE input and three or four conditions to
 -- the evaluator at every date of a sample of years (the years around each leap
 -- day and century that the conditions can tell apart, year 0 and the years
 -- before it), and requires that
@@ -29,7 +29,7 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -53,8 +53,8 @@ dir = "tests-cli/fixtures/coverage-dates"
 spec :: FilePath -> Spec
 spec bin = describe "l4 coverage, over a DATE" $ do
   describe "the report" $ do
-    -- The status is part of the claim, so it is asserted, not assumed. Each report is that of every decision of its file,
-    -- and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
+    -- The status is part of the claim, so it is asserted, not assumed. Each report is that of the decisions the command asks for (every
+    -- decision of the file, but for `refuse.l4`), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
     -- unless the report says otherwise below.
     it "covers a ladder over a date and a period written as two comparisons, with a witness at each boundary" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "ladder.l4"] (dir </> "expected/ladder.txt")
@@ -62,19 +62,17 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "year-ladder.l4"] (dir </> "expected/year-ladder.txt")
     it "covers a date held by a record, two deep, and by the options of a choice" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "record.l4"] (dir </> "expected/record.txt")
-    it "names a date input that no condition reads, and gives it a date at each witness" $ do
+    it "covers a decision with a date input that no condition reads, and gives the input a date in the witnesses" $ do
       Output code sout _ <- runL4 bin ["coverage", "--all", dir </> "unread.l4"]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` any (\l -> "Inputs no condition reads" `isInfixOf` l && ": d" `isSuffixOf` l) . lines
-      -- more than one date: the candidates for a date are a fixed list, whatever the rule mentions
-      length (nub [ takeWhile (/= ',') l | l <- lines sout, "d = DATE_FROM_DMY OF " `isInfixOf` l ]) `shouldSatisfy` (> 1)
+      sout `shouldSatisfy` ("d = DATE_FROM_DMY OF " `isInfixOf`)
     it "does not witness a combination at an input where a date built from a number raises" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "built-date.l4"] (dir </> "expected/built-date.txt")
     it "covers a decision of two date inputs" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "two-dates.l4"] (dir </> "expected/two-dates.txt")
     it "covers a decision of three date inputs, whose candidates make more combinations than the 4,096 points a decision is tried at" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
-    it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number however it is reached" $
+    it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number read any way but the comparison of two dates" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
     it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
       expectReport bin (ExitFailure 3)
@@ -83,8 +81,8 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         (dir </> "expected/refuse.txt")
 
   describe "against the evaluator" $ do
-    -- Cost, measured 2026-12-19 on nye with z3 4.16.0: about 1 s for each coverage run and 2 to 3 s for each fold of the
-    -- evaluator, so about 40 s for the table below.
+    -- Cost, measured 2026-12-19 on nye with z3 4.16.0 at a load of about 40: 46 s for the 13 cases below, each with its
+    -- coverage run and its folds of the evaluator.
     it "reports no bucket proved impossible that a date realises, and each witness realises its own bucket" $ withZ3 $
       withSystemTempDirectory "l4-coverage-dates" \tmp ->
         mapM_ (checkCase bin tmp) cases

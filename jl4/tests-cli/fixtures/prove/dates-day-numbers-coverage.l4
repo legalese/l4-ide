@@ -1,5 +1,5 @@
 -- `l4 coverage` reads a DATE and not a day number, and the Catala witness gate reads neither: each
--- decision below is refused at the day number it reads, by name, and not at its DATE input.
+-- decision below is refused at the day number it reads, by name.
 IMPORT daydate
 
 GIVEN d IS A DATE

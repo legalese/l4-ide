@@ -236,7 +236,7 @@ spec = describe "L4.Prove.Smt" $ do
       refusal AtomsRefuseDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
       refusal AtomsRefuseDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
 
-    it "writes the script it wrote before for a decision that reaches no date, whichever it is asked" $ do
+    it "writes the same script whichever it is asked, with no date sort and no well-formedness assertion, for a decision that reaches no date" $ do
       let plain = Text.unlines
             [ "GIVEN n IS A NUMBER"
             , "      flag IS A BOOLEAN"
@@ -253,7 +253,7 @@ spec = describe "L4.Prove.Smt" $ do
       readT `shouldNotSatisfy` Text.isInfixOf "wfdate"
       readT `shouldSatisfy` Text.isInfixOf "(to_real (to_int (/ "
 
-    it "offers 19 dates where a rule writes none, and 22 where it writes one" $ do
+    it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
       let candidates written = length (sampleValues (Obligation [] [] Map.empty Nothing [] Set.empty written) SDate)
       candidates [] `shouldBe` 19

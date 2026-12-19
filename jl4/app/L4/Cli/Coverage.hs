@@ -26,8 +26,8 @@
 --
 -- Candidates come from a fixed set ('sampleValues': each literal the cover
 -- points reach, one either side of it, zero; both Booleans; every
--- constructor; for a DATE, the dates the cover points write as
--- @DATE_FROM_DMY@, the day either side of each, and a fixed list about leap
+-- constructor; for a DATE, the dates written as @DATE_FROM_DMY@ in the cover
+-- points and in the rules they call, the day either side of each, and a fixed list about leap
 -- days, the ends of months and years, and year 0 and before it), so the
 -- witnesses do not depend on which solver, or which version of it, is
 -- installed.

@@ -1,5 +1,4 @@
--- A date input that no condition reads: the report names it among the inputs no condition reads,
--- and each witness gives it a date.
+-- A date input that no condition reads: the decision is covered, and the witnesses give the input a date.
 GIVEN d IS A DATE
       income IS A NUMBER
 GIVETH A BOOLEAN

@@ -167,21 +167,20 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   With _n_ cover points there are 2ⁿ buckets, and past twelve cover points the rule is covered by its conditions as written instead: the report says `AT RUNG LEVEL` and why, and the exit status is 3.
   It does the same where a condition raises an error at an input that an earlier condition of the same rule already decides, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
-  The inputs come from a fixed set of candidates (each number the rule mentions, one either side of it, zero, both truth values, every option of a choice, and for a date the dates below), at most eight per bucket, so the report does not depend on which solver is installed.
+  The inputs come from a fixed set of candidates (each number the rule mentions, one either side of it, zero, both truth values, every option of a choice, and for a date the dates below), at most eight per bucket, so the witnesses among the candidates do not depend on which solver is installed; the proved impossible claims and the witnesses the solver finds do.
   An input outside that set is not tried, except for a combination that no candidate realises, which the solver is asked for: an input it finds is replayed through the evaluator before it is reported, and is marked as found by the solver.
 - **Dates.**
   A date is read as a day, a month and a year, and the solver chooses only dates of the Gregorian calendar, in any year, as the evaluator reads one: year 0 and the years before it are dates.
   A date input is tried at 29 February 2000 and 1 January of year 0, then at the dates the rule writes as `DATE_FROM_DMY` of three whole numbers that make a date and the day before and the day after each of them, then at a fixed list about leap days, the ends of months and years, 1900 and 2000, and year 0 and the years before it.
   Where the rule writes no date that is 19 dates in all, so three date inputs have 6,859 combinations of candidates, and a rule is tried at 4,096 combinations at most.
-  A date input that no condition reads is tried at several of these dates, and not at one value only.
   What is read is a date as an input, as a field of a record and in an option of a choice; `DATE_FROM_DMY`, `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`; and the order and the equality of two dates.
-  What is not read is a day number: `DATE_SERIAL` other than where a rule compares two dates, `DATE_FROM_SERIAL`, and so the library's `Date` and `YMD`, a date some days after another and the days between two dates.
-  The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either.
+  What is not read is a day number: `DATE_SERIAL`, which the days between two dates reach, other than where a rule compares two dates, and `DATE_FROM_SERIAL`, which the library's `Date` and `YMD` and a date some days after another reach.
+  The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`.``
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
 - **Proved impossible** is the solver's claim alone, and nothing else checks it.
 - **Undecided** is neither, with its reason, and is never counted as covered.
-- **An input that no condition reads** is tried at one value only; see above.
+- **An input that no condition reads** is tried at one value only.
 - **A rule that reads an `ASSUME`** is not covered, because an input cannot supply one.
   A rule whose body is wrapped in `WHERE` or `LET` is covered only if it returns true or false.
 - **Only this file's rules.**
