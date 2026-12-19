@@ -44,6 +44,7 @@ module L4.EvaluateLazy
 , prettyEvalDirectiveResult
 , prettyEvalDirectiveResultWithFields
 , datedOr
+, withNumberClock
 , prettyNotes
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
@@ -99,7 +100,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
-import L4.Instant (TraceClock (..), dayNumberFromDay, serialToUTCTime)
+import L4.Instant (TraceClock (..), dayNumberFromDay, renderInstant, serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) -- and the ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -690,7 +691,13 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   -- text printers, its residual's edges made absolute. Built after
   -- everything above has been read, so nothing it does reaches the result.
   (datedPart, startNote, refusedOrder) <- case clk of
-    NumberClock -> pure (Nothing, [], Nothing)
+    -- a number trace has no dates to show, but its residual says where its
+    -- clock stands ('numberTraceClock'; legalese/l4-ide#1135)
+    NumberClock -> do
+      clockAt <- case v' of
+        Reduction (Reduced nfv) -> numberTraceClock nfv
+        _                       -> pure Nothing
+      pure ((\ c -> MkDatedDisplay Nothing (Just c) True) <$> clockAt, [], Nothing)
     DatedClock  -> do
       -- the unknown-step counter (C4) is put back once this block is done,
       -- as the notes are inside it: the ledger's display pass
@@ -748,7 +755,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
       let latest = case catMaybes [startAt, clockAt] of
             [] -> Nothing
             cs -> Just (maximum cs)
-      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread <> map datedDefaultNote forDates, outOfOrder)
+      pure (Just (MkDatedDisplay shown latest False), maybe [] (pure . unknownStartNote) unread <> map datedDefaultNote forDates, outOfOrder)
   let
     orderRefusal = refusedOrder >>= refusalFor
     v'' = maybe v' (Reduction . ReducedErrored) orderRefusal
@@ -1064,6 +1071,12 @@ data DatedDisplay = MkDatedDisplay
     -- FULFILLED has no obligation to read it from; review of U4, 2026-12-03).
     -- 'Nothing' only when neither could be worked out: the start reads what
     -- a run does not supply, and no event dated an obligation
+  , displayNumberTrace :: Bool
+    -- ^ 'True' for a NUMBER trace's residual (legalese/l4-ide#1135): there is
+    -- no display copy, and 'displayClock' is the clock the residual stands
+    -- at, for the line 'datedOr' prints beside it. A reader that takes a
+    -- 'Just' here to mean a dated trace must test this first
+    -- ('L4.Lts.WhatIf.positionFrom' does)
   }
   deriving stock (Generic, Show)
   deriving anyclass NFData
@@ -1337,9 +1350,22 @@ prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtr
 datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
 datedOr plain dated res = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
-  _ -> case res of
+  _ -> withNumberClock dated case res of
     Reduction (Reduced v) | carriesBreach v -> prettyNFText v
     _ -> plain res
+
+-- | A number trace's residual counts its deadlines from the clock and the
+-- text does not say where it stands, so a line follows the value, as @l4 lts@
+-- says it ("the clock stands at 1"; legalese/l4-ide#1135, item 3 of Meng's
+-- ruling of 2026-12-15). The line is a NOTE, the form the run already uses
+-- for what is true of the value and not part of it (decided by Claude
+-- 2026-12-20, pending Meng's review). Every text surface that prints a value
+-- itself, as the REPL does, adds it with this.
+withNumberClock :: Maybe DatedDisplay -> Text -> Text
+withNumberClock dated t = case dated of
+  Just MkDatedDisplay {displayNumberTrace = True, displayClock = Just c} ->
+    t <> "\nNOTE: the clock stands at " <> renderInstant NumberClock c
+  _ -> t
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.
@@ -1469,6 +1495,34 @@ prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedErrored exc)) = Te
 prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedRefused r))   = Text.unlines (prettyRefusal r)
 prettyEvalDirectiveValueWithFields _fields (Reduction o@(ReducedUndetermined _)) = prettyReductionOutcome o
 prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = prettyLayoutNF fields v
+
+-- | Where a NUMBER trace's residual's clock stands (legalese/l4-ide#1135): the
+-- latest of the clocks its obligations kept when the event stream ran out
+-- ('L4.EvaluateLazy.Machine.lifecycleClockUnique'), which is the stamp of the
+-- last event an obligation looked at. Read without forcing anything, so the
+-- run cannot change by being printed: a clock no event forced is not read,
+-- and 'Nothing' is the answer, so a trace with no event at all prints none
+-- (assumed, not ruled; the start is written on the directive's own line).
+-- 'Nothing' too for a result that is not a residual of obligations.
+numberTraceClock :: NF -> Eval (Maybe Rational)
+numberTraceClock = \ case
+  MkNF v -> go v
+  _      -> pure Nothing
+  where
+    go :: Value NF -> Eval (Maybe Rational)
+    go = \ case
+      ValObligation env _ _ _ _ _ _
+        | Just clockRef <- Map.lookup lifecycleClockUnique env ->
+            peekWHNF clockRef >>= pure . \ case
+              Just (ValNumber t) -> Just t
+              _                  -> Nothing
+      ValROp _ _ l r -> do
+        a <- either (const (pure Nothing)) go l
+        b <- either (const (pure Nothing)) go r
+        pure case catMaybes [a, b] of
+          [] -> Nothing
+          xs -> Just (maximum xs)
+      _ -> pure Nothing
 
 -- | A dated trace's residual for display (Time Units card U4, accepted by
 -- Meng 2026-12-02, D5 of its design): the same value, each obligation's

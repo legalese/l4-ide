@@ -609,12 +609,12 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       -- the hypothetical's own stamp, which is a serial already. A number
       -- trace is read exactly as before.
       datedStamps = case res.dated of
-        Nothing -> Nothing
-        Just d  -> Just $
+        Just d | not d.displayNumberTrace -> Just $
           mapMaybe literalStamp extra
           <> loggedClocks
           <> [ e.ekStamp | s <- steps, Just e <- [s.dsEvent] ]
           <> maybeToList d.displayClock
+        _ -> Nothing
   in MkPosition
       { posResult   = res
       , posSteps    = steps
