@@ -50,6 +50,7 @@ import L4.Cli.Deploy
 import L4.Cli.Coverage (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
+import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
@@ -70,6 +71,7 @@ data Command
   | CmdBatch      BatchOptions
   | CmdTrace      TraceOptions
   | CmdStateGraph StateGraphOptions
+  | CmdLts        LtsOptions
   | CmdRender     RenderOptions
   | CmdDeploy     DeployOptions
   | CmdRedeploy   DeployOptions
@@ -114,6 +116,9 @@ commandParser =
       <> command "state-graph"
            (info (helper <*> (CmdStateGraph <$> stateGraphOptionsParser))
              (progDesc "Extract regulative-rule state transition graphs as GraphViz DOT"))
+      <> command "lts"
+           (info (helper <*> (CmdLts <$> ltsOptionsParser))
+             (progDesc "List what each #TRACE's contract owes, what would discharge or breach it, and the next deadline"))
       <> command "render"
            (info (helper <*> (CmdRender <$> renderOptionsParser))
              (progDesc "Render an L4 file to a formatted document (html|text|json|plan)"))
@@ -195,6 +200,7 @@ main = do
     CmdBatch      opts -> batchCmd      opts
     CmdTrace      opts -> traceCmd      opts
     CmdStateGraph opts -> stateGraphCmd opts
+    CmdLts        opts -> ltsCmd        opts
     CmdRender     opts -> renderCmd     opts
     CmdDeploy     opts -> deployCmd     opts
     CmdRedeploy   opts -> redeployCmd   opts

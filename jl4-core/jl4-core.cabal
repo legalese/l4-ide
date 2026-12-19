@@ -142,6 +142,7 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Lts.List
     L4.Lts.Marking
     L4.Lts.WhatIf
     L4.Lint.AndOrDepth
@@ -249,6 +250,7 @@ test-suite jl4-core-test
     DeonticStepSpec
     LtsMarkingSpec
     LtsWhatIfSpec
+    LtsListSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
