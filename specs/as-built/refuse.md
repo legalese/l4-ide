@@ -1,5 +1,9 @@
 # `REFUSE` and `#ASSERT REFUSED` (as built)
 
+Status, 2026-12-19, after the sync of `main` into `unstable` (legalese/l4-ide#1121): partly a record of `main`, not of this tree.
+This tree has no planner decline: `L4.Refusal` exports no `planDecline` or `declineMessage`, jl4-query-plan has no `L4.Decision.EditorQueryPlan`, and the query plan answers a rule that may refuse with `"verdict": "Refused"` and the reason under `"refusal"` (`doc/reference/control-flow/REFUSE.md`, the query plan's row).
+So the sentences below about a planner's decline, the web editor's planner, the ladder's and the Wizard's handling of a declined rule, the service's `400` with `"kind": "declined"`, `l4-agreement-test`, `QueryPlanWasmDeclineSpec` and the TypeScript tests of a decline describe `main` (and, for `planDecline`, an older `unstable`); the rest describes this tree.
+
 Scope: the expression `REFUSE "reason"`, the directive `#ASSERT REFUSED`, and what each surface does with a refusal.
 The reference page, `doc/reference/control-flow/REFUSE.md`, tells users what they do; this record says where they live and what pins them.
 The service's wire form of a refusal is described in `specs/as-built/service-wire-format.md`, and is summarised here only.

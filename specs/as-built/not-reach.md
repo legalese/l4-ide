@@ -1,6 +1,8 @@
 # The one-line NOT refusal (as built)
 
-Status, 2026-12-03: PR #846 (`legalese/l4-ide`, from `fix/not-single-line-main` into `main`, opened 2026-11-21) is open and not merged, and serrynaimo asked for changes on 2026-12-01.
+Status, 2026-12-19: #846 merged into `main` on 2026-12-05, and this page is a record of `main`.
+`unstable` retired the refusal under R-NOT-2 (`specs/todo/SET-OPERATORS-SPEC.md` §18.4, built in #1079), and has none of the code cited below, so do not read it as a description of `unstable`; it came into `unstable` with the sync of `main` (legalese/l4-ide#1121).
+What follows was written on 2026-12-03, while #846 was open: serrynaimo had asked for changes on 2026-12-01.
 The two points of that review are addressed in the commits after the merge of `origin/main` (164cdc41a) on 2026-12-03: the `@nlg` descriptions of the two `excel-date` functions, and the message and docs for every spelling of a connective.
 Checked on 2026-12-03, on the host `nye`, at 36496ed08 (the commit before the one that wrote this status), by `etc/verify-branch.sh --base origin/main` from `unstable` (`main` has no such script) and `jl4-lsp-test`: `cabal build all` and the suites `jl4-test` (1925 examples), `l4-cli-test` (460), `jl4-core-test` (920), `jl4-service-test` (581) and `jl4-lsp-test` (139) pass with no failures; `doc/test-docs.sh` with the branch's own `l4` first on `PATH` passes; prettier 3.4.2 over the changed files passes.
 Seven steps of that script did not run, because the five scripts they call (`etc/check-corpus-goldens.mjs`, `etc/check-canon-citations.mjs`, `etc/sync-canon.mjs`, `etc/probe-service-restart.mjs`, `etc/probe-cli-crlf.mjs`) are not on `main`: nothing was checked by them.
