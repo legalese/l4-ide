@@ -172,8 +172,8 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       differsOnlyInCapitals "strasse" "stra\xdf\&e" `shouldBe` False
       differsOnlyInCapitals "\x3bf\x3b4\x3bf\x3c3" "\x3bf\x3b4\x3bf\x3c2" `shouldBe` False
 
-  -- Review finding A, as revised by GM (2026-11-21): @Foo.l4@ that writes
-  -- @IMPORT foo@ is told what is true, not to import itself.
+  -- @Foo.l4@ that writes @IMPORT foo@ is told what is true, not to import
+  -- itself.
   describe "selfImportHint" $ do
     it "says the name is this file's own, and that a module cannot import itself" $
       selfImportHint "foo" "Foo" `shouldBe` Just

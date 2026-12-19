@@ -213,9 +213,8 @@ spec = describe "Import Resolution" $ do
       importErrors emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER" `shouldBe`
         ["Module not found: nonexistent (searched: embedded libraries, project VFS)"]
 
-    -- Review finding A, as revised by GM (2026-11-21): a module is never
-    -- offered as a spelling of its own IMPORT, which would make it import
-    -- itself; it is told what is true instead.
+    -- A module is never offered as a spelling of its own IMPORT, which would
+    -- make it import itself; it is told what is true instead.
     it "tells the module being checked that it cannot import itself" $ do
       let vfs = vfsFromList [("Foo", "DECLARE y IS A NUMBER")]
       either id (const ["(no import error)"]) (checkWithImportsAndUri vfs "Foo" "IMPORT foo\nDECLARE x IS A NUMBER")

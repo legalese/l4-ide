@@ -415,8 +415,7 @@ spec = around withSandbox $
         res <- resolveIn sb "zzmod"
         [ p | (_, FileCandidate _ p) <- res.existing ] `shouldBe` [rootCopy]
 
-      -- Review finding A, as revised by GM (2026-11-21). `Zzself.l4` that
-      -- writes `IMPORT zzself` must not be offered itself, since either
+      -- `Zzself.l4` that writes `IMPORT zzself` must not be offered itself, since either
       -- suggested fix would make it import itself; it is set apart, so that
       -- the messages can say that a module cannot import itself. Linux
       -- evidence: the stand-in says yes, as a Mac does, and the file is still

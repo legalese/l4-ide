@@ -213,8 +213,7 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
           "Capital letters count in a module name: `Helper` and `helper` are different names. Did you mean `helper`?"
         other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
 
-    -- Review finding A, as revised by GM (2026-11-21): a file is never
-    -- offered itself, and is told what is true instead.
+    -- A file is never offered itself, and is told what is true instead.
     it "tells the importing file that it cannot import itself" do
       (_, logLines) <- withLog \logger ->
         compileBundle logger "spec" (Map.singleton "Foo.l4" (importing ["foo"]))

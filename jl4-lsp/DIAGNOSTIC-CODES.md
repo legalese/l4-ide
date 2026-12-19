@@ -222,7 +222,7 @@ Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which 
 
 | Code                          | Meaning                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in its capitals.                                          |
+| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in capitals or case folding.                              |
 | `import/cycle`                | Files import each other in a ring.                                                                                                             |
 | `import/folder-ignored`       | An `IMPORT` has a folder in front of the module name; the folder is ignored and the module is looked for by its name alone.                    |
 | `import/module-has-errors`    | An imported module has errors, or could not be checked.                                                                                        |

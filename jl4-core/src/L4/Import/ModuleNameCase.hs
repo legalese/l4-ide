@@ -15,7 +15,7 @@
 -- and the wording are the same everywhere, so the CLI, the editor, the web
 -- playground and jl4-service agree.
 --
--- __Unicode limit, accepted (assumed (GM, 2026-11-21), for Meng's review).__
+-- __Unicode limit, accepted.__
 -- Names are compared with 'Text.toCaseFold' and no Unicode normalisation.
 -- HFS+ stores a name decomposed (@café@ is listed as @cafe@ plus a combining
 -- accent) while the source spells it composed, so a correctly spelled
@@ -26,7 +26,7 @@
 -- on such a disk. Closing that would need a normalisation library, which no
 -- package here depends on.
 --
--- __Full case folding, and what the sentences claim (assumed, not ruled).__
+-- __Full case folding, and what the sentences claim.__
 -- Names are matched with full case folding ('Text.toCaseFold': @ß@ folds to
 -- @ss@, @ς@ to @σ@), because the default Mac disk ignores those differences
 -- too. Measured 2026-11-21 on nye: on APFS (the internal disk), a folder
@@ -135,8 +135,6 @@ differsOnlyInCapitals a b =
 -- The capitals wording is used only when every name offered differs from
 -- @asked@ only in capitals; otherwise the sentence says names must match letter
 -- for letter, which is true of both kinds.
---
--- Wording assumed, not ruled.
 caseVariantHint :: Text -> [Text] -> Maybe Text
 caseVariantHint asked known = case caseVariants asked known of
   [] -> Nothing
@@ -203,8 +201,7 @@ wrongEndingReason asked file
 -- writes @IMPORT foo@. Offering @Foo@ would tell the file to import itself,
 -- and renaming the file to @foo.l4@ would make it do so, so the line says
 -- what is true instead: the name is this file's own, with other capitals,
--- and a module cannot import itself (review finding A, as revised by GM on
--- 2026-11-21; wording assumed, not ruled). 'Nothing' when @own@ is not a near
+-- and a module cannot import itself. 'Nothing' when @own@ is not a near
 -- match of @asked@.
 --
 -- The caller decides that @own@ is the file the IMPORT is written in, and

@@ -419,8 +419,7 @@ checkLoadedFile st uri = do
 -- a module the file imports, directly or not, has errors: nothing is evaluated
 -- then, as nothing is in a file with errors of its own (smucclaw/l4-ide#1025,
 -- 'Rules.evaluable'). It names the module, or modules, and what is wrong with
--- each, and for one that @:import@ added, says that @:reset@ removes it
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- each, and for one that @:import@ added, says that @:reset@ removes it.
 fileImportsHaveErrors :: ReplState -> NormalizedUri -> IO Text
 fileImportsHaveErrors st uri = brokenImports st uri >>= \case
   [] -> pure importsHaveErrors
@@ -486,7 +485,7 @@ importsHaveErrors = "A module this file imports has errors, so nothing is evalua
 -- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
 -- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
 -- name under other capitals is still told that a module cannot import itself
--- (smucclaw/l4-ide#1080; assumed, not ruled).
+-- (smucclaw/l4-ide#1080).
 standInFor :: ReplState -> LSP.NormalizedFilePath -> FilePath -> IO ()
 standInFor st replNfp contextFile = do
   Rules.ImporterStandIns ref <- Shake.getIdeGlobalState st.ideState

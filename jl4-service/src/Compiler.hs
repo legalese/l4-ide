@@ -81,8 +81,7 @@ logStdlibStandIns logger deployId l4Files =
 --
 -- When a module the import could have found differs from it only in capital
 -- letters, the line also carries a @hint@ field, the sentence the command line
--- prints (smucclaw/l4-ide#1080, ruling 2: every surface gives the hint,
--- assumed (GM, 2026-11-21), for Meng's review). The modules it could have
+-- prints (smucclaw/l4-ide#1080: every surface gives the hint). The modules it could have
 -- found are the built-in stdlib's and the bundle's @.l4@ files in the two
 -- folders the resolver probes for this importer: its own, and the session
 -- root, which 'Jl4.typecheckAndEvalBundle' takes from the bundle's first

@@ -249,7 +249,7 @@ spec = do
           , "To use one of them, rename it to `math.l4`, or, if its name ends in `.l4`, change the IMPORT to its spelling."
           ]
 
-  -- Review finding A, as revised by GM (2026-11-21).
+  -- The warning for a file that passed over only itself.
   describe "selfCaseVariantMessage (the importing file passed over)" $ do
     it "says the IMPORT is the file's own name, and offers no fix that imports it" $
       selfCaseVariantMessage "math" EmbeddedCandidate "/w/Math.l4"

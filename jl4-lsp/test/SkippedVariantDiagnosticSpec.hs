@@ -8,8 +8,7 @@
 -- because of its capitals (smucclaw/l4-ide#1080): a Warning on the IMPORT
 -- line, with the text of the log line. The log line alone reached only the
 -- editor's output channel, so a user saw an error such as "could not find a
--- definition" and no reason for it. Assumed (GM, 2026-11-21), for Meng's
--- review.
+-- definition" and no reason for it.
 --
 -- These run the real Shake rules, as the language server does, on files in a
 -- scratch folder, with JL4_LIBRARY_PATH unset (with it set, its folder ranks
@@ -79,8 +78,7 @@ withEnv vars act = bracket save restore (const (mapM_ set vars >> act))
 warnings :: [Diagnostic] -> [Diagnostic]
 warnings ds = [ d | d <- ds, d._severity == Just DiagnosticSeverity_Warning ]
 
--- | The warning's stable code and its link (jl4-lsp/DIAGNOSTIC-CODES.md;
--- code decided by Claude 2026-11-22, pending Meng's review).
+-- | The warning's stable code and its link (jl4-lsp/DIAGNOSTIC-CODES.md).
 hasSkippedVariantCode :: Diagnostic -> Expectation
 hasSkippedVariantCode d = do
   d._code `shouldBe` Just (InR "import/case-variant-skipped")
@@ -106,7 +104,7 @@ spec = describe "a file passed over because of its capitals, in the editor (#108
         hasSkippedVariantCode d
       other -> expectationFailure ("expected exactly one warning, got " <> show (map (._message) other))
 
-  -- Review finding A, as revised by GM (2026-11-21): the file passed over is
+  -- The file passed over is
   -- the importing file itself, so the editor's copy says what is true and
   -- offers no fix that would make the file import itself.
   it "says so when the file passed over is the importing file itself" $ do
