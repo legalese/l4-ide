@@ -1169,6 +1169,10 @@ A literal, an expression or a name written with `EXACTLY`, such as `"x"`, `(LIST
 A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported at the argument in the same way, when the `GIVETH` names a type that holds no function: `MUST hand price`, with `price MEANS 5` and `GIVETH A DEONTIC Actor (Act OF STRING)`, gets the message for a name, and `MUST handm (JUST price)` the plain one.
 Where the `GIVETH` names a type that holds a function, as in `Act OF (FUNCTION FROM NUMBER TO NUMBER)`, it is reported on the whole definition instead: "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
 
+**Two parts of one rule that do not fit.** In an `RAND` or an `ROR`, and in a `BRANCH`, an operand or a branch whose action does not fit the type the rule's `GIVETH` names is reported where it is, so two that do not fit are two errors, one for each, as a plain action type draws them too: `(PARTY 5 MUST give 1 WITHIN 10) RAND (PARTY 6 MUST give 2 WITHIN 10)` and `BRANCH IF urgent THEN 5 OTHERWISE 6`, with `GIVETH A DEONTIC Actor PAct`.
+Before the rule was given its type there, they were one error on the whole definition.
+The same two operands inside `LIST (…)`, whose elements are not checked against the type, are still one.
+
 **Values that would compare, but are refused.** A value is refused when its type mentions a function only as a type parameter that no field uses: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
 So is a name whose declared type is a `MAYBE OF` a function and whose value is `NOTHING`.
 To name such a value, write the constructor out, without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
