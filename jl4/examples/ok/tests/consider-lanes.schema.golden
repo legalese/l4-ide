@@ -75,7 +75,7 @@
     "properties": {
         "worker": {
             "$ref": "#/$defs/Worker",
-            "description": " The worker who is off sick"
+            "description": "The worker who is off sick"
         }
     },
     "required": [
