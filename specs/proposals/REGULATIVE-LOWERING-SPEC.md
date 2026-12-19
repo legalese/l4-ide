@@ -265,6 +265,25 @@ The representatives are **regions**: every recorded event time and every live de
 The boundaries are not optional: the fixture's tie rule (Bob's purchase recorded at _t_ blocks Alice's purchase at _t_) lives at exactly _t_ = 360, TAPAAL's D1 window is the closed interval [360, 480], and both mCRL2 and TAPAAL found the same-second ordering question at 360; a scheme that fires acts only at `clock + 1` never visits _t_ = _r_ and would miss all three (buy-blocker, 2026-10-25; the Petri probe's `explicit_timed.py` enumerated exactly these regions, cross-checked 70/70).
 This is sound when guards compare times only against recorded event times and deadlines, as `permission at` does.
 A fixed grid (`--grid n`) is the fallback for a guard that reads the clock arithmetically (an interest accrual), on the stated condition that every event time and deadline in the fixture is a multiple of _n_: the example's times happen to be multiples of 30, which is the only reason two probes' 30-second grids hit its boundaries.
+**The instant after the last, 2026-12-17 (legalese/l4-ide#1085).**
+Until this date the explorer did not take it when the last instant was a tie with a deadline that only the act's successor holds: it took the instant after the act's window opened, which lies before that tie.
+It now takes one whole instant past the last instant at which anything can change, in a position that holds no deadline and with no `--until`.
+No such instant is taken in a position that holds a deadline: what lies further on is left to the tick, and an extra act past it would add an edge that carries the effect of the lapse.
+This withholds only the extra instant: a position whose deadline has already passed still tries its acts at its clock, as before.
+The tick does not reach everything: legalese/l4-ide#1088 has two contracts where only `--grid 1` finds the position from which every move ends in breach.
+That narrowing is assumed, not ruled.
+**Merged clocks are named, 2026-12-17 (legalese/l4-ide#1088).**
+The state holds no clock, so an arrival at a later clock than the one explored is taken for the same position, although a day fixed in absolute time may be still ahead and the two then differ.
+The coverage line now says so, as an `UNTRIED` entry (exit 2), for the states where an arrival was dropped with a countdown moved or a deadline passed and such a day ahead: one written `OF` something, or `BEFORE`, the deadline of a window that opens on such a day, or one armed by the lapse of such a deadline.
+The absence of this entry is not proof that nothing was missed.
+The first form of the rule, in #1096, did not count a deadline that runs from a fixed opening (`AFTER 20 OF 0 WITHIN 10`) and was silent on a contract missing 9 edges; other such gaps may remain.
+It errs towards naming, it does not remove the loss, and it does not see an instant that was never tried.
+Keying the state so that the two stay apart is still to do.
+A prototype that did (a second run with every instant tried up to the last day named) was measured and not adopted, for its cost: it took one file from 1.9 s to 181 s ([legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
+Stopping there is assumed, not ruled.
+How readily to name: the louder rule above, decided by GM 2026-12-18 on Meng's direction, assumed, not ruled.
+The narrower one, which does not count `THE ARMING` and `THE JOIN`, warned on fewer graphs and found none of the four in the repository's examples that were missing edges.
+Meng, 2026-12-17T20:52:40Z: "The 1096 question is an example of a question you should trust your instincts on and not block on me".
 The coverage line says which scheme was used.
 **Assumed, not ruled.**
 The explorer therefore keeps the clock out of the state (§4.1) except where a live deadline reads it, and treats "Alice waits" as the tick candidate.
@@ -348,6 +367,10 @@ All three read the explicit graph; none interprets L4.
 | `.tla` + `.cfg`    | `VARIABLE s`, `Init == s = 0`, `Next == \/ (s = i /\ s' = j) …`, labels as `DEFINE`d predicates, `INVARIANT`/`PROPERTY`, `FairSpec` with weak fairness per labelled action (§4.6) | best install (one 2.2 MB MIT jar), Apalache for inductive proofs, `-dump dot` for pictures; the probe's own recommendation                                                                                                                                                                                                                                                                                                                                        | MIT; Apache-2.0 |
 | `.smv`             | `VAR s : 0..n`, `TRANS`, `DEFINE` labels, `SPEC`/`LTLSPEC`, `JUSTICE`                                                                                                             | the easiest encoding to generate (Spin report §5), CTL beside LTL, shortest counterexamples, `AG`/`EF` as the teaching door                                                                                                                                                                                                                                                                                                                                       | LGPL            |
 | `.pnml`, `.dot`    | the graph as a one-safe net / as GraphViz                                                                                                                                         | the visualiser and the teaching page, as a **picture target**; TAPAAL reads PNML for untimed checks (run with `--disable-partitioning`, every verdict replayed, a zero-state "holds" treated as no run: README.md:81-86), but its dense-time engine reads hand-built timed-arc nets with ticket places (petri/REPORT.md:405-419) that an untimed explicit graph cannot supply, and T2 rules contract time discrete, so PNML is not a door to a timed check (D-L6) | TAPAAL: GPL     |
+
+**Breach, 2026-12-17 (legalese/l4-ide#1085).**
+Every target also says which states are in breach and which parties each breach names, the `breached` and `breach` of `--json`: predicates `breached` and `breached_by_<party>` in `.tla` and `.smv`, one place for each in `.pnml`, marked exactly while the token is on such a state, a self-loop for each on the state in `.aut` (none on a state with no edge, which stays a deadlock), and a line on the node in `.dot`.
+Assumed, not ruled.
 
 The comparison's own order ("Recommendation (not ruled)", `verification/README.md` in legalese/solutions#1) is TLA+ first, PNML second, NuSMV third.
 This spec amends it (skeptic L7, 2026-10-25): **TLA+ and NuSMV are built together as the first pair**, because §6.3 quotes no liveness verdict until TLC and NuSMV agree, so NuSMV cannot be third; **PNML comes last**, as a picture target (above).

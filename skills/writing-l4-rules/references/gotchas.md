@@ -319,6 +319,15 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 
 **Rule of thumb:** never compute "N months before X" by subtracting months from `X`. Either **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
 
+[`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) reads dates in any year, and computes day numbers as `l4 run` does: `DATE_FROM_DMY`, the comparisons of `daydate`, `Date day month year`, `YMD`, a date plus or minus some days, and the days between two dates.
+A claim that holds wherever `YMD` makes a date, and says nothing of where it refuses (a day, month and year that make no date), is `unknown`, saying at which values: add the premises that make a date to prove or refute it.
+A claim that is also false at a point where `YMD` makes a date can be refuted there.
+A `REFUSE` in a rule of your own is read the same way, of a sort `l4 prove` reads and where its type is fixed by what is around it: a claim that does not keep itself away from where it refuses is `unknown` there, quoting the rule's own sentence, and is not `refuted` there.
+A claim that is also false at a point that refuses nothing can still be refuted.
+Some claims over a day count or a date that is itself an input take longer than the default `--timeout`: refutations on z3 4.8.12, and some proofs on z3 4.16.0 and cvc5 too (measured 2026-12-18; the list, with what settled, is under Day numbers in [`proving-assertions.md`](../../../doc/concepts/reviewing/proving-assertions.md)). Each is `unknown (timeout …)`, never a wrong answer.
+What settled in those measurements: pin the date (a refutation with the date pinned took 0.2 s on z3 4.8.12, with the count pinned alone it did not), and cvc5 (`--solver cvc5`) for the 28 February proof; a longer `--timeout` was not a dependable remedy.
+`l4 prove` reads `Date` for every month, though `l4 run` stops at a recursion depth of about a million months in `Date`: that stop is not a counterexample, and a claim false only there is `unknown`.
+
 ---
 
 ## Genitive field access with `'s`
@@ -760,7 +769,7 @@ Write the function out:
 map (GIVEN x YIELD `add` 1 x) xs
 ```
 
-Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`) — both now fail with a message that explains the problem.
+Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`, which read as `NOT (FALSE AND FALSE)`). The first now fails with a message that explains the problem. The second stopped being a trap when R-NOT-2 (2026-12-17) made `NOT` bind tighter than `AND` and `OR`: that line reads as `(NOT FALSE) AND FALSE`, and `l4` warns where a `NOT` with a connective on a deeper line used to mean the other thing.
 
 ---
 

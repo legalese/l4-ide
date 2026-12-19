@@ -1,0 +1,4 @@
+IMPORT `no-such-module`
+IMPORT `imports-nothing-there-one`
+
+`also fine` MEANS 2

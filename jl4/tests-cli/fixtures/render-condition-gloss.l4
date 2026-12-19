@@ -1,0 +1,153 @@
+IMPORT prelude
+
+-- An input's @nlg wording, where the input is the condition of an IF or a BRANCH
+-- (smucclaw/l4-ide#1143). Every name and sentence here is invented.
+
+DECLARE Party IS ONE OF
+  Lender
+    @nlg the Bank
+  Borrower
+    @nlg the Customer
+
+DECLARE Act IS ONE OF `send a statement`, `send a reminder`
+
+-- One input with a wording, naming a constant.
+GIVEN asked IS A BOOLEAN
+    @nlg %Borrower% has asked for a statement
+GIVETH A DEONTIC Party Act
+`the statement duty` MEANS
+  IF asked
+    THEN PARTY Lender MUST `send a statement`
+    ELSE FULFILLED
+
+-- A BRANCH: an input with a wording, and one with none, which keeps its name.
+GIVEN overdue IS A BOOLEAN
+        @nlg the account is overdue
+      minor IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+`the reminder duty` MEANS
+  BRANCH
+    IF overdue THEN PARTY Lender MUST `send a reminder`
+    IF minor THEN PARTY Lender MAY `send a statement`
+    OTHERWISE FULFILLED
+
+-- The condition's own AND, OR and NOT.
+GIVEN secured IS A BOOLEAN
+        @nlg the loan is secured
+      repaid IS A BOOLEAN
+        @nlg the loan has been repaid
+GIVETH A DEONTIC Party Act
+`the secured duty` MEANS
+  IF secured AND NOT repaid
+    THEN PARTY Lender MAY `send a reminder`
+    ELSE FULFILLED
+
+-- A PROVIDED reads the wording too, on its own and in a list of conditions.
+GIVEN asked IS A BOOLEAN
+        @nlg %Borrower% has asked for a statement
+      late IS A BOOLEAN
+        @nlg the payment is late
+      minor IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+`the provided duty` MEANS
+  IF asked
+    THEN PARTY Lender MUST `send a statement`
+         PROVIDED late
+    ELSE PARTY Borrower MAY `send a reminder`
+         PROVIDED late AND minor
+
+-- A rule whose words are a lead-in reads its inputs' wording in its conditions.
+GIVEN asked IS A BOOLEAN
+        @nlg %Borrower% has asked for a statement
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the end duty` asked MEANS
+  IF asked
+    THEN PARTY Lender MUST `send a statement`
+         PROVIDED asked
+    ELSE FULFILLED
+
+-- An input with a wording that is not a condition keeps its name, as does an
+-- input of another type.
+GIVEN secured IS A BOOLEAN
+        @nlg the loan is secured
+      amount IS A NUMBER
+        @nlg the amount outstanding
+GIVETH A BOOLEAN
+`is worth a reminder` MEANS
+  IF amount > 100 THEN secured ELSE FALSE
+
+-- A Boolean that is the result of a rule keeps its sentence and its inputs.
+GIVEN flag IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg the flag has been raised
+`the flag is up` flag MEANS flag
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+`the flag duty` MEANS
+  IF `the flag is up` flag
+    THEN PARTY Lender MAY `send a reminder`
+    ELSE FULFILLED
+
+-- Two inputs with one wording read by their names, so that no condition reads as
+-- "p and not p".
+GIVEN first IS A BOOLEAN
+        @nlg the deposit was paid
+      second IS A BOOLEAN
+        @nlg the deposit was paid
+GIVETH A DEONTIC Party Act
+`the twin duty` MEANS
+  IF first AND NOT second
+    THEN PARTY Lender MUST `send a statement`
+    ELSE FULFILLED
+
+-- A wording with an "or" of its own, under AND and under NOT.
+GIVEN away IS A BOOLEAN
+        @nlg the Customer is abroad or unwell
+      agreed IS A BOOLEAN
+        @nlg the Bank has agreed
+GIVETH A DEONTIC Party Act
+`the either duty` MEANS
+  IF away AND agreed
+    THEN PARTY Lender MUST `send a reminder`
+    ELSE FULFILLED
+
+GIVEN away IS A BOOLEAN
+        @nlg the Customer is abroad or unwell
+        @nlg:he הלקוח בחוץ לארץ או חולה
+      agreed IS A BOOLEAN
+        @nlg the Bank has agreed
+        @nlg:he הבנק הסכים
+GIVETH A DEONTIC Party Act
+`the neither duty` MEANS
+  IF NOT (away AND agreed)
+    THEN PARTY Lender MUST `send a reminder`
+    ELSE FULFILLED
+
+-- A condition inside a formula is bracketed in the same way.
+GIVEN amount IS A NUMBER
+      away IS A BOOLEAN
+        @nlg the Customer is abroad or unwell
+      agreed IS A BOOLEAN
+        @nlg the Bank has agreed
+GIVETH A NUMBER
+`the fee` MEANS amount PLUS (IF away AND agreed THEN 1 ELSE 2)
+
+-- A section's inputs, two of them with one wording, and one naming a constant.
+@nlg one month
+`grace period` MEANS 1
+
+§ `Shared inputs`
+    GIVEN paid IS A BOOLEAN
+            @nlg the rent is paid
+          settled IS A BOOLEAN
+            @nlg the rent is paid
+          waived IS A BOOLEAN
+            @nlg the rent is waived after %`grace period`%
+
+GIVETH A DEONTIC Party Act
+`the shared duty` MEANS
+  IF paid AND (NOT settled) AND waived
+    THEN PARTY Lender MUST `send a reminder`
+    ELSE FULFILLED

@@ -1071,7 +1071,10 @@ function deonticBreachToWire(b) {
   // duplicates), 'failures' (one object per failed obligation, in the same
   // order) and 'anchor' (the anchor's index into 'failures'). This runtime
   // models one obligation at a time (no RAND / EVERY), so its arrays are
-  // always the singleton of the scalar's failure, and 'anchor' is 0.
+  // always the singleton of the scalar's failure, and 'anchor' is 0. The
+  // reference adds 'provisional: true' only to a compound's breach (card S2
+  // of the Semantics Rulings bench, 2026-12-15), which never arises here, so
+  // this runtime never emits the key.
   if (b && b._deadlineMissed) {
     const d = b._deadlineMissed;
     // 'deadline' (absolute, = obligationStart + WITHIN) and 'timestamp'
@@ -2289,8 +2292,12 @@ function renderActiveDeonticExpr(expr, args, meta, _givenParams, kind) {
 
 // Pretty-print a DeonticContract subtree as L4 source text — used
 // to render the residual contract on the "a OF b, c" line of a
-// deontic 'TraceResponse'. Mirrors L4's body layout (one clause per
-// line, HENCE / LEST inline at the start of the cascading clause).
+// deontic 'TraceResponse'. Lays the clauses out one per line, HENCE / LEST
+// inline at the start of the cascading clause, as L4's printer laid out an
+// obligation's own clauses before it printed a result on a single line
+// (smucclaw/l4-ide#1164); a nested obligation is not aligned under its PARTY,
+// as the printer aligns it. jl4-service prints a result on one line now, so
+// this text does not match its text for the same contract.
 // 'deadline' override carries through if the simulator computed a
 // remaining-time number (otherwise the original WITHIN literal).
 function renderContractAsSource(c, deadlineOverride) {
@@ -2407,6 +2414,7 @@ const L4_RESERVED_WORDS = new Set([
   "OF",
   "WITH",
   "WITHAL",
+  "BUT",
   "A",
   "AN",
   "HAS",

@@ -114,6 +114,7 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Skeleton
     L4.Annotation
     L4.Blawx.IR
     L4.Blawx.Lower
@@ -183,6 +184,7 @@ library
     L4.StateGraph.Lens
     L4.ExactPrint
     L4.Discharge
+    L4.Elaborate
     L4.Export
     L4.Export.Document
     L4.Export.Render
@@ -315,6 +317,7 @@ test-suite jl4-core-test
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
+    ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec
     LibraryNlgSpec
@@ -336,6 +339,7 @@ test-suite jl4-core-test
     ImportedHeapFreshSpec
     ApiImportsSpec
     RecordLedgerSpec
+    RorSkipSpec
     LedgerRenderingSpec
     M4PartyLedgerSpec
     M45ReadSpec
@@ -372,6 +376,7 @@ test-suite jl4-core-test
     RefusalReportSpec
     RefuseSpec
     NlgSilentReadingSpec
+    NotTightSpec
     ImportErrorRangeSpec
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec
@@ -380,6 +385,7 @@ test-suite jl4-core-test
     JsonDecodeCostSpec
     SafetySpec
     TypicallyExportSpec
+    NegationAsFailureSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

@@ -1,0 +1,8 @@
+{
+  "l4": {
+    "command": "jl4-lsp",
+    "extensionToLanguage": {
+      ".l4": "l4"
+    }
+  }
+}

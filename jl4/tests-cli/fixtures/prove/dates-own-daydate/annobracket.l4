@@ -1,0 +1,7 @@
+-- `Date` from a copy whose annotation holds a `]` and then a `[` is not the library's: refused as recursion.
+IMPORT ownannobracket
+
+§ `Own copy, annotation with brackets`
+    GIVEN y IS A NUMBER
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS y

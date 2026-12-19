@@ -4,10 +4,10 @@
 -- lowering never lowers an unused local, so the analysis is what speaks, and
 -- each row must say what it found in a rule author's words: no clause code, no
 -- name of an evaluator exception, no mention of an export or of an "artifact".
--- Not here: L1, L3 and L4 and TOTAL, which the lowering encodes itself and the
--- report leaves out; L8, which the checker rejects before the analysis sees it;
--- and L11, which needs a table of the fields of each choice's constructors that
--- `l4 prove` does not give the analysis, so it cannot fire here.
+-- Not here: L1, L3, L4, TOTAL and L6 for DATE_FROM_DMY (the row is the TIME
+-- constructor), which the lowering encodes and the report leaves out; L8, which
+-- the checker rejects before the analysis sees it; and L11, which needs a table
+-- of the fields of each choice's constructors that `l4 prove` does not give.
 -- Each assertion starts with a test of x that always holds, so that unstable's
 -- evaluator cannot decide it by itself: it is then an obligation.
 IMPORT prelude
@@ -30,9 +30,9 @@ GIVETH A NUMBER
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
-`with a date` n MEANS n
+`with a time` n MEANS n
   WHERE
-    `day` MEANS DATE_FROM_DMY n 1 2025
+    `moment` MEANS TIME_FROM_HMS n 0 0
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
@@ -122,7 +122,7 @@ GIVETH A NUMBER
     GIVEN x IS A NUMBER
 
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a root` x EQUALS x
-#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a date` x EQUALS x
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a time` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with an equality of functions` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a circle` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a recursion` x EQUALS x
@@ -137,3 +137,6 @@ GIVETH A NUMBER
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a ledger read` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `with a temporal operator` x EQUALS x
 #ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `declared incomplete` x EQUALS x
+-- (The REFUSE clause no longer refuses a rule, so the two rows of `with a refusal` and
+-- `with a call to a refusal` are proved: a REFUSE is a point that is not decided, which the
+-- lowering reads where it is reached, and a local that nothing uses is never read.)

@@ -1,0 +1,8 @@
+-- An ASSUME under a nested section header. The replay of a counterexample
+-- has to find it there, to give it its value.
+§ `Outer`
+§§ `Inner`
+ASSUME n IS A NUMBER
+
+-- refuted: n need not be zero
+#ASSERT n EQUALS 0

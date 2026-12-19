@@ -1,5 +1,11 @@
 # Record Update for L4 — `alice BUT WITH age IS 31`
 
+> **Status (2026-12-10): BUILT on a branch, not merged.**
+> §9 steps 1 to 6 are implemented.
+> The fixtures are `jl4/examples/ok/record-update*.l4` and `jl4/examples/not-ok/tc/record-update*.l4`, and the user page is `doc/reference/types/record-update.md`.
+> §9.1 says where the build differs from the design below, and which choices were made in building that no ruling covers.
+> The status paragraphs below are kept as written: their measurements and `file:line` citations are of August 2026 and no longer match the tree.
+>
 > **Status (2026-08-18): PROPOSED, NOT IMPLEMENTED.** No code in this repo implements record update;
 > `alice WITH age IS 31` is a type error on `unstable` today (`IllegalAppNamed`, reproduced in §1.2).
 > Every measurement below was taken on `origin/unstable` @ `afcef88f` using the installed
@@ -756,6 +762,8 @@ R3.1 elaborates **late**, and `subjectOfActionExpr` runs **during** checking —
 `Update` and must consult the base's declaration itself. That is the price of printer and LSP
 fidelity, and it is one function.
 
+**ANSWERED 2026-12-10, see §9.1.**
+
 ---
 
 ## 6. What the adversarial review actually returned
@@ -1385,6 +1393,86 @@ Per CLAUDE.md §3.2.1, run the **evaluation differential** after step 3 even tho
 is expected — the property that matters is that a printed module still _means_ the same thing, and
 that is exactly what a bad elaboration would break.
 
+### 9.1 What building it settled (2026-12-10)
+
+Every choice in this section marked **(Claude)** was decided by Claude 2026-12-10, pending Meng's review.
+The two further places that need brackets, and what `l4 nlg` and `l4 render` bracket, were added after a review of the first build.
+
+**The node and the pass.**
+`Update` carries a fourth part that R3 did not name: which record it rebuilds, as the constructor and its fields in declared order (`UpdateTarget` in `L4.Syntax`).
+The type checker fills it in, as it fills in `AppNamed`'s order list.
+So the pass has the signature R3.1 first gave it, `elaborateUpdates :: Module Resolved -> Module Resolved`, and needs nothing but the module. **(Claude)**
+
+**Who runs it.**
+R3.1's cost 1 asked for a newtype around the elaborated module.
+There is none, and no caller has to run anything. **(Claude)**
+The evaluator expands each update when it reaches it, as it does a multi-way `IF`.
+The DMN, docassemble, OpenFisca, Catala, Blawx, yscript and WASM translators and `l4 prove`'s lowering call `elaborateUpdates` on what they are handed, as their first step.
+Running the pass over the whole module before each evaluation, as R3.1 describes, was built first and broke 24 `jl4-service` tests: the service holds an evaluation to a memory limit, and the walk alone went over it, with no update anywhere in the module.
+The printers, the editor, the ladder and state diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
+The checker's own analyses, the termination warnings among them, read the module as written too: their traversals go into the base and the fields of an update.
+`CliTest.RecordUpdate` requires the DMN export, the Catala export and the SMT scripts of a module with updates to equal those of the same module with the records written out.
+A trace shows the update as written and then the construction it stands for, with the name `_updateBase` where a base was bound.
+Most code that looks at the shape of an expression ends in a catch-all, so a new consumer that forgets to call the pass is not a compile error.
+
+**Order against `L4.Discharge`.**
+The module is discharged before evaluation, and each update is expanded afterwards, when it is reached. **(Claude)**
+Discharge turns a reference to a rule that reads a section `GIVEN` into a call, and a base that is a call is bound once; the other way round the call would be made once for each field carried over.
+
+**The performer of an action (§5.7).**
+It is the first actor in the base's fields with the written values put in their places, so an update that rewrites only a later actor field leaves the performer where it was. **(Claude)**
+An earlier reading, "the written fields win", would have made `aliceToBob BUT WITH to IS Carol` Carol's act.
+The base's fields are read in the order `subjectOfActionExpr` already reads a construction.
+Where the base cannot be read (it is the result of a rule), the fields are taken in declared order and the check is given up at the first field carried over that could hold a party. **(Claude)**
+Fixtures: `ok/record-update-actor.l4` and `not-ok/tc/record-update-actor.l4`.
+
+**R6.**
+The type checker refuses it (`check/update-needs-brackets`), so the rest of the module is still checked.
+It refuses an unbracketed `BUT WITH` that ends a field's value and separates its fields with commas.
+That includes the case where the enclosing list is laid out one field per line, which R6 says is not ambiguous: the checker does not look at the enclosing list. **(Claude)**
+An inner update with one field, or with one field per line, needs no brackets.
+
+**Two more places that need brackets. (Claude)**
+In each, the first build parsed, checked and ran a program as something other than what the line appears to say.
+Both are refused with the same code, each with its own message.
+
+- A record's `WITH` list that uses commas and ends the value of a field of a `BUT WITH`.
+  In `inv BUT WITH payment IS Payment WITH amount IS 100, status IS "paid"` the new payment took `status`, and the invoice's own was left as it was.
+  This is §5.1's path, which R6 as ruled does not cover.
+  Inside a record being built nothing changes: the outer record is then missing the field and says so, except where that field has a `TYPICALLY` value, which it takes silently, as it did before this change.
+- A `BUT WITH` written as an input after `OF`.
+  In `f OF a, b BUT WITH …` it changed `b` only.
+  Only an input that is itself the update is refused.
+  After an operator (`a EQUALS b BUT WITH …`), or further inside an input (the `ELSE` branch of an `IF`), `BUT WITH` copies the record just before it, as before.
+
+**Ruled by Meng, 2026-12-11: the bracket rules above stay as built**, including brackets around an inner comma list even when the outer list is one field per line, and the refusal of an unbracketed update given as an input after `OF`.
+
+**Printing and messages. (Claude)**
+The printer writes an update on one line with its fields separated by commas, as it writes a construction.
+A field value whose text would end in an update's comma list is bracketed, in a construction too, and so, inside an update, is one that would end in a record's, so that a printed module is accepted when it is read back.
+`l4 nlg` and `l4 render` bracket an update where a field is read from it, where it is compared and where it is an input to a call, and they bracket a call that an update copies.
+`l4 render` also brackets one that is an item of a list; `l4 nlg` does not, so there its wording does not show where the update ends.
+`l4 nlg` brackets only the left side of a comparison, the side that words follow.
+The error for giving a computed field a value now says it "cannot be given a value here", for a construction as well as for an update.
+The new diagnostic codes are `check/update-base-not-record`, `check/update-base-type-unknown`, `check/duplicate-update-field` and `check/update-needs-brackets`.
+
+**R3.2.**
+The head filter was not needed: a function-typed candidate fails the `Update` check, which is an error, so overload resolution drops it.
+R3.2's own program gives `Company OF "z", 9` and, with `BUT WITH`, `Person OF "Acme Person", 31`.
+
+**R4, last bullet.**
+A sibling field can be the base of an update inside a computed field, because the base is an expression and field opening rewrites it like any other.
+
+**The bracketed base.**
+The parser looks for `BUT` after it has read the bracket, instead of trying the update first and reading the bracket again when there is none.
+
+**`BUT` as a name.**
+A search of every `.l4` file for `BUT` outside comments, strings, backticks and annotations found none before this change: this repository (`jl4/examples`, `jl4-core/libraries` and the rest), and `legalese/commons` at `4e6c48aec` (10,888 files).
+
+**Not done.**
+The comments in `jl4/experiments/`, `paper/case-studies/` and the vendored `jl4/examples/canon/` mirror that say L4 has no record update are unchanged.
+The canon ones have to be changed in `legalese/commons`.
+
 ## 10. Prior art in-tree
 
 - **smucclaw/l4-ide#438**, _"syntax for record updates (e.g. RecordInstance WITH)"_ — open since
@@ -1407,6 +1495,7 @@ that is exactly what a bad elaboration would break.
   with the two workarounds. **Update this in the same PR as any implementation** (CLAUDE.md §4).
 - `jl4-core/libraries/actus.l4:70` — `-- Note: L4 constructs new records rather than updating in
 place.` Delete this comment when the feature lands; it is the file's own apology for its absence.
+  (Reworded 2026-12-10, §9.1.)
 
 ## 11. Open questions
 

@@ -1,0 +1,178 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from record-update-errors.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from record-update-errors.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from record-update-errors.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: record-update-errors.l4
+  Hidden: no
+  Range: 24:38-24:49
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      nosuchfield
+
+    which I have inferred to be of type: 
+
+      NUMBER
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 28:51-28:54
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-update-field
+  Message:
+    The field `age` is given twice in this BUT WITH.
+    Remove one of them: a field can only be updated once.
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 32:33-32:61
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/supplied-computed-field
+  Message:
+    The field `adult` is a computed field
+    and cannot be given a value here.
+
+    A computed field is derived from its MEANS expression every time the
+    record is built or updated, so there is nothing to supply.
+    Remove this field.
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 32:48-32:53
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      adult
+
+    which I have inferred to be of type: 
+
+      BOOLEAN
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 35:19-35:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-base-not-record
+  Message:
+    BUT WITH copies a record, so the value before it has to be of a record
+    type. This one has type
+
+      Colour
+
+    BUT WITH needs a type with one set of fields to copy. A type declared
+    IS ONE OF with several alternatives, or with an alternative that has no
+    fields, does not have one.
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 39:18-39:47
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-base-not-record
+  Message:
+    BUT WITH copies a record, so the value before it has to be of a record
+    type. This one has type
+
+      Payment
+
+    BUT WITH needs a type with one set of fields to copy. A type declared
+    IS ONE OF with several alternatives, or with an alternative that has no
+    fields, does not have one.
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 42:42-42:47
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The input
+
+      age (defined at record-update-errors.l4:17:5-8)
+
+    of function
+
+      Person (defined at record-update-errors.l4:15:9-15)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      STRING
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 52:52-52:89
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This BUT WITH is inside the value of a field, and it separates its own
+    fields with commas. A comma here could be read as part of this BUT WITH
+    or as part of the list around it.
+
+    Put the BUT WITH and its fields in brackets:
+
+      (… BUT WITH a IS 1, b IS 2)
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 62:59-62:92
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This WITH is inside the value of a field of a BUT WITH, and it separates
+    its fields with commas. A comma here could be read as part of this WITH
+    or as part of the BUT WITH around it.
+
+    Put brackets around the record, closing them after the last field that
+    belongs to it:
+
+      (… WITH a IS 1, b IS 2)
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 71:57-71:80
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This BUT WITH is one of the inputs listed after OF, so it could be read
+    as changing that input or as changing what the whole call gives back.
+
+    Put brackets around the one you mean. To change the input:
+
+      f OF a, (b BUT WITH …)
+
+    To change what the call gives back:
+
+      (f OF a, b) BUT WITH …
+
+File: record-update-errors.l4
+  Hidden: no
+  Range: 77:49-77:72
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/update-needs-brackets
+  Message:
+    This BUT WITH is one of the inputs listed after OF, so it could be read
+    as changing that input or as changing what the whole call gives back.
+
+    Put brackets around the one you mean. To change the input:
+
+      f OF a, (b BUT WITH …)
+
+    To change what the call gives back:
+
+      (f OF a, b) BUT WITH …

@@ -14,7 +14,8 @@
 -- fairness on each fair action ("L4.Lts.Explore.Emit.Model"), on its moving
 -- edges only (@WF_vars(A /\ s' # s)@) when some of its edges are
 -- self-loops. Each boolean decision is an operator, the set of states the
--- evaluator labelled it TRUE in.
+-- evaluator labelled it TRUE in, and so are @breached@ and, for each party a
+-- breach names, @breached_by_\<party\>@ (see "L4.Lts.Explore.Emit.Model").
 --
 -- @WF_vars(Next)@ is in @Spec@ because the graph has no implicit stutter
 -- (§4.6): every state has an edge, so some edge is always taken, which is
@@ -114,6 +115,8 @@ emitTla m = MkTlaFiles
          , comment "Weak fairness per labelled action; the list, and why each other action has none, is in the header."
          , "FairSpec == Spec" <> Text.concat [ " /\\ " <> fairness a | a <- m.mdActions, a.eaFairness == Fair ]
          , "" ]
+      <> (comment "The states in breach, and those whose breach names each party, as --json's `breached` and `breach` give them."
+            : concatMap predicateLines m.mdBreach <> [""])
       <> (if null m.mdPredicates then [] else
            comment "Each boolean decision: the states the evaluator labelled it TRUE in." : concatMap predicateLines m.mdPredicates <> [""])
       <> (if null m.mdProps then [] else comment "The properties; each has its own configuration." : concatMap propLines m.mdProps <> [""])

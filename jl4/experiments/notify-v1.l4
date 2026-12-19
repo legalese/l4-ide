@@ -70,8 +70,9 @@ possessionProcess MEANS
 
 -- The Landlord serves at tick 2; the Tenant acknowledges at tick 6. After the
 -- serve step, the Tenant's own ledger holds the notice (look for the
--- "Ledger (Tenant)" block in the output: the Assign is stamped source=NOTIFY,
--- party=Landlord — the Landlord performed it, it landed in the Tenant's inbox).
+-- "Ledger (Tenant)" block in the output: the Assign is stamped source=ADVISE
+-- (first printed NOTIFY), party=Landlord — the Landlord performed it, it
+-- landed in the Tenant's inbox).
 #TRACE possessionProcess AT 0 WITH
   PARTY Landlord DOES serveNotice AT 2
   PARTY Tenant   DOES acknowledge AT 6

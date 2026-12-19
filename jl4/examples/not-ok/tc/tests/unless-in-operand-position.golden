@@ -1,0 +1,14 @@
+Parsing successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: unless-in-operand-position.l4
+  Hidden: no
+  Range: 6:33-6:36
+  Source: parser
+  Severity: DiagnosticSeverity_Error
+  Code: parse/unexpected-AND
+  Message:
+      |
+    6 | DECIDE operand_position IF TRUE AND UNLESS FALSE
+      |                                 ^^^
+    unexpected AND
+    expecting %, (, ;, Float Literal, Numeric Literal, OF, String Literal, THE, WHERE, end of input, identifier, infix identifier, mixfix keyword, space token, or •

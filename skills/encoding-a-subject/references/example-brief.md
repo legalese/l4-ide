@@ -94,12 +94,12 @@ The L4 authoring skill (`writing-l4-rules`) is yours to read.
 An L4 encoding of this exact subject already exists, with notes, tests and a Hebrew twin.
 **You must not read, grep, list or otherwise inspect it.** Concretely:
 
-- nothing under `<canon>/subjects/il/hvac-work-licensing-2025/`
+- nothing under `<commons>/subjects/il/hvac-work-licensing-2025/`
   or any copy of it in any tree
 - do not search any filesystem for `hvac*`, `simplex*`, `kirur*`, `מיזוג`, or this Law's name
 - nothing under your assistant's session, scratch or `memory/` directories
 - no other encoder's deposit directory
 
-You may read: `INPUTS_DIR`, the L4 skill, and canon subjects that are NOT this one. If you open a forbidden file by accident: stop reading, and say so in your
+You may read: `INPUTS_DIR`, the L4 skill, and Commons subjects that are NOT this one. If you open a forbidden file by accident: stop reading, and say so in your
 result under `peeked`. An honest admission costs nothing; a silent peek destroys the
 measurement.

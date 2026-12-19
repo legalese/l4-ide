@@ -1,0 +1,18 @@
+-- Probe for source-patterns entry 5.14, the same invented sentence as e5-14-receive.l4:
+--   "The Bakery must receive payment for each order from the Caterer within 14 days after delivery."
+-- Here the act is a record whose first actor field is the performer (entry 6.1), and the rule is written with the grammatical subject as its party.
+-- `l4 check` stops it: exit 1, check/regulative-actor-mismatch, "An actor may only perform its own actions. `the Caterer's payment` is performed by `Caterer`, not by `Bakery`."
+-- With `PARTY Caterer` in the rule, `l4 check` passes.
+-- With the plain constructors of e5-14-receive.l4 nothing stops the same shape.
+-- This file fails by design: it is the one probe here whose `l4 check` is meant to exit 1.
+DECLARE Party IS ONE OF Bakery, Caterer
+
+DECLARE Payment HAS
+  by IS A Party
+  to IS A Party
+
+`the Caterer's payment` MEANS Payment OF Caterer, Bakery
+
+GIVETH A DEONTIC Party Payment
+`The Bakery receives, typed` MEANS
+  PARTY Bakery MUST `the Caterer's payment` WITHIN 14

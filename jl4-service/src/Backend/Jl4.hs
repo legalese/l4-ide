@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -2188,14 +2188,19 @@ serializeRAction (MkAction _ deonticModal pat _) =
 -- spelled, so a client can compare them. A name the rule does not declare is a
 -- binder, a 'PatVar', which matches any event; it is a bare name all the same,
 -- and a space in it must not change how it is spelled. An action that carries a
--- value, a string say, is rule source, and stays 'Print.prettyLayout' (R2,
--- 2026-10-12: rule source printed anywhere is escaped); so does a pattern that
--- is not a name at all, and a reference to a @GIVEN@ (a 'PatExpr').
+-- value, a string say, is rule source (R2, 2026-10-12: rule source printed
+-- anywhere is escaped), and so is a pattern that is not a name at all. That
+-- source is spelled as the command line spells an action
+-- ('Print.printActionPattern'): a pinned name or literal bare, a pinned
+-- expression in brackets, and @EXACTLY@ where the source wrote it. A pinned name
+-- is a reference and not a binder, so it is spelled as the command line spells
+-- it, with backticks if it has a space, which 'constructorText' does not.
+-- Exported for its test.
 actionText :: Pattern Resolved -> Text
 actionText = \ case
   PatApp _ name [] -> constructorText name
   PatVar _ name    -> constructorText name
-  pat              -> Print.prettyLayout pat
+  pat              -> Print.docText (Print.printActionPattern pat)
 
 -- | An obligation's party, as a JSON payload should carry it. A bare name is
 -- spelled as 'constructorText' spells it, as 'actionText' spells an action, and
@@ -2257,7 +2262,8 @@ serializeOpening ei (Right (Just val)) = Just <$> valueToFnLiteral ei val
 --
 -- The blame set (R-T3, EVERY-EACH-QUANTIFIER-SPEC §6.1, built 2026-09-15;
 -- per-entry detail and no dedup RULED the same day): a breach names every
--- obligation that failed. On this wire the scalars (@obligatedParty@ \/
+-- obligation that failed, except that a lost @ROR@ names only the operands
+-- that decide it (card S4 of the Semantics Rulings bench, 2026-12-16). On this wire the scalars (@obligatedParty@ \/
 -- @obligationAction@ \/ @deadline@, or @party@ \/ @detail@) describe the
 -- ANCHOR — the failure the breach's time comes from, one coherent obligation
 -- — the array @obligatedParties@ \/ @parties@ is every party named in
@@ -2315,11 +2321,13 @@ serializeBreachReason ei = \case
     blameLits partiesKey blame = do
       partyLits <- traverse (nfToFnLiteral ei) (Eval.blameParties blame)
       failureLits <- traverse failureLit (toList (Eval.blameList blame))
-      pure
+      pure $
         [ (partiesKey, FnArray partyLits)
         , ("failures", FnArray failureLits)
         , ("anchor", FnLitInt (fromIntegral (Eval.anchorIndex blame)))
         ]
+        -- card S2 (condition 1): only a provisional breach carries the key
+        <> [ ("provisional", FnLitBool True) | blame.provisional ]
     failureLit = \case
       Eval.MissedDeadline party action deadline _ -> do
         partyLit <- nfToFnLiteral ei party
@@ -2383,9 +2391,9 @@ evaluateModule presumption file input moduleContext = do
     -- gave them before it stopped evaluating a module whose import has errors
     -- (smucclaw/l4-ide#1025). A deployed file's environment is built from the
     -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates an
-    -- imported file whose only errors are implicit inputs, so going through
-    -- 'Rules.EvaluateLazy' here would refuse on the wrapper path a call the
-    -- direct path answers (decided by Claude 2026-11-25, pending Meng's review).
+    -- imported file whose only errors are names it reads and never declares
+    -- ('isOutOfScope' in 'Compiler'), so going through 'Rules.EvaluateLazy'
+    -- here would refuse on the wrapper path a call the direct path answers.
     fmap snd <$> Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
   -- The evaluator hit the allocation limit on a Shake thread, which reports
   -- an exception as a diagnostic. Raise it again here, on the calling thread,

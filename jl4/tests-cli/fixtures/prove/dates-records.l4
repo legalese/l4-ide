@@ -1,0 +1,51 @@
+-- `l4 prove` over DATE inside records and choices: every date a field of an
+-- input can hold is a real date, however deep the record is and in whichever
+-- option of a choice it sits.
+IMPORT prelude
+
+DECLARE Filing
+  HAS `filed on` IS A DATE
+      `due on`   IS A DATE
+
+DECLARE Matter
+  HAS `the filing` IS A Filing
+      `heard on`   IS A DATE
+
+DECLARE Stage IS ONE OF
+  Open   HAS `opened on` IS A DATE
+  Closed HAS `closed on` IS A DATE
+             `by`        IS A NUMBER
+
+GIVEN s IS A Stage
+GIVETH A DATE
+`the date of the stage` s MEANS
+    CONSIDER s
+    WHEN Open d THEN d
+    WHEN Closed d n THEN d
+
+GIVEN s IS A Stage
+GIVETH A NUMBER
+`the year it closed` s MEANS
+    CONSIDER s
+    WHEN Open d THEN 2000
+    WHEN Closed d n THEN DATE_YEAR d
+
+§ `Records`
+    GIVEN m IS A Matter
+          s IS A Stage
+          f IS A Filing
+
+-- proved: a date two records deep is a date
+#ASSERT DATE_MONTH (m's `the filing`'s `filed on`) AT LEAST 1 AND DATE_DAY (m's `the filing`'s `due on`) AT MOST 31
+
+-- refuted: and it can be in a year before 1
+#ASSERT DATE_YEAR (m's `the filing`'s `due on`) AT LEAST 1
+
+-- proved: a date in either option of a choice is a date
+#ASSERT DATE_MONTH (`the date of the stage` s) AT MOST 12
+
+-- refuted: and in the second option it can be in a year before 1
+#ASSERT `the year it closed` s AT LEAST 1
+
+-- proved: two filings with the same dates are the same filing
+#ASSERT f's `filed on` EQUALS m's `heard on` AND f's `due on` EQUALS m's `heard on` IMPLIES f EQUALS Filing (m's `heard on`) (m's `heard on`)

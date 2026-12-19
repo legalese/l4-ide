@@ -3,10 +3,12 @@
 -- exit 0, and @l4 run@ printed an official record out of time order, exit 0.
 -- A @RAND@'s sides now take the trace's events in step, traced or not, so the
 -- issue's file runs with the record in time order and @l4 explore@ finds the
--- race. An @ROR@ still runs one side after the other, and never runs its
+-- race. An @ROR@ with a side that could refuse (or reads an unknown input, or
+-- holds a barrier) still runs one side after the other, and never runs its
 -- right side once the left is fulfilled, so a read whose result depended on
 -- that (on its own sides, or on the other side of a @RAND@ around it) is
--- refused, and @l4 check@ warns where one might be. Two sides that record
+-- refused, and @l4 check@ warns where one might be. Every other @ROR@ runs in
+-- step, whether or not its sides record. Two sides that record
 -- one cell are checked against each other too: different values at one event
 -- stop the run (NORM-LOG-SPEC N19), and so does a record that lands after the
 -- other side's record from a later instant. Of the first nine tests, seven
@@ -25,11 +27,12 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
 rorReaderFirst = dir </> "ror-reader-first.l4"
+rorInStep = dir </> "ror-in-step.l4"
 oneEvent = dir </> "one-event.l4"
 rorInRand = dir </> "ror-in-rand.l4"
 rorInRandSwapped = dir </> "ror-in-rand-swapped.l4"
@@ -41,7 +44,7 @@ lateRecordSwapped = dir </> "late-record-swapped.l4"
 dinnerOne = ".." </> "doc" </> "reference" </> "regulative" </> "explore-example.l4"
 
 fixtures :: [FilePath]
-fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped]
+fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped]
 
 property :: [String]
 property = ["--until", "100", "--always", "every dinner was accepted while open"]
@@ -117,6 +120,7 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     let out = sout <> serr
     for_' ["read each other's records", "`c` read OFFICIAL's `x` at 30", "`b`", "never ran"] $ \ w ->
       (w, w `isInfixOf` out) `shouldBe` (w, True)
+    -- what an ROR run this way does, not what N18 rules: see the fixture
     Output scode ssout _ <- runL4 bin ["run", rorInRandSwapped]
     scode `shouldBe` ExitSuccess
     officialRecord ssout `shouldBe` ["COMMIT `x` IS TRUE", "COMMIT `c saw x` IS TRUE"]
@@ -145,5 +149,13 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     Output scode ssout sserr <- runL4 bin ["run", lateRecordSwapped]
     (scode, sserr) `shouldBe` (ExitSuccess, sserr)
     officialRecord ssout `shouldBe` ["COMMIT `x` IS 1", "COMMIT `x` IS 2"]
+
+  it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
+    Output code sout serr <- runL4 bin ["run", rorInStep]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    officialRecord sout `shouldBe` ["COMMIT `notice given` IS TRUE"]
+    Output ccode csout cserr <- runL4 bin ["check", rorInStep]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
   where
     for_' xs f = mapM_ f xs

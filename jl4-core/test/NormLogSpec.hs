@@ -37,7 +37,7 @@ import qualified Data.Text as Text
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), Provenance (..))
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read
   ( BearerPattern (..), BranchPattern (..), NormPattern (..), NormState (..), NormView (..), Refusal (..)
@@ -59,7 +59,7 @@ import Control.Exception (evaluate)
 import Control.Monad (forM, when)
 import Data.Foldable (for_, toList)
 import Data.Int (Int32)
-import Data.List (findIndex, isSuffixOf, sort)
+import Data.List (findIndex, isSuffixOf, nub, sort)
 import Data.Maybe (isJust)
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import System.Directory (listDirectory)
@@ -877,6 +877,82 @@ everyEmptySrc n = Text.unlines $
      , "#TRACE receipts AT 0 WITH"
      ]
 
+-- N18: two operands, to see the operand path each entry carries
+operandSrc :: Text.Text -> Text.Text
+operandSrc op = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 3) " <> op <> " (PARTY Bob MUST deliver WITHIN 3)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- the same with a RECORD or COMMIT after each, for the drafter's entries. An
+-- ROR whose alternatives write runs them one after the other, not in step
+operandRecordSrc :: Text.Text -> Text.Text -> Text.Text
+operandRecordSrc op verb = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "a MEANS"
+  , "  PARTY Alice"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE " <> verb <> " `k` IS 1"
+  , "        FULFILLED"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "b MEANS"
+  , "  PARTY Bob"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE " <> verb <> " `k` IS 2"
+  , "        FULFILLED"
+  , ""
+  , "#TRACE a " <> op <> " b AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- a RAND lost inside a RAND inside an ROR, so a nested compound's own entry
+-- is logged from where the machine stands when it sees the loss
+operandNestedSrc :: Text.Text
+operandNestedSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (((PARTY Alice MUST deliver WITHIN 1) RAND (PARTY Bob MUST deliver WITHIN 10))"
+  , "    RAND (PARTY Bob MUST pay 1 WITHIN 10))"
+  , "  ROR (PARTY Alice MUST pay 2 WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 3 AT 5"
+  ]
+
+-- a declared BREACH reached inside an operand
+operandBreachSrc :: Text.Text
+operandBreachSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 1 LEST BREACH BY Bob) RAND (PARTY Bob MUST deliver WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES pay 3 AT 5"
+  ]
+
+-- the writing ROR with only the right alternative fulfilled: the left one
+-- misses first, so the choice settles after the left operand has run
+operandRightWinsSrc :: Text.Text
+operandRightWinsSrc =
+  Text.replace "  PARTY Alice DOES deliver AT 1\n  PARTY Bob DOES deliver AT 2"
+    "  PARTY Bob DOES deliver AT 2\n  PARTY Alice DOES pay 1 AT 5"
+    (operandRecordSrc "ROR" "RECORD")
+
+-- the writing ROR as an operand of a RAND
+operandInsideSrc :: Text.Text
+operandInsideSrc =
+  Text.replace "#TRACE a ROR b AT 0 WITH" "#TRACE (a ROR b) RAND (PARTY Bob MUST pay 1 WITHIN 10) AT 0 WITH"
+    (operandRecordSrc "ROR" "RECORD")
+
 spec :: Spec
 spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
   extraCorpus
@@ -1378,10 +1454,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         rs <- run True k
         for_ [0, 1] \ i -> do
           let es = fatesOf i rs
-          -- the ROR was fulfilled, and the machine ran its left operand over
-          -- the whole trace, so the log holds a failure the contract never had
+          -- restated for N17 (S2 build PR 3a, 2026-12-15): the ROR runs in
+          -- step and drops Alice's alternative when Bob's settles it at 3, so
+          -- the log no longer holds the failure at 5 the contract never had
+          -- (before N17 the machine ran the left operand over the whole
+          -- trace); her norm has no fate, and a fulfilment no instant, so a
+          -- read still refuses until N18's settle record places it
           [ e.neFate | e <- es, isJoinFate e.neFate ] `shouldBe` [FateJoinedFulfilled JoinOr]
-          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldSatisfy` (not . null)
+          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` []
           for_ [11, 30] \ d -> readEither d es `shouldSatisfy` noInstant
 
       it "D2: a real miss inside the alternative that settled an ROR makes a read that matches it refuse, which is the stated cost of N17 and N18 not being built" do
@@ -1402,8 +1482,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           readEither d es `shouldSatisfy` noInstant
           readNorms d anyNorm {npAction = Just "deliver"} es `shouldSatisfy` noInstant'
           readNorms d anyNorm {npBranch = TopLevel} es `shouldSatisfy` noInstant'
-        -- a read that leaves the miss out answers (the claim of the spec's N13 note)
-        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` either (const False) (const True)
+        -- restated for N17 (S2 build PR 3a, 2026-12-15): Bob's alternative
+        -- now runs in step and is dropped with no fate when Alice's settles
+        -- the ROR, and a fulfilment carries no instant, so a read that
+        -- matches his norm refuses too, where before N17 his alternative
+        -- never ran and the read answered (the claim of the spec's N13 note);
+        -- N18's settle record is what lets it answer again
+        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` noInstant'
 
       it "S2: a failure cured through an ROR reparation is cured when the alternative that settled the choice was the failing party's" do
         let c1 = src
@@ -1664,5 +1749,78 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     it "control: with the writer off, the norm ledger is empty" do
       rs <- run False henceSrc
       fatesOf 0 rs `shouldBe` []
+  describe "every entry carries the operand path of whatever wrote it (N18)" do
+    it "outside every compound the path is empty" do
+      rs <- run True henceSrc
+      map (.neOperand) (fatesOf 0 rs) `shouldSatisfy` all null
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": each operand's entries carry its own path, the compound's own the path outside it") do
+        rs <- run True (operandSrc op)
+        let es = fatesOf 0 rs
+            of_ who = [ e.neOperand | e <- es, keyPrefix' e.neBearer == who ]
+            alice = nub (of_ "Alice")
+            bob = nub (of_ "Bob")
+            joins = [ e.neOperand | e <- es, keyPrefix' e.neBearer == "(nobody)" ]
+        -- an armed row that waited for its clock is written while another
+        -- operand runs; it keeps the path it was armed on, so one path each
+        length alice `shouldBe` 1
+        length bob `shouldBe` 1
+        map (map fst) alice `shouldBe` map (map fst) bob
+        map (map snd) alice `shouldBe` [[0]]
+        map (map snd) bob `shouldBe` [[1]]
+        joins `shouldSatisfy` all null
+
+    it "a RECORD is tagged with its operand, with the writer off too" do
+      for_ [True, False] \ writerOn -> do
+        rs <- run writerOn (operandRecordSrc "RAND" "RECORD")
+        let entries =
+              [ (p.party, map snd p.operand)
+              | r <- take 1 rs
+              , Assign _ _ p <- concatMap toList (toList r.ledger.ownLedgers) ]
+        sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": a compound's own entry carries the path outside it, when its operands write too") do
+        rs <- run True (operandRecordSrc op "RECORD")
+        let joins = [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        joins `shouldSatisfy` all null
+
+    it "a nested compound's own entry carries the path outside it, however late it is logged" do
+      rs <- run True operandNestedSrc
+      let joins = [ length e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+      -- the innermost RAND sits in an operand of a RAND, itself in an operand
+      -- of the ROR, and is logged first; the ROR ends pending
+      joins `shouldBe` [2, 1]
+
+    it "a declared BREACH is tagged with the operand it was reached in" do
+      rs <- run True operandBreachSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, e.neFate == FateBreached ] `shouldBe` [[0]]
+
+    it "a COMMIT is tagged with its operand" do
+      rs <- run True (operandRecordSrc "RAND" "COMMIT")
+      let entries =
+            [ (p.party, map snd p.operand)
+            | r <- take 1 rs
+            , Assign _ _ p <- toList r.ledger.officialLedger ]
+      sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    it "a compound's own entry is as deep as the compounds around it, wherever its join is logged" do
+      for_ [operandSrc "ROR", operandRecordSrc "ROR" "RECORD", operandRightWinsSrc, operandInsideSrc, operandNestedSrc] \ src -> do
+        rs <- run True src
+        let joins = [ e | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        map (length . (.neOperand)) joins `shouldBe` map (length . (.neEnclosing)) joins
+
+    it "a writing ROR whose right alternative wins: its join carries the path outside it" do
+      rs <- run True operandRightWinsSrc
+      [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ] `shouldBe` [[]]
+
+    it "a writing ROR inside a RAND: its join is in the RAND's operand, not its own" do
+      rs <- run True operandInsideSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)", not (null e.neEnclosing) ]
+        `shouldBe` [[0]]
+
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []

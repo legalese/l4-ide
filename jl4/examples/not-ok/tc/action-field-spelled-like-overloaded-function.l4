@@ -1,0 +1,26 @@
+-- A field name written as a placeholder in an action, when several functions in
+-- scope have the same spelling, is `check/ambiguous-identifier`, and nothing else.
+--
+-- `max` is a field of `pay maximum`, and `IMPORT prelude` brings in two functions
+-- `max`, one over numbers and one over MAYBE numbers. The name has three
+-- meanings, and the checker cannot choose between them, so it says so and lists
+-- all three. The note that the name "refers to" something is not written beside
+-- the error: the name has not been resolved.
+--
+-- Giving the placeholder another name makes the rule check.
+--
+-- The golden for this file carries the positions of the prelude's two `max`
+-- (`prelude.l4`, line:column), so an edit to the prelude that moves either
+-- changes it.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay maximum` HAS max IS A NUMBER
+
+GIVETH A DEONTIC Actor Action
+`field spelled like overloaded prelude functions` MEANS
+    PARTY Buyer MUST `pay maximum` max WITHIN 30 HENCE FULFILLED LEST BREACH

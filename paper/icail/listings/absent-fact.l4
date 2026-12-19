@@ -1,0 +1,22 @@
+-- Probe behind "Where a caller may leave a fact out" in the paper. Not printed there,
+-- except for the expression `fromMaybe 14 `stated notice``.
+IMPORT prelude
+
+DECLARE Place IS ONE OF Here, There
+
+GIVEN `stated notice` IS A MAYBE NUMBER
+GIVETH A NUMBER
+`notice period` `stated notice` MEANS fromMaybe 14 `stated notice`
+
+-- the value supplied depends on another fact
+GIVEN place           IS A Place
+      `stated notice` IS A MAYBE NUMBER
+GIVETH A NUMBER
+`notice period in` place `stated notice` MEANS
+    fromMaybe (IF place EQUALS Here THEN 14 ELSE 28) `stated notice`
+
+#ASSERT `notice period` NOTHING EQUALS 14
+#ASSERT `notice period` (JUST 30) EQUALS 30
+#ASSERT `notice period in` Here NOTHING EQUALS 14
+#ASSERT `notice period in` There NOTHING EQUALS 28
+#ASSERT `notice period in` There (JUST 7) EQUALS 7

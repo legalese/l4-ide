@@ -494,20 +494,33 @@ is `FULFILLED` outright.
 
 ## Provenance, repeal, aggregation
 
-### No record-update operator — full literals or a `GIVEN`-parameterised constructor
+### Varying one field of a record: `BUT WITH`
 
-**Gotcha:** `existingValue WITH field IS v` works **only on a TYPE CONSTRUCTOR** (`MyType WITH …`), never on an
-_existing_ record value — applied to a value it parses as function application and errors. There is no in-place
-record update.
-**Fix:** spell full record literals per scenario, or expose a `GIVEN`-parameterised constructor and partially
-apply it, varying just the operative field.
-
-`ground-4A.l4` (the constructor approach):
+`existingValue BUT WITH field IS v` is the same record with that field changed; every field you do
+not name is copied. Bare `WITH` still means **construction** and works only on a type name
+(`MyType WITH …`): applied to an existing value it is an error.
 
 ```l4
--- This L4 builds records only from a type name (`Ground4AClaim WITH ...`); there is no
--- in-place record-update operator. So we expose a GIVEN-parameterised constructor; each
--- test below supplies all fields, varying just the operative one.
+alice MEANS Person WITH name IS "Alice", age IS 30, email IS "a@x.com"
+older MEANS alice BUT WITH age IS 31        -- name and email copied
+```
+
+Use it for variations on a scenario: the case in front of you, but with a later date of birth, or
+with the second limb not made out. Computed fields are worked out again from the new values.
+The base is a name or a bracketed expression, one expression takes one field list, and a computed
+field cannot be given. Reference:
+[`doc/reference/types/record-update.md`](../../../doc/reference/types/record-update.md).
+
+**When a constructor with parameters is still right.** Nothing makes a `BUT WITH` mention any
+particular field. Where every case has to state a particular fact, a `GIVEN`-parameterised
+constructor does that, because leaving an argument out is an error and leaving a change out is not.
+
+Files written before `BUT WITH` spell every field in each scenario, or use such a constructor.
+`ground-4A.l4` is the constructor approach:
+
+```l4
+-- A GIVEN-parameterised constructor; each test below supplies all fields, varying just
+-- the operative one.
 GIVEN `is HMO` IS A BOOLEAN  ... `re-let intent` IS A BOOLEAN
 GIVETH A Ground4AClaim
 `mk claim` MEANS Ground4AClaim WITH
@@ -618,7 +631,7 @@ quoted form is not used in `.l4` or `.md` at all**: there a double-quoted run is
 ordinary prose, not a reference to a field. It never enters `tests/`, because goldens are
 regenerated from swept sources and hand-editing one blesses output nothing produced. And it
 **refuses to write inside `jl4/examples/canon/`**, the vendored mirror: a sweep applied there makes
-the mirror disagree with the SHA in `etc/canon-pin.json`. Sweep in canon, then bump the pin. That
+the mirror disagree with the SHA in `etc/canon-pin.json`. Sweep in Commons, then bump the pin. That
 refusal resolves real paths and is checked per file, so passing a parent directory does not slip
 past it.
 
@@ -626,7 +639,7 @@ A rename whose target name is **already bound** is listed and held back, never f
 reports it as outstanding until a human decides. The collision domain is the directories you pass
 **plus `jl4-core/libraries`**, which nearly every module imports; a binding in a corpus nothing
 imports is not a collision, so it is deliberately not searched for. The run prints the domain size. That is not a limitation but the interesting case:
-in canon, `is the natural father` wanted a name already taken by a test fixture, and the resolution
+in Commons, `is the natural father` wanted a name already taken by a test fixture, and the resolution
 was to rename the fixture first.
 
 ### Field opening: drop the `f's` as well (experimental, target `unstable` only)
@@ -989,7 +1002,7 @@ None of this needs `unstable`: the snippets in this section check, and their ass
 
 - **Lists joined by `AND` can be satisfied from different events.** One abusive remark and another person's distress on another day would answer `TRUE`. Say in the `@desc` and the notes that the facts are read for one act and one victim, or model the act and the victim.
 - **Which noun a quality reaches is a reading.** In "old men or women", does "old" reach the women? If both readings are open, write one and register the other.
-- **A negated list needs brackets.** Write `NOT (a OR b)`. On one line `main` reads `NOT a AND NOT b` as `NOT (a AND NOT b)` with no message, so it answers `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). `unstable` refuses the line and asks for brackets.
+- **A negated list needs brackets.** Write `NOT (a OR b)`. Up to build 113, `main` read `NOT a AND NOT b` on one line as `NOT (a AND NOT b)` with no message, so it answered `TRUE` when only `b` holds (`dialects.md`; run 2026-12-04 on 1.6.113 and build 98). From build 114 (2026-12-09) `main` refuses the line, as the shelf did. Since R-NOT-2 (2026-12-17) `unstable` reads it as `(NOT a) AND (NOT b)`, which is what was meant. The brackets make the line mean the same on all of them.
 - **A noun left only inside a list of qualities is assumed to exist.** `` `sent a message` `` is its own leaf for that reason. If you leave such a noun out, say on the field that a `TRUE` quality implies it, and register that.
 - **Descriptions drift.** Reread every `@desc`, caption and finding after splitting: a sentence written for the coarse form often states the narrower reading ("caused that harm").
 
@@ -1155,6 +1168,6 @@ All under `…/jl4/experiments/housing-act-<name>.l4` (43 files). By pattern:
 - Cases / checkbox / tables: `ground-5A.l4`, `ground-1-amended-2025.l4`, `ground-6.l4`
 - Dates (+ the footgun): `ground-1-amended-2025.l4`, `ground-2ZA.l4`, `ground-2ZC.l4`, `ground-2ZD.l4`
 - Deontic outcome / `#TRACE`: `ground-6.l4`, `ground-9.l4`, `ground-1.l4`
-- No record-update: `ground-4A.l4`, `ground-6.l4`
+- Scenarios written before `BUT WITH`: `ground-4A.l4`, `ground-6.l4`
 - Repeal / provenance: `ground-3-repealed.l4`, `part-4-repealed.l4`, `ground-1-amended-2025.l4`, `ground-9.l4`
 - Aggregation entry point: `possession-decision.l4` (the runnable PoC)

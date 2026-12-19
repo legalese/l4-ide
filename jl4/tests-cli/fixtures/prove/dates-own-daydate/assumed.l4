@@ -1,0 +1,7 @@
+-- `Date` from a copy where `Months in a year` is an ASSUME is refused as recursion.
+IMPORT ownassumed
+
+§ `Own copy, assumed`
+    GIVEN y IS A NUMBER
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS y

@@ -94,6 +94,8 @@ import L4.Evaluate.Ledger
   , Path
   , Provenance (..)
   , emptyStore
+  , droppedMark
+  , skipped
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
@@ -131,6 +133,27 @@ data EvalConfig = EvalConfig
     -- ^ 'Nothing' means use the wall-clock at each evaluation (live mode).
     -- 'Just t' means use a fixed time (for tests / JL4_FIXED_NOW).
   , tracePolicy :: !TracePolicy
+  , traceOnlyIn :: !(Maybe NormalizedUri)
+    -- ^ 'Nothing', the default, evaluates every module of an import closure
+    -- under 'tracePolicy'. @Just uri@ does so for the module at @uri@ alone:
+    -- every other module's directives are evaluated all the same, and their
+    -- results kept, but collect no trace. A caller that shows the directives
+    -- of its entry module and no other's (@l4 run@) sets it to that module, so
+    -- that an @#EVALTRACE@ in an imported module costs no more than an @#EVAL@
+    -- does. The rules read it where a module is evaluated, 'LSP.L4.Rules'
+    -- ('GetLazyEvaluationDependenciesFile'), and nowhere else:
+    -- 'execEvalModuleWithEnv' evaluates the module it is given under
+    -- 'tracePolicy' whatever this says, so 'L4.API' (which calls it directly
+    -- for the module and for each import, and sets no such field) gives every
+    -- module the full policy, and so would any new caller that evaluates
+    -- modules itself instead of through the rules.
+  , traceInDiagnostic :: !Bool
+    -- ^ Whether a directive's diagnostic shows its trace after its result.
+    -- 'True', the default: the editor shows the trace there. @l4 run@ prints
+    -- each trace itself, under @Trace:@, and sets it to 'False', so that the
+    -- trace is printed once and not again with the diagnostics. The rules read
+    -- it where they turn a directive's result into a diagnostic
+    -- ('LSP.L4.Rules', 'EvaluateLazy').
   , safeMode :: !Bool  -- ^ When True, HTTP operations (FETCH/POST) return errors instead of making requests
   , requestRecord :: !(Maybe Text)
     -- ^ The record type a wrapper decodes the request's arguments into, when
@@ -222,6 +245,14 @@ data EvalConfig = EvalConfig
     -- surface that never prints the ledger (jl4-service, the WASM API) says
     -- 'LedgerNotShown' and spares itself the forcing, which can be as
     -- expensive as the recorded value is deep.
+  , rorInStep :: !Bool
+    -- ^ NORM-LOG-SPEC N17: with 'operandsInStep', run an @ROR@'s
+    -- alternatives in step too, dropping one that is breached while another
+    -- is live; on by default. 'False' runs every @ROR@ one alternative after
+    -- the other, as before N17, while a @RAND@ still runs in step; it is
+    -- there only so that tests can compare a @RAND@ in step with one run one
+    -- operand after the other, where the @ROR@s around it would otherwise
+    -- differ by N17's drop.
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -261,7 +292,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -379,6 +410,7 @@ withFreshLedger m = do
   freshParty <- liftIO (newIORef Nothing)
   freshNotes <- liftIO (newIORef mempty)
   freshPresumed <- liftIO (newIORef emptyPresumedLog)
+  freshWritten <- liftIO (newIORef Map.empty)
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshMuted <- liftIO (newIORef 0)
@@ -386,7 +418,7 @@ withFreshLedger m = do
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -761,6 +793,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         <$> traverse (traverse showEvent) store.ownLedgers
         <*> traverse showEvent store.officialLedger
         <*> traverse showEvent store.normLedger
+        <*> pure store.nextSerial
+        <*> pure store.reachedBy
+        <*> pure store.dropped
+        <*> pure store.hidden
 
     -- Per row, so that one field that cannot be evaluated hides its own
     -- row's value and nothing else. The catch is at the directive boundary,
@@ -1180,7 +1216,13 @@ prettyLedger store =
     renderBlock header led =
       case DList.toList led of
         []     -> Text.empty
-        events -> "\n" <> header <> ":\n" <> Text.intercalate "\n" (map prettyLedgerEvent events)
+        events -> "\n" <> header <> ":\n" <> Text.intercalate "\n" (map line events)
+
+    -- NORM-LOG-SPEC N18: every entry is listed, and one a plain RECALL skips
+    -- says so
+    line e = case e of
+      Assign _ _ prov | skipped store prov -> prettyLedgerEvent e <> droppedMark
+      _                                    -> prettyLedgerEvent e
 
 prettyLedgerEvent :: LedgerEvent' ShownValue -> Text
 prettyLedgerEvent (Fate e) = prettyNormEntry e
@@ -1190,13 +1232,16 @@ prettyLedgerEvent (Assign path val prov) =
   where
     -- The provenance source distinguishes RECORD (own ledger) from
     -- COMMIT/ATTEST (official record: an ATTEST is stored with source
-    -- COMMIT) and from NOTIFY (a recipient-qualified RECORD, in the
-    -- recipient's ledger); echo it as the surface verb. A NOTIFY used to
-    -- print as RECORD (NORM-LOG-SPEC N5), which showed the actor asserting a
-    -- fact in its own ledger when it had written into someone else's.
+    -- COMMIT) and from ADVISE (a recipient-qualified RECORD, in the
+    -- recipient's ledger); echo it as the surface verb. Such a write printed
+    -- as RECORD until NORM-LOG-SPEC N5 (#868), which showed the actor
+    -- asserting a fact in its own ledger when it had written into someone
+    -- else's; #868 printed it as NOTIFY, and Meng's ruling of 2026-12-15
+    -- (NORM-LOG-SPEC N5) renamed that label ADVISE, so that NOTIFY stays free
+    -- to name a notifying action.
     verb = case prov.source of
       "COMMIT" -> "COMMIT"
-      "NOTIFY" -> "NOTIFY"
+      "ADVISE" -> "ADVISE"
       _        -> "RECORD"
 
 -- | The value column of a ledger row. A value that could not be forced for
@@ -1279,11 +1324,22 @@ prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtr
 
 -- | A dated trace's value as 'L4.Print.prettyDatedNF' prints it, from the
 -- display copy its result carries (Time Units U4); any other value as the
--- given printer prints it.
+-- given printer prints it, except that a breach, or a residual of two parts
+-- that may hold one, is printed as 'L4.Print.prettyNFText' prints it. Both
+-- say when a declared breach took effect (@BREACH BY Tenant BECAUSE "rent
+-- unpaid" AT 30@, smucclaw/l4-ide#1167, ruled by Meng 2026-12-15: the instant
+-- goes in the text output).
+--
+-- Every text surface calls this, so @l4 run@'s text, the editor message and
+-- @l4 run@'s diagnostics on standard error agree, and so does the REPL, which
+-- makes the same two calls. @l4 run --json@'s @value@ and the state keys of
+-- @l4 explore@ do not, and keep the instant out.
 datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
 datedOr plain dated res = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
-  _ -> plain res
+  _ -> case res of
+    Reduction (Reduced v) | carriesBreach v -> prettyNFText v
+    _ -> plain res
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.
@@ -1832,12 +1888,14 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   -- LED: the display pass's own budget, stopped until it forces a row
   displaySteps   <- newIORef (-1)
   presumable <- newIORef IntMap.empty
+  writtenThunks <- newIORef Map.empty
   instantSupply <- newIORef 0
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
     { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
+    , rorInStep = evalConfig.rorInStep
     , normLog = evalConfig.normLog
     , normLogMutant = evalConfig.normLogMutant
     , normLogForce = \ env e -> do
@@ -1860,7 +1918,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , presume = evalConfig.presumeDefaults
     , requestRecord = evalConfig.requestRecord
       -- filled by 'withDefaultsKnown' for a module run
-    , presumableDefs = Map.empty, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
+    , presumableDefs = Map.empty, writtenThunks, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
     , answerInJust = evalConfig.answerInJust, maxFrameDepth
     , tracePostprocessor = evalConfig.tracePostprocessor
     }
@@ -2031,7 +2089,7 @@ evalExprForLedger expr = runConfig (ForwardMachine emptyEnvironment expr)
 
 -- | As 'evalExprForLedger', but evaluate the expression against a SUPPLIED
 -- environment (so a directive expr that references a top-level binding — e.g. a
--- party constructor named in a NOTIFY @RECORD q's …@ recipient — resolves at
+-- party constructor named in an ADVISE @RECORD q's …@ recipient — resolves at
 -- runtime). The companion 'moduleEnvForLedger' builds such an environment from a
 -- module. Like 'evalExprForLedger', this does NOT wrap the evaluation in
 -- 'withFreshLedger', so a sequence of these in ONE 'runEvalAction' shares one

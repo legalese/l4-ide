@@ -1,0 +1,48 @@
+-- What a plain RECALL sees of the sides of an ROR (NORM-LOG-SPEC N18). The
+-- online side records the channel as it starts. While the choice is open a
+-- RECALL sees the record; once the counter side has won it does not, though
+-- RECALL ALL still returns it and the listing marks it.
+DECLARE Party IS ONE OF Buyer, Courier, Clerk
+DECLARE Action IS ONE OF `pay online`, `pay at the counter`, `check the books`
+
+GIVETH A DEONTIC Party Action
+`online` MEANS
+    COMMIT `channel` IS "online" HENCE
+    PARTY Buyer MUST `pay online` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`counter` MEANS
+    PARTY Buyer MUST `pay at the counter` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`the books` MEANS
+    PARTY Clerk MUST `check the books` WITHIN 30
+    HENCE COMMIT `channel seen` IS (RECALL OFFICIAL's `channel`) HENCE FULFILLED
+
+GIVETH A DEONTIC Party Action
+`the books, whole` MEANS
+    PARTY Clerk MUST `check the books` WITHIN 30
+    HENCE COMMIT `channels seen` IS (RECALL ALL OFFICIAL's `channel`) HENCE FULFILLED
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+    (`online` ROR `counter`) RAND `the books`
+
+GIVETH A DEONTIC Party Action
+`the sale, read whole` MEANS
+    (`counter` ROR `online`) RAND `the books, whole`
+
+-- checked after the buyer has paid at the counter: NOTHING
+#TRACE `the sale` AT 0 WITH
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check the books` AT 5
+
+-- checked before anything settled: JUST "online"
+#TRACE `the sale` AT 0 WITH
+    PARTY Clerk DOES `check the books` AT 2
+    PARTY Buyer DOES `pay at the counter` AT 3
+
+-- the whole record, after the settle
+#TRACE `the sale, read whole` AT 0 WITH
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check the books` AT 5

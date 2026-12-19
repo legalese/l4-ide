@@ -4,7 +4,7 @@
     the pensioner schedule is not encoded
 --
   I could not continue evaluating, because I needed to know the value of
-    income
+    `is a pensioner`
   but it is an assumed term.
 --
   assertion satisfied

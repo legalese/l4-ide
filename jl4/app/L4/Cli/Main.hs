@@ -3,7 +3,8 @@
 -- Dispatches on a subcommand; if the first positional argument is a bare
 -- filepath instead of a known subcommand name, falls through to @l4 run@
 -- so legacy invocations like @l4 foo.l4@ (and @jl4-cli foo.l4@ from older
--- scripts) keep working.
+-- scripts) keep working. Unlike @l4 run@, it takes one file only
+-- ('bareRunOptionsParser').
 --
 -- The executable @l4@ is @mainWith noExtensions@ (@jl4/l4/Main.hs@). Another
 -- package can build an executable that is @l4@ plus its own commands, export
@@ -75,7 +76,7 @@ import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
 import L4.Cli.CoverageReport (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
-import L4.Cli.Run (RunOptions, runCmd, runOptionsParser)
+import L4.Cli.Run (RunOptions, bareRunOptionsParser, runCmd, runOptionsParser)
 import L4.Cli.StateGraph (StateGraphOptions, stateGraphCmd, stateGraphOptionsParser)
 import L4.Cli.Trace (TraceOptions, traceCmd, traceOptionsParser)
 import L4.Cli.Verify (VerifyOptions, propositionalBound, verifyCmd, verifyLimitsNote, verifyOptionsParser)
@@ -123,16 +124,16 @@ commandParser exts =
       (checked
   -- Backward-compat fallthrough: `l4 foo.l4 [--flags]` = `l4 run foo.l4 [--flags]`.
   -- Must come after `subparser` so a well-typed subcommand name wins.
-  <|> (CmdRun <$> runOptionsParser))
+  <|> (CmdRun <$> bareRunOptionsParser))
   where
     checked = exportFormats `seq` checkedSubparser (extensionLabel exts) "command" subcommandSet
     subcommandSet =
          command "run"
            (info (helper <*> (CmdRun <$> runOptionsParser))
-             (progDesc "Typecheck and evaluate an L4 file (prints diagnostics + #EVAL results)"))
+             (progDesc "Typecheck and evaluate L4 files (prints diagnostics + #EVAL results)"))
       <> command "check"
            (info (helper <*> (CmdCheck <$> checkOptionsParser))
-             (progDesc "Typecheck an L4 file only (fast path; no evaluation)"))
+             (progDesc "Typecheck L4 files only (fast path; no evaluation)"))
       <> command "format"
            (info (helper <*> (CmdFormat <$> formatOptionsParser))
              (progDesc "Print an L4 file to stdout exactly as written"))

@@ -267,6 +267,23 @@ contractSpec dinner = describe "the contract a deployment runs" do
         dep.deploymentVersion `shouldBe` "1.0.0"
       Left why -> expectationFailure (Text.unpack why)
 
+  -- #1109: a mixfix keyword may take several inputs in a row, and a call that
+  -- starts with a literal (`5 \`lies within\` 1 10`) parses only with the
+  -- first parse's retry, which the ledger's reading of imports now makes too.
+  it "reads a file whose mixfix calls take their inputs in a row" do
+    let src = Text.unlines
+          [ "\xA7 `Inputs in a row`"
+          , ""
+          , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "x `lies within` low high MEANS x >= low AND x <= high"
+          , ""
+          , "#EVAL 5 `lies within` 1 10"
+          ]
+    case ledgerDeployment "inrow" "1.0.0" (Map.fromList [("rules.l4", src)]) of
+      Right dep -> dep.deploymentSource `shouldBe` src
+      Left why -> expectationFailure (Text.unpack why)
+
   it "is refused, naming them, when two files are imported by no other" do
     let two = Map.insert "d3-again.l4" (dinner Map.! "d3-atomic.l4") dinner
     case ledgerDeployment "two" "1.0.0" two of

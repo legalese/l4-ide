@@ -186,7 +186,7 @@ stateGraphToBpmn opts sg =
         { nodeId = "Split_" <> tag
         , nodeName = fanName s.stateFan
         , nodeKind = Gateway (fanGateway s.stateFan) Unspecified
-        , nodeDoc = Just (fanDoc s.stateFan)
+        , nodeDoc = Just (fanDoc s.stateConstruct exhaustive s.stateFan)
         , nodeLane = Nothing
         , nodeMultiInstance = Nothing
         , nodeParent = Nothing
@@ -323,7 +323,7 @@ stateGraphToBpmn opts sg =
       (Just t, tn : _) -> quantifierNotes tn t.transLabel
       _ -> []
 
-    -- The @IF@ that chose between arms. This is the branch-edge counterpart of
+    -- The @IF@ (or @CONSIDER@) that chose between arms. This is the branch-edge counterpart of
     -- @F4@: @F4@ accounts for a @PROVIDED@ on one obligation, this accounts
     -- for the condition on a gateway's outgoing flow. Both end as opaque text
     -- in a @conditionExpression@ and both are reported, because a guard that
@@ -340,6 +340,28 @@ stateGraphToBpmn opts sg =
           Nothing -> [opaqueNote gw guards]
       ]
 
+    -- What wrote this gateway's arms, in the words 'opaqueNote' uses: a
+    -- @CONSIDER@ is no @IF@\/@ELSE@ chain, though both are exclusive and
+    -- exhaustive, and the note names the one the reader wrote.
+    source = case s.stateConstruct of
+      Just "CONSIDER" -> "CONSIDER"
+      _ -> "IF/ELSE chain"
+
+    -- Whether the arms end in a catch-all. An @IF@ always does (its @ELSE@);
+    -- a @CONSIDER@ does with an @OTHERWISE@ or a bare-variable arm, and then
+    -- the arm has no condition of its own ('bgOwn'). Without one, whether the
+    -- arms cover every case is a fact about the TYPE the @CONSIDER@ matches on
+    -- (@l4 check@ warns @lint\/non-exhaustive-match@ when they do not), and the
+    -- graph does not carry the type. So the note and the gateway's
+    -- documentation claim exhaustiveness when it is shown, and say nothing
+    -- either way when it is not: "may not cover every case" is as wrong of a
+    -- CONSIDER that lists every constructor as "exhaust the cases" is of
+    -- `WHEN 1 ... WHEN 2 ...` (the second review, R1).
+    exhaustive =
+      any
+        (maybe False (isNothing . (.bgOwn)) . (.transLabel.labelBranch))
+        (defaultsOf sid)
+
     opaqueNote gw guards =
       MkFidelityNote
         { code = "P-BRANCHGUARD"
@@ -350,13 +372,25 @@ stateGraphToBpmn opts sg =
             "The gateway's arms are selected by \8216"
               <> Text.intercalate "\8217, \8216" guards
               <> "\8217, written into each outgoing flow as an opaque \
-                 \conditionExpression: BPMN has no way to say that these \
-                 \exhaust the cases and cannot overlap, which is what the L4 \
-                 \IF/ELSE chain they came from does say."
+                 \conditionExpression: "
+              <> if exhaustive
+                then
+                  "BPMN has no way to say that these exhaust the cases and \
+                  \cannot overlap, which is what the L4 "
+                    <> source
+                    <> " they came from does say."
+                else
+                  "BPMN has no way to say that these cannot overlap, which is \
+                  \what the L4 "
+                    <> source
+                    <> " they came from does say. It has no OTHERWISE, so \
+                       \whether its arms cover every case depends on the type \
+                       \it matches on, which this diagram does not carry."
         , lost =
-            "exhaustiveness and mutual exclusion as properties of the \
-            \gateway — and whatever decision structure backed each condition, \
-            \for which DMN, not BPMN, is the right home"
+            (if exhaustive then "exhaustiveness and mutual exclusion" else "mutual exclusion, and exhaustiveness, where the arms have it,")
+              <> " as properties of the \
+                 \gateway — and whatever decision structure backed each \
+                 \condition, for which DMN, not BPMN, is the right home"
         }
 
     -- The endgame §8.3 named, reached. Advisory, not Lossy: the arms no longer
@@ -520,7 +554,7 @@ stateGraphToBpmn opts sg =
             , Just tgt <- [entryOf t.transTo]
             ]
           -- A branch edge out of a junction carries a guard when the junction
-          -- came from an @IF@ rather than from @RAND@ \/ @ROR@, and that guard
+          -- came from an @IF@ or a @CONSIDER@ rather than from @RAND@ \/ @ROR@, and that guard
           -- is the whole reason the gateway is readable: without it the
           -- diagram says "pick an arm", then does the work, and only then
           -- tests the condition that decided which arm applied. Dropping it
@@ -573,7 +607,8 @@ stateGraphToBpmn opts sg =
   -- What each guarded gateway resolved to, when a 'DmnWiring' was supplied:
   -- 'Right' a call and its arm conditions, or 'Left' the reason it was refused.
   -- Absent from the map means the question does not arise — no wiring in hand,
-  -- or a gateway that did not come from an @IF@ and so has no guard to delegate.
+  -- or a gateway that did not come from an @IF@ or @CONSIDER@ and so has no
+  -- guard to delegate.
   --
   -- __The refusal is the design, not a fallback.__ Every way this can fail ends
   -- here rather than in a guessed decision name, which is why a dangling
@@ -2057,10 +2092,24 @@ fanName = \case
   OneOf -> "one of"
   Linear -> ""
 
-fanDoc :: FanKind -> Text
-fanDoc = \case
+-- | The gateway's own @\<documentation\>@. A @OneOf@ junction is a @ROR@, an
+-- @IF@ or a @CONSIDER@, and only the first is the obliged party's choice; the
+-- wording for an @IF@ is left as it was (it says @ROR@, which is wrong, and is
+-- pinned by the goldens), and a @CONSIDER@ gets its own, since this change is
+-- what puts one on the page.
+--
+-- A @CONSIDER@'s says "exactly one arm applies" only when its arms end in a
+-- catch-all, which is what makes that true; without one it says what is true
+-- either way (the second review, R1).
+fanDoc :: Maybe Text -> Bool -> FanKind -> Text
+fanDoc construct exhaustive = \case
   AllOf -> "RAND: every branch is entered"
-  OneOf -> "ROR: exactly one branch is entered"
+  OneOf
+    | construct == Just "CONSIDER", exhaustive ->
+        "CONSIDER: exactly one arm applies, the one the value matches"
+    | construct == Just "CONSIDER" ->
+        "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"
+    | otherwise -> "ROR: exactly one branch is entered"
   Linear -> ""
 
 modalWord :: DeonticModal -> Text

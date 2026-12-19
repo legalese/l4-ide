@@ -78,6 +78,8 @@ After that edit, Legalese AI sees the `#EVAL` results and can compare them with 
 
 A file that type-checks is not necessarily right. The checker catches rules that don't fit together, not rules that say the wrong thing; that is what the tests and the review are for.
 
+Legalese AI can also look for what your tests miss: ask it to check the draft for conditions that can never matter, cases no input reaches, or an assertion that fails for some input. [Run the checks](../getting-started/running-checks.md#legalese-ai) shows how.
+
 ---
 
 ## Step 4: Review
@@ -150,5 +152,6 @@ The policy owner now has three questions to answer. That is the point.
 ## Next steps
 
 - [Test your rules](../getting-started/testing-your-rules.md): assertions and timelines.
+- [Run the checks](../getting-started/running-checks.md): find the gaps and contradictions your tests miss.
 - [Common patterns](../getting-started/common-patterns.md): shapes worth knowing when you review a draft.
 - [Deploy your rules](../deploying-rules/exporting-rules-for-deployment.md): publish the rule as an API.

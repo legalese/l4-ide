@@ -36,12 +36,16 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## parse/
 
-| Code                      | Meaning                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `parse/indentation`       | A token is not indented as the construct it is in requires.              |
-| `parse/tab-character`     | A tab outside a string, a comment and an annotation: one for each run.   |
-| `parse/unexpected-<kind>` | A token of this kind cannot come here, see below.                        |
-| `parse/syntax-error`      | Any other syntax error, including a character that cannot start a token. |
+| Code                                     | Meaning                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| `parse/indentation`                      | A token is not indented as the construct it is in requires.              |
+| `parse/tab-character`                    | A tab outside a string, a comment and an annotation: one for each run.   |
+| `parse/unexpected-<kind>`                | A token of this kind cannot come here, see below.                        |
+| `parse/second-hence`                     | A `HENCE` for a rule that already has one.                               |
+| `parse/second-lest`                      | A `LEST` for a rule that already has one.                                |
+| `parse/hence-after-lest`                 | A `HENCE` after the rule's `LEST`.                                       |
+| `parse/hence-or-lest-belongs-to-no-rule` | A `HENCE` or `LEST` that belongs to no rule.                             |
+| `parse/syntax-error`                     | Any other syntax error, including a character that cannot start a token. |
 
 `<kind>` is one of:
 
@@ -99,6 +103,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/empty-window`                        | A window that closes before it opens.                                                    |
 | `check/export-assume-arity-input`           | An `@export` reads an ASSUME that takes inputs.                                          |
 | `check/export-assume-name-clash`            | An `@export` has an input spelled as an ASSUME it reads.                                 |
+| `check/export-assume-untyped-input`         | An `@export` reads an ASSUME that has no type written.                                   |
 | `check/fixity-annotation-malformed`         | A fixity annotation whose level is not a whole number from 1 to 9.                       |
 | `check/fixity-conflict`                     | An operator with disagreeing fixity declarations in scope.                               |
 | `check/fixity-reassociation-clash`          | An operator chain that fixity cannot group without parentheses.                          |
@@ -111,7 +116,6 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/misattached-section-given`           | A column-1 GIVEN declares a name the declaration below it never uses.                    |
 | `check/misdelivered-implicit-supply`        | A WITH value checked against one section input would reach another of the same spelling. |
 | `check/nonassertable-on-non-definition`     | `@nonassertable` above something that is not a definition.                               |
-| `check/not-reaches-connective`              | NOT on one line reaches over an AND, OR or IMPLIES after it.                             |
 | `check/opened-field-collision-at-opening`   | An input opens a field name an earlier input already opens.                              |
 | `check/opened-field-collision-at-read`      | A bare field name that several opened inputs have, at the read.                          |
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
@@ -129,6 +133,10 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/ends-because-on-non-definition`      | `@ends-because` above something that is not a definition, such as an input.              |
 | `check/withal-fields-without-default`       | A record's WITHAL names fields that declare no TYPICALLY.                                |
 | `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
+| `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
+| `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
+| `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
+| `check/update-needs-brackets`               | Brackets are needed: a list with commas inside a field of another, or BUT WITH after OF. |
 
 ## lint/
 
@@ -147,6 +155,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                       |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                        |
 | `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                        |
+| `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.               |
 | `lint/non-exhaustive-match`            | `check`  | A CONSIDER does not cover all cases.                                                       |
 | `lint/redundant-branch`                | `check`  | A CONSIDER branch that is never reached.                                                   |
 | `lint/redundant-lang-en`               | `linter` | A `@lang en` line that can go.                                                             |
@@ -165,9 +174,10 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
+| `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/sibling-ledger-read`             | `check`  | Two operands of a RAND, ROR or UPON EACH can read and write one ledger cell.               |
+| `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
 | `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information. |
 | `lint/ends-because-noted`              | `check`  | What an `@ends-because` did, with its reason. Severity Information.                        |
@@ -216,7 +226,7 @@ Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which 
 
 | Code                          | Meaning                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in its capitals.                                          |
+| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in capitals or case folding.                              |
 | `import/cycle`                | Files import each other in a ring.                                                                                                             |
 | `import/folder-ignored`       | An `IMPORT` has a folder in front of the module name; the folder is ignored and the module is looked for by its name alone.                    |
 | `import/module-has-errors`    | An imported module has errors, or could not be checked.                                                                                        |

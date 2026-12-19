@@ -182,6 +182,18 @@ test-suite jl4-test
     lsp-types,
     text,
 
+-- A stand-in for z3 and cvc5, for jl4-lsp-test's AnalysisRequestsSpec (main's
+-- #978), which copies it under a solver's name and writes what it answers.
+-- Built for the tests only; releases ship `l4` and `jl4-lsp`, not this.
+executable l4-solver-stub
+  import: defaults
+  hs-source-dirs: tests-cli/solver-stub tests-cli
+  main-is: SolverStub.hs
+  other-modules:
+    CliTest.StubReply
+  build-depends:
+    filepath,
+
 test-suite l4-cli-test
   import: defaults
   ghc-options: -threaded -rtsopts
@@ -189,9 +201,11 @@ test-suite l4-cli-test
   hs-source-dirs: tests-cli
   main-is: Main.hs
   other-modules:
+    CliTest.AllocationBudget
     CliTest.Blawx
     CliTest.Budgets
     CliTest.BuildIdentity
+    CliTest.BreachText
     CliTest.BuildVersion
     CliTest.Catala
     CliTest.Common
@@ -202,6 +216,7 @@ test-suite l4-cli-test
     CliTest.Docassemble
     CliTest.Ledger
     CliTest.Lint
+    CliTest.ManyFiles
     CliTest.Explore
     CliTest.RunImported
     CliTest.JsonDecode
@@ -209,7 +224,9 @@ test-suite l4-cli-test
     CliTest.WithOverride
     CliTest.Extensions
     CliTest.OpenFisca
+    CliTest.OutputBytes
     CliTest.Prove
+    CliTest.RecordUpdate
     CliTest.Yscript
     Paths_jl4
   autogen-modules:
@@ -223,6 +240,7 @@ test-suite l4-cli-test
     jl4:l4-cli,
     aeson,
     bytestring,
+    crypton,
     directory,
     filepath,
     hspec,

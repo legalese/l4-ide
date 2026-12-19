@@ -1,0 +1,29 @@
+-- Record update where the base comes from a section GIVEN, directly or
+-- through a rule that reads one (specs/todo/RECORD-UPDATE-SPEC.md R3.1).
+
+DECLARE Rates HAS
+    standard IS A NUMBER
+    reduced  IS A NUMBER
+
+§ `Pricing`
+    GIVEN rates IS A Rates
+
+-- The base is the section's input itself.
+GIVETH A Rates
+`holiday rates` MEANS rates BUT WITH reduced IS 1
+
+-- The base is a rule that reads the section's input.
+GIVETH A Rates
+`doubled rates` MEANS Rates WITH standard IS rates's standard TIMES 2, reduced IS rates's reduced TIMES 2
+
+GIVETH A Rates
+`doubled, with no relief` MEANS `doubled rates` BUT WITH reduced IS 0
+
+§ `Tests`
+
+`this year` MEANS Rates WITH standard IS 20, reduced IS 5
+
+#EVAL `holiday rates` WITH rates IS `this year`                -- 20, 1
+#EVAL `doubled, with no relief` WITH rates IS `this year`      -- 40, 0
+#ASSERT (`holiday rates` WITH rates IS `this year`) EQUALS (Rates OF 20, 1)
+#ASSERT (`doubled, with no relief` WITH rates IS `this year`) EQUALS (Rates OF 40, 0)

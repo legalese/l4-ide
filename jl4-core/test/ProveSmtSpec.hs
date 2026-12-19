@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 -- | The SMT-LIB2 text @l4 prove@ emits: names escape injectively, and a script
 -- that declares a symbol twice is caught before any solver sees it (audit of
@@ -5,6 +7,8 @@
 -- z3 accepted the duplicate binder, and a FALSE assertion was "proved").
 module ProveSmtSpec (spec) where
 
+import Control.Monad (forM_)
+import Data.Foldable (toList)
 import Data.List (nub)
 import qualified Data.Text as Text
 import Test.Hspec
@@ -12,10 +16,17 @@ import Test.Hspec
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
-import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues, sampleValues)
+import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
+import L4.Prove.Lower
+  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
-import L4.Syntax (Expr (..), Lit (..))
+import L4.Annotation (emptyAnno)
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, Name (..), RawName (..), Resolved (..), Type' (..), Unique (..), getOriginal, getUnique, rawName)
+import L4.TypeCheck.Types (CheckResult (..))
+import qualified L4.TypeCheck.Environment as TC
 
 spec :: Spec
 spec = describe "L4.Prove.Smt" $ do
@@ -68,7 +79,7 @@ spec = describe "L4.Prove.Smt" $ do
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
   it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them, and keeps the Catala candidates whole" $ do
-    let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty
+    let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty []
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
@@ -77,7 +88,7 @@ spec = describe "L4.Prove.Smt" $ do
     drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
     -- the order is 'numberOrder' of the numbers written, whatever their count
     -- (its guarantees are tested in ProveSampleSpec)
-    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
+    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty []
     nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
     take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
     nums (sampleValues ob SReal) `shouldBe` [0, -1, 1, 10, 9, 11]
@@ -120,3 +131,162 @@ spec = describe "L4.Prove.Smt" $ do
       `shouldBe` Right [ Atom "sat"
                        , SList [ SList [Atom "l4_x", SList [Atom "/", SList [Atom "-", Atom "1"], Atom "3"]]
                                , SList [Atom "|l4.goal|", Atom "false"] ] ]
+
+  -- `l4 coverage` and the Catala witness gate lower through `lowerAtoms`, and `l4 coverage` builds a
+  -- `ProveEnv` for every decision: the first look at its types folds every node of every module, and
+  -- cost a file of ten decisions with an input of a type that takes parameters about 8 times as long as before
+  -- such a type was read (measured 2026-12-19: 1.1 s of CPU time, and 9.1 s with the look first). The type is refused
+  -- before the environment is looked at, so that a lowering for which it is not even built costs what it did.
+  -- The environment here is one that fails if it is looked at.
+  it "refuses a type that takes parameters in the fenced lowering without looking at the environment" $ do
+    let uri = (getUnique TC.numberRef).moduleUri
+        named t = MkName emptyAnno (NormalName t)
+        pair = Def (MkUnique 'c' 1 uri) (named "Pair")
+        input = Def (MkUnique 'c' 2 uri) (named "p")
+        ty = TyApp emptyAnno pair [TyApp emptyAnno TC.numberRef [], TyApp emptyAnno TC.booleanRef []]
+        maybeTy = TyApp emptyAnno TC.maybeRef [TyApp emptyAnno TC.numberRef []]
+        env = error "the environment was looked at" :: ProveEnv
+        refusal params = case lowerAtoms env params [] of
+          Left why -> why
+          Right _ -> "lowered"
+    refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
+    refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
+
+  -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
+  -- 'normalisedText'; what the names in it are bound to is tested below): the
+  -- printed text, a natural-language annotation in square brackets and the white space between
+  -- words left out, a name between backticks and a string between quotes exactly as they are. The
+  -- first version dropped everything from a `[` to the next `]`, across names, and a changed `Date`
+  -- was hidden that way.
+  describe "the text of a definition, as it is compared with the library's" $ do
+    it "leaves out an annotation in square brackets, and reads white space between words as one space" $ do
+      normalisedText "DECIDE Date [the date %day%/%month%] day   month\n    year IS x" `shouldBe` "DECIDE Date day month year IS x"
+      normalisedText "  a [b] [c]  d  " `shouldBe` "a d"
+    it "reads a name between backticks as it is: a bracket in it is not an annotation, a run of spaces in it is its own" $ do
+      normalisedText "`a[b` x `c]d`" `shouldBe` "`a[b` x `c]d`"
+      normalisedText "`Months  in a year`" `shouldBe` "`Months  in a year`"
+      normalisedText "`Months  in a year`" `shouldNotBe` normalisedText "`Months in a year`"
+    it "does not drop what lies between a `[` in one name and a `]` in a later one" $ do
+      let hidden = "DECIDE `Date` AKA `Days to date[` IS IF day EQUALS 17 THEN 1999 ELSE good WHERE DECIDE good IS y DECIDE `zz]` IS z"
+      normalisedText hidden `shouldBe` hidden
+    it "reads a string as it is, a backslash taking the character after it, so a bracket or a quote in it is its own" $ do
+      normalisedText "x \"a [b] \\\" c\"  y" `shouldBe` "x \"a [b] \\\" c\" y"
+    it "leaves out a plain annotation, up to its first `]`" $ do
+      normalisedText "x [a b] y" `shouldBe` "x y"
+      normalisedText "x [the date %day%/%month%/%year%] y" `shouldBe` "x y"
+      normalisedText "x [a b] [c] y" `shouldBe` "x y"
+    -- The printer writes an annotation's `]` as `\]` and not its `[`, so an annotation can hold a `]`
+    -- and then a `[`. The second version left out up to the first `]` (the escaped one) and then
+    -- started again at the `[` inside the annotation, which took the annotation's own closing `]`
+    -- with it, and left text of the annotation in the place of code.
+    it "does not leave out an annotation that holds a `[`, a backtick, a double quote or a backslash: its `[` stays in the text" $ do
+      let forged = "GIVEN x [a \\] + monthDays [ b] y"
+      normalisedText forged `shouldBe` "GIVEN x [a \\] + monthDays y"
+      normalisedText forged `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a \\] b] y" `shouldBe` "x [a \\] b] y"
+      normalisedText "x [a [ b] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a `b] + c [ d] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a \"b] + c [ d] y" `shouldSatisfy` Text.isInfixOf "["
+      normalisedText "x [a discount of 50\\\\] y" `shouldBe` "x [a discount of 50\\\\] y"
+    it "keeps a `[` that is never closed" $
+      normalisedText "x [abc def" `shouldBe` "x [abc def"
+    -- (the second version read this as no annotation at all, so a copy carrying it was read as the
+    -- library's; harmless there, but it is the same cut that took code in the forged text above)
+    it "does not read an annotation that holds a `]` and a `[` as if it were not there" $
+      normalisedText "GIVEN x [the \\] [ date] y" `shouldNotBe` normalisedText "GIVEN x y"
+    it "keeps the text of a definition that has no annotation, name or string as the words of it" $
+      normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
+
+  -- Two names can print as the same text (`y _` prints as `y`), and a section GIVEN, an ASSUME or a
+  -- field is neither in the printed text of a definition nor among the definitions of the environment
+  -- (the outermost Decides of its modules), so a reference written `y` that resolves to one reads as the
+  -- library's. The recognition
+  -- therefore also asks what every name in a definition resolves to. Each case below takes the
+  -- typechecked library, makes the readings of `y` in `is leap year` (all three, written as they
+  -- were, so the text is the library's) resolve to the thing named, and asks whether the library's
+  -- `Date` is still recognised.
+  describe "what the names in the library's Date resolve to" $ do
+    let withTarget extra = checkedEnv ("IMPORT daydate\n\n" <> extra)
+        recognised env rewrite = libraryDatesOf (Map.map rewrite (proveDecides env))
+        -- the readings of `y` in each `is leap year`, resolved to the unique given
+        toUnique u = \case
+          MkDecide a b hd@(MkAppForm _ h _ _) body
+            | headText h == "is leap year" -> MkDecide a b hd (fmap (retarget u) body)
+          d -> d
+        retarget u = \case
+          Ref w _ o | rawName w == NormalName "y" -> Ref w u o
+          r -> r
+        headText r = case rawName (getOriginal r) of
+          NormalName t -> t
+          _ -> ""
+        retargetBuiltin from to = \case
+          MkDecide a b hd@(MkAppForm _ h _ _) body
+            | headText h == "is leap year" -> MkDecide a b hd (fmap (\case { Ref w u o | u == from -> Ref w to o; r -> r }) body)
+          d -> d
+        -- the unique of the one thing the program defines as y
+        definedAs :: Module Resolved -> IO Unique
+        definedAs m = case [ getUnique r | r@(Def _ n) <- toList m, rawName n == NormalName "y" ] of
+          [u] -> pure u
+          us -> expectationFailure ("expected one definition of y, found " <> show (length us)) >> fail "no unique"
+    it "recognises the library's Date, and the builtins it refers to are the ones listed" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      Set.size (libraryDatesOf (proveDecides env)) `shouldBe` 1
+      libraryDatesBuiltinsUsed (proveDecides env) `shouldBe` libraryDateBuiltins
+    it "does not recognise it when a reading of a local resolves to a section GIVEN" $ do
+      (env, m) <- withTarget "§ `S`\n    GIVEN y IS A NUMBER TYPICALLY 1\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to an ASSUME" $ do
+      (env, m) <- withTarget "ASSUME y IS A NUMBER\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to a field of a record" $ do
+      (env, m) <- withTarget "DECLARE Pt HAS y IS A NUMBER\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a reading resolves to a definition that is not the library's" $ do
+      (env, m) <- withTarget "GIVETH A NUMBER\ny MEANS 1\n"
+      u <- definedAs m
+      recognised env (toUnique u) `shouldBe` Set.empty
+    it "does not recognise it when a builtin that is not listed stands where FLOOR is, written as FLOOR" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      recognised env (retargetBuiltin TC.floorUnique TC.ceilingUnique) `shouldBe` Set.empty
+      recognised env (retargetBuiltin TC.floorUnique TC.dateYearUnique) `shouldBe` Set.empty
+    -- A reference must also be written as its target is declared, so that a name cannot stand for a
+    -- binder of another name that happens to be in scope: here the reading written `y` in `Days in
+    -- month` is made to resolve to its other local, `m`. The text is unchanged and all five are still
+    -- reached, so this is the one rule that refuses it.
+    it "does not recognise it when a reading is bound to another binder of the definition, whatever the text says" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      let toLocalM = \case
+            d@(MkDecide a b hd@(MkAppForm _ h _ _) body)
+              | headText h == "Days in month"
+              , [m] <- [ getUnique r | r@(Def _ n) <- toList d, rawName n == NormalName "m" ] ->
+                  MkDecide a b hd (fmap (\case { Ref w _ o | rawName w == NormalName "y" -> Ref w m o; r -> r }) body)
+            d -> d
+      recognised env toLocalM `shouldBe` Set.empty
+    -- The argument that the printed text and the resolution check together fix what every name is
+    -- bound to uses that, within each of the five definitions, the names the definition defines are
+    -- all different, and none can print as another (a name that begins or ends with an underscore
+    -- prints as its first run of keywords). This checks it of each.
+    it "defines, in each of the five definitions, names that are all different and print as they are written" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      let ds = [ d | d <- Map.elems (proveDecides env), normalisedDefinition d `elem` libraryDateDefinitions ]
+      length ds `shouldBe` 5
+      forM_ ds \d -> do
+        let defs = nub [ (getUnique r, rawName n) | r@(Def _ n) <- toList d ]
+            texts = [ t | (_, NormalName t) <- defs ]
+        length texts `shouldBe` length defs
+        length (nub texts) `shouldBe` length texts
+        texts `shouldSatisfy` all (\t -> not (Text.isPrefixOf "_" t) && not (Text.isSuffixOf "_" t))
+    it "recognises it where a reading resolves to the local, as a faithful copy does (the control of the cases above)" $ do
+      (env, _) <- checkedEnv "IMPORT daydate\n"
+      recognised env id `shouldSatisfy` ((== 1) . Set.size)
+
+-- | A program, typechecked with the embedded libraries, as the environment `l4 prove` builds.
+checkedEnv :: Text.Text -> IO (ProveEnv, Module Resolved)
+checkedEnv src = case checkWithImports (vfsFromList []) src of
+  Left errs -> expectationFailure (show errs) >> fail "did not check"
+  Right r -> do
+    r.tcdSuccess `shouldBe` True
+    pure (mkProveEnv (r.tcdModule : [ ri.riTypeChecked.program | ri <- r.tcdResolvedImports ]) r.tcdEntityInfo, r.tcdModule)

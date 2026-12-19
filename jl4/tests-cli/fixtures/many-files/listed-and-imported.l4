@@ -1,0 +1,11 @@
+@export Apply a function to one
+GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER
+GIVETH A NUMBER
+`apply to one` f MEANS f 1
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`successor` x MEANS x PLUS 1
+
+#EVAL `apply to one` `successor`
+#ASSERT `successor` 1 EQUALS 3

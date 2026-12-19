@@ -1,0 +1,21 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+record-update-import.l4:32:1-39:
+  DATE OF 1, 7, 2020
+record-update-import.l4:33:1-44:
+  25
+record-update-import.l4:34:1-46:
+  1000
+record-update-import.l4:35:1-48:
+  0.05
+record-update-import.l4:39:1-38:
+  FALSE
+record-update-import.l4:40:1-72:
+  TRUE
+record-update-import.l4:46:1-41:
+  FALSE
+record-update-import.l4:47:1-32:
+  TRUE
+record-update-import.l4:48:1-29:
+  DATE OF 1, 7, 2020

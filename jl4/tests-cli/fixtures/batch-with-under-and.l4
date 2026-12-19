@@ -1,0 +1,44 @@
+-- `l4 batch` re-prints the module and evaluates the printed text, so a named
+-- call with several arguments (`f WITH p IS .., q IS ..`) that is an operand of
+-- an AND or an OR has to print as source that parses and keeps each argument
+-- under its own name. Printed with its arguments jammed together
+-- (`diff WITH p IS bq IS ...`) it does not parse. `first only` is not
+-- symmetric in its arguments, so swapping two of them changes the answer. The
+-- expected answers are those of the #EVAL lines at the end, which `l4 run`
+-- gives.
+
+GIVEN p IS A BOOLEAN
+      q IS A BOOLEAN
+GIVETH A BOOLEAN
+`first only` p q MEANS p AND (NOT q)
+
+GIVEN p IS A BOOLEAN
+      q IS A BOOLEAN
+      r IS A BOOLEAN
+GIVETH A BOOLEAN
+`first and last` p q r MEANS p AND (NOT q) AND r
+
+@export A named call with two arguments inside a conjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`with under and` x b MEANS
+  b AND (`first only` WITH p IS b, q IS (x GREATER THAN 5))
+
+@export A named call with two arguments inside a disjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`with under or` x b MEANS
+  (`first only` WITH q IS (x GREATER THAN 5), p IS b) OR (NOT b)
+
+@export A named call with three arguments inside a conjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`three with under and` x b MEANS
+  b AND (`first and last` WITH p IS b, q IS (x GREATER THAN 5), r IS TRUE)
+
+#EVAL `with under and` 2 TRUE
+#EVAL `with under or` 2 TRUE
+#EVAL `three with under and` 2 TRUE

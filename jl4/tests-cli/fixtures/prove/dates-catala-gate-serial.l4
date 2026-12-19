@@ -1,0 +1,22 @@
+-- The Catala witness gate (`l4 export catala`) shares the lowering that `l4 coverage` uses, and
+-- refuses each day-number built-in by name: both ladders keep the exhaustive grid and say why.
+-- (The Catala lowering has no counterpart for either, so the export fails after the gate has run.)
+IMPORT daydate
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee by day number` n MEANS
+  BRANCH
+    IF DATE_SERIAL (DATE_FROM_DMY 1 1 2000) GREATER THAN n THEN 10
+    IF n GREATER THAN 5 THEN 5
+    OTHERWISE 0
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee by date of a day number` n MEANS
+  BRANCH
+    IF DATE_FROM_SERIAL n EQUALS DATE_FROM_DMY 1 1 2000 THEN 10
+    IF n GREATER THAN 5 THEN 5
+    OTHERWISE 0

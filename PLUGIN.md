@@ -5,7 +5,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 ## Features
 
 - **L4 authoring skill** — expert guidance for formalising legal text as typed decision functions and regulative rules (`MUST` / `MAY` / `SHANT` / `DO`, with deadlines, `HENCE` / `LEST` consequences, and `BREACH` semantics).
-- **Encoding workflow skill** — the work around the L4 when you encode a whole Act, regulation or contract: a brief that pins scope, a coverage table so nothing is silently skipped, the shared nouns before the rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, and filing the result in [legalese/canon](https://github.com/legalese/canon).
+- **Encoding workflow skill** — the work around the L4 when you encode a whole Act, regulation or contract: a brief that pins scope, a coverage table so nothing is silently skipped, the shared nouns before the rules, tests taken from the source, a self-check that reads diagnostics rather than exit codes, an independent test pass, and filing the result in [legalese/commons](https://github.com/legalese/commons).
 - **Deploy to Legalese Cloud** — annotate functions with `@export` and `@desc`, deploy from the VS Code extension's Deploy tab, and your rules are instantly available as:
   - **REST** endpoints (`POST /deployments/{id}/functions/{fn}/evaluation`)
   - **MCP** JSON-RPC 2.0 tools for LLM agent tool-use (`POST /deployments/{id}/.mcp`)
@@ -13,6 +13,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
   - **OpenAPI 3.0** schemas (`GET /deployments/{id}/openapi.json`)
   - **Query planning** for interactive questionnaires that only ask inputs that still matter
   - **Audit-grade execution traces** (`?trace=full&graphviz=true` on any evaluation)
+- **Language server** — in a bundle that carries a `.lsp.json`, Claude Code starts `jl4-lsp` for `.l4` files once `l4` is installed, so type errors come back after an edit (macOS on Apple silicon, Linux x86_64).
 - **Reference documentation** — curated deep-dives on regulative rules, builtin libraries, and traps a general-purpose LLM won't get right, all discoverable from the skill.
 
 ## Installation
@@ -21,12 +22,16 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 
 1. Add the Legalese marketplace:
    ```
-   /plugin marketplace add legalese/l4-plugin
+   /plugin marketplace add legalese/legal-formalization-resources
    ```
 2. Install the plugin:
    ```
    /plugin install l4-computational-law@legalese
    ```
+
+The marketplace is the `.claude-plugin/marketplace.json` file at the root of the [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources) repository, and the plugin is the `plugins/l4-computational-law/` directory in it.
+Until December 2026 the plugin was published from `legalese/l4-plugin`, which is no longer available.
+If you added that marketplace earlier, remove it with `/plugin marketplace remove legalese` before you add this one, because both are named `legalese`.
 
 Once installed, Claude Code auto-loads the `writing-l4-rules` and `encoding-a-subject` skills whenever the plugin is active.
 
@@ -41,7 +46,7 @@ The skill activates when you:
 ### Example prompts
 
 - "Formalise this insurance policy clause in L4"
-- "Encode the whole of this Act in L4 and file it in canon" (the encoding workflow skill)
+- "Encode the whole of this Act in L4 and file it in Commons" (the encoding workflow skill)
 - "Draft an L4 rule for a 30-day payment obligation with breach reparation"
 - "Model this statute as L4 with `#TRACE` test cases"
 - "Export this decision function and deploy it to Legalese Cloud"
@@ -114,9 +119,9 @@ Inside the plugin ([skills/writing-l4-rules/](skills/writing-l4-rules/)):
 
 And [skills/encoding-a-subject/](skills/encoding-a-subject/), for encoding a whole body of law:
 
-- [SKILL.md](skills/encoding-a-subject/SKILL.md) — the workflow, from gathering sources to filing in canon
+- [SKILL.md](skills/encoding-a-subject/SKILL.md) — the workflow, from gathering sources to filing in Commons
 - [assets/brief-template.md](skills/encoding-a-subject/assets/brief-template.md) and [assets/check.sh](skills/encoding-a-subject/assets/check.sh) — the brief to fill in, and the self-check to copy
-- [references/canon-deposit.md](skills/encoding-a-subject/references/canon-deposit.md) — where an encoding goes in legalese/canon, and what goes with it
+- [references/commons-deposit.md](skills/encoding-a-subject/references/commons-deposit.md) — where an encoding goes in legalese/commons, and what goes with it
 
 External:
 

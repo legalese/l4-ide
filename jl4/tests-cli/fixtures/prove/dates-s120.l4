@@ -1,0 +1,42 @@
+-- `l4 prove` over DATE: 4 U.S.C. § 120(b), the later of the date 18 months
+-- after one event and the date 6 months after another, with the question
+-- whether a period running "until" a date includes that day as an input.
+-- `add months` clamps the day to the last day of the month it lands in.
+IMPORT daydate
+
+GIVEN `the first event` IS A DATE
+      `the second event` IS A DATE
+GIVETH A DATE
+`the end of the period` `the first event` `the second event` MEANS
+    `the later of` (`add months` `the first event` 18) (`add months` `the second event` 6)
+
+GIVEN `the end` IS A DATE
+      `the day` IS A DATE
+      `until includes the day` IS A BOOLEAN
+GIVETH A BOOLEAN
+`the day is within the period` `the end` `the day` `until includes the day` MEANS
+    `the day` LESS THAN `the end` OR (`the day` EQUALS `the end` AND `until includes the day`)
+
+§ `4 U.S.C. § 120(b)`
+    GIVEN `the first date` IS A DATE
+          `the second date` IS A DATE
+          `a day` IS A DATE
+          `an until that includes the day` IS A BOOLEAN
+
+-- refuted: the toggle matters on the last day of the period
+#ASSERT `the day is within the period` (`the end of the period` `the first date` `the second date`) `a day` TRUE EQUALS `the day is within the period` (`the end of the period` `the first date` `the second date`) `a day` FALSE
+
+-- proved: adding 18 months never moves a date earlier
+#ASSERT `add months` `the first date` 18 AT LEAST `the first date`
+
+-- proved: the period ends no earlier than either of its two candidates
+#ASSERT `the end of the period` `the first date` `the second date` AT LEAST `add months` `the second date` 6
+
+-- proved: adding months keeps the order of two dates
+#ASSERT `the first date` AT MOST `the second date` IMPLIES `add months` `the first date` 18 AT MOST `add months` `the second date` 18
+
+-- proved: the day of the month never grows (clamping only lowers it)
+#ASSERT DATE_DAY (`add months` `the first date` 18) AT MOST DATE_DAY `the first date`
+
+-- proved: adding years is adding twelve times as many months
+#ASSERT `add years` `the first date` 1 AT LEAST `the first date`

@@ -1,0 +1,13 @@
+-- `l4 prove` replays a solver's point where the premises of an implication
+-- hold: the premises read `a` and not `b`, so `b` takes its first sample value
+-- there.
+§ `Replay`
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+
+-- proved, and checked at a = 1/15 with b at its first sample value
+#ASSERT a TIMES 3 EQUALS 1 DIVIDED BY 5 IMPLIES (b GREATER THAN a OR b LESS THAN a OR b EQUALS a)
+
+-- FALSE at a = 1/15, b = 0: a solver that says unsat to it is wrong, and the
+-- replay finds it
+#ASSERT a TIMES 3 EQUALS 1 DIVIDED BY 5 IMPLIES b GREATER THAN a

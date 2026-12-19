@@ -64,6 +64,7 @@ import L4.Catala.Emit (renderCatType)
 import L4.Catala.Equivalence (EqvUnit (..), equivalenceUnit)
 import L4.Catala.IR
 import L4.Coverage.Rungs (cascadeArms, ladderAtoms, litConsiderArms, peelProvisos, plainName)
+import L4.Elaborate (elaborateUpdates)
 import L4.Export
   ( ExportedFunction (..), ParsedDesc (..), getExportedFunctions
   , isNonexhaustiveDecide, parseDescText )
@@ -355,7 +356,7 @@ data LadderTarget = LadderTarget
 -- | Every exported decision of this module whose body 'modeBClauses' would
 -- turn into a ladder.
 ladderTargets :: [Module Resolved] -> Module Resolved -> [LadderTarget]
-ladderTargets imports mod' =
+ladderTargets imports0 mod0 =
   [ LadderTarget
       { ltDecide = di.diUnique
       , ltName   = decideName ef.exportDecide
@@ -371,6 +372,10 @@ ladderTargets imports mod' =
   , not (null atoms)
   ]
  where
+  -- As 'lowerModuleWith' reads them, so that a target's atoms are the ones the
+  -- emitted ladder has.
+  mod' = elaborateUpdates mod0
+  imports = map elaborateUpdates imports0
   codeModules = mod' : filter (not . isLibraryModule) imports
   decides = collectDecides codeModules
   assumes = collectAssumes mod' (filter (not . isLibraryModule) imports)
@@ -398,9 +403,14 @@ lowerModule = lowerModuleWith defaultLowerOptions []
 -- (R1, §8.1).
 lowerModuleWith
   :: LowerOptions -> [Module Resolved] -> Module Resolved -> Either [LowerError] CatModule
-lowerModuleWith opts imports mod' = case getExportedFunctions mod' of
+lowerModuleWith opts imports0 mod0 = case getExportedFunctions mod' of
   []  -> Left [LowerError "" Nothing "no @export-annotated DECIDE found to compile to Catala"]
   efs -> runV (buildModule opts imports mod' efs)
+ where
+  -- A record update is elaborated first, so that it lowers as the construction
+  -- it means (RECORD-UPDATE-SPEC R3.1).
+  mod' = elaborateUpdates mod0
+  imports = map elaborateUpdates imports0
 
 buildModule
   :: LowerOptions -> [Module Resolved] -> Module Resolved -> [ExportedFunction] -> V CatModule
@@ -2389,7 +2399,7 @@ dateBuiltin ctx e nm args = case (nm, args) of
   ("YMD", [y, m, d])
     | Just (yi, mi, di) <- (,,) <$> litInt y <*> litInt m <*> litInt d ->
         Just . pure $
-          if validYMD yi (fromInteger mi) (fromInteger di)
+          if validYMD yi mi di
             then ELit (LDate yi (fromInteger mi) (fromInteger di))
             else EImpossible (Just ("YMD refused an out-of-range date: " <> tshow yi <> "-"
                                     <> tshow mi <> "-" <> tshow di))
@@ -2414,7 +2424,10 @@ dateBuiltin ctx e nm args = case (nm, args) of
     Lit _ (NumericLit _ v) | denominator v == 1 -> Just (numerator v)
     _ -> Nothing
 
-validYMD :: Integer -> Int -> Int -> Bool
+-- | A year, month and day that make a date. The month and the day are Integers
+-- here, and become the Ints of 'LDate' only once this has said yes: 'fromInteger'
+-- to an Int wraps modulo 2^64, so a month of 2^64 + 3 narrowed first was March.
+validYMD :: Integer -> Integer -> Integer -> Bool
 validYMD y m d = m >= 1 && m <= 12 && d >= 1 && d <= daysIn m
  where
   leap = (y `mod` 4 == 0 && y `mod` 100 /= 0) || y `mod` 400 == 0

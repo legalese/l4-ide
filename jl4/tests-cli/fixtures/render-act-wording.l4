@@ -1,0 +1,38 @@
+-- smucclaw/l4-ide#1152: the @nlg on an act's constructor is the wording of the act
+-- in the rule's text, as the @nlg on a party's constructor is the party's.
+-- A constructor that has fields takes its wording between its name and HAS.
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF
+  `defend the claim`
+    @nlg:en defend the claim at its own cost
+    @nlg:he להגן על התביעה על חשבונו
+  `pay the damages`
+  `give notice`
+    @nlg give written notice
+    HAS `days` IS A NUMBER
+  `send a reminder` HAS `days` IS A NUMBER
+
+GIVETH A DEONTIC Party Act
+`the duties` MEANS
+      PARTY Lender MUST `defend the claim`
+  RAND PARTY Lender MUST `pay the damages`
+  RAND PARTY Borrower MUST `give notice` 7
+  RAND PARTY Borrower MUST `send a reminder` 3
+
+-- A function that returns an act has its own wording, with or without a wording on the
+-- constructor it returns.
+GIVETH AN Act
+@nlg defend, with its own wording
+`the defence` MEANS `defend the claim`
+
+GIVETH AN Act
+`the plain defence` MEANS `defend the claim`
+
+GIVETH A DEONTIC Party Act
+`the duties by function` MEANS
+      PARTY Lender MUST `the defence`
+  RAND PARTY Lender MUST `the plain defence`
+
+#EVAL PARTY Lender MUST `defend the claim`

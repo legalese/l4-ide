@@ -1,0 +1,39 @@
+-- A REFUSE in the file being proved, in five shapes. A claim that reaches the refusal is unknown, saying where and what the
+-- rule said, and not refuted there; one whose premises keep it from the refusal, or that has the refusal in a local that nothing
+-- uses, is proved.
+-- (Before a REFUSE was lowered each of the five was unknown, out of fragment.)
+IMPORT daydate
+
+GIVETH A DATE
+`no such date` MEANS REFUSE "no such date"
+
+GIVEN n IS A NUMBER
+GIVETH A DATE
+`date with input` n MEANS REFUSE "no such date for this n"
+
+GIVEN n IS A NUMBER
+GIVETH A DATE
+`date in a branch` n MEANS
+    IF n AT LEAST 0 THEN DATE_FROM_SERIAL n ELSE REFUSE "negative serial"
+
+GIVETH A NUMBER
+`number refusal` MEANS REFUSE "no number"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an unused refusal` n MEANS n
+  WHERE
+    `stop` MEANS REFUSE "an unused refusal"
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL `no such date` EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`date with input` n) EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES DATE_SERIAL (`date in a branch` n) EQUALS FLOOR n
+
+#ASSERT (n AT LEAST 0) IMPLIES (n PLUS `number refusal`) AT LEAST 0
+
+#ASSERT (n AT LEAST 0) IMPLIES (`with an unused refusal` n) AT LEAST 0

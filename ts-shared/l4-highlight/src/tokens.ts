@@ -52,6 +52,7 @@ export const L4_KEYWORDS: ReadonlySet<string> = new Set([
   'BELOW',
   'BRANCH',
   'BREACH',
+  'BUT',
   'BY',
   'COMMIT',
   'CONCAT',

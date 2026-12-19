@@ -464,9 +464,9 @@ One line in it is one you did not write.
   That is not a fault in your file; change the `#EVAL` to `#EVALTRACE` to see the working.
 - `l4 run --json` carries no trace, whatever `--trace` says.
   `--trace` changes only the text output.
-- An `#EVALTRACE` inside a module that other files `IMPORT` is worked out but not shown.
-  `l4 run` prints only the results of the file you gave it, yet it still collects the trace, which costs time and memory for nothing.
-  Leave `#EVALTRACE` out of modules that other files import.
+- An `#EVALTRACE` inside a module that other files `IMPORT` is not shown.
+  Given one file, `l4 run` evaluates it as it would an `#EVAL`, and collects no trace for it.
+  Given several files, `l4 run` still collects the traces of the modules they import, which costs time and memory and shows nothing.
 - A trace grows with the work done: a rule that calls itself a hundred times prints a trace of about a thousand lines.
 - A trace past a fixed size is cut off, and the cut is marked with this line:
   `• "… trace truncated (exceeded maximum display size)"`
@@ -494,9 +494,9 @@ An `#ASSERT` has one of four outcomes:
 In `--json` the result's `"kind"` is `"assertion"` in all four.
 
 An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
-[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
+[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example, and [Prove an assertion for every input](../../tutorials/getting-started/proving-assertions.md) checks such an assertion for every value the `ASSUME` could take.
 
-A refused assertion is not a verdict either, and `l4 run` still exits `0`, so a CI job that looks for failures looks for `assertion refused` as well as `assertion failed`.
+A refused assertion is not a verdict either. Unlike a failed one, it leaves `l4 run` at exit code `0`, so a CI job that checks the exit code should also look for `assertion refused`.
 
 To assert that an expression refuses, use `#ASSERT REFUSED`; [Testing a refusal](../control-flow/REFUSE.md#testing-a-refusal) lists what it reports.
 

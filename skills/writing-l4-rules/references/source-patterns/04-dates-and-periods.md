@@ -192,7 +192,7 @@ GIVETH A DEONTIC `A party under this Part` `An act under section 8`
     -- no events
 ```
 
-_(Neither feature; checked on the section-`GIVEN` binary, exit 0.)_ The three results, in order:
+_(Neither feature; checked on the section-`GIVEN` binary, exit 0; the `AT 14` line is from a reduced copy of the rule, run on an `l4` that includes the change of smucclaw/l4-ide#1167.)_ The three results, in order:
 
 ```text
 FULFILLED
@@ -201,6 +201,7 @@ DEONTIC BREACHED:
   BREACH
   BY `the licence holder P`
   BECAUSE "P did not notify the Registrar within 14 days after the change of address"
+  AT 14
 
 PARTY `the licence holder P` MUST `notify the Registrar of the change of address` WITHIN 14 HENCE FULFILLED LEST (BREACH BY …)
 ```

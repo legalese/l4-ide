@@ -1,0 +1,170 @@
+-- Probe for source-patterns entry 5.16. The wording is invented for this probe (a ferry operator):
+--   "When the Operator cancels a sailing, it must give each affected Passenger a refund of the fare or a place on a replacement sailing.
+--    The Passenger must not be required to accept a replacement sailing."
+-- The second sentence is about the shape of the contract: some route to FULFILLED must avoid the Passenger accepting the replacement sailing.
+-- It is checked on the graph, with `l4 state-graph --dominators`, and by traces.
+-- Three questions, in this order:
+--   1. Is A listed under "Every path to FULFILLED passes through"?  It must not be.
+--   2. Does a trace reach FULFILLED without A, with the remedy actually given?  It must.
+--   3. Does the trace in which the Passenger does only what the other route asks of them end in DEONTIC BREACHED, naming whoever owes the alternative?  It must.
+--      Where the other route asks nothing of the Passenger, that is the silence trace (nobody acts, time passes beyond every deadline).
+-- Run it with `l4 run` (nineteen traces, exit 0) and with `l4 state-graph --dominators` (exit 0 whatever it prints).
+-- Numbers only, no dates and no ledger, so `main` 1.7.116 reads it as well; but `main` has no `--dominators`,
+-- and on `main` two things change what a trace prints: a lapsed permission continues with its HENCE (R3, R6, R7), and a lost ROR alternative stays in the printed result as a breach OR the remaining obligation (R5, R6, R8).
+-- The traces that differ on `main` are listed in README.md.
+DECLARE Role IS ONE OF Operator, Passenger
+DECLARE Act IS ONE OF
+  `refund the fare`
+  `ask for a refund`
+  `take a place on a replacement sailing`
+  `carry the passenger on the replacement sailing`
+  `require the passenger to take a replacement sailing`
+
+-- (R1) a replacement sailing is the only route: the Passenger must take it, and then the Operator carries the Passenger
+-- `state-graph --dominators`: `take a place on a replacement sailing` is listed on every path to FULFILLED
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing only` MEANS
+  PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+  HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30
+
+-- (R2) two routes, either will do: a replacement sailing, or the refund
+-- `state-graph --dominators`: "nothing in particular (there is more than one route)" for FULFILLED
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing or the refund` MEANS
+  (PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+   HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Operator MUST `refund the fare` WITHIN 14)
+
+-- (R3) a replacement sailing is the only route, but it is written as a permission with a deadline
+-- `state-graph --dominators`: "nothing in particular" for FULFILLED, although there is no other route (a false pass)
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing only, as a permission` MEANS
+  PARTY Passenger MAY `take a place on a replacement sailing` WITHIN 7
+  HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30
+
+-- (R4) the same, with the permission written without a deadline
+-- `state-graph --dominators`: both acts are listed on every path to FULFILLED again
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing only, as a permission without a deadline` MEANS
+  PARTY Passenger MAY `take a place on a replacement sailing`
+  HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30
+
+-- (R5) the refund is only permitted to the Operator, not owed
+-- `state-graph --dominators`: "nothing in particular" for FULFILLED, and "No path reaches BREACH from the start state" (nobody owes anything but the replacement sailing)
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing or a refund the Operator may give` MEANS
+  (PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+   HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Operator MAY `refund the fare`)
+
+-- (R6) the Passenger's side is a permission with a deadline, as one side of an ROR; the refund is owed
+-- `state-graph --dominators`: "nothing in particular" for FULFILLED
+GIVETH A DEONTIC Role Act
+`remedy, a permission to take a replacement sailing or the refund` MEANS
+  (PARTY Passenger MAY `take a place on a replacement sailing` WITHIN 7
+   HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Operator MUST `refund the fare` WITHIN 14)
+
+-- (R7) the Passenger has 7 days to take the replacement sailing, and when the permission lapses the refund is owed
+-- `state-graph --dominators`: "nothing in particular" for FULFILLED and for BREACH
+-- The LEST layout (arm on its own line, indented deeper than the HENCE arm) is the one `main` 1.7.116 reads.
+GIVETH A DEONTIC Role Act
+`remedy, seven days to take a replacement sailing, else the refund` MEANS
+  PARTY Passenger MAY `take a place on a replacement sailing` WITHIN 7
+  HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30
+  LEST
+          PARTY Operator MUST `refund the fare` WITHIN 14
+
+-- (R8) the alternative is owed once the Passenger asks for it: the Passenger's side of that route is a permission to ask, and the ask makes the refund owed
+-- `state-graph --dominators`: "nothing in particular" for FULFILLED; the BREACH list names the asking and the refund deadline
+-- This rule passes question 3: the silence trace is a residual, and that is right, because a Passenger who never asks is owed nothing.
+GIVETH A DEONTIC Role Act
+`remedy, a replacement sailing or a refund the Passenger asks for` MEANS
+  (PARTY Passenger MUST `take a place on a replacement sailing` WITHIN 7
+   HENCE PARTY Operator MUST `carry the passenger on the replacement sailing` WITHIN 30)
+  ROR (PARTY Passenger MAY `ask for a refund`
+       HENCE PARTY Operator MUST `refund the fare` WITHIN 14)
+
+-- (N1) the shape SHANT suggests: the Passenger is forbidden to take a replacement sailing
+-- `state-graph --dominators`: refraining from the replacement sailing is listed on every path to FULFILLED
+GIVETH A DEONTIC Role Act
+`not required, as a prohibition on the Passenger` MEANS
+  PARTY Passenger SHANT `take a place on a replacement sailing`
+
+-- (N2) a prohibition on the Operator, which is right only if requiring is something the Operator does (a demand)
+GIVETH A DEONTIC Role Act
+`not required, as a prohibition on the Operator` MEANS
+  PARTY Operator SHANT `require the passenger to take a replacement sailing`
+
+-- The witness: the Operator refunds on day 3 and the Passenger does nothing.
+-- (R2) FULFILLED
+#TRACE `remedy, a replacement sailing or the refund` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 3
+-- (R1) the refund is not an event the rule takes; it is not fulfilled (the Passenger's duty to take a replacement sailing is breached at day 7)
+#TRACE `remedy, a replacement sailing only` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 3
+  (WAITUNTIL 10)
+
+-- The tell for a permission that lapses: nobody does anything, and time passes beyond every deadline.
+-- (R3) FULFILLED, with no remedy given: the permission lapses at day 7 and the lapse is a route to FULFILLED
+#TRACE `remedy, a replacement sailing only, as a permission` AT 0 WITH
+  (WAITUNTIL 10)
+-- (R2) not FULFILLED: DEONTIC BREACHED once both deadlines have passed
+#TRACE `remedy, a replacement sailing or the refund` AT 0 WITH
+  (WAITUNTIL 20)
+
+-- (R5) the refund on day 3 is FULFILLED, which question 2 accepts; question 3 does not: nobody owes the refund
+#TRACE `remedy, a replacement sailing or a refund the Operator may give` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 3
+-- (R5) the silence trace to day 40 is not BREACHED: it ends in the residual PARTY Operator MAY `refund the fare` HENCE FULFILLED
+#TRACE `remedy, a replacement sailing or a refund the Operator may give` AT 0 WITH
+  (WAITUNTIL 40)
+-- (R6) the silence trace is FULFILLED at day 7: the lapse fulfils the whole ROR and the owed refund is released
+#TRACE `remedy, a permission to take a replacement sailing or the refund` AT 0 WITH
+  (WAITUNTIL 40)
+-- (R7) the silence trace is DEONTIC BREACHED, "surpassed the deadline of party Operator", MUST `refund the fare`, deadline 21 (7 + 14)
+#TRACE `remedy, seven days to take a replacement sailing, else the refund` AT 0 WITH
+  (WAITUNTIL 40)
+
+-- (R7) question 2: a refund on day 10, after the lapse at day 7, is FULFILLED
+#TRACE `remedy, seven days to take a replacement sailing, else the refund` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 10
+-- (R7) a refund on day 3, before the lapse, is ignored: DEONTIC BREACHED to day 40, "surpassed the deadline of party Operator", deadline 21 (only the lapse opens the refund)
+#TRACE `remedy, seven days to take a replacement sailing, else the refund` AT 0 WITH
+  PARTY Operator DOES `refund the fare` AT 3
+  (WAITUNTIL 40)
+
+-- (R8) question 3: the Passenger does only what the other route asks, which is to ask on day 3: DEONTIC BREACHED to day 40, Operator, deadline 17 (3 + 14)
+#TRACE `remedy, a replacement sailing or a refund the Passenger asks for` AT 0 WITH
+  PARTY Passenger DOES `ask for a refund` AT 3
+  (WAITUNTIL 40)
+-- (R8) question 2: the Passenger asks on day 3 and the Operator refunds on day 5: FULFILLED
+#TRACE `remedy, a replacement sailing or a refund the Passenger asks for` AT 0 WITH
+  PARTY Passenger DOES `ask for a refund` AT 3
+  PARTY Operator DOES `refund the fare` AT 5
+-- (R8) the silence trace is the residual PARTY Passenger MAY `ask for a refund` HENCE (PARTY Operator MUST `refund the fare` WITHIN 14), which is right: nothing is owed to a Passenger who never asks
+#TRACE `remedy, a replacement sailing or a refund the Passenger asks for` AT 0 WITH
+  (WAITUNTIL 40)
+
+-- (R2) says either route will do, and not who chooses: the Operator can still refund after the Passenger has taken the sailing. FULFILLED
+#TRACE `remedy, a replacement sailing or the refund` AT 0 WITH
+  PARTY Passenger DOES `take a place on a replacement sailing` AT 2
+  PARTY Operator DOES `refund the fare` AT 5
+
+-- A place on a replacement sailing taken on day 2 and the Operator carries on day 20: FULFILLED under R1 and R2
+#TRACE `remedy, a replacement sailing only` AT 0 WITH
+  PARTY Passenger DOES `take a place on a replacement sailing` AT 2
+  PARTY Operator DOES `carry the passenger on the replacement sailing` AT 20
+#TRACE `remedy, a replacement sailing or the refund` AT 0 WITH
+  PARTY Passenger DOES `take a place on a replacement sailing` AT 2
+  PARTY Operator DOES `carry the passenger on the replacement sailing` AT 20
+
+-- (N1) the Passenger takes a place on a replacement sailing on day 2: DEONTIC BREACHED, by the Passenger
+#TRACE `not required, as a prohibition on the Passenger` AT 0 WITH
+  PARTY Passenger DOES `take a place on a replacement sailing` AT 2
+-- (N2) the Operator demands a replacement sailing on day 2: DEONTIC BREACHED, by the Operator
+#TRACE `not required, as a prohibition on the Operator` AT 0 WITH
+  PARTY Operator DOES `require the passenger to take a replacement sailing` AT 2
+-- (N2) a replacement sailing is the only route and nobody demands anything: nothing happens to N2
+#TRACE `not required, as a prohibition on the Operator` AT 0 WITH
+  PARTY Passenger DOES `take a place on a replacement sailing` AT 2

@@ -400,6 +400,7 @@ run-lifecycle-values.l4:305:1-308:36:
   DEONTIC BREACHED:
     BREACH
     BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    AT 15
 run-lifecycle-values.l4:316:36-47:
   I found a problem while checking the definition of `join line of an alias, nested`:
     In this action, `theLandlord` refers to
@@ -411,6 +412,7 @@ run-lifecycle-values.l4:324:1-327:36:
   DEONTIC BREACHED:
     BREACH
     BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    AT 10
 run-lifecycle-values.l4:348:27-32:
   I found a problem while checking the definition of `a value inside a handed-on obligation`:
     In this action, `alice` refers to
@@ -584,6 +586,7 @@ run-lifecycle-values.l4:490:1-492:36:
   DEONTIC BREACHED:
     BREACH
     BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    AT 15
 run-lifecycle-values.l4:504:26-29:
   I found a problem while checking the definition of `a broken prohibition, cured by a value`:
     In this action, `bob` refers to

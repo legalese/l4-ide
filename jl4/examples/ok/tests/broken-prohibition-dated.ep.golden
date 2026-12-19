@@ -1,0 +1,16 @@
+-- A prohibition that is broken on a dated trace is reported as a violation at
+-- the date of the act that broke it, with its weekday
+-- (smucclaw/l4-ide#1167). Its sibling, broken-prohibition-is-a-violation.l4,
+-- does the same on traces that count in plain numbers.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Party IS ONE OF Tenant
+DECLARE Act IS ONE OF sublet
+
+GIVETH A DEONTIC Party Act
+`no subletting` MEANS PARTY Tenant SHANT sublet WITHIN 30
+
+-- the act is on 4 June, three days after the trace begins
+#TRACE `no subletting` AT (YMD 2026 6 1) WITH
+    PARTY Tenant DOES sublet AT (YMD 2026 6 4)

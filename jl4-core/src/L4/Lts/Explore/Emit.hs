@@ -23,9 +23,10 @@ module L4.Lts.Explore.Emit
   ) where
 
 import Base
+import qualified Base.Set as Set
 import qualified Base.Text as Text
 
-import L4.Lts.Explore (Graph (..), graphDot)
+import L4.Lts.Explore (EdgeKind (..), Graph (..), Transition (..), graphDot)
 import L4.Lts.Explore.Emit.Aut (emitAut)
 import L4.Lts.Explore.Emit.Model
 import L4.Lts.Explore.Emit.Pnml (emitPnml)
@@ -44,14 +45,22 @@ emitBase stem total k
 -- cannot be written faithfully, with why (the others are still given).
 emitFiles :: EmitInput -> [Either Text (Text, Text)]
 emitFiles ei =
-  [ (\ t -> (base <> ".aut", t)) <$> first ((base <> ".aut: ") <>) (emitAut (length ei.eiGraph.gStates) ei.eiGraph.gTransitions)
+  [ (\ t -> (base <> ".aut", t)) <$> first ((base <> ".aut: ") <>) (emitAut (length ei.eiGraph.gStates) (ei.eiGraph.gTransitions <> breachLoops))
   , Right (base <> ".tla", tla.tfModule)
   , Right (base <> ".cfg", tla.tfConfig) ]
   <> [ Right (base <> "." <> name <> ".cfg", cfg) | (name, cfg) <- tla.tfProperties ]
   <> [ Right (base <> ".smv", emitSmv model)
      , Right (base <> ".dot", graphDot ei.eiGraph)
-     , Right (base <> ".pnml", emitPnml base model.mdHeader ei.eiGraph) ]
+     , Right (base <> ".pnml", emitPnml base model.mdHeader model.mdBreach ei.eiGraph) ]
   where
     base = ei.eiBase
     model = buildModel ei
     tla = emitTla model
+    -- an .aut has no place for a fact about a state, so a label of breach is
+    -- a self-loop on each state that has it. Not on a state with no edge:
+    -- mCRL2 reads that one as a deadlock, which is how a state the
+    -- exploration did not go past shows, and a loop would hide it
+    breachLoops =
+      [ MkTransition i (breachLabel p) i EdgeTerminal
+      | (p, states) <- breachedStates ei.eiGraph, i <- states, i `Set.member` sources ]
+    sources = Set.fromList (map (.tnFrom) ei.eiGraph.gTransitions)

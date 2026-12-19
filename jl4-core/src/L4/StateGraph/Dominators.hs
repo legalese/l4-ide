@@ -59,8 +59,8 @@
 --    @OneOf@ with arrivals at @Breach@. Dominance is insensitive to the
 --    order acts occur in, so the set of edges every path to the sink
 --    traverses in the sequential view is exactly the set every /run/ of the
---    concurrent contract traverses. An @IF@-derived @OneOf@ (its branch
---    edges carry a 'labelBranch') is genuinely exclusive — the facts pick
+--    concurrent contract traverses. An @IF@- or @CONSIDER@-derived @OneOf@
+--    (its branch edges carry a 'labelBranch') is genuinely exclusive — the facts pick
 --    one arm and the others never run — and is left alone by both views.
 --    An intermediate state lies inside one branch, so for it the literal
 --    graph is already right. That premise is the extractor's to keep: a
@@ -237,7 +237,7 @@ fulfilmentView sg = sg { sgTransitions = map snd (joinEdges ForFulfilled sg) }
 
 -- | The dual of 'fulfilmentView': the graph with every @ROR@ junction's
 -- branches run in sequence, so a path to @Breach@ has to lose all of them.
--- An @IF@-derived @OneOf@ is left alone — its arms are exclusive, and one
+-- An @IF@- or @CONSIDER@-derived @OneOf@ is left alone — its arms are exclusive, and one
 -- arm failing does breach the whole.
 breachView :: StateGraph -> StateGraph
 breachView sg = sg { sgTransitions = map snd (joinEdges ForBreach sg) }
@@ -256,7 +256,8 @@ joinEdges sink sg =
       -- The junctions whose branches this view runs in sequence: every
       -- @AllOf@ for fulfilment; for breach every @OneOf@ that came from
       -- @ROR@, which is the one whose branch edges carry no 'labelBranch'
-      -- ('fanLabel' sets it on @IF@ arms only, the trailing @ELSE@ included).
+      -- ('fanLabel' sets it on @IF@ and @CONSIDER@ arms only, the trailing
+      -- @ELSE@ or @OTHERWISE@ included).
       -- Spelled out per constructor, with no wildcard, so that a fourth
       -- 'FanKind' has to say here what its join is.
       sequential n es = case fanOf sg n of
@@ -371,7 +372,8 @@ namesAnAct sg = isJust . renderTransition sg
 -- * a @LEST@ arm, which carries no party of its own, named by the obligation
 --   it belongs to and by what takes it — the deadline passing, the
 --   prohibited act, or the permission lapsing ('lestArm');
--- * an @IF@ arm: @the arm IF price EQUALS 20@.
+-- * an @IF@ arm: @the arm IF price EQUALS 20@; a @CONSIDER@ arm is worded
+--   the same way, by the value it selects on: @the arm IF o IS withdraw@.
 renderTransition :: StateGraph -> Transition -> Maybe Text
 renderTransition sg t = case t.transLabel.labelParty of
   -- The HENCE edge of a prohibition is taken by the deadline passing with

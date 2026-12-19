@@ -1,0 +1,22 @@
+-- A function named in an action's argument is refused with one diagnostic,
+-- `check/action-pattern-not-comparable`.
+--
+-- `rent with service charge` is a function, and an action written with a value
+-- in it accepts only events carrying that same value, which means comparing
+-- the two. Two functions cannot be compared. The slot is a NUMBER, so the
+-- function is also not what the slot holds, but that is the same mistake and
+-- the checker reports it once. It does not add a `check/type-mismatch` for the
+-- slot, or a note that the name "refers to" the function.
+
+DECLARE Actor IS ONE OF
+    Tenant
+
+DECLARE Action IS ONE OF
+    `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Actor Action
+`function named as an argument` MEANS
+    PARTY Tenant MUST `pay rent` `rent with service charge` WITHIN 10 HENCE FULFILLED LEST BREACH

@@ -14,6 +14,10 @@ export const InlineExprsRequestParams = Schema.Struct({
     description: 'The Uniques of the exprs to inline.',
   }),
   verDocId: VersionedDocId,
+  rule: Schema.optional(Schema.String).annotations({
+    description:
+      "In a rule's own tab (l4/ruleLadder), the rule, as drawn; else the decision graph's.",
+  }),
 }).annotations({
   identifier: 'InlineExprsRequestParams',
 })

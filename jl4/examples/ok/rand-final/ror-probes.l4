@@ -1,0 +1,188 @@
+-- An ROR's alternatives and the order things happen in, under NORM-LOG-SPEC
+-- N17 (ruled 2026-10-26: every alternative steps on every event, a breached
+-- one is dropped, the first fulfilled settles the choice) and card S1 of the
+-- Semantics Rulings bench (2026-12-15: a refusal waits, an error is reported
+-- at the event where it happens, in either written order). The file's first
+-- commit recorded what l4 answered before N17 was built, so the S2 build's
+-- PR 3a shows as moved goldens. N17 is built there, except for an ROR whose
+-- alternative could refuse, read an unknown input or hold a barrier, which
+-- still runs one alternative after the other (one that could write a record
+-- joined the rest with N18's skip of a dropped side's records); S1's held
+-- refusal is not built. The cases come from the denotational-semantics
+-- probes d04 and d09.
+-- Card S4 of the same bench (2026-12-16, option C, CSL's answer, amending
+-- R-T3 for ROR): a lost ROR's breach names only the alternatives that decide
+-- it, those whose failure took effect at its instant, each with its whole
+-- list, and all of them on a tie; the cases at the end of the file.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A NUMBER
+boom MEANS 1 DIVIDED BY 0
+
+GIVEN a IS A TYPE
+GIVETH AN a
+`not modelled` MEANS REFUSE "not modelled"
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy10 MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+qyErr MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qyRef MEANS PARTY Q MUST y PROVIDED `not modelled` WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
+
+-- d04 A. Q's guard errs at 1; P fulfils the left at 2. Before N17 the left
+-- ran over the whole trace first and was fulfilled, so the right never ran.
+-- Under N17 and S1 the right steps on the event at 1 and its error is
+-- reported there.
+#TRACE px ROR qyErr AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 B. The same, the alternatives swapped: the error at 1 in either order.
+#TRACE qyErr ROR px AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 C. A refusal at 1, a fulfilment at 2, in both orders. One alternative
+-- after the other, the first order is FULFILLED (the right never runs) and
+-- the second refuses. Under S1 the refusal waits and the fulfilment
+-- outweighs it, in both; that is not built, so an ROR whose alternative can
+-- refuse still runs one alternative after the other, and these answer as
+-- they did before N17.
+#TRACE px ROR qyRef AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+#TRACE qyRef ROR px AT 0 WITH
+    PARTY Q DOES y AT 1
+    PARTY P DOES x AT 2
+
+-- d04 G. Both alternatives lost, both misses revealed by one tick at 11: the
+-- ROR is lost at 10. Under R-T3 it named both; under card S4 (option C) it
+-- names Q alone, whose miss at 10 decides it.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 11
+
+-- d04 I. P's alternative lost at 5, Q's fulfilled at 8: FULFILLED.
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 6
+    PARTY Q DOES y AT 8
+
+-- d04 O and d09 N. P fulfils the right at 1; Q's act at 3 meets the left's
+-- guard, which divides by zero. Before N17 the left ran first: the error.
+-- Under N17 the fulfilment at 1 settles the choice before the event at 3.
+#TRACE qyErr10 ROR px AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 3
+
+-- d09 L. The same with only P's act: FULFILLED.
+#TRACE qyErr10 ROR px AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- An alternative that can write a record. P fulfils the right at 1 and
+-- records it, which settles the choice; Q's act at 3 would meet the left's
+-- guard, which divides by zero, and is never reached. FULFILLED, as d04 O.
+-- Until N18's skip was built an ROR whose alternatives could write ran one
+-- after the other, and this answered the error.
+GIVETH A DEONTIC Party Act
+pxRecords MEANS PARTY P MUST x WITHIN 5 HENCE RECORD `done` IS TRUE HENCE FULFILLED
+
+#TRACE qyErr10 ROR pxRecords AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 3
+
+-- Two shapes from BreachClocksSpec's generator (cases 80 and 37 of
+-- `generated 240`), where an alternative is lost before the ROR can know it:
+-- its breach waits inside an RAND whose other operand is still open. SEESAW
+-- dates an ROR's loss at the LATER of its alternatives' instants, so P's
+-- miss at 5 decides here, not R's at 2 behind it, nor Q's at 7.
+#TRACE (PARTY P MUST x WITHIN 5) ROR (((PARTY R MUST y WITHIN 2) RAND (PARTY Q MUST z WITHIN 9)) RAND (PARTY Q MUST y WITHIN 7)) AT 0 WITH
+  (WAITUNTIL 2)
+  (WAITUNTIL 8)
+
+-- And with the lost RAND nested one level deeper, beside an ROR: R's miss
+-- at 10 decides, not Q's at 2 inside the RAND.
+#TRACE ((PARTY P MUST x WITHIN 9) ROR (((PARTY Q MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 12)) RAND (PARTY Q MUST z WITHIN 2))) ROR (PARTY R MUST x WITHIN 10) AT 0 WITH
+  (WAITUNTIL 12)
+  PARTY P DOES x AT 16
+  (WAITUNTIL 17)
+  PARTY Q DOES z AT 20
+
+-- Card S4. An alternative that is an RAND keeps its whole list. Its
+-- condition (3): a lost RAND alternative is read as lost, and its waiting part
+-- dropped, only while another alternative is still open at the end of the
+-- round; otherwise its waiting part runs on and its later failures join its
+-- list, so a tick that nobody acts on does not change the answer.
+GIVETH A DEONTIC Party Act
+qy20 MEANS PARTY Q MUST y WITHIN 20
+
+GIVETH A DEONTIC Party Act
+rz3 MEANS PARTY R MUST z WITHIN 3
+
+GIVETH A DEONTIC Party Act
+rz5 MEANS PARTY R MUST z WITHIN 5
+
+GIVETH A DEONTIC Party Act
+rz30 MEANS PARTY R MUST z WITHIN 30
+
+GIVETH A DEONTIC Party Act
+rx30 MEANS PARTY R MUST x WITHIN 30
+
+-- Both alternatives lost by 5. The left took effect at 5 (P), the right at
+-- 3 (R), so the left decides, and names P and Q on one tick or two.
+#TRACE (px RAND qy20) ROR (rz3 RAND rx30) AT 0 WITH
+    WAITUNTIL 31
+
+#TRACE (px RAND qy20) ROR (rz3 RAND rx30) AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 31
+
+-- The left lost at 5 while R's duty is open: dropped at 6. R's miss at 30
+-- decides, on one tick or two.
+#TRACE (px RAND qy20) ROR rz30 AT 0 WITH
+    WAITUNTIL 31
+
+#TRACE (px RAND qy20) ROR rz30 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 31
+
+-- A tie at 5: P's miss and R's. Both alternatives are named, left first,
+-- with Q's later miss in the left's list, on one tick or two.
+#TRACE (px RAND qy20) ROR rz5 AT 0 WITH
+    WAITUNTIL 21
+
+#TRACE (px RAND qy20) ROR rz5 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 21
+
+-- Condition (4): an ROR run one alternative after the other (one that can
+-- write a record) names the same failures as one run in step: Q alone.
+#TRACE pxRecords ROR qy10 AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 11
+
+-- Condition (3) when the other side is itself an ROR whose alternatives are
+-- all lost: it is not open, so the left RAND runs on and keeps Q's later
+-- miss. The left took effect at 5, the inner ROR at 4 (Q's miss inside its
+-- right RAND), so the left decides: P and Q, on one tick or two.
+GIVETH A DEONTIC Party Act
+qz4 MEANS PARTY Q MUST z WITHIN 4
+
+GIVETH A DEONTIC Party Act
+qx30 MEANS PARTY Q MUST x WITHIN 30
+
+#TRACE (px RAND qy20) ROR ((rz3 RAND rx30) ROR (qz4 RAND qx30)) AT 0 WITH
+    WAITUNTIL 31
+
+#TRACE (px RAND qy20) ROR ((rz3 RAND rx30) ROR (qz4 RAND qx30)) AT 0 WITH
+    WAITUNTIL 6
+    WAITUNTIL 31

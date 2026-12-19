@@ -1,0 +1,38 @@
+-- An actor may only perform its own actions, also when the action was built
+-- with BUT WITH (specs/todo/RECORD-UPDATE-SPEC.md §5.7). The right parties for
+-- the same actions are in ok/record-update-actor.l4.
+
+DECLARE Actor IS ONE OF Alice, Bob, Carol
+
+DECLARE SendMessage HAS
+    from IS AN Actor
+    to   IS AN Actor
+    body IS A STRING
+
+aliceToBob MEANS SendMessage OF Alice, Bob, "hi"
+
+`alice says bye` MEANS aliceToBob BUT WITH body IS "bye"
+`alice to carol` MEANS aliceToBob BUT WITH to IS Carol
+`carol to bob`   MEANS aliceToBob BUT WITH from IS Carol
+
+GIVEN greeting IS A STRING
+GIVETH A SendMessage
+`a note saying` greeting MEANS SendMessage OF Alice, Bob, greeting
+
+`carol's note` MEANS (`a note saying` "psst") BUT WITH from IS Carol
+
+-- Refused: no actor is written, and the base's performer is Alice.
+GIVETH DEONTIC Actor SendMessage
+w1 MEANS PARTY Bob MUST `alice says bye` WITHIN 10
+
+-- Refused: Carol is written, but only as the recipient.
+GIVETH DEONTIC Actor SendMessage
+w2 MEANS PARTY Carol MUST `alice to carol` WITHIN 10
+
+-- Refused: the performer was changed to Carol.
+GIVETH DEONTIC Actor SendMessage
+w3 MEANS PARTY Alice MUST `carol to bob` WITHIN 10
+
+-- Refused: the base cannot be read, but the performer is written.
+GIVETH DEONTIC Actor SendMessage
+w4 MEANS PARTY Alice MUST `carol's note` WITHIN 10

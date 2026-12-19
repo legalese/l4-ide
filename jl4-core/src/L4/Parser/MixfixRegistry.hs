@@ -7,6 +7,8 @@ module L4.Parser.MixfixRegistry
   , isKnownMixfixKeyword
   , shadowMixfixWords
   , mixfixRulesWrittenAs
+  , mixfixInputsAfter
+  , mixfixInputCounts
   , showMixfixPattern
   , showKeywords
   ) where
@@ -30,29 +32,38 @@ data MixfixHintRegistry = MkMixfixHintRegistry
     -- any. It is kept apart from 'keywordUniverse' because that set's being
     -- empty is what puts the parser in its permissive mode ('hasMixfixHints'),
     -- and shadowing the only word of a file must not do that.
+  , inputsAfter :: Map RawName (Map Int [MixfixInfo])
+    -- ^ For each keyword, the rules that have it by how many inputs come
+    -- one after another right after it ('mixfixInputsAfter'). The parser
+    -- asks this at every keyword it reads, so it is kept here rather than
+    -- found by going through every rule.
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (NFData)
 
 -- | Entries are merged with 'List.union', which drops a later copy equal to an
 -- earlier one. A module's registry includes its imports' registries, so
--- merging with '<>' kept one copy of each hint per import PATH: 2^k copies of
--- each prelude hint in the k-th of n modules that each import prelude and
--- every earlier module (smucclaw\/l4-ide#1008). The parser reads only
--- 'keywordUniverse', so no parse changes.
+-- merging with '<>' kept one copy of each hint per import PATH
+-- (smucclaw\/l4-ide#1008). A 'MixfixInfo' is its pattern, keywords and arity,
+-- and nothing else about the definition, so a copy that is equal is a copy
+-- that no reader can tell apart: 'mixfixRulesWrittenAs' lists the rules a run
+-- of tokens is written like, and its callers take the first or ask whether
+-- every one of them satisfies a test of the rule's value; the other readers
+-- ask only 'keywordUniverse' and 'inputsAfter', which is merged the same way.
 instance Semigroup MixfixHintRegistry where
-  MkMixfixHintRegistry m1 s1 w1 <> MkMixfixHintRegistry m2 s2 w2 =
+  MkMixfixHintRegistry m1 s1 w1 i1 <> MkMixfixHintRegistry m2 s2 w2 i2 =
     MkMixfixHintRegistry
       (Map.unionWith List.union m1 m2)
       (Set.union s1 s2)
       (Set.union w1 w2)
+      (Map.unionWith (Map.unionWith List.union) i1 i2)
 
 instance Monoid MixfixHintRegistry where
   mempty = emptyMixfixHintRegistry
 
 emptyMixfixHintRegistry :: MixfixHintRegistry
 emptyMixfixHintRegistry =
-  MkMixfixHintRegistry Map.empty Set.empty Set.empty
+  MkMixfixHintRegistry Map.empty Set.empty Set.empty Map.empty
 
 registerMixfixInfo :: MixfixInfo -> MixfixHintRegistry
 registerMixfixInfo info =
@@ -63,6 +74,14 @@ registerMixfixInfo info =
         (Map.singleton kw [info])
         (Set.fromList info.keywords)
         Set.empty
+        (Map.fromListWith (Map.unionWith List.union)
+          [ (k, Map.singleton (length (takeWhile isInput rest)) [info])
+          | MixfixKeyword k : rest <- List.tails info.pattern
+          ])
+  where
+    isInput = \ case
+      MixfixParam _   -> True
+      MixfixKeyword _ -> False
 
 hasMixfixHints :: MixfixHintRegistry -> Bool
 hasMixfixHints hints = not (Set.null hints.keywordUniverse)
@@ -113,6 +132,21 @@ mixfixRulesWrittenAs inputs toks hints =
     slotHolds = \ case
       MixfixKeyword kw -> \ tok -> tok == Just kw && kw `notElem` inputs
       MixfixParam _    -> const True
+
+-- | How many inputs come one after another right after a keyword, in the
+-- rules in scope that have it: 2 after `lies within` in
+-- @x `lies within` low high@. 'Nothing' when no rule has the keyword, or when
+-- the rules that have it do not agree.
+mixfixInputsAfter :: RawName -> MixfixHintRegistry -> Maybe Int
+mixfixInputsAfter kw hints =
+  case Map.keys (mixfixInputCounts kw hints) of
+    [n] -> Just n
+    _ -> Nothing
+
+-- | The rules in scope that have a keyword, by how many inputs come one after
+-- another right after it: more than one count when they do not agree.
+mixfixInputCounts :: RawName -> MixfixHintRegistry -> Map Int [MixfixInfo]
+mixfixInputCounts kw hints = Map.findWithDefault Map.empty kw hints.inputsAfter
 
 -- | A rule's pattern as a drafter writes it, its inputs by the names its
 -- definition gave them and its keywords in backticks: @c `costs` n@.

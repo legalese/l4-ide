@@ -1,0 +1,117 @@
+-- `l4 prove` reads a type of one's own that takes parameters (`DECLARE Pair a b HAS ...`, `DECLARE Option a IS ONE OF ...`) at each
+-- instance the file uses: a `Pair OF NUMBER, BOOLEAN` and a `Pair OF BOOLEAN, NUMBER` are two datatypes, each with fields of its own,
+-- so that two of them in one claim are not taken for one. A constructor with no fields (`Absent`) is the instance its position says.
+IMPORT daydate
+
+DECLARE Pair a b
+  HAS first  IS A a
+      second IS A b
+
+DECLARE Option a IS ONE OF
+  Absent
+  Present HAS held IS A a
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Tree a IS ONE OF
+  Leaf
+  Node HAS value IS A a
+           left  IS A Tree OF a
+           right IS A Tree OF a
+
+DECLARE Bad a IS ONE OF
+  Stop
+  Go HAS next IS A Bad OF (Pair OF a, a)
+
+DECLARE Stamp
+  HAS when IS A Option OF DATE
+      note IS A NUMBER
+
+GIVEN p IS A Pair OF NUMBER, BOOLEAN
+      q IS A Pair OF BOOLEAN, NUMBER
+GIVETH A BOOLEAN
+`two pairs` p q MEANS (p's first EQUALS q's second) AND (p's second EQUALS q's first)
+
+GIVEN p IS A Pair OF NUMBER, BOOLEAN
+GIVETH A NUMBER
+`first of a pair` p MEANS p's first
+
+GIVEN n IS A NUMBER
+GIVETH A Pair OF NUMBER, Colour
+`build a pair` n MEANS Pair n red
+
+GIVEN o IS A Option OF NUMBER
+GIVETH A NUMBER
+`held or zero` o MEANS
+  CONSIDER o
+  WHEN Absent THEN 0
+  WHEN Present x THEN x
+
+GIVEN n IS A NUMBER
+GIVETH A Option OF NUMBER
+`present when positive` n MEANS IF n GREATER THAN 0 THEN Present n ELSE Absent
+
+GIVEN n IS A NUMBER
+GIVETH A Option OF NUMBER
+`a plain absent` n MEANS Absent
+
+GIVEN n IS A NUMBER
+GIVETH A Option OF NUMBER
+`refusing option` n MEANS IF n AT LEAST 0 THEN Present n ELSE REFUSE "no option below 0"
+
+GIVEN n IS A NUMBER
+GIVETH A Pair OF (Option OF NUMBER), (Pair OF NUMBER, NUMBER)
+`nested` n MEANS Pair (Present n) (Pair n n)
+
+GIVEN t IS A Tree OF NUMBER
+GIVETH A NUMBER
+`root or zero` t MEANS
+  CONSIDER t
+  WHEN Leaf THEN 0
+  WHEN Node v l r THEN v
+
+GIVEN b IS A Bad OF NUMBER
+GIVETH A BOOLEAN
+`is bad` b MEANS b EQUALS b
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`absent both` n MEANS Absent EQUALS Absent
+
+GIVEN s IS A Stamp
+GIVETH A BOOLEAN
+`month sane` s MEANS
+  CONSIDER s's when
+  WHEN Absent THEN TRUE
+  WHEN Present d THEN DATE_MONTH d AT LEAST 1 AND DATE_MONTH d AT MOST 12
+
+§ `Claims`
+    GIVEN p IS A Pair OF NUMBER, BOOLEAN
+          q IS A Pair OF BOOLEAN, NUMBER
+          o IS A Option OF NUMBER
+          t IS A Tree OF NUMBER
+          b IS A Bad OF NUMBER
+          s IS A Stamp
+          n IS A NUMBER
+
+#ASSERT `two pairs` p q IMPLIES (p's first EQUALS q's second)
+#ASSERT `two pairs` p q
+#ASSERT `first of a pair` p EQUALS p's first
+#ASSERT `first of a pair` p AT LEAST 0
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`build a pair` n)'s first EQUALS n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`build a pair` n)'s second EQUALS red
+#ASSERT `held or zero` o EQUALS `held or zero` o
+#ASSERT o EQUALS Absent
+#ASSERT `held or zero` (`present when positive` n) AT LEAST 0
+#ASSERT `held or zero` (`present when positive` n) AT LEAST 1
+#ASSERT (`present when positive` n) EQUALS Absent OR (`present when positive` n) EQUALS Present n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`a plain absent` n) EQUALS Absent
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`nested` n)'s second's first EQUALS n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `held or zero` ((`nested` n)'s first) EQUALS n
+#ASSERT `refusing option` n EQUALS `refusing option` n
+#ASSERT (n AT LEAST 0) IMPLIES (`refusing option` n) EQUALS Present n
+#ASSERT `root or zero` t AT LEAST 0
+#ASSERT (t EQUALS Leaf) IMPLIES `root or zero` t EQUALS 0
+#ASSERT `is bad` b
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `absent both` n
+#ASSERT `month sane` s

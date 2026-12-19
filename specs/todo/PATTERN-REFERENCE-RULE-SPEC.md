@@ -7,7 +7,8 @@ since he gave it on 2026-09-16. R1–R7, the corpus sweep, the printer change an
 rewrite (§4 onward) are built and committed on `lang/action-binder-reference`, verified green by
 `etc/verify-branch.sh` (full, not `--quick`) at this commit — nothing below describes a plan. Every
 claim about the tree was checked against `41809c4d` (base `unstable` @ `11b7534b`) on 2026-09-16
-unless a different tree is named beside it. Appendix A's measurements were re-taken at `11b7534b` in
+unless a different tree is named beside it. The paragraphs marked "AS BUILT 2026-12-14" describe
+`unstable` after the change that added them. Appendix A's measurements were re-taken at `11b7534b` in
 Phase A and supersede the `95dcd92d` design-memo numbers this section carried before the build; A.1
 records the small delta (canon vendoring landed between the memo and this base).
 
@@ -240,6 +241,16 @@ cannot fall back into a constructor pattern with fresh names.
 The prerelease shelf ships `unstable` to outside users (CLAUDE.md §1), so removal of the keyword is
 a **separate ruling** for Meng, after at least one shelf cut with the warning live (§10).
 
+**AS BUILT 2026-12-14: the form that says nothing is broken follows the check of the whole action.**
+`DeprecatedExactly` has three forms, and only `DropTheKeyword` says "Nothing is broken: the file still checks".
+It was written before the operand was checked, so it stood beside an error that said the opposite: an operand that is ambiguous between a field and a function (`MUST pay invoice (EXACTLY sum)` with `IMPORT prelude`), a function that cannot be compared, an operand of another type than its slot, and a head or later element of a `FOLLOWED BY` of the wrong type.
+`warnDropExactly` now gives it once the action's whole pattern has checked, the action type it is checked against included, and only when no error was reported anywhere in that pattern; an error in the rule's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
+It reads the action as written, so an `EXACTLY` inside an argument that applies a function, `pay (double (EXACTLY price))`, draws it too; before, that one was not warned.
+The two forms that say the keyword cannot be dropped are still given ahead of the check, whatever it says, beside the operand's error.
+Fixtures: `jl4/examples/not-ok/tc/action-exactly-operand-refused.l4` and `jl4/examples/ok/regulative-exactly-inside-application.l4`; the golden of `not-ok/tc/action-pinned-function.l4` loses the warning that stood beside its `EXACTLY g` error.
+
+Decided by Claude 2026-12-14, pending Meng's review: an error anywhere in an action's pattern withholds the "nothing is broken" warning for every `EXACTLY` in it, not only for the one beside the error.
+
 ### R4. `QuantifierVariableRebound` is retired
 
 Under R1, `EVERY Tenant t MUST Sign t` means the member; the error's message ("this would be a
@@ -300,6 +311,15 @@ nor its `-tests` twin is under a goldened glob (`jl4/experiments/` is in none of
 CLAUDE.md §3.1), which is why their 26 combined notices never reached the `*.golden` grep this
 section's "19" is based on: the raw, whole-corpus count and the golden-text count are measuring
 different populations, not disagreeing about the same one.
+
+**AS BUILT 2026-12-14: one diagnostic for one mistake.**
+The notice is written after the reference has been checked, and only along an outcome in which that check reported no error (`afterIfClean`, `jl4-core/src/L4/TypeCheck/Types.hs`).
+Before, it was written first, so it stood beside `check/ambiguous-identifier` (the checker cannot choose what the name refers to) and beside `check/action-pattern-not-comparable` (what it refers to cannot be compared), and said the opposite of both.
+A name that checks but does not fit its slot still draws the notice beside `check/type-mismatch`, whose message already says the name refers to what it names.
+The notice names the definition the reference resolved to, read off the checked pattern.
+A function and a constant of one spelling are told apart by type, and the first meaning the environment lists is not always the one the rule uses (`jl4/examples/ok/regulative-reference-overloaded-name.l4`).
+
+Decided by Claude 2026-12-14, pending Meng's review: the notice is withheld only when the reference check itself reports an error.
 
 ### R6. `CONSIDER` is measured first and extended only if its numbers look like the deontic ones
 
@@ -436,6 +456,45 @@ not just described:
   expression's inferred type is a function type and the position is `InActionArgument` — covering
   both an author-written `EXACTLY g` and the reference R1 synthesises, since both produce the same
   `PatExpr`. Fixture: `jl4/examples/not-ok/tc/action-pinned-function.l4`.
+
+**AS BUILT 2026-12-14: a pinned function is refused once, and its type is read as it stands now.**
+When a pinned value is refused the pattern stands in its slot at a fresh type, so a function named where the slot holds a number draws `check/action-pattern-not-comparable` and nothing else: not the `check/type-mismatch` for the slot, and not the notice.
+Whether a type is a function's is read after the substitution so far and through type synonyms (`isFunctionTypeNow`).
+`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER` is a function type under another name, and so is the type of a lambda with no signature that is defined above the rule; each used to check and then die at the first `#TRACE` with `eval/unsupported-equality`.
+The error says where the function is defined and shows it at its declared type, so a polymorphic function reads `FUNCTION FROM LIST OF a TO NUMBER` and not with the inference variable it was instantiated at.
+Fixtures: `jl4/examples/not-ok/tc/action-argument-is-function.l4` and `action-argument-function-by-inference.l4`.
+
+**AS BUILT 2026-12-14: a slot that holds a function refuses what could only be one, and a value that holds one.**
+A type that holds a function is refused as well as a function type: a `LIST OF` functions, a `MAYBE` one, a constructor's input where its type variable stands in a field.
+The error says "which holds a function".
+`holdsFunctionNow` reads a type after the substitution so far and through type synonyms, and looks into the arguments of a type application, where `isFunctionTypeNow` looks only at the type itself.
+A value defined below the rule has no type when the rule is checked, and a value whose type is not yet fully known has only part of one, so for those the slot is read (`checkPatternAt`, `inferPatternAt`): the value is refused when the known part of its type fits a slot that holds a function and an unknown part would stand where the slot holds one (`unsolvedStandsWhereSlotHolds`).
+The slot of each input is carried into a constructor's inputs (`argumentSlots`), into the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and into its tail, which fills the slot of the whole list.
+The error then says the value "is written where the action holds a value of type" the slot's.
+A value whose own type is fully known is judged by that type: a number in a function slot is `check/type-mismatch`, since a number can be compared.
+Where the known part does not fit the slot, `EXACTLY NOTHING` or `EXACTLY EMPTY` in the function slot of `scale`, it is `check/type-mismatch` too.
+Fixtures: `jl4/examples/not-ok/tc/action-argument-lambda-defined-below.l4`, `action-argument-list-of-functions.l4` and `action-argument-unsolved-type.l4`, the last kept apart because its messages print inference variables, whose numbers change when anything is added to the file.
+
+Decided by Claude 2026-12-14, ruled by Meng 2026-12-14: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+
+**Limits of this change, as built 2026-12-14.**
+
+- A value whose type is not yet fully known, or that mentions a function only as a type argument, is refused though some such values would compare: the decision above.
+  The workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+  Giving the value a type that holds no function is not one: it does not fit the slot, and is a type mismatch.
+- The field types of a record are not read.
+  A pinned value of a record type with a function field checks, and the first `#TRACE` stops with `eval/unsupported-equality`.
+  The workaround is to leave the input a placeholder, with a name that nothing else in scope uses.
+- A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot.
+  With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b`, the actor in the last parameter, and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER), Actor)`, `MUST hand bump Buyer` for a lambda `bump` defined below the rule checks with only the note that `bump` refers to it, and the first `#TRACE` stops with `eval/unsupported-equality`.
+  So does a pinned input whose type is the rule's own type variable: `GIVEN t IS A TYPE`, `x IS A t`, `GIVETH A DEONTIC Actor (Act OF t, Actor)`, `MUST hand x Buyer`, traced with a function for `x`; it checks with no diagnostic.
+  A function defined above the rule is refused, as in any slot.
+  The workaround is to leave the input a placeholder, with a name that nothing else in scope uses.
+- A constant defined below the rule, in a slot that holds a function, is refused as a value that cannot be compared and not as a type mismatch, though a number can be compared: `MUST scale seven`, with `seven MEANS 7` below the rule.
+  It changes which error is shown, not whether the rule is refused.
+  The workaround is to define the constant above the rule, where its type is known and a number in a function slot is `check/type-mismatch`.
+- A name with no signature, defined below the rule, in a slot that holds a number is a note at the rule and a type mismatch at the name's definition, not at the rule.
+  The workaround is to give the name a signature, or to define it above the rule: it is then judged by its own type at the rule, and a function there is refused as in any slot.
 
 Two more Phase E findings are recorded next to the rule tables they correct, rather than repeated
 here, per `CLAUDE.md`'s "a decision is recorded in its owning document": R1's selector carve-out is

@@ -1,0 +1,55 @@
+-- `l4 prove` refuses by name what it cannot say of a DATE: the clock, text, the
+-- ledger's questions, the sorts TIME and DATETIME, and the rule that `Date` is
+-- built on when it is called on its own. (Day numbers are read, and are tested in
+-- dates-day-numbers.l4 and dates-day-arithmetic.l4.) Each #ASSERT reads a section
+-- GIVEN, so that the evaluator cannot decide it; the first part of each is a test
+-- of d that always holds.
+IMPORT daydate
+
+DECLARE Chain IS ONE OF
+  End
+  Link HAS `signed on` IS A DATE
+           `rest`      IS A Chain
+
+GIVEN day IS A DATE
+GIVETH A BOOLEAN
+`on the Fourth` day MEANS DATE_DAY day EQUALS 4
+
+GIVEN t IS A TIME
+GIVETH A NUMBER
+`the hour of` t MEANS TIME_HOUR t
+
+GIVEN c IS A Chain
+GIVETH A NUMBER
+`the month of the first link` c MEANS
+    CONSIDER c
+    WHEN End THEN 1
+    WHEN Link s r THEN DATE_MONTH s
+
+§ `Refusals`
+    GIVEN d IS A DATE
+          n IS A NUMBER
+          c IS A Chain
+          t IS A TIME
+
+-- unknown: the clock
+#ASSERT (DATE_DAY d AT LEAST 1) AND d AT MOST TODAY
+
+-- unknown: the date the rules take effect
+#ASSERT (DATE_DAY d AT LEAST 1) AND d AT MOST `RULES EFFECTIVE DATE`
+
+-- unknown: text read as a date
+#ASSERT (DATE_DAY d AT LEAST 1) AND DATEVALUE "2026-01-01" EQUALS DATEVALUE "2026-01-01"
+
+-- unknown: a question about the ledger over a period of time
+#ASSERT (DATE_DAY d AT LEAST 1) AND `EVER BETWEEN` d d `on the Fourth`
+
+-- unknown: a DATE inside a type that contains itself
+#ASSERT `the month of the first link` c AT LEAST 1
+
+-- unknown: nor is the sort TIME
+#ASSERT (DATE_DAY d AT LEAST 1) AND `the hour of` t AT LEAST 0
+
+-- unknown: the rule `Date` counts the days before a month with, called on its own, calls
+-- itself once for each month: recursion, and refused as it is
+#ASSERT (DATE_DAY d AT LEAST 1) AND `Months since year start to days` n 2000 AT LEAST 0

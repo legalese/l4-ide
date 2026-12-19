@@ -1,0 +1,16 @@
+-- `Date` from a copy in which it is DATE_FROM_DMY, and which does not reach the recursive rule, is
+-- read as it is written: proved and refuted as the evaluator says, and it raises on 31 April.
+IMPORT owndmy
+
+§ `Own Date`
+    GIVEN d IS A NUMBER
+          y IS A NUMBER
+
+-- proved: DATE_FROM_DMY of day 1, month 1 and a whole year is in that year
+#ASSERT (ISINTEGER y AND d EQUALS 1) IMPLIES DATE_YEAR (Date d 1 y) EQUALS y
+
+-- refuted, the evaluator agreeing: it is not that year plus one
+#ASSERT (ISINTEGER y AND d EQUALS 1) IMPLIES DATE_YEAR (Date d 1 y) EQUALS y PLUS 1
+
+-- refuted, by a raise: the library's `Date` rolls 31 April 2023 into May, and this one has no such date
+#ASSERT d EQUALS 31 IMPLIES DATE_MONTH (Date d 4 2023) EQUALS 5

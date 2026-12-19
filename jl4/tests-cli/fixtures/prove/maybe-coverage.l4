@@ -1,0 +1,21 @@
+-- `l4 coverage` and the Catala witness gate (`l4 export catala`) lower through `lowerAtoms`, which does not read MAYBE (`l4 prove` does):
+-- a rule with a MAYBE input, and one that builds NOTHING and JUST, are refused by name as they were.
+@export
+GIVEN m IS A MAYBE NUMBER
+GIVETH A NUMBER
+`fee for a maybe` m MEANS
+  BRANCH
+    IF m EQUALS NOTHING THEN 0
+    OTHERWISE 1
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`has a value` n MEANS (IF n GREATER THAN 0 THEN JUST n ELSE NOTHING) EQUALS NOTHING
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee by a built maybe` n MEANS
+  BRANCH
+    IF `has a value` n THEN 0
+    OTHERWISE 1

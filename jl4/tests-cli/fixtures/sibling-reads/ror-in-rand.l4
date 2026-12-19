@@ -1,4 +1,5 @@
--- An ROR on one side of a RAND. `b` records `x` at 10, `a` is fulfilled at
+-- An ROR run one side after the other (`b` holds a refusal it never reaches),
+-- on one side of a RAND. `b` records `x` at 10, `a` is fulfilled at
 -- 20, and `c`, on the other side of the RAND, reads `x` at 30. L4 runs no
 -- more of an ROR once an earlier alternative is fulfilled, so it never runs
 -- `b`, and `c` cannot see its record; written `b` ROR `a`, it would run `b`
@@ -22,7 +23,7 @@ GIVETH A DEONTIC Party Act
     WITHIN 100
     HENCE COMMIT `x` IS TRUE
           HENCE `z`
-    LEST FULFILLED
+    LEST (IF FALSE THEN REFUSE "never" ELSE FULFILLED)
 
 GIVETH A DEONTIC Party Act
 `z` MEANS

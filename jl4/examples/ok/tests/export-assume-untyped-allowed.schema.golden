@@ -1,0 +1,18 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Reads an ASSUME typed with IS A.",
+    "properties": {
+        "amount": {
+            "type": "number"
+        },
+        "typed rate": {
+            "type": "number"
+        }
+    },
+    "required": [
+        "amount",
+        "typed rate"
+    ],
+    "title": "by the typed rate",
+    "type": "object"
+}

@@ -4,7 +4,12 @@
 --
 -- It is the graph as explored, edge for edge: no @unexplored@ self-loop is
 -- added (mCRL2 reads a state with no successor as a deadlock, which is what
--- it is), and the labels are the graph's own, on one line.
+-- it is), and the labels are the graph's own, on one line. After them come
+-- the labels of breach, which are not moves: a self-loop @breached@ on each
+-- state in breach, and @breached by \<party\>@ for each party its breach
+-- names ("L4.Lts.Explore.Emit" adds them, legalese/l4-ide#1085). A state with
+-- no edge gets none, so it stays a deadlock; its breach is then not in the
+-- .aut, and the .tla and .smv headers list it. Assumed, not ruled.
 --
 -- Two things mCRL2's reader does with a label, measured with
 -- @ltsinfo@/@ltsconvert@ of mCRL2 202607.0 on 2026-10-26, so that neither
