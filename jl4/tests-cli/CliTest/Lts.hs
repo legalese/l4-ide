@@ -1,0 +1,93 @@
+-- | Black-box tests of @l4 lts@: what it prints for a file, with and without
+-- the step log, as JSON, for a rule named on the command line, and what it
+-- does when it cannot list anything.
+--
+-- The text of each list is pinned by the goldens of @LtsList@ in @jl4-test@;
+-- here it is the command that is tested: its flags and its exit codes.
+module CliTest.Lts (spec) where
+
+import Data.Aeson (Value (..))
+import Data.Foldable (toList)
+import Data.List (isInfixOf)
+import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
+import Test.Hspec
+
+import CliTest.Common
+import CliTest.Report (field, jsonRun, runner, stringAt, typeErrorFixture)
+
+obligationFixture, prohibitionFixture, promissoryFixture, noTraceFixture :: FilePath
+obligationFixture = "examples" </> "lts" </> "obligation.l4"
+prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
+-- a #TRACE whose events are all stamped by a computed date
+promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
+noTraceFixture = fixtureDir </> "assert-clean.l4"
+
+spec :: FilePath -> Spec
+spec bin = describe "l4 lts" do
+  let run = runner bin
+      l4 = run Nothing
+
+  it "lists every #TRACE: standing, what is owed, what would discharge or breach it, the next deadline" do
+    (code, sout, _) <- l4 ["lts", obligationFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("rent — before anything has happened, the clock stands at 0" `isInfixOf`)
+    sout `shouldSatisfy` ("Standing: in progress." `isInfixOf`)
+    sout `shouldSatisfy` ("Tenant MUST `pay rent` — due by 7 (7 from now)" `isInfixOf`)
+    sout `shouldSatisfy` ("Standing: FULFILLED — nothing more is owed." `isInfixOf`)
+    sout `shouldSatisfy` ("Standing: BREACHED" `isInfixOf`)
+    sout `shouldNotSatisfy` ("Steps, in order:" `isInfixOf`)
+
+  it "--steps appends what the contract did with each event" do
+    (code, sout, _) <- l4 ["lts", "--steps", obligationFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("Steps, in order:" `isInfixOf`)
+    sout `shouldSatisfy` ("Tenant MUST — done; on to what follows" `isInfixOf`)
+
+  it "--json prints one object per #TRACE, with the steps only under --steps" do
+    (code, plain) <- jsonRun run ["lts", "--json", obligationFixture]
+    code `shouldBe` ExitSuccess
+    case plain of
+      Array reports -> do
+        length reports `shouldBe` 5
+        mapM_ (\ r -> field "steps" r `shouldBe` Nothing) reports
+        map (>>= stringAt "status") (map (field "standing") (toList reports))
+          `shouldBe` [Just "inProgress", Just "inProgress", Just "fulfilled", Just "inProgress", Just "breached"]
+      other -> expectationFailure ("expected an array, got " <> show other)
+    (_, withSteps) <- jsonRun run ["lts", "--json", "--steps", obligationFixture]
+    case withSteps of
+      Array reports -> mapM_ (\ r -> field "steps" r `shouldSatisfy` (/= Nothing)) reports
+      other -> expectationFailure ("expected an array, got " <> show other)
+
+  it "--contract lists a rule at its outset, instead of the file's own #TRACEs" do
+    (code, sout, _) <- l4 ["lts", "--contract", "rent", obligationFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("rent — before anything has happened" `isInfixOf`)
+    length (filter ("the clock stands at" `isInfixOf`) (lines sout)) `shouldBe` 1
+
+  it "--contract finds a rule whose name has spaces, written without backticks" do
+    (code, sout, _) <- l4 ["lts", "--contract", "no subletting", prohibitionFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("`no subletting` — before anything has happened" `isInfixOf`)
+    sout `shouldSatisfy` ("Tenant SHANT sublet — in force until 30 (30 from now)" `isInfixOf`)
+
+  it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
+    (code, sout, _) <- l4 ["lts", promissoryFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("after 12 events, the clock stands at 740015" `isInfixOf`)
+
+  it "--contract exits 1, and says so, for a name that is no rule" do
+    (code, _, serr) <- l4 ["lts", "--contract", "nothing", obligationFixture]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--contract: no rule named `nothing` that takes no inputs" `isInfixOf`)
+
+  it "exits 1 for a file that does not type-check, and lists nothing" do
+    (code, sout, serr) <- l4 ["lts", typeErrorFixture]
+    code `shouldBe` ExitFailure 1
+    sout `shouldBe` ""
+    serr `shouldSatisfy` ("Type checking failed — nothing to list" `isInfixOf`)
+
+  it "says there is nothing to list, and exits 0, for a file with no #TRACE" do
+    (code, sout, _) <- l4 ["lts", noTraceFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `isInfixOf`)

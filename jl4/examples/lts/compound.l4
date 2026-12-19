@@ -1,0 +1,125 @@
+-- Two rules side by side: RAND needs both, ROR needs either.
+
+DECLARE Party IS ONE OF Tenant, Landlord, Agent
+DECLARE Action IS ONE OF
+  `pay rent`
+  pay HAS amount IS A NUMBER
+  repair
+  report
+  inspect
+
+GIVETH DEONTIC Party Action
+`both duties` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7)
+  RAND
+  (PARTY Landlord MUST repair WITHIN 10)
+
+GIVETH DEONTIC Party Action
+`either duty` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7)
+  ROR
+  (PARTY Landlord MUST repair WITHIN 10)
+
+-- RAND: nothing has happened yet
+#TRACE `both duties` AT 0 WITH
+
+-- RAND: the tenant has paid, the landlord still owes the repair
+#TRACE `both duties` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 3
+
+-- RAND: the tenant's deadline passes, which breaches the whole
+#TRACE `both duties` AT 0 WITH
+  WAITUNTIL 8
+
+-- ROR: nothing has happened yet
+#TRACE `either duty` AT 0 WITH
+
+-- ROR: the tenant has paid, which fulfils the whole
+#TRACE `either duty` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 3
+
+-- ROR: the tenant's alternative is lost, the landlord's stands
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 8
+
+-- ROR: both alternatives are lost
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 8
+  WAITUNTIL 11
+
+-- RAND, where the tenant's act has a condition and the landlord has already
+-- repaired. The act the list tries for the tenant (an amount of 20, the edge
+-- of the condition) is passed over, and is listed as such: the landlord's
+-- repair is part of the position's past, and no part of what that act causes.
+GIVETH DEONTIC Party Action
+`both, with a condition` MEANS
+  (PARTY Tenant MUST pay amount PROVIDED amount > 20 WITHIN 7)
+  RAND
+  (PARTY Landlord MUST repair WITHIN 10 HENCE PARTY Landlord MUST report WITHIN 5)
+
+#TRACE `both, with a condition` AT 0 WITH
+  PARTY Landlord DOES repair AT 2
+
+-- ROR, where each alternative ends in a BREACH it declares. Once both are
+-- lost the evaluator returns the two breaches as a pair and does not reduce
+-- them to one, and the list says so: neither "in progress" nor "the contract
+-- stands".
+GIVETH DEONTIC Party Action
+`either, breach each` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
+  ROR
+  (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair")
+
+-- the tenant's alternative is lost, and a tick past the landlord's leaves both
+#TRACE `either, breach each` AT 0 WITH
+  WAITUNTIL 8
+
+-- both are lost
+#TRACE `either, breach each` AT 0 WITH
+  WAITUNTIL 8
+  WAITUNTIL 11
+
+-- ROR with three alternatives, a pair of which is lost and one still live. The
+-- pair is two alternatives that are no longer available, and the contract
+-- stands by the live one: the list does not say every alternative is breached.
+GIVETH DEONTIC Party Action
+`either, one still live` MEANS
+  (PARTY Agent MUST inspect WITHIN 20)
+  ROR
+  ((PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
+   ROR
+   (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair"))
+
+-- the same, with the pair written first
+GIVETH DEONTIC Party Action
+`either, pair first` MEANS
+  ((PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
+   ROR
+   (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair"))
+  ROR
+  (PARTY Agent MUST inspect WITHIN 20)
+
+-- RAND with such a pair for one of its parts: it cannot be met, though the
+-- evaluator does not reduce it, and nothing the list tries would change that
+GIVETH DEONTIC Party Action
+`both, one part lost` MEANS
+  ((PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
+   ROR
+   (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair"))
+  RAND
+  (PARTY Agent MUST inspect WITHIN 20)
+
+-- the pair is lost, the third alternative is live
+#TRACE `either, one still live` AT 0 WITH
+  WAITUNTIL 11
+
+#TRACE `either, pair first` AT 0 WITH
+  WAITUNTIL 11
+
+-- a tick past the landlord's deadline would leave the pair lost, beside the live one
+#TRACE `either, one still live` AT 0 WITH
+  WAITUNTIL 8
+
+-- the RAND has a lost part
+#TRACE `both, one part lost` AT 0 WITH
+  WAITUNTIL 11
