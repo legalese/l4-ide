@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "prelude-ladder.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "prelude-ladder.l4", "lazy-field-date.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/prelude-ladder.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/prelude-ladder.txt", "expected/lazy-field-date.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -70,6 +70,11 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       sout `shouldSatisfy` ("d = DATE_FROM_DMY OF " `isInfixOf`)
     it "does not witness a combination at an input where a date built from a number raises" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "built-date.l4"] (dir </> "expected/built-date.txt")
+    -- A record built with a field that may raise is read by the solver as raising whole, so a bucket it rules out is asked again
+    -- without definedness (main's #938, carried by the sync of 2026-12-19). Both scripts must state that every date the solver
+    -- may choose is a real one ('wellFormed'), or a bucket that no date realises (a month past 12) is not reported impossible.
+    it "calls a bucket impossible, and finds a witness, through the solver's second ask without definedness, where a date is held" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "rule", dir </> "lazy-field-date.l4"] (dir </> "expected/lazy-field-date.txt")
     it "covers a decision of two date inputs" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "two-dates.l4"] (dir </> "expected/two-dates.txt")
     it "covers a decision of three date inputs, whose candidates make more combinations than the 4,096 points a decision is tried at" $ withZ3 $
