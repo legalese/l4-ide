@@ -326,8 +326,6 @@ andColumns first src = do
 strippedLinesOf :: Text -> IO [Text]
 strippedLinesOf src = fmap Text.strip . Text.lines <$> printedResultOf src
 
--- | What is copied: a name for it, a module of N copies, and the parties
--- that each copy names once in its result.
 -- | An example of the layout #1023 gives a result on main, which this tree's
 -- printer does not give (D9 of legalese/l4-ide#1121); kept, pending, for when
 -- the printers are reconciled. A breach operand of an OR is not in this tree's
@@ -341,6 +339,8 @@ itOnMain name _ =
 quadraticHere :: [String]
 quadraticHere = ["an obligation with a BRANCH in its HENCE"]
 
+-- | What is copied: a name for it, a module of N copies, and the parties
+-- that each copy names once in its result.
 shapes :: [(String, Int -> Text, [Text])]
 shapes =
   [ ("an obligation joined by RAND", rand plain, [alice])
