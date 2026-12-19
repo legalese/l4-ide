@@ -287,6 +287,8 @@ multiArgBodySrc = T.unlines
   , "GIVEN n IS A NUMBER"
   , "GIVETH A NUMBER"
   , "total MEANS (combine WITH a IS n, b IS 1) PLUS (pair WITH x IS (combine WITH a IS 2, b IS 3), y IS n)"
+  ]
+
 -- | A BRANCH lays out one arm to a line, and the parser reads the arms from
 -- the BRANCH keyword's own column, so a BRANCH has to indent from where it
 -- stands: the whole body, an OTHERWISE, an operand of AND or PLUS, an
