@@ -1,0 +1,46 @@
+-- A mixfix keyword can take several inputs one after another: in
+-- ``x `lies within` low high`` it takes `low` and `high`. Each input but the
+-- last is read on its own (a name, a literal, a bracket, or a projection), so
+-- `low high` is two inputs and not `low` applied to `high`.
+-- The rules are under a heading, and the parser knows their forms from there.
+§ `Inputs in a row`
+
+DECLARE Person HAS age IS A NUMBER
+
+GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+GIVETH A BOOLEAN
+x `lies within` low high MEANS x >= low AND x <= high
+
+GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER, fallback IS A NUMBER
+GIVETH A NUMBER
+x `kept within` low high `or else` fallback MEANS
+  IF x `lies within` low high THEN x ELSE fallback
+
+GIVEN x IS A NUMBER, y IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+GIVETH A BOOLEAN
+x `together with` y `lie within` low high MEANS
+  x `lies within` low high AND y `lies within` low high
+
+`the youngest age` MEANS 18
+`the oldest age` MEANS 65
+alice MEANS Person WITH age IS 30
+
+-- A rule defined in a WHERE takes its inputs in a row as well.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `of working age` IF n `falls between` `the youngest age` `the oldest age`
+  WHERE
+    GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+    GIVETH A BOOLEAN
+    x `falls between` low high MEANS x >= low AND x <= high
+
+#EVAL 5 `lies within` 1 10                                   -- TRUE
+#EVAL 70 `lies within` `the youngest age` `the oldest age`   -- FALSE
+#EVAL alice's age `lies within` 18 alice's age               -- TRUE
+#EVAL 20 `lies within` (`the youngest age` + 5) 40           -- FALSE
+#EVAL 5 `lies within` 1 10 AND NOT 7 `lies within` 1 3       -- TRUE
+#EVAL 70 `kept within` 18 65 `or else` 0                     -- 0
+#EVAL 40 `kept within` 18 65 `or else` 0                     -- 40
+#EVAL 20 `together with` 30 `lie within` 18 65               -- TRUE
+#EVAL `of working age` 30                                    -- TRUE
+#EVAL `of working age` 70                                    -- FALSE

@@ -68,7 +68,7 @@ import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
 import L4.Syntax
 import L4.Print (prettyLayout)
 import L4.ExactPrint (exactprint)
-import L4.Lexer (PosToken)
+import L4.Lexer (PosToken (..), TokenType (TIdentifiers))
 import qualified L4.Transform as Transform (simplify, simplifiedSize, simplifiedLadderBudget, inlineLetsForViz, letInliningNodeBudget, clauseGroupLadderBudget, holdsGeneratedNodes, writtenAsClauses)
 import L4.Desugar
 import L4.Viz.VizExpr (RenderAsLadderInfo(..), VersionedDocId(..), FunDecl(..), IRExpr, InertContext(..), ID(..), UBoolValue(..), ArmGuard(..))
@@ -484,17 +484,41 @@ decideLine d = (.start.line) <$> rangeOf d
 headWith :: AppForm Resolved -> [Text] -> Maybe Text
 headWith form@(MkAppForm _ n ns _) texts = do
   guard (length texts == length ns)
-  name <- writtenAt n
-  let args = zip (map writtenAt ns) texts
-      inPlace = name : [(pos, t) | (Just (pos, _), t) <- args]
+  nameWords <- writtenWords n
+  let name = Text.unwords (map snd nameWords)
+      args = zip (map writtenAt ns) texts
+      inPlace = nameWords <> [(pos, t) | (Just (pos, _), t) <- args]
       written = [t | (Just _, t) <- args]
       unwritten = [t | (Nothing, t) <- args]
       shown = Text.unwords (map snd (List.sortOn fst inPlace))
-      withOf = maybe False ((Text.isPrefixOf (snd name <> " OF ")) . snd) (writtenAt form)
+      withOf = maybe False ((Text.isPrefixOf (name <> " OF ")) . snd) (writtenAt form)
   pure $ case () of
-    _ | withOf -> snd name <> " OF " <> Text.intercalate ", " (written <> unwritten)
+    _ | withOf -> name <> " OF " <> Text.intercalate ", " (written <> unwritten)
       | null unwritten -> shown
       | otherwise -> shown <> " OF " <> Text.intercalate ", " unwritten
+
+-- | Each word of a name where the source has it, and its text. A mixfix
+-- rule's name is all its keywords, the first visible and the others hidden
+-- ('L4.TypeCheck.namedByKeywordNames'), so that a head reads back with its
+-- inputs between them: @a `scaled` b `shifted` c@.
+writtenWords :: Resolved -> Maybe [(SrcPos, Text)]
+writtenWords r = case wordGroups (getAnno n).payload of
+  [_] -> pure <$> writtenAt r
+  groups -> traverse (\ g -> writtenAt (overAnno (set #payload (map visible g)) n)) groups
+  where
+    n = getActual r
+    -- A new word at each cluster of a name's token; anything else (an
+    -- annotation of the word) goes with the word before it.
+    wordGroups = List.groupBy (\ _ el -> not (isWord el))
+    isWord = \ case
+      AnnoCsn _ c -> not (null c.payload.tokens) && all (isName . (.payload)) c.payload.tokens
+      AnnoHole _ -> False
+    isName = \ case
+      TIdentifiers _ -> True
+      _ -> False
+    visible = \ case
+      AnnoCsn rng c -> AnnoCsn rng (set (#payload % #visibility) Visible c)
+      el -> el
 
 -- | Where the source has this, and its text on one line; 'Nothing' when it
 -- cannot be read back, or has a comment in it.
