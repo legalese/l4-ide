@@ -2,11 +2,11 @@
 
 `#EVAL` and `#ASSERT` check the examples you write. Three checks look for what your examples miss:
 
-| Check      | Finds                                                                    |
-| ---------- | ------------------------------------------------------------------------ |
-| `verify`   | conditions that can never matter, and rules nobody can meet              |
-| `coverage` | every case a rule can be in, with an example input for each              |
-| `prove`    | whether an `#ASSERT` holds for **every** value of the `ASSUME`s it reads |
+| Check      | Finds                                                                 |
+| ---------- | --------------------------------------------------------------------- |
+| `verify`   | conditions that can never matter, and rules nobody can meet           |
+| `coverage` | every case a rule can be in, with an example input for each           |
+| `prove`    | whether an `#ASSERT` holds for **every** value of the inputs it reads |
 
 You can run them three ways:
 
@@ -34,7 +34,7 @@ Legalese AI runs the check on the file as it is in your editor, unsaved changes 
 
 ## Editor
 
-The editor proves one `#ASSERT` at a time: one that reads an `ASSUME`, which the evaluator cannot decide because it needs a value.
+The editor proves one `#ASSERT` at a time: one that reads a section `GIVEN` or an `ASSUME`, which the evaluator cannot decide because it needs a value.
 
 **Hover** the `#ASSERT` to see its verdict:
 

@@ -89,7 +89,7 @@ You can also ask Legalese AI to prove the assertions in a file: see [Run the che
 | ❔ assertion is undecided                          | No verdict, with the reason: usually something proofs cannot reason about (see [Limits](#limits)), or the solver ran out of time.             |
 | ⚠️ assertion is undecided, and "a bug in l4 prove" | The prover and L4's evaluator disagree, so it gives no verdict it cannot stand behind. See below.                                             |
 
-An `#ASSERT` that reads no `ASSUME` is not proved: the evaluator already decides it, and shows its answer as usual.
+An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is not proved: the evaluator already decides it, and shows its answer as usual.
 
 **When the prover and the evaluator disagree,** it is a fault in the prover, not in your rules, except in the one case under [Limits](#limits) where the solver reads a record whole.
 Do not rely on that assertion either way.
@@ -146,7 +146,7 @@ cvc5 is a second chance, not a second opinion: it is not asked to confirm what z
 
 To use cvc5, install it from [its releases page](https://github.com/cvc5/cvc5/releases), which publishes ready-built programs for Linux, macOS and Windows, and put it on your `PATH` or set `CVC5_EXE` to it.
 
-z3 may use up a lot of memory (set `Z3_MEMORY_MB` to another number of MB to change it).
+z3 is given 2048 MB of memory.
 An assertion that needs more is undecided, with "the solver ran out of memory" as the reason, unless cvc5 answers it.
 
 ### Time limits
@@ -161,8 +161,8 @@ An assertion that takes longer is undecided; the command line can give it more t
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
-- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-- **What is refused,** as undecided, "out of fragment": text (`STRING`), dates, lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), dates (a day, a month and a year, in any year: see [Proving assertions](../../concepts/reviewing/proving-assertions.md)), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
+- **What is refused,** as undecided, "out of fragment": text (`STRING`), lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **Only assertions.** It proves what you asserted.
   It does not, on its own, look for divisions that can divide by zero or `CONSIDER`s that miss a case anywhere else in the file.
 - **Only this file's `ASSUME`s.** An assertion that reads an `ASSUME` declared in an imported file is undecided, because its counterexample could not be checked against the evaluator.
@@ -208,7 +208,7 @@ l4 prove refund-example.l4
 `l4 prove` looks for z3 in three places, in this order, and never in the current folder:
 
 1. `Z3_EXE`, if you set that variable.
-2. The z3 that comes with `l4`, in the same folder.
+2. The z3 that comes with `l4`, in the same folder (if `l4` is a link, the folder of the file it links to).
 3. `z3` on your `PATH`.
 
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits with status 1: it never reports success without having asked.
@@ -218,49 +218,47 @@ A cvc5 that is there but cannot be run is treated as absent, and the last line o
 Here is the report for `refund-example.l4` with both assertions above added, each after a blank line:
 
 ```
-l4 prove  refund-example.l4
-
-  refuted   10:1  #ASSERT `refund for` `the price paid` AT MOST `the price paid`
-                  counterexample: `the price paid` = -1
-                  the evaluator agrees: the assertion is FALSE there
-  proved    12:1  #ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price...
-
-  2 #ASSERTs: 1 proved, 1 refuted
-  solver: Z3 version 4.15.4
+l4 prove: refund-example.l4
+  refuted  refund-example.l4:10:1-63  #ASSERT (`refund for` OF `the price paid`) AT MOST `the price paid`
+      counterexample: the price paid = -1
+      the evaluator agrees: the assertion is FALSE there
+  proved   refund-example.l4:12:1-99  #ASSERT (`the price paid` AT LEAST 0) IMPLIES ((`refund for` OF `the price paid`) AT MOST `the price paid`)  (the evaluator agreed at 15 sample points, 10 of them where the premises hold)
+coverage: 2 #ASSERT: 0 decided by evaluation, not re-proved; 2 obligations: 1 proved, 1 refuted, 0 unknown
+not attempted: well-definedness obligations that no #ASSERT asks for; #ASSERTs in imported files
+solver: Z3 version 4.15.4 - 64 bit
 ```
 
-Each `#ASSERT` gets one line, with its line and column and the assertion as you wrote it, and any detail indented below it.
-The verdicts are `proved`, `refuted`, `unknown` (undecided) and `DEFECT` (the prover and the evaluator disagree).
-An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer: `holds`, `fails`, `error` or `refused`.
-`l4 prove` sends every assertion that reads an `ASSUME` to the solver, even one the evaluator can already answer because its answer does not depend on the `ASSUME`, such as `TRUE OR x EQUALS 1`.
-The last lines count the assertions and each verdict, name any rules from imported files that a proof relied on, and give the version of each solver that was asked.
+Each `#ASSERT` gets one line, with its file, line and columns, and the assertion as L4 reads it, with each call written with `OF` and brackets that show what goes with what; any detail is indented below it.
+The verdicts are `proved`, `refuted`, `unknown` (undecided) and `ENCODING DEFECT` (the prover and the evaluator disagree).
+Only an `#ASSERT` the evaluator could not decide is sent to the solver.
+One it could decide, because it reads no section `GIVEN` and no `ASSUME`, or because its answer does not depend on them, such as `TRUE OR x EQUALS 1`, is listed as `decided`, with the evaluator's answer below it.
+The last lines count the assertions and each verdict, say what was not attempted, including any rules from imported files that a proof followed without the safety check, and give the version of each solver that was asked.
 
 ### Options
 
 - `--timeout N`: the seconds each solver, and each run of the evaluator, gets for each assertion: a whole number from 1 to 86400, 10 if you leave it out.
 - `--solver z3`, `--solver cvc5`, or both in the order you want: which solvers are asked.
-- `--json`: the report as JSON, which also gives the number of sample points at which the evaluator agreed with a proof.
-- `--color always|never|auto`: the report's colour.
+- `--json`: one JSON object a line, one for each `#ASSERT`, with its verdict, the solver's values and the number of sample points at which the evaluator agreed with a proof.
 
 Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of the report says how many were not retried, so you know that installing cvc5 might help.
 `l4 prove --help` lists every option.
 
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                                                    |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                       |
-| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE` or `CVC5_EXE` names a file that does not exist, or `Z3_MEMORY_MB` is not a whole number of MB |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                   |
-| 4      | a defect (outranks the others)                                                                                                                                                                                                             |
+| status | meaning                                                                                                                                                                                                              |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0 |
+| 1      | the file, or a file it imports, did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, or `Z3_EXE` or `CVC5_EXE` names a file that does not exist                       |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                          |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                             |
+| 4      | a defect (outranks the others)                                                                                                                                                                                       |
 
 So `l4 prove rules.l4 && l4 deploy rules.l4` stops at an assertion that is refuted, unknown or in defect.
 
 ### Formulas for the solver
 
 `l4 prove FILE --emit-smt DIR` writes the formula for each assertion to `DIR`, one `.smt2` file each, and stops without running a solver.
-Each file is named after the source file and the assertion's line and column (`refund-example-10-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
+Each file is named after the source file and the assertion's line and column (`refund-example-10-1.smt2`), with a second file, ending `-premises.smt2`, for whether the premises of an `IMPLIES` can hold; each starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
 Attach it when you report a disagreement between the prover and the evaluator.
 The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refund-example.l4` would overwrite the first run's files.
 Within one run, two formulas that would land on one name stop the run with an error and write neither.
