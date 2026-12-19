@@ -1,9 +1,9 @@
 -- A local `__DIVIDE__` over numbers (`a TIMES b`, in a WHERE and bound by a LET), and a leaf that is the FLOOR of a quotient
 -- of a year by a whole number, `FLOOR (DATE_YEAR d DIVIDED BY 4) EQUALS 500`, or by a name for one. The ladder diagram reads the
 -- call of the quotient back as the built-in division and forgets which definition it was. The lowering reads the quotient inside FLOOR
--- itself, in the integers where a date is read, and does not lower it as an expression, so it is refused there as well as everywhere
--- else. At 1 January of year 125 each decision is TRUE (the local quotient is 125 TIMES 4, 500) where the built-in reading is
--- FALSE (the quotient is 31) (checked 2026-12-19 with `l4 run`). Each decision is refused at leaf level, and its conditions as written call
+-- itself, in the integers where a date is read, and does not lower it as an expression, so it is refused there as well as where it is lowered
+-- as an expression. At 1 January of year 125 each decision is TRUE (the local quotient is 125 TIMES 4, 500) where the built-in reading is
+-- FALSE (its floor is 31) (checked 2026-12-19 with `l4 run`). Each decision is refused at leaf level, and its conditions as written call
 -- a local function, which is refused by name too: none is covered.
 GIVEN d IS A DATE
 GIVETH A BOOLEAN

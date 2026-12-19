@@ -50,9 +50,9 @@
 --   inputs only, and only where every rung has a value there: the rungs are
 --   evaluated as one list, which raises as a whole, so the check misses an
 --   input that is not a candidate, a guard and a condition that raises in
---   different rungs (arms of a BRANCH, or a rule's condition and its first
---   UNLESS clause), and a guard in one rung at an input where another rung
---   raises. A bucket then reported 'Impossible' may be one that
+--   different rungs (arms of a BRANCH, or a rule's condition and its UNLESS
+--   clauses, the first and those that follow it being one rung), and a guard
+--   in one rung at an input where another rung raises. A bucket then reported 'Impossible' may be one that
 --   the decision answers at an input where a condition raises (found by an
 --   adversarial pass, 2026-12-19; not fixed: it would need an input where a
 --   condition is undefined and the decision still answers, which is a solver

@@ -1,0 +1,34 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-structure.l4
+
+Decision `a local not as structure`  (own-local-structure.l4:6:1-14:24)
+  Inputs: d
+  Cover points (2):
+    c0  (DATE_DAY OF d) EQUALS 31   own-local-structure.l4:9:3-10:6
+    c1  (DATE_MONTH OF d) EQUALS 2  own-local-structure.l4:10:7-34
+
+  Buckets (4 combinations: 3 witnessed, 1 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 1900 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, -1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 0 gives FALSE
+    F  T    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, -1 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 0 gives FALSE
+    T  F    witnessed by 2 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1 gives FALSE
+    T  T    proved impossible: no input makes these conditions hold together
+
+Coverage: 1 decision covered (2 cover points, 4 buckets); 3 witnessed by 18 inputs, at most 8 per bucket; 1 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

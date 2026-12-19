@@ -4,7 +4,7 @@
 -- read as the calendar's order (the day numbers of two dates are ordered as the dates are). Each local
 -- here is `a LESS THAN b`: at 1 January 2000 and 1 January 2001 the decision is TRUE, where the calendar's
 -- reading of the first leaf is FALSE (checked 2026-12-19 with `l4 run`). A file that defines the name in
--- any form is refused wherever a date is read, so each decision is refused at leaf level, and its conditions
+-- any form is refused where a date is read and the lowering reaches the call, so each decision is refused at leaf level, and its conditions
 -- as written call a local function, which is refused by name too: none is covered.
 IMPORT daydate
 

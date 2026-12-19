@@ -2031,22 +2031,28 @@ guardReadBack env e = for_ (readBackOperator e) (refuseOwnOperator env)
 -- | The ladder diagram reads a call of one of the operators of 'readBackOperator' back as the
 -- built-in's node by its raw name ('carameliseNode'), whichever definition the checker chose,
 -- and forgets which it was. Where a date is read, and the file defines something of that name
--- that is not harmless ('ownOperators'), a node of it is refused.
+-- that is not harmless ('ownOperators'), a node of it is refused where it is lowered. A @NOT@, @AND@, @OR@
+-- or @IMPLIES@ that the ladder draws as its structure is never lowered (the leaves below it are), so
+-- nothing is refused for it, and its leaves are read as written.
 --
 -- What this guarantees is stated by where it is made: in 'lowerExpr', for every expression that is
 -- lowered as an expression (a node is dispatched in 'lowerNode', which only 'lowerExpr' calls), and in
 -- each place that matches a read-back node itself and lowers what is below it without lowering the node,
--- through 'guardReadBack'. Those places are all the matches on the constructors of 'readBackOperator'
--- outside 'lowerNode' that were found by reading every one in this module (2026-12-19):
+-- through 'guardReadBack'. The places in this module, besides 'lowerNode' and 'readBackOperator', that
+-- match or build a node of the constructors of 'readBackOperator' were read one by one (2026-12-19):
 --
--- * 'quotientByConstant', for the argument of FLOOR in 'lowerBuiltin', which lowers the two sides of
---   the quotient itself: guarded there;
--- * the table of built-in operators and the case of @NOT@ in 'lowerBuiltin', which build the node
---   and lower it through 'lowerExpr';
--- * 'ownOperators' ('comparison'), which reads the body of a definition and lowers nothing;
--- * 'exactValue', which builds a node to print a model value and lowers nothing.
+-- * 'quotientByConstant' matches a quotient (the node, and the checker's call of the built-in), and its
+--   caller, the FLOOR branch of 'lowerBuiltin', lowers the two sides of the quotient itself: it is
+--   guarded there, and it is the one place found that lowers the sides of a matched node itself;
+-- * 'ownOperators' ('comparison') matches the four orders in the body of a definition and lowers nothing;
+-- * the table of built-in operators and the case of @NOT@ in 'lowerBuiltin' build the node and lower it
+--   through 'lowerExpr';
+-- * the FLOOR branch builds the quotient node that it has matched, to guard it;
+-- * 'exactValue' builds a node to print a model value and lowers nothing.
 --
--- A match added later that lowers the operands of such a node itself is not covered by this.
+-- (@L4.Coverage.Rungs@ matches @And@ and @Not@ in the written conditions, to split them into rungs; it
+-- lowers nothing.) The list is a reading of this module, not a proof. A match added later that lowers the
+-- operands of such a node itself is not covered by this.
 -- A script that reaches no date is what it was ('lsDates', which the second pass starts with where the
 -- first reached a date), and so are the rungs as the checker wrote them ('AtomsAsWritten'), where a
 -- call is the call of the definition chosen.
@@ -2213,7 +2219,7 @@ lowerNode env cx = \case
           -- applies to the conditions `l4 coverage` takes as cover points) is no longer the
           -- call of the overload at DATE that 'dayNumberOperands' recognises, and which overload it
           -- was is forgotten: it is the calendar's order where no definition of this name is
-          -- anything else ('refuseOwnOperator', in 'lowerExpr', for every node and so every branch)
+          -- anything else ('refuseOwnOperator', in 'lowerExpr', for every node that is lowered through it, and so in every branch)
           then do
             tb <- go b >>= asSort env SDate
             unless (tb.srt == SDate) $ refuse "out of fragment: a comparison of a DATE and a non-DATE"

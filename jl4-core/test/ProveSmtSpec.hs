@@ -351,7 +351,7 @@ spec = describe "L4.Prove.Smt" $ do
         (what, name, got) `shouldBe` (what, name, if refused then "out of fragment: this file defines its own `" <> name <> "`" else "lowered")
 
 
-    -- The refusal is made in every branch of a comparison and of EQUALS, and not in the one for two dates alone: a local order of
+    -- The refusal is made in each branch of the lowering of a comparison and of EQUALS, and not in the one for two dates alone: a local order of
     -- numbers is read back as the built-in one, and where it is applied to two day numbers the branch for day numbers would
     -- otherwise read it as the calendar's (decided by Claude 2026-12-19, pending Meng's review). Each case has a local definition of
     -- the operator, which the checker accepts only as a local, and a leaf that is read back as the built-in operator.
@@ -386,10 +386,12 @@ spec = describe "L4.Prove.Smt" $ do
       readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x AT LEAST 5 AND x LESS THAN 10" ] <> numbersGeq))
         >>= (`shouldBe` "lowered")
 
-    -- The same for every other operator that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
+    -- The same for the other operators that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
     -- `builtinUnaryFunctions`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the
     -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a, and `__MINUS__` over TIME, at the top level
-    -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines.
+    -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines. The whole condition is
+    -- given to `lowerAtoms` as one atom, where `l4 coverage` splits an `AND`, `OR`, `IMPLIES` or `NOT` that is the structure of the decision into leaves, so
+    -- for those four this test is about `lowerAtoms`, and `own-local-structure.l4` is the end-to-end case.
     it "refuses a read-back node of any other operator that the file defines as a local, where a date is read" $ do
       let local operand result name body =
             [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A " <> result, "    `" <> name <> "` a b MEANS " <> body ]

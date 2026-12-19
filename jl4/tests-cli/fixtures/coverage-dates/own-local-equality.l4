@@ -3,7 +3,7 @@
 -- back as the built-in EQUALS and forgets which definition it was, so each leaf would be read as the equality of
 -- the dates. At 1 January and 1 June 2000 the first two decisions are TRUE where the equality of the dates is
 -- FALSE, and at the same pair the third is TRUE where the equality of the day numbers is FALSE (checked
--- 2026-12-19 with `l4 run`). A file that defines the name in any form is refused wherever a date is read, so
+-- 2026-12-19 with `l4 run`). A file that defines the name in any form is refused where a date is read and the lowering reaches the call, so
 -- each decision is refused at leaf level, and its conditions as written call a local function, which is
 -- refused by name too: none is covered.
 GIVEN d IS A DATE

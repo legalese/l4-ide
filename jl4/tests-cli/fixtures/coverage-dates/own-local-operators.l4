@@ -3,7 +3,7 @@
 -- its raw name and forgets which definition it was, so each would be read as the built-in: the local `__PLUS__` here is
 -- `a TIMES 10`, the local `__AND__` is OR and the local `__NOT__` is the identity. Each decision is TRUE where the built-in
 -- reading of the same conditions is FALSE, at its own date: the sum at 1 January of year 1, the conjunction at 1 January of year 7
--- and the negation at 1 January of year 5 (no one date does for all three; checked 2026-12-19 with `l4 run`). A file that defines the name in any form that is not a top-level definition is refused wherever a date is read, so
+-- and the negation at 1 January of year 5 (no one date does for all three; checked 2026-12-19 with `l4 run`). A file that defines the name in any form that is not a top-level definition is refused where a date is read and the lowering reaches the call, so
 -- each decision is refused at leaf level, and its conditions as written call a local function, which is refused by name too:
 -- none is covered. (Where no date is read, a local definition of these names is read as the built-in, and this change does not change that.)
 GIVEN d IS A DATE
