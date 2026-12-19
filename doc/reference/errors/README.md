@@ -675,7 +675,7 @@ What this does not cover:
   So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
   What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
 - A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
-  When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
+  When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
   `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
 
 **How to fix it:** fix the error in the imported module.

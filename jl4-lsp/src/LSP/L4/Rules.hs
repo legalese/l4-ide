@@ -288,8 +288,7 @@ moduleUriOf tc = case tc.module' of MkModule _ u _ -> u
 -- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
 -- errors of its own is not: 'EvaluateLazy' has no result for it, and the
 -- commands that evaluate on top of its imports' heaps ('useEvaluableTypeCheck')
--- refuse it as they refuse a module that does not typecheck (decided by Claude
--- 2026-11-25, pending Meng's review).
+-- refuse it as they refuse a module that does not typecheck.
 --
 -- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
 -- a module's heap without the import: jl4-service builds a deployed file's
@@ -506,8 +505,7 @@ data LibraryResolution = LibraryResolution
     -- under other capitals (@IMPORT foo@). Kept out of 'caseVariantsFound',
     -- because offering a file its own name tells it to import itself, and kept
     -- here so the messages can say what is true instead: the name is the
-    -- file's own, and a module cannot import itself (decided by Claude
-    -- 2026-11-21, pending Meng's review).
+    -- file's own, and a module cannot import itself.
   , embeddedCaseVariants :: ![Text]
     -- ^ Embedded stdlib modules whose names differ from the asked one only in
     -- capitals. Empty when the embedded tier was not probed (JL4_LIBRARY_PATH
@@ -585,8 +583,7 @@ data FileTierAnswer
 -- Under 'EmbeddedStdlibOnly' the ladder is the embedded copy alone, whatever the
 -- environment and the working directory hold.
 --
--- __Capitals count__ (smucclaw/l4-ide#1080; decided by Claude 2026-11-21,
--- pending Meng's review). A file tier holds the module only when its folder has an
+-- __Capitals count__ (smucclaw/l4-ide#1080). A file tier holds the module only when its folder has an
 -- entry spelled exactly @<modName>.l4@. The embedded tier and every in-memory
 -- map already compared names exactly; the file tiers asked 'doesFileExist',
 -- which a case-insensitive disk answers yes for any capitalisation, and the
@@ -804,7 +801,7 @@ data ImportOutcome = ImportOutcome
     -- resolution, where
     -- the log line is once per session: 'GetImports' publishes it as a
     -- Warning on the IMPORT, so an editor lists it with the problems
-    -- (smucclaw/l4-ide#1080; decided by Claude 2026-11-21, pending Meng's review).
+    -- (smucclaw/l4-ide#1080).
   }
 
 -- | The embedded-stdlib tier, as the not-found diagnostic needs to describe it.
@@ -937,9 +934,8 @@ resolveImportShared probe recorder shadowWarnedRef caseSkipWarnedRef notFoundWar
 -- by the stand-in. jl4-repl checks each expression in an in-memory file beside
 -- the loaded one, holding a copy of its text, and registers that file here, so
 -- an IMPORT of the loaded file's own name under other capitals is still told
--- that a module cannot import itself (smucclaw/l4-ide#1080; decided by Claude
--- 2026-11-21, pending Meng's review). 'jl4RulesIn' registers it empty, and no
--- other host writes to it.
+-- that a module cannot import itself (smucclaw/l4-ide#1080). 'jl4RulesIn'
+-- registers it empty, and no other host writes to it.
 newtype ImporterStandIns = ImporterStandIns (IORef (Map.Map NormalizedFilePath NormalizedFilePath))
 instance IsIdeGlobal ImporterStandIns
 
@@ -1123,8 +1119,7 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
                    <> ".l4 in the project root or beside the importing file."
                  ]
 
-    -- The skipped-variant warning (smucclaw/l4-ide#1080; decided by Claude
-    -- 2026-11-21, pending Meng's review). The import resolved, but a file
+    -- The skipped-variant warning (smucclaw/l4-ide#1080). The import resolved, but a file
     -- ranked above the copy it used has the module's name in other capitals
     -- (@Math.l4@ beside a file that writes @IMPORT math@).
     -- Before the case rule a Mac used that file and the shadow warning said
@@ -1135,13 +1130,12 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
     -- is set: the file passed over is the user's own, not ambient machine
     -- state, and the message names files by their name and the tier in words,
     -- never by path, so it is the same on every machine and cannot make a
-    -- golden machine-dependent (decided by Claude 2026-11-21, pending Meng's
-    -- review). Warned once per
+    -- golden machine-dependent. Warned once per
     -- configuration per session, as the shadow warning is, because two rules
     -- resolve every import.
     --
-    -- Not said about an IMPORT written inside the embedded library (decided by
-    -- Claude 2026-11-21, pending Meng's review): @currency@'s @IMPORT jurisdiction@
+    -- Not said about an IMPORT written inside the embedded library:
+    -- @currency@'s @IMPORT jurisdiction@
     -- would otherwise tell a user with a @Jurisdiction.l4@ in the project
     -- root to change an IMPORT they cannot see and did not write. The library
     -- is still kept from loading that file; it is only not reported. A
@@ -1150,8 +1144,7 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
     --
     -- When the only file passed over is the importing file itself (@Math.l4@
     -- that writes @IMPORT math@), the warning says that, and that a module
-    -- cannot import itself, rather than offer the file its own name (decided by
-    -- Claude 2026-11-21, pending Meng's review). A file
+    -- cannot import itself, rather than offer the file its own name. A file
     -- whose name differs from the IMPORT only in its extension's capitals
     -- (@math.L4@) is not a near match of its own module name, so for it
     -- nothing is said, as for any file passed over that the IMPORT could
@@ -1193,12 +1186,10 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
 
 -- | The text of the skipped-variant warning ('resolveImportQuietly'): the
 -- module asked for, the copy that was used, and each file passed over, with
--- the labels of the tiers that name it. Wording decided by Claude 2026-11-21,
--- pending Meng's review.
+-- the labels of the tiers that name it.
 --
 -- The reason and the fix depend on how the file's name differs, so that each
--- sentence is true (wordings decided by Claude 2026-11-21, pending Meng's
--- review):
+-- sentence is true:
 --
 --   * only in capitals, and it ends in @.l4@ (@Math.l4@ for @math@): "capital
 --     letters count", and either fix works;
@@ -1253,8 +1244,7 @@ skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
 
 -- | The skipped-variant warning when the file passed over is the importing
 -- file itself (@Math.l4@ that writes @IMPORT math@): what is true, instead of
--- advice that would make the file import itself (wording decided by Claude
--- 2026-11-21, pending Meng's review).
+-- advice that would make the file import itself.
 selfCaseVariantMessage :: Text -> LibraryCandidate -> FilePath -> Text
 selfCaseVariantMessage modName chosen own = Text.unlines
   [ "`IMPORT " <> modName <> "` did not use `" <> Text.pack (takeFileName own)
@@ -1492,8 +1482,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           Just u ->
             -- The skipped-variant warning (#1080), on the IMPORT that passed
             -- the file over, so that an editor lists it with the problems;
-            -- the log line reaches only its output channel (decided by Claude
-            -- 2026-11-21, pending Meng's review).
+            -- the log line reaches only its output channel.
             pure (Maybe.maybeToList (skippedVariantDiagnostic range <$> outcome.skippedCaseVariantWarning), range, u)
           Nothing ->
             -- nub: the CLI sets the project root to the importing file's own
@@ -1508,8 +1497,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
                 -- exists, so every other not-found message is byte-for-byte as
                 -- before.
                 -- When the only near match is the importing file itself, the line
-                -- says that instead of offering it (decided by Claude
-                -- 2026-11-21, pending Meng's review).
+                -- says that instead of offering it.
                 caseHint =
                   Maybe.maybeToList
                     (ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
@@ -1532,8 +1520,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
              in pure ([diag], range, uri)
 
         -- The same text as the log line, at Warning, over the IMPORT. One code
-        -- for every wording, the importing file's own included (code decided
-        -- by Claude 2026-11-22, pending Meng's review).
+        -- for every wording, the importing file's own included.
         skippedVariantDiagnostic range msg = mkSimpleFileDiagnostic uri Diagnostic
           { _range = srcSpanToLspRange (fromSrcRange <$> range)
           , _severity = Just LSP.DiagnosticSeverity_Warning

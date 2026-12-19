@@ -259,7 +259,7 @@ loadFile st fp = do
 -- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
 -- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
 -- name under other capitals is still told that a module cannot import itself
--- (smucclaw/l4-ide#1080; decided by Claude 2026-11-21, pending Meng's review).
+-- (smucclaw/l4-ide#1080).
 standInFor :: ReplState -> LSP.NormalizedFilePath -> FilePath -> IO ()
 standInFor st replNfp contextFile = do
   Rules.ImporterStandIns ref <- Shake.getIdeGlobalState st.ideState
@@ -276,8 +276,7 @@ standInFor st replNfp contextFile = do
 -- and @:reload@ and @:reset@ each still gave the refusal; legalese/l4-ide#878,
 -- for smucclaw/l4-ide#1099, makes both read the files again, and the advice
 -- goes when that change does); for one that @:import@ added, @:reset@, or
--- starting the REPL again once it is fixed
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- starting the REPL again once it is fixed.
 fileImportsHaveErrors :: ReplState -> NormalizedUri -> IO Text
 fileImportsHaveErrors st uri = brokenImports st uri >>= \case
   [] -> pure importsHaveErrors

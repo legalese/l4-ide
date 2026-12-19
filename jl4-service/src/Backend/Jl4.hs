@@ -1650,7 +1650,7 @@ evaluateModule shape file input moduleContext = do
     -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates an
     -- imported file whose only errors are implicit inputs, so going through
     -- 'Rules.EvaluateLazy' here would refuse on the wrapper path a call the
-    -- direct path answers (decided by Claude 2026-11-25, pending Meng's review).
+    -- direct path answers.
     fmap snd <$> Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
 
 -- ----------------------------------------------------------------------------

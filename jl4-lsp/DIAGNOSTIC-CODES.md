@@ -145,7 +145,7 @@ Errors, except `import/case-variant-skipped`, which is a warning.
 
 | Code                          | Meaning                                                                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in its capitals.                                          |
+| `import/case-variant-skipped` | An `IMPORT` used another module, passing over a file whose name differs from it only in capitals or case folding.                              |
 | `import/cycle`                | Files import each other in a ring.                                                                                                             |
 | `import/module-has-errors`    | An imported module has errors, or could not be checked.                                                                                        |
 | `import/module-not-found`     | No module has this name, spelled with these capitals.                                                                                          |

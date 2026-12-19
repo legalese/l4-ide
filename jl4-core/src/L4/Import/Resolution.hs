@@ -324,23 +324,21 @@ typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated [] No
 -- | 'typecheckWithDependencies', told every module name the host can see.
 -- When an import is not found and one of those names differs from it only in
 -- capital letters, the error says so, on a line of its own after the usual
--- one (smucclaw/l4-ide#1080: every surface gives the hint; decided by Claude
--- 2026-11-21, pending Meng's review). The lookup itself is unchanged: a
--- name is found only under its exact spelling, as it always was here.
+-- one (smucclaw/l4-ide#1080: every surface gives the hint). The lookup itself
+-- is unchanged: a name is found only under its exact spelling, as it always
+-- was here.
 --
 -- A module whose resolution is in progress is never offered, because
 -- importing it would be a cycle; the module being checked is not among them,
 -- so a host leaves its name out of @knownNames@ itself (as
 -- 'L4.API.VirtualFS.checkWithImportsAndUri' and
--- 'L4.API.VirtualFS.checkWithImportsLocated' do). Decided by Claude
--- 2026-11-21, pending Meng's review: the
--- editor and the command line leave out only the importing file.
+-- 'L4.API.VirtualFS.checkWithImportsLocated' do). The editor and the command
+-- line leave out only the importing file.
 --
 -- When the module being checked writes its own name under other capitals
 -- (@Foo@ writing @IMPORT foo@) and no other name is near, the line is
 -- 'selfImportHint' instead, which says so and that a module cannot import
--- itself (decided by Claude 2026-11-21, pending Meng's review). Not for the
--- same shape in a module further down: the error names
+-- itself. Not for the same shape in a module further down: the error names
 -- no file, so its "this file" would point at the module being checked.
 typecheckWithDependenciesKnowing
   :: forall m. Monad m

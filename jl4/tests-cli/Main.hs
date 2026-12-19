@@ -1359,8 +1359,8 @@ spec bin = do
   -- every #EVAL and #ASSERT that read a name from it answered "Internal error:
   -- ... is not in scope. Please report this as a bug.", which buried the error
   -- in the import. Such a file is not evaluated at all now, as a file with an
-  -- error of its own is not (decided by Claude 2026-11-25, pending Meng's
-  -- review), and each command that evaluates says why it stopped. The
+  -- error of its own is not, and each command that evaluates says why it
+  -- stopped. The
   -- controls, the same files over a clean import and a file over an import
   -- that only warns, are still evaluated.
   describe "a file whose import has errors is not evaluated (#1025)" $ do
@@ -1812,8 +1812,8 @@ spec bin = do
         serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
 
     -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?"
-    -- would import itself. It is told what is true instead (wording decided
-    -- by Claude 2026-11-21, pending Meng's review). macOS: an `l4` from before the rule loaded the file as its own
+    -- would import itself. It is told what is true instead. macOS: an `l4`
+    -- from before the rule loaded the file as its own
     -- import and failed with a GraphException (measured on HFS+ for
     -- `Zzself.l4` and for this `Foo.l4` on 2026-11-21 UTC, and on
     -- APFS for `Zzself.l4`). Linux: the line is the evidence.
