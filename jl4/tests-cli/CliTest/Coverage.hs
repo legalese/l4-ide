@@ -27,6 +27,7 @@ fixtures =
   , "examples/coverage-report/no-condition.l4"
   , "examples/coverage-report/varies.l4"
   , "examples/coverage-report/unread.l4"
+  , "tests-cli/fixtures/coverage/lazy-field.l4"
   ]
 
 spec :: FilePath -> Spec
@@ -60,6 +61,17 @@ spec bin = describe "l4 coverage" $ do
     code `shouldBe` ExitFailure 3
     sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
     sout `shouldSatisfy` ("instalments = 0" `isInfixOf`)
+
+  -- The solver reads a record built with a field that may raise as raising
+  -- whole, so it calls x = 7/3 with c1 TRUE impossible, though L4, which never
+  -- reads the field, answers TRUE there. Coverage asks it again without
+  -- definedness before it calls a combination impossible, and finds x = 7/3
+  -- (main's #938, carried by the sync of 2026-12-19).
+  it "asks the solver again without definedness before it calls a combination impossible" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["coverage", "--decision", "rule", "tests-cli/fixtures/coverage/lazy-field.l4"]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("4 combinations: 2 witnessed, 2 proved impossible, none undecided" `isInfixOf`)
+    sout `shouldSatisfy` ("x = 7 DIVIDED BY 3 gives TRUE (found by the solver" `isInfixOf`)
 
   -- Without a solver the one impossible combination is neither reached nor
   -- proved, and a script must not read that as covered.
