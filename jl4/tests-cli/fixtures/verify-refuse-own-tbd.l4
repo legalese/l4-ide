@@ -1,0 +1,15 @@
+-- A TBD of the file's own, and a REFUSE with the prelude's words, are refusals
+-- like any other: ruling R7 sets apart the prelude's TBD, found by where it is
+-- defined and not by its name or by what it says. This file does not import the
+-- prelude, so its `TBD` is its own; both rules below are declined.
+
+GIVETH A BOOLEAN
+TBD MEANS REFUSE "this TBD is the file's own"
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads its own TBD` y IF y AND TBD
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `says what the prelude's TBD says` y IF y AND REFUSE "TBD: this rule has not been written yet"

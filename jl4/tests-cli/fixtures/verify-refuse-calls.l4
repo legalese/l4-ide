@@ -1,0 +1,19 @@
+§ `VerifyRefuseCalls`
+
+-- A rule that only READS a rule that refuses: no REFUSE is written in it, but
+-- evaluating it forces the rule that refuses, so it may refuse too. It is
+-- declined, with the reason of the rule it reads. House style writes each
+-- refusal as a definition of its own, one per reason, and this is the shape
+-- that reaches a rule through it, one step and two.
+
+GIVETH A BOOLEAN
+`the exception is modelled` MEANS REFUSE "the exception is not modelled yet"
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads the refusal` y IF y AND `the exception is modelled`
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads the rule that reads the refusal` y z IF `reads the refusal` y OR z

@@ -1,0 +1,11 @@
+-- The one rule of the tests that load the prelude from a copy: its only refusal
+-- in reach is the prelude's TBD. Run under the prelude built into `l4`, TBD is
+-- set apart (ruling R7) and the rule is analysed with a warning; run under a
+-- copy of the prelude in another directory, which `l4` does not recognise as
+-- the prelude, TBD is an ordinary refusal and the rule is declined.
+
+IMPORT prelude
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `reads TBD` y IF y AND TBD

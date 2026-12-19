@@ -42,7 +42,7 @@ Run everything from the repository root.
 | 8b  | both repaired invariants are false where § 186 displaces the regime  | same run, the two `Beispiel 17b` assertion directives                               | both satisfied — both are `#ASSERT NOT`                                                                  |
 | 8c  | § 190's fork is printed, not merely recorded                         | same run, the two § 190 evaluations                                                 | `DATE OF 12, 3, 2026` (reading taken) / `DATE OF 10, 3, 2026` (reading rejected)                         |
 | 9   | the exhaustiveness checker really is looking                         | `l4 run jl4/examples/ok/closing-the-loop/fristbeginn-nonexhaustive-control.l4`      | a warning naming the missing arm                                                                         |
-| 10  | `l4 verify` cannot reach this                                        | `l4 verify jl4/examples/ok/closing-the-loop/fristberechnung.l4`                     | its last summary line reads `15 decision(s) analysed, 72 skipped, 0 finding(s)`; largest formula 2 atoms |
+| 10  | `l4 verify` cannot reach this                                        | `l4 verify jl4/examples/ok/closing-the-loop/fristberechnung.l4`                     | its last summary line reads `10 decision(s) analysed, 77 skipped, 0 finding(s)`; largest formula 2 atoms |
 | 11  | the goldens are current                                              | `cabal test jl4-test --test-options='-m closing-the-loop'`                          | `18 examples, 0 failures`                                                                                |
 
 Claims 3–8c all come out of the single run in claim 1; they are listed separately because they are
@@ -56,7 +56,15 @@ that looks like a code error and is not. Exactly one `cabal` may run per worktre
 **The `l4 verify` numbers drift with unrelated work.** They count decisions in this file, so adding
 a definition moves them. The gate in `reproduce.sh` fails only on a non-zero **finding** count and
 reports the other two as observed values; the numbers above are what this tree printed on
-2026-09-14 and are a record, not a contract.
+2026-12-04 and are a record, not a contract.
+
+**Five of the 77 skipped are declined, which moved the numbers on 2026-12-04.**
+Until then the line read `15 decision(s) analysed, 72 skipped, 0 finding(s)`, as the README's 2026-09-14 measurement says.
+`l4 verify` now declines a rule that may refuse, and does not analyse it.
+Five boolean rules of this file reach `YMD`, which refuses an out-of-range month or day: `§ 193 verdrängt den Tag`, the invariants I1, I1′ and I2, and `Gesetz und Teil III.A stimmen im Ergebnis überein am`.
+They are listed as `NOT ANALYSED (declined)` with that reason, and counted in `summary.declined`.
+The finding count did not move.
+See `doc/reference/control-flow/REFUSE.md` for the rule.
 
 ## Sweeps that are deliberately NOT in the goldened model
 

@@ -1,0 +1,18 @@
+-- A declined rule does not hide the findings of the rules beside it. `may
+-- refuse` is declined (no verdict, however it reads), `nobody can meet this`
+-- is analysed and still reported, and the run exits 1 for that finding alone.
+-- `a number that may refuse` is not declined: it does not return a BOOLEAN, so
+-- it is not analysed for that reason, which it keeps although it may refuse.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `may refuse` y IF y AND REFUSE "this is not modelled"
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `nobody can meet this` y IF y AND NOT y
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE `a number that may refuse` y IS
+  IF y THEN 1 ELSE REFUSE "there is no number then"

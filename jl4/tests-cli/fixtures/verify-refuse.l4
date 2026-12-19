@@ -1,0 +1,19 @@
+§ `VerifyRefuse`
+
+-- A rule that can only refuse or be FALSE must not be reported as clean.
+--
+-- `l4 verify` reads a REFUSE as one opaque leaf, so before this fix `combo`
+-- was listed with "no propositional findings" and the run exited 0, although
+-- evaluating it can only end in a refusal or in FALSE. A rule that may refuse
+-- is now DECLINED: listed as not analysed, with each reason it may refuse
+-- with, and counted in summary.declined. `eligible` has no refusal in reach
+-- (the call goes from `combo` to it, not the other way) and is analysed as
+-- before; it is the control for that.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `eligible` y IF y
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"

@@ -21,8 +21,12 @@ module L4.Refusal
   , alwaysRefusing
   , refusalMessage
   , refusalReasons
+  , Refusals (..)
+  , refusalReasonsApart
+  , placeholderDefinitions
   ) where
 
+import Base (NormalizedUri)
 import L4.Print (prettyLayout)
 import L4.Syntax
 
@@ -91,7 +95,31 @@ refusalMessage = \ case
 -- jl4-mlir reads it to mark an export that may refuse unsupported, so that the
 -- evaluator answers it.
 refusalReasons :: [Module Resolved] -> Decide Resolved -> Set Text
-refusalReasons mods = reasonsOf
+refusalReasons mods = (.reasons) . refusalReasonsApart Set.empty mods
+
+-- | What a definition may refuse with, in two sets: the reasons of the
+-- definitions it reaches that are not set apart, and the reasons of those that
+-- are.
+data Refusals = MkRefusals
+  { reasons :: !(Set Text)
+  , apart :: !(Set Text)
+  }
+  deriving stock (Eq, Show)
+
+-- | 'refusalReasons' with some definitions set apart (ruling R7, "with the
+-- prelude's @TBD@ excluded and warned separately",
+-- @specs/todo/IMPLICIT-PROPS-DESIGN.md@ §11.9): a name in the given set is not
+-- followed, its own reason goes to 'apart' and not to 'reasons', and a
+-- definition that is itself in the set has its own reason in 'apart' and
+-- nothing in 'reasons'. With an empty set, 'reasons' is exactly
+-- 'refusalReasons' and 'apart' is empty. 'placeholderDefinitions' says what to
+-- set apart for R7.
+--
+-- Pass the module and every module it imports, as for 'refusalReasons'. A
+-- definition set apart that is not reached adds nothing, and one that is
+-- reached adds its reason once.
+refusalReasonsApart :: Set Unique -> [Module Resolved] -> Decide Resolved -> Refusals
+refusalReasonsApart setApart mods = reasonsOf
  where
   -- Every top-level definition, under the Unique of its name, which each of
   -- its AKA names shares, with its body; a clause group is one definition,
@@ -105,15 +133,47 @@ refusalReasons mods = reasonsOf
     , MkDecide _ _ (MkAppForm _ h _ _) body <- foldTopLevelDecides (: []) m
     ]
 
-  reasonsOf :: Decide Resolved -> Set Text
-  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body) =
-    go (Set.singleton (getUnique h)) Set.empty [body]
+  reasonsOf :: Decide Resolved -> Refusals
+  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body)
+    | getUnique h `Set.member` setApart = MkRefusals {reasons = Set.empty, apart = refusesIn body}
+    | otherwise = go (Set.singleton (getUnique h)) (MkRefusals Set.empty Set.empty) [body]
 
-  go :: Set Unique -> Set Text -> [Expr Resolved] -> Set Text
+  go :: Set Unique -> Refusals -> [Expr Resolved] -> Refusals
   go _ acc [] = acc
   go seen acc (e : es) =
     let named = Set.fromList [u | Ref _ u _ <- toList e] `Set.difference` seen
-    in go (seen <> named) (acc <> refusesIn e) ([b | u <- Set.toList named, Just b <- [Map.lookup u bodies]] <> es)
+        namedApart = named `Set.intersection` setApart
+        followed = named `Set.difference` setApart
+        acc' =
+          MkRefusals
+            { reasons = acc.reasons <> refusesIn e
+            , apart = acc.apart <> foldMap (foldMap refusesIn . (`Map.lookup` bodies)) namedApart
+            }
+    in go (seen <> named) acc' ([b | u <- Set.toList followed, Just b <- [Map.lookup u bodies]] <> es)
+
+-- | The definitions that stand for a rule not yet written, to set apart for R7
+-- ('refusalReasonsApart'): the top-level definition named @TBD@ in a module
+-- that @library@ says is the library file @prelude.l4@ (@L4.Cycles.libraryFile@,
+-- or @apiLibraryFile@ for the API's pipeline).
+--
+-- The test is a definition's name and the library its module is loaded from,
+-- not its body. So a @TBD@ of a project's own, and a @REFUSE@ written with the
+-- same words as the prelude's, are refusals like any other. A prelude that
+-- @library@ does not recognise has no placeholders, so its @TBD@ is an ordinary
+-- refusal, and the rule that reaches it is declined: @libraryFile@ recognises
+-- only the copy compiled into the binary and a path under
+-- @/jl4-core/libraries/@, so a copy of the libraries that @JL4_LIBRARY_PATH@
+-- names elsewhere, or the data directory's, is not one. A module that @library@
+-- does recognise is trusted as the prelude by its path, whatever its body says.
+placeholderDefinitions :: (NormalizedUri -> Maybe Text) -> [Module Resolved] -> Set Unique
+placeholderDefinitions library mods =
+  Set.fromList
+    [ getUnique h
+    | m@(MkModule _ uri _) <- mods
+    , library uri == Just "prelude.l4"
+    , MkDecide _ _ (MkAppForm _ h _ _) _ <- foldTopLevelDecides (: []) m
+    , nameToText (getActual h) == "TBD"
+    ]
 
 -- | The reason of every @REFUSE@ written in the expression.
 refusesIn :: Expr Resolved -> Set Text
