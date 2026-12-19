@@ -1836,6 +1836,40 @@ A function that has no place in the source, such as an input that only the rule'
 **How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
+**A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
+The field is a placeholder where it is written, so the name's only other meaning is the function.
+A field spelled like a value, a constant of the file or an input of the rule, refers to that value instead.
+With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
+When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
+
+```text
+This pins a value that cannot be compared.
+
+  max
+
+names each of these functions, and no function can be compared:
+
+  max (defined at prelude.l4:408:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
+  max (defined at prelude.l4:305:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+Give the placeholder a name that nothing else in scope uses.
+[Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
+The positions are those of the prelude's own source, and change when it does.
+
+`l4 check` reports the refusal at the name.
+A use of the name in the rule's `PROVIDED` is the placeholder where it is compared, as in `sum > 0`, and the function where it is applied, as in `sum (LIST 1, 2) > 0`, and neither draws an error of its own.
+A use that fits both, such as an argument of a function that takes a value of any type, draws [Several definitions with the same name](#several-definitions-with-the-same-name).
+The exception is a field whose type is a type parameter of the action's type that no earlier argument of the action has settled, which the rule's `GIVETH` does not settle: there the name still means the function as well as the placeholder, and a comparison also draws [Several definitions with the same name](#several-definitions-with-the-same-name) for the operator, which is shown by its internal name, such as `__GT__`.
+If the use means the placeholder, give it a spelling that nothing else in scope uses, as the error says, and write it that way wherever the rule means the placeholder: the refusal and those errors go.
+
 **A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
 The error is given once, and says that the type holds a function:
 
