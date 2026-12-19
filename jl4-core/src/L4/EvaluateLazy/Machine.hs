@@ -1428,11 +1428,13 @@ eventListKey' memoR reofferedR rf = do
 -- operand) have been cut out, which is cut out of the left for a RAND and of
 -- the right for an ROR. That exception is there because cutting the
 -- right copy of a RAND from @z RAND ((z RAND t) RAND y)@, with @z@ missing its
--- deadline at 7, @y@ at 5 and @t@ a declared BREACH, gave the breach at 7 when
--- the residual was stepped on, and the breach at 5 in one run.
+-- deadline at 6, @y@ at 4 and @t@ a declared BREACH, gave the breach of the
+-- deadline at 6 when the residual was stepped on, and that of the deadline at 4
+-- in one run.
 --
 -- What this gives, and what it does not. One call of EVALTRACE on the residual
--- of a contract that names a rule twice gave the answer of one run in the seven
+-- of a contract that names a rule twice gave the same verdict and the same
+-- breach as one run in the seven
 -- contracts of LateEventScaleSpec, in the 1,432 of 1,500 random contracts of 4
 -- or 5 leaves from four rules that name a rule twice, and in the 190 of 300 of
 -- 3 to 5 leaves from six rules. It did not in 3 of 3,000 further random
@@ -1445,7 +1447,8 @@ eventListKey' memoR reofferedR rf = do
 --
 -- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
 -- in the repository either, over every nesting of every list of leaves under
--- one operator that names a leaf twice, and every assignment to the leaves of
+-- one operator that names a leaf twice (at six leaves, the lists with at most
+-- four different leaves), and every assignment to the leaves of
 -- fulfilled, pending, a breach at 1, a breach at 2 and a breach with no
 -- instant: of lists of 3 or 4 leaves, none of the 78 nestings under a RAND and
 -- none of the 78 under an ROR differs; of lists of 5, 14 of the 714 nestings

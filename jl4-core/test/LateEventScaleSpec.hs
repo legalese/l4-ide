@@ -345,9 +345,9 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     -- is wanted. The two helpers write the next month in different shapes, and
     -- each rule checks only the year, so neither has evaluated the month, and
     -- the confirmation is listed many times, where one would do. The count
-    -- doubles with each month (32, 64, 128, 256 and 512 at 6 to 10 months late;
-    -- 1,025 and 5.4 GB at 12), so it is pinned at 7 months, which allocates
-    -- under 100 MB in an @l4 run@. When the count falls, change it here and in
+    -- doubles with each month (32, 64, 128, 256 and 512 at 6 to 10 months late,
+    -- and 1,024 at 11) and is 1,025 at 12, where it allocates 0.5 GB, so it is
+    -- pinned at 7 months, which allocates 57 MB in an @l4 run@, under 100 MB. When the count falls, change it here and in
     -- specs/as-built/eval-breach.md.
     it "records a known cost, not wanted behaviour: two helpers whose month neither rule reads leave 64 confirmations 7 months late, where 1 would do" $ do
       out <- evalBounded twoPeriodHelpersYearOnly
@@ -796,11 +796,12 @@ spec = describe "a #TRACE whose event is many windows late" $ do
 
   -- A residual that has dropped a copy of a rule is the contract with that copy
   -- cut out where it stood, and stepping it on with one call of EVALTRACE gave
-  -- the answer of one run in the contracts below, which is not so of every
-  -- contract (NOTE [One residual for the same operand twice]). Rebuilt as a
-  -- chain nested to the right, the first of them gave Carol at 7 when stepped on
-  -- and Alice at 5 in one run, because a tie between breaches with no instant (a
-  -- declared BREACH) is decided by position.
+  -- the same verdict and the same breach as one run in the contracts below,
+  -- which is not so of every contract (NOTE [One residual for the same operand
+  -- twice]). Rebuilt as a chain nested to the right, the first of them gave
+  -- Carol's deadline at 6 when stepped on and Alice's deadline at 4 in one run,
+  -- because a tie between breaches with no instant (a declared BREACH) is
+  -- decided by position.
   describe "a residual that has dropped a copy of a rule" $
     for_ steppedAgainstOneRun $ \ (contract, why) ->
       it ("is stepped on to the answer of one run: " <> Text.unpack contract <> ", " <> why) $ do
@@ -841,7 +842,7 @@ steppedAgainstOneRun =
 -- breach from the one that one run gives, which a residual rebuilt as a chain
 -- nested to the right answered as one run does. In each, the breach that is
 -- reported is picked by position among a declared BREACH and deadlines missed
--- at 5 and at 7, and cutting out a copy of the repeated rule where it stood
+-- at 4 and at 6, and cutting out a copy of the repeated rule where it stood
 -- leaves the others in positions that the contract as written does not give
 -- them. For the first, no cut is exact for every assignment of outcomes to its
 -- leaves; for the other two a cut that is, exists, and it is not the one the
