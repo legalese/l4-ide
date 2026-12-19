@@ -1545,8 +1545,19 @@ internResidual env op l r = do
 cutOutRepeats
   :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
   -> ([(StableName WHNF, WHNF)], [(StableName WHNF, WHNF)])
-cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] [ leaf | leaf@(sn, _) <- leavesL, sn `elem` map fst leavesR ]
+cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] repeats
   where
+    -- the leaves of the left operand that the right has too, in the order the
+    -- left has them, found with one table of the right's names by hash, so that
+    -- a compound with nothing repeated costs the leaves it has and not their
+    -- product
+    namesR = IntMap.fromListWith (<>) [ (hashStableName sn, [sn]) | (sn, _) <- leavesR ]
+    repeats =
+      [ leaf
+      | leaf@(sn, _) <- leavesL
+      , Just sns <- [IntMap.lookup (hashStableName sn) namesR]
+      , sn `elem` sns
+      ]
     go _ _ fromLeft fromRight [] = (reverse fromLeft, reverse fromRight)
     go ls rs fromLeft fromRight (leaf@(sn, _) : rest)
       | adjacent == isAnd = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
@@ -1561,7 +1572,9 @@ cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] [ leaf | leaf@(sn
 -- an operand of it changed. 'Nothing' when nothing of the value is kept.
 pruneLeaves
   :: (Environment -> WHNF -> WHNF -> IO WHNF) -> RBinOp -> [StableName WHNF] -> WHNF -> IO (Maybe WHNF)
-pruneLeaves compound op cut = prune
+pruneLeaves compound op cut value
+  | null cut = pure (Just value)
+  | otherwise = prune value
   where
     prune v = do
       v' <- Control.Exception.evaluate v
