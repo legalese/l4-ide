@@ -4691,6 +4691,22 @@ spec bin = do
             , "\"deadline\":10"
             , "\"anchor\":0"
             , "\"failures\":[{"
+            -- A party and an action that carry data are written with their
+            -- field names, as they are in a `result`. Each fragment leans on
+            -- the order in which the keys are written (alphabetical), so that
+            -- it names the place it is in. The last one also leans on the
+            -- declared failure's observed instant being 0, which tells the
+            -- failure apart from the breach's own party and reason.
+            -- the event that revealed a miss
+            , "\"eventAction\":{\"pay\":{\"amount\":1100}}"
+            , "\"eventParty\":{\"Firm\":{\"name\":\"Acme\"}}"
+            -- a missed deadline of such a party: the array, the scalar, the failure
+            , "\"obligatedParties\":[{\"Firm\":{\"name\":\"Acme\"}}]"
+            , "\"obligatedParty\":{\"Firm\":{\"name\":\"Acme\"}}"
+            , "\"party\":{\"Firm\":{\"name\":\"Acme\"}},\"type\":\"deadline_missed\""
+            -- an explicit breach by such a party: the array and scalar, the failure
+            , "\"parties\":[{\"Firm\":{\"name\":\"Acme\"}}],\"party\":{\"Firm\":{\"name\":\"Acme\"}},\"reason\":\"did not pay\""
+            , "\"observed\":0,\"party\":{\"Firm\":{\"name\":\"Acme\"}},\"reason\":\"did not pay\",\"type\":\"explicit_breach\""
             ]
       for_ expectedFragments \frag ->
         unless (frag `isInfixOf` sout) $
@@ -4699,7 +4715,11 @@ spec bin = do
             ++ "\n--- stdout ---\n" ++ sout
             ++ "\n--- stderr ---\n" ++ serr
       -- The old mislabeled fields and the derived-Show AST blob must be gone.
-      let forbiddenFragments = ["\"now\":", "\"elapsed\":", "\"limit\":", "MkAction"]
+      -- Nor may a party or an action that carries data be written by position,
+      -- as the `ToJSON` instance of a breach writes it.
+      let forbiddenFragments =
+            [ "\"now\":", "\"elapsed\":", "\"limit\":", "MkAction"
+            , "\"pay\":[1100]", "\"Firm\":[\"Acme\"]" ]
       for_ forbiddenFragments \frag ->
         unless (not (frag `isInfixOf` sout)) $
           expectationFailure $
