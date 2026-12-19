@@ -76,7 +76,7 @@ Measured on 2026-10-13 with the `l4`, `jl4-lsp` and `jl4-service` built from pla
 - `jl4-service/src/Compiler.hs:48-68` and `:152`: `logStdlibStandIns`, the `WARN` for a bundle file that stands in for a stdlib module; `:70-127` and its call (`:159`): `logUnresolvedImports`, the `WARN` for an `IMPORT` that resolves to nothing, called from `compileBundle`, which a restart reaches through `DeploymentLoader.loadAndRegister`; `jl4-service/src/Application.hs:122-129` logs the ignored `JL4_LIBRARY_PATH`.
 - `jl4-lsp/src/LSP/L4/Actions.hs:635-649`: hover renders a type through `prettyTypeForDisplay` (`jl4-core/src/L4/Print.hs:495`).
 - `jl4-lsp/jl4-lsp.cabal:169-239`: the `jl4-lsp-test` suite, created by #93.
-- User docs: `doc/reference/libraries/resolution.md` (the ladder table at l.25-33) and `jl4-core/libraries/README.md`, both from #134, and `doc/reference/libraries/IMPORT.md`, whose resolution rule this PR corrects.
+- User docs: `doc/reference/libraries/resolution.md` (the ladder table at l.31-39) and `jl4-core/libraries/README.md`, both from #134, and `doc/reference/libraries/IMPORT.md`, whose resolution rule this PR corrects.
   `doc/reference/libraries/README.md`, `doc/reference/README.md` and `prelude-example.l4` no longer say the prelude is imported automatically, which `main` measured as false (a file that calls `sum` without `IMPORT prelude` gets "could not find a definition"); the wording is unstable's (`ec899dc95`).
   `doc/reference/libraries/resolution.md` names the XDG store on Windows, `%APPDATA%\jl4\libraries\` unless `XDG_DATA_HOME` is set, taken from the `directory` package's source (`getXdgDirectory XdgData`) and not run on Windows.
   `jl4-service/README.md` has a "Libraries and `IMPORT`" section with the three `WARN` lines.
@@ -93,7 +93,7 @@ Then the ladder, first existing copy wins (`Rules.hs:667-682`):
 5. `<XDG data>/jl4/libraries/<mod>.l4`;
 6. `<exeDir>/../../libraries/<mod>.l4`.
 
-Whether a folder tier holds `<mod>.l4` is asked of the operating system (`doesFileExist`, `git show origin/main:jl4-lsp/src/LSP/L4/Rules.hs`, line 483), so on a case-insensitive disk, the macOS and Windows default, `IMPORT dayDate` can load `daydate.l4`; see Later changes for the case rule, which `main` does not have.
+Whether a folder tier holds `<mod>.l4` is asked of the operating system (`doesFileExist`, `git show origin/main:jl4-lsp/src/LSP/L4/Rules.hs`, line 508 at `632d1af83`), so on a case-insensitive disk, the macOS and Windows default, `IMPORT dayDate` can load `daydate.l4`; see Later changes for the case rule, which `main` does not have.
 
 Under `EmbeddedStdlibOnly` the ladder is tier 4 alone, whatever the environment and the working directory hold; `JL4_LIBRARY_PATH` is not read, so `hasExplicitPath` is `False` (`Rules.hs:641-656`).
 `jl4-service` runs every session under that scope.
