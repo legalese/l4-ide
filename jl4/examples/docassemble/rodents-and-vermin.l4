@@ -18,9 +18,9 @@ GIVETH A BOOLEAN
 DECIDE `insurance covered` i IF
     `not covered if`
          `loss or damage by animals`
-     AND NOT               `damage to contents and caused by birds`
+     AND NOT (             `damage to contents and caused by birds`
                 OR         `ensuing covered loss`
-                    AND NOT `exclusion apply`
+                    AND NOT `exclusion apply` )
  WHERE
     `not covered if` MEANS GIVEN x YIELD x
 

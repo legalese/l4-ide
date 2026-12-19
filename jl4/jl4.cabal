@@ -193,6 +193,7 @@ test-suite l4-cli-test
     CliTest.Blawx
     CliTest.Budgets
     CliTest.BuildIdentity
+    CliTest.BreachText
     CliTest.BuildVersion
     CliTest.Catala
     CliTest.Common
@@ -227,6 +228,7 @@ test-suite l4-cli-test
     jl4:l4-cli,
     aeson,
     bytestring,
+    crypton,
     directory,
     filepath,
     hspec,

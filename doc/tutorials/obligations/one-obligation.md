@@ -128,6 +128,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 The obligation is over, and it ended badly: who is in breach, and the sentence you wrote to say why. Nothing about the payment on day 9 appears here, because by day 9 the obligation had already been broken. It was broken the moment the clock passed day 7 with no payment.
@@ -186,6 +187,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 **Other events move the clock too.** Ms Ng inspects the flat on day 2. That is not Alice paying, so it does not discharge Alice's obligation; but it is something that happened, and it happened on day 2, so the clock is now at day 2:
@@ -301,6 +303,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the flat was sublet"
+    AT 40
 ```
 
 A year passes and she never does:
@@ -361,7 +364,7 @@ An actor may only perform its own actions.
 
 The same message appears if an event says `` PARTY Alice DOES `inspect the flat` ``. So a lease cannot, by a slip, put the tenant under a duty to do the landlord's act, and a list of events cannot record one person doing another's act. (That example is deliberately wrong, so it is not in the companion file: a file under this documentation has to run cleanly.)
 
-L4 makes this check wherever it can read from the text who the performer is: a named person, a named act, a rule's own inputs. A person built on the spot from particulars — written into the obligation as a name and some details, the way [Your First L4 File](../getting-started/first-l4-file.md) built a `Person`, rather than picked from a fixed cast — is not checked, because there is no fixed list to check against. The cast in Step 2 is a fixed list, which is why every example on this page is checked. [The Regulative Layer, Whole](../../concepts/legal-modeling/regulative-layer-whole.md) says more about the choice.
+L4 makes this check wherever it can read from the text who the performer is: a named person, a named act, a rule called with particular people as its arguments. It says nothing where the party or the performer is a rule's own input, because two inputs may turn out to be the same person. A person built on the spot from particulars — written into the obligation as a name and some details, the way [Your First L4 File](../getting-started/first-l4-file.md) built a `Person`, rather than picked from a fixed cast — is not checked, because there is no fixed list to check against. The cast in Step 2 is a fixed list, which is why every example on this page is checked. [The Regulative Layer, Whole](../../concepts/legal-modeling/regulative-layer-whole.md) says more about the choice.
 
 ---
 

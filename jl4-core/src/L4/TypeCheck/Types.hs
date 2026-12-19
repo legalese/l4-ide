@@ -11,7 +11,6 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
-import L4.Lint.NotReach (NotReachSite (..))
 import L4.Lint.SiblingReads (SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
@@ -71,10 +70,12 @@ data CheckState =
     , scopeMap     :: !ScopeMap
     , nlgMap       :: !NlgMap
     , descMap      :: !DescMap
-    , constBodies  :: !(Map Unique (Expr Resolved))
-      -- ^ Bodies of top-level nullary @DECIDE@/@MEANS@ constants, captured as
-      -- they are checked. Used by the rung-3 value-level actor-agreement check
-      -- to recover an action constant's actor field from its definition.
+    , constBodies  :: !(Map Unique ([Resolved], Expr Resolved))
+      -- ^ Bodies of @DECIDE@/@MEANS@ definitions, with their inputs, captured as
+      -- they are checked: every nullary one (an empty list of inputs), and the
+      -- top-level rules of this file (not those of an import). Used by the
+      -- rung-3 value-level actor-agreement check to recover an action's actor
+      -- field from its definition, and to read through a call to a rule.
     , sectionPaths :: !SectionPaths
     -- ^ For each defined 'Unique', the section stack (path from the module root
     -- down to the innermost enclosing section) at the point it was registered.
@@ -328,6 +329,15 @@ data CheckError =
     -- refused, and refused at check time rather than at the first request.
     -- Arguments: exported-function name, the assumed rule's name, its total
     -- arity (app-form arguments plus any arrow spine in the declared type).
+  | ExportAssumeUntyped Resolved Name UntypedAssumeSite
+    -- ^ An @export-decorated DECIDE reads an ASSUME with no type written
+    -- (neither @IS A@ on it nor a @GIVETH@ above it), itself, through the
+    -- definitions it calls, or through an @IMPORT@. A request cannot supply
+    -- it: nothing says what kind of value to send, and the type the checker
+    -- infers from its uses is not published in its place
+    -- (smucclaw\/l4-ide#1155). Arguments: exported-function name, the assumed
+    -- name, and which file assumes it. See
+    -- 'L4.Export.validateExportUntypedAssumes'.
   | ExportAssumeNameClash Resolved Resolved
     -- ^ An @export-decorated DECIDE has a GIVEN parameter spelled the same
     -- as a module-level ASSUME it (or a helper it reaches) reads. Both
@@ -357,7 +367,7 @@ data CheckError =
     -- explorer reads it as its clock. Severity 'SInfo'.
     --
     -- Arguments: the stamp, and where it is written.
-  | ActionPatternNotComparable (Expr Name) (Type' Resolved)
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
     -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
@@ -371,7 +381,26 @@ data CheckError =
     -- placeholder as a name nothing else uses — are the same two R7 already
     -- offers for a reference that does not fit its slot.
     --
-    -- Arguments: the pinned expression as written, and its type.
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
+  | ActionPatternNotComparableHolds (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose type is not a function type
+    -- but holds one among the arguments of a type application: a @LIST OF@
+    -- functions. Comparing two lists compares their elements, and no function
+    -- can be compared. The field types of a record are not read.
+    --
+    -- Arguments: the pinned expression, as checked, and its type.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -527,11 +556,6 @@ data CheckError =
     -- Severity 'SInfo': a hint, never blocking (legitimate catch-all names
     -- can trip the distance check). Arguments: the binder, the resembled
     -- constructor.
-  | NotReachesConnective NotReachSite
-    -- ^ A written @NOT@ whose operand contains a bare @AND@\/@OR@\/@IMPLIES@
-    -- on the @NOT@'s own line: @NOT a AND b@, or @NOT (a) AND b@. Both read
-    -- as @NOT (a AND b)@, which is silently not what most readers take them
-    -- to say (SET-OPERATORS-SPEC §18.1, R-NOT-1). See 'L4.Lint.NotReach'.
   | OpenedFieldCollisionAtRead OpenedFieldCollision
     -- ^ R5 (IMPLICIT-PROPS-DESIGN §11.7): a bare read of a field name that
     -- two or more record-typed binders of the same signature open. Anchored
@@ -600,6 +624,11 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NlgOmitsNoInput Text (Maybe SrcRange)
+    -- ^ A marker @%_name%@ in an @\@nlg@ sentence, which leaves an input out,
+    -- names no input of the rule, so it prints as written
+    -- (smucclaw\/l4-ide#1149; "L4.TypeCheck.Annotation"). Carries @name@ and
+    -- the marker's range.
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
@@ -792,6 +821,37 @@ data AssumeRole
 data AssumePlace = AtTopLevel | InWhere
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
+
+-- | Where an @ASSUME@ with no type, which an @\@export@ reads, is written, and
+-- whether it takes inputs. It changes what the author can do about it: a
+-- request can supply an @ASSUME@ of the exporting file once it has a type, but
+-- not one of an imported file, with a type or without, and not a rule with
+-- inputs of its own anywhere.
+data UntypedAssumeSite
+  = AssumedInThisFile
+  | AssumedInImportedFile
+  | AssumedRuleInImportedFile
+    -- ^ In an imported file, and with inputs on its head: a rule, which can
+    -- never be an input of the export, so a type is no help.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | An @ASSUME@ with no type written, as an importer needs to know it.
+data UntypedAssume = MkUntypedAssume
+  { name :: Name
+  , takesInputs :: Bool
+    -- ^ Inputs on its head (@ASSUME f x@), which make it a rule.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | For each name that reads an @ASSUME@ with no type written (the assumed
+-- name itself, and every definition that reaches it), those assumed names,
+-- keyed by 'Unique' so that each is listed once. Carried across the import
+-- boundary for 'L4.Export.validateExportUntypedAssumes', because an importer
+-- cannot see in the 'EntityInfo' whether a type was written: it holds the one
+-- the checker inferred.
+type UntypedAssumeReaders = Map Unique (Map Unique UntypedAssume)
 
 -- | When rewriting the 'Anno' of a syntax node, we encountered an internal error.
 -- We expected a certain number of 'AnnoHole's, e.g., in a binary operation we expect 2 'AnnoHole's,
@@ -1105,10 +1165,13 @@ checkErrorCode = \ case
   RestatedSectionBinder {}        -> "check/restated-section-binder"
   ImplicitCrossesImport {}        -> "check/implicit-crosses-import"
   ExportAssumeArityInput {}       -> "check/export-assume-arity-input"
+  ExportAssumeUntyped {}          -> "check/export-assume-untyped-input"
   ExportAssumeNameClash {}        -> "check/export-assume-name-clash"
   ActionPatternReference {}       -> "lint/action-pattern-reference"
   FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1134,7 +1197,6 @@ checkErrorCode = \ case
   FixityReassociationClash {}     -> "check/fixity-reassociation-clash"
   SuspiciousBinderPattern {}      -> "lint/suspicious-binder-pattern"
   SuspiciousClausePattern {}      -> "lint/suspicious-clause-pattern"
-  NotReachesConnective {}         -> "check/not-reaches-connective"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
   OpenedFieldCollisionAtOpening {}-> "check/opened-field-collision-at-opening"
   -- TYPICALLY wave (codes decided by Claude 2026-11-23, pending Meng's review)
@@ -1163,6 +1225,8 @@ checkWarningCode = \ case
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
   NowInGuard {}                   -> "lint/now-in-provided"
+  -- smucclaw/l4-ide#1149 (code decided by Claude 2026-12-16, pending Meng's review)
+  NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
@@ -1278,6 +1342,8 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (FractionalTraceStamp _ r)        = r
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ArmingUnavailable e)             = rangeOf e
@@ -1295,6 +1361,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
   rangeOf (CheckWarning (NowInGuard _ mr)) = mr
+  rangeOf (CheckWarning (NlgOmitsNoInput _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r
@@ -1319,7 +1386,6 @@ instance HasSrcRange CheckError where
   rangeOf (RestatedSectionBinder n)         = rangeOf n
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
-  rangeOf (NotReachesConnective site)       = Just site.range
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
@@ -1567,6 +1633,9 @@ data CheckEnv =
     -- boundary — it is the only thing an importer can know about a dependency's
     -- implicits, and 'L4.Export.validateExportImplicitImports' refuses an
     -- @\@export@ that reaches one (§11.19, defect OF-7).
+    , importedUntypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ Names in IMPORTED modules that read an @ASSUME@ with no type written.
+    -- See 'L4.Export.validateExportUntypedAssumes'.
     , inNonexhaustiveDecide      :: !Bool
     -- ^ Are we checking the body of a definition its author decorated
     -- @\@nonexhaustive@ (deliberately not defined for all inputs)? If so, the
@@ -1689,8 +1758,8 @@ data ActionPatternPos
 -- 'RawName' and unioning it across modules could conflate same-named
 -- record types; the cost is error-message quality only (see the notes in
 -- the exhaustiveness design doc).
-unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> CheckEnv
-unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults =
+unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> UntypedAssumeReaders -> CheckEnv
+unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults depUntypedAssumeReaders =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
@@ -1706,6 +1775,8 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedImplicitReaders =
         Set.union accEnv.importedImplicitReaders depImplicitReaders
+    , importedUntypedAssumeReaders =
+        Map.union accEnv.importedUntypedAssumeReaders depUntypedAssumeReaders
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
@@ -1787,6 +1858,11 @@ data CheckResult =
     -- 'CheckEnv.importedImplicitReaders' and refuses an @\@export@ that
     -- reaches one (§11.19). Carried across the import boundary for that reason
     -- alone; nothing else reads it.
+    , untypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type: this module's own, plus
+    -- those it inherited from its dependencies. An importer merges this into
+    -- 'CheckEnv.importedUntypedAssumeReaders' and refuses an @\@export@ that
+    -- reaches one.
     , sectionPaths   :: !SectionPaths
     -- ^ Where every binding this module can see was defined, section-wise: its
     -- own bindings and, transitively, those of everything it imports. Carried
@@ -2856,6 +2932,24 @@ speculate m = MkCheck $ \ e s ->
     )
   ]
 
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -2995,16 +3089,16 @@ softpruneWith merge m =
 --
 -- * The value is not only embedded in a larger expression. The body of a
 --   nullary @DECIDE@ is recorded in 'CheckState.constBodies', and
---   'L4.TypeCheck.subjectOfActionExpr' reads it back, by name, to find the
+--   'L4.TypeCheck.performerOfExpr' reads it back, by name, to find the
 --   actor of an action. A @WHERE@ local is checked while the rest of its
 --   definition, which reads it, is still part of the search, so two readings
 --   of an overloaded name that look alike must not be merged if that reader
---   would tell them apart. It reads the body through 'L4.TypeCheck.bodyRead'
---   and nothing else, and the key of a value ('L4.TypeCheck.headKey') is made
---   of what 'L4.TypeCheck.bodyRead' reads, down to the 'Unique's of a bare
---   name and of the arguments of an application. An outcome that recorded a
---   body since the check began is never merged ('stateKey'), whatever the
---   body is.
+--   would tell them apart. The key of a value ('L4.TypeCheck.headKey') is made
+--   of what that reader looks at of a body, down to the 'Unique's of a bare
+--   name and of the arguments of an application; the callee of a call is not
+--   in it, so two overloads that agree on every argument are merged. An outcome
+--   that recorded a body since the check began is never merged ('stateKey'),
+--   whatever the body is.
 --
 -- * The callers that read the head of the value call 'L4.TypeCheck.checkExprExact',
 --   which never merges.
@@ -3194,6 +3288,7 @@ extendEnv cis env =
     , sectionBinderDecls = e.sectionBinderDecls
     , visibleInputDefaults = e.visibleInputDefaults
     , importedImplicitReaders = e.importedImplicitReaders
+    , importedUntypedAssumeReaders = e.importedUntypedAssumeReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , onJoinLine = e.onJoinLine

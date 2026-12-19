@@ -99,6 +99,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/empty-window`                        | A window that closes before it opens.                                                    |
 | `check/export-assume-arity-input`           | An `@export` reads an ASSUME that takes inputs.                                          |
 | `check/export-assume-name-clash`            | An `@export` has an input spelled as an ASSUME it reads.                                 |
+| `check/export-assume-untyped-input`         | An `@export` reads an ASSUME that has no type written.                                   |
 | `check/fixity-annotation-malformed`         | A fixity annotation whose level is not a whole number from 1 to 9.                       |
 | `check/fixity-conflict`                     | An operator with disagreeing fixity declarations in scope.                               |
 | `check/fixity-reassociation-clash`          | An operator chain that fixity cannot group without parentheses.                          |
@@ -111,7 +112,6 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/misattached-section-given`           | A column-1 GIVEN declares a name the declaration below it never uses.                    |
 | `check/misdelivered-implicit-supply`        | A WITH value checked against one section input would reach another of the same spelling. |
 | `check/nonassertable-on-non-definition`     | `@nonassertable` above something that is not a definition.                               |
-| `check/not-reaches-connective`              | NOT on one line reaches over an AND, OR or IMPLIES after it.                             |
 | `check/opened-field-collision-at-opening`   | An input opens a field name an earlier input already opens.                              |
 | `check/opened-field-collision-at-read`      | A bare field name that several opened inputs have, at the read.                          |
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
@@ -151,6 +151,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                       |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                        |
 | `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                        |
+| `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.               |
 | `lint/non-exhaustive-match`            | `check`  | A CONSIDER does not cover all cases.                                                       |
 | `lint/redundant-branch`                | `check`  | A CONSIDER branch that is never reached.                                                   |
 | `lint/redundant-lang-en`               | `linter` | A `@lang en` line that can go.                                                             |
@@ -169,9 +170,10 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
+| `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/sibling-ledger-read`             | `check`  | Two operands of a RAND, ROR or UPON EACH can read and write one ledger cell.               |
+| `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
 | `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information. |
 | `lint/ends-because-noted`              | `check`  | What an `@ends-because` did, with its reason. Severity Information.                        |

@@ -32,7 +32,10 @@
 -- 'execEvalModuleWithEnv', which wraps every directive in 'withFreshLedger'.
 module RecordLedgerSpec (spec) where
 
+import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Strict as Map
+import Data.Foldable (for_)
+import Data.List (isPrefixOf, sort)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
@@ -51,6 +54,7 @@ import L4.Evaluate.Ledger
   ( LedgerEvent' (..)
   , LedgerStore' (..)
   , Provenance (..)
+  , Settle (..)
   , readCellAll
   , snapshot
   )
@@ -316,8 +320,8 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
                 other -> expectationFailure ("second directive: expected a BREACH (ValBreached), got " <> show other)
             _ -> expectationFailure ("expected exactly two directive results, got " <> show (length results))
 
-  describe "NOTIFY v1: recipient-qualified RECORD (cross-party WRITE, symmetric to cross-party RECALL)" $ do
-    -- The IRREDUCIBLE CORE of NOTIFY: @RECORD q's <cell> IS v@ — the symmetric
+  describe "ADVISE (first called NOTIFY v1): recipient-qualified RECORD (cross-party WRITE, symmetric to cross-party RECALL)" $ do
+    -- The IRREDUCIBLE CORE of ADVISE: @RECORD q's <cell> IS v@ — the symmetric
     -- WRITE to @RECALL q's <cell>@. The acting party performs the write, but the
     -- value lands in the RECIPIENT's own ledger, keyed by the SAME 'partyKeyWHNF'
     -- that a cross-party RECALL reads — so write-key ≡ read-key BY CONSTRUCTION.
@@ -329,7 +333,7 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
     let notifySrc = Text.unlines
           [ "IMPORT prelude"
           , "DECLARE Person IS ONE OF Alice, Bob"
-          , "#EVAL RECORD Bob's `k` IS TRUE"   -- WRITE into Bob's own ledger (NOTIFY)
+          , "#EVAL RECORD Bob's `k` IS TRUE"   -- WRITE into Bob's own ledger (ADVISE)
           , "#EVAL RECALL Bob's `k`"           -- recipient read: must be JUST TRUE
           , "#EVAL RECALL Alice's `k`"         -- another party: must be NOTHING (isolation)
           , "#EVAL RECALL `k`"                 -- bare/own read (acting party): must be NOTHING
@@ -342,10 +346,10 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
           case directiveExprs r.tcdModule of
             (Record _ mParty _cell _val isOfficial _mHence : _) -> do
               -- the recipient qualifier is present, and it is an OWN write (a
-              -- NOTIFY is RECORD, not COMMIT) — so isOfficial is False.
+              -- ADVISE is RECORD, not COMMIT) — so isOfficial is False.
               case mParty of
                 Just _  -> pure ()
-                Nothing -> expectationFailure "expected a recipient qualifier (mParty = Just _) on the NOTIFY RECORD"
+                Nothing -> expectationFailure "expected a recipient qualifier (mParty = Just _) on the ADVISE RECORD"
               isOfficial `shouldBe` False
             other -> expectationFailure ("expected a recipient-qualified Record first, got " <> show (length other) <> " directives")
 
@@ -382,17 +386,17 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
                   -- (iv) STRUCTURAL: exactly ONE own ledger received the write,
                   -- and it is keyed by the recipient (Bob) — NOT the anonymous
                   -- acting party "" and NOT Alice. The write's provenance records
-                  -- the acting party (anonymous "") and source = NOTIFY, proving
+                  -- the acting party (anonymous "") and source = ADVISE, proving
                   -- the acting party performed it while it landed in Bob's inbox.
                   let nonEmpty = [ (key, l) | (key, l) <- Map.toList store.ownLedgers
                                             , not (null (foldr (:) [] l)) ]
                   length nonEmpty `shouldBe` 1
                   -- the single recipient key must NOT be the anonymous acting key.
                   map fst nonEmpty `shouldNotBe` [""]
-                  -- and the routed write carries source = NOTIFY in its provenance.
+                  -- and the routed write carries source = ADVISE in its provenance.
                   case nonEmpty of
                     [(_recipientKey, recipientLedger)] ->
-                      map provSource (provenances recipientLedger) `shouldBe` ["NOTIFY"]
+                      map provSource (provenances recipientLedger) `shouldBe` ["ADVISE"]
                     _ -> expectationFailure "expected exactly one non-empty own ledger (the recipient's)"
             other -> expectationFailure ("expected write + three reads, got " <> show (length other) <> " directives")
 
@@ -586,6 +590,120 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
       in case checkWithImports vfs clashSrc of
         Left errs -> expectationFailure ("expected FOR ALL + identifier `all` to still type-check, got: " <> show errs)
         Right _   -> pure ()
+
+  -- NORM-LOG-SPEC N18: what the machine records about who reached a write and
+  -- which alternatives a settle dropped. What a plain RECALL does with the
+  -- record is "RorSkipSpec"
+  describe "who reached a write, and what a settle dropped (N18)" $ do
+    let program defs contract events = Text.unlines $
+          [ "IMPORT prelude"
+          , "DECLARE Person IS ONE OF P, Q, R"
+          , "DECLARE Action IS ONE OF x, y, z"
+          , ""
+          ]
+          <> defs
+          <> [ "#TRACE " <> contract <> " AT 0 WITH" ]
+          <> events
+        def name body = [ "GIVETH A DEONTIC Person Action", name <> " MEANS" ] <> map ("  " <>) body <> [ "" ]
+        shared = def "`shared tail`" [ "RECORD `m` IS 1", "PARTY R MUST z WITHIN 3" ]
+        via = def "`by way of`" [ "`shared tail`" ]
+        through name party act next = def name [ "PARTY " <> party <> " MUST " <> act <> " WITHIN 10 HENCE " <> next ]
+        ran source =
+          case checkWithImports vfs source of
+            Left errs -> expectationFailure ("typecheck failed: " <> show errs) >> pure []
+            Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+        -- the one write of the run, as the operand sides of its path and of
+        -- each path that reached it, innermost first
+        sides source = ran source >>= \case
+          [res] -> do
+            let writes = [ p | Assign _ _ p <- concatMap (foldr (:) []) (Map.elems res.ledger.ownLedgers) ]
+            case writes of
+              [p] -> do
+                let reaches = Map.keys (IntMap.findWithDefault Map.empty p.serial res.ledger.reachedBy)
+                -- every path that reached the write is under the writer's
+                -- own compounds, outermost first, not merely on the same
+                -- sides; a path may stop short of the writer's depth
+                for_ reaches \ path -> map fst (reverse path) `shouldSatisfy` (`isPrefixOf` map fst (reverse p.operand))
+                pure (map snd p.operand, sort [ map snd path | path <- reaches ])
+              _ -> expectationFailure ("expected one write, got " <> show (length writes)) >> pure ([], [])
+          other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure ([], [])
+        twoSides l r = program
+          (shared <> via <> through "left" "P" "x" l <> through "right" "Q" "y" r)
+          "left ROR right"
+          -- the left side misses its z (due at 4) before the right one acts
+          [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ]
+
+    it "a name both sides use writes once, and the other side is noted as reaching it" $
+      sides (twoSides "`shared tail`" "`shared tail`") `shouldReturn` ([0], [[1]])
+
+    it "so is a side that reaches it through a second name, whichever side goes the long way" $ do
+      sides (twoSides "`by way of`" "`shared tail`") `shouldReturn` ([0], [[1]])
+      sides (twoSides "`shared tail`" "`by way of`") `shouldReturn` ([0], [[1]])
+      sides (twoSides "`by way of`" "`by way of`") `shouldReturn` ([0], [[1]])
+
+    it "a name that only passed a write on notes the next that reads it" $ do
+      let winner = def "right" [ "PARTY Q MUST y WITHIN 30 HENCE `by way of`" ]
+      sides (program
+        (shared <> via <> through "left" "P" "x" "`shared tail`" <> through "middle" "Q" "x" "`by way of`" <> winner)
+        "(left ROR middle) ROR right"
+        [ "  PARTY P DOES x AT 1", "  PARTY Q DOES x AT 2", "  PARTY Q DOES y AT 20", "  PARTY R DOES z AT 21" ])
+        `shouldReturn` ([0, 0], [[1], [1, 0]])
+
+    it "a write outside every compound is not tracked, though it is served again" $
+      -- the second 'rate' is served the first one's value
+      sides (Text.unlines
+        [ "GIVETH A NUMBER", "rate MEANS (RECORD `m` IS 1) PLUS 0", "", "#EVAL rate PLUS rate" ])
+        `shouldReturn` ([], [])
+
+    it "a write inside a RAND and no ROR is not tracked" $
+      sides (program
+        (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
+        "left RAND right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 2", "  PARTY R DOES z AT 3" ])
+        `shouldReturn` ([0], [])
+
+    -- how an ROR run in step ends decides whether a dropped side is recorded
+    let drops events = do
+          results <- ran (program
+            (def "left" [ "PARTY P MUST x WITHIN 2" ] <> def "right" [ "PARTY Q MUST y WITHIN 10" ])
+            "left ROR right" events)
+          case results of
+            [res] -> pure [ (snd a, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
+            other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
+
+    -- RAINDELAY: nothing has won, so nothing is recorded
+    it "no drop is recorded when the trace ends with the other side still open" $
+      drops [ "  PARTY Q DOES z AT 5" ] `shouldReturn` []
+
+    it "nor when a side is lost only as the trace ends" $ do
+      -- the prohibition is broken by the last event, so the RAND is not yet
+      -- known to be lost until the stream ends, in the round that finishes
+      -- both sides
+      results <- ran (program
+        ( def "left" [ "(PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 10)" ]
+          <> def "right" [ "PARTY R MUST z WITHIN 10" ] )
+        "left ROR right" [ "  PARTY P DOES x AT 3" ])
+      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [0]
+
+    -- ruled: PARTICIPATIONTROPHY
+    it "an ROR that ends breached records nothing" $
+      drops [ "  PARTY Q DOES z AT 5", "  PARTY Q DOES z AT 20" ] `shouldReturn` []
+
+    it "an ROR whose sides can write records its drop too" $ do
+      results <- ran (program
+        (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
+        "left ROR right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ])
+      [ Map.size res.ledger.dropped | res <- results ] `shouldBe` [1]
+
+    it "a settle records the dropped side, the log position and the settling event's stamp" $ do
+      results <- ran (program
+        (def "`first step`" [ "RECORD `k` IS 1", "PARTY R MUST z WITHIN 10 HENCE `the choice`" ]
+          <> def "`the choice`" [ "(PARTY P MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 5)" ])
+        "`first step`" [ "  PARTY R DOES z AT 1", "  PARTY Q DOES y AT 2" ])
+      case results of
+        [res] ->
+          [ (snd a, st.stPosition, st.stStamp) | (a, st) <- Map.toList res.ledger.dropped ]
+            `shouldBe` [ (0, 1, Just 2) ]
+        other -> expectationFailure ("expected one result, got " <> show (length other))
 
   where
     provenances ledger = [ p | Assign _ _ p <- foldr (:) [] ledger ]

@@ -13,6 +13,6 @@ safetyRule42 MEANS
   PARTY   p
   MUST    `wear a seatbelt`
   PROVIDED `is driving` p car
-           AND NOT     reversing car
-                    OR `is a police officer` p
+           AND NOT (   reversing car
+                    OR `is a police officer` p )
   THE ENTIRE TIME

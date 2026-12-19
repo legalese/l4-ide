@@ -278,26 +278,22 @@
             (2) Service Status is Executive Officer Product Development.
         (ii) Failing that, Elon Musk must forfeit unvested shares (Cessation of Eligible Service).
 
-3. Milestone Achievement Requirement is:
-    (a) If Tranche Can Be Earned for tranche and the CEO award state: Elon Musk may achieve market cap milestone (tranche no and mkt cap) within the day numbered (Performance End Date − the CEO award state's Current Date):
-        (i) Provided that all of the following:
-            (1) mkt cap is more than Required Market Cap For Tranche for tranche no; and
-            (2) any of the following:
-                (A) Market Cap Milestone Met for tranche no and the CEO award state's Performance Metrics; or
-                (B) Market Cap Milestone Met For Change In Control for tranche no and the CEO award state's Performance Metrics.
-        (ii) Whether or not that is done, Elon Musk may achieve operational milestone (tranche n and Milestone Type) within the day numbered (Performance End Date − the CEO award state's Current Date):
-            (1) Provided that any of the following:
-                (A) Operational Milestone Met for tranche n and the CEO award state's Performance Metrics; or
-                (B) Deemed Achievement Applies for tranche n and the CEO award state.
-    (b) Otherwise: FULFILLED.
+3. Milestone Achievement Requirement is: if Tranche Can Be Earned for tranche and the CEO award state, Elon Musk may achieve market cap milestone (tranche no and mkt cap) within the day numbered (Performance End Date − the CEO award state's Current Date):
+    (a) Provided that all of the following:
+        (i) mkt cap is more than Required Market Cap For Tranche for tranche no; and
+        (ii) any of the following:
+            (1) Market Cap Milestone Met for tranche no and the CEO award state's Performance Metrics; or
+            (2) Market Cap Milestone Met For Change In Control for tranche no and the CEO award state's Performance Metrics.
+    (b) If that is done, Elon Musk may achieve operational milestone (tranche n and Milestone Type) within the day numbered (Performance End Date − the CEO award state's Current Date):
+        (i) Provided that any of the following:
+            (1) Operational Milestone Met for tranche n and the CEO award state's Performance Metrics; or
+            (2) Deemed Achievement Applies for tranche n and the CEO award state.
 
-4. Vesting Requirement is:
-    (a) If Tranche Is Earned for tranche and the CEO award state and the CEO award state's Current Date is at least vesting date: Elon Musk must vest earned shares (tranche no and date) within 1:
-        (i) Provided that all of the following:
-            (1) tranche no is tranche; and
-            (2) date is at least vesting date.
-        (ii) Once that is done, Elon Musk must pay offset amount (Offset Amount For Tranche for tranche) within 30. Once that is done, Elon Musk must hold shares for period (5) within the day numbered (holding period end − the CEO award state's Current Date).
-    (b) Otherwise: FULFILLED.
+4. Vesting Requirement is: if Tranche Is Earned for tranche and the CEO award state and the CEO award state's Current Date is at least vesting date, Elon Musk must vest earned shares (tranche no and date) within 1:
+    (a) Provided that all of the following:
+        (i) tranche no is tranche; and
+        (ii) date is at least vesting date.
+    (b) Once that is done, Elon Musk must pay offset amount (Offset Amount For Tranche for tranche) within 30. Once that is done, Elon Musk must hold shares for period (5) within the day numbered (holding period end − the CEO award state's Current Date).
     where:
     - Earn date means Get Earn Date For Tranche for tranche and the CEO award state.
     - Vesting category means Determine Vesting Category for earn date.

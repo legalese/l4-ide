@@ -20,58 +20,41 @@ GIVETH A BOOLEAN
 
 -- How far NOT reaches
 
--- On one line, NOT reaches forward over everything after it, so
--- `NOT a AND b` would mean NOT (a AND b) even though it reads like
--- "not-a, and b". L4 refuses that spelling: the file does not check until
--- you say which reading you meant. Both of these are refused --
---
---     wide a b MEANS NOT a AND b
---     looksCareful a b MEANS NOT (a) AND b   -- the bracket closes around a,
---                                            -- not around the NOT
---
--- and these are the spellings that are accepted.
+-- NOT takes the thing right after it, and any comparison, arithmetic or call
+-- that thing is part of. It does not take an AND, OR, IMPLIES or UNLESS (so,
+-- as in Python, `not` is tighter than `and` and `or`). So `NOT a AND b` means
+-- "not a, and b", as it reads aloud.
 
--- Brackets around the whole group: the WIDE reading, NOT (a AND b).
+-- NOT takes only a: (NOT a) AND b
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`not a, and b` a b MEANS NOT a AND b
+
+-- Brackets round the group negate the whole of it: NOT (a AND b)
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
 `not both` a b MEANS NOT (a AND b)
 
--- Brackets around the NOT itself: the NARROW reading, (NOT a) AND b.
+-- A connective on the next line is outside the NOT, in whatever column it
+-- starts: this is (NOT a) AND b too.
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
-`not a, and b` a b MEANS (NOT a) AND b
-
--- Over several lines nothing is refused, and the columns decide. An AND
--- that starts further right than the NOT is reached over: the wide reading.
-GIVEN a IS A BOOLEAN
-      b IS A BOOLEAN
-GIVETH A BOOLEAN
-swallowed a b MEANS
-    NOT a
-        AND b
-
--- An AND that starts in the NOT's column, or further left, stops it: the
--- narrow reading.
-GIVEN a IS A BOOLEAN
-      b IS A BOOLEAN
-GIVETH A BOOLEAN
-stopped a b MEANS
+`stopped` a b MEANS
     NOT a
     AND b
 
--- With a = FALSE and b = FALSE the wide reading gives TRUE and the narrow
--- reading gives FALSE; with a = TRUE and b = TRUE all four agree on FALSE.
+-- With a = FALSE and b = FALSE the group reading gives TRUE and the reading
+-- of `NOT a AND b` gives FALSE; with a = TRUE and b = TRUE both give FALSE.
 #EVAL `not both` FALSE FALSE
-#EVAL swallowed FALSE FALSE
 #EVAL `not a, and b` FALSE FALSE
-#EVAL stopped FALSE FALSE
+#EVAL `stopped` FALSE FALSE
 
 #EVAL `not both` TRUE TRUE
-#EVAL swallowed TRUE TRUE
 #EVAL `not a, and b` TRUE TRUE
-#EVAL stopped TRUE TRUE
+#EVAL `stopped` TRUE TRUE
 
 -- With comparisons: no parentheses needed
 

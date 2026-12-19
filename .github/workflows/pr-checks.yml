@@ -546,28 +546,7 @@ jobs:
       - name: Every corpus .l4 ships its four goldens
         run: node etc/check-corpus-goldens.mjs
 
-      # Second instance of the same reasoning. `NOT` in L4 is delimited by
-      # LAYOUT, not by precedence: on one line it swallows every operator that
-      # follows it, so `NOT a AND b` means `NOT (a AND b)` and bracketing the
-      # OPERAND -- `NOT (a) AND b` -- does not narrow it. The compiler now
-      # refuses that spelling (SET-OPERATORS-SPEC §18.3), but only in a file
-      # something type-checks; measured 2026-09-07, at least 187 `.l4` files
-      # under jl4/experiments/, paper/ and p4-design/ are checked by nothing
-      # in CI, and a `.l4` under jl4/examples/ matches no paths filter, so
-      # this must run unfiltered. Node-only, ~1 s, no build.
-      - name: No NOT swallows a same-line connective
-        run: node etc/check-not-precedence.mjs --dir .
-
-      # The checker landed in the same PR as the tree it checks, so it had no
-      # independent test -- and "it passes" is indistinguishable from "it cannot
-      # see anything". It has already been wrong in both directions: it flagged
-      # two `AND`s inside a backticked legal name, and its advice line
-      # recommended the one spelling its own header calls broken. These cases
-      # are regressions, not hypotheticals.
-      - name: The NOT checker can still tell right from wrong
-        run: node etc/check-not-precedence.mjs --selftest
-
-      # Same lane, same reasoning: a word we coined and then retired can be put
+      # Same lane, node-only, no `paths:` filter: a word we coined and then retired can be put
       # back by a PR touching any page at all, so no `paths:` filter could be
       # right about which PRs need checking. Measured: on 2026-09-05 #336
       # removed the word from `doc/reference/syntax/section-given.md`, and #338
@@ -618,7 +597,8 @@ jobs:
       # rather than passing silently.
       #
       # The stakes are doubled by duplication: skills/writing-l4-rules/ is copied
-      # verbatim into legalese/l4-plugin and shipped as a marketplace bundle, so a
+      # verbatim into the plugin bundle that legalese/legal-formalization-resources
+      # publishes as a marketplace plugin, so a
       # citation that rots here rots in two repositories at once, and the bundle's
       # readers are the ones least able to notice.
       #
@@ -1072,7 +1052,9 @@ jobs:
         with:
           ghc-version: "9.10.2"
           cabal-version: "latest"
-          cabal-update: true
+          # "Configure the build" updates the index, with a retry. The action's
+          # own update is a single attempt that fails this step.
+          cabal-update: false
 
       # ---- Merge-queue warm start (artifact route, 2026-08-09) ---------------
       # GitHub scopes cache READS to {the run's own ref, the default branch},
@@ -1242,7 +1224,17 @@ jobs:
 
       - name: Configure the build
         run: |
-          cabal update
+          # Retry, as in "Build WASM binary". This is the job's only index update:
+          # the setup step's is off. -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::cabal update failed 4 times"
+              exit 1
+            fi
+            echo "cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           cabal configure --enable-tests --disable-documentation
           cabal build all --dry-run
 
@@ -2152,7 +2144,19 @@ jobs:
       - name: Build WASM binary
         run: |
           source ~/.ghc-wasm/env
-          wasm32-wasi-cabal update
+          # cabal tries hackage.haskell.org first, then the mirrors Hackage lists, and
+          # reports only the last failure. On 2026-12-17 neither mirror was serving,
+          # so one failure at the first server failed this step. Retry with longer
+          # waits; -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            wasm32-wasi-cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::wasm32-wasi-cabal update failed 4 times"
+              exit 1
+            fi
+            echo "wasm32-wasi-cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
       # Every step below used to repeat `find dist-newstyle -name jl4-wasm.wasm

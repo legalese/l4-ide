@@ -25,6 +25,19 @@
 // is why no skill text is rewritten here.
 //
 // Usage: node etc/build-plugin-bundle.mjs <outdir> [--quiet]
+//          [--l4-release <tag>|latest] [--project-layout]
+//          [--marketplace-root <dir>]
+//
+// The plugin is published from a subdirectory of the repository that holds its
+// marketplace (legalese/legal-formalization-resources, plugins/l4-computational-law/),
+// so <outdir> is that subdirectory and --marketplace-root is the repository
+// root. Only <outdir> is emptied; the marketplace files are merged into, never
+// replaced. Without --marketplace-root no marketplace file is written.
+//
+// <outdir> is emptied (see "preflight" below), so the generator refuses, with
+// exit 2 and before it deletes or writes anything, an <outdir> that is a
+// symbolic link, that does not lie inside --marketplace-root once both are
+// resolved, or that holds files without being an earlier bundle.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -55,13 +68,285 @@ const SKILLS = fs
 const inSomeSkill = (rel) =>
   SKILLS.some((s) => rel === s.rel || rel.startsWith(s.rel + "/"));
 
+// --- preflight --------------------------------------------------------------
+// Everything in this section decides whether to proceed, and runs before the
+// first write or delete. A refusal exits 2 and leaves the disk as it found it.
+//
+// WHY. The copy step below empties <outdir> except for a top-level `.git`. In
+// the layout this generator now has, <outdir> is one directory inside a clone
+// of a repository that other people write to, so naming the wrong directory
+// (the clone's root, `plugins/`, `.github/`, a symlink that leads out of the
+// clone, the directory above it) would delete someone else's files. A reviewer
+// reproduced each of those against the previous version of this file.
 const outArg = process.argv[2];
 const quiet = process.argv.includes("--quiet");
-if (!outArg) {
-  console.error("usage: node etc/build-plugin-bundle.mjs <outdir> [--quiet]");
+const usage =
+  "usage: node etc/build-plugin-bundle.mjs <outdir> [--quiet] [--l4-release <tag>|latest] [--project-layout] [--marketplace-root <dir>]";
+function refuse(message) {
+  console.error(`build-plugin-bundle: refused -- ${message}`);
   process.exit(2);
 }
-const OUT = path.resolve(outArg);
+// A flag in the <outdir> position is the mistake of putting the flags first:
+// the generator would write a bundle into a directory called `--quiet`.
+if (!outArg || outArg.startsWith("--")) {
+  console.error(usage);
+  process.exit(2);
+}
+
+// A `..` segment in the output path is refused outright. `lstat` of
+// `<dir>/missing/..` fails, so a check made on the path as typed finds nothing
+// there and passes, and the path is then normalised to `<dir>` and emptied: the
+// wrong directory, unchecked. A `..` after a symbolic link is the same trap
+// read two ways (a shell and a path library fold it differently). Nobody needs
+// one in an output path, so there is no case to get right.
+const hasDotDot = (p) => p.split(/[\\/]/).includes("..");
+if (hasDotDot(outArg))
+  refuse(
+    `<outdir> ${outArg} contains a ".." segment; give a path without "..".`,
+  );
+
+// The real path of `p`, for a path that may not exist yet: the real path of its
+// deepest existing ancestor, then the missing tail. Symbolic links are resolved
+// by the operating system. `p` has no `..` in it by the time this is called, so
+// folding the missing tail cannot change which directory it names.
+function realPathOf(p) {
+  if (fs.existsSync(p)) return fs.realpathSync.native(p);
+  let head = path.resolve(p);
+  const tail = [];
+  while (!fs.existsSync(head)) {
+    const up = path.dirname(head);
+    if (up === head) break;
+    tail.unshift(path.basename(head));
+    head = up;
+  }
+  return path.join(fs.realpathSync.native(head), ...tail);
+}
+
+// Every check below is made on the directory that will be emptied, the final
+// resolved absolute path, and never on the string that was typed. The one
+// exception is the symbolic-link test, which needs the typed path's last
+// component before the operating system follows it (and `path.resolve` has
+// already dropped a trailing slash, which would make `lstat` follow it too).
+const outAbs = path.resolve(outArg);
+let typedStat = null;
+try {
+  typedStat = fs.lstatSync(outAbs);
+} catch {}
+if (typedStat?.isSymbolicLink())
+  refuse(
+    `<outdir> ${outArg} is a symbolic link; name the real directory. ` +
+      `The generator empties <outdir>, and through a link that can be somewhere else entirely.`,
+  );
+const OUT = realPathOf(outAbs);
+let outStat = null;
+try {
+  outStat = fs.lstatSync(OUT);
+} catch {}
+if (outStat && !outStat.isDirectory())
+  refuse(`<outdir> ${OUT} exists and is not a directory.`);
+
+// The marketplace root is the repository root the bundle is published from, and
+// the bundle must sit strictly inside it. Compared by real path: a root or a
+// parent of <outdir> that is a link would otherwise make the string comparison
+// say "inside" for a directory that is somewhere else, or "outside" for one
+// that is not. A root equal to <outdir> would have its contents deleted by the
+// copy step below, and one outside it would give the marketplace entry a `..`
+// path, which Claude Code's validator rejects. Only a relative path that is
+// exactly `..` or starts with `../` leaves the root: a directory that is merely
+// named `..x` is inside it.
+const mrootAt = process.argv.indexOf("--marketplace-root");
+let MROOT = null;
+let PLUGIN_SOURCE = null;
+if (mrootAt >= 0) {
+  const v = process.argv[mrootAt + 1];
+  if (!v || v.startsWith("--")) {
+    console.error(`--marketplace-root needs a directory\n${usage}`);
+    process.exit(2);
+  }
+  if (hasDotDot(v))
+    refuse(
+      `--marketplace-root ${v} contains a ".." segment; give a path without "..".`,
+    );
+  MROOT = realPathOf(path.resolve(v));
+  const rel = path.relative(MROOT, OUT);
+  if (
+    !rel ||
+    rel === ".." ||
+    rel.startsWith(".." + path.sep) ||
+    path.isAbsolute(rel)
+  )
+    refuse(
+      `--marketplace-root ${MROOT} must be a directory that contains <outdir> ${OUT}, ` +
+        `strictly inside it: the plugin is published from a subdirectory of its marketplace.`,
+    );
+  PLUGIN_SOURCE = "./" + rel.split(path.sep).join("/");
+}
+
+// legalese/legal-formalization-resources no longer carries a bundle: its
+// marketplace lists l4-computational-law from legalese/l4-ide `main`
+// (plugins/l4-computational-law; its PR #24), and Thomas ruled on 2026-12-18
+// that this generator must not update it. An <outdir> or a --marketplace-root in
+// a git clone of that repository, under any folder name, is refused before
+// anything is written. The test reads the clone's remotes, so a fork of it is
+// refused too; a copy that is not a git clone is not recognised.
+const RETIRED_HOST = "legal-formalization-resources";
+function inCloneOfRetiredHost(p) {
+  let dir = p;
+  while (!fs.existsSync(dir) && path.dirname(dir) !== dir)
+    dir = path.dirname(dir);
+  try {
+    return execFileSync("git", ["-C", dir, "remote", "-v"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).includes(RETIRED_HOST);
+  } catch {
+    return false;
+  }
+}
+for (const [what, dir] of [
+  ["<outdir>", OUT],
+  ["--marketplace-root", MROOT],
+])
+  if (dir && inCloneOfRetiredHost(dir))
+    refuse(
+      `${what} ${dir} is in a clone of legalese/${RETIRED_HOST}, which lists ` +
+        `l4-computational-law from legalese/l4-ide main and no longer carries a bundle; nothing was changed. ` +
+        `Change the plugin in legalese/l4-ide, under plugins/l4-computational-law on main.`,
+    );
+
+// An <outdir> that holds files is emptied only if it is a bundle this generator
+// wrote. "Looks like one" needs ALL THREE of: a plugin.json (either manifest)
+// whose `name` is the plugin's; a README.md whose first line is exactly the
+// title line the README template writes; and a line in it that starts with the
+// notice the template writes ("This directory is generated ..."). Each alone is
+// something other directories have: a host repository's root can hold a
+// plugin.json with this name, and a README can begin with these words. The two
+// README strings are the template's own constants, so the test and the text it
+// recognises cannot drift apart. A missing directory, an empty one, and one
+// that holds nothing but `.git` (a fresh clone of an empty repository) have
+// nothing to lose and are accepted.
+//
+// An l4-ide checkout carries the same plugin.json, so that test alone would
+// take one for a bundle; it also holds this file, which a bundle does not
+// (nothing cites it), so that is what rules it out.
+const BUNDLE_NAME = "l4-computational-law";
+const BUNDLE_TITLE = "# L4 Computational Law — plugin bundle";
+const BUNDLE_NOTICE =
+  "**This directory is generated. Do not edit it by hand.**";
+function looksLikeEarlierBundle(dir) {
+  const named = ["plugin.json", ".claude-plugin/plugin.json"].some((f) => {
+    try {
+      return (
+        JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).name ===
+        BUNDLE_NAME
+      );
+    } catch {
+      return false;
+    }
+  });
+  let titled = false;
+  let noticed = false;
+  let fd;
+  try {
+    fd = fs.openSync(path.join(dir, "README.md"), "r");
+    const buf = Buffer.alloc(8192);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    const lines = buf.toString("utf8", 0, n).split("\n");
+    titled = lines[0] === BUNDLE_TITLE;
+    noticed = lines.some((l) => l.startsWith(BUNDLE_NOTICE));
+  } catch {
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  return named && titled && noticed;
+}
+if (outStat) {
+  const held = fs.readdirSync(OUT).filter((e) => e !== ".git");
+  const sourceTree = fs.existsSync(
+    path.join(OUT, "etc", "build-plugin-bundle.mjs"),
+  );
+  if (held.length && (sourceTree || !looksLikeEarlierBundle(OUT)))
+    refuse(
+      `<outdir> ${OUT} holds ${held.length} entr${held.length === 1 ? "y" : "ies"} (${held.slice(0, 4).join(", ")}${held.length > 4 ? ", ..." : ""}) ` +
+        (sourceTree
+          ? `and is an l4-ide checkout (it holds etc/build-plugin-bundle.mjs), not a bundle. `
+          : `and is not a bundle this generator wrote: that needs a plugin.json named ${BUNDLE_NAME}, ` +
+            `a README.md whose first line is "${BUNDLE_TITLE}", and a line there starting "${BUNDLE_NOTICE}". `) +
+        `The generator empties <outdir> and keeps nothing in it but .git. Name an empty or missing directory, or a bundle it generated.`,
+    );
+}
+
+// The marketplace files are read, parsed and merged here, not where they are
+// written: a malformed file must stop the run before <outdir> is emptied, not
+// after it and after the first marketplace file has been replaced. The merged
+// text is written later, in the manifests section.
+function mergeMarketplace(file, ours) {
+  let stat = null;
+  try {
+    stat = fs.statSync(file);
+  } catch {}
+  if (!stat) return ours;
+  if (!stat.isFile())
+    refuse(
+      `${file} is a ${stat.isDirectory() ? "directory" : "special file"}, not a marketplace file; nothing was changed.`,
+    );
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (e) {
+    refuse(`${file} cannot be read (${e.message}); nothing was changed.`);
+  }
+  let existing;
+  try {
+    existing = JSON.parse(text);
+  } catch (e) {
+    refuse(`${file} is not valid JSON (${e.message}); nothing was changed.`);
+  }
+  if (!existing || typeof existing !== "object" || Array.isArray(existing))
+    refuse(`${file} does not hold a JSON object; nothing was changed.`);
+  if (existing.plugins !== undefined && !Array.isArray(existing.plugins))
+    refuse(
+      `${file} has a "plugins" value that is not a list; nothing was changed.`,
+    );
+  if (
+    (existing.plugins ?? []).some(
+      (p) => !p || typeof p !== "object" || Array.isArray(p),
+    )
+  )
+    refuse(
+      `${file} has an entry in "plugins" that is not an object; nothing was changed.`,
+    );
+  const placed = new Set();
+  const plugins = (existing.plugins ?? []).map((p) => {
+    const m = ours.plugins.find((q) => q.name === p.name);
+    if (m) placed.add(m.name);
+    return m ?? p;
+  });
+  for (const m of ours.plugins) if (!placed.has(m.name)) plugins.push(m);
+  return { ...existing, plugins };
+}
+const marketplaceWrites = []; // [file, text], written in the manifests section
+if (MROOT) {
+  const mkt = JSON.parse(
+    fs.readFileSync(path.join(REPO, ".claude-plugin/marketplace.json"), "utf8"),
+  );
+  const mine = {
+    ...mkt,
+    plugins: (mkt.plugins ?? []).map(({ version, ...entry }) =>
+      entry.name === BUNDLE_NAME ? { ...entry, source: PLUGIN_SOURCE } : entry,
+    ),
+  };
+  for (const dest of [
+    ".claude-plugin/marketplace.json",
+    ".github/plugin/marketplace.json",
+  ]) {
+    const file = path.join(MROOT, dest);
+    marketplaceWrites.push([
+      file,
+      JSON.stringify(mergeMarketplace(file, mine), null, 2) + "\n",
+    ]);
+  }
+}
 
 if (!SKILLS.some((s) => s.name === "writing-l4-rules")) {
   throw new Error(
@@ -122,12 +407,13 @@ for (const f of skillFiles) {
 }
 
 // --- copy -------------------------------------------------------------------
-// Clear the bundle's CONTENTS but keep `.git`. The bundle is meant to be a
-// published repository whose history is the record of what shipped when, and
+// Clear the bundle's CONTENTS but keep `.git`. The bundle was once a published
+// repository of its own, whose history is the record of what shipped when, and
 // an earlier version of this line removed the directory whole -- silently
 // deleting that history on the next build, which is how the first bundle repo
 // lost its initial commit. Preserving it is what makes "regenerate, then
-// commit the diff" a workable publish model.
+// commit the diff" a workable publish model. Only <outdir> is cleared, never
+// the marketplace root above it.
 fs.mkdirSync(OUT, { recursive: true });
 for (const e of fs.readdirSync(OUT)) {
   if (e === ".git") continue;
@@ -385,6 +671,33 @@ esac
 `;
 }
 
+// Claude Code starts a language server from `.lsp.json` at the plugin root.
+// Each server config is a strict object: an unknown key, or a missing
+// `extensionToLanguage`, and no server is loaded, which `claude plugin
+// validate` does not report (measured on Claude Code 2.1.352, 2026-12-17).
+// The command is a launcher and not a bare `jl4-lsp`, because the installer
+// links the binary into ~/.local/bin and leaves PATH alone, and Claude Code
+// answered "Executable not found in $PATH" for the bare name without it.
+const LSP_CONFIG = {
+  l4: {
+    command: "${CLAUDE_PLUGIN_ROOT}/scripts/jl4-lsp.sh",
+    extensionToLanguage: { ".l4": "l4" },
+  },
+};
+
+const LSP_LAUNCHER = `#!/bin/sh
+# Start jl4-lsp for this plugin's .lsp.json.
+#
+# GENERATED. install-l4.sh links jl4-lsp into ~/.local/bin (or $L4_PREFIX/bin)
+# and leaves PATH alone, so look there first and on PATH second.
+lsp="\${L4_PREFIX:-$HOME/.local}/bin/jl4-lsp"
+[ -x "$lsp" ] || lsp=$(command -v jl4-lsp) || {
+  echo "jl4-lsp was not found in \${L4_PREFIX:-~/.local}/bin or on PATH: run scripts/install-l4.sh from this plugin." >&2
+  exit 127
+}
+exec "$lsp" "$@"
+`;
+
 const relSpec = process.argv.includes("--l4-release")
   ? process.argv[process.argv.indexOf("--l4-release") + 1] || "latest"
   : null;
@@ -395,6 +708,13 @@ if (relSpec) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, installerScript(rel));
     fs.chmodSync(dest, 0o755);
+    const launcher = path.join(OUT, "scripts/jl4-lsp.sh");
+    fs.writeFileSync(launcher, LSP_LAUNCHER);
+    fs.chmodSync(launcher, 0o755);
+    fs.writeFileSync(
+      path.join(OUT, ".lsp.json"),
+      JSON.stringify(LSP_CONFIG, null, 2) + "\n",
+    );
     if (!quiet)
       console.log(
         `l4 binary   : scripts/install-l4.sh pinned to ${rel.tag} (${Object.keys(rel.checksums).length} platform digests embedded)`,
@@ -437,17 +757,29 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 // entry's `source`, and the plugin's `version`, which is dropped from both
 // plugin manifests and from the marketplace entry.
 //
-// `source`: the bundle is its own marketplace, with the plugin at its root, so
-// .claude-plugin/marketplace.json says "./" and Claude Code installs from the
-// clone it already made to read the marketplace. A `github` source made it
-// clone a second time, over SSH with no HTTPS retry (Claude Code 2.1.345), so
-// by default anyone without a GitHub SSH key could not install.
-// Every entry with a repo is taken to be this plugin; an entry for a plugin
-// hosted elsewhere would have to be excluded.
-// .github/plugin/marketplace.json, which Copilot CLI reads in preference,
-// keeps the `github` source, naming wherever this bundle is published:
-// Copilot's docs show no relative path to a repository root, and nobody has
-// tried one.
+// `source`: the bundle is published from a subdirectory of the repository that
+// holds its marketplace (--marketplace-root), so this plugin's entry gets the
+// relative path from that root as its source,
+// "./plugins/l4-computational-law" for instance,
+// and Claude Code installs from the clone it already made to read the
+// marketplace. A `github` source made it clone a second time, over SSH with no
+// HTTPS retry (Claude Code 2.1.345), so by default anyone without a GitHub SSH
+// key could not install. Claude Code's marketplace reference gives a relative
+// path as the source for a plugin inside the marketplace's own repository
+// (https://code.claude.com/docs/en/plugins/marketplace-reference.md#relative-path-plugin-source).
+// This plugin's entry is found by its name. l4-ide's own entry fetches the
+// published bundle from legal-formalization-resources, so its source is not
+// one the published repository's marketplace can use.
+// .github/plugin/marketplace.json, which Copilot CLI reads in preference, is
+// written beside it with the same relative source: GitHub's page on creating a
+// plugin marketplace gives `./plugins/frontend-design` as an example source.
+// Nobody has run Copilot CLI against it.
+//
+// The marketplace files are MERGED: an entry whose `name` matches is replaced
+// where it stands, other entries and the file's own `name`, `owner` and
+// `metadata` are kept, so a second plugin added to the marketplace later
+// survives a regeneration of this one. A file that does not exist yet is
+// written whole from l4-ide's .claude-plugin/marketplace.json.
 //
 // `version`: Claude Code detects an update by comparing versions: the
 // manifest's, else the marketplace entry's, else the commit
@@ -457,8 +789,6 @@ const mb = (n) => (n / 1024 / 1024).toFixed(2);
 // kept their old skill text. This fails silently, so do not add it back. The
 // manifests in this repo keep theirs, because main-tag.yml reads it to version
 // the release zip.
-const PUBLISH_REPO = process.env.L4_PLUGIN_REPO || "legalese/l4-plugin";
-
 for (const f of [
   "plugin.json",
   ".claude-plugin/plugin.json",
@@ -492,28 +822,11 @@ if (fs.existsSync(pluginMd)) {
   );
 }
 
-const mkt = JSON.parse(
-  fs.readFileSync(path.join(REPO, ".claude-plugin/marketplace.json"), "utf8"),
-);
-for (const entry of mkt.plugins ?? []) {
-  delete entry.version;
-  if (entry.source && entry.source.repo) entry.source.repo = PUBLISH_REPO;
-}
-const claudeMkt = {
-  ...mkt,
-  plugins: (mkt.plugins ?? []).map((entry) =>
-    entry.source?.repo ? { ...entry, source: "./" } : entry,
-  ),
-};
-for (const [dest, manifest] of [
-  [".claude-plugin/marketplace.json", claudeMkt],
-  [".github/plugin/marketplace.json", mkt],
-]) {
-  fs.mkdirSync(path.join(OUT, path.dirname(dest)), { recursive: true });
-  fs.writeFileSync(
-    path.join(OUT, dest),
-    JSON.stringify(manifest, null, 2) + "\n",
-  );
+const marketplaceFiles = [];
+for (const [file, text] of marketplaceWrites) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  marketplaceFiles.push(file);
 }
 
 let headSha = "unknown";
@@ -525,26 +838,27 @@ try {
 
 fs.writeFileSync(
   path.join(OUT, "README.md"),
-  `# L4 Computational Law — plugin bundle
+  `${BUNDLE_TITLE}
 
 > ## ⚠️ Experimental prototype
 >
-> This repository is an experiment in packaging the L4 authoring skill so it can
+> This directory is an experiment in packaging the L4 authoring skill so it can
 > be used **outside** the [l4-ide](https://github.com/legalese/l4-ide) monorepo,
-> whose plugin install otherwise resolves to a 289 MB clone to deliver half a
-> megabyte of skill.
+> whose plugin install otherwise resolves to a clone of the whole l4-ide
+> monorepo to deliver the skills and the files they cite.
 >
 > It has **not been through architectural review**. It is not a supported
 > product, it carries no compatibility promise, and it may be **moved, renamed,
-> restructured or deleted without notice or deprecation period**. The upstream
-> decision about whether the plugin should live in its own repository at all has
-> not been taken.
+> restructured or deleted without notice or deprecation period**. It is
+> published from the \`plugins/l4-computational-law/\` directory of
+> [legalese/legal-formalization-resources](https://github.com/legalese/legal-formalization-resources),
+> not from a repository of its own.
 >
 > If you depend on anything here, vendor it: take a copy, pin a commit, and do
 > not assume this URL resolves next month. The skill itself is stable and lives
 > in l4-ide; it is only this *packaging* that is provisional.
 
-**This directory is generated. Do not edit it by hand.** Every file here was
+${BUNDLE_NOTICE} Every file here was
 copied out of [legalese/l4-ide](https://github.com/legalese/l4-ide) by
 \`etc/build-plugin-bundle.mjs\`; edits made here are lost on the next build.
 Change a skill in l4-ide under \`skills/\` and rebuild.
@@ -580,16 +894,24 @@ than itself does not report a version mismatch; it fails as cascading
 | cited material | ${carried.length} files |
 | cited but NOT carried | ${fromRuntime.length} standard-library files |
 | bundle | ${mb(skillBytes + bytes)} MB |
-| the repo it came from | 289 MB packed |
+| the repo it came from | the whole l4-ide monorepo |
 
 That last row is the reason this bundle exists: installing the plugin used to
-mean cloning the whole monorepo to deliver half a megabyte of skill.
+mean cloning the whole monorepo to deliver the skills and the files they cite.
 `,
 );
 
 // --- report -----------------------------------------------------------------
 if (!quiet) {
   console.log(`bundle root : ${OUT}`);
+  if (MROOT)
+    console.log(
+      `marketplace : ${marketplaceFiles.length} manifest(s) under ${MROOT}, plugin source ${PLUGIN_SOURCE}`,
+    );
+  else
+    console.log(
+      `marketplace : none written (no --marketplace-root); the bundle has no marketplace file`,
+    );
   console.log(`skill       : ${skillFiles.length} files, ${mb(skillBytes)} MB`);
   console.log(`cited files : ${carried.length} carried, ${mb(bytes)} MB`);
   if (fromRuntime.length)

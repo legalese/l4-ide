@@ -2399,7 +2399,7 @@ dateBuiltin ctx e nm args = case (nm, args) of
   ("YMD", [y, m, d])
     | Just (yi, mi, di) <- (,,) <$> litInt y <*> litInt m <*> litInt d ->
         Just . pure $
-          if validYMD yi (fromInteger mi) (fromInteger di)
+          if validYMD yi mi di
             then ELit (LDate yi (fromInteger mi) (fromInteger di))
             else EImpossible (Just ("YMD refused an out-of-range date: " <> tshow yi <> "-"
                                     <> tshow mi <> "-" <> tshow di))
@@ -2424,7 +2424,10 @@ dateBuiltin ctx e nm args = case (nm, args) of
     Lit _ (NumericLit _ v) | denominator v == 1 -> Just (numerator v)
     _ -> Nothing
 
-validYMD :: Integer -> Int -> Int -> Bool
+-- | A year, month and day that make a date. The month and the day are Integers
+-- here, and become the Ints of 'LDate' only once this has said yes: 'fromInteger'
+-- to an Int wraps modulo 2^64, so a month of 2^64 + 3 narrowed first was March.
+validYMD :: Integer -> Integer -> Integer -> Bool
 validYMD y m d = m >= 1 && m <= 12 && d >= 1 && d <= daysIn m
  where
   leap = (y `mod` 4 == 0 && y `mod` 100 /= 0) || y `mod` 400 == 0

@@ -1,0 +1,24 @@
+-- A rule named `initial`, which is also the name of every state graph's start
+-- state, that hands over to `step`; and `other`, which has nothing to do with
+-- either. `l4 export bpmn` with no --rule must see two roots and refuse. It
+-- used to see `initial` as handed over to (some graph has a state called
+-- "initial") and export `other`, silently. The assertions are in
+-- jl4/tests-cli/Main.hs.
+
+DECLARE Step IS ONE OF
+    `pay`
+    `deliver`
+    `file`
+
+GIVETH A DEONTIC NUMBER Step
+`initial` MEANS
+    PARTY 1 MUST `pay` WITHIN 3
+    HENCE `step`
+
+GIVETH A DEONTIC NUMBER Step
+`step` MEANS
+    PARTY 2 MUST `deliver` WITHIN 3
+
+GIVETH A DEONTIC NUMBER Step
+`other` MEANS
+    PARTY 3 MUST `file` WITHIN 3

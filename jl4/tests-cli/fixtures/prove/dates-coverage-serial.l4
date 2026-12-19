@@ -1,0 +1,8 @@
+-- `l4 coverage` still refuses DATE_SERIAL, and nothing else in this file reads a day number or
+-- holds a DATE input, so that removing it from the list the shared lowering refuses by name would
+-- show. (DATE_FROM_DMY is refused by the same list; the date it makes is what DATE_SERIAL reads.)
+IMPORT daydate
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`ser only` n MEANS n AT LEAST 1 AND DATE_SERIAL (DATE_FROM_DMY 1 1 2000) AT LEAST 1

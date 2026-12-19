@@ -79,6 +79,7 @@ import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
@@ -356,6 +357,33 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 -- @etc\/check-corpus-goldens.mjs@), so it ships no @tests\/@ directory.
 captionFixture :: FilePath
 captionFixture = fixtureDir </> "state-graph-captions.l4"
+
+-- | A rule that hands over to a rule whose body is a @CONSIDER@ over an input
+-- the first act bound, a second @CONSIDER@ with a constructor that has a field
+-- and an @OTHERWISE@, and a boolean @CONSIDER@ that is no rule. A CLI fixture
+-- for the reason 'captionFixture' is one.
+considerFixture :: FilePath
+considerFixture = fixtureDir </> "state-graph-consider.l4"
+
+-- | A decision and a CONSIDER that sends the process back to it. See the fixture.
+loopBackFixture :: FilePath
+loopBackFixture = fixtureDir </> "bpmn-loop-back.l4"
+
+-- | A CONSIDER with an arm shadowed by an earlier arm. See the fixture.
+shadowedFixture :: FilePath
+shadowedFixture = fixtureDir </> "state-graph-consider-shadowed.l4"
+
+-- | Rules named like a state graph's own start state: see the fixtures. A rule
+-- is handed over to by identity, and not because a state shares its name.
+rootInitialFixture, rootInitialOnlyFixture, rootAndLoopFixture :: FilePath
+rootInitialFixture = fixtureDir </> "bpmn-root-initial.l4"
+rootInitialOnlyFixture = fixtureDir </> "bpmn-root-initial-only.l4"
+rootAndLoopFixture = fixtureDir </> "bpmn-root-and-loop.l4"
+
+-- | A rule that starts a process and a @CONSIDER@ rule it hands over to: two
+-- regulative rules, one of which no other rule reaches. See the fixture.
+considerRootFixture :: FilePath
+considerRootFixture = fixtureDir </> "state-graph-consider-root.l4"
 
 -- | A module whose first line is an annotation this version does not know.
 -- A CLI fixture because what is under test is the exit status and the one
@@ -985,6 +1013,10 @@ nlgOwnLineSectionGivenFixture = fixtureDir </> "nlg-own-line-section-given.l4"
 renderMeaningFixture :: FilePath
 renderMeaningFixture = fixtureDir </> "render-meaning.l4"
 
+-- Dates written with a month or a day too large to be one, beside dates that are.
+dateLiteralWideFixture :: FilePath
+dateLiteralWideFixture = fixtureDir </> "date-literal-wide.l4"
+
 -- Rules whose rendering needs the renderer's own connecting words.
 renderHebrewWordsFixture :: FilePath
 renderHebrewWordsFixture = fixtureDir </> "render-hebrew-words.l4"
@@ -1061,9 +1093,32 @@ renderMixfixNestedFixture = fixtureDir </> "render-mixfix-nested.l4"
 renderSectionGivenBlanksFixture :: FilePath
 renderSectionGivenBlanksFixture = fixtureDir </> "render-section-given-blanks.l4"
 
+-- Inputs of several types, and one rule with a Hebrew wording (smucclaw/l4-ide#1156).
+renderInputTypesFixture :: FilePath
+renderInputTypesFixture = fixtureDir </> "render-input-types.l4"
+
+-- FULFILLED as a result that ends a sentence (smucclaw/l4-ide#1165).
+renderFulfilledFixture :: FilePath
+renderFulfilledFixture = fixtureDir </> "render-fulfilled.l4"
+-- A %slot% that names a constant with an @nlg wording (smucclaw/l4-ide#1142).
+renderConstantSlotFixture, renderConstantSlotHebrewFixture :: FilePath
+renderConstantSlotFixture       = fixtureDir </> "render-constant-slot.l4"
+renderConstantSlotHebrewFixture = fixtureDir </> "render-constant-slot-he.l4"
+
+-- An act's wording, and a lead-in, that name a constant of an imported file
+-- (smucclaw/l4-ide#1142, #1152).
+renderConstantActFixture, renderConstantActLib :: FilePath
+renderConstantActFixture = fixtureDir </> "render-constant-act.l4"
+renderConstantActLib     = fixtureDir </> "render-constant-act-lib.l4"
+
 -- An obligation whose action is an input.
 regulativeActionParamSource :: FilePath
 regulativeActionParamSource = "examples/ok/regulative-action-param-reference.l4"
+
+-- An input's @nlg wording where the input is the condition of an IF or a BRANCH
+-- (smucclaw/l4-ide#1143).
+renderConditionGlossFixture :: FilePath
+renderConditionGlossFixture = fixtureDir </> "render-condition-gloss.l4"
 
 -- An EVERY under RAND and ROR.
 everyRandSource :: FilePath
@@ -1122,6 +1177,14 @@ renderHoleAndClause = fixtureDir </> "render-hole-and-clause.l4"
 renderLedgerWriteOperand :: FilePath
 renderLedgerWriteOperand = fixtureDir </> "render-ledger-write-operand.l4"
 
+-- A rule's @nlg that ends in a comma or a colon, a lead-in (smucclaw/l4-ide#1144).
+renderLeadInFixture :: FilePath
+renderLeadInFixture = fixtureDir </> "render-lead-in.l4"
+
+-- The same rules, imported.
+renderLeadInImporterFixture :: FilePath
+renderLeadInImporterFixture = fixtureDir </> "render-lead-in-importer.l4"
+
 -- Which rule a HENCE or LEST belongs to (smucclaw/l4-ide#1068).
 lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest :: FilePath
 lestLayoutRepro = fixtureDir </> "lest-layout-1068.l4"
@@ -1139,11 +1202,23 @@ clauseLayoutRecord = fixtureDir </> "clause-layout-1074-record.l4"
 clauseLayoutSecondLest :: FilePath
 clauseLayoutSecondLest = fixtureDir </> "clause-layout-1074-second-lest.l4"
 
+-- An act's constructor with its own @nlg, with and without fields (smucclaw/l4-ide#1152).
+renderActWordingFixture :: FilePath
+renderActWordingFixture = fixtureDir </> "render-act-wording.l4"
+
 -- Library sentences at a call site, and library aliases used at two types.
 nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting :: FilePath
 nlgLibraryWording    = fixtureDir </> "nlg-library-wording.l4"
 libraryAliasTwoTypes = fixtureDir </> "library-alias-two-types.l4"
 renderDeepNesting = fixtureDir </> "render-deep-nesting.l4"
+
+-- A sentence that leaves an input out on purpose, `%_name%` (smucclaw/l4-ide#1149).
+renderAlikeFixture :: FilePath
+renderAlikeFixture = fixtureDir </> "render-alike.l4"
+
+renderOmitInputFixture, renderOmitInputHebrewFixture :: FilePath
+renderOmitInputFixture       = fixtureDir </> "render-omit-input.l4"
+renderOmitInputHebrewFixture = fixtureDir </> "render-omit-input-he.l4"
 
 nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload :: FilePath
 nlgOwnerMain     = fixtureDir </> "nlg-owner-main.l4"
@@ -1268,6 +1343,7 @@ runSuite = do
          , Explore.fixtures
          , RunImported.fixtures
          , SiblingReads.fixtures
+         , BreachText.fixtures
          , DatedTrace.fixtures
          , WithOverride.fixtures
          , Budgets.fixtures
@@ -1347,21 +1423,27 @@ coreFixtures =
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
   , nlgHeadPlacementSource, placementReadme, nlgOwnLineSectionGivenFixture
-  , renderMeaningFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
+  , renderMeaningFixture, dateLiteralWideFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
   , renderBrokenImportFixture, renderBrokenImportLib, renderHebrewWordsFixture
   , renderSectionGivenEvalFixture, sectionGivenBridgeSource
   , sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain
   , sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid
   , sectionGivenImportContractChain, sectionGivenImportContractUnset
-  , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture
+  , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
+  , renderFulfilledFixture
+  , renderConstantSlotFixture, renderConstantSlotHebrewFixture
+  , renderConstantActFixture, renderConstantActLib
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
   , nlgTransTop, nlgTransMid, nlgTransDeep
+  , renderConditionGlossFixture
   , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
   , nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
+  , renderActWordingFixture
   , slotScope, slotScopeSentence, renderHoleAndClause, renderLedgerWriteOperand
+  , renderLeadInFixture
   , clauseLayoutOutside
   , lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest
   , clauseLayoutHeadline, clauseLayoutRecord
@@ -1377,6 +1459,7 @@ coreFixtures =
   , evalUndeterminedFixture
   , evalAliasLoopFixture, evalAliasLoopListFixture, evalAliasCycleFixture
   , refTrailingFixture, batchSingleObjectJson
+  , renderOmitInputFixture, renderOmitInputHebrewFixture, renderAlikeFixture
   , batchBlankFixture, batchBlankCsv, batchBlankIncomeCsv, batchEscapeCellsCsv
   ]
 
@@ -4423,6 +4506,122 @@ spec bin = do
       -- back quote in a string literal silently defeated the wrap for
       -- everything after it and the box grew with no diagnostic.
       sout `shouldSatisfy` ("after\\nit" `isInfixOf`)
+
+    -- A hand-over into a rule whose body is a @CONSIDER@. Until 2026-12-14
+    -- such a rule was no rule, so the @HENCE@ into it drew a dead-end state
+    -- called @HENCE of ...@ and the map stopped there; measured on this very
+    -- fixture, which draws two graphs with such a stub and none of the
+    -- @after ...@ ones on that binary.
+    it "follows a hand-over through a CONSIDER, one arrow per WHEN arm" $ do
+      Output code sout _ <- runL4 bin ["state-graph", considerFixture]
+      code `shouldBe` ExitSuccess
+
+      -- Four rules are rules; the boolean @CONSIDER@ beside them is not.
+      countInfix "digraph {" sout `shouldBe` 4
+      sout `shouldSatisfy` ("the direction ends the matter" `notInfixOf`)
+
+      -- No dead-end stub: the @HENCE@ into `after the direction` and the one
+      -- into `after the order` both reach their rule's own junction.
+      sout `shouldSatisfy` ("HENCE of" `notInfixOf`)
+      sout `shouldSatisfy` ("CONSIDER: ONE OF" `isInfixOf`)
+
+      -- Each arm says which value takes it. A constructor with a field is
+      -- named by the constructor alone, and the @OTHERWISE@ arm by the
+      -- negation of the arms above it.
+      sout `shouldSatisfy` ("IF d IS dismiss" `isInfixOf`)
+      sout `shouldSatisfy` ("IF d IS `refer back`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS `remit to`" `isInfixOf`)
+      sout `shouldSatisfy` ("IF o IS withdraw" `isInfixOf`)
+      sout `shouldSatisfy` ("IF NOT (o IS `remit to`) AND NOT (o\\nIS withdraw)" `isInfixOf`)
+
+    -- The same rule through the BPMN export. The inheritance is the point: the
+    -- graph is what the exporter reads, so a @CONSIDER@ comes out as the
+    -- exclusive gateway an @IF@ does, with its guards on the flows.
+    it "exports a CONSIDER as an exclusive gateway with a guard on each flow" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerFixture, "--rule", "after the order"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+      sout `shouldSatisfy` ("parallelGateway" `notInfixOf`)
+      sout `shouldSatisfy` (">o IS `remit to`</bpmn:conditionExpression>" `isInfixOf`)
+      sout `shouldSatisfy` (">o IS withdraw</bpmn:conditionExpression>" `isInfixOf`)
+
+    -- N3 of the review of 2c64a4b8fe. Making a CONSIDER a rule gave a file that
+    -- had one regulative rule a second, and `l4 export bpmn FILE` with no
+    -- --rule then exited 1 where it had exported: a regression for a script.
+    -- The default is the one rule no other rule of the file hands over to.
+    it "exports the one rule nothing hands over to when no --rule is given" $ do
+      Output code sout _ <- runL4 bin ["export", "bpmn", considerRootFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_process" `isInfixOf`)
+      -- it is the whole process, the CONSIDER's gateway included
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
+
+    it "still asks for --rule when no rule, or several, is a root" $ do
+      -- A loop through the CONSIDER fixture's four rules: each is handed over
+      -- to by another, so none is a root.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", considerFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- Two rules that nothing hands over to.
+      Output code2 _ serr2 <- runL4 bin ["export", "bpmn", captionFixture]
+      code2 `shouldNotBe` ExitSuccess
+      serr2 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+
+    -- R3 of the second review of the CONSIDER change. Which rule is handed over
+    -- to was decided by comparing state names with rule names, and every graph
+    -- starts in a state named `initial`.
+    it "decides which rule is handed over to by the rule, not by a state's name" $ do
+      -- `initial` hands over to `step`; `other` is unrelated: two roots.
+      Output code1 _ serr1 <- runL4 bin ["export", "bpmn", rootInitialFixture]
+      code1 `shouldNotBe` ExitSuccess
+      serr1 `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      -- without `other`, `initial` is the one root and draws `step` inside it
+      Output code2 sout2 _ <- runL4 bin ["export", "bpmn", rootInitialOnlyFixture]
+      code2 `shouldBe` ExitSuccess
+      sout2 `shouldSatisfy` ("Process_initial" `isInfixOf`)
+
+    -- R2 of the second review: the default may never export a process that
+    -- leaves another rule out. A loop of rules has no root, so a file with one
+    -- unrelated rule beside a loop has exactly one root, and its process
+    -- would silently drop the loop.
+    it "does not default to a root whose process leaves another rule out" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", rootAndLoopFixture]
+      code `shouldNotBe` ExitSuccess
+      -- all three rules are named, so --rule can pick any of them
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      for_ ["`payment`", "`question`", "`reply`"] \r ->
+        serr `shouldSatisfy` (r `isInfixOf`)
+
+    -- R4 of the second review. The shadowed arm was drawn, and the dominators
+    -- said every path to BREACH passes through an arm whose guard contradicts
+    -- itself, for a rule that cannot breach.
+    it "--dominators does not name an arm that can never run" $ do
+      Output code sout _ <- runL4 bin ["state-graph", "--dominators", shadowedFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("AND o IS `remit to` `the Chair`" `notInfixOf`)
+      -- and the same for a list: `h FOLLOWED BY t` already matches every
+      -- non-empty list, so `h FOLLOWED BY EMPTY` after it never runs
+      sout `shouldSatisfy` ("FOLLOWED BY EMPTY" `notInfixOf`)
+      -- the shadowed arm was the only way to BREACH, so there is none to ask about
+      sout `shouldSatisfy` ("BREACH" `notInfixOf`)
+
+    -- N6 of the third review. A module whose rules hand over to each other in a
+    -- loop (a CONSIDER that says `refer back`) has no root, so it needs --rule;
+    -- on the base it had one rule and exported without. Refusing beats guessing
+    -- which of the two is the process, so this pins the refusal, its message,
+    -- and that --rule gets the process back.
+    it "asks for --rule when a CONSIDER sends the process back to its start, and --rule exports it" $ do
+      Output code _ serr <- runL4 bin ["export", "bpmn", loopBackFixture]
+      code `shouldNotBe` ExitSuccess
+      serr `shouldSatisfy` ("This module has 2 regulative rules" `isInfixOf`)
+      serr `shouldSatisfy` ("Pass --rule NAME" `isInfixOf`)
+      serr `shouldSatisfy` ("`the review`" `isInfixOf`)
+      serr `shouldSatisfy` ("`after the review`" `isInfixOf`)
+      Output code' sout _ <- runL4 bin ["export", "bpmn", loopBackFixture, "--rule", "the review"]
+      code' `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Process_the_review" `isInfixOf`)
+      -- the CONSIDER is inside it, as the gateway the loop goes back through
+      sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
 
   describe "l4 batch" $ do
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
@@ -7674,11 +7873,385 @@ spec bin = do
     -- A section GIVEN is unstable's way to write what main writes as an ASSUME,
     -- and #803 opens a document with what it takes as given. The checker's
     -- ASSUMEs for the section are stripped, so the section states its inputs.
-    it "states a section GIVEN's inputs as taken as given" $ do
+    -- An input is declared by its type and answered for each case, so each line
+    -- carries its type and the lead does not say the input holds (#1156).
+    it "states a section GIVEN's inputs as supplied for each case, with their types" $ do
       Output code sout _ <- runL4 bin ["render", "--format", "text", renderSectionGivenBlanksFixture]
       code `shouldBe` ExitSuccess
       filter (/= '\r') sout `shouldSatisfy`
-        ("The following are taken as given:\n\n1. Age.\n\n2. Income." `isInfixOf`)
+        ("The following are supplied for each case:\n\n1. Age (number).\n\n2. Income (number)." `isInfixOf`)
+
+    -- A built-in type is said in brackets; a record, a predicate written with
+    -- arguments, a function and a type variable keep their bare name.
+    it "puts a built-in type in brackets after an input, and leaves a record and a predicate bare" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderInputTypesFixture]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("1. The person is a body corporate (yes or no)." `isInfixOf`)
+      out `shouldSatisfy` ("2. The person's names (list of text)." `isInfixOf`)
+      out `shouldSatisfy` ("3. The person's age in years (number, if any)." `isInfixOf`)
+      out `shouldSatisfy` ("4. The applicant." `isInfixOf`)
+      out `shouldSatisfy` ("5. The person's scores." `isInfixOf`)
+      out `shouldSatisfy` ("6. N is licensed." `isInfixOf`)
+
+    -- The lead and the type words are the renderer's, so --lang he translates them
+    -- once the module has any Hebrew wording. "list of" read "the list" before.
+    it "says the lead and a list's type in Hebrew when the module has Hebrew wording" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderInputTypesFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\1500\1492\1500\1503 \1492\1504\1514\1493\1504\1497\1501 \1492\1504\1502\1505\1512\1497\1501 \1489\1499\1500 \1502\1511\1512\1492 \1493\1502\1511\1512\1492:" `isInfixOf`)
+      sout `shouldSatisfy` ("(\1512\1513\1497\1502\1492 \1513\1500 \1496\1511\1505\1496)" `isInfixOf`)
+
+  -- FULFILLED is a keyword of the language. A result of it ends the sentence with no
+  -- word of its own, so the text does not print the keyword, and the JSON form still
+  -- says the arm is fulfilled (smucclaw/l4-ide#1165).
+  describe "a result of FULFILLED in the text of a rule" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderFulfilledFixture]
+
+    it "reads an ELSE FULFILLED as no arm, so one branch left is a sentence" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["1. A conditional duty is: if the file is sensitive, Alpha must keep the file."] `isInfixOf`)
+
+    it "drops an OTHERWISE FULFILLED arm and keeps the other arms listed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "2. Several branches is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: Beta must send the notice." ] `isInfixOf`)
+
+    -- A HENCE FULFILLED is the default after every modal, and so is a LEST FULFILLED
+    -- after MAY, so the text says nothing of them. After MUST, SHANT and DO the
+    -- default of a LEST is BREACH, so a LEST FULFILLED there changes what happens
+    -- when the deadline passes, and the text says that nothing further is owed.
+    it "reads a HENCE FULFILLED as nothing, and a LEST FULFILLED after MAY" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["10. A permission that lapses provides that Alpha may keep the file within 30."] `isInfixOf`)
+
+    it "keeps a LEST FULFILLED after MUST, SHANT and DO, as nothing further is owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["3. A duty that ends either way provides that Alpha must keep the file within 30. Failing that, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["11. A prohibition that is waived provides that Alpha must not send the notice within 30. If that is done, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["12. A bare action that is waived provides that Alpha shall keep the file within 30. Failing that, nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    -- A condition or a case read out over results that all owe nothing suggests that
+    -- something is owed when it does not hold.
+    it "reads a CONSIDER, or nested IFs, whose every result is FULFILLED as nothing further owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["16. A consider that decides nothing means nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["17. Nested conditions that decide nothing means nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["19. Two results that owe nothing means nothing further is owed."] `isInfixOf`)
+
+    -- A value that matches no case stops the run, so "nothing further is owed" would
+    -- say more than the rule does.
+    it "lists the cases of a CONSIDER with no OTHERWISE, although each is FULFILLED" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "22. A consider with no otherwise depends on the role:"
+        , "    (a) If the role is Alpha: nothing further is owed;"
+        , "    (b) If the role is Beta: nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      lines (filter (/= '\r') nout) `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED`" `elem`)
+
+    -- Dropped, the last arm would leave a condition over results that owe nothing.
+    it "says a last arm that owes nothing where the other results are FULFILLED too" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "23. A last arm after an open consider is:"
+        , "    (a) If the file is sensitive: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (b) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "24. An otherwise after an open consider is:"
+        , "    (a) If the file is sensitive: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (b) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "    (b) Otherwise: nothing further is owed."
+        , ""
+        , "26. A ror of results that owe nothing means nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      lines (filter (/= '\r') nout) `shouldSatisfy` ("if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`" `elem`)
+
+    -- Kept, an arm that owes nothing just before the dropped one would name the one
+    -- case in which nothing is owed and pass over the rest.
+    it "leaves out, with a last arm that owes nothing, the arms just before it that do" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "27. An arm before an otherwise is: if the file is sensitive, Alpha must keep the file."
+        , ""
+        , "28. A case before an otherwise depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file."
+        , ""
+        , "29. Every arm but the first is: if the file is sensitive, Alpha must keep the file."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let nlg = lines (filter (/= '\r') nout)
+      nlg `shouldSatisfy` ("if `FALSE` then party `Alpha` must `send the notice` has " `elem`)
+      nlg `shouldSatisfy` ("consider the case distinctions of `Gamma` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
+
+    it "keeps such an arm where a later one owes something, or where the arm left last would owe nothing" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "30. An arm in the middle is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: nothing further is owed;"
+        , "    (c) Otherwise, if the file is sensitive: Beta must send the notice."
+        , ""
+        , "31. A last arm that owes something is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: nothing further is owed;"
+        , "    (c) Otherwise: Beta must send the notice."
+        , ""
+        , "32. An open consider before the last arm is:"
+        , "    (a) If the file is sensitive: Alpha must keep the file;"
+        , "    (b) Otherwise, if the sender is a party: depending on the role:"
+        , "        (i) If the role is Alpha: nothing further is owed;"
+        , "        (ii) If the role is Beta: nothing further is owed;"
+        , "    (c) Otherwise: nothing further is owed."
+        ] `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let nlg = lines (filter (/= '\r') nout)
+      nlg `shouldSatisfy` ("if `FALSE` then party `Alpha` must `keep the file` has  if `FALSE` then `FULFILLED` if `FALSE` then party `Beta` must `send the notice` has " `elem`)
+      -- With no OTHERWISE nothing is dropped, so no case is.
+      out `shouldSatisfy` (unlines
+        [ "34. Cases with no otherwise depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file;"
+        , "    (b) If the role is Beta: nothing further is owed."
+        ] `isInfixOf`)
+      nlg `shouldSatisfy` ("consider the case distinctions of `Beta` :  when `Alpha` has  then party `Alpha` must `keep the file` has . when `Beta` has  then `FULFILLED`" `elem`)
+
+    -- The text says "means" of a CONSIDER it does not read out.
+    it "gives a CONSIDER that owes nothing the text's connector in the JSON form" $ do
+      Output _ sout _ <- renderOf "json"
+      sout `shouldSatisfy` ("\"connector\":\"means\",\"heading\":\"a consider that decides nothing\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"connector\":\"is determined by\",\"heading\":\"a consider with no otherwise\"" `isInfixOf`)
+
+    it "leaves out a last arm that owes nothing at any depth" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["18. A last arm that decides nothing is: if the file is sensitive, Alpha must keep the file."] `isInfixOf`)
+
+    it "says FULFILLED in words inside the sentence of a contract in an expression" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["20. Results that owe nothing inside an expression means given due then if due is greater than 1 then nothing further is owed else party Alpha must keep the file has within due lest nothing further is owed and nothing further is owed."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["21. A case inside an expression means given who then consider the case distinctions of who: when Alpha has then party Alpha must keep the file has."] `isInfixOf`)
+      out `shouldSatisfy` (unlines ["33. An earlier case inside an expression means given who then consider the case distinctions of who: when Beta has then nothing further is owed. when Alpha has then party Alpha must keep the file has."] `isInfixOf`)
+      out `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    -- "nothing further is owed" has to reach the phrasebook as one phrase; read a
+    -- word at a time it came out half translated.
+    it "says it in Hebrew inside the sentence of a contract, in the text and in l4 nlg" $ do
+      let phrase = "\1513\1488\1501 \1500\1488 \1499\1503 \1488\1497\1503 \1495\1493\1489\1492 \1504\1493\1505\1508\1514"
+      Output _ sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderFulfilledFixture]
+      sout `shouldSatisfy` (phrase `isInfixOf`)
+      Output _ nout _ <- runL4 bin ["nlg", "--lang", "he", renderFulfilledFixture]
+      nout `shouldSatisfy` (phrase `isInfixOf`)
+
+    it "reads a ladder that owes nothing as FULFILLED alone in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let out = lines (filter (/= '\r') sout)
+      length (filter (== "`FULFILLED`") out) `shouldBe` 2
+      -- Two of the #EVALs are a MAY whose LEST owes nothing; one writes it bare and
+      -- one as a condition.
+      length (filter (== "party `Alpha` may `keep the file` has  within 30") out) `shouldBe` 2
+
+    it "keeps a LEST BREACH, which is the default, as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["13. A duty with its breach written out provides that Alpha must keep the file within 30. Failing that, the obligation is breached."] `isInfixOf`)
+
+    it "reads a condition whose every result is FULFILLED as nothing further owed" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["14. A condition that decides nothing means nothing further is owed."] `isInfixOf`)
+
+    it "leaves the row for FULFILLED out of a decision table, and keeps the other rows" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "7. A table of branches is:"
+        , "    | Condition                           | Result          |"
+        , "    |-------------------------------------|-----------------|"
+        , "    | the file is sensitive               | the first duty  |"
+        , "    | otherwise, if the sender is a party | the second duty |"
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "8. A table of cases depends on the role:"
+        , "    | the role | Result          |"
+        , "    |----------|-----------------|"
+        , "    | Alpha    | the first duty  |"
+        , "    | Beta     | the second duty |"
+        , "    | Gamma    | the first duty  |"
+        ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "9. A short consider depends on the role:"
+        , "    (a) If the role is Alpha: Alpha must keep the file."
+        ] `isInfixOf`)
+
+    it "says nothing further is owed where the sentence needs a result" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "4. A duty that is waived first is:"
+        , "    (a) If the file is sensitive: nothing further is owed;"
+        , "    (b) Otherwise: Alpha must keep the file." ] `isInfixOf`)
+
+    it "keeps FULFILLED in the JSON form, as it was" $ do
+      Output code sout _ <- renderOf "json"
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"text\":\"`FULFILLED`\"" `isInfixOf`)
+
+    -- A contract inside another expression is one sentence, which is the leaf of
+    -- the JSON form as well as the text, so the two leave out the same words.
+    it "leaves out a HENCE FULFILLED in the sentence of a contract inside an expression, in the text and in its JSON leaf" $ do
+      Output _ sout _ <- renderOf "text"
+      sout `shouldSatisfy` ("within due lest breach." `isInfixOf`)
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("within `due` lest breach\"" `isInfixOf`)
+
+    it "reads the same in Akoma Ntoso" $ do
+      Output _ sout _ <- renderOf "akn"
+      sout `shouldSatisfy` ("<p>is: if the file is sensitive, Alpha must keep the file.</p>" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("FULFILLED" `isInfixOf`))
+
+    it "leaves out an else, a hence, an other case and a MAY's lest that are FULFILLED in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      code `shouldBe` ExitSuccess
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` any ("if `TRUE` then party `Alpha` must `keep the file`" `isInfixOf`)
+      out `shouldSatisfy` ("party `Alpha` may `keep the file` has  within 30" `elem`)
+      out `shouldSatisfy` ("consider the case distinctions of `Alpha` :  when `Alpha` has  then party `Alpha` must `keep the file` has " `elem`)
+      -- The one else that stays is beside a CONSIDER with no OTHERWISE, asserted
+      -- where that is.
+      filter (\l -> any (`isInfixOf` l) ["else", "hence", "other case"]) out
+        `shouldBe`
+          [ "if `FALSE` then consider the case distinctions of `Alpha` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"
+          , "if `FALSE` then party `Beta` must `send the notice` has  else if `FALSE` then consider the case distinctions of `Beta` :  when `Alpha` has  then `FULFILLED`. when `Beta` has  then `FULFILLED` else `FULFILLED`"
+          ]
+
+    it "keeps the lest of a MUST or a SHANT that is FULFILLED in l4 nlg, in the words of l4 render" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderFulfilledFixture]
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` ("party `Alpha` must `keep the file` has  within 30 lest nothing further is owed" `elem`)
+      out `shouldSatisfy` ("party `Alpha` must not `send the notice` has  within 30 lest nothing further is owed" `elem`)
+
+  -- A constant's wording is one wording, wherever the constant is named
+  -- (smucclaw/l4-ide#1142). Each kind of constant is one row of the fixture.
+  describe "a %slot% that names a constant with an @nlg wording" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantSlotFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads an enum constructor's wording, as the party of a rule does" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has repaid the loan if balance is 0." `isInfixOf`)
+      out `shouldSatisfy` ("provides that the Customer must send the notice within one day." `isInfixOf`)
+
+    it "reads a number constant's and a value constant's wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Customer sends the notice within one day after dispatch, under the law of Singapore provides that" `isInfixOf`)
+
+    it "reads a constant that is a sentence, and leaves a constant with no wording by its name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("After one day and reminder period days, while the loan is in default provides that the Bank must send the notice." `isInfixOf`)
+
+    it "reads the constants a wording names by their wording, to any depth" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The Bank answers within the period of seven days for the Customer provides that the Bank must send the notice within the period of seven days for the Customer." `isInfixOf`)
+      out `shouldSatisfy` ("The period of seven days for the Customer means 14." `isInfixOf`)
+
+    it "reads a slot inside a cycle of wordings by name, so each of its constants has one wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("Red then second colour and blue then first colour and me, self reference provides that" `isInfixOf`)
+      out `shouldSatisfy` ("Red then second colour means 1." `isInfixOf`)
+      out `shouldSatisfy` ("Blue then first colour means 2." `isInfixOf`)
+      out `shouldSatisfy` ("Me, self reference means 3." `isInfixOf`)
+
+    it "reads the same words in a slot and after WITHIN" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within red then second colour." `isInfixOf`)
+      out `shouldSatisfy`
+        ("provides that the Customer must repay within me, self reference." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"deadline\":\"within red then second colour\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within me, self reference\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"deadline\":\"within the period of seven days for the Customer\"" `isInfixOf`)
+      Output code' sout' _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout')
+      nlgLines `shouldSatisfy` ("red then second colour" `elem`)
+      nlgLines `shouldSatisfy` ("me, self reference" `elem`)
+      nlgLines `shouldSatisfy` ("the period of seven days for the Customer" `elem`)
+
+    it "reads it in a sentence written after the head's input, and in the call of such a rule" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The Customer has settled [amount] if amount is 0." `isInfixOf`)
+      out `shouldSatisfy` ("(a) If the Customer has repaid the loan with 0: the Bank may send the notice;" `isInfixOf`)
+
+    it "reads the same words in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"sentence\":\"the Customer has repaid the loan\"" `isInfixOf`)
+      sout `shouldSatisfy`
+        ("\"sentence\":\"the Customer sends the notice within one day after dispatch, under the law of Singapore\"" `isInfixOf`)
+
+    it "reads the same words in l4 nlg, at a positional call and at a call that names its argument" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderConstantSlotFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan with 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has settled 0" `elem`)
+      nlgLines `shouldSatisfy` ("the Customer has repaid the loan where `balance` is 0" `elem`)
+
+    it "reads it in the heading of a call that names its argument, in a rule's body" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The loan check if the Customer has repaid the loan where balance is 0." `isInfixOf`)
+
+    it "reads the wording of the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConstantSlotHebrewFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("\1492\1500\1511\1493\1495 \1492\1495\1494\1497\1512 \1488\1514 \1492\1492\1500\1493\1493\1488\1492 \1514\1493\1498 \1497\1493\1501 \1488\1495\1491" `isInfixOf`)
+    it "reads it in the wording of an act and in a lead-in, in every form and in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderConstantActFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("the Customer must file the annual return within seven days. Once that is done, the Customer may pay what is due on the annual return (5)." `isInfixOf`)
+      sout `shouldSatisfy` ("When seven days have passed, the Bank must file the annual return." `isInfixOf`)
+      Output code' json _ <- runL4 bin ["render", "--format", "json", renderConstantActFixture]
+      code' `shouldBe` ExitSuccess
+      json `shouldSatisfy` ("\"action\":\"file the annual return\"" `isInfixOf`)
+      json `shouldSatisfy` ("\"action\":\"pay what is due on the annual return (5)\"" `isInfixOf`)
+      Output code'' said _ <- runL4 bin ["nlg", renderConstantActFixture]
+      code'' `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') said)
+      nlgLines `shouldSatisfy` any ("when seven days have passed, party the Bank must file the annual return" `isInfixOf`)
+      nlgLines `shouldSatisfy` ("file the annual return" `elem`)
 
   describe "an @nlg on a rule head's input" $ do
     let nlgOf   = runL4 bin ["nlg", nlgHeadPlacementSource]
@@ -8094,9 +8667,44 @@ spec bin = do
       rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(a) Once that is done, the Landlord must repair the roof within 30." `isInfixOf`))
       rowOf "With a deadline and a chain" >>= (`shouldSatisfy` ("(b) Failing that, the Tenant is in breach." `isInfixOf`))
 
+    -- A permission continues with HENCE only if it is used in time, and with LEST if
+    -- its deadline passes unused (smucclaw/l4-ide#1157): the old text said the duty
+    -- under HENCE followed "whether or not that is done".
+    it "says a permission's HENCE follows its use, and its LEST follows its lapse" $ do
+      rowOf "A permission with a chain" >>= (`shouldSatisfy` ("(a) If that is done, the Landlord must repair the roof within 30." `isInfixOf`))
+      rowOf "A permission with a chain" >>= (`shouldSatisfy` ("(b) Failing that, the Tenant must pay the rent within 7." `isInfixOf`))
+      rowOf "A permission with a chain" >>= (`shouldNotSatisfy` ("Whether or not" `isInfixOf`))
+
     it "reads a day that exists as that day, and no other as a day" $ do
       rowOf "A real date" >>= (`shouldSatisfy` ("29 February 2024" `isInfixOf`))
       rowOf "A date that rolls over" >>= (`shouldNotSatisfy` ("29 February 2025" `isInfixOf`))
+
+  -- Data.Time takes a month and a day as Ints, and an Integer converted to an Int
+  -- wraps modulo 2^64: the month 2^64 + 3 is March to a check made afterwards.
+  -- A date reads as a date only when its month and day are a month and a day.
+  describe "a date written as literals needs a month and a day that exist" $ do
+    it "reads a month or a day that wraps to a real one as the ordinary call, not as a date (`l4 nlg`)" $ do
+      Output code sout _ <- runL4 bin ["nlg", dateLiteralWideFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "1 March 2020"
+        , "the date 1/18446744073709551619/2020"
+        , "the date 18446744073709551619/3/2020"
+        , "the date 2020-18446744073709551619-1"
+        , "the date 2020-3-18446744073709551619"
+        , "`DATE_FROM_DMY` with 1, 18446744073709551619 and 2020"
+        ]
+
+    it "brackets the same dates in a mixfix slot as any call, and reads a real date as one thing (`l4 render`)" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", dateLiteralWideFixture]
+      code `shouldBe` ExitSuccess
+      let rows = map (filter (/= '\r')) (lines sout)
+          rowOf heading = filter (heading `isInfixOf`) rows
+      rowOf "Control date means" `shouldBe` ["2. Control date means 1 March 2020 shifted by 1."]
+      rowOf "Month wraps means" `shouldBe` ["3. Month wraps means (the date 1/18,446,744,073,709,551,619/2020) shifted by 1."]
+      rowOf "Day wraps means" `shouldBe` ["4. Day wraps means (the date 18,446,744,073,709,551,619/3/2020) shifted by 1."]
+      rowOf "Month helper control means" `shouldBe` ["5. Month helper control means 17 January 2020 shifted by 1."]
+      rowOf "Month helper day wraps means" `shouldBe` ["6. Month helper day wraps means (18,446,744,073,709,551,617 January 2020) shifted by 1."]
 
   -- The two surfaces read one document: `l4 render` with no flags is the Render
   -- tab's default, so an import is left out but still informs the file's own rules.
@@ -8172,6 +8780,134 @@ spec bin = do
       code `shouldBe` ExitSuccess
       lines (filter (/= '\r') sout) `shouldSatisfy` (("the following must refuse: `the fee in year` with 1999" `elem`))
 
+  -- A rule's @nlg that ends in a comma or a colon leads the clauses of its rule: the
+  -- renderer does not take it for a subject and add "provides that" (smucclaw/l4-ide#1144).
+  describe "a rule's @nlg that is a lead-in" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderLeadInFixture]
+
+    it "leads the list of a rule as written, with no connector" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "1. When the loan ends,"
+        , "    (a) Lender must return the deposit; and"
+        , "    (b) Lender may keep a copy." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("When the loan ends, provides that" `isInfixOf`))
+
+    it "needs no further colon after one that ends it" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["2. At the end of the loan:", "    (a) Borrower must return the deposit; and"] `isInfixOf`)
+
+    it "runs a lead-in straight into one obligation" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["4. When the loan ends, Lender must return the deposit within 14:"] `isInfixOf`)
+
+    it "reads an @nlg that ends any other way as a sentence, as before" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines ["3. The lender's duties at the end of the loan provides that:"] `isInfixOf`)
+
+    it "leaves the connector of a lead-in empty in the JSON form, and keeps the sentence" $ do
+      Output _ sout _ <- renderOf "json"
+      sout `shouldSatisfy` ("\"connector\":\"\",\"heading\":\"the duties\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"sentence\":\"When the loan ends,\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"connector\":\"provides that\",\"heading\":\"the duties as a sentence\"" `isInfixOf`)
+
+    it "reads the same in Akoma Ntoso" $ do
+      Output _ sout _ <- renderOf "akn"
+      sout `shouldSatisfy` ("<heading>When the loan ends,</heading><content><blockList>" `isInfixOf`)
+
+    it "still renders a document whose language is Hebrew" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderLeadInFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("1. When the loan ends,\n" `isInfixOf`) . filter (/= '\r')
+
+    it "prints the lead-in with the clauses it leads in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("When the loan ends, party `Lender` must `return the deposit`" `isInfixOf`)
+      sout `shouldSatisfy` (" and party `Lender` may `keep a copy`" `isInfixOf`)
+
+    -- A call is a part of a sentence, and the lead-in is the words that lead the
+    -- clauses of its own rule, so a call reads as the name of the rule it calls.
+    it "reads a call to a lead-in rule as the rule's name, in a clause of another rule" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` (unlines
+        [ "5. The whole agreement provides that:"
+        , "    (a) the duties; and"
+        , "    (b) Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "6. Under this agreement:"
+        , "    (a) the duties; and"
+        , "    (b) Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("loan ends,;" `isInfixOf`))
+
+    it "reads a call to a lead-in rule as the rule's name in the JSON form and in Akoma Ntoso" $ do
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"clauses\":[{\"$type\":\"leaf\",\"text\":\"`the duties`\"}" `isInfixOf`)
+      jout `shouldSatisfy` (not . ("\"text\":\"When the loan ends,\"" `isInfixOf`))
+      Output _ aout _ <- renderOf "akn"
+      aout `shouldSatisfy` ("<item><p>the duties; and</p></item>" `isInfixOf`)
+
+    it "reads a call that is a part of a larger expression as the rule's name in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      let out = lines (filter (/= '\r') sout)
+      out `shouldSatisfy` ("`the duties` and party `Borrower` must `pay the fee` has " `elem`)
+      out `shouldSatisfy` ("Under this agreement: `the duties` and party `Borrower` must `pay the fee` has " `elem`)
+
+    -- A rule that gives a DEONTIC is a contract to its author whatever the shape of
+    -- its body, and the lead-in leads the branches as they are.
+    it "leads an IF, or a CONSIDER, over a rule that gives a DEONTIC" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      -- Only that the IF is led: how its arm that owes nothing is read is another
+      -- change's business (smucclaw/l4-ide#1165).
+      out `shouldSatisfy` ("7. When the loan ends," `isInfixOf`)
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"connector\":\"\",\"heading\":\"the conditional duties\"" `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "8. When the loan ends, depending on the party:"
+        , "    (a) If the party is Lender: Lender must return the deposit;"
+        , "    (b) If the party is Borrower: Borrower must pay the fee." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("When the loan ends, is" `isInfixOf`))
+
+    it "reads a call to a lead-in rule that has an input as its name and the input" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("    (a) the duties of a payer for Borrower; and\n" `isInfixOf`)
+      out `shouldSatisfy` (not . ("payer defaults, with" `isInfixOf`))
+
+    it "reads a lead-in rule that calls itself from its clauses, and the call as its name" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("9. Every month, Borrower must pay the fee within 30. Once that is done, the repeating duty.\n" `isInfixOf`)
+
+    it "reads a lead-in rule that is imported as it reads in its own module" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--include-imports", renderLeadInImporterFixture]
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("    (a) the duties; and\n" `isInfixOf`)
+      out `shouldSatisfy` (unlines
+        [ "1. When the loan ends,"
+        , "    (a) Lender must return the deposit; and"
+        , "    (b) Lender may keep a copy." ] `isInfixOf`)
+      out `shouldSatisfy` (not . ("loan ends,." `isInfixOf`))
+
+    it "prints a lead-in over an IF with its clauses in l4 nlg" $ do
+      Output _ sout _ <- runL4 bin ["nlg", renderLeadInFixture]
+      sout `shouldSatisfy` ("When the loan is late, if The loan is overdue, then party `Borrower`" `isInfixOf`)
+
+    it "does not lead a rule that is not a contract, and a call to it reads its words" $ do
+      Output _ jout _ <- renderOf "json"
+      jout `shouldSatisfy` ("\"connector\":\"if\",\"heading\":\"overdue\"" `isInfixOf`)
+      Output _ sout _ <- renderOf "text"
+      sout `shouldSatisfy` ("(a) If The loan is overdue" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("(a) If overdue" `isInfixOf`))
+
   -- An action that is an input of the rule is whatever action is passed in.
   -- Read as a noun after "must" it is not a sentence ("the party must the
   -- action"), so it takes a verb (assumed, not ruled, 2026-11-01).
@@ -8202,6 +8938,56 @@ spec bin = do
     it "echoes no keyword of the join line" $ do
       out <- rows
       out `shouldNotSatisfy` any (\l -> any (`isInfixOf` l) ["once all", "ONCE", "hence", "FULFILLED", "lest"])
+  -- The @nlg on an act's constructor is the wording of the act in the rule's text, as
+  -- the one on a party's constructor is the party's (smucclaw/l4-ide#1152).
+  describe "an act's @nlg on its constructor" $ do
+    let renderOf fmt = runL4 bin ["render", "--format", fmt, renderActWordingFixture]
+
+    it "is the action of the rule in the text" $ do
+      Output code sout _ <- renderOf "text"
+      code `shouldBe` ExitSuccess
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(a) Lender must defend the claim at its own cost;" `isInfixOf`)
+
+    it "leaves an act with no wording as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(b) Lender must pay the damages;" `isInfixOf`)
+      out `shouldSatisfy` ("(d) Borrower must send a reminder (3)." `isInfixOf`)
+
+    it "replaces the name of an act that has fields, and the fields still follow in brackets" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(c) Borrower must give written notice (7); and" `isInfixOf`)
+
+    it "is the action in the JSON form and in Akoma Ntoso" $ do
+      Output _ json _ <- renderOf "json"
+      json `shouldSatisfy` ("\"action\":\"defend the claim at its own cost\"" `isInfixOf`)
+      json `shouldSatisfy` ("\"action\":\"give written notice (7)\"" `isInfixOf`)
+      Output _ akn _ <- renderOf "akn"
+      akn `shouldSatisfy` ("<p>Lender must defend the claim at its own cost;</p>" `isInfixOf`)
+
+    it "leaves a function that returns an act as it was" $ do
+      Output _ sout _ <- renderOf "text"
+      let out = filter (/= '\r') sout
+      out `shouldSatisfy` ("(a) Lender must defend, with its own wording;" `isInfixOf`)
+      out `shouldSatisfy` ("(b) Lender must the plain defence." `isInfixOf`)
+
+    it "is read in l4 nlg, as before" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderActWordingFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("party `Lender` must defend the claim at its own cost" `isInfixOf`)
+
+    it "reads the wording of the language asked for, and renders a module with Hebrew wording" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderActWordingFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . ("defend the claim at its own cost" `isInfixOf`))
+      sout `shouldSatisfy` ("pay the damages" `isInfixOf`)
+      -- The obligation's own line: the two functions that return the act already read
+      -- the wording in Hebrew before an obligation did, so the string alone would not
+      -- tell.
+      sout `shouldSatisfy` ("(a) Lender \1495\1497\1497\1489 \1500\1492\1490\1503 \1506\1500 \1492\1514\1489\1497\1506\1492 \1506\1500 \1495\1513\1489\1493\1504\1493;" `isInfixOf`)
+
   -- What the renderer does with the shape of a document, none of which reads an
   -- author's words: a name or a sentence is printed as it stands.
   describe "l4 render house style" $ do
@@ -8251,7 +9037,7 @@ spec bin = do
     it "opens with an interpretation section" $ do
       out <- render "text"
       out `shouldSatisfy` ("§ 1  Interpretation\n\nIn this document, unless the context otherwise requires:" `isInfixOf`)
-      out `shouldSatisfy` ("The following are taken as given:\n\n1. The person is a hotel." `isInfixOf`)
+      out `shouldSatisfy` ("The following are supplied for each case:\n\n1. The person is a hotel (yes or no)." `isInfixOf`)
 
     it "moves long constant data to a Schedule, and says so where it is used" $ do
       out <- render "text"
@@ -8295,6 +9081,87 @@ spec bin = do
     it "fills a slot with the input it names, not a rule or a field of that name" $ do
       out <- rows
       out `shouldSatisfy` any ("the day 3 for the tenant" `isInfixOf`)
+
+  -- An input that is a yes-or-no question reads as its wording where it is the
+  -- condition of an IF or a BRANCH (smucclaw/l4-ide#1143).
+  describe "an input's @nlg wording read as a condition" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderConditionGlossFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "reads the wording as the condition of an IF, with the constants it names read by theirs" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The statement duty is: if the Customer has asked for a statement, the Bank must send a statement." `isInfixOf`)
+
+    it "reads the wording as the condition of a BRANCH, and an input with none by its name" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) If the account is overdue: the Bank must send a reminder;" `isInfixOf`)
+      out `shouldSatisfy` ("(b) Otherwise, if minor: the Bank may send a statement." `isInfixOf`)
+
+    it "brackets each wording an AND joins, and a denied one inside its denial" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("3. The secured duty is: if (the loan is secured) and (it is not the case that (the loan has been repaid)), the Bank may send a reminder." `isInfixOf`)
+
+    it "reads inputs that share a wording by their names, so no condition contradicts itself" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("9. The twin duty is: if first and second is false, the Bank must send a statement." `isInfixOf`)
+
+    it "reads a condition in a line, as in a formula, with each wording in brackets" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("12. The fee equals amount + (if (the Customer is abroad or unwell) and (the Bank has agreed) then 1 else 2)." `isInfixOf`)
+
+    it "brackets the wordings under a denied AND, in text, JSON and Hebrew" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("11. The neither duty is: if it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed), the Bank must send a reminder." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"it is not the case that both (the Customer is abroad or unwell) and (the Bank has agreed)\"" `isInfixOf`)
+      Output code2 he _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderConditionGlossFixture]
+      code2 `shouldBe` ExitSuccess
+      -- "if not both (…) and (…)", in the language of the document
+      he `shouldSatisfy` ("\1488\1501 \1500\1488 \1502\1514\1511\1497\1497\1502\1497\1501 \1513\1504\1497\1492\1501: (" `isInfixOf`)
+
+    it "reads a section's inputs apart from each other, with the constants they name" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("1. The shared duty is: if paid and settled is false and (the rent is waived after one month), the Bank must send a reminder." `isInfixOf`)
+      out `shouldSatisfy` ("The rent is waived after one month (yes or no)." `isInfixOf`)
+
+    it "reads the wording in a PROVIDED, on its own and in a list of conditions" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("(a) If the Customer has asked for a statement: the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+      out `shouldSatisfy` ("(1) the payment is late; and" `isInfixOf`)
+      out `shouldSatisfy` ("(2) minor." `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"provided\":{\"$type\":\"leaf\",\"text\":\"the payment is late\"}" `isInfixOf`)
+      Output code' akn _ <- runL4 bin ["render", "--format", "akn", renderConditionGlossFixture]
+      code' `shouldBe` ExitSuccess
+      akn `shouldSatisfy` ("the Bank must send a statement, provided that the payment is late;" `isInfixOf`)
+
+    it "leaves an input that is not a condition, and a rule's result, as they were" $ do
+      out <- renderText
+      out `shouldSatisfy` ("(a) amount is more than 100; and" `isInfixOf`)
+      out `shouldSatisfy` ("(b) secured." `isInfixOf`)
+      out `shouldSatisfy` ("The flag duty is: if the flag has been raised with [flag], the Bank may send a reminder." `isInfixOf`)
+
+    it "reads it in a rule whose words are a lead-in" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("When the loan ends, if the Customer has asked for a statement, the Bank must send a statement, provided that the Customer has asked for a statement." `isInfixOf`)
+
+    it "says the same in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderConditionGlossFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"the Customer has asked for a statement\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"condition\":\"minor\"" `isInfixOf`)
 
   describe "a rule named but not called" $ do
     it "reads as its name in l4 nlg" $ do
@@ -8379,6 +9246,164 @@ spec bin = do
     it "gives no two groupings the same words" $ do
       out <- rows
       length (nub out) `shouldBe` length out
+
+  -- `%_name%` says that an input is left out of the sentence on purpose, so a
+  -- call does not add it after the sentence (smucclaw/l4-ide#1149).
+  describe "a sentence that leaves an input out with %_name%" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderOmitInputFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+
+    it "does not add the inputs it leaves out after the sentence, in a condition and in a party" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The deposit rule is: if the inventory has been signed, the party holding the deposit must return the deposit, provided that the tenancy has ended cleanly." `isInfixOf`)
+      out `shouldSatisfy` (not . ("with [k]" `isInfixOf`))
+
+    it "leaves out an input whose name has spaces, with the underscore inside the backticks" $ do
+      out <- renderText
+      out `shouldSatisfy` ("2. The tenancy has ended cleanly if:" `isInfixOf`)
+      out `shouldSatisfy` (not . ("keys returned]" `isInfixOf`))
+
+    it "never prints the marker of a rule under WHERE, or of a section's input" $ do
+      out <- renderText
+      out `shouldSatisfy` ("12. Outer mark if the inner test holds past one month with b." `isInfixOf`)
+      out `shouldSatisfy` ("1. The deposit is settled if paid." `isInfixOf`)
+      out `shouldSatisfy` (not . ("%_y%" `isInfixOf`))
+      out `shouldSatisfy` (not . ("%_paid% if paid" `isInfixOf`))
+      Output code sout serr <- runL4 bin ["check", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let said = sout <> serr
+      -- A rule outside the section has no input `paid` to leave out.
+      said `shouldSatisfy` ("the rule has no input `paid`, so it prints as written" `isInfixOf`)
+      said `shouldSatisfy` (not . ("no input `y`," `isInfixOf`))
+      Output code2 nlgOut _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code2 `shouldBe` ExitSuccess
+      lines (filter (/= '\r') nlgOut) `shouldSatisfy` ("the deposit is settled where `paid` is `TRUE`" `elem`)
+      lines (filter (/= '\r') nlgOut) `shouldSatisfy`
+        ("the balance `n` is cleared where `n` is 2 and `paid` is `TRUE`" `elem`)
+
+    it "still adds an input that has neither a slot nor a marker, and joins the spaces round a marker" $ do
+      out <- renderText
+      out `shouldSatisfy` ("7. Count check if [a] is counted with [c]." `isInfixOf`)
+      out `shouldSatisfy` ("9. Work check if the work, as agreed, is done." `isInfixOf`)
+
+    it "leaves a marker that names no input as the author wrote it, and warns" $ do
+      out <- renderText
+      out `shouldSatisfy` ("%_other%" `isInfixOf`)
+      out `shouldSatisfy` ("%_kk%" `isInfixOf`)
+      Output code sout serr <- runL4 bin ["check", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let said = sout <> serr
+      said `shouldSatisfy` ("lint/nlg-omits-no-input" `isInfixOf`)
+      said `shouldSatisfy` ("the rule has no input `kk`, so it prints as written" `isInfixOf`)
+      said `shouldSatisfy` ("the rule has no input `other`, so it prints as written" `isInfixOf`)
+      -- Not for a marker that names an input, and not for an input that is
+      -- itself called `_hidden`.
+      said `shouldSatisfy` (not . ("no input `k`," `isInfixOf`))
+      said `shouldSatisfy` (not . ("no input `hidden`," `isInfixOf`))
+      said `shouldSatisfy` (not . ("no input `i`," `isInfixOf`))
+
+    it "says the same in the JSON form" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("\"condition\":\"the inventory has been signed\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"party\":\"the party holding the deposit\"" `isInfixOf`)
+
+    it "says the same in l4 nlg, at a positional call and at a WITH call" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the tenancy has ended cleanly" `elem`)
+      nlgLines `shouldSatisfy` ("3 is counted with 1" `elem`)
+      nlgLines `shouldSatisfy`
+        ("the tenancy has ended cleanly where `keys returned` is `TRUE` and `rent paid` is `FALSE`" `elem`)
+      nlgLines `shouldSatisfy` ("`a` is counted where `a` is 3, `b` is 2 and `c` is 1" `elem`)
+
+    it "reads a slot of an input that is itself called _hidden as an ordinary slot" $ do
+      Output code sout0 _ <- runL4 bin ["nlg", renderOmitInputFixture]
+      code `shouldBe` ExitSuccess
+      let nlgLines = lines (filter (/= '\r') sout0)
+      nlgLines `shouldSatisfy` ("the first is 1 and the second is 2" `elem`)
+      nlgLines `shouldSatisfy`
+        ("the first is `_hidden` and the second is `shown` where `_hidden` is 1 and `shown` is 2" `elem`)
+
+    it "reads the marker of the document's language" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", "--lang", "he", renderOmitInputHebrewFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("\1492\1495\1493\1494\1492 \1492\1505\1514\1497\1497\1501 \1499\1492\1500\1499\1492 \1488\1501:" `isInfixOf`)
+
+  describe "two different things in one rule that would read the same" $ do
+    let renderText = do
+          Output code sout _ <- runL4 bin ["render", "--format", "text", renderAlikeFixture]
+          code `shouldBe` ExitSuccess
+          pure (filter (/= '\r') sout)
+        signed who = "the inventory has been signed with " <> who
+        notSigned who = "(it is not the case that " <> signed who <> ")"
+
+    it "leaves the input out where one call is written twice" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The repeat duty is: if the inventory has been signed, if the inventory has been signed, Landlord must send a notice." `isInfixOf`)
+
+    it "reads JUST of a call or of a constant as the thing itself, not as a second one" $ do
+      out <- renderText
+      out `shouldSatisfy` ("The signature if any means the inventory has been signed." `isInfixOf`)
+      out `shouldSatisfy` ("The fee if any means the fee." `isInfixOf`)
+
+    it "tells a call from the call inside it that it does not print" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The renewal duty is: if the lease is renewed with true and (it is not the case that the lease is renewed with the lease is renewed with true)," `isInfixOf`)
+
+    it "gives two calls their left-out inputs back, in one condition, in two branches and in JSON" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The two signatures duty is: if " <> signed "Landlord" <> " and " <> notSigned "Tenant" <> ", Landlord must return the deposit.") `isInfixOf`)
+      out `shouldSatisfy` (("(a) If " <> signed "Landlord" <> ": Landlord must return the deposit;") `isInfixOf`)
+      out `shouldSatisfy` (("(b) Otherwise, if " <> signed "Tenant" <> ": Landlord must send a notice.") `isInfixOf`)
+      Output code sout _ <- runL4 bin ["render", "--format", "json", renderAlikeFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (("\"condition\":\"" <> signed "`Tenant`" <> "\"") `isInfixOf`)
+
+    it "reads by their names two rules that have one sentence and are given one input" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The two helpers duty is: if signed by Landlord and (it is not the case that countersigned by Landlord), Landlord must return the deposit." `isInfixOf`)
+
+    it "gives a call its input back beside a call that names it" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The named call duty is: if the inventory has been signed where who is Landlord and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+
+    it "reads an input by its name beside a call or an input worded as it is, but for case and a full stop" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The input and call duty is: if kept and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+      out `shouldSatisfy` ("The full stop duty is: if early and late is false," `isInfixOf`)
+
+    it "reads by their names two fields, and two constants, that have one wording" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        ("The fee duty is: if paid, for the fee a and (it is not the case that paid, for the fee b) and n is first fee and n is not second fee," `isInfixOf`)
+
+    it "lists a section's input by its name where a rule reads it so" $ do
+      out <- renderText
+      out `shouldSatisfy`
+        (("The keys duty is: if keys back and (the meter has been read) and " <> notSigned "Tenant" <> ",") `isInfixOf`)
+      out `shouldSatisfy` ("1. Keys back (yes or no)." `isInfixOf`)
+      out `shouldSatisfy` ("2. The meter has been read (yes or no)." `isInfixOf`)
+
+    it "does the same for the calls of one line in l4 nlg" $ do
+      Output code sout _ <- runL4 bin ["nlg", renderAlikeFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "the inventory has been signed with `Landlord` and not the inventory has been signed with `Tenant`"
+        , "the inventory has been signed and not the inventory has been signed"
+        , "`JUST` with the inventory has been signed"
+        ]
 
   describe "l4 render and operands that are not arithmetic" $ do
     let rows = do
@@ -9540,6 +10565,7 @@ spec bin = do
   Explore.spec bin
   RunImported.spec bin
   SiblingReads.spec bin
+  BreachText.spec bin
   DatedTrace.spec bin
   WithOverride.spec bin
   Deploy.spec bin

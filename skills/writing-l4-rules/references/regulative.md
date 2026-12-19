@@ -116,6 +116,7 @@ Result:
     BREACH
     BY Seller
     BECAUSE "the goods were not delivered within 3 days"
+    AT 3
 ```
 
 Breach reasons are the thing a legal reviewer or a downstream system actually reads, so every example in this file carries one. `SKILL.md` states the same rule under "Model obligations and deadlines".
@@ -317,6 +318,10 @@ ROR
 (PARTY seller MUST `arrange pickup` WITHIN 7  HENCE FULFILLED
   LEST BREACH BY seller BECAUSE "no pickup arranged within 7 days")
 ```
+
+A requirement that some route avoid an act ("the buyer must not be required to collect") is a property of the routes and not a `SHANT`.
+Where the routes are branches of the rule, check on `unstable` that the act is not on every path to `FULFILLED`, with `l4 state-graph --dominators` (`main` 1.7.116 has no such flag); where they are a list in an offer, it is a clause of the offer's own check.
+Entry [5.16](source-patterns/05-duties-powers-consequences.md#e5-16) says how, and what the check does not tell you.
 
 `AND` and `OR` at the top level of a regulative rule are also accepted as composition forms in many programs; the authoritative semantics live at <https://legalese.com/l4/reference/regulative.md>.
 
@@ -617,6 +622,7 @@ saleContract MEANS
     (WAITUNTIL 4)
 -- Result: DEONTIC BREACHED: BREACH BY Seller
 --         BECAUSE "the goods were not delivered within 3 days"
+--         AT 3
 ```
 
 ---

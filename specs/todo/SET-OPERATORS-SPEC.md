@@ -11,7 +11,7 @@
 > single-line form refused — and **corrects §0's rung-2 remedy**, which named a fix this language
 > does not use. §18.1 is RULED and BUILT: #341 (merged 2026-09-05, `febcf251a`) and #356 (merged
 > 2026-09-06, `05a706519`); the "NOT BUILT" this line said until 2026-10-07 was stale.
-> **§18.4 (2026-10-07) proposes R-NOT-2**, Python's precedence for `NOT`; it is proposed, not ruled.
+> **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17; it is built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17 (§18.4.1).
 > **Seed:** [`specs/roadmap/future-features.md:17`](../roadmap/future-features.md) — _"Set-theoretic syntax for UNION and INTERSECT. Sometimes set-and means logical-or."_
 > That one-liner is the whole of the prior writing on this topic. This spec expands it.
 
@@ -2179,6 +2179,10 @@ sentence that carries no meaning.
 
 ### 18.1 R-NOT-1 — `NOT`'s reach is a layout scope, and the single-line form is refused. RULED 2026-09-05.
 
+> **Reopened by §18.4 (R-NOT-2, ruled 2026-12-17, built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17).**
+> Since #1079 merged, the layout scope and the refusal below describe `main` only, and `unstable` binds `NOT` tighter than `AND` and `OR`.
+> This section is kept as the reasoning §18.4 reopened.
+
 **Ruling (Meng, 2026-09-05, mark `accept` on rulings-bench card `D4-not-precedence`).** Option B,
 **with option C's corpus fixes, doc corrections and CI wiring landed first, as a separate,
 immediately-mergeable PR.**
@@ -2423,6 +2427,11 @@ help.
 
 ### 18.3 R-NOT-1, step 2 of 2: option B is BUILT. 2026-09-07.
 
+> **Retired on `unstable` by §18.4 (#1079).**
+> R-NOT-2 removes this refusal (`NotReachesConnective`, `check/not-reaches-connective`, `detectSameLineNotReach`): a one-line `NOT a AND b` has one reading there.
+> `L4.Lint.NotReach` keeps only the two annotation readers `L4.Desugar` imports.
+> The text checker `etc/check-not-precedence.mjs`, which "The linter stays" below describes, is retired with it, and so are its two CI steps.
+
 > **Read §18.1 for the ruling and §18.2 for the mechanism.** This section records what the second
 > PR did, the parser-based census §18.1 said was owed, one row the boundary table did not have, and
 > the linter decision.
@@ -2552,6 +2561,10 @@ the linter sees it — without a build, which is also why it can run in the `cor
 Its header, its finding text and the workflow comment now say this; nothing else about it changed.
 The overlap with the compiler is the checked corpus, on purpose.
 
+_Corrected 2026-12-17: the linter does not stay on the §18.4 branch._
+_R-NOT-2 retires `etc/check-not-precedence.mjs`, its two `pr-checks.yml` steps and the `NOT-REACH-OK` markers, because a one-line `NOT a AND b` is no longer a trap there._
+_The 187 files that nothing type-checks are no longer covered for it; see §18.4.1._
+
 **Documentation.** `doc/reference/operators/NOT.md` states the refusal, shows the message, and
 gives the accepted spellings; its table's first two rows now read "refused"; its
 `not-example.l4` shows the refused forms only in a comment and evaluates the four accepted ones.
@@ -2571,12 +2584,14 @@ the XOR snippet (`OR NOT x AND y`) in a fenced block; `jl4/app/L4/Cli/Verify.hs`
 **Still owed.** The canon mirror site (§18.2, unchanged). Closing smucclaw/l4-ide#943 by hand when
 this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md` §1.1).
 
-### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, NOT RULED.
+### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, RULED 2026-12-17.
 
-> **Status: proposed, not ruled, not built.**
-> Nothing in the language has changed.
+> **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
+> Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
+> Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
+> **Status: ruled 2026-12-17; built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; see §18.4.1 for what was built and what the build found.**
+> Until #1079 merged, §18.1–§18.3 described the language on both tracks; since then they describe `main`, and `unstable` follows this section.
 > This section reopens the half of R-NOT-1 that §18.1 declined (option A, "flip the precedence") in a narrower form, because the measurement behind it on 2026-09-05 has changed.
-> It is ruled when Meng marks it; until then §18.1–§18.3 describe the language.
 
 **The proposal, in one line: Python's rule.**
 `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, and looser than the comparisons (`EQUALS`, `<`, `>`, `AT LEAST`, `AT MOST`, …), arithmetic and function application.
@@ -2593,6 +2608,9 @@ So:
 | `NOT f x`                       | `NOT (f x)`                | unchanged                                    |
 | `a OR b UNLESS c`               | `(a OR b) AND NOT c`       | unchanged: `UNLESS` stays the loose negation |
 | `NOT "(3)" ... x`               | `NOT ("(3)" AND x)`        | ill-typed unless Q2 says otherwise — loud    |
+
+_Corrected 2026-12-17, last row: `NOT "(3)" ... x` would not be ill-typed, and not loud._
+_It would read `(NOT "(3)") AND x` and give `FALSE` silently; see §18.4.1._
 
 Python puts `not` exactly there: below the comparisons and above `and` and `or` ([Python language reference, "Operator precedence"](https://docs.python.org/3/reference/expressions.html#operator-precedence)).
 C's `!` binds tighter than `==` as well, which would make `NOT n EQUALS 0` mean `(NOT n) EQUALS 0`: ill-typed for a number, and a silent flip when both sides are `BOOLEAN`.
@@ -2611,6 +2629,7 @@ Both halves of that have changed.
 - **Readers, writers and the released docs already expect the tight reading.**
   The one file in commons that wrote `NOT` before a connective on one line meant the narrow reading at every one of its 46 sites (`tools/comply4/laws/acd-cases.l4`, legalese/commons#6).
   And `main`, which the VS Code extension ships from, still says on `doc/reference/operators/NOT.md:45` that "NOT binds tighter than AND and OR", over a binary that does the opposite.
+  Corrected 2026-12-17: that was true when written; `origin/main` no longer has `NOT.md`, and `git grep 'binds tighter than AND' origin/main -- doc` finds nothing.
 
 **The census.**
 A throwaway variant of `L4.Lint.NotReach` reports every written `NOT` whose unbracketed operand's top node would bind differently: an `AND`/`OR`/`IMPLIES` on the `NOT`'s line (S), one on a later, deeper line (M), a comparison (C), or the label idiom (L).
@@ -2629,6 +2648,10 @@ Commons, in detail:
 - **S = 46**, all generated by `tools/comply4/build.js` as `AND NOT met AND NOT pending`. legalese/commons#6 brackets them. Every one of the file's 1976 assertions holds under either reading, so the 46 now assert what the case says instead of something weaker.
 - **C = 72.** All 72 were read. None compares two `BOOLEAN`s: they compare an enum, a string, a number or a `MAYBE`. They are unchanged under this proposal, and under C's rule each would be a type error.
 - **L = 78.** These are `NOT "(3)" ... x`, which the parser builds as `NOT (And "(3)" x)`. Under any tight `NOT`, each would be `NOT` applied to a string: ill-typed, so loud. See Q2.
+  _Corrected 2026-12-17: it is not ill-typed._
+  _A string directly under `AND`, `OR` or `NOT` is inert (`L4.TypeCheck.setInertContext`), so `(NOT "(3)") AND TRUE` checks, measured with the prerelease `l4` from `c9fac6b8ca`, and gives `FALSE`._
+  _Only a bare `NOT "x"` with nothing around it is a type error._
+  _Each L site would have become a silent `FALSE`._
 - Two files timed out at 600 s and are not counted: `subjects/sg/penal-code-1871/encodings/legalese-aswathy/agent-cases.l4` and `agent-compliance.l4`.
 
 This repository, in detail:
@@ -2660,14 +2683,17 @@ _Silent:_
 _Loud:_
 
 - Each L site becomes a type error until rewritten (Q2).
+  _Corrected 2026-12-17: it would become a silent `FALSE`, not an error; see the correction under "L = 78" above._
 - `prettyLayout` already brackets a negated connective (`parensIfOpenTailed`, §18.3), so the printer needs no change to stay correct under either rule. That is from reading the code, not measured under the new rule.
 
 _Cross-track:_
 
 - `main` never received #356's refusal. So `NOT a AND b` on one line still means `NOT (a AND b)` in the released extension, and would change meaning when the extension next ships from a tree with this proposal.
+  Corrected 2026-12-17: that was true when written.
+  #846 ported the refusal to `main` (merged 2026-12-05), and `main` has released it since (build 114, 2026-12-09), so the order this bullet asks for is met.
 - That change runs toward what `main`'s own documentation already says, but it is silent. If the order matters, it is: port the refusal to `main` and release it first, so that every such site is an error for one release before it changes meaning (§1 of `CLAUDE.md` on the two tracks).
 
-**Open questions (Meng's).**
+**Open questions (Meng's), all four answered as recommended on 2026-12-17; see the ruling at the head of this section.**
 
 1. **Python's placement or C's?** Recommended: Python's. C's rule makes 72 commons sites ill-typed and buys nothing: `NOT n EQUALS 0` has one sensible reading.
 2. **The label idiom.** (a) Rewrite the 78 commons sites, and any in-repo ones, to `NOT ("(3)" ... x)`. (b) A parser rule: a string label directly after `NOT` stays inside its operand, together with the node it labels. Recommended: (b). The idiom is house style (`doc/concepts/reviewing/reviewing-encoded-law.md`), and (a) asks every encoder to remember a bracket that exists only to satisfy precedence.
@@ -2684,4 +2710,136 @@ _Cross-track:_
 6. Reword `doc/reference/operators/NOT.md`.
 7. Close the loop with commons.
 
-None of this is built.
+The seven steps are built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; §18.4.1 says how, and what changed on the way.
+
+#### 18.4.1 R-NOT-2 as built. 2026-12-17.
+
+**Status: built off `origin/unstable` `c9fac6b8ca`, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17.**
+The sections above are the proposal and the ruling.
+This one records what the build did, the figures it measured, and each choice the ruling left open.
+A choice marked "assumed, not ruled" was made by the build and was not ruled on.
+The bare-`UNLESS` ones are in one commit of their own; the rest are in the parser commit and its comments.
+
+**Q1, Python's placement (`jl4-core/src/L4/Parser.hs`: `negation`, `notOperand`, `tightOperand`, `tightOperator`).**
+A `NOT`'s operand is a head followed by continuations whose operator has precedence 4 or tighter in `operator`: the comparisons, `FOLLOWED BY` and arithmetic (`notOperandPrio`).
+Everything looser (`AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND`, `ROR`) is left to the expression the `NOT` is in, which sees `NOT a` as one operand.
+The continuations keep `cont`'s guard that they sit right of the `NOT`'s column, so a comparison on a later line at or left of the `NOT` is still not negated, as before.
+A `WHERE` in a column right of the `NOT` stays in the `NOT`'s operand, as it did under the layout scope (`notOperand` ends with `optional (whereExpr p)`): the names it binds are read by the operand and by nothing else.
+A first draft left every `WHERE` to the enclosing expression, and a semantics review of 2026-12-17 found that this moved names out of the operand, silently: `z AND NOT z` with `WHERE z MEANS b` on a deeper line, beside a top-level `z MEANS TRUE`, was `TRUE` for `f FALSE` and became `FALSE`, because the `WHERE` then also bound the first `z`.
+`NOT x` with `WHERE x MEANS a` on a deeper line, followed by `AND b`, was a parse error.
+Both are rows of `NotTightSpec` and of `ok/not-precedence.l4`.
+A `WHERE` that is not right of the `NOT` belongs to the expression round it, as before.
+
+**Q2 (b), the label idiom, and UMBRELLA.**
+`labelledOperand` reads a string directly after `NOT`, the connective that joins it, and everything that connective joins, and builds the same `NOT ("(3)" AND x)` tree as before.
+"Everything it joins" is the ruling of 2026-12-17 (UMBRELLA, in the ruling at the head of §18.4): across lines, including a block indented under the label.
+The label heads one operator chain, and the chain is grouped by `combine`, under the layout rules that group any expression, so that the grouping is the one the layout scope gave it.
+A first draft grouped the chain by precedence alone (every operator at least as tight as the label's own connective), and a semantics review of 2026-12-17 found three silent differences from the old scope, which `labelledOperand` now reads as follows.
+A continuation on a later line than the `NOT`, in a column right of it, is in the chain whatever its connective: `NOT "(3)"` with `... a` on a deeper line and an `OR b` indented under it is `NOT ("(3)" AND (a OR b))`, because the `OR` is part of the block the `...` joins, by layout and not by precedence.
+`NOT "(3)" UNLESS a` with an `AND b` on a later line, left of the `UNLESS` and right of the `NOT`, is `NOT (("(3)" UNLESS a) AND b)`, as the old scope grouped it.
+After `...` that is `AND` and everything tighter, so `NOT "(3)"` with `... a` and `... b` on deeper lines is `NOT ("(3)" AND a AND b)`, and `NOT "(3)" ... x AND y` is `NOT ("(3)" AND (x AND y))`.
+Assumed, not ruled: on the `NOT`'s own line, a connective looser than the label's own is outside the chain, so `NOT "(3)" ... x OR y` is `(NOT ("(3)" AND x)) OR y`.
+The ruling does not say, and the prerelease refused that line.
+A label may be in brackets, `NOT ("(3)") ... a`, which the old lint took for the same idiom; the first draft read it as a tight `NOT` and gave a silent `FALSE`.
+A bracket that opens on the `NOT`'s line and closes on deeper lines is one operand, so it is the label's node whole.
+A run of labels is read the same way: `NOT "a" ... "b" ... x` is `NOT ("a" ... ("b" ... x))`.
+A `NOT` with no label is tight.
+The reading is in `labelledOperand` and nowhere else, so it can be reverted on its own.
+The ruling's premise for the default was wrong, and the build says so: §18.4 calls `(NOT "(3)") ... x` "ill-typed, so loud", and has been corrected in place.
+It is not ill-typed.
+`L4.TypeCheck.setInertContext` turns a string that is a direct operand of `AND`, `OR` or `NOT` into an inert node, true in an `AND` and false in an `OR`.
+Measured with the prerelease `l4` built from `c9fac6b8ca`: `(NOT "(3)") AND TRUE`, `TRUE AND NOT "(3)"` and `NOT "(3)" ... TRUE` all check, and the first two give `FALSE`.
+Only a `NOT "x"` with nothing around it is a type error.
+So a label spelling the rule missed would have become a silent `FALSE`, not an error, and the rule is wider than the ruling's wording:
+Assumed, not ruled: it covers every connective that the old `NOT` scope let a label through before, which `L4.Lint.NotReach` exempted for `AND`, `OR` and `IMPLIES`, and `UNLESS` parses to an `AND`; that is `...`, `..`, `AND`, `OR`, `&&`, `||`, `IMPLIES`, `=>`, `UNLESS`, `RAND` and `ROR`.
+The connective may be on a later line, deeper than the `NOT`: `cp-g5-falsidade-documental.l4` in commons writes `AND NOT "salvo quando ..."` and starts the next line with `...`.
+A first draft read the labelled node as one operand chain, and so read a run of labels as `(NOT ("a" ... "b")) ... x` (constant `FALSE`, same line, no warning); a review found it.
+A bare `NOT "x"` with no connective after the string is unchanged.
+Commons has 52 lines with a `NOT` directly before a string, in 23 files, by a text scan on 2026-12-17: 51 have the ellipsis on the same line and 1 (`cp-g5-falsidade-documental.l4`) has it on the next.
+The canon mirror's `regcf-denovo.l4` (the 7 sites) keeps every golden.
+
+**Q3, the transition warning (`noteNotReachChange`, code `lint/not-reach-changed`, source `parser`, severity warning).**
+After a written `NOT`'s operand, the next token is looked at, and nothing is parsed twice.
+If it is a connective, starts on a later line than the `NOT` keyword and in a column right of it, the `NOT` is recorded in the parser state, and `execParserForTokensWith` reports it once per `NOT`.
+The message prints the operand and both readings, and says that putting brackets round the `NOT` silences it.
+It also says which of two kinds the site is, read off the tokens after the operand (`onlyInertStrings`): "Value may change" when anything but a run of quoted strings moves out of the `NOT`, and "Rendering only" when only quoted strings do, joined by one kind of connective, as in `NOT x` with `... "of the purchaser"` on a deeper line.
+An inert string is the identity of its connective, true in an `AND` and false in an `OR`, so the rule's value cannot change, but the tree does, and with it traces, ladder labels and `l4 render` text.
+It is not so for a string under `UNLESS`, which negates its right operand (`NOT a` with `UNLESS "(x)"` on a deeper line was `TRUE` for `a = TRUE` and is `FALSE`), nor for a run that mixes the two (`NOT a` with `.. "s1" ... "s2"`, `FALSE` for every input before and `TRUE` after), nor under `IMPLIES`, `RAND` or `ROR`; the semantics review found that the first draft called the first two "Rendering only".
+A doubtful case is "Value may change".
+The connective may be a ditto: `NOT (a AND b)` with `^   c` under the `AND` was not warned in the first draft, because the token is a copy (`TCopy (Just AND)`) and was tested as written; it is now read through `computedPayload`, and named as the connective it copies.
+A `NOT` whose operand ends in a `WHERE` is not warned: `NOT x` with `WHERE x MEANS a` and then `AND b` on deeper lines has the same tree on the prerelease, where the `WHERE` ended the `NOT`'s scope, so the `AND` was never inside the `NOT` and the warning's claim of an old reading `NOT (x AND …)` was false (a re-review found it; `afterWhere` in `not-ok/nlg/not-reach-changed.l4` and a row of `NotTightSpec`).
+The message names every connective the warning fires for: AND, OR, IMPLIES, UNLESS, RAND and ROR (the two ellipses and `&&`, `||` and `=>` are spellings of these).
+It is built from the same facts the census used: a connective is "reached over" under the old rule exactly when it was right of the `NOT`'s column, and on the `NOT`'s own line the old rule was an error, so there is nothing to warn about.
+One case the old refusal let through is warned too, because it changes meaning in the same silent way: a multi-line operand followed on its last line by a connective, `NOT (a` ⏎ `OR b) AND c`.
+Assumed, not ruled: the code `lint/not-reach-changed` and the message (decided by Claude 2026-12-17, pending Meng's review).
+Assumed, not ruled: "for one release" is not enforced by the build; removing `noteNotReachChange`, `NotReachChanged` and the code is the end of it.
+
+**A `NOT` in a one-line directive.**
+`#EVAL NOT FALSE` with `AND FALSE` on the next line, right of the `NOT`, was `NOT (FALSE AND FALSE)`, that is `TRUE`, under the layout scope.
+It is now `parse/unexpected-AND`, with no transition warning, and it cannot be made to read as `(NOT FALSE) AND FALSE` with `lint/not-reach-changed`.
+This input is not the same as `#EVAL TRUE` with `AND FALSE` on the next line, which the prerelease refuses too: here the `NOT`'s layout scope carried the directive onto the next line on the prerelease, which gave `TRUE`, and the new `l4` refuses it, loudly.
+`#EVAL`, `#EVALTRACE`, `#CHECK`, `#CONTRACT` and `#ASSERT` read their expression with `singleLineExpr`, which takes an operator only on the line the expression began on, or after a `# ` marker (`singleLineExpressionCont`); `#EVAL TRUE` with `AND FALSE` on the next line is the same parse error in the prerelease.
+The `NOT`'s layout scope was the one way an operand of a directive could reach a later line, so the new error is the directive's own line rule applied, and not a new rule; to make the directive read a later line would change that rule for every directive.
+A parse error discards the parser's warnings, so none can accompany it.
+It is loud, and the fix is the one the error names: put the `AND` on the line or begin the line with `# `.
+No file in `l4-ide`, commons or a private corpus has this shape: the differentials below show no new parse error.
+
+**Step 1, the in-repo M sites.**
+Run on `origin/unstable` `c9fac6b8ca`, the built `l4` and the prerelease `l4` differ on 12 of the 534 `.l4` files that contain `NOT` or `UNLESS`, and on no other.
+The built one warns at exactly 10 sites in 8 files that parse (`doc/reference/operators/not-example.l4`, `ok/inert/grounding-variants.l4`, `ok/logic.l4` twice, `ok/not-reach-accepted.l4` twice, and the four copies of the rodents rule), and gives no new error anywhere.
+The two files that do not parse, `experiments/jerseyAlcohol.l4` and `experiments/seatbelt.l4`, were found by text: of the 534, only these two give a parse error, and a scan for a connective-led line, further right, within 40 lines after a `NOT` finds only their two sites.
+All 10 are "Value may change" and none is "Rendering only", as a read-only corpus sweep by the GM session on 2026-12-17 (its report is not in the repo) found by text for all 77 S and M sites it counted over the repositories it covered.
+That is the census's 12 sites, found by the parser this time; the census's own list of them (3 pins, 2 test formulas, 7 group negations) is in 10 files, though it says 11.
+The other four differences are the refusals gone: the two `not-ok/tc` fixtures and the two dialect probes.
+Each real group negation was rewritten as `NOT (...)` and each test formula bracketed, in a commit of their own that moves no evaluation golden (only the `.ep.golden` text moves): `ok/logic.l4` `formula9` and `formula10`, `ok/inert/grounding-variants.l4` `perm3`, the four rodents copies, `jerseyAlcohol.l4` and `seatbelt.l4`.
+The pins of the old rule were rewritten: `ok/not-reach-accepted.l4` became `ok/not-precedence.l4`, and `doc/reference/operators/not-example.l4` was rewritten to the new rule.
+
+**Step 4, the refusal retired.**
+Removed: `detectSameLineNotReach` and `NotReachSite`, the error constructor `NotReachesConnective` and its code `check/not-reaches-connective`, and their call in `doCheckProgramWithDependencies`.
+`L4.Lint.NotReach` stays, as the two annotation readers (`bracketed`, `writtenTokens`) that `L4.Desugar` imports; its header says so.
+Assumed, not ruled: `etc/check-not-precedence.mjs`, the text checker, is retired with its two CI steps and the `NOT-REACH-OK` markers.
+Its premise, that a one-line `NOT a AND b` is a trap, is what this section ends, and it would flag the spelling the new fixtures and pages teach.
+Its remainder, files nothing type-checks, is the 187 files §18.3 measured; those are not covered now.
+
+**Step 5, fixtures.**
+`ok/not-precedence.l4` pins every row of this section's table with operands that tell the readings apart, the label rows included: a label before a connective, a looser connective left outside on the `NOT`'s line, a looser connective indented under a label's block (inside, by layout), an `AND` left of an `UNLESS` after a label, a label in brackets, a block of deeper lines under a label, a bracket that opens on the `NOT`'s line and closes on deeper lines, a run of labels, a `WHERE` under a `NOT`, and a bare `NOT` at the end of a line over a call spread across deeper lines.
+`not-ok/nlg/not-reach-changed.l4` pins the warning, with both kinds (9 "Value may change" and 3 "Rendering only" in its golden), a string under `UNLESS`, a mixed run, a ditto connective, and the cases that draw none; it is under `not-ok/nlg/` because that is the one place whose golden prints parser warnings, which an `ok/` golden does not.
+`jl4-core/test/NotTightSpec.hs` pins the shape the parser builds and where the warning is, which no evaluation golden can.
+The two `not-ok/tc` refusal fixtures are removed.
+
+**Step 6, documentation.**
+`doc/reference/operators/logical.md` (the `NOT` reference, with a dated note on the older rule and `main`), `doc/reference/operators/README.md` (the precedence table gains `NOT` between the comparisons and `AND`), `doc/reference/errors/README.md` (the warning replaces the error), `doc/courses/foundation/module-3-control-flow.md`, `jl4-lsp/DIAGNOSTIC-CODES.md`, `skills/writing-l4-rules/references/dialects.md` and `drafting-patterns.md`, and comments in `L4/Print.hs` and two `jl4/tests-cli/fixtures`.
+`doc/test-docs.sh` with the built `l4` first on `PATH`: all checks pass.
+Not changed, because they record a past state: `specs/as-built/printer-bracket.md` (it "describes only what `main` has") and `paper/icail/CLAIMS.md` line 92 (a dated claim, "verified").
+
+**Step 7, commons.**
+Checkout `c70407275`, read-only, 2026-12-17: 10,884 `.l4` files, of which 7,568 contain `NOT` or `UNLESS`.
+Every file was checked with `l4 check --json`, in batches of 25, with the `l4` built from the branch of #1079, and none timed out: 69 files have an error and 1,086 have some diagnostic.
+None of them is `lint/not-reach-changed`, so M is 0 on a corpus ten times the census's, as the census found on its own.
+The prerelease `l4` (`c9fac6b8ca`) was then run on the 7,960 files that contain `NOT` or `UNLESS` or give the new `l4` a diagnostic.
+It gives the same diagnostics on all but 22 of them, and those 22 differ in one way: the prerelease refused them with `check/not-reaches-connective`, or with the `import/module-has-errors` that a refused import causes, and the new `l4` does not.
+They are in the encodings under `subjects/au/act/rates-act-2004`, `subjects/au/social-security-act-1991`, `subjects/au/wa/administration-act-1903`, `subjects/sg/immigration-act-1959`, `subjects/sg/insurance-act-1966`, `subjects/sg/public-utilities-act-2001`, `subjects/sg/sale-of-goods-act-1979` and `subjects/sg/supreme-court-of-judicature-act-1969`.
+Each refusal is a `NOT` with an `AND` or an `OR` after it on one line, which the prerelease would not check and the new `l4` reads as `(NOT …) AND …` or `(NOT …) OR …`.
+One of them, `soga-cases-findings.l4:42`, is a probe named "NOT a OR b, unbracketed": it was written to meet the refusal.
+So there is no new warning and no new error anywhere in commons.
+Diagnostics cannot show a label that is read wrongly, which is a silent `FALSE`, so the 23 files that have a `NOT` directly before a string were also run (`l4 run`) with both: the same evaluation results and errors in all 23, 49 results in all.
+That scan finds 52 such lines, where the census (§18.4, on `b8dc0bb`, 1,009 files) counted 78 label sites by parser in 26 files; the two were not reconciled.
+An earlier run on 2,594 of these files, with a build made before the warning's last change (it now also fires when a multi-line operand is followed by a connective on its last line), gave the same diagnostics file for file.
+A diagnostic can miss a silent flip, so the parse trees were compared too (`l4 ast`, the prerelease against the built `l4`, with the final build).
+On the 534 files of `origin/unstable` that contain `NOT` or `UNLESS`, 12 trees differ: the 8 warned files and the 4 refusals.
+On 2,594 commons files (the 2,294 in which a text scan could not rule out a change, and a random 300), 9 trees differ, and each of the 9 is a file the prerelease refused with `check/not-reaches-connective`; the two largest files (`ccc-seat.l4` and `ccc-cases-seat.l4`, about 35,000 lines) were compared by hash on their own and are identical.
+This was run again, with the build of the commit that answered the semantics review (2026-12-17, the label chain, `WHERE`, brackets and ditto): the same 9 differ, the 534 files' `l4 check --json` diagnostics are unchanged from the build before it, and `ccc-cases-seat.l4` (which the prerelease did not finish within the script's 300 s) has the same hash under both binaries when given longer.
+On the 402 `.l4` files of a private corpus that contain `NOT` or `UNLESS`, none differs.
+On the 48 files with a label site or a bracket-label site in commons, two private corpora and the canon mirror, and on commons' `pb3-auxilio-doenca.l4` (a bare `NOT` at the end of a line over a call spread across deeper lines), none differs.
+So every parse change in what was compared is either warned or a spelling the prerelease refused.
+The read-only corpus sweep by the GM session on 2026-12-17 (its report is not in the repo; it was written by text) lists the same 12 sites in `l4-ide`, and none the warning misses.
+
+**The bare `UNLESS` (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled 2026-12-14).**
+`exprHead` reads a leading `UNLESS` where an expression starts (`indentedExpr` and `singleLineExpr`) as the first operator of the chain, with a placeholder where `TRUE` would stand: `UNLESS b` is `TRUE UNLESS b`.
+`combine` then gives it `UNLESS`'s precedence, 1, and the layout rules of the infix form, so `UNLESS a AND b` is `NOT (a AND b)`.
+The node is a `Not` that keeps the `UNLESS` token, so exactprint returns the source and the checker names `UNLESS` in an error about its operand.
+Draft #1036 gave the leading `UNLESS` `NOT`'s layout scope instead; its goldens were hand-written, and one reading changes here.
+Assumed, not ruled: a connective in `UNLESS`'s own column is inside the group (`UNLESS TRUE` ⏎ `OR TRUE` is `NOT (TRUE OR TRUE)`, where #1036 had `(NOT TRUE) OR TRUE`), because that is what the infix form does at that place.
+Assumed, not ruled: a connective further left ends the group.
+Assumed, not ruled: the printer and the NLG print a bare `UNLESS` as `NOT …`, as they print the infix form as `AND NOT …`, because the node is a `Not`; only exactprint keeps the word.
+Assumed, not ruled: a bare `UNLESS` after an operand is a parse error (`not-ok/tc/unless-in-operand-position.l4`); the ruling says what a bare `UNLESS` means and not where one may stand.

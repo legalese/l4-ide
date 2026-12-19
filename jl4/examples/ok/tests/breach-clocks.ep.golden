@@ -9,6 +9,9 @@
 -- entries that fix that instant are the DECISIVE ones. Every pair below is
 -- written both ways round and must report the same instant and the same
 -- decisive entries; only the order of the list (the drafter's) differs.
+-- A RAND's list holds every failure of both operands; an ROR's holds only
+-- the failures of the operands that decide it, both on a tie (card S4 of the
+-- Semantics Rulings bench, option C, 2026-12-16).
 
 IMPORT prelude
 

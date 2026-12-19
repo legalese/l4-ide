@@ -10,7 +10,7 @@ It sits between two other things:
 
 - **[`writing-l4-rules`](../writing-l4-rules/SKILL.md)** teaches the language: syntax, `IS` / `MEANS` / `IF`, regulative rules, dates, and the drafting idioms for statutory text (`references/drafting-patterns.md` and `references/source-patterns/` there).
   Everything in this skill that says "encode" means "encode the way that skill says".
-- **The `go` pipeline** — Legalese's private repository `legalese/l4-pipeline`, run from `etc/go/` of an l4-ide checkout, with its own `running-the-l4-pipeline` skill — takes a _finished_ encoding and checks it, projects it to DMN, BPMN, a web wizard and so on, and writes a conversion report.
+- **The `go` pipeline** — a separate tool of Legalese's, not part of this plugin and not published, run from `etc/go/` of an l4-ide checkout by people who have it — takes a _finished_ encoding and checks it, projects it to DMN, BPMN, a web wizard and so on, and writes a conversion report.
   It does not write L4.
   You do not need it to produce a good encoding, and nothing in this skill depends on it.
 
@@ -38,6 +38,7 @@ Which seats a law needs, how their questions are put and where to record them ar
 - **Know the target, and do not confuse it with the binary.** The brief names the target compiler, `main` or `unstable`: the one that has to read the deposit. The `l4` you run is a different question. Commons wants encodings a `main` build can read, so the target is `main` unless the brief says `unstable`, and running an `unstable` binary does not license `unstable` syntax. Write inside what `writing-l4-rules/references/dialects.md` says `main` reads, and let `check.sh` (step 7) confirm it with a main build.
 - **Get a current `l4`.** Install it with this plugin's `scripts/install-l4.sh`, which fetches the release it was built against and checks its digest, or download an archive from [`legalese/prereleases`](https://github.com/legalese/prereleases/releases) — each carries a `BUILD-INFO.txt` naming the commit it was built from.
   `l4 --version` prints the build, as a release line or as `dev` for a build from a working tree; the `BUILD-INFO.txt` of an archive is the record for a binary old enough not to answer it (the flag landed on `unstable` on 2026-10-14 and on `main` the next day).
+  `check.sh` (step 7) copies that line into `encoding.json`, so write with a prerelease or `main` build: a build that says `dev` gets no row of its own there.
   The authoring skill documents the language as it is on `unstable`; **a binary older than the skill rejects constructs the skill tells you exist**, and the symptom is a parse error that reads like your mistake.
   Measured: `@lang en`, a spelling of the `@lang` declaration the authoring skill documents, is a parse error at line 1 on the 7 September 2026 prerelease.
   Note that `install-l4.sh` links `~/.local/bin/l4`, replacing whatever was there.
@@ -69,6 +70,18 @@ If you find yourself wanting to tell the encoder something that is not in the br
 The brief names the **target compiler** (default `main`, from build 98).
 The encoder reads that line, and reads [`writing-l4-rules/references/dialects.md`](../writing-l4-rules/references/dialects.md) before writing when it says `main`.
 
+Three more things a brief must get right:
+
+- **Do not let a score set the grain.**
+  A brief that scores regenerated text sentence by sentence against the source, or counts each sentence not printed from a rule as a cost, rewards rules cut at full stops and rules written only so that a sentence prints: a thing as `PARTY`, a deeming written as a `MUST`, a number passed in only to be printed.
+  Say in the brief that the unit is the duty (step 5), that a sentence the encoding cannot print is a finding and not a reason to add a rule, and that the encoder never trades the logic for the text.
+- **Name the language entries the encoder must read.**
+  An encoder told to extend an earlier encoding learns from its files, its wrong choices included, and may never open `writing-l4-rules`.
+  List the `references/source-patterns/` entries the subject will need (for a contract at least 5.2, the three questions of a duty; 5.5, "is not required to"; 5.12, "is due"; 7.1, deeming), and say which of the earlier encoding's choices are open forks rather than precedents.
+  In December 2026 three encoders that extended an earlier encoding of one contract opened no page of `writing-l4-rules`, and the earlier encoding's choice to make things into parties spread to the whole contract; the wording is decided by Claude 2026-12-17, pending Meng's review.
+- **Case files are part of the brief.**
+  A key in a case file becomes an input's name, so write each key in the words of the question that uses it: a key `rent_paid_up_to` that holds the date the rent was paid reads the other way.
+
 ### 3. Enumerate before you encode
 
 Before writing a line of L4, list **every provision in scope** in a coverage table in `NOTES.md`: its number as the source writes it, its heading, and a disposition — `encoded`, `inert` (quoted but not operative, e.g. a purpose clause), `out-of-scope` (with a reason of real length), or `deferred`.
@@ -99,6 +112,32 @@ The rules that decide whether a reviewer can trust the result:
   One source provision → one recognisable place in the L4, with the source's numbering and an `@ref` citation on every rule.
   If you keep the source as a text file, quote it and put source locators on the `@ref`, so that a script can check the quotation and the citation against the file: [`references/source-locators.md`](references/source-locators.md).
   In inert style, field opening lets an operative atom read as the source's own words (`building`, not `f's building`) (target `unstable`). It is experimental: a `main` target keeps the `f's`, whatever `l4` you run (`main` rejects it, `writing-l4-rules`' `references/dialects.md`, probe 41); see "Field opening" in `writing-l4-rules`' `references/drafting-patterns.md`.
+- **The unit of a rule is the duty, not the sentence.**
+  Contract sentences are often cut for readability, so a sentence that only adds a time, a condition or an exception to the duty before it goes on that duty, as one rule with one party and one act.
+  A rule numbered by sentence (`Return rule 1`, `Return rule 2`) is the tell, and so is a `PARTY` that is a thing (`all machines`) with an "action" that is a state (`be due back`).
+  Splitting to leaves, below, is for the limbs of one test inside a rule; it is not a licence to cut a rule, and restatements of one another are not limbs.
+  The reasoning and the probes are in `writing-l4-rules`, source-patterns entry 5.12.
+  Meng pointed this out on 2026-12-12, reading a whole-contract encoding whose payment clause was cut into two rules; the wording here is decided by Claude 2026-12-12, pending Meng's review.
+- **A rule that states a clause and a function that answers for it are one encoding.**
+  When a function answers a question about a clause (a due date, whether a remedy is available) and a rule states the same clause, have the rule call the function, or tie the two with a test: two encodings of one clause can drift apart, and a test of each on its own will not show it.
+  A parameter that only reaches the wording, such as a number printed through `%n%` that the body never reads, is decoration, and `l4 check` reports nothing about a function's parameter that the body ignores ([`enc5-unused-parameter.l4`](../writing-l4-rules/references/entry-probes/enc5-unused-parameter.l4): "Check succeeded.", exit 0, `unstable` build at `c9fac6b8ca`, 2026-12-17).
+  Read each parameter against the body, and record a number the text gives no use for as a gap.
+  Found in a whole-contract encoding in December 2026, where a rule used a constant beside a function that applied the override, and a period was printed from a parameter the body did not read; the wording is decided by Claude 2026-12-17, pending Meng's review.
+- **Supply what the text takes for granted.**
+  A sentence often refers to something it never introduces: "the pickup date" takes a pickup for granted, and someone who hands the machine over; "the machine named in the hire form" takes a hire form for granted.
+  A reader supplies these without being told, and the encoding should too, in the way a type checker infers a type nobody annotated: declare the entity, the event or the act the words presuppose, so that the rest of the encoding has something to point at.
+  Do not wait for the source to say it, and do not leave a name dangling to stay literal.
+  Record each one in the fork register as inferred, with the words that presuppose it and the other reading (take it as an input), so a reviewer can see what was supplied and reverse it cheaply.
+  The limit is the burden: entities, events, the order in which things happen, and the standing to perform an act the text itself relies on may be supplied; a duty, a liability or a right that changes who owes what needs words in the source, or a question to a person.
+  Supplying an event must not make a stated duty conditional on it: where the source states the duty outright and uses the event only to time it, keep the duty outright (source-patterns entry 5.12, "The first sentence decides").
+  A round trip shows what you supplied: the regenerated text has a sentence the source lacks, and that sentence is the inference made visible, not an error.
+  Meng put the principle on 2026-12-12 (the encoding skill has to trust its own model as much as we trust models to read between the lines); the limit and the wording are decided by Claude 2026-12-12, pending Meng's review.
+- **Where the text is silent, be silent.**
+  Supplying what the text presupposes is not supplying what it leaves out.
+  A situation the text does not address (a return date when no pickup is ever recorded) gets no default in the encoding, however ordinary the business practice: the duty stays untimed, or the answer is `NOTHING` or `REFUSE`.
+  Record the silence in the fork register as a gap.
+  A separate critique pass (step 8) then reads the source and the encoding and lists such gaps as opportunities for improvement, with what practice would do and what a clearer clause would say; it does not edit the encoding.
+  Meng ruled this on 2026-12-12, on the example of a due date with nothing to count it from: "if the original text is silent, i guess we should be silent too in the encoding, and then a separate step would criticize the encoding and say that this feels like an opportunity for improvement."
 - **One leaf for each alternative the source lists**, including a list inside one phrase ("threatening, abusive or insulting words or behaviour"), in inert style, with the facts in a record so that a leaf reads as a path (`accused's intent's alarm`).
   This is the resolution to encode at.
   The splitting, the record and the path reading were asked for by Meng 2026-12-04; what this skill, the brief template and the reviewer's lens say about shared types, tests and forks is decided by Claude 2026-12-04, pending Meng's review.
@@ -135,6 +174,10 @@ Write a tests module whose expected values come **from the source**: worked exam
 - **Each leaf is tested for the difference it makes.** In an "or" list, each member alone gives yes and none gives no; in an "and" list, all give yes and each one missing gives no; the answers swap under a negation. Where two lists share a type, keep the member of the same name false in the other list. The full recipe is in "Split every list inside a phrase".
 - **A failing assertion is a finding.** Never edit an expected value until it matches what the code computed. If the source and the encoding disagree, one of them is wrong, and which one is the interesting question.
 - **Some tests are meant to fail.** When you transcribe a table of expectations that the law as enacted does not meet (a draft's test cases run against the final text), keep those in their own file, say how many are expected to fail, and count them. That file doubles as proof your harness can fail.
+- **Test who owes what, not only the values.**
+  An assertion on a date or a yes-or-no answer says nothing about who the encoding names as the party or which modal it writes.
+  For each duty, write a `#TRACE` in which the party the source names misses the deadline, and read the breach it reports: it must name that party; for a permission with no `LEST`, check that not acting is no breach ([`enc6-who-owes-what.l4`](../writing-l4-rules/references/entry-probes/enc6-who-owes-what.l4)).
+  `check.sh` counts assertions, not traces (step 7), so this is a reading, not a count, and a `PARTY` that is a thing checks and runs with no lint about the rule (`writing-l4-rules`, source-patterns entry 5.12).
 - Test count is not a quality measure. In the comparison above, assertion counts ran from 149 to 871, and the encoding with the most was the one that departed from the source.
 
 ### 7. The self-check loop — read the diagnostics
@@ -167,11 +210,24 @@ The check counts error diagnostics and assertion lines and nothing else.
 It sees a module `main` rejects, and a difference that changes an `#ASSERT`'s outcome.
 It does not see a different `#TRACE` outcome, because a trace prints no assertion line: for the rows `dialects.md` marks as degrading, run the file with both builds and compare the traces yourself.
 
+**It also writes down which builds checked the encoding.**
+When it has run every module, it adds to a `checked_with` list in the `encoding.json` of the folder whose modules it ran one row for your `l4` (role `writer`) and, with the target `main`, one for the main build (role `main-check`).
+A row holds the first line of that build's `l4 --version`, with trailing whitespace stripped, as `build`, its `commit`, the `role`, the `target`, the UTC date as `checked_at`, `basis: "measured"`, `clean`, and `modules_sha256`.
+`clean` is true only when every module, on that build's own counts, shows no error other than its expected failed assertions, no refused assertion, and exactly the expected number of failures (none, unless the module is listed in `expected_failed`), when your `l4` printed what a real `l4 run` prints for every module (a crash or empty output is not clean), and, for the main build, when every module also read the same as on yours.
+`modules_sha256` is the lowercase hex sha256 of the checked `.l4` files, sorted by basename in byte order (as with `LC_ALL=C sort`), each contributing its basename, a NUL byte, its bytes and a NUL byte, so a row can be told apart from a later state of the modules.
+It is taken before the first module runs and again when the run ends, and if the two differ (a module was added or edited during the run, or removed after it had run) no row is written and a line on stderr says so.
+A rerun replaces the row with the same `build` and `role`, keeps the rows for other builds, and changes nothing else in the file.
+A build whose `--version` says `dev`, fails, or prints something that is not a build line gets no row of its own, and a line on stderr says so; the other build's row is still written.
+Nothing is written, again with a line on stderr saying why, when `encoding.json` is missing, is not written one member to a line, is not writable or has other hard links, or already has a `checked_with` that is not a list.
+The line on stdout that names the rows says `encoding.json`, not its path, so the output can be pasted into `NOTES.md`.
+The exit status is the same with or without the recording.
+`l4_version` in `encoding.json` is the older, coarser field and is left alone: it usually names an extension release (`1.6.98 (stable, L4 VS Code extension)`), not a compiler build.
+
 ### 8. The independent test pass (recommended)
 
 Start a **fresh session** — one that has not seen your encoding — give it the brief and the sources, and have it decide what the answers should be **before** it opens the encoding. Only then does it read the encoding for names and write `tests-independent.l4` asserting those answers.
 Every assertion it leaves failing is a disagreement between two readings of the source, and each one is worth your time.
-Prompts for this, and for an optional adversarial reviewer, are in [`references/second-pass.md`](references/second-pass.md).
+Prompts for this, for an optional adversarial reviewer and for an optional critique pass that lists the source's silences as opportunities are in [`references/second-pass.md`](references/second-pass.md).
 
 ### 9. Write NOTES.md
 
@@ -211,16 +267,18 @@ The review that turns `draft` into `reviewed` is a human who knows the law readi
 
 Each of these is a way for an encoding to look finished and not be:
 
-| failure                                                          | what prevents it                                         |
-| ---------------------------------------------------------------- | -------------------------------------------------------- |
-| a fifth of the Act encoded, every check green                    | the coverage table (step 3)                              |
-| the same person declared three ways in three chapters            | nouns first (step 4)                                     |
-| one 2,000-line module nobody can review against the source       | split along the source's structure (step 5)              |
-| a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`     | step 5, and `writing-l4-rules`' page 11                  |
-| a number from the amended text answering for the original        | vintages as inputs (step 5)                              |
-| a list of alternatives hidden inside one name                    | one leaf for each alternative (step 5)                   |
-| tests that restate the code, so they cannot fail                 | tests from the source; the independent pass (steps 6, 8) |
-| an expected value edited until the test passed                   | a failing assertion is a finding (step 6)                |
-| "all green" over a run with failed or refused assertions         | `check.sh`, not the exit code (step 7)                   |
-| valid-looking syntax rejected by an old binary                   | a current `l4` (step 0)                                  |
-| an encoding only an `unstable` binary can read, filed for `main` | the target check in `check.sh` (step 7)                  |
+| failure                                                           | what prevents it                                         |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| a fifth of the Act encoded, every check green                     | the coverage table (step 3)                              |
+| the same person declared three ways in three chapters             | nouns first (step 4)                                     |
+| one 2,000-line module nobody can review against the source        | split along the source's structure (step 5)              |
+| a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`      | step 5, and `writing-l4-rules`' page 11                  |
+| a number from the amended text answering for the original         | vintages as inputs (step 5)                              |
+| a list of alternatives hidden inside one name                     | one leaf for each alternative (step 5)                   |
+| tests that restate the code, so they cannot fail                  | tests from the source; the independent pass (steps 6, 8) |
+| an expected value edited until the test passed                    | a failing assertion is a finding (step 6)                |
+| "all green" over a run with failed or refused assertions          | `check.sh`, not the exit code (step 7)                   |
+| valid-looking syntax rejected by an old binary                    | a current `l4` (step 0)                                  |
+| an encoding only an `unstable` binary can read, filed for `main`  | the target check in `check.sh` (step 7)                  |
+| a thing as `PARTY`, or one duty cut at a full stop into two rules | the duty is the unit (step 5); a trace per duty (step 6) |
+| a rule and a function for one clause that disagree                | one encoding per clause (step 5)                         |

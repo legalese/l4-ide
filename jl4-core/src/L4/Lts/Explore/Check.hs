@@ -119,7 +119,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Optics
 
 import L4.Annotation (emptyAnno)
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), plainViewStore)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EntityInfo
@@ -357,10 +357,12 @@ type Labels = Map Text (Map Int (Either Text Bool))
 -- @NOTHING@). 'Left' when a cell is in more than one ledger, or holds a
 -- value with no literal form.
 decisionArgs :: Decision -> LedgerStore -> IO (Either Text [Expr Resolved])
-decisionArgs d store = fmap sequence $ for d.dcInputs \ i -> case cellIn store i.inCell of
+decisionArgs d store = fmap sequence $ for d.dcInputs \ i ->
+  let seen = seenBy i store
+  in case cellIn seen i.inCell of
   _ : _ : _ ->
     pure (Left ("the cell `" <> i.inCell <> "` is in more than one ledger here ("
-      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn store i.inCell ]
+      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn seen i.inCell ]
       <> "), and an input names a cell, not a ledger"))
   found -> do
     let entries = concatMap snd found
@@ -377,6 +379,12 @@ decisionArgs d store = fmap sequence $ for d.dcInputs \ i -> case cellIn store i
     lastOf xs = case reverse xs of
       (x : _) -> [x]
       []      -> []
+
+-- | The ledgers as an input reads them (NORM-LOG-SPEC N18): its latest entry
+-- is what a plain @RECALL@ answers, so a dropped one is left out; the whole
+-- list is what @RECALL ALL@ answers.
+seenBy :: Input -> LedgerStore -> LedgerStore
+seenBy i store = if i.inWhole then store else plainViewStore store
 
 -- | The ledgers that hold a cell, with its entries in recorded order: the
 -- official record first, then each party's own, as 'projectLedger' reads
@@ -445,7 +453,7 @@ labelGraph rig props g = do
       [ "the cell `" <> i.inCell <> "` is in more than one ledger across the states explored ("
           <> Text.intercalate ", " [ l <> "'s" | l <- ls ] <> "), and an input names a cell, not a ledger"
       | i <- d.dcInputs
-      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ]
+      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ]
       , length ls > 1 ]
 
 ----------------------------------------------------------------------------
@@ -508,7 +516,7 @@ checkGraph opts rig msource g props = do
       { crProperty = p
       , crVerdict = v
       , crReads =
-          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ])
+          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ])
           | d <- decisionsOf p, i <- d.dcInputs ]
       }
   pure (results, labels)

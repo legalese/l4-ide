@@ -476,7 +476,8 @@ GIVETH A BOOLEAN
 **Behaviour in this release is identical.** A module-level `ASSUME` and a section `GIVEN` both
 evaluate as assumed terms and both export as parameters. The migration buys scoping and the reader's
 eye, not new behaviour — so do it when you are editing the section anyway, and do not sweep a corpus
-for it.
+for it. (An `ASSUME` with no type written is the exception: an `@export` may not read it until it
+has one.)
 
 **Not** a migration that expects `@export` to start working. An input that is itself a **rule** is
 rejected for `@export` however it is declared — as a `FUNCTION FROM … TO …` type
@@ -485,8 +486,10 @@ rejected for `@export` however it is declared — as a `FUNCTION FROM … TO …
 input of its own`). Moving it to a section `GIVEN` does not change that — but neither does leaving
 it where it is, which is why the migration is safe to make.
 
-**Not** a claim that `ASSUME` has stopped working. It parses, checks and exports as before, and no
-deprecation warning is emitted.
+**Not** a claim that `ASSUME` has stopped working. It parses, checks and exports as before, and the
+`lint/deprecated-assume` warning it draws stops nothing. (One thing it may not do: be read by an
+`@export` with no type written, as in `ASSUME rate`, which is a type error. A section `GIVEN` with
+its type, which is the migration this entry describes, fixes that.)
 
 **See** [entry 1.2](01-definitions-and-scope.md#e1-2) (where to put it), [entry 11.5](#e11-5) (when it was a refusal all along), and
 the skill's own page, "Declaring inputs: one record, or a section `GIVEN`".

@@ -1,0 +1,90 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+broken-prohibition-is-a-violation.l4:16:1-17:34:
+  DEONTIC BREACHED:
+    party
+      Tenant
+    who did action
+      sublet
+    at
+      3
+    violated the prohibition binding party
+      Tenant
+    who must not do the action
+      sublet
+    the violation was at
+      3
+broken-prohibition-is-a-violation.l4:23:1-24:35:
+  DEONTIC BREACHED:
+    party
+      Tenant
+    who did action
+      sublet
+    at
+      10
+    violated the prohibition binding party
+      Tenant
+    who must not do the action
+      sublet
+    the violation was at
+      10
+broken-prohibition-is-a-violation.l4:31:1-32:39:
+  DEONTIC BREACHED:
+    party
+      Tenant
+    who did action
+      gamble OF 150
+    at
+      12
+    violated the prohibition binding party
+      Tenant
+    who must not do the action
+      gamble amt PROVIDED (amt GREATER THAN 100)
+    the violation was at
+      12
+broken-prohibition-is-a-violation.l4:38:1-39:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      5
+broken-prohibition-is-a-violation.l4:49:1-51:16:
+  DEONTIC BREACHED:
+    party
+      Landlord
+    who did action
+      sublet
+    at
+      5
+    violated the prohibition binding party
+      Landlord
+    who must not do the action
+      sublet
+    the violation was at
+      5
+    and at the same instant
+      Tenant
+        who had to do obligatory action
+          MUST pay
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      Landlord
+        who must not do the action
+          sublet
+        the violation was at
+          5
+      Tenant
+        who had to do obligatory action
+          MUST pay
+        before their deadline, which was at
+          5

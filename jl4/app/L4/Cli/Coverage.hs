@@ -331,7 +331,7 @@ coverTargetWith ce t
             Just CsSat | (SList pairs : _) <- rest -> do
               let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
                   lifted = for space.asSpace.obFree \fv ->
-                    maybe (Left ("no value for " <> fv.fvName)) (liftModelValue space.asSpace fv.fvSort)
+                    maybe (Left ("no value for " <> fv.fvName)) (first modelErrorText . liftModelValue space.asSpace fv.fvSort)
                           (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
               case lifted of
                 Left why -> pure (Undecided why)

@@ -52,16 +52,27 @@ Each notation is its own subcommand: `dmn` writes DMN 1.3 XML, `dmn-md` dmnmd ma
 `bpmn` BPMN 2.0 XML. Each one accepts only the flags it reads, and `l4 export dmn --help` lists
 them.
 
-| Flag                     | Effect                                                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------- |
-| `--output FILE`          | write the document to `FILE` instead of stdout                                           |
-| `--fidelity-report`      | also emit the full fidelity report; a one-line tally prints either way                   |
-| `--fail-on SEVERITY`     | exit non-zero at `blocking`, `lossy` or `advisory`; default `none`                       |
-| `--model-name NAME`      | `dmn`, `dmn-md`: the `<definitions>` name and namespace seed                             |
-| `--flavor ENGINE`        | `dmn` only: `camunda` (default) or `kie`                                                 |
-| `--include-tests`        | `dmn`, `dmn-md`: also emit decisions that are test scaffolding — off by default          |
-| `--rule NAME`            | `bpmn` only: which regulative rule to export, required when the file holds more than one |
-| `--deadline-unit POLICY` | `bpmn` only: how to read a unitless `WITHIN` — `days` (default) or `refuse`              |
+| Flag                     | Effect                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `--output FILE`          | write the document to `FILE` instead of stdout                                      |
+| `--fidelity-report`      | also emit the full fidelity report; a one-line tally prints either way              |
+| `--fail-on SEVERITY`     | exit non-zero at `blocking`, `lossy` or `advisory`; default `none`                  |
+| `--model-name NAME`      | `dmn`, `dmn-md`: the `<definitions>` name and namespace seed                        |
+| `--flavor ENGINE`        | `dmn` only: `camunda` (default) or `kie`                                            |
+| `--include-tests`        | `dmn`, `dmn-md`: also emit decisions that are test scaffolding — off by default     |
+| `--rule NAME`            | `bpmn` only: which regulative rule to export; see below for when it may be left out |
+| `--deadline-unit POLICY` | `bpmn` only: how to read a unitless `WITHIN` — `days` (default) or `refuse`         |
+
+With no `--rule`, `l4 export bpmn` exports the root: the one rule that no other rule of the file hands over to, provided every other regulative rule of the file is drawn inside its process.
+A rule that is handed over to is a step of the process of the rule that hands over to it, and is drawn inside it.
+A `CONSIDER` whose arms continue the process is such a step.
+The command refuses, and names the rules, when there is no root (rules that hand over to each other in a loop), when there are several (unrelated rules), and when the one root's process would leave another rule out (a rule beside a separate loop).
+`--rule` then picks one.
+
+A file whose rules hand over to each other in a loop has no root.
+The commonest one is a `CONSIDER` that sends the process back to the rule that began it, with an arm such as ``WHEN `refer back` THEN `the review` ``.
+It needs `--rule`: `l4 export bpmn review.l4 --rule 'the review'`.
+Before a `CONSIDER` could be a rule of its own, such a file had one rule and exported without `--rule`; now it has two, and the command refuses rather than guess which of them is the process.
 
 `--flavor` exists because the two major engines disagree on exactly one point: whether a
 `<decisionService>` may be the target of a `<knowledgeRequirement>`. Camunda 8 rejects the entire

@@ -1,0 +1,12 @@
+-- `l4 prove` over DATE: 26 CFR 1.6038-2(a)(3) names a period that begins on or
+-- after 31 December 1982 and ends before 31 December 1963, which no date is in.
+IMPORT daydate
+
+§ `26 CFR 1.6038-2(a)(3)`
+    GIVEN `a date` IS A DATE
+
+-- proved: no date is on or after 31 December 1982 and before 31 December 1963
+#ASSERT NOT (`a date` AT LEAST DATE_FROM_DMY 31 12 1982 AND `a date` LESS THAN DATE_FROM_DMY 31 12 1963)
+
+-- refuted: a date can be on or after 31 December 1963 and before 31 December 1982
+#ASSERT NOT (`a date` AT LEAST DATE_FROM_DMY 31 12 1963 AND `a date` LESS THAN DATE_FROM_DMY 31 12 1982)

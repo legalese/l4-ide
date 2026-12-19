@@ -337,6 +337,7 @@ test-suite jl4-core-test
     ImportedHeapFreshSpec
     ApiImportsSpec
     RecordLedgerSpec
+    RorSkipSpec
     LedgerRenderingSpec
     M4PartyLedgerSpec
     M45ReadSpec
@@ -373,6 +374,7 @@ test-suite jl4-core-test
     RefusalReportSpec
     RefuseSpec
     NlgSilentReadingSpec
+    NotTightSpec
     ImportErrorRangeSpec
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec

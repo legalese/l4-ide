@@ -235,3 +235,5 @@ blameFields partiesKey blame =
   ]
   <> maybe [] (\ e -> [ "effective" .= (fromRational e :: Double) ]) (breachEffective blame)
   <> maybe [] (\ o -> [ "observed" .= (fromRational o :: Double) ]) (breachObserved blame)
+  -- card S2 (condition 1): only a provisional breach carries the key
+  <> [ "provisional" .= True | blame.provisional ]

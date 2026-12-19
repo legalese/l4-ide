@@ -1,0 +1,9 @@
+-- smucclaw/l4-ide#1144: a rule that is led by its own words reads the same when it is
+-- imported, since those words are part of what it says.
+IMPORT prelude
+IMPORT `render-lead-in`
+
+GIVETH A DEONTIC Party Act
+`the importing agreement` MEANS
+      `the duties`
+  RAND PARTY Borrower MUST `pay the fee`

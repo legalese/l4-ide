@@ -17,9 +17,9 @@ GIVETH A BOOLEAN
 DECIDE `vermin_and_rodent` i IF
     `not covered if`
          `loss or damage by animals`
-     AND NOT               `damage to contents and caused by birds`
+     AND NOT (             `damage to contents and caused by birds`
                 OR         `ensuing covered loss`
-                    AND NOT `exclusion apply`
+                    AND NOT `exclusion apply` )
  WHERE
     GIVEN x IS A BOOLEAN
     GIVETH A BOOLEAN

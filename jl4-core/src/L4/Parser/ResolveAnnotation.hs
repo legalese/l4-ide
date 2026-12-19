@@ -41,6 +41,7 @@ module L4.Parser.ResolveAnnotation (
   -- * Warnings and state
   NlgS(..),
   Warning (..),
+  NotReachChange (..),
   DescS(..),
   DescWarning(..),
   RefS(..),
@@ -160,8 +161,33 @@ data Warning
     -- earlier ones, and the closest attaches.
   | EndsBecauseAnnotationNoLocation EndsBecause
     -- ^ An @\@ends-because@ had no source location. That's a bug.
+  | NotReachChanged (WithSpan NotReachChange)
+    -- ^ A written @NOT@ followed, on a later and deeper line, by a connective
+    -- that the layout rule used to put inside it (SET-OPERATORS-SPEC §18.4,
+    -- R-NOT-2, Q3). The span runs from the @NOT@ keyword to the connective's
+    -- keyword. A transition warning, for one release.
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
+
+-- | What a transition warning for a tight @NOT@ says (see 'NotReachChanged').
+data NotReachChange = MkNotReachChange
+  { operand :: Expr Name
+    -- ^ What the @NOT@ negates now: its operand up to, and not including, the
+    -- connective.
+  , connective :: Text
+    -- ^ The connective that follows, as written: @AND@, @OR@, @IMPLIES@,
+    -- @UNLESS@, @RAND@, @ROR@, or a symbol such as the ellipsis.
+  , connectiveLine :: Int
+    -- ^ The line the connective is on.
+  , valueMayChange :: Bool
+    -- ^ 'True' when something that is not a run of quoted strings under one
+    -- @AND@ or one @OR@ moves out of the @NOT@, so the rule's value may
+    -- change. 'False' when only such strings do: an inert string is the
+    -- identity of its connective, so the value cannot change, but the tree
+    -- does, and with it traces, ladder labels and @l4 render@ text. Read off
+    -- the tokens, so a doubtful case is 'True'.
+  }
+  deriving stock (Show, Eq, Generic)
 
 type NlgWithSpan = WithSpan Nlg
 

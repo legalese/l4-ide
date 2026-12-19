@@ -1,0 +1,106 @@
+-- smucclaw/l4-ide#1144: an @nlg that ends in a comma or a colon is a lead-in, not a
+-- sentence. It leads the clauses of its rule, and the renderer does not add
+-- "provides that" after it. An @nlg that ends any other way reads as before.
+-- A call to a lead-in rule from inside another rule reads as the rule's name, and a
+-- lead-in leads a rule that gives a DEONTIC under an IF or a CONSIDER as well.
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lender, Borrower
+DECLARE Act IS ONE OF `return the deposit`, `keep a copy`, `pay the fee`
+
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the duties` MEANS
+      PARTY Lender MUST `return the deposit`
+  RAND PARTY Lender MAY `keep a copy`
+
+GIVETH A DEONTIC Party Act
+@nlg At the end of the loan:
+`the duties after the loan` MEANS
+      PARTY Borrower MUST `return the deposit`
+  RAND PARTY Lender MAY `keep a copy`
+
+GIVETH A DEONTIC Party Act
+@nlg The lender's duties at the end of the loan
+`the duties as a sentence` MEANS
+      PARTY Lender MUST `return the deposit`
+  RAND PARTY Lender MAY `keep a copy`
+
+-- A lead-in over one obligation runs straight into it.
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the single duty` MEANS
+  PARTY Lender MUST `return the deposit` WITHIN 14
+  HENCE PARTY Lender MAY `keep a copy` WITHIN 7
+  LEST PARTY Borrower MUST `keep a copy`
+
+-- A call to a lead-in rule, as one clause of a rule of its own, and as one clause of
+-- a rule that is led by another lead-in: it reads as the rule's name, and the clauses
+-- around it are not led by its words.
+GIVETH A DEONTIC Party Act
+`the whole agreement` MEANS
+      `the duties`
+  RAND PARTY Borrower MUST `pay the fee`
+
+GIVETH A DEONTIC Party Act
+@nlg Under this agreement:
+`the nested lead-ins` MEANS
+      `the duties`
+  RAND PARTY Borrower MUST `pay the fee`
+
+-- A lead-in over a rule that gives a DEONTIC and is not itself an obligation: an IF
+-- whose other result is FULFILLED, and a CONSIDER.
+GIVEN `the loan is secured` IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the conditional duties` MEANS
+  IF `the loan is secured`
+  THEN      PARTY Lender MUST `return the deposit`
+       RAND PARTY Lender MAY `keep a copy`
+  ELSE FULFILLED
+
+GIVEN `the party` IS A Party
+GIVETH A DEONTIC Party Act
+@nlg When the loan ends,
+`the duties by party` MEANS
+  CONSIDER `the party`
+  WHEN Lender THEN PARTY Lender MUST `return the deposit`
+  WHEN Borrower THEN PARTY Borrower MUST `pay the fee`
+
+-- A rule that calls itself is still read from its clauses.
+GIVETH A DEONTIC Party Act
+@nlg Every month,
+`the repeating duty` MEANS
+  PARTY Borrower MUST `pay the fee` WITHIN 30
+  HENCE `the repeating duty`
+
+-- A lead-in on a rule with an input: a call to it reads as its name and the input.
+GIVEN `the payer` IS A Party
+GIVETH A DEONTIC Party Act
+@nlg When the payer defaults,
+`the duties of a payer` MEANS
+      PARTY `the payer` MUST `pay the fee`
+  RAND PARTY Lender MAY `keep a copy`
+
+GIVETH A DEONTIC Party Act
+`the default clause` MEANS
+      `the duties of a payer` Borrower
+  RAND PARTY Lender MUST `return the deposit`
+
+-- A BOOLEAN rule is not a contract, so its words are not a lead-in, comma or not,
+-- and a call to it reads them as before.
+GIVETH A BOOLEAN
+@nlg The loan is overdue,
+`overdue` MEANS TRUE
+
+GIVETH A DEONTIC Party Act
+@nlg When the loan is late,
+`the late duties` MEANS
+  IF `overdue`
+  THEN PARTY Borrower MUST `pay the fee`
+  ELSE PARTY Lender MUST `return the deposit`
+
+#EVAL `the late duties`
+#EVAL `the duties`
+#EVAL `the duties` RAND PARTY Borrower MUST `pay the fee`
+#EVAL `the nested lead-ins`

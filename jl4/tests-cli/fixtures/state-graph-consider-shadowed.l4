@@ -1,0 +1,36 @@
+-- A CONSIDER whose second arm is shadowed: `remit to who` already matches every
+-- `remit to`, whatever it holds, so `remit to the Chair` can never run. It was
+-- drawn as a reachable arm to BREACH, and `l4 state-graph --dominators` said
+-- every path to BREACH passes through an arm whose guard contradicts itself,
+-- where the rule can never breach. The assertions are in
+-- jl4/tests-cli/Main.hs.
+--
+-- `list shadow` is the same for a list: `h FOLLOWED BY t` matches every
+-- non-empty list, so `h FOLLOWED BY EMPTY` after it can never run.
+
+DECLARE Body IS ONE OF
+    `the Chair`
+    `the Board`
+
+DECLARE `Board order` IS ONE OF
+    `uphold`
+    `remit to` HAS `the body` IS A Body
+
+DECLARE Step IS ONE OF
+    `sit`
+
+GIVEN o IS A `Board order`
+GIVETH A DEONTIC Body Step
+`after` MEANS
+    CONSIDER o
+    WHEN `remit to` who THEN FULFILLED
+    WHEN `remit to` `the Chair` THEN BREACH
+    OTHERWISE FULFILLED
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A DEONTIC Body Step
+`list shadow` MEANS
+    CONSIDER xs
+    WHEN h FOLLOWED BY t THEN FULFILLED
+    WHEN h FOLLOWED BY EMPTY THEN BREACH
+    OTHERWISE FULFILLED

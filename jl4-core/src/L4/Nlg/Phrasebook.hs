@@ -100,7 +100,7 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("by",                 "על ידי")
     , ("modulo",             "מודולו")
     , ("followed by",        "ואחריו")
-    , ("list of",            "הרשימה")
+    , ("list of",            "רשימה של")
     -- case analysis
     , ("consider the case distinctions of", "בחינת המקרים של")
     , ("when",               "כאשר")
@@ -129,7 +129,9 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("failing that,",      "אם לא נעשה כן,")
     , ("if that is done,",   "אם נעשה כן,")
     , ("if that is not done,", "אם לא נעשה כן,")
-    , ("whether or not that is done,", "בין אם נעשה כן ובין אם לאו,")
+    -- what a result of FULFILLED reads as where a sentence cannot do without one
+    -- (a draft that no Hebrew-speaking lawyer has reviewed)
+    , ("nothing further is owed", "אין חובה נוספת")
     , ("condition",          "תנאי")
     , ("result",             "תוצאה")
     , ("source",             "מקור")
@@ -140,7 +142,7 @@ hebrew = Map.fromList [ (Text.words en, he) | (en, he) <- entries ]
     , ("interpretation",     "פרשנות")
     , ("imported definitions", "הגדרות מיובאות")
     , ("in this document, unless the context otherwise requires:", "במסמך זה, אלא אם כן ההקשר מחייב אחרת:")
-    , ("the following are taken as given:", "להלן הנחות היסוד:")
+    , ("the following are supplied for each case:", "להלן הנתונים הנמסרים בכל מקרה ומקרה:")
     -- what l4 render says inside a rule
     , ("is more than",       "גדול מ־")
     , ("is not",             "אינו")

@@ -1,0 +1,25 @@
+-- A rule of one's own around DATE_FROM_SERIAL called at four and at five different day numbers in one
+-- assertion (the other fixtures call it at two): each call is at its own argument, so the claims
+-- that are false are refuted and the ones that are true are proved. The false claims pin the day
+-- number: refuted over every day number, they gave z3 4.8.12 no answer in 60 seconds (measured
+-- 2026-12-18), which is the slow shape of the day-number section of proving-assertions.md.
+IMPORT daydate
+
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+§ `Many calls`
+    GIVEN n IS A NUMBER
+
+-- true: four calls, in two pairs, each pair one day apart
+#ASSERT ISINTEGER n IMPLIES DATE_SERIAL (`the date numbered` (n PLUS 3)) MINUS DATE_SERIAL (`the date numbered` n) EQUALS 3
+
+-- false: the same with 4
+#ASSERT n EQUALS 719527 IMPLIES DATE_SERIAL (`the date numbered` (n PLUS 3)) MINUS DATE_SERIAL (`the date numbered` n) EQUALS 4
+
+-- false: the dates at n and n + 1, and at n + 2 and n + 3, are not equal
+#ASSERT n EQUALS 719527 IMPLIES `the date numbered` n EQUALS `the date numbered` (n PLUS 1) AND `the date numbered` (n PLUS 2) EQUALS `the date numbered` (n PLUS 3)
+
+-- true: five calls, each a day after the one before
+#ASSERT ISINTEGER n IMPLIES `the date numbered` n LESS THAN `the date numbered` (n PLUS 1) AND `the date numbered` (n PLUS 1) LESS THAN `the date numbered` (n PLUS 2) AND `the date numbered` (n PLUS 2) LESS THAN `the date numbered` (n PLUS 3) AND `the date numbered` (n PLUS 3) LESS THAN `the date numbered` (n PLUS 4)

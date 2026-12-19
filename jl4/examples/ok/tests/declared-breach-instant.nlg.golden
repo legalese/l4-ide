@@ -1,0 +1,6 @@
+executing contract `lease` with 900 and `FALSE` at 0 with the following events: `WAITUNTIL` with 31
+executing contract `lease` with 900 and `FALSE` at 1 June 2026 with the following events: `WAITUNTIL` with 15 July 2026
+executing contract `lease` with 900 and `FALSE` at 0 with the following events: party `Tenant` did `pay` with 900 at 29
+executing contract `bare` at 0 with the following events: `WAITUNTIL` with 6
+executing contract `both` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `lease` with 900 and `FALSE` at 0 with the following events: party `Tenant` did `pay` with 900 at 45

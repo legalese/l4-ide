@@ -1077,6 +1077,67 @@ anchoredSrc = Text.unlines
   , "    LEST BREACH BY P"
   ]
 
+-- | A deadline that only the successor holds, after an act that has none of
+-- its own (legalese/l4-ide#1085): the Body's day 30 is fixed whenever the
+-- letter is delivered, so delivery on day 31 leaves no move that avoids the
+-- breach.
+successorHeldSrc :: Text.Text
+successorHeldSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`late` MEANS"
+  , "  PARTY Post DO deliver"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body"
+  ]
+
+-- | The same with a window that opens at 3, so that the act's own opening is
+-- not the clock.
+successorHeldWindowSrc :: Text.Text
+successorHeldWindowSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`latewindow` MEANS"
+  , "  PARTY Post DO deliver AFTER 3"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body"
+  ]
+
+-- | 'successorHeldSrc' with a cure anchored to the deadline that lapsed
+-- (legalese/l4-ide#1088): delivery on day 31 and on day 36 print one position,
+-- and only the second leaves the Body no way to comply.
+cureSrc :: Text.Text
+cureSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body"
+  , "DECLARE Act IS ONE OF deliver, answer, pay"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`cure` MEANS"
+  , "  PARTY Post DO deliver"
+  , "    HENCE PARTY Body MUST answer WITHIN 30 OF 0"
+  , "          LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE LEST BREACH BY Body"
+  ]
+
+-- | 'successorHeldSrc' beside a duty that recurs (legalese/l4-ide#1088): the
+-- position holds a deadline, so no instant past the last one is added.
+besideSrc :: Text.Text
+besideSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Body, Clerk"
+  , "DECLARE Act IS ONE OF deliver, answer, file"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`filing` MEANS"
+  , "  PARTY Clerk MUST file WITHIN 5 HENCE `filing` LEST BREACH BY Clerk"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`beside` MEANS"
+  , "      `filing`"
+  , "  RAND (PARTY Post DO deliver"
+  , "          HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body)"
+  ]
+
 -- | Two fixed deadlines and an offset (the review's cascade): a fixed deadline
 -- plus an offset is one instant, not a cascade of them.
 cascadeSrc :: Int -> Int -> Int -> Text.Text
@@ -1227,6 +1288,73 @@ graphViews ex g = do
 besidesUnread :: Graph -> [UntriedNote]
 besidesUnread g = [ n | n <- g.gCoverage.cvUntried, not ("(unread)" `Text.isPrefixOf` n.unWhat) ]
 
+-- | A day fixed at the outset held beside a fresh countdown, after an act whose
+-- instant decides how the two stand (#1088).
+anchorBesideSrc :: Text.Text
+anchorBesideSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Pat, Cleo, Sam"
+  , "DECLARE Act IS ONE OF tell, pay, file, sell"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`anchorbeside` MEANS"
+  , "  PARTY Pat MAY tell WITHIN 20"
+  , "    HENCE     (PARTY Cleo MAY pay WITHIN 5 LEST (PARTY Cleo MAY file WITHIN 3))"
+  , "         RAND (PARTY Sam MAY sell WITHIN 10 OF 0)"
+  ]
+
+-- | A day fixed at the outset that comes into force only when a countdown
+-- lapses, after an act whose instant moves that countdown (#1088).
+lapseDaySrc :: Text.Text
+lapseDaySrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Post, Clerk, Body"
+  , "DECLARE Act IS ONE OF deliver, file, pay"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`ticktrap` MEANS"
+  , "  PARTY Post MAY deliver WITHIN 40"
+  , "    HENCE PARTY Clerk MUST file WITHIN 5 HENCE FULFILLED"
+  , "      LEST (PARTY Body MUST pay WITHIN 20 OF 0 HENCE FULFILLED LEST BREACH BY Body)"
+  , "           RAND (PARTY Body SHANT pay WITHIN 3 HENCE FULFILLED LEST BREACH BY Body)"
+  ]
+
+-- | 'besideSrc' with the Body's day written from the arming of the delivery's
+-- obligation, which is the outset (#1088).
+besideArmSrc :: Text.Text
+besideArmSrc = Text.replace "`beside`" "`besidearm`" (Text.replace "WITHIN 30 OF 0" "WITHIN 30 OF THE ARMING" besideSrc)
+
+-- | Only the answer's opening is written against the outset. Its deadline
+-- counts from that opening, so it is day 30, and the position the delivery is
+-- made from is first reached after day 20 (#1088).
+lateOpenSrc :: Text.Text
+lateOpenSrc = Text.unlines
+  [ "DECLARE Party IS ONE OF Registrar, Post, Body, Clerk"
+  , "DECLARE Act IS ONE OF register, deliver, answer, file"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`filing` MEANS"
+  , "  PARTY Clerk MUST file WITHIN 5"
+  , "    HENCE `filing`"
+  , "    LEST BREACH BY Clerk"
+  , ""
+  , "GIVETH A DEONTIC Party Act"
+  , "`lateopen` MEANS"
+  , "  PARTY Registrar MUST register AFTER 21 OF 0 WITHIN 3"
+  , "    HENCE `filing`"
+  , "          RAND (PARTY Post DO deliver"
+  , "                  HENCE PARTY Body MUST answer AFTER 20 OF 0 WITHIN 10 LEST BREACH BY Body)"
+  , "    LEST BREACH BY Registrar"
+  ]
+
+-- | The entry for positions merged although they differ (#1088).
+mergedClocks :: Graph -> [UntriedNote]
+mergedClocks g = [ n | n <- g.gCoverage.cvUntried, n.unWhat == "positions that differ only in the clock" ]
+
+-- | Complete but for the norms armed behind a breach and the positions merged
+-- although they differ.
+completeBesidesUnreadAndMerged :: Graph -> Bool
+completeBesidesUnreadAndMerged g =
+  besidesUnread g == mergedClocks g && null g.gCoverage.cvRefused && null g.gCoverage.cvStops && g.gCoverage.cvBeyondClock == 0
+
 -- | Complete but for the norms armed behind a breach.
 completeBesidesUnread :: Graph -> Bool
 completeBesidesUnread g = null (besidesUnread g) && null g.gCoverage.cvRefused && null g.gCoverage.cvStops && g.gCoverage.cvBeyondClock == 0
@@ -1308,6 +1436,31 @@ spec = describe "l4 explore" do
       g.gCoverage.cvDropped `shouldBe` [("W", "log")]
       [ (c.lcCell, c.lcKeep, c.lcValues) | s <- take 3 g.gStates, c <- s.snLedger ] `shouldBe`
         [ ("light", KeptLatest, ["TRUE"]), ("light", KeptLatest, ["FALSE"]) ]
+    -- NORM-LOG-SPEC N18: a property is asked of what a plain RECALL sees, so
+    -- the record a dropped ROR side made is not there once the choice settles
+    it "a property reads a cell as a plain RECALL does, without what a dropped ROR side wrote (N18)" $ do
+      let src = Text.unlines
+            [ "DECLARE Who IS ONE OF P, Q"
+            , "DECLARE Move IS ONE OF x, y"
+            , ""
+            , "GIVEN m IS A MAYBE BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "`m is unset` MEANS"
+            , "    CONSIDER m"
+            , "    WHEN NOTHING THEN TRUE"
+            , "    WHEN JUST b THEN FALSE"
+            , ""
+            , "GIVETH A DEONTIC Who Move"
+            , "`choice` MEANS"
+            , "    (COMMIT `m` IS TRUE HENCE PARTY P MUST x WITHIN 10)"
+            , "    ROR"
+            , "    (PARTY Q MUST y WITHIN 10)"
+            ]
+      -- the record is made as the left side is armed, so it can only be
+      -- unset in a position after the right side has won
+      (_, rs) <- checkSrc src "choice" defaultExploreOptions Nothing [ask Reachable "m is unset"]
+      map reasonOf rs `shouldBe` ["reached"]
+
     it "a cell read by RECALL ALL keeps its whole history, which never closes here: the depth bound stops it and says so" do
       g <- exploreSrc (switchSrc "RECALL ALL" "A LIST OF BOOLEAN") "switch" defaultExploreOptions {eoMaxDepth = 3} []
       -- depth 3 holds 12 states: 8 still switching, which the bound cut,
@@ -1486,6 +1639,8 @@ spec = describe "l4 explore" do
           | "`resold`" `Text.isInfixOf` src = "resold"
           | "`invoiced`" `Text.isInfixOf` src = "invoiced"
           | "`remerged`" `Text.isInfixOf` src = "remerged"
+          | "`late`" `Text.isInfixOf` src = "late"
+          | "`latewindow`" `Text.isInfixOf` src = "latewindow"
           | otherwise = "deal"
         clocks = clocksSrc 3 5 7
         wide = clocksSrc 8 10 15
@@ -1502,6 +1657,95 @@ spec = describe "l4 explore" do
       holdsEvery "with --chains: a tie that a LATER act's offset puts in reach (u at 5 puts V on R, and only if a was done at 2 or later)" roomSrc regions {eoChains = True} Nothing 2 5
       holdsEvery "deadlines that are fixed in absolute time and that only the successor holds (OF THE ARMING)" anchoredSrc regions Nothing 2 3
       holdsEvery "two fixed deadlines and one offset (the review's cascade): no chain, so nothing is missing and nothing is said" (cascadeSrc 8 10 4) regions Nothing 2 11
+      -- legalese/l4-ide#1085: with no live deadline and no --until, the region past
+      -- the last tie has no tick to carry an act into it
+      holdsEvery "an act with no deadline, past a deadline that only its successor holds" successorHeldSrc regions Nothing 2 40
+      holdsEvery "the same, for a window that opens at 3" successorHeldWindowSrc regions Nothing 2 40
+
+    describe "a deadline that only the successor holds, with no --until (#1085)" do
+      it "the graph holds the position from which every move ends in breach" do
+        g <- exploreSrc successorHeldSrc "late" regions []
+        let breached = Set.fromList [ s.snId | s <- g.gStates, isJust s.snBlame ]
+            movesFrom i = [ t.tnTo | t <- g.gTransitions, t.tnFrom == i, t.tnKind /= EdgeTerminal ]
+            trapped = [ s.snId | s <- g.gStates, Set.notMember s.snId breached
+                      , let next = movesFrom s.snId, not (null next), all (`Set.member` breached) next ]
+        length trapped `shouldBe` 1
+
+    -- legalese/l4-ide#1088: known misses, pinned by the count of positions from
+    -- which every move ends in breach. A change that finds one of these fails
+    -- here, and should take the case out of the docs with it
+    describe "what the instant past the last one does not reach (#1088)" do
+      let trappedIn name src opts = do
+            g <- exploreSrc src name opts []
+            let breached = Set.fromList [ s.snId | s <- g.gStates, isJust s.snBlame ]
+                movesFrom i = [ t.tnTo | t <- g.gTransitions, t.tnFrom == i, t.tnKind /= EdgeTerminal ]
+            pure (length [ () | s <- g.gStates, Set.notMember s.snId breached
+                             , let next = movesFrom s.snId, not (null next), all (`Set.member` breached) next ])
+          missed name src horizon = it name do
+            regionsFound <- trappedIn (nameOf src) src regions
+            chainsFound <- trappedIn (nameOf src) src regions {eoChains = True}
+            gridFound <- trappedIn (nameOf src) src grid1 {eoUntil = Just horizon}
+            (regionsFound, chainsFound) `shouldBe` (0, 0)
+            gridFound `shouldSatisfy` (> 0)
+            -- and the miss is named: by the chain note or the merged-clock
+            -- entry by default, and by the merged-clock entry under --chains
+            d <- exploreSrc src (nameOf src) regions []
+            coverageComplete d.gCoverage `shouldBe` False
+            c <- exploreSrc src (nameOf src) regions {eoChains = True} []
+            mergedClocks c `shouldSatisfy` (not . null)
+          nameOf src = if "`beside`" `Text.isInfixOf` src then "beside" else "cure"
+      missed "a cure anchored to the deadline that lapsed" cureSrc 50
+      missed "a recurring duty beside the act" besideSrc 40
+
+      let namedIn src name opts = mergedClocks <$> exploreSrc src name opts []
+      it "names the instant, and no number in what it left out" do
+        [u] <- namedIn besideSrc "beside" regions
+        u.unWhat `shouldBe` "positions that differ only in the clock"
+        u.unWhy `shouldSatisfy` Text.isInfixOf "fixed at 30"
+        u.unWhy `shouldSatisfy` Text.isInfixOf "--grid 1"
+
+      -- found by this entry: read as complete before it, and missing edges
+      -- that --grid 1 has (a relative duty beside two fixed prohibitions)
+      it "names a run that read as complete and was not (capShift)" do
+        u <- namedIn capShiftSrc "rc" regions {eoMaxInstants = 5}
+        u `shouldSatisfy` (not . null)
+
+      -- the day is held by the position itself, beside a countdown that moves
+      -- with the clock: under --chains this run read as complete
+      it "names a day held here beside a countdown (anchorbeside)" do
+        forM_ [regions, regions {eoChains = True}] \ o -> do
+          u <- namedIn anchorBesideSrc "anchorbeside" o
+          map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 10")
+
+      -- OF THE ARMING counts from the outset here, so the day is fixed at 30
+      -- whenever the delivery comes
+      it "names a day anchored to the arming of the enclosing obligation" do
+        u <- namedIn besideArmSrc "besidearm" regions
+        map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 30")
+
+      it "names a deadline counted from a fixed opening" do
+        forM_ [regions, regions {eoChains = True}] \ o -> do
+          u <- namedIn lateOpenSrc "lateopen" o
+          map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 30")
+
+      -- the fixed day is brought into force by a lapse, beside a countdown that
+      -- starts afresh: forced by then, it no longer reads as anchored
+      it "names a fixed day that only a lapse brings into force (ticktrap)" do
+        u <- namedIn lapseDaySrc "ticktrap" regions {eoChains = True}
+        map (.unWhy) u `shouldSatisfy` any (Text.isInfixOf "fixed at 20")
+
+      it "says nothing where no later arrival can lose anything" do
+        -- (not the anchored contract: it writes OF THE ARMING, so it is named,
+        -- although it loses nothing that was found)
+        forM_ [ (successorHeldSrc, "late"), (successorHeldWindowSrc, "latewindow")
+              , (cascadeSrc 8 10 4, "cascade"), (clocksSrc 3 5 7, "clocks") ] \ (src, name) ->
+          forM_ [regions, regions {eoChains = True}] \ o -> do
+            u <- namedIn src name o
+            map (.unWhy) u `shouldBe` []
+
+      it "says nothing on a grid, where the clock is in the state" do
+        u <- namedIn besideSrc "beside" grid1 {eoUntil = Just 40}
+        map (.unWhy) u `shouldBe` []
 
     describe "the second review's findings (2026-11-23)" do
       -- a deadline started by a lapse is on the chain, searched with --chains
@@ -1540,8 +1784,10 @@ spec = describe "l4 explore" do
           g <- exploreSrc capShiftSrc "rc" regions {eoMaxInstants = k} []
           let caps = [ n | n <- g.gCoverage.cvUntried, "PARTY B DOES b" `Text.isInfixOf` n.unWhat, "instant cap" `Text.isInfixOf` n.unWhat ]
           map (.unWhy) caps `shouldSatisfy` any (Text.isInfixOf expected)
+        -- complete but for what every run of it says: norms behind a breach,
+        -- and positions merged although they differ in the clock (#1088)
         full <- exploreSrc capShiftSrc "rc" regions {eoMaxInstants = 5} []
-        completeBesidesUnread full `shouldBe` True
+        completeBesidesUnreadAndMerged full `shouldBe` True
       it "a state reached again says the larger shortfall of the instant cap, which its earlier clock has (cap-re)" do
         g <- exploreSrc capReSrc "rc" regions {eoMaxInstants = 2} []
         let caps = [ n | n <- g.gCoverage.cvUntried, "PARTY B DOES b" `Text.isInfixOf` n.unWhat, "instant cap" `Text.isInfixOf` n.unWhat ]
@@ -1553,7 +1799,7 @@ spec = describe "l4 explore" do
         coverageComplete capped.gCoverage `shouldBe` False
         coverageLine capped.gCoverage `shouldSatisfy` Text.isInfixOf "past the instant cap"
         roomy <- exploreSrc capReSrc "rc" regions {eoMaxInstants = 4} []
-        completeBesidesUnread roomy `shouldBe` True
+        completeBesidesUnreadAndMerged roomy `shouldBe` True
       -- the tallies are per state: a state reached again adds what the first visit
       -- did not find and repeats nothing
       it "the chain note counts states, not the records of their visits: no more than the states in which the act is tried" do
@@ -1907,11 +2153,16 @@ spec = describe "l4 explore" do
     it "an act in time carries no whose" do
       g <- exploreSrc soldSrc "sold" json []
       [ e | e <- edges "act" g, KM.member (Key.fromText "whose") e ] `shouldBe` []
-    it "a lost alternative of an OR is not a breach of the state: breached is false, nobody is listed, and the residual still starts with the breach" do
+    -- restated for NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): the
+    -- lost alternative is dropped, so the residual is the live one alone,
+    -- where before it still started with the breach
+    it "a lost alternative of an OR is not a breach of the state: breached is false, nobody is listed, and the residual is the live alternative alone" do
       g <- exploreSrc lostAlternativeSrc "lost" json []
-      let lost = [ s | s <- arrayOf "states" g, "DEONTIC BREACHED" `Text.isPrefixOf` maybe "" id (str "residual" s), bool "breached" s == Just False ]
+      let residual s = maybe "" id (str "residual" s)
+          lost = [ s | s <- arrayOf "states" g, "PARTY Cat MUST ship" `Text.isPrefixOf` residual s ]
       lost `shouldSatisfy` (not . null)
-      forM_ lost \ s -> strs "breach" s `shouldBe` Just []
+      forM_ lost \ s -> (bool "breached" s, strs "breach" s) `shouldBe` (Just False, Just [])
+      [ s | s <- arrayOf "states" g, "DEONTIC BREACHED" `Text.isPrefixOf` residual s, bool "breached" s == Just False ] `shouldBe` []
     it "a party the machine never forced is null, with the party as written beside it, and the breach it ends in names the value" do
       g <- exploreSrc computedPartySrc "computed" json []
       let lapsed = [ w | e <- edges "tick" g, Just (Aeson.Array ws) <- [KM.lookup (Key.fromText "whose") e], Aeson.Object w <- toList ws ]

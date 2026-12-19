@@ -175,9 +175,10 @@ data NormMember = MkNormMember
 --
 --   * the 'neObserved' of the fate of a norm (performed, failed, violated,
 --     kept, exercised, lapsed) is non-decreasing in log position on a stream
---     whose stamps never go backwards, except under an @ROR@, which still runs
---     its left operand over the whole trace before its right (N17 is not
---     built);
+--     whose stamps never go backwards, except under an @ROR@ held off the
+--     in-step path (an alternative that could write, refuse, read an unknown
+--     input or hold a barrier; N17 is built for the rest, N18 is not), which
+--     still runs its left operand over the whole trace before its right;
 --   * an 'FateArmed' entry is written when the machine first forces the clock
 --     the norm was armed at, which can be after a fate of another norm with a
 --     later stamp (a barrier's second member is armed at the start and written
@@ -222,6 +223,13 @@ data NormEntry = MkNormEntry
     -- same field for the compounds it sits in. Empty outside every compound
   , neOrigin    :: !(Maybe NormOrigin)
   , neMember    :: !(Maybe NormMember)
+  , neOperand   :: ![(Int, Int)]
+    -- ^ N18: the operand path of whatever wrote the entry, a list of
+    -- (compound scope, operand index), innermost first; empty outside every
+    -- compound ('L4.EvaluateLazy.SiblingReads' calls it 'OperandPath'). A
+    -- compound's own entry carries the path outside it. Nothing reads it yet:
+    -- the reader does not yet skip a dropped alternative's entries, as
+    -- NORM-LOG-SPEC N18 rules it should (§6.2)
   , neEffective :: !(Maybe Rational)
     -- ^ N3: when the fate took effect. For a failure, the missed deadline,
     -- no earlier than the obligation's own arming. For a norm armed by a

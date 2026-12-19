@@ -13,6 +13,7 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
   - **OpenAPI 3.0** schemas (`GET /deployments/{id}/openapi.json`)
   - **Query planning** for interactive questionnaires that only ask inputs that still matter
   - **Audit-grade execution traces** (`?trace=full&graphviz=true` on any evaluation)
+- **Language server** — in a bundle that carries a `.lsp.json`, Claude Code starts `jl4-lsp` for `.l4` files once `l4` is installed, so type errors come back after an edit (macOS on Apple silicon, Linux x86_64).
 - **Reference documentation** — curated deep-dives on regulative rules, builtin libraries, and traps a general-purpose LLM won't get right, all discoverable from the skill.
 
 ## Installation
@@ -21,12 +22,16 @@ A Claude Code plugin for writing **L4 rules-as-code** — a statically-typed, pu
 
 1. Add the Legalese marketplace:
    ```
-   /plugin marketplace add legalese/l4-plugin
+   /plugin marketplace add legalese/legal-formalization-resources
    ```
 2. Install the plugin:
    ```
    /plugin install l4-computational-law@legalese
    ```
+
+The marketplace is the `.claude-plugin/marketplace.json` file at the root of the [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources) repository, and the plugin is the `plugins/l4-computational-law/` directory in it.
+Until December 2026 the plugin was published from `legalese/l4-plugin`, which is no longer available.
+If you added that marketplace earlier, remove it with `/plugin marketplace remove legalese` before you add this one, because both are named `legalese`.
 
 Once installed, Claude Code auto-loads the `writing-l4-rules` and `encoding-a-subject` skills whenever the plugin is active.
 

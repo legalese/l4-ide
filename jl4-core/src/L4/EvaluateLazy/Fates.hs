@@ -56,6 +56,7 @@ entryFor k fate effective observed = MkNormEntry
   , neEnclosing = k.nkEnclosing
   , neOrigin = k.nkOrigin
   , neMember = memberOfKey k
+  , neOperand = []
   , neEffective = effective
   , neObserved = observed
   }
@@ -88,6 +89,7 @@ breachedEntry origin named effective observed = MkNormEntry
   , neEnclosing = []
   , neOrigin = origin
   , neMember = Nothing
+  , neOperand = []
   , neEffective = effective
   , neObserved = observed
   }
@@ -164,7 +166,7 @@ fatesOfStep s = case (s.dsNorm, s.dsOutcome) of
           mk fate = [MkNormEntry
             { neFate = fate, neNorm = note.jnRef, neModal = Nothing, neBearer = NobodyBearer
             , neAction = Nothing, neActionHead = Nothing, neEnclosing = note.jnEnclosing
-            , neOrigin = note.jnOrigin, neMember = Nothing
+            , neOrigin = note.jnOrigin, neMember = Nothing, neOperand = []
             , neEffective = note.jnEffective, neObserved = note.jnObserved }]
       in case note.jnResult of
         JoinFulfilled  -> mk (FateJoinedFulfilled jop)

@@ -17,7 +17,7 @@ This file is a compact operational guide. For anything syntactic you do not reme
 - [references/regulative.md](references/regulative.md) — deep dive on obligations, `#TRACE`, and the `MUST`/`MAY`/`SHANT`/`DO` `HENCE` `LEST` `BREACH` machinery
 - [references/builtins.md](references/builtins.md) — coercions, HTTP (Hypertext Transfer Protocol) / JSON (JavaScript Object Notation), temporal globals, and the library index
 - [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM (large language model) will not get right (ditto `^`, asyndetic `...`/`..`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix, and four errors whose message points away from the fix)
-- [references/state-ledger.md](references/state-ledger.md) — the append-only state ledger: `RECORD`/`COMMIT`/`ATTEST`, `RECALL` (last-write-wins) vs `RECALL ALL` (collect-all), recipient-qualified `RECORD … 's` (NOTIFY)
+- [references/state-ledger.md](references/state-ledger.md) — the append-only state ledger: `RECORD`/`COMMIT`/`ATTEST`, `RECALL` (last-write-wins) vs `RECALL ALL` (collect-all), recipient-qualified `RECORD … 's` (ADVISE)
 - [references/sets.md](references/sets.md) — `SET OF a`: `UNION`/`INTERSECT`/`` `LESS` ``/`WITHOUT`, the set-aware `AND`/`OR`/`PLUS`/`MINUS` overloads, `set equals` (bare `EQUALS` on sets is a deliberate error), and the one-level-quotient caveat
 - [references/drafting-patterns.md](references/drafting-patterns.md) — hard-won idioms for formalizing statute (proviso/negative/gate limbs, enumerated cases, statutory tables, leap-safe dates, mandatory vs discretionary outcomes)
 - [references/source-patterns.md](references/source-patterns.md) — the same ground keyed the other way round, on what the **source text says**: reach for it when you are looking at a sentence of statute or contract and do not yet know which L4 shape it wants
@@ -288,6 +288,10 @@ LEST    penaltyState           -- optional; consequence on failure
 
 `SHANT` flips polarity — for prohibitions, doing the action is the failure.
 
+**A rule's party is someone who acts, and its action is something they do.**
+A sentence whose subject is a thing and whose verb is a state ("a machine is due back by the seventh day after pickup", "the charges are payable", "no machine shall be released before the deposit has cleared") is not a rule of its own: it is a term of someone's duty, a state other rules read, or a duty whose agent the passive hides.
+Do not make the thing a `PARTY`, and do not cut a duty at its full stop; entry 5.12 of [references/source-patterns.md](references/source-patterns.md) has the three cases and the probes.
+
 **Actors and actions are sum types.** Declare them first; a regulative rule's type is `DEONTIC Party Action`, not `CONTRACT`:
 
 ```l4
@@ -541,9 +545,11 @@ Two house-style spellings, in this order of preference:
    [references/source-patterns/11-when-the-encoding-cannot-answer.md](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-9).
 
 **`ASSUME` is deprecated for declaring inputs (ruled 2026-09-04), and it is
-still accepted.** It parses, type-checks and exports as it always has, and no
-warning is emitted. A module-level `ASSUME` and a section `GIVEN` behave
-identically: assumed until supplied, and promoted the same way at the boundary.
+still accepted.** It parses, type-checks and exports as it always has, and the
+`lint/deprecated-assume` warning it draws stops nothing. A module-level `ASSUME`
+and a section `GIVEN` behave identically: assumed until supplied, and promoted
+the same way at the boundary. (The exception is an `ASSUME` with no type written:
+an `@export` may not read one, as the paragraphs below say.)
 Write new inputs in one of the two forms above; leave existing `ASSUME`s alone
 unless asked to migrate them.
 
@@ -584,11 +590,22 @@ Claude 2026-12-04, pending Meng's review):
   and the service refuses the whole bundle. This one used to pass `l4 check`
   and then fail on every request.
 
-An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
+An `ASSUME` of **no** inputs is a value and stays publishable, so long as its
+type is written. The check follows
 every rule the export reaches, so hiding one behind a helper does not help. The
 typechecker and the `jl4-service` deploy both reject the head-form spelling;
 `l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
+
+**An `ASSUME` that an export reads must have its type written.** `ASSUME rate`,
+with no `IS A`, is a type error
+(`check/export-assume-untyped-input`) when an `@export` reaches it, directly,
+through a helper or through an `IMPORT`; the type the checker infers is not
+published for you. Write it as a section `GIVEN` under the heading of the section
+whose rules read it (`GIVEN rate IS A NUMBER`), or, until you move it, as
+`ASSUME rate IS A NUMBER`. An `ASSUME` in an imported
+file cannot be supplied by a request even with a type: make it an input of the
+rules that read it, or define it.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
 `@export` that reaches a rule in an `IMPORT`ed module which reads a section

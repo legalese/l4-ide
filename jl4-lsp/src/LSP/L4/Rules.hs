@@ -266,6 +266,11 @@ data TypeCheckResult = TypeCheckResult
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that an
     -- @\@export@ reaching one can be refused. See
     -- 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
+  , untypedAssumeReaders :: TypeCheck.UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type, this module's and its
+    -- dependencies'. Propagated to importers by 'unionCheckEnv', for the same
+    -- refusal of an @\@export@. See
+    -- 'L4.TypeCheck.Types.CheckResult.untypedAssumeReaders'.
   , inputDefaults :: TypeCheck.InputDefaults
     -- ^ The @TYPICALLY@ defaults of this module's rules and records, and its
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that a named
@@ -306,6 +311,7 @@ instance NFData TypeCheckResult where
     `seq` rnf mixfixRegistry
     `seq` rnf sectionPaths
     `seq` rnf implicitReaders
+    `seq` rnf untypedAssumeReaders
     `seq` rnf inputDefaults
 
 -- | The module a result belongs to.
@@ -1978,7 +1984,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- applied when the TypeCheckResult is built below), as
         -- 'unionImportedCheckEnv' requires.
         unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults
+          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults tcRes.untypedAssumeReaders
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
@@ -2012,6 +2018,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
         , implicitReaders = result.implicitReaders
+        , untypedAssumeReaders = result.untypedAssumeReaders
         , inputDefaults = result.inputDefaults
         }
       )

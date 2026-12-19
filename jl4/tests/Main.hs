@@ -311,7 +311,9 @@ stripNormLogBlock = unlines . go . lines
 --     exactly as 'LSP.L4.Rules.resolveLibrary' computes them, in this same
 --     process, so they cannot drift from what the resolver printed.
 --
--- Each replacement is a no-op when its prefix is empty.
+-- Each replacement is a no-op when its prefix is empty. A separator at the end
+-- of @JL4_LIBRARY_PATH@ is not part of its prefix, and a value that is a drive
+-- or the root is not scrubbed.
 mkPathScrubber :: String -> IO (String -> String)
 mkPathScrubber examplesRoot = do
   mp <- lookupEnv "JL4_LIBRARY_PATH"
@@ -338,12 +340,23 @@ mkPathScrubber examplesRoot = do
       spellings p
         | null p = []
         | otherwise = List.nub [p, normalise p]
+      -- The library path as the variable spells it, less a separator at the end,
+      -- which is not part of the prefix: the import-resolution log joins the file
+      -- name to the directory with one, so keeping it left
+      -- @$JL4_LIBRARY_PATHprelude.l4@ in a golden written under one spelling of
+      -- the variable and read under the other. A drive or the root is not
+      -- scrubbed at all: as a prefix it would replace every separator in the
+      -- output, those in a diagnostic code included.
+      libPath = dropTrailingPathSeparator (fromMaybe "" mp)
+      libSpellings
+        | isDrive libPath = []
+        | otherwise       = spellings libPath
       -- Longest prefix first. None of these nests inside another on any layout we
       -- build in today, but if one ever does, substituting the shorter one first
       -- would leave the longer one half-replaced -- and a half-scrubbed golden is
       -- machine-specific again while looking scrubbed.
       subs = List.sortOn (negate . length . fst) $ concat
-        [ [ (p, "$JL4_LIBRARY_PATH") | p <- spellings (fromMaybe "" mp) ]
+        [ [ (p, "$JL4_LIBRARY_PATH") | p <- libSpellings ]
         , [ (p, "$JL4_EXAMPLES")     | p <- spellings examplesRoot ]
         , [ (p, "$EXE_DIR")          | p <- spellings exeDir ]
         , [ (p, "$XDG_DATA_JL4")     | p <- spellings xdgJl4 ]

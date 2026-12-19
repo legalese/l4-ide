@@ -1,0 +1,8 @@
+-- `Date` from a copy that hides a change behind a `[` and a `]` in two names is refused as
+-- recursion, and never proved: at day 17 of a month it is 1999 under `l4 run`.
+IMPORT ownbrackets
+
+§ `Own copy, brackets in names`
+    GIVEN d IS A NUMBER
+
+#ASSERT (ISINTEGER d AND d AT LEAST 1 AND d AT MOST 28) IMPLIES DATE_YEAR (Date d 3 2020) EQUALS 2020
