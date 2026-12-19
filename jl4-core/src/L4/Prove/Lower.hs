@@ -224,10 +224,11 @@ libraryDatesOf decides = Set.fromList
   ]
 
 -- | The names of the overloads of the order of two dates (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) of
--- which the modules of the environment define something that may be one, and that is not the
--- calendar's. Every defining occurrence of the name counts, at any depth: a top-level definition, a
--- local of a WHERE or a LET, a name that a lambda binds, a parameter, a pattern, of any type or of none.
--- Only a top-level definition of two parameters is let pass, and only where either
+-- which the modules of the environment define something that is not the calendar comparison and whose
+-- two parameters may both be dates.
+--
+-- The types are read only where there is a table of them, the top-level definitions of the modules
+-- ('proveDecides'): a top-level definition of two parameters is let pass if
 --
 -- * its body is exactly the same comparison of the day numbers of its two parameters, in order, as the
 --   library's @Day a AT LEAST Day b@ ('dayNumberOfIn'; the library's own four are, so a file that imports
@@ -235,6 +236,12 @@ libraryDatesOf decides = Set.fromList
 -- * one of its parameters has a declared type that is not a date and cannot be one (a number, a
 --   record, @MAYBE NUMBER@, a TIME: the prelude's four over @MAYBE NUMBER@ and the four of @time@ and
 --   @datetime@ are such), so the checker cannot have chosen it for two dates.
+--
+-- Every other defining occurrence of the name counts, whatever its type, because its types are not
+-- read. They are found by walking every module (@toList@ over the 'Module' gives each 'Resolved' in it,
+-- and a 'Def' of one of the four names is a defining occurrence), so it does not matter which form binds
+-- the name; a local of a WHERE or a LET, a lambda, a parameter and a pattern are each pinned in
+-- 'ProveSmtSpec'.
 --
 -- The ladder diagram reads a call of any of these four back as the built-in operator, with the
 -- overload the checker chose forgotten ('carameliseNode', which goes by the raw name), so a leaf
@@ -245,8 +252,9 @@ libraryDatesOf decides = Set.fromList
 -- occurrences of the name, over reading the overload from the checker, which does not keep it in the
 -- tree, and over a reading of the forms a definition may take, which a re-attack showed to be
 -- incomplete. The parameter test is kept for a top-level definition of two parameters because
--- without it a file that imports the prelude, as 52 of the 61 corpus files with a date input do,
--- would have every comparison of dates refused.)
+-- without it a file that imports the prelude, as 52 of the 61 files under jl4/examples that write
+-- @IS A DATE@ do, would have every comparison of dates refused; 'ProveSmtSpec' pins both directions
+-- and @coverage-dates/prelude-ladder.l4@ pins the prelude's case.)
 ownDateOrders :: [Module Resolved] -> Map Unique (Declare Resolved) -> Map Unique (Decide Resolved) -> Set Text
 ownDateOrders mods types decides = Set.fromList
   [ name
@@ -785,10 +793,9 @@ data AtomDates
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
     -- operands of the operator itself (the leaves of the ladder, in 'compareOp'), unless the
-    -- file or a module it imports defines something of that operator's name other than the
-    -- calendar's order and a definition over types that cannot be dates, in any form (a local, a
-    -- lambda, a parameter included), which is refused with "this file defines its own order of
-    -- dates" ('ownDateOrders')
+    -- file or a module it imports defines something of that operator's name that is not the
+    -- calendar's order and whose two parameters may both be dates, which is refused with "this
+    -- file defines its own order of dates" ('ownDateOrders')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
@@ -2096,7 +2103,7 @@ lowerNode env cx = \case
           -- applies to the conditions `l4 coverage` takes as cover points) is no longer the
           -- call of the overload at DATE that 'dayNumberOperands' recognises, and which overload it
           -- was is forgotten: it is the calendar's order where every definition of this name is the
-          -- calendar's or is over types that cannot be dates ('ownDateOrders'), and is refused
+          -- calendar's or has a parameter that cannot be a date ('ownDateOrders'), and is refused
           -- ("this file defines its own order of dates") where one is anything else
           then do
             when (Set.member (dateOrderName op) env.peOwnDateOrders) $

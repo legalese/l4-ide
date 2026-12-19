@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "prelude-imported.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "prelude-ladder.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/prelude-imported.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/prelude-ladder.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -105,9 +105,11 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- it for two of them, so the leaf is read as the calendar's.
     it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "own-order-unrelated.l4"] (dir </> "expected/own-order-unrelated.txt")
-    -- The prelude defines the four operators over MAYBE NUMBER (and `time` and `datetime` over TIME and DATETIME): a file that imports it is still read.
-    it "reads the order of two dates as the calendar's in a file that imports the prelude" $ withZ3 $
-      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "prelude-imported.l4"] (dir </> "expected/prelude-imported.txt")
+    -- The prelude defines the four operators over MAYBE NUMBER (and `time` and `datetime` over TIME and DATETIME), and 52 of the 61 files under
+    -- jl4/examples that write `IS A DATE` import it: a file that imports it and daydate must be read at leaf level, or dates would be out of
+    -- `l4 coverage` for most files. This is that case, a ladder of dates (decided by Claude 2026-12-19, pending Meng's review).
+    it "reads a date ladder at leaf level in a file that imports the prelude and daydate" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "prelude-ladder.l4"] (dir </> "expected/prelude-ladder.txt")
     it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
       expectReport bin (ExitFailure 3)
         [ "coverage", "--all", "--decision", "late by the date to use", "--decision", "late by no date at all"

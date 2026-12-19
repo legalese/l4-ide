@@ -282,50 +282,55 @@ spec = describe "L4.Prove.Smt" $ do
         -- the library's order of dates, which is the calendar's, is read in the same form
         leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
           >>= (`shouldBe` "lowered")
-      -- an order of one's own for something that is not a date: the file's `__GEQ__` over a record, which the checker cannot
-      -- have chosen for two dates, so the leaf is read as the calendar's
-      leaves AtomsReadDates (Text.unlines
-        [ "IMPORT daydate", "", "DECLARE Amount", "  HAS cents IS A NUMBER", ""
-        , "GIVEN a IS A Amount", "      b IS A Amount", "GIVETH A BOOLEAN", "`__GEQ__` MEANS a's cents AT LEAST b's cents", ""
-        , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
-        , "`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1" ])
-        >>= (`shouldBe` "lowered")
-      -- the prelude's four over @MAYBE NUMBER@ (and `time`'s and `datetime`'s over TIME and DATETIME) are such definitions too, and 52 of the
-      -- 61 corpus files with a date input import the prelude
-      leaves AtomsReadDates ("IMPORT prelude\nIMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1\n")
-        >>= (`shouldBe` "lowered")
-      leaves AtomsReadDates ("IMPORT daydate\nIMPORT time\nIMPORT datetime\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1\n")
-        >>= (`shouldBe` "lowered")
 
-    -- Any defining occurrence of the name, at any depth: the four forms a re-attack found that a scan of the top-level
-    -- definitions of two parameters missed (decided by Claude 2026-12-19, pending Meng's review). A name that a lambda or a
-    -- parameter binds is found the same way, but a file that has one cannot be checked at all where it uses the operator
-    -- (the checker reports the name ambiguous), so there is no example of it.
-    it "refuses the order of two dates read back as its operator where the name is defined as a local, a lambda or a function value" $ do
-      let header = [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN" ]
-          forms =
-            [ ( "a local of a WHERE"
-              , Text.unlines (header <>
-                  [ "`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1", "  WHERE", "    GIVEN a IS A DATE", "          b IS A DATE"
-                  , "    GIVETH A BOOLEAN", "    `__GEQ__` a b MEANS DATE_YEAR a AT LEAST DATE_YEAR b" ]) )
-            , ( "a function that a LET binds"
-              , Text.unlines (header <>
-                  [ "`ordered` d e MEANS", "  LET `__LEQ__` BE GIVEN a, b YIELD DATE_YEAR a AT MOST DATE_YEAR b"
-                  , "  IN d AT MOST e AND DATE_MONTH d EQUALS 1" ]) )
-            , ( "a top-level definition of no parameters whose value is a function"
-              , Text.unlines
-                  [ "GIVETH A FUNCTION FROM DATE AND DATE TO BOOLEAN"
-                  , "`__LT__` MEANS GIVEN a IS A DATE, b IS A DATE YIELD DATE_YEAR a LESS THAN DATE_YEAR b", ""
-                  , Text.unlines (header <> [ "`ordered` d e MEANS d LESS THAN e AND DATE_MONTH d EQUALS 1" ]) ] )
-            , ( "a function that a WHERE binds"
-              , Text.unlines (header <>
-                  [ "`ordered` d e MEANS d GREATER THAN e AND DATE_MONTH d EQUALS 1", "  WHERE"
-                  , "    `__GT__` MEANS GIVEN a, b YIELD DATE_YEAR a GREATER THAN DATE_YEAR b" ]) )
+    -- Which definitions of the four operators make the leaf of two dates refused, and which do not (decided by Claude 2026-12-19,
+    -- pending Meng's review). A definition counts when it is not the calendar comparison and may take two dates; the forms whose
+    -- parameter types are not read (a local, a lambda, a parameter, a pattern) always count. A definition that cannot take two
+    -- dates, such as the prelude's over MAYBE NUMBER, which 52 of the 61 files under jl4/examples that write IS A DATE import,
+    -- does not, or no file that imports the prelude would have a date read. The cases are pinned in both directions, for each of
+    -- the four operators, so that neither the traversal (which finds a definition at any depth) nor the test of the types
+    -- (which lets the harmless ones pass) can be taken out unseen.
+    it "pins the definitions that make an operator own against those that do not, for each of four operators" $ do
+      let operators = [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN") ]
+          decision keyword = [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+                             , "`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ]
+          imports names = Text.unlines (map ("IMPORT " <>) names)
+          topLevel types name body = Text.unlines (types <> ["`" <> name <> "` MEANS " <> body, ""])
+          record = [ "DECLARE Amount", "  HAS cents IS A NUMBER", "", "GIVEN a IS A Amount", "      b IS A Amount", "GIVETH A BOOLEAN" ]
+          dateAndNumber = [ "GIVEN a IS A DATE", "      b IS A NUMBER", "GIVETH A BOOLEAN" ]
+          numberAndDate = [ "GIVEN a IS A NUMBER", "      b IS A DATE", "GIVETH A BOOLEAN" ]
+          untyped = [ "GIVEN a", "      b", "GIVETH A BOOLEAN" ]
+          typeVariable = [ "GIVEN t IS A TYPE", "      a IS A t", "      b IS A t", "GIVETH A BOOLEAN" ]
+          synonym = [ "DECLARE Deadline IS A DATE", "", "GIVEN a IS A Deadline", "      b IS A Deadline", "GIVETH A BOOLEAN" ]
+          years keyword = "DATE_YEAR a " <> keyword <> " DATE_YEAR b"
+          -- (what it is, the program for one operator, whether the leaf is refused)
+          cases :: [(String, Text.Text -> Text.Text -> Text.Text, Bool)]
+          cases =
+            [ ("the library's order of dates", \_ keyword -> imports ["daydate"] <> Text.unlines (decision keyword), False)
+            , ("the prelude's, over MAYBE NUMBER", \_ keyword -> imports ["prelude", "daydate"] <> Text.unlines (decision keyword), False)
+            , ("time's and datetime's, over TIME and DATETIME", \_ keyword -> imports ["daydate", "time", "datetime"] <> Text.unlines (decision keyword), False)
+            , ("an overload over a record", \name keyword -> imports ["daydate"] <> topLevel record name ("a's cents " <> keyword <> " b's cents") <> Text.unlines (decision keyword), False)
+            , ("an overload over a DATE and a NUMBER", \name keyword -> imports ["daydate"] <> topLevel dateAndNumber name ("DATE_YEAR a " <> keyword <> " b") <> Text.unlines (decision keyword), False)
+            , ("an overload over a NUMBER and a DATE", \name keyword -> imports ["daydate"] <> topLevel numberAndDate name ("a " <> keyword <> " DATE_YEAR b") <> Text.unlines (decision keyword), False)
+            , ("a top-level rule of two dates", \name keyword -> topLevel [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN" ] name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a top-level rule whose parameters have no declared type", \name keyword -> topLevel untyped name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a type variable", \name keyword -> topLevel typeVariable name "a EQUALS b" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym of a DATE", \name keyword -> topLevel synonym name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a local of a WHERE", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    GIVEN a IS A DATE", "          b IS A DATE", "    GIVETH A BOOLEAN", "    `" <> name <> "` a b MEANS " <> years keyword ]), True)
+            , ("a function that a LET binds", \name keyword -> Text.unlines [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN", "`ordered` d e MEANS", "  LET `" <> name <> "` BE GIVEN a, b YIELD " <> years keyword, "  IN d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ], True)
+            , ("a top-level rule of no parameters whose value is a function", \name keyword -> topLevel [ "GIVETH A FUNCTION FROM DATE AND DATE TO BOOLEAN" ] name ("GIVEN a IS A DATE, b IS A DATE YIELD " <> years keyword) <> Text.unlines (decision keyword), True)
+            , ("a function that a WHERE binds", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    `" <> name <> "` MEANS GIVEN a, b YIELD " <> years keyword ]), True)
+            , ("a parameter of another rule", \name keyword -> imports ["daydate"] <> topLevel [ "GIVEN `" <> name <> "` IS A NUMBER", "GIVETH A NUMBER" ] "plus one" ("`" <> name <> "` PLUS 1") <> Text.unlines (decision keyword), True)
+            , ("a name that a pattern of another rule binds", \name keyword -> imports ["daydate"] <> Text.unlines [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`unwrap` m MEANS", "  CONSIDER m", "    WHEN NOTHING THEN 0", "    WHEN JUST `" <> name <> "` THEN `" <> name <> "`", "" ] <> Text.unlines (decision keyword), True)
             ]
-      forM_ forms \(what :: String, src) -> do
-        (env, params, cs) <- decisionOf src "ordered"
-        (what, either id (const "lowered") (lowerAtoms env AtomsReadDates params (map carameliseExpr cs)))
-          `shouldBe` (what, "out of fragment: this file defines its own order of dates")
+          -- the leaf, read back as the operator, as `l4 coverage` takes it from the ladder diagram
+          leaf src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates params (map carameliseExpr cs)))
+      forM_ cases \(what, program, refused) -> forM_ operators \(name, keyword) -> do
+        got <- leaf (program name keyword)
+        (what, name, got) `shouldBe` (what, name, if refused then "out of fragment: this file defines its own order of dates" else "lowered")
+
 
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
