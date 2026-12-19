@@ -682,6 +682,9 @@ Ruled by Meng 2026-12-19: a file whose import has errors is not evaluated at all
 The alternative, to evaluate the file and answer each line that reads a name from the broken module with a plain error that names that module, is not built and was not chosen.
 `doc/reference/errors/README.md`, "An imported module has errors", says what each command does.
 
+Ruled by Meng 2026-12-19: where nothing is evaluated for that reason, the decision graph says why, in "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.", and the REPL names the module, and for a module that `:import` added says that `:reset` removes it.
+The port to `main` also tells the REPL's user to start it again once the module is fixed, because `main` lacks #878; `unstable` has #878, which makes `:reload` and `:reset` read the files again, and its message has no such advice.
+
 Ruled by Meng 2026-12-19: `jl4-service` keeps the wrapper's read of the directive results straight from the heap (`evaluateModule` in `jl4-service/src/Backend/Jl4.hs`).
 A bundle posted straight to `/deployments` whose imported module's only errors are names it reads and never declares is therefore still deployed, because the deploy tolerates those errors, and a call that reads such a name still answers `Internal error: ... is not in scope.`
 That is the service's behaviour from before #877, not a gap #877 opens.
