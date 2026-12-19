@@ -137,6 +137,55 @@
     }
   }
 
+  // ?url= opens a text file from another site, fetched while the editor loads
+  // like a shared program. The link must be https, on a site that lets other
+  // sites read the file (CORS), as raw.githubusercontent.com does.
+  // `vite dev` refuses ?url= (its own asset suffix): try it on a build.
+  const linkedProgramUrl = ownUrl.searchParams.get('url')
+  const linkedProgram = linkedProgramUrl
+    ? loadLinkedProgram(linkedProgramUrl)
+    : undefined
+
+  type LinkedProgram =
+    | { status: 'found'; program: string }
+    | { status: 'failed'; message: string }
+    | { status: 'offline' }
+
+  // The messages show in a toast, which renders HTML, so they never
+  // include the link
+  async function loadLinkedProgram(link: string): Promise<LinkedProgram> {
+    let https = false
+    try {
+      https = new URL(link).protocol === 'https:'
+    } catch {
+      // Not a link at all
+    }
+    if (!https) {
+      return {
+        status: 'failed',
+        message: 'The editor opens files only from https:// links.',
+      }
+    }
+    try {
+      const response = await fetch(link)
+      if (response.ok) {
+        return { status: 'found', program: await response.text() }
+      }
+      return {
+        status: 'failed',
+        message: `Couldn’t open the linked file (status ${response.status}).`,
+      }
+    } catch {
+      return navigator.onLine
+        ? {
+            status: 'failed',
+            message:
+              'Couldn’t open the linked file. Its site may not let other sites read it.',
+          }
+        : { status: 'offline' }
+    }
+  }
+
   let showFrame = $state(!ownUrl.searchParams.has('standalone'))
   // `no-examples` predates the docs sidebar; existing embeds use it to hide the sidebar
   const showDocsToggle = !ownUrl.searchParams.has('no-examples')
@@ -432,8 +481,9 @@
       })
 
       // The program to open with: a #program= fragment, else ?program=, else
-      // the shared ?id=, else the program saved in this browser, else the
-      // starter program
+      // the file ?url= links to, else the shared ?id=, else the program saved
+      // in this browser, else the starter program
+      const linked = await linkedProgram
       const shared = await sharedProgram
       let queryProgram: string | undefined
       const programParam = ownUrl.searchParams.get('program')
@@ -448,6 +498,7 @@
       const initialProgram =
         fragmentProgram ??
         queryProgram ??
+        (linked?.status === 'found' ? linked.program : undefined) ??
         (shared?.status === 'found' && shared.program
           ? shared.program
           : ((keepsProgram ? loadSavedProgram() : undefined) ?? starterProgram))
@@ -582,6 +633,18 @@
         // The id stays in the address, so a reload tries again
         toast.push(
           'You’re offline, so the shared program can’t open. Reload to try again once you’re back online.',
+          { duration: 8000 }
+        )
+      }
+
+      // As with ?id=, the link stays in the address until the first edit,
+      // so a reload opens the file again
+      if (linked?.status === 'failed') {
+        logger.error(`could not open ${linkedProgramUrl}: ${linked.message}`)
+        toast.push(linked.message, { duration: 8000 })
+      } else if (linked?.status === 'offline') {
+        toast.push(
+          'You’re offline, so the linked file can’t open. Reload to try again once you’re back online.',
           { duration: 8000 }
         )
       }
@@ -845,9 +908,11 @@
         didChange: async (event, next) => {
           await next(event)
 
+          // Once edited, the program is no longer the shared or linked one
           const ownUrl: URL = new URL(window.location.href)
-          if (ownUrl.searchParams.has('id')) {
+          if (ownUrl.searchParams.has('id') || ownUrl.searchParams.has('url')) {
             ownUrl.searchParams.delete('id')
+            ownUrl.searchParams.delete('url')
             history.pushState(null, '', ownUrl)
           }
 
@@ -1112,8 +1177,12 @@
             inspectorPanel?.clear()
             // Clear any URL parameters since we're loading a new file
             const ownUrl = new URL(window.location.href)
-            if (ownUrl.searchParams.has('id')) {
+            if (
+              ownUrl.searchParams.has('id') ||
+              ownUrl.searchParams.has('url')
+            ) {
               ownUrl.searchParams.delete('id')
+              ownUrl.searchParams.delete('url')
               history.pushState(null, '', ownUrl)
             }
           }

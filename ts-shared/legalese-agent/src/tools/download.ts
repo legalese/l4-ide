@@ -105,8 +105,9 @@ export function downloadSource(raw: string): DownloadSource {
 }
 
 /** The program a play.legalese.com link opens with, read as the editor
- *  reads it: a `#program=` fragment, else `?program=`, else the shared
- *  program `?id=` names. */
+ *  reads it: a `#program=` fragment, else `?program=`, else the file `?url=`
+ *  links to (if a download may come from there), else the shared program
+ *  `?id=` names. */
 function playSource(u: URL, raw: string): DownloadSource {
   const decode = (s: string): string => {
     try {
@@ -119,6 +120,8 @@ function playSource(u: URL, raw: string): DownloadSource {
   if (fragment !== undefined) return { kind: 'text', text: decode(fragment) }
   const program = u.searchParams.get('program')
   if (program) return { kind: 'text', text: decode(program) }
+  const linked = u.searchParams.get('url')
+  if (linked) return downloadSource(linked)
   const id = u.searchParams.get('id')
   if (id) {
     return {
@@ -129,7 +132,7 @@ function playSource(u: URL, raw: string): DownloadSource {
     }
   }
   throw new Error(
-    `${raw} has no program in it: a shared link has \`?id=\`, \`?program=\` or \`#program=\`.`
+    `${raw} has no program in it: a shared link has \`?id=\`, \`?url=\`, \`?program=\` or \`#program=\`.`
   )
 }
 
