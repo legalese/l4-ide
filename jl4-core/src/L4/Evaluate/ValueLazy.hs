@@ -2,12 +2,6 @@ module L4.Evaluate.ValueLazy where
 
 import Base
 import Control.Concurrent (ThreadId)
-import Data.Aeson (ToJSON(..), object, (.=))
-import qualified Data.Aeson as Aeson
-import qualified Data.Aeson.Key as Key
-import qualified Base.Map as Map
-import Data.Ratio (numerator, denominator)
-import qualified Data.Vector as Vector
 import Data.Time (Day, UTCTime)
 import Data.Time.LocalTime (TimeOfDay)
 import L4.Syntax
@@ -140,6 +134,62 @@ data UnaryBuiltinFun
   | UnaryToDatetime       -- STRING → DATETIME (parse ISO-8601)
   deriving stock (Show)
 
+-- | Does the machine read the type the checker gave a call of this function?
+-- A call is passed that type ('L4.EvaluateLazy.Machine.forwardExpr') and the
+-- machine reads it in 'L4.EvaluateLazy.Machine.runBuiltin' for the functions
+-- below that answer 'True'. 'UnaryJsonDecode' decodes by it. 'UnaryToDate'
+-- reads it and gives the same date whatever it is, so its 'True' cannot be
+-- told from 'False' by any program. The key an expression is
+-- given to tell applications apart ('L4.EvaluateLazy.Machine.referenceKey')
+-- holds the type of a call of those and no other. There is no catch-all
+-- here, so that a function added to 'UnaryBuiltinFun' cannot be left out of
+-- the key unseen: whoever adds one has to say.
+unaryReadsExpectedType :: UnaryBuiltinFun -> Bool
+unaryReadsExpectedType = \ case
+  UnaryJsonDecode -> True
+  UnaryToDate -> True
+  UnaryIsInteger -> False
+  UnaryRound -> False
+  UnaryCeiling -> False
+  UnaryFloor -> False
+  UnaryPercent -> False
+  UnarySqrt -> False
+  UnaryLn -> False
+  UnaryLog10 -> False
+  UnarySin -> False
+  UnaryCos -> False
+  UnaryTan -> False
+  UnaryAsin -> False
+  UnaryAcos -> False
+  UnaryAtan -> False
+  UnaryStringLength -> False
+  UnaryToUpper -> False
+  UnaryToLower -> False
+  UnaryTrim -> False
+  UnaryFetch -> False
+  UnaryEnv -> False
+  UnaryJsonEncode -> False
+  UnaryDateValue -> False
+  UnaryDateSerial -> False
+  UnaryDateFromSerial -> False
+  UnaryDateDay -> False
+  UnaryDateMonth -> False
+  UnaryDateYear -> False
+  UnaryTimeValue -> False
+  UnaryToString -> False
+  UnaryToNumber -> False
+  UnaryTimeHour -> False
+  UnaryTimeMinute -> False
+  UnaryTimeSecond -> False
+  UnaryTimeToSerial -> False
+  UnaryTimeFromSerial -> False
+  UnaryToTime -> False
+  UnaryDatetimeDate -> False
+  UnaryDatetimeTime -> False
+  UnaryDatetimeSerial -> False
+  UnaryDatetimeTzName -> False
+  UnaryToDatetime -> False
+
 data TernaryBuiltinFun
   = TernarySubstring     -- STRING → NUMBER → NUMBER → STRING
   | TernaryReplace       -- STRING → STRING → STRING → STRING
@@ -245,101 +295,7 @@ instance NFData TernaryBuiltinFun where
   rnf TernaryTimeFromHMS = ()
   rnf TernaryDatetimeFromDTZ = ()
 
--- ----------------------------------------------------------------------------
--- ToJSON instances for batch --json output
--- ----------------------------------------------------------------------------
-
--- | Get the constructor name as Text from a Resolved name.
-resolvedNameText :: Resolved -> Text
-resolvedNameText = rawNameToText . rawName . getOriginal
-
--- | Flatten a ValCons/ValNil chain into a JSON array.
--- If the structure is not a proper list, fall back to a two-element array.
-flattenList :: ToJSON a => a -> a -> Aeson.Value
-flattenList x xs = case toJSON xs of
-  Aeson.Array arr -> Aeson.Array (Vector.cons (toJSON x) arr)
-  _               -> toJSON [toJSON x, toJSON xs]
-
-instance ToJSON NF where
-  toJSON (MkNF val) = toJSON val
-  toJSON Omitted    = Aeson.Null
-
-instance ToJSON a => ToJSON (Value a) where
-  toJSON (ValNumber r)
-    | denominator r == 1 = toJSON (numerator r)
-    | otherwise          = toJSON (fromRational r :: Double)
-  toJSON (ValString s)            = toJSON s
-  toJSON (ValDate d)              = toJSON (show d)
-  toJSON (ValTime t)              = toJSON (show t)
-  toJSON (ValDateTime utc tz)     = object ["utc" .= utc, "timezone" .= tz]
-  toJSON ValNil                   = toJSON ([] :: [Aeson.Value])
-  toJSON (ValCons x xs)           = flattenList x xs
-  toJSON (ValConstructor name [])
-    | cname == "NOTHING"          = Aeson.Null
-    | cname == "EMPTY"            = toJSON ([] :: [Aeson.Value])
-    | cname == "TRUE"             = Aeson.Bool True
-    | cname == "FALSE"            = Aeson.Bool False
-    | otherwise                   = toJSON cname
-    where cname = resolvedNameText name
-  toJSON (ValConstructor name [v])
-    | resolvedNameText name == "JUST" = toJSON v
-  toJSON (ValConstructor name fields) = object
-    [ Key.fromText (resolvedNameText name) .= toJSON fields ]
-  toJSON (ValClosure{})           = toJSON ("<function>" :: Text)
-  toJSON (ValObligation{})        = toJSON ("<obligation>" :: Text)
-  toJSON (ValROp{})               = toJSON ("<deferred-op>" :: Text)
-  toJSON (ValNullaryBuiltinFun{}) = toJSON ("<builtin>" :: Text)
-  toJSON (ValUnaryBuiltinFun{})   = toJSON ("<builtin>" :: Text)
-  toJSON (ValBinaryBuiltinFun{})  = toJSON ("<builtin>" :: Text)
-  toJSON (ValTernaryBuiltinFun{}) = toJSON ("<builtin>" :: Text)
-  toJSON (ValPartialTernary{})    = toJSON ("<partial>" :: Text)
-  toJSON (ValPartialTernary2{})   = toJSON ("<partial>" :: Text)
-  toJSON (ValUnappliedConstructor r) = toJSON (resolvedNameText r)
-  toJSON (ValAssumed r)           = toJSON ("<assumed:" <> resolvedNameText r <> ">" :: Text)
-  toJSON (ValEnvironment{})       = toJSON ("<environment>" :: Text)
-  toJSON (ValBreached reason)     = object ["breached" .= toJSON reason]
-
--- | A value as JSON, as the 'ToJSON' instance writes it, except that a
--- constructor whose fields have names (in the map, by the constructor's
--- unique) is written with them, @{"Injury": {"days off work": 3}}@, as
--- jl4-service answers it, rather than positionally, @{"Injury": [3]}@. So an
--- answer of a type with a constructor that carries data has the form an input
--- of that type is read in. A constructor the map does not name, @LEFT@ and
--- @RIGHT@ among them, is written positionally, as the instance writes it.
-nfToJsonWithFieldNames :: Map Unique [Text] -> NF -> Aeson.Value
-nfToJsonWithFieldNames fields = go
- where
-  go = \case
-    Omitted -> Aeson.Null
-    MkNF v -> value v
-  value = \case
-    ValCons x xs -> Aeson.Array (Vector.fromList (go x : rest xs))
-    ValConstructor name [v]
-      | resolvedNameText name == "JUST" -> go v
-    ValConstructor name vs@(_ : _) ->
-      let cname = Key.fromText (resolvedNameText name)
-      in case Map.lookup (getUnique name) fields of
-           Just names | length names == length vs ->
-             object [ cname .= object [ Key.fromText n .= go v | (n, v) <- zip names vs ] ]
-           _ -> object [ cname .= map go vs ]
-    other -> toJSON other
-  -- the rest of a list, flattened; an improper tail is written as an element
-  rest = \case
-    MkNF ValNil -> []
-    MkNF (ValCons x xs) -> go x : rest xs
-    other -> [go other]
-
-instance ToJSON a => ToJSON (ReasonForBreach a) where
-  toJSON (DeadlineMissed deadline now elapsed _party action limit) = object
-    [ "type" .= ("deadline_missed" :: Text)
-    , "deadline" .= deadline
-    , "now" .= now
-    , "elapsed" .= (fromRational elapsed :: Double)
-    , "action" .= show action
-    , "limit" .= (fromRational limit :: Double)
-    ]
-  toJSON (ExplicitBreach mParty mReason) = object
-    [ "type" .= ("explicit_breach" :: Text)
-    , "party" .= mParty
-    , "reason" .= mReason
-    ]
+-- NOTE: the ToJSON instances for 'NF', 'Value' and 'ReasonForBreach' (used by
+-- @l4 batch --json@) live in "L4.Evaluate.ValueLazyJSON". They render the
+-- obligation action via 'L4.Print.prettyLayout', and "L4.Print" imports this
+-- module, so keeping them here would create an import cycle.
