@@ -230,6 +230,7 @@ solver: Z3 version 4.15.4 - 64 bit
 
 Each `#ASSERT` gets one line, with its file, line and columns, and the assertion as L4 reads it, with each call written with `OF` and brackets that show what goes with what; any detail is indented below it.
 The verdicts are `proved`, `refuted`, `unknown` (undecided) and `ENCODING DEFECT` (the prover and the evaluator disagree).
+A proof of an `IMPLIES` whose premises no input meets says so in its brackets (`vacuous: …`), and `--json` gives it the verdict `vacuous`.
 Only an `#ASSERT` the evaluator could not decide is sent to the solver.
 One it could decide, because it reads no section `GIVEN` and no `ASSUME`, or because its answer does not depend on them, such as `TRUE OR x EQUALS 1`, is listed as `decided`, with the evaluator's answer below it.
 The last lines count the assertions and each verdict, say what was not attempted, including any rules from imported files that a proof followed without the safety check, and give the version of each solver that was asked.

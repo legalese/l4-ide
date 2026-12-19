@@ -82,7 +82,7 @@ Each condition is a cover point (`c0`, `c1`). Each row is one combination of the
 - **UNDECIDED**: neither; the reason is shown. Never counted as covered.
 
 The report goes on to the file's other decisions, here `is exempt`, and ends with a count of them all.
-`--all` lists every witness. A rule that reads an `ASSUME` is listed as not covered, because a witness cannot supply it; so is any rule `l4 coverage` cannot read, with the reason.
+`--all` lists every witness of every bucket, and every bucket proved impossible, not only the first few. A rule that reads an `ASSUME` is listed as not covered, because a witness cannot supply it; so is any rule `l4 coverage` cannot read, with the reason.
 
 ## `l4 prove`: true for every value
 
