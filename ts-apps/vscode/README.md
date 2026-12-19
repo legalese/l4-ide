@@ -24,6 +24,8 @@ Attach a legal draft, a contract or a regulation, and Legalese AI formalizes it 
 
 Click _Show decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
 
+Click _Wizard_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided.
+
 ### Live result inspector and solving
 
 Annotate rules with `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, or `#ASSERT` and watch results update live as you edit. Click _Track result_ in the codelens to pin it to the Inspector tab — no re-running, no extra terminal.
@@ -99,7 +101,12 @@ The L4 sidebar (L4 icon in the activity bar) has five tabs:
 
 ### Decision graph
 
-Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation.
+Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. A `CONSIDER` is drawn as a switch, one lane per case; pick a case and the others fold away. Click a box to answer it, and the circle at the end shows the answer so far.
+
+Above an `@export` rule that can be deployed, two more codelenses come first and last:
+
+- _Show deploy preview_ opens the rule in the sidebar's Deploy tab.
+- _Wizard_ opens a Wizard tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show on the ladder_ carries the answers over to the decision graph.
 
 ### MCP — AI agent integration
 

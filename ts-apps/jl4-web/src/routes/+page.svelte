@@ -35,6 +35,7 @@
   import InspectorPanel from '$lib/components/inspector-panel.svelte'
   import { loadSavedProgram, saveProgram } from '$lib/saved-program'
   import {
+    AskRequestType,
     EvalDirectiveResultRequestType,
     QueryPlanRequestType,
     type DirectiveResult,
@@ -42,13 +43,13 @@
   } from 'jl4-client-rpc'
 
   import {
-    LadderFlow,
-    LirContext,
-    LirRegistry,
-    type FunDeclLirNode,
-    LadderEnv,
-    VizDeclLirSource,
-    elicitationOverrideFromQueryPlan,
+    AskModel,
+    AskView,
+    LadderModel,
+    type AskBackend,
+    LadderView,
+    L4Connection,
+    type UBoolValue,
   } from 'l4-ladder-visualizer'
   import {
     makeVizInfoDecoder,
@@ -62,15 +63,23 @@
   // `persistSession` does not need to be reactive
   let persistSession: undefined | (() => Promise<string | undefined>) =
     undefined
+  /** The editor's colours for L4: its Monaco theme's, and the decision graph's for the
+   *  code it shows (as the --l4-tok-* the graph reads), from this one table. */
+  const L4_COLORS = {
+    keyword: '0000ff',
+    directive: 'be37e8',
+    variable: '001080', // names: backticked, and as the language server colours them
+    identifier: '267f99', // uppercase non-keywords
+    string: 'a31515',
+    number: '098658',
+    operator: '888888',
+    comment: '008000',
+  } as const
+  const l4ColorVars = Object.entries(L4_COLORS)
+    .map(([k, v]) => `--l4-tok-${k}: #${v}`)
+    .join('; ')
   const sessionUrl = import.meta.env.VITE_SESSION_URL
   const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY
-
-  let currentFunctionName: string | null = $state(null)
-  let currentVerDocId: { uri: string; version: number } | null = null
-  let currentLadderGraphId: import('l4-ladder-visualizer').LirId | null = null
-  let lastQueryPlanBindingsKey: string | null = null
-  let queryPlanInFlight = false
-  let queryPlanNeedsRerun = false
 
   let persistButtonBlocked = $state(false)
   let shareStatus: ShareStatus = $state('closed')
@@ -128,6 +137,55 @@
     }
   }
 
+  // ?url= opens a text file from another site, fetched while the editor loads
+  // like a shared program. The link must be https, on a site that lets other
+  // sites read the file (CORS), as raw.githubusercontent.com does.
+  // `vite dev` refuses ?url= (its own asset suffix): try it on a build.
+  const linkedProgramUrl = ownUrl.searchParams.get('url')
+  const linkedProgram = linkedProgramUrl
+    ? loadLinkedProgram(linkedProgramUrl)
+    : undefined
+
+  type LinkedProgram =
+    | { status: 'found'; program: string }
+    | { status: 'failed'; message: string }
+    | { status: 'offline' }
+
+  // The messages show in a toast, which renders HTML, so they never
+  // include the link
+  async function loadLinkedProgram(link: string): Promise<LinkedProgram> {
+    let https = false
+    try {
+      https = new URL(link).protocol === 'https:'
+    } catch {
+      // Not a link at all
+    }
+    if (!https) {
+      return {
+        status: 'failed',
+        message: 'The editor opens files only from https:// links.',
+      }
+    }
+    try {
+      const response = await fetch(link)
+      if (response.ok) {
+        return { status: 'found', program: await response.text() }
+      }
+      return {
+        status: 'failed',
+        message: `Couldn’t open the linked file (status ${response.status}).`,
+      }
+    } catch {
+      return navigator.onLine
+        ? {
+            status: 'failed',
+            message:
+              'Couldn’t open the linked file. Its site may not let other sites read it.',
+          }
+        : { status: 'offline' }
+    }
+  }
+
   let showFrame = $state(!ownUrl.searchParams.has('standalone'))
   // `no-examples` predates the docs sidebar; existing embeds use it to hide the sidebar
   const showDocsToggle = !ownUrl.searchParams.has('no-examples')
@@ -145,7 +203,7 @@
   }
   let docsFrame: HTMLIFrameElement | undefined = $state(undefined)
   let showVisualizer = $state(false)
-  let rightPaneView: 'ladder' | 'inspector' = $state('ladder')
+  let rightPaneView: 'ladder' | 'inspector' | 'ask' = $state('ladder')
   let inspectorPanel: InspectorPanel | undefined = $state(undefined)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let paneGroup: any = $state()
@@ -178,43 +236,107 @@
   let errorMessage: string | undefined = $state(undefined)
 
   /***********************************
-          Set up Lir
+          The ladder and the Wizard
   ************************************/
 
-  const lirRegistry = new LirRegistry()
-  const context = new LirContext()
-  const nodeInfo = { registry: lirRegistry, context }
-
-  /**************************
-      FunDeclLirNode maker
-  ****************************/
-
-  const LADDER_VIZ_ROOT_TYPE = 'VizFunDecl'
-
   let backendApi: LadderBackendApi
-  let ladderEnv: LadderEnv
+  let ladderInfo: RenderAsLadderInfo | undefined
+  let ladderModel: LadderModel | undefined = $state.raw()
+  let ladderError: string | undefined = $state()
+  /** Answers to hand the next ladder drawn (the Wizard's "Show on the ladder"). */
+  let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
-  // See vscode webview for the rationale for this
-  const placeholderAlwaysPendingPromise = new Promise<{
-    funDeclLirNode: FunDeclLirNode
-    env: LadderEnv
-  }>(() => {})
-  let renderLadderPromise: Promise<{
-    funDeclLirNode: FunDeclLirNode
-    env: LadderEnv
-  }> = $state(placeholderAlwaysPendingPromise)
+  /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */
+  interface AskRule {
+    fnName: string
+    srcPos?: SrcPos
+    verDocId: { uri: string; version: number }
+  }
+  let askRule: AskRule | undefined = $state.raw()
+  let askModel: AskModel | undefined = $state.raw()
 
-  async function makeFunDeclLirNodeAndSetLirRoot(
-    ladderEnv: LadderEnv,
-    renderLadderInfo: RenderAsLadderInfo
-  ) {
-    const funDeclLirNode = await VizDeclLirSource.toLir(
-      nodeInfo,
-      ladderEnv,
-      renderLadderInfo.funDecl
+  /** The planner declines a rule that may refuse to answer: the ladder then gives no verdict. */
+  async function declineOf(
+    info: RenderAsLadderInfo
+  ): Promise<string | undefined> {
+    try {
+      const r = await monacoL4LangClient?.sendRequest(QueryPlanRequestType, {
+        fnName: info.funDecl.name.label,
+        bindings: {},
+        verDocId: info.verDocId,
+      })
+      return r && 'kind' in r && r.kind === 'declined' ? r.error : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  function askBackend(rule: AskRule): AskBackend {
+    return {
+      ask: async (values, answers) => {
+        const r = await monacoL4LangClient?.sendRequest(AskRequestType, {
+          fnName: rule.fnName,
+          values,
+          answers,
+          verDocId: rule.verDocId,
+          srcPos: rule.srcPos ?? { line: 0, column: 0 },
+        })
+        if (!r)
+          throw new Error('No question for this rule: does the file check?')
+        return r
+      },
+    }
+  }
+
+  function openAskMe(args: unknown[]) {
+    const verDocId = args[0] as { uri: string; version: number }
+    // The language server's lens gives [doc, position, name]; the browser's, [doc, name, false].
+    const srcPos =
+      typeof args[1] === 'object' && args[1] !== null
+        ? (args[1] as SrcPos)
+        : undefined
+    const fnName = String(typeof args[1] === 'string' ? args[1] : args[2])
+    const rule: AskRule = { fnName, srcPos, verDocId }
+    const same = askRule?.fnName === fnName && askModel !== undefined
+    askRule = rule
+    if (same) void askModel!.setBackend(askBackend(rule))
+    else askModel = new AskModel(askBackend(rule))
+    rightPaneView = 'ask'
+    showVisualizer = true
+  }
+
+  /** An edit: the Wizard works its route out again on the new text, keeping its answers. */
+  const followAskEdit = debounce((verDocId: VersionedDocId) => {
+    const rule = askRule
+    if (!rule || !askModel || rule.verDocId.uri !== verDocId.uri) return
+    askRule = { ...rule, verDocId }
+    void askModel.setBackend(askBackend(askRule))
+  }, 400)
+
+  async function showOnLadder(answers: Map<string, UBoolValue>) {
+    const rule = askRule
+    if (!rule) return
+    pendingAnswers = answers
+    const model = editor?.getModel()
+    const verDocId = model
+      ? { uri: model.uri.toString(), version: model.getVersionId() }
+      : rule.verDocId
+    await vscode.commands.executeCommand(
+      'l4.visualize',
+      verDocId,
+      rule.srcPos ?? rule.fnName,
+      false
     )
-    lirRegistry.setRoot(context, LADDER_VIZ_ROOT_TYPE, funDeclLirNode)
-    return { env: ladderEnv, funDeclLirNode }
+    rightPaneView = 'ladder'
+  }
+
+  function unfold(unique: number) {
+    if (!ladderInfo || !backendApi) return
+    void new L4Connection(backendApi)
+      .inlineExprs([unique], ladderInfo.verDocId)
+      .catch((e: unknown) => {
+        ladderError = e instanceof Error ? e.message : String(e)
+      })
   }
 
   /******************************
@@ -244,15 +366,8 @@
   let editor: monaco.editor.IStandaloneCodeEditor | undefined
   let monacoL4LangClient: MonacoL4LanguageClient | undefined
   let monacoErrorLens: MonacoErrorLens | undefined
+  let commandDisposables: { dispose(): void }[] = []
   let lspConnection: LspConnectionResult | undefined
-  let lirSubscription: ReturnType<LirRegistry['subscribe']> | undefined
-
-  function bindingsKey(bindings: Record<string, boolean>) {
-    const entries = Object.entries(bindings).sort(([a], [b]) =>
-      a.localeCompare(b)
-    )
-    return JSON.stringify(entries)
-  }
 
   // Slice the directive body — inclusive [start.line .. end.line]
   // source-line range, joined by '\n' — out of the editor's monaco
@@ -273,72 +388,6 @@
       lines.push(model.getLineContent(ln))
     }
     return lines.join('\n')
-  }
-
-  function getCurrentAtomBindings(): {
-    fnName: string
-    bindings: Record<string, boolean>
-  } | null {
-    if (!currentFunctionName) return null
-    const top = ladderEnv?.getTopFunDeclLirNode(context)
-    const ladderGraph = top?.getBody(context)
-    if (!ladderGraph) return null
-
-    const out: Record<string, boolean> = {}
-    for (const [unique, val] of ladderGraph.getBindings(context).getEntries()) {
-      if (!val) continue
-      const atomId =
-        ladderGraph.getAtomIdForUnique(context, unique) ??
-        ladderGraph.getLabelForUnique(context, unique)
-      if (val.$type === 'TrueV') {
-        out[atomId] = true
-      } else if (val.$type === 'FalseV') {
-        out[atomId] = false
-      }
-    }
-    return { fnName: currentFunctionName, bindings: out }
-  }
-
-  async function refreshQueryPlan() {
-    const curr = getCurrentAtomBindings()
-    if (!curr || !currentVerDocId || !monacoL4LangClient) return
-
-    const nextKey = `${curr.fnName}|${bindingsKey(curr.bindings)}`
-    if (lastQueryPlanBindingsKey === nextKey) return
-
-    const resp = await monacoL4LangClient.sendRequest(QueryPlanRequestType, {
-      fnName: curr.fnName,
-      bindings: curr.bindings,
-      verDocId: currentVerDocId,
-    })
-    if (!resp) return
-    lastQueryPlanBindingsKey = nextKey
-
-    const ladderGraph = ladderEnv.getTopFunDeclLirNode(context).getBody(context)
-
-    ladderGraph.setElicitationOverride(
-      context,
-      elicitationOverrideFromQueryPlan(context, ladderGraph, resp)
-    )
-  }
-
-  function scheduleQueryPlanRefresh() {
-    if (queryPlanInFlight) {
-      queryPlanNeedsRerun = true
-      return
-    }
-    queryPlanInFlight = true
-    void refreshQueryPlan()
-      .catch((e: unknown) => {
-        console.warn('query-plan failed', e)
-      })
-      .finally(() => {
-        queryPlanInFlight = false
-        if (queryPlanNeedsRerun) {
-          queryPlanNeedsRerun = false
-          scheduleQueryPlanRefresh()
-        }
-      })
   }
 
   // TODO: Need to refactor this --- too long
@@ -403,15 +452,24 @@
         base: 'vs',
         inherit: true,
         rules: [
-          { token: 'directive', foreground: 'be37e8', fontStyle: 'bold' }, // #EVAL, #ASSERT etc.
+          {
+            token: 'directive',
+            foreground: L4_COLORS.directive,
+            fontStyle: 'bold',
+          }, // #EVAL, #ASSERT etc.
           { token: 'annotation', foreground: 'ffbd33' }, // @nlg, @ref etc.
-          { token: 'keyword', foreground: '0000ff' }, // L4 keywords
-          { token: 'type.identifier', foreground: '267f99' }, // uppercase non-keywords
-          { token: 'variable.name', foreground: '001080' }, // backtick identifiers
-          { token: 'string', foreground: 'a31515' },
-          { token: 'number', foreground: '098658' },
-          { token: 'operator', foreground: '888888' }, // operators
-          { token: 'comment', foreground: '008000', fontStyle: 'italic' },
+          { token: 'keyword', foreground: L4_COLORS.keyword }, // L4 keywords
+          { token: 'type.identifier', foreground: L4_COLORS.identifier }, // uppercase non-keywords
+          { token: 'variable.name', foreground: L4_COLORS.variable }, // backtick identifiers
+          { token: 'variable', foreground: L4_COLORS.variable }, // names, as the language server colours them
+          { token: 'string', foreground: L4_COLORS.string },
+          { token: 'number', foreground: L4_COLORS.number },
+          { token: 'operator', foreground: L4_COLORS.operator }, // operators
+          {
+            token: 'comment',
+            foreground: L4_COLORS.comment,
+            fontStyle: 'italic',
+          },
         ],
         encodedTokensColors: [],
         colors: {
@@ -423,8 +481,9 @@
       })
 
       // The program to open with: a #program= fragment, else ?program=, else
-      // the shared ?id=, else the program saved in this browser, else the
-      // starter program
+      // the file ?url= links to, else the shared ?id=, else the program saved
+      // in this browser, else the starter program
+      const linked = await linkedProgram
       const shared = await sharedProgram
       let queryProgram: string | undefined
       const programParam = ownUrl.searchParams.get('program')
@@ -439,6 +498,7 @@
       const initialProgram =
         fragmentProgram ??
         queryProgram ??
+        (linked?.status === 'found' ? linked.program : undefined) ??
         (shared?.status === 'found' && shared.program
           ? shared.program
           : ((keepsProgram ? loadSavedProgram() : undefined) ?? starterProgram))
@@ -577,6 +637,18 @@
         )
       }
 
+      // As with ?id=, the link stays in the address until the first edit,
+      // so a reload opens the file again
+      if (linked?.status === 'failed') {
+        logger.error(`could not open ${linkedProgramUrl}: ${linked.message}`)
+        toast.push(linked.message, { duration: 8000 })
+      } else if (linked?.status === 'offline') {
+        toast.push(
+          'You’re offline, so the linked file can’t open. Reload to try again once you’re back online.',
+          { duration: 8000 }
+        )
+      }
+
       if (programParam) {
         ownUrl.searchParams.delete('program')
         history.replaceState(null, '', ownUrl)
@@ -662,35 +734,27 @@
            makeLadderFlow
     ***********************************/
 
-    const makeLadderFlow = async (
-      ladderInfo: RenderAsLadderInfo
-    ): Promise<void> => {
-      // Re-make / update ladderEnv using the verDocId from the new ladderInfo,
-      // just in case
-      ladderEnv = LadderEnv.make(
-        lirRegistry,
-        ladderInfo.verDocId,
-        backendApi,
-        LADDER_VIZ_ROOT_TYPE
-      )
-      renderLadderPromise = makeFunDeclLirNodeAndSetLirRoot(
-        ladderEnv,
-        ladderInfo
-      )
-      await renderLadderPromise
+    const makeLadderFlow = async (next: RenderAsLadderInfo): Promise<void> => {
+      // The same rule after an edit keeps its answers, by atomId.
+      const sameRule =
+        ladderInfo !== undefined &&
+        ladderInfo.funDecl.name.label === next.funDecl.name.label
+      const carried =
+        pendingAnswers ?? (sameRule ? ladderModel?.answers() : undefined)
+      const folds = sameRule ? ladderModel?.foldedCalls() : undefined
+      pendingAnswers = undefined
+      const m = new LadderModel(next.funDecl, {
+        l4Connection: new L4Connection(backendApi),
+        verDocId: next.verDocId,
+      })
+      if (carried) m.applyAnswers(carried)
+      if (folds) m.applyFolds(folds)
+      m.setDeclined(await declineOf(next))
+      ladderInfo = next
+      ladderModel = m
+      ladderError = undefined
       // Automatically show visualizer when ladder object is updated
       showVisualizer = true
-
-      const fnName = ladderInfo.funDecl.name.label
-      currentFunctionName = fnName
-      currentVerDocId = ladderInfo.verDocId
-      lastQueryPlanBindingsKey = null
-
-      const ladderGraph = ladderEnv
-        .getTopFunDeclLirNode(context)
-        .getBody(context)
-      currentLadderGraphId = ladderGraph.getId()
-      scheduleQueryPlanRefresh()
 
       // Re-initialize editor after state change
       setTimeout(() => {
@@ -819,10 +883,9 @@
               `Visualization cleared: ${maybeClearedResponse.reason || 'unknown reason'}`
             )
             // Reset to placeholder state - ladder will show empty/loading
-            renderLadderPromise = placeholderAlwaysPendingPromise
-            showVisualizer = false
-            currentFunctionName = null
-            currentLadderGraphId = null
+            ladderModel = undefined
+            ladderInfo = undefined
+            if (rightPaneView === 'ladder') showVisualizer = false
             return
           }
 
@@ -838,16 +901,18 @@
               break
             case 'Left':
               errorMessage = `Internal error: Failed to decode response. Please report this to the JL4 developers. ${decoded?.left}`
-              renderLadderPromise = Promise.reject(new Error(errorMessage)) // Ensure #await catches this
+              ladderError = errorMessage
               break
           }
         },
         didChange: async (event, next) => {
           await next(event)
 
+          // Once edited, the program is no longer the shared or linked one
           const ownUrl: URL = new URL(window.location.href)
-          if (ownUrl.searchParams.has('id')) {
+          if (ownUrl.searchParams.has('id') || ownUrl.searchParams.has('url')) {
             ownUrl.searchParams.delete('id')
+            ownUrl.searchParams.delete('url')
             history.pushState(null, '', ownUrl)
           }
 
@@ -863,6 +928,7 @@
               event.document
             )
           debouncedVisualize(verDocId)
+          followAskEdit(verDocId)
         },
       }
     }
@@ -870,17 +936,21 @@
     await runClient()
     console.log('✅ runClient() completed')
 
-    // Unsubscribed in onDestroy below: lifecycle functions can't be called after an await
-    lirSubscription = lirRegistry.subscribe((_ctx, id) => {
-      if (!currentLadderGraphId) return
-      if (!id.isEqualTo(currentLadderGraphId)) return
-      scheduleQueryPlanRefresh()
-    })
+    // The "Wizard" lens shows Ask in the right column, in place of what is there (the
+    // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
+    commandDisposables.push(
+      vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>
+        openAskMe(args)
+      ),
+      vscode.commands.registerCommand('l4.showDeployPreview', () =>
+        toast.push('Deploy previews are in the L4 extension for VS Code.')
+      )
+    )
   })
 
   onDestroy(() => {
-    lirSubscription?.unsubscribe()
-    lirSubscription = undefined
+    for (const d of commandDisposables) d.dispose()
+    commandDisposables = []
 
     if (monacoErrorLens) {
       monacoErrorLens.dispose()
@@ -1107,8 +1177,12 @@
             inspectorPanel?.clear()
             // Clear any URL parameters since we're loading a new file
             const ownUrl = new URL(window.location.href)
-            if (ownUrl.searchParams.has('id')) {
+            if (
+              ownUrl.searchParams.has('id') ||
+              ownUrl.searchParams.has('url')
+            ) {
               ownUrl.searchParams.delete('id')
+              ownUrl.searchParams.delete('url')
               history.pushState(null, '', ownUrl)
             }
           }
@@ -1444,26 +1518,44 @@
       {#if showVisualizer}
         <Resizable.Handle />
         <Resizable.Pane defaultSize={50}>
-          <div class="relative h-full ladder-border">
+          <div class="relative h-full ladder-border right-pane">
             <div
               id="jl4-webview"
-              class="h-full max-w-[96%] mx-auto"
+              class="pane-body"
               class:hidden-pane={rightPaneView !== 'ladder'}
+              style={l4ColorVars}
             >
-              {#await renderLadderPromise then ladder}
-                {#key ladder.funDeclLirNode}
-                  <div class="slightly-shorter-than-full-viewport-height pb-1">
-                    <LadderFlow
-                      {context}
-                      node={ladder.funDeclLirNode}
-                      env={ladder.env}
-                    />
-                  </div>
-                {/key}
-              {:catch error}
-                <p>Error loading Ladder Diagram: {error.message}</p>
-              {/await}
+              {#if ladderModel}
+                <LadderView
+                  model={ladderModel}
+                  onunfold={unfold}
+                  onreveal={() => {
+                    const line = ladderInfo?.funDecl.line
+                    if (!editor || line === undefined) return
+                    editor.revealLineInCenter(line)
+                    editor.setPosition({ lineNumber: line, column: 1 })
+                    editor.focus()
+                  }}
+                />
+              {:else if ladderError}
+                <p class="p-2">Error loading Ladder Diagram: {ladderError}</p>
+              {/if}
             </div>
+            {#if askModel && askRule}
+              {@const rule = askRule}
+              <div
+                class="pane-body"
+                class:hidden-pane={rightPaneView !== 'ask'}
+              >
+                {#key askModel}
+                  <AskView
+                    model={askModel}
+                    title={rule.fnName.replace(/`/g, '')}
+                    onshowladder={(answers) => void showOnLadder(answers)}
+                  />
+                {/key}
+              </div>
+            {/if}
             <div
               class="h-full"
               class:hidden-pane={rightPaneView !== 'inspector'}
@@ -1485,6 +1577,15 @@
               border-top: 1px solid #999;
               border-right: 1px solid #999;
               border-bottom: 1px solid #999;
+            }
+            .right-pane {
+              display: flex;
+              flex-direction: column;
+            }
+            .right-pane > .pane-body,
+            .right-pane > .h-full {
+              flex: 1;
+              min-height: 0;
             }
           </style>
         </Resizable.Pane>
@@ -1657,9 +1758,6 @@
     position: relative;
     left: auto;
     padding: 0;
-  }
-  .slightly-shorter-than-full-viewport-height {
-    height: 100%;
   }
   /* Takes the share icon's 20px while a share is in progress */
   .share-spinner {

@@ -15,7 +15,8 @@ import OpenApiDoc (buildOpenApiDoc)
 import FileBrowser (ShortFileBrowseApi, shortFileBrowseHandler)
 import DeploymentLoader (tryCompileWithTimeout, CompilationResult (..))
 import Servant.Multipart
-import Backend.DecisionQueryPlan (CachedDecisionQuery, buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
+import Backend.DecisionQueryPlan (CachedDecisionQuery, buildDecisionQueryCacheFromCompiled, queryPlanWith, QueryPlanResponse)
+import qualified L4.Decision.QueryPlan as QP
 import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizePropertyName)
 import Backend.Jl4 (CompiledModule (..))
 import qualified L4.StateGraph as StateGraph
@@ -85,7 +86,7 @@ type FunctionRoutes =
        Get '[JSON] AnnotatedFunctionSummary
   :<|> "evaluation" :> Header "X-L4-Trace" Text :> QueryParam "trace" TraceLevel :> QueryParam "graphviz" Bool :> ReqBody '[JSON] FnArguments :> Post '[JSON] (EvalResponse SimpleResponse)
   :<|> "evaluation" :> "batch" :> Header "X-L4-Trace" Text :> QueryParam "trace" TraceLevel :> QueryParam "graphviz" Bool :> ReqBody '[JSON] BatchRequest :> Post '[JSON] (EvalResponse BatchResponse)
-  :<|> "query-plan" :> ReqBody '[JSON] FnArguments :> Post '[JSON] QueryPlanResponse
+  :<|> "query-plan" :> QueryParam "route" Bool :> ReqBody '[JSON] FnArguments :> Post '[JSON] QueryPlanResponse
   :<|> "state-graphs" :> Get '[JSON] StateGraphListResponse
   :<|> "state-graphs" :> Capture "graphName" Text :> Get '[PlainText] Text
 
@@ -349,8 +350,10 @@ batchFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz batc
 -- would be computed while Warp sends the response, and by then Warp's own
 -- connection timeout (30 s) is running again: a plan that took longer was cut
 -- off at 30 to 60 s, the connection closed with no status and no error.
-queryPlanHandler' :: Visibility -> DeploymentId -> Text -> FnArguments -> AppM QueryPlanResponse
-queryPlanHandler' vis deployId fnName fnArgs = do
+--
+-- @?route=true@ adds the route: the question to ask next, and how many are left.
+queryPlanHandler' :: Visibility -> DeploymentId -> Text -> Maybe Bool -> FnArguments -> AppM QueryPlanResponse
+queryPlanHandler' vis deployId fnName wantRoute fnArgs = do
   logger <- asks (.logger)
   liftIO $ logInfo logger "Query plan generated"
     [ ("deploymentId", Aeson.toJSON deployId.unDeploymentId)
@@ -372,7 +375,7 @@ queryPlanHandler' vis deployId fnName fnArgs = do
       pure c
 
   withinEvalTimeout $ do
-    let plan = queryPlan fnName cached fnArgs
+    let plan = queryPlanWith (QP.QueryPlanOptions (Maybe.fromMaybe False wantRoute)) fnName cached fnArgs
     -- Encoding computes all of the plan that is sent.
     _ <- evaluate (LBS.length (Aeson.encode plan))
     pure plan

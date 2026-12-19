@@ -372,6 +372,84 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 
 Returns which inputs are still needed, ranked by impact on the outcome.
 
+#### Choices
+
+A `CONSIDER` on an input, in a rule that returns a boolean, is asked as one question with a case per `WHEN`.
+With this rule:
+
+```l4
+DECLARE `Employment type` IS ONE OF
+  `full-time employee`
+  `part-time employee`
+  contractor
+  intern
+
+@export
+GIVEN `employment type` IS AN `Employment type`
+      `is on the payroll` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is an employee` IF
+  CONSIDER `employment type`
+    WHEN `full-time employee` THEN TRUE
+    WHEN `part-time employee` THEN `is on the payroll`
+    WHEN contractor THEN FALSE
+```
+
+each `WHEN` is a yes-or-no atom of its own, labelled with the input and the case as the rule writes them, `` `employment type` is `part-time employee` ``, and it is listed in `stillNeeded`, `ranked`, `inputs` and `asks` like any other atom.
+A label that is a single name, such as `is on the payroll`, comes without its backticks.
+`choices` groups them, with one entry for each `CONSIDER` whose answer still matters:
+
+```json
+"choices": [
+  {
+    "choiceId": 2,
+    "label": "employment type",
+    "lanes": [
+      { "atomId": "f11ea663-ce07-5fa4-9eb4-a5bb7aec7a05", "index": 0, "label": "full-time employee", "unique": 1000000004 },
+      { "atomId": "fc8425a4-3cc0-5151-b21a-fa3041f46ae0", "index": 1, "label": "part-time employee", "unique": 1000000007 },
+      { "atomId": "a470f342-c04e-5f42-a654-f1b65ea40801", "index": 2, "label": "contractor", "unique": 1000000010 }
+    ],
+    "missing": ["intern"]
+  }
+]
+```
+
+- `label` names the input, and each lane's `label` names its case, both without backticks.
+- To answer, send the chosen case's `atomId` as `true` in `arguments`, as in `{"arguments": {"fc8425a4-3cc0-5151-b21a-fa3041f46ae0": true}}`. The choice's other cases then count as `false`, and the choice leaves `choices`.
+- The input's own value, such as `"employment type": "part-time employee"`, does not answer it: the plan reads only `true` and `false` arguments.
+- `missing` lists the cases that no `WHEN` names. To choose one, send every lane's `atomId` as `false`.
+
+The rule has no answer for a case that no `WHEN` names: evaluating it with `intern` stops with "reached a CONSIDER that has no branch for it".
+The plan says so too. When the answers reach such a case, `determined` stays `null`, nothing more is asked, and `stopsAt` names the `CONSIDER`:
+
+```json
+"stopsAt": { "choiceId": 2, "label": "employment type", "missing": ["intern"] }
+```
+
+- `stopsAt` is `null` until the answers reach a case with no `WHEN`.
+- A `CONSIDER` that evaluation never reaches does not stop it. `AND` and `OR` are read left to right, and stop at the first operand that settles them.
+- This is also why the contractor's lane is asked about: a contractor's answer is `FALSE`, but an intern's evaluation stops.
+
+#### The next question: `?route=true`
+
+```bash
+curl -X POST 'http://localhost:8080/deployments/my-rules/functions/is%20an%20employee/query-plan?route=true' \
+  -H "Content-Type: application/json" \
+  -d '{"arguments":{}}'
+```
+
+adds `route`, the question to ask next and how many questions are left:
+
+```json
+"route": { "next": { "kind": "choice", "choiceId": 2 }, "atMost": 2, "atLeast": 1, "exact": true }
+```
+
+- `next` is either `{"kind": "choice", "choiceId": …}`, an entry of `choices`, or `{"kind": "atom", "atom": {…}}`, one yes-or-no atom.
+- `atMost` is the most questions, this one included, that settle the result whatever the answers, when each question asked is the one `route` names. `atLeast` is the fewest, on the answers that settle it soonest. A choice counts as one question.
+- `exact` is `false` when the search gave up, because the result still depends on more than 40 atoms or the search went past 20000 steps. `next` is then the first ranked question, `atMost` counts every open question, and `atLeast` is `1`.
+- A case with no `WHEN` settles the route too, because evaluation stops there.
+- `route` is `null` unless the request asks for it, and once `determined` or `stopsAt` is set.
+
 A rule that may refuse to answer is not planned, whatever inputs the request gives.
 It is answered with `400` and a body that says why:
 
@@ -607,6 +685,8 @@ Deployments are stored on disk at `{store-path}/{deployment-id}/`:
 ```
 
 `metadata-cache.json` is a cache, written after a successful compile; the sources and `metadata.json` are what a deployment is.
+
+A deploy writes into a temporary directory of its own, `{id}.{random UUID}.tmp`, and then renames it into place. A name that ends in `.tmp` is never a deployment. On startup the service removes a `.tmp` directory left by an interrupted deploy, but only once it was last modified more than twice `--compile-timeout` plus five minutes ago, and at least ten minutes ago. So several jl4-service processes can share one store directory without one removing a deploy that another is still writing.
 
 On startup, the service scans the store directory and compiles every deployment from its stored sources, the way a deploy compiles them and under the same limits (see Resource Limits), as many at once as it has capabilities, which on this build is one: it runs GHC's non-threaded runtime. A timeout counts wall-clock time, and a compile starts only when one of those places is free, so a deployment is not failed for waiting its turn. The service opens its port only after every deployment has loaded, so a store of k deployments that each time out delays the port by about k times `--compile-timeout`. A deployment that does not finish in `--compile-timeout` stays `failed` until it is redeployed or the service restarts (a PUT to a failed deployment is not checked for compatibility, as before). Nothing is kept from the compile that made the deployment, so a restart serves exactly what a deploy of those sources would serve. A deployment whose stored sources no longer parse or type-check (a file was edited on disk, or the service's checks changed) is `failed`, with the errors a deploy of them would be rejected with; the log has a warning that names the file and prints the errors, and the other deployments load as usual. A `bundle.cbor` that an earlier version of the service left beside the sources is not read and not touched; it is safe to delete. With `--lazy-load`, deployments are registered as pending and compiled on first evaluation or function access (with a 2-second optimistic timeout). A `PUT` or `POST` to a pending deployment compiles it first, from its stored sources, so the compatibility gate and the version bump compare the new bundle with what this build compiles the old one to, as an eager start does, and not with the metadata an earlier build cached; if the old sources no longer compile, the deployment is failed, as an eager start would leave it, and the gate skips it. File browsing (`list_files`, `read_file`, `search_identifier`, `search_text`) reads directly from disk and works immediately regardless of compilation state.
 

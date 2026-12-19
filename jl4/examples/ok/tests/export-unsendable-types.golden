@@ -20,9 +20,6 @@ export-unsendable-types.l4:51:1-23:
   [export warning] `is it positive` is published with @export, but its input `n` has no written type.
   Write one in the GIVEN, so that the schema says what to send.
 export-unsendable-types.l4:63:1-21:
-  JUST OF (PARTY alice
-           MUST ping
-           WITHIN 3
-           HENCE FULFILLED)
+  JUST OF (PARTY alice MUST ping WITHIN 3 HENCE FULFILLED)
 export-unsendable-types.l4:64:1-40:
   5

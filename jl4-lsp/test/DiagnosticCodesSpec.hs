@@ -12,6 +12,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.FilePath ((<.>), (</>))
+import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Types (CodeDescription (..), Diagnostic (..), Uri (..), normalizedFilePathToUri, type (|?) (..))
 
@@ -38,6 +39,14 @@ codeOf d = case d._code of
 
 codesOf :: T.Text -> IO [T.Text]
 codesOf source = mapMaybe codeOf <$> diagnosticsOf [("entry", source)] "entry"
+
+-- | 'diagnosticsOf' for a run that must finish within a minute. A ring of
+-- imports that becomes a ring of rule calls waits for ever; this fails the
+-- example instead of stopping the suite.
+diagnosticsWithin :: [(String, T.Text)] -> String -> IO [Diagnostic]
+diagnosticsWithin files entry =
+  timeout 60000000 (diagnosticsOf files entry)
+    >>= maybe (fail "no answer within 60 s: the rules waited on each other") pure
 
 -- | The diagnostics of the export check alone, over one file.
 exportDiagnosticsOf :: T.Text -> IO [Diagnostic]
@@ -171,6 +180,13 @@ spec = describe "diagnostic codes" do
     it "report indentation" do
       codesOf "DECIDE x IS\n  IF TRUE THEN 1 ELSE\nDECIDE y IS 1\n" `shouldReturn` ["parse/indentation"]
 
+    it "name a HENCE or LEST that its rule cannot take" do
+      let deal clauses = T.unlines (["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping", "deal MEANS", "  PARTY alice", "  MUST ping"] <> clauses)
+      codesOf (deal ["  LEST BREACH", "  LEST BREACH"]) `shouldReturn` ["parse/second-lest"]
+      codesOf (deal ["  HENCE FULFILLED", "  HENCE FULFILLED"]) `shouldReturn` ["parse/second-hence"]
+      codesOf (deal ["  LEST BREACH", "  HENCE FULFILLED"]) `shouldReturn` ["parse/hence-after-lest"]
+      codesOf (deal ["  HENCE", "    PARTY bob", "    MUST ping", "LEST BREACH"]) `shouldReturn` ["parse/hence-or-lest-belongs-to-no-rule"]
+
   describe "type errors" do
     it "name an identifier nothing defines" do
       codesOf (fun "f" "`nothing by that name`") `shouldReturn` ["check/unknown-identifier"]
@@ -246,6 +262,38 @@ spec = describe "diagnostic codes" do
     it "name a file that imports itself" do
       codes <- codesOf "IMPORT entry\n\nDECIDE x IS 1\n"
       codes `shouldContain` ["import/self-import"]
+
+    -- The call @5 `lies within` 1 10@ parses only once the parser reads every
+    -- input after a keyword, which the first parse retries with when it fails.
+    -- A file's imports come from that same parse, so a ring through such a
+    -- file is named as a ring, and not as an error of the engine.
+    describe "of a file that parses only on the first parse's retry" do
+      let rule = "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER\nGIVETH A BOOLEAN\nx `lies within` low high MEANS x >= low AND x <= high\n\n"
+          call = "#EVAL 5 `lies within` 1 10\n"
+
+      it "name a file that imports itself" do
+        codes <- codesOf ("IMPORT entry\n\n" <> rule <> call)
+        codes `shouldContain` ["import/self-import"]
+        codes `shouldNotContain` ["internal/rule-exception"]
+
+      it "name a ring of imports" do
+        diags <- diagnosticsWithin
+          [ ("left", "IMPORT right\n\n" <> rule <> call)
+          , ("right", "IMPORT left\n\n" <> call)
+          ]
+          "left"
+        mapMaybe codeOf diags `shouldContain` ["import/cycle"]
+        mapMaybe codeOf diags `shouldNotContain` ["internal/rule-exception"]
+
+      it "name the ring for a file that imports it" do
+        diags <- diagnosticsWithin
+          [ ("left", "IMPORT right\n\n" <> rule <> call)
+          , ("right", "IMPORT left\n\n" <> call)
+          , ("entry", "IMPORT left\nIMPORT right\n\nDECIDE x IS 1\n")
+          ]
+          "entry"
+        mapMaybe codeOf diags `shouldContain` ["import/cycle"]
+        mapMaybe codeOf diags `shouldNotContain` ["internal/rule-exception"]
 
   describe "exports" do
     it "name what an @export cannot send, the ASSUME one reaches through a helper, and the one input that has no written type" do

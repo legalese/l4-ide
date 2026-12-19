@@ -644,7 +644,7 @@
             >
               <div class="section-header">
                 <button
-                  class="section-header-toggle"
+                  class="section-header-toggle nav-link"
                   onclick={(e: MouseEvent) => {
                     if (e.metaKey || e.ctrlKey)
                       revealInEditor(section.fileUri, section.srcLine)
@@ -658,7 +658,10 @@
                   {#if !section.stale}
                     <span class="source-location">{section.srcLine}:</span>
                   {/if}
-                  <span class="directive-label" title={section.body.trim()}>
+                  <span
+                    class="directive-label nav-name"
+                    title={section.body.trim()}
+                  >
                     {@html colorized[section.directiveId]?.header ??
                       escapeHtml(firstLineOf(section.body))}
                   </span>

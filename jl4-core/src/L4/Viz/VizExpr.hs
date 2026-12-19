@@ -9,7 +9,13 @@ module L4.Viz.VizExpr
   , VersionedDocId(..)
   , FunDecl(..)
   , IRExpr(..)
+  , ConsiderArm(..)
+  , ArmGuard(..)
   , irExceeds
+  , withExpansion
+  , expansionOfLeaf
+  , leafUnique
+  , boxUniques
   , InertContext(..)
   , Name(..)
   , ID(..)
@@ -20,7 +26,7 @@ module L4.Viz.VizExpr
 import Base
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson
-import Data.Aeson ((.=), (.:))
+import Data.Aeson ((.=), (.:), (.:?))
 
 -- | Versioned document identifier.
 -- Serializes identically to LSP's VersionedTextDocumentIdentifier.
@@ -40,14 +46,20 @@ instance Aeson.FromJSON VersionedDocId where
 data RenderAsLadderInfo = MkRenderAsLadderInfo
   { verDocId :: VersionedDocId
   , funDecl  :: FunDecl
+  , simplifies :: Maybe Bool
+    -- ^ Whether the other "Simplified" setting would draw the rule
+    -- differently, when the server has checked: the editor offers the
+    -- switch only then.
   }
   deriving stock (Show, Generic, Eq)
 
 instance Aeson.ToJSON RenderAsLadderInfo where
-  toJSON r = Aeson.object ["verDocId" .= r.verDocId, "funDecl" .= r.funDecl]
+  toJSON r = Aeson.object $
+    ["verDocId" .= r.verDocId, "funDecl" .= r.funDecl]
+      <> maybe [] (\b -> ["simplifies" .= b]) r.simplifies
 instance Aeson.FromJSON RenderAsLadderInfo where
   parseJSON = Aeson.withObject "RenderAsLadderInfo" $ \o ->
-    MkRenderAsLadderInfo <$> o .: "verDocId" <*> o .: "funDecl"
+    MkRenderAsLadderInfo <$> o .: "verDocId" <*> o .: "funDecl" <*> o .:? "simplifies"
 
 type Unique = Int
 
@@ -70,17 +82,25 @@ data FunDecl = MkFunDecl
   , fnName :: Name
   , params :: [Name]
   , body   :: IRExpr
+  , fnHead :: Maybe Text
+  -- ^ The DECIDE's head as written, its arguments in place
+  -- (@a `is before` b@), on one line. Absent when it cannot be read
+  -- back from the source.
+  , fnLine :: Maybe Int
+  -- ^ The line the DECIDE starts on (its GIVEN, when it has one), from 1,
+  -- so the editor can show it.
   }
   deriving stock (Show, Eq, Generic)
 
 instance Aeson.ToJSON FunDecl where
-  toJSON f = Aeson.object
+  toJSON f = Aeson.object $
     [ "$type" .= ("FunDecl" :: Text), "id" .= f.id
     , "name" .= f.fnName, "params" .= f.params, "body" .= f.body
-    ]
+    ] <> maybe [] (\h -> ["head" .= h]) f.fnHead
+      <> maybe [] (\l -> ["line" .= l]) f.fnLine
 instance Aeson.FromJSON FunDecl where
   parseJSON = Aeson.withObject "FunDecl" $ \o ->
-    MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body"
+    MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body" <*> o .:? "head" <*> o .:? "line"
 
 -- | InertContext indicates whether an Inert element is inside an AND or OR chain.
 data InertContext = InertAnd | InertOr
@@ -96,29 +116,99 @@ instance Aeson.FromJSON InertContext where
     t -> fail $ "Unknown InertContext: " <> show t
 
 -- | Intermediate representation for boolean expressions in the visualizer.
+--
+-- A call of a boolean rule of the module, a 'UBoolVar' or an 'App', may carry
+-- an expansion: the rule's body with the call's arguments in place of its
+-- parameters, drawn in the caller's drawing (fresh ids, the caller's atomIds),
+-- so the editor can draw the call open. It is the JSON field @expansion@,
+-- present only when there is one.
 data IRExpr
   = And ID [IRExpr]
   | Or ID [IRExpr]
   | Not ID IRExpr
-  | UBoolVar ID Name UBoolValue Bool Text  -- ^ id name value canInline atomId
-  | App ID Name [IRExpr] Text              -- ^ id fnName args atomId
+  | UBoolVar ID Name UBoolValue Bool Text (Maybe IRExpr)
+    -- ^ id name value canInline atomId expansion
+  | App ID Name [IRExpr] Text (Maybe IRExpr)
+    -- ^ id fnName args atomId expansion
   | TrueE ID Name
   | FalseE ID Name
   | InertE ID Text InertContext            -- ^ id text context
+  | Consider ID Text [ConsiderArm] [Text]
+    -- ^ id, the scrutinee as written (empty for IF and BRANCH), the arms in
+    -- source order, and the cases no arm covers (a pattern as the checker
+    -- prints it, or OTHERWISE). The first arm that matches is the one taken.
   deriving stock (Show, Eq, Generic)
+
+-- | One arm of a 'Consider': a lane of the ladder.
+data ConsiderArm = MkConsiderArm
+  { id     :: ID
+  , name   :: Maybe Name
+    -- ^ the lane's atom, for a WHEN or OTHERWISE of a CONSIDER; 'Nothing' for
+    -- an arm of IF or BRANCH, which its condition decides
+  , atomId :: Maybe Text
+  , guard  :: ArmGuard
+  , binds  :: [Text]
+    -- ^ the names the pattern introduces
+  , covers :: [Text]
+    -- ^ for an OTHERWISE, the constructors it stands for, when the
+    -- scrutinee's type is known
+  , body   :: IRExpr
+  }
+  deriving stock (Show, Eq, Generic)
+
+-- | What selects an arm.
+data ArmGuard
+  = PatternGuard Text
+    -- ^ a WHEN, its pattern as written
+  | OtherwiseGuard Text
+    -- ^ the last arm, with its keyword as written: OTHERWISE or ELSE
+  | ConditionGuard IRExpr
+    -- ^ an IF of IF or BRANCH
+  deriving stock (Show, Eq, Generic)
+
+instance Aeson.ToJSON ArmGuard where
+  toJSON = \case
+    PatternGuard p -> Aeson.object ["$type" .= ("Pattern" :: Text), "pattern" .= p]
+    OtherwiseGuard k -> Aeson.object ["$type" .= ("Otherwise" :: Text), "keyword" .= k]
+    ConditionGuard c -> Aeson.object ["$type" .= ("Condition" :: Text), "condition" .= c]
+
+instance Aeson.FromJSON ArmGuard where
+  parseJSON = Aeson.withObject "ArmGuard" $ \o -> do
+    tag <- o .: "$type" :: Aeson.Parser Text
+    case tag of
+      "Pattern"   -> PatternGuard <$> o .: "pattern"
+      "Otherwise" -> OtherwiseGuard <$> o .: "keyword"
+      "Condition" -> ConditionGuard <$> o .: "condition"
+      _ -> fail $ "Unknown ArmGuard $type: " <> show tag
+
+instance Aeson.ToJSON ConsiderArm where
+  toJSON a = Aeson.object
+    [ "id" .= a.id, "name" .= a.name, "atomId" .= a.atomId, "guard" .= a.guard
+    , "binds" .= a.binds, "covers" .= a.covers, "body" .= a.body
+    ]
+
+instance Aeson.FromJSON ConsiderArm where
+  parseJSON = Aeson.withObject "ConsiderArm" $ \o ->
+    MkConsiderArm
+      <$> o .: "id" <*> o .: "name" <*> o .: "atomId" <*> o .: "guard"
+      <*> o .: "binds" <*> o .: "covers" <*> o .: "body"
 
 instance Aeson.ToJSON IRExpr where
   toJSON = \case
     And uid args -> Aeson.object ["$type" .= ("And" :: Text), "id" .= uid, "args" .= args]
     Or uid args -> Aeson.object ["$type" .= ("Or" :: Text), "id" .= uid, "args" .= args]
     Not uid negand -> Aeson.object ["$type" .= ("Not" :: Text), "id" .= uid, "negand" .= negand]
-    UBoolVar uid name value canInline atomId -> Aeson.object
+    UBoolVar uid name value canInline atomId expansion -> Aeson.object $
       ["$type" .= ("UBoolVar" :: Text), "id" .= uid, "name" .= name, "value" .= value, "canInline" .= canInline, "atomId" .= atomId]
-    App uid fnName args atomId -> Aeson.object
+        <> expansionField expansion
+    App uid fnName args atomId expansion -> Aeson.object $
       ["$type" .= ("App" :: Text), "id" .= uid, "fnName" .= fnName, "args" .= args, "atomId" .= atomId]
+        <> expansionField expansion
     TrueE uid name -> Aeson.object ["$type" .= ("TrueE" :: Text), "id" .= uid, "name" .= name]
     FalseE uid name -> Aeson.object ["$type" .= ("FalseE" :: Text), "id" .= uid, "name" .= name]
     InertE uid txt ctx -> Aeson.object ["$type" .= ("InertE" :: Text), "id" .= uid, "text" .= txt, "context" .= ctx]
+    Consider uid scrutinee arms missing -> Aeson.object
+      ["$type" .= ("Consider" :: Text), "id" .= uid, "scrutinee" .= scrutinee, "arms" .= arms, "missing" .= missing]
 
 instance Aeson.FromJSON IRExpr where
   parseJSON = Aeson.withObject "IRExpr" $ \o -> do
@@ -127,12 +217,57 @@ instance Aeson.FromJSON IRExpr where
       "And"      -> And <$> o .: "id" <*> o .: "args"
       "Or"       -> Or <$> o .: "id" <*> o .: "args"
       "Not"      -> Not <$> o .: "id" <*> o .: "negand"
-      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId"
-      "App"      -> App <$> o .: "id" <*> o .: "fnName" <*> o .: "args" <*> o .: "atomId"
+      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId" <*> o .:? "expansion"
+      "App"      -> App <$> o .: "id" <*> o .: "fnName" <*> o .: "args" <*> o .: "atomId" <*> o .:? "expansion"
       "TrueE"    -> TrueE <$> o .: "id" <*> o .: "name"
       "FalseE"   -> FalseE <$> o .: "id" <*> o .: "name"
       "InertE"   -> InertE <$> o .: "id" <*> o .: "text" <*> o .: "context"
+      "Consider" -> Consider <$> o .: "id" <*> o .: "scrutinee" <*> o .: "arms" <*> o .: "missing"
       _ -> fail $ "Unknown IRExpr $type: " <> show tag
+
+-- | The @expansion@ key, only when there is one: a drawing without expansions
+-- is the JSON it was before they existed.
+expansionField :: Maybe IRExpr -> [Aeson.Pair]
+expansionField = maybe [] (\x -> ["expansion" .= x])
+
+-- | The call with this expansion; any other node as it is.
+withExpansion :: Maybe IRExpr -> IRExpr -> IRExpr
+withExpansion x = \case
+  UBoolVar uid name value canInline atomId _ -> UBoolVar uid name value canInline atomId x
+  App uid fnName args atomId _ -> App uid fnName args atomId x
+  e -> e
+
+-- | A call's expansion, if it is drawn open.
+expansionOfLeaf :: IRExpr -> Maybe IRExpr
+expansionOfLeaf = \case
+  UBoolVar _ _ _ _ _ x -> x
+  App _ _ _ _ x -> x
+  _ -> Nothing
+
+-- | A box's unique.
+leafUnique :: IRExpr -> Maybe Unique
+leafUnique = \case
+  UBoolVar _ name _ _ _ _ -> Just name.unique
+  App _ name _ _ _ -> Just name.unique
+  _ -> Nothing
+
+-- | The uniques of the boxes and lanes drawn, calls drawn open read through
+-- to what they are drawn as.
+boxUniques :: IRExpr -> [Unique]
+boxUniques = \case
+  And _ es -> concatMap boxUniques es
+  Or _ es -> concatMap boxUniques es
+  Not _ e -> boxUniques e
+  UBoolVar _ name _ _ _ x -> maybe [name.unique] boxUniques x
+  App _ name args _ x -> maybe (name.unique : concatMap boxUniques args) boxUniques x
+  TrueE {} -> []
+  FalseE {} -> []
+  InertE {} -> []
+  Consider _ _ arms _ -> concat
+    [ maybe [] (\ n -> [n.unique]) arm.name
+      <> (case arm.guard of ConditionGuard c -> boxUniques c; _ -> [])
+      <> boxUniques arm.body
+    | arm <- arms ]
 
 -- | Expression ID for tracking in the visualizer.
 newtype ID = MkID { id :: Int }
@@ -160,22 +295,32 @@ instance Aeson.FromJSON UBoolValue where
     t -> fail $ "Unknown UBoolValue: " <> show t
 
 -- | Does the expression have more than this many nodes? Stops counting at the
--- budget, so it costs at most the budget however large the argument is.
+-- budget, so it costs at most the budget however large the argument is. An
+-- arm of a 'Consider' counts as a node of its own (its lane), besides its
+-- condition and its body. A call's expansion is not counted: the rule's own
+-- drawing is what the budgets that ask this are about.
 irExceeds :: Int -> IRExpr -> Bool
 irExceeds budget root = go (budget + 1) [root]
  where
   go :: Int -> [IRExpr] -> Bool
   go fuel _ | fuel <= 0 = True
   go _    []            = False
-  go fuel (e : rest)    = go (fuel - 1) (children e <> rest)
+  go fuel (e : rest)    = go (fuel - 1 - lanes e) (children e <> rest)
+
+  lanes :: IRExpr -> Int
+  lanes = \case
+    Consider _ _ arms _ -> length arms
+    _                   -> 0
 
   children :: IRExpr -> [IRExpr]
   children = \case
     And _ args       -> args
     Or _ args        -> args
     Not _ negand     -> [negand]
-    App _ _ args _   -> args
+    App _ _ args _ _ -> args
     UBoolVar{}       -> []
     TrueE{}          -> []
     FalseE{}         -> []
     InertE{}         -> []
+    Consider _ _ arms _ ->
+      concat [ [c | ConditionGuard c <- [arm.guard]] <> [arm.body] | arm <- arms ]

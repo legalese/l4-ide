@@ -171,11 +171,14 @@ test-suite jl4-lsp-test
   other-modules:
     AnalysisProtocolSpec
     AnalysisRequestsSpec
+    AskSpec
     BlockingErrorsSpec
     BuildInfoSpec
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    ConsiderLadderSpec
+    OpenCallsLadderSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
     FileCheckedSpec
@@ -186,6 +189,7 @@ test-suite jl4-lsp-test
     InspectorOutcomeSpec
     LadderEvalAppSpec
     LibraryResolutionSpec
+    SimplifySwitchSpec
     TraceScopeSpec
   -- FileCheckedSpec talks to the server.
   build-tool-depends:
@@ -201,7 +205,9 @@ test-suite jl4-lsp-test
     hspec,
     jl4-core,
     jl4-lsp,
+    jl4-query-plan,
     lsp-types,
     process,
     text,
-    text-rope
+    text-rope,
+    vector

@@ -20,7 +20,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Prettyprinter
 import Prettyprinter.Render.Text
 import qualified Data.List.NonEmpty as NE
-import L4.Utils.Ratio (prettyRatio)
+import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Evaluate.Operators
 import L4.Names
 import L4.Desugar
@@ -180,12 +180,38 @@ instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where
     MkOptionallyNamedType _ _ ty ->
       printWithLayout ty
 
+-- | Does this type mention an inference variable?
+--
+-- An 'InfVar' is a hole the CHECKER opened while inferring, and the 'Type''
+-- instance renders it as its seed name plus a global counter — @x809@,
+-- @purpose254@. That gensym is not an identifier in any scope, so emitting one
+-- turns a binder the author deliberately left unannotated into a reference to
+-- something undefined. See 'OptionallyTypedName' below.
+hasInferenceVariable :: Type' a -> Bool
+hasInferenceVariable = \ case
+  InfVar{}        -> True
+  Type _          -> False
+  TyApp _ _ ps    -> any hasInferenceVariable ps
+  Fun _ args ty   -> any (hasInferenceVariable . ontType) args || hasInferenceVariable ty
+  Forall _ _ ty   -> hasInferenceVariable ty
+  where
+    ontType (MkOptionallyNamedType _ _ t) = t
+
 instance LayoutPrinterWithName a => LayoutPrinter (OptionallyTypedName a) where
   printWithLayout = \ case
     MkOptionallyTypedName _ a ty ->
+      -- Drop an annotation the checker invented. `GIVEN x YIELD x` type-checks
+      -- to `MkOptionallyTypedName x (Just (InfVar "x" 12))`, which printed as
+      -- `GIVEN x IS x12 YIELD x` — source that parses and then fails with "I
+      -- could not find a definition for the identifier x12". The binder's type
+      -- is optional in the grammar precisely because it can be re-inferred, so
+      -- the repair is to emit what the author wrote and let the checker do its
+      -- job again. This is the gensym leak PR legalese#206 reported as
+      -- `GIVEN purpose IS purpose254` reaching the DMN exporter's raw-L4
+      -- fallback.
       printWithLayout a <> case ty of
-        Nothing -> mempty
-        Just ty' -> space <> "IS" <+> printWithLayout ty'
+        Just ty' | not (hasInferenceVariable ty') -> space <> "IS" <+> printWithLayout ty'
+        _ -> mempty
 
 instance LayoutPrinterWithName a => LayoutPrinter (TypedName a) where
   printWithLayout = \ case
@@ -210,7 +236,10 @@ instance LayoutPrinterWithName a => LayoutPrinter (GivenSig a) where
   printWithLayout = \ case
     MkGivenSig _ ns -> case ns of
       [] -> mempty
-      names@(_:_) -> "GIVEN" <+> align (vsep (fmap printWithLayout names))
+      -- `vcatHard`, not `vsep`, so that a group ('prettyResidualObligation')
+      -- keeps each input on a line of its own, as the parser needs. Outside a
+      -- group the text is the same.
+      names@(_:_) -> "GIVEN" <+> align (vcatHard (fmap printWithLayout names))
 
 instance LayoutPrinterWithName a => LayoutPrinter (GivethSig a) where
   printWithLayout = \ case
@@ -419,9 +448,15 @@ instance LayoutPrinterWithName a => LayoutPrinter (Directive a) where
       "#EVALTRACE" <+> printWithLayout e
     Check _ e ->
       "#CHECK" <+> printWithLayout e
-    Contract _ e t stmts -> hsep $
-      "#TRACE" <+> printWithLayout e <+> printWithLayout t :
-      map printWithLayout stmts
+    -- NOTE: AT and WITH are mandatory in the #TRACE grammar, and the events
+    -- are parsed with layout ('lmany'), so they must each go on their own
+    -- (indented) line for the printed directive to round-trip through the
+    -- parser (e.g. for @l4 batch@'s print-and-reparse of the module).
+    -- A start with an open tail is bracketed: bare, @AT s WHERE s MEANS …
+    -- WITH@ does not re-parse ("unexpected WHERE, expecting %, OF, WITH").
+    Contract _ e t stmts -> vcatHard $
+      ("#TRACE" <+> printWithLayout e <+> "AT" <+> parensIfOpenTailed t <+> "WITH") :
+      map (indent 2 . printWithLayout) stmts
     Assert _ e ->
       "#ASSERT" <+> printWithLayout e
     -- An expression with an open tail is bracketed, so that a BECAUSE in it,
@@ -593,11 +628,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     Percent    _ expr -> parensIfNeeded expr <+> "%"
     List       _ exprs ->
       "LIST" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    -- `vcatHard`, not `vcat`: a group flattens a plain `vcat` to nothing, and
+    -- a hard break keeps the lines ('prettyResidualObligation'). Outside a
+    -- group the text is the same.
     Where      _ e1 decls ->
-      vcat
+      vcatHard
         [ indent 2 (printWithLayout e1)
         , "WHERE"
-        , indent 2 (vsep $ fmap printWithLayout decls)
+        , indent 2 (vcatHard $ fmap printWithLayout decls)
         ]
     -- `align` and `vcatHard`: 'L4.Parser.letInExpr' reads the bindings and the
     -- body from the LET keyword's own column, so an inline LET (`1 PLUS (LET
@@ -612,8 +650,9 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "IN"
         , indent 2 (printWithLayout e1)
         ]
+    -- `vcatHard`, not `vcat`, for the reason given at `Where`.
     Event _ MkEvent {timestamp, party, action} ->
-      vcat
+      vcatHard
         [ "PARTY" <+> printWithLayout party
         , "DOES" <+> printWithLayout action
         , "AT" <+> printWithLayout timestamp -- TODO: better timestamp rendering
@@ -751,8 +790,39 @@ prettyObligation
 -- another, or the arm of a BRANCH. Printed at the enclosing column they did not
 -- parse. An obligation that starts its line prints as before; one that does not
 -- changes in indentation, which shows in the text `#EVAL` prints for it.
-prettyObligation p a t f l =
-  align $ vcatHard $
+prettyObligation = prettyObligationWith (align . vcatHard)
+
+-- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
+-- obligation in a constructor or a list. It prints on one line when it can, and
+-- as 'prettyObligation' does when a part of it holds a hard line break.
+--
+-- 'prettyObligation' aligns an obligation's lines under its own PARTY. In a
+-- result an obligation often starts partway along a line, after the @AND@ of a
+-- 'Lazy.ValROp' or a comma in a list, so a chain of them would be indented
+-- further at each link, and the text would grow with the square of its length.
+-- A line has no column to keep.
+--
+-- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
+-- every soft line break inside them. A part that has to stay on lines (a WHERE,
+-- an event, the inputs of a lambda), or whose text holds a line break (a
+-- breach, a string), has to use 'vcatHard' or 'prettyTextHard' and not @vcat@,
+-- @vsep@ or 'pretty': a hard break fails the flattening and the group keeps its
+-- lines.
+--
+-- Not covered: a list of obligations that each hold an obligation in their
+-- HENCE or LEST, which still takes the square of its length.
+prettyResidualObligation
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
+  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
+
+-- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
+-- joined by the given layout.
+prettyObligationWith
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
+  => ([Doc ann] -> Doc ann) -> p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+prettyObligationWith joinParts p a t f l =
+  joinParts $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]
@@ -797,7 +867,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (LocalDecl a) where
 
 instance LayoutPrinter Lit where
   printWithLayout = \ case
-    NumericLit _ t -> pretty (prettyRatio t)
+    -- exact, not through Double: a re-printed module must be the same program
+    NumericLit _ t -> pretty (prettyRatioExact t)
     StringLit _ t -> surround (pretty $ escapeSourceStringLiteral t) "\"" "\""
 
 instance LayoutPrinterWithName a => LayoutPrinter (BranchLhs a) where
@@ -844,7 +915,7 @@ instance (LayoutPrinter a, LayoutPrinter b) => LayoutPrinter (Either a b) where
 instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
   printWithLayout = \ case
     Lazy.ValNumber i               -> pretty (prettyRatio i)
-    Lazy.ValString t               -> surround (pretty $ escapeStringLiteral t) "\"" "\""
+    Lazy.ValString t               -> surround (prettyTextHard $ escapeStringLiteral t) "\"" "\""
     Lazy.ValDate day               ->
       let (y, m, d) = toGregorian day
       in "DATE OF" <+> hsep [pretty d <> ",", pretty m <> ",", pretty y]
@@ -868,14 +939,23 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       [] -> mempty
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
-    Lazy.ValBreached reason        -> vcat
+    -- `vcatHard`, not `vcat`, here and in the 'ReasonForBreach' printer, for
+    -- the reason given at `Where`: a breach can be an operand of a 'Lazy.ValROp'.
+    Lazy.ValBreached reason        -> vcatHard
       [ "DEONTIC BREACHED:"
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a t f l -> case t of
-      Left te -> prettyObligation p a te (Just f) l
-      Right tv -> prettyObligation p a (Just tv) (Just f) l
-    Lazy.ValROp _env op l r -> hsep
+      Left te -> prettyResidualObligation p a te (Just f) l
+      Right tv -> prettyResidualObligation p a (Just tv) (Just f) l
+    -- The operands go on one line when they can, as @l AND r@. When one holds
+    -- a line break, each goes on a line of its own, at the column where the
+    -- @AND@ or @OR@ began: that keeps the text linear in the number of operands
+    -- (an operand that began where the one before ended would indent a chain
+    -- further at each link), and keeps them under the item of a list or the
+    -- argument of a constructor that holds them. The layout does not show how
+    -- @AND@ and @OR@ group.
+    Lazy.ValROp _env op l r -> Prettyprinter.group $ align $ vsep
       [ printWithLayout l
       , case op of ValROr -> "OR"; ValRAnd -> "AND"
       , printWithLayout r
@@ -977,7 +1057,7 @@ instance LayoutPrinter BinOp where
 
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
   printWithLayout = \ case
-    DeadlineMissed ev'party ev'action ev'time party action deadline -> vcat
+    DeadlineMissed ev'party ev'action ev'time party action deadline -> vcatHard
       [ "party"
       , i2 $ printWithLayout ev'party
       , "who did action"
@@ -992,7 +1072,7 @@ instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
       , i2 $ pretty (prettyRatio deadline)
       ]
       where i2 = indent 2
-    ExplicitBreach mParty mReason -> vcat $
+    ExplicitBreach mParty mReason -> vcatHard $
       [ "BREACH" ]
       <> maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
       <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
@@ -1100,6 +1180,12 @@ prettyConj cnj (d:ds) =
 -- turns into a failure, so 'group' keeps the vertical rendering.
 vcatHard :: [Doc ann] -> Doc ann
 vcatHard = concatWith (\ x y -> x <> hardline <> y)
+
+-- | 'pretty' for a text that may hold line breaks, which a group keeps: 'pretty'
+-- turns each into a soft @line@, which a group flattens to a space. Outside a
+-- group the text is the same as 'pretty''s.
+prettyTextHard :: Text -> Doc ann
+prettyTextHard = vcatHard . fmap pretty . Text.splitOn "\n"
 
 
 escapeStringLiteral :: Text -> Text

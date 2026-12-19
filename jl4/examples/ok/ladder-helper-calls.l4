@@ -1,0 +1,40 @@
+-- Rules that call other rules of the same file. The editor's ladder draws each
+-- call open, in a frame named for the call as written.
+
+DECLARE Member HAS
+    `has paid the annual fee` IS A BOOLEAN
+    `owes a late fine` IS A BOOLEAN
+    `years of membership` IS A NUMBER
+    `holds a guest pass` IS A BOOLEAN
+
+GIVEN member IS A Member
+DECIDE member `is in good standing` IF
+        member's `has paid the annual fee`
+    AND NOT member's `owes a late fine`
+
+GIVEN member IS A Member
+DECIDE `is a long-standing member` member IF
+    member's `years of membership` >= 5
+
+GIVEN member IS A Member
+DECIDE `may borrow rare books` OF member IF
+        `is a long-standing member` member
+    OR  member's `holds a guest pass`
+
+GIVEN reader IS A Member
+      `the reading room is open` IS A BOOLEAN
+DECIDE `may enter the reading room` IF
+        reader `is in good standing`
+    AND `may borrow rare books` OF reader
+    AND `the reading room is open`
+
+-- A rule that calls itself: its own call is not drawn open.
+GIVEN n IS A NUMBER
+DECIDE `is even` n IF
+    IF n = 0
+    THEN TRUE
+    ELSE NOT `is even` (n - 1)
+
+GIVEN n IS A NUMBER
+DECIDE `is an even day` n IF
+    `is even` n
