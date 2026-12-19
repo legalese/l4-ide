@@ -1,0 +1,294 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "sublet",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "`pay damages`",
+            "dueWithin": "10",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant"
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`no subletting`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "at": 31,
+        "deadline": 30,
+        "kind": "tick",
+        "whose": [
+          {
+            "action": "sublet",
+            "modal": "SHANT",
+            "party": "Tenant"
+          }
+        ]
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 27,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "sublet",
+          "modal": "SHANT",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "sublet",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "SHANT",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "SHANT",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 15,
+          "missed": "MUST `pay damages`",
+          "names": [
+            {
+              "due": 15,
+              "missed": "MUST `pay damages`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 16
+        },
+        "event": {
+          "at": 16,
+          "deadline": 15,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay damages`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 5,
+    "contract": "`no subletting`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`pay damages`",
+        "at": 5,
+        "kind": "act",
+        "party": "Tenant"
+      }
+    ],
+    "events": [
+      "PARTY Tenant DOES sublet AT 5"
+    ],
+    "format": 1,
+    "line": 30,
+    "nextDeadline": {
+      "at": 15,
+      "whose": [
+        {
+          "action": "`pay damages`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay damages`",
+        "dueBy": 15,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "sublet",
+          "at": 5,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "SHANT",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "lest",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 5,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 31,
+    "contract": "`no subletting`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 31"
+    ],
+    "format": 1,
+    "line": 34,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 31,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "SHANT",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "deadline": 30,
+          "then": "hence",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 5,
+    "contract": "`no subletting, no remedy`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Tenant DOES sublet AT 5"
+    ],
+    "format": 1,
+    "line": 38,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 5,
+        "missed": "MUST NOT sublet",
+        "names": [
+          {
+            "due": 5,
+            "missed": "MUST NOT sublet",
+            "party": "Tenant"
+          }
+        ],
+        "party": "Tenant",
+        "reason": "revealed by Tenant doing sublet",
+        "seenAt": 5
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "sublet",
+          "at": 5,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "SHANT",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "breach",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  }
+]

@@ -1,0 +1,454 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "`pay rent`",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "`issue receipt`",
+            "dueWithin": "3",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord"
+          }
+        ]
+      },
+      {
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "`pay late fee`",
+            "dueWithin": "5",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant"
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 26,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`pay rent`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay rent`",
+        "dueBy": 7,
+        "dueWithin": "7",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `issue receipt`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `issue receipt`",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`issue receipt`",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 4,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`issue receipt`",
+        "at": 4,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "PARTY Tenant DOES `pay rent` AT 4"
+    ],
+    "format": 1,
+    "line": 29,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`issue receipt`",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`issue receipt`",
+        "dueBy": 7,
+        "dueWithin": "3",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 4,
+        "event": {
+          "action": "`pay rent`",
+          "at": 4,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 4,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 6,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Tenant DOES `pay rent` AT 4",
+      "PARTY Landlord DOES `issue receipt` AT 6"
+    ],
+    "format": 1,
+    "line": 33,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 4,
+        "event": {
+          "action": "`pay rent`",
+          "at": 4,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 6,
+        "event": {
+          "action": "`issue receipt`",
+          "at": 6,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 13,
+          "missed": "MUST `pay late fee`",
+          "names": [
+            {
+              "due": 13,
+              "missed": "MUST `pay late fee`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 14
+        },
+        "event": {
+          "at": 14,
+          "deadline": 13,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay late fee`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 8,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`pay late fee`",
+        "at": 8,
+        "kind": "act",
+        "party": "Tenant"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 38,
+    "nextDeadline": {
+      "at": 13,
+      "whose": [
+        {
+          "action": "`pay late fee`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay late fee`",
+        "dueBy": 13,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 20,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 8",
+      "WAITUNTIL OF 20"
+    ],
+    "format": 1,
+    "line": 42,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 13,
+        "missed": "MUST `pay late fee`",
+        "names": [
+          {
+            "due": 13,
+            "missed": "MUST `pay late fee`",
+            "party": "Tenant"
+          }
+        ],
+        "party": "Tenant",
+        "reason": "revealed when the clock ran on with nothing happening",
+        "seenAt": 20
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 20,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "deadline": 13,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  }
+]

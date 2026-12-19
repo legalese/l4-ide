@@ -1,0 +1,315 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "renew",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "`confirm renewal`",
+            "dueWithin": "5",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord"
+          }
+        ]
+      },
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "renew",
+              "modal": "MAY",
+              "party": "Tenant"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "`confirm renewal`",
+            "dueWithin": "5",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord"
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`renewal option`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 21,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "renew",
+          "modal": "MAY",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "renew",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MAY",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 15,
+          "missed": "MUST `confirm renewal`",
+          "names": [
+            {
+              "due": 15,
+              "missed": "MUST `confirm renewal`",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 16
+        },
+        "event": {
+          "at": 16,
+          "deadline": 15,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`confirm renewal`",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 10,
+    "contract": "`renewal option`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`confirm renewal`",
+        "at": 10,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "PARTY Tenant DOES renew AT 10"
+    ],
+    "format": 1,
+    "line": 24,
+    "nextDeadline": {
+      "at": 15,
+      "whose": [
+        {
+          "action": "`confirm renewal`",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`confirm renewal`",
+        "dueBy": 15,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 10,
+        "event": {
+          "action": "renew",
+          "at": 10,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 10,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 36,
+          "missed": "MUST `confirm renewal`",
+          "names": [
+            {
+              "due": 36,
+              "missed": "MUST `confirm renewal`",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 37
+        },
+        "event": {
+          "at": 37,
+          "deadline": 36,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`confirm renewal`",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 31,
+    "contract": "`renewal option`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`confirm renewal`",
+        "at": 31,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 31"
+    ],
+    "format": 1,
+    "line": 28,
+    "nextDeadline": {
+      "at": 36,
+      "whose": [
+        {
+          "action": "`confirm renewal`",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`confirm renewal`",
+        "dueBy": 36,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 31,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": null,
+          "partyAsWritten": "Tenant"
+        },
+        "outcome": {
+          "deadline": 30,
+          "then": "hence",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 31,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  }
+]

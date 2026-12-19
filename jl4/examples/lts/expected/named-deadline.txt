@@ -1,0 +1,37 @@
+rent — before anything has happened, the clock stands at 0 (the #TRACE on line 22)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay rent` — due within `the grace period` from now
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does `pay rent` now (at 0) → then:
+          · Landlord MUST `issue receipt` — due within 3 from now
+
+  What could not be tried:
+    - time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here
+
+  Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out
+
+  Steps, in order:
+    at —: Tenant (as written; not yet resolved) MUST — no more events; still waiting
+
+rent — after 1 event, the clock stands at 1 (the #TRACE on line 25)
+    PARTY Landlord DOES `issue receipt` AT 1
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay rent` — due by 7 (6 from now)
+
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does `pay rent` now (at 1) → then:
+          · Landlord MUST `issue receipt` — due within 3 from now
+
+  Next deadline: 7 (Tenant: `pay rent`)
+
+  Steps, in order:
+    at 1: Landlord does `issue receipt` at 1; Tenant MUST — not this party's event; passed over
+    at 1: Tenant MUST — no more events; still waiting
