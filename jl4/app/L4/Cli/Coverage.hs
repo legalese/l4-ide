@@ -50,8 +50,9 @@
 --   inputs only, and only where every rung has a value there: the rungs are
 --   evaluated as one list, which raises as a whole, so the check misses an
 --   input that is not a candidate, a guard and a condition that raises in
---   different arms of a BRANCH, and a guard in one arm at an input where
---   another arm raises. A bucket then reported 'Impossible' may be one that
+--   different rungs (arms of a BRANCH, or a rule's condition and one of its
+--   UNLESS clauses), and a guard in one rung at an input where another rung
+--   raises. A bucket then reported 'Impossible' may be one that
 --   the decision answers at an input where a condition raises (found by an
 --   adversarial pass, 2026-12-19; not fixed: it would need an input where a
 --   condition is undefined and the decision still answers, which is a solver
@@ -234,7 +235,8 @@ coverTargetWith ce t
   rungLevel params why
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " atomic conditions, past the witness gate's limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env atomDates params t.ctRungs of
+    -- the rungs are the conditions as the checker wrote them: a call is the call of the definition it chose
+    | otherwise = case lowerAtoms env atomDates AtomsAsWritten params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search params rungPoints space Nothing
@@ -246,7 +248,8 @@ coverTargetWith ce t
       | null pts -> pure (Left "the rungs have no condition to cover")
       | length pts > atomLimit ->
           pure (Left (tshow (length pts) <> " leaf conditions, past the limit of " <> tshow atomLimit))
-      | otherwise -> case lowerAtoms env atomDates params (map (.cpExpr) pts) of
+      -- the leaves are what the ladder diagram read back, a comparison as the built-in's node whichever definition it was
+      | otherwise -> case lowerAtoms env atomDates AtomsReadBack params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
             r <- search params pts space (Just t.ctRungs)

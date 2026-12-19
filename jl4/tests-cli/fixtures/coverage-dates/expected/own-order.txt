@@ -3,7 +3,7 @@ l4 coverage: tests-cli/fixtures/coverage-dates/own-order.l4
 Decision `in a year no earlier, but an earlier month`  (own-order.l4:27:1-33:42)
   Inputs: d, e
   AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
-  conditions inside them: out of fragment: this file defines its own order of dates.
+  conditions inside them: out of fragment: this file defines its own `__GEQ__`.
   Cover points (1):
     c0  d AT LEAST e AND (DATE_YEAR OF d) EQUALS (DATE_YEAR OF e) AND (DATE_MONTH OF d) LESS THAN (DATE_MONTH OF e)  own-order.l4:31:3-33:42
 
@@ -31,7 +31,7 @@ Decision `in a year no earlier, but an earlier month`  (own-order.l4:27:1-33:42)
 Decision `in a year no later, but a later month`  (own-order.l4:35:1-41:45)
   Inputs: d, e
   AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
-  conditions inside them: out of fragment: this file defines its own order of dates.
+  conditions inside them: out of fragment: this file defines its own `__LEQ__`.
   Cover points (1):
     c0  d AT MOST e AND (DATE_YEAR OF d) EQUALS (DATE_YEAR OF e) AND (DATE_MONTH OF d) GREATER THAN (DATE_MONTH OF e)  own-order.l4:39:3-41:45
 
@@ -59,7 +59,7 @@ Decision `in a year no later, but a later month`  (own-order.l4:35:1-41:45)
 Decision `not in an earlier year, but an earlier month`  (own-order.l4:43:1-49:42)
   Inputs: d, e
   AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
-  conditions inside them: out of fragment: this file defines its own order of dates.
+  conditions inside them: out of fragment: this file defines its own `__LT__`.
   Cover points (1):
     c0  (NOT d LESS THAN e) AND (DATE_YEAR OF d) EQUALS (DATE_YEAR OF e) AND (DATE_MONTH OF d) LESS THAN (DATE_MONTH OF e)  own-order.l4:47:3-49:42
 
@@ -87,7 +87,7 @@ Decision `not in an earlier year, but an earlier month`  (own-order.l4:43:1-49:4
 Decision `not in a later year, but a later month`  (own-order.l4:51:1-57:45)
   Inputs: d, e
   AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
-  conditions inside them: out of fragment: this file defines its own order of dates.
+  conditions inside them: out of fragment: this file defines its own `__GT__`.
   Cover points (1):
     c0  (NOT d GREATER THAN e) AND (DATE_YEAR OF d) EQUALS (DATE_YEAR OF e) AND (DATE_MONTH OF d) GREATER THAN (DATE_MONTH OF e)  own-order.l4:55:3-57:45
 

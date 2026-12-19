@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "prelude-ladder.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "prelude-ladder.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/prelude-ladder.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/prelude-ladder.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -101,14 +101,23 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         , "--decision", "before, a top-level function value", "--decision", "after, a function that a WHERE binds"
         , dir </> "own-order-forms.l4" ]
         (dir </> "expected/own-order-forms.txt")
+    -- The same for a leaf that compares two dates by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`) and for
+    -- EQUALS, which the ladder diagram also reads back by its name: a local order of numbers, and a local equality of dates or of numbers, are not
+    -- read as the calendar's (the five decisions each differ from the calendar's reading at 1 January and 1 June 2000 or 1 January 2001, checked
+    -- 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
+    it "does not read the order of two day numbers as the calendar's where the file defines a local order of numbers" $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-order.l4"] (dir </> "expected/own-local-order.txt")
+    it "does not read the equality of two dates as the calendar's where the file defines a local equality, of dates or of numbers" $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-equality.l4"] (dir </> "expected/own-local-equality.txt")
     -- A definition of that name over something that cannot be a date, a record here, is not an order of dates, and the checker cannot have chosen
     -- it for two of them, so the leaf is read as the calendar's.
     it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date, as a top-level rule" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "own-order-unrelated.l4"] (dir </> "expected/own-order-unrelated.txt")
-    -- The prelude defines the four operators over MAYBE NUMBER (and `time` and `datetime` over TIME and DATETIME), and 52 of the 61 files under
-    -- jl4/examples that write `IS A DATE` import it: a file that imports it and daydate must be read at leaf level, or dates would be out of
-    -- `l4 coverage` for most files. This is that case, a ladder of dates (decided by Claude 2026-12-19, pending Meng's review).
-    it "reads a date ladder at leaf level in a file that imports the prelude and daydate" $ withZ3 $
+    -- The prelude defines the four operators of order over MAYBE NUMBER and `__EQUALS__` over SET OF a (and `time` and `datetime` the orders over TIME
+    -- and DATETIME), and 52 of the 61 files under jl4/examples that write `IS A DATE` import it: a file that imports it and daydate must be read at
+    -- leaf level, or dates would be out of `l4 coverage` for most files. This is that case, a ladder of dates and an equality of two dates (decided
+    -- by Claude 2026-12-19, pending Meng's review).
+    it "reads a date ladder and an equality of dates at leaf level in a file that imports the prelude and daydate" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "prelude-ladder.l4"] (dir </> "expected/prelude-ladder.txt")
     it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
       expectReport bin (ExitFailure 3)
