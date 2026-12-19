@@ -361,7 +361,8 @@ coverTargetWith ce t = case traverse paramOf (zip t.ctParams (map Just t.ctAppAr
   leafLevel timeouts params
     | length leaves > atomLimit =
         pure (Left (tshow (length leaves) <> " separate conditions, past the limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env AtomsRefuseDates AtomsAsWritten params (map (.cpExpr) leaves) of
+    -- the leaves are what 'skeletonOf' read back ('carameliseExpr'), as the ladder diagram's leaves are
+    | otherwise = case lowerAtoms env AtomsRefuseDates AtomsReadBack params (map (.cpExpr) leaves) of
         Left why -> pure (Left why)
         Right space -> do
           r <- search timeouts params leaves space (Just t.ctRungs)
