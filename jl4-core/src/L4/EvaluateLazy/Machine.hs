@@ -49,6 +49,7 @@ module L4.EvaluateLazy.Machine
 , emptyEnvironment
 , boolView
 , pattern ValBool
+, pattern ValFulfilled
 -- * Constants exposed for the eager evaluator
 , builtinBinOps
 , writeJSONToReferences
