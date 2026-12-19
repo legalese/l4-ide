@@ -43,9 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-unrelated.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
-         , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt" ] ]
+         , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
+         , "expected/own-order.txt", "expected/own-order-unrelated.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -74,6 +75,21 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
     it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number read any way but the comparison of two dates" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
+    -- Where a file defines its own order of dates, the leaf of a ladder (`d AT LEAST e`, read back as the operator, the
+    -- overload forgotten) is not read as the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,
+    -- `__LT__` and `__GT__` of the file, which compare the years alone: at 1 January and 1 June 2000 each differs
+    -- from the calendar's order (checked 2026-12-19 with `l4 run` against the built-in day numbers), and so a
+    -- combination of their conditions that the calendar makes impossible is realised. Each is covered by its conditions
+    -- as written, which calls the file's overload as it is, and the report says why (exit 3, as for any decision at rung level).
+    it "does not read the calendar's order of two dates where the file defines an order of its own, for each of four operators" $ withZ3 $
+      expectReport bin (ExitFailure 3)
+        [ "coverage", "--all"
+        , "--decision", "in a year no earlier, but an earlier month", "--decision", "in a year no later, but a later month"
+        , "--decision", "not in an earlier year, but an earlier month", "--decision", "not in a later year, but a later month"
+        , dir </> "own-order.l4" ]
+        (dir </> "expected/own-order.txt")
+    it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "own-order-unrelated.l4"] (dir </> "expected/own-order-unrelated.txt")
     it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
       expectReport bin (ExitFailure 3)
         [ "coverage", "--all", "--decision", "late by the date to use", "--decision", "late by no date at all"

@@ -1,0 +1,19 @@
+-- A file that imports daydate and defines an `__GEQ__` of its own over a record type, which is not an
+-- order of dates: `l4 coverage` still reads the order of two dates, as the calendar's.
+IMPORT daydate
+
+DECLARE Amount
+  HAS cents IS A NUMBER
+
+GIVEN a IS A Amount
+      b IS A Amount
+GIVETH A BOOLEAN
+`__GEQ__` MEANS a's cents AT LEAST b's cents
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`not before` d e MEANS
+  d AT LEAST e
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e

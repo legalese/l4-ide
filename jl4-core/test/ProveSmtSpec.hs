@@ -24,6 +24,7 @@ import L4.Prove.Lower
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Annotation (emptyAnno)
+import L4.Desugar (carameliseExpr)
 import L4.Syntax (AppForm (..), Decide (..), Expr (..), GivenSig (..), Lit (..), Module, Name (..), OptionallyTypedName (..), RawName (..), Resolved (..), Type' (..), TypeSig (..), Unique (..), foldTopLevelDecides, getOriginal, getUnique, rawName)
 import L4.TypeCheck.Types (CheckResult (..))
 import qualified L4.TypeCheck.Environment as TC
@@ -252,6 +253,40 @@ spec = describe "L4.Prove.Smt" $ do
       readT `shouldNotSatisfy` Text.isInfixOf "l4.Date"
       readT `shouldNotSatisfy` Text.isInfixOf "wfdate"
       readT `shouldSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+
+    -- The ladder diagram reads a call of `__GEQ__` and the others back as the operator (`carameliseExpr`), forgetting
+    -- which overload it was, and `l4 coverage` takes its cover points from it: the leaf `d AT LEAST e` of two dates is
+    -- read as the calendar's order only where no definition of that operator may be another (decided by Claude 2026-12-19,
+    -- pending Meng's review). The four operators each have a file of its own order, which compares the years alone.
+    it "refuses the order of two dates read back as its operator where the file defines an order of its own, for each of four operators" $ do
+      let ownOrder name keyword = Text.unlines
+            [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN"
+            , "`" <> name <> "` MEANS DATE_YEAR a " <> keyword <> " DATE_YEAR b"
+            , ""
+            , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+            , "`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ]
+          leaves dates src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env dates params (map carameliseExpr cs)))
+          calls dates src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env dates params cs))
+      forM_ [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN") ] \(name, keyword) -> do
+        let src = ownOrder name keyword
+        leaves AtomsReadDates src >>= (`shouldBe` "out of fragment: this file defines its own order of dates")
+        leaves AtomsRefuseDates src >>= (`shouldNotBe` "lowered")
+        -- the call of the file's overload, which is what a rung is, is read as it is written
+        calls AtomsReadDates src >>= (`shouldBe` "lowered")
+        -- the library's order of dates, which is the calendar's, is read in the same form
+        leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
+          >>= (`shouldBe` "lowered")
+      -- an order of one's own for something that is not a date: the file's `__GEQ__` over a record
+      leaves AtomsReadDates (Text.unlines
+        [ "IMPORT daydate", "", "DECLARE Amount", "  HAS cents IS A NUMBER", ""
+        , "GIVEN a IS A Amount", "      b IS A Amount", "GIVETH A BOOLEAN", "`__GEQ__` MEANS a's cents AT LEAST b's cents", ""
+        , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+        , "`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1" ])
+        >>= (`shouldBe` "lowered")
 
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at

@@ -200,6 +200,10 @@ data ProveEnv = ProveEnv
   , peDateLibrary :: !(Set Unique)
     -- ^ the definitions that are the library's @Date day month year@, with every
     -- definition it reaches the library's own ('isLibraryDate')
+  , peOwnDateOrders :: Set Text
+    -- ^ the overloads of the order of two dates (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) of
+    -- which some definition takes two dates and is not the calendar's ('ownDateOrders'). Lazy,
+    -- so that an environment that is not asked pays nothing.
   }
 
 -- | The definitions of an environment, the outermost @Decide@s of its modules
@@ -218,6 +222,71 @@ libraryDatesOf decides = Set.fromList
   , nameOf r == "Date"
   , isLibraryDate decides d
   ]
+
+-- | The names of the overloads of the order of two dates (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) of
+-- which the environment has a definition that takes two dates, or may (a parameter with no declared
+-- type, or one named by a synonym of a date), and that is not the calendar's: its body is not exactly
+-- the same comparison of the day numbers of its two parameters, in order, as the library's
+-- @Day a AT LEAST Day b@ ('dayNumberOfIn'; the library's own four are, and so a file that imports
+-- @daydate@ and defines no other has none).
+--
+-- The ladder diagram reads a call of any of these four back as the built-in operator, with the
+-- overload the checker chose forgotten ('carameliseNode', which goes by the raw name), so a leaf
+-- that compares two dates is read as the calendar's order only where no definition of that
+-- operator may be another order (a file's own overload may compare the years alone).
+-- (Decided by Claude 2026-12-19, pending Meng's review: a refusal by name, over reading the
+-- overload from the checker, which does not keep it in the tree.)
+ownDateOrders :: Map Unique (Declare Resolved) -> Map Unique (Decide Resolved) -> Set Text
+ownDateOrders types decides = Set.fromList
+  [ name
+  | MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) _) (MkAppForm _ r [p1, p2] _) body <- Map.elems decides
+  , let name = nameOf r
+  , Just numberUnique <- [lookup name comparisons]
+  , all maybeDate (paramTypes givens)
+  , not (calendarOrder name numberUnique p1 p2 body)
+  ]
+ where
+  comparisons =
+    [ ("__GEQ__", TC.geqNumberUnique), ("__LEQ__", TC.leqNumberUnique)
+    , ("__LT__", TC.ltNumberUnique), ("__GT__", TC.gtNumberUnique) ]
+  -- the declared type of each of the two parameters; one that is not declared may be a date
+  paramTypes givens = case givens of
+    [MkOptionallyTypedName _ _ a _, MkOptionallyTypedName _ _ b _] -> [a, b]
+    _ -> [Nothing, Nothing]
+  maybeDate = maybe True typeMayBeDate
+  typeMayBeDate = \case
+    TyApp _ r []
+      | u == TC.dateUnique -> True
+      | u `elem` [TC.numberUnique, TC.booleanUnique, TC.stringUnique, TC.timeUnique, TC.datetimeUnique] -> False
+      | Just (MkDeclare _ _ _ (SynonymDecl _ t)) <- Map.lookup u types -> typeMayBeDate t
+      | Just _ <- Map.lookup u types -> False   -- a record, an enumeration, an opaque type
+      | otherwise -> True                       -- a type that is not known
+      where u = getUnique r
+    TyApp {} -> False                           -- a type applied to arguments: MAYBE NUMBER
+    _ -> True
+  calendarOrder name numberUnique p1 p2 body = case comparison name numberUnique body of
+    Just (x, y)
+      | Just (App _ q1 []) <- dayNumberOfIn decides x, getUnique q1 == getUnique p1
+      , Just (App _ q2 []) <- dayNumberOfIn decides y, getUnique q2 == getUnique p2 -> True
+    _ -> False
+  -- the comparison of the same name, as a call of its built-in over numbers or as its node
+  comparison name numberUnique = \case
+    App _ g [x, y] | getUnique g == numberUnique -> Just (x, y)
+    Geq _ x y | name == "__GEQ__" -> Just (x, y)
+    Leq _ x y | name == "__LEQ__" -> Just (x, y)
+    Lt _ x y | name == "__LT__" -> Just (x, y)
+    Gt _ x y | name == "__GT__" -> Just (x, y)
+    _ -> Nothing
+
+-- | The date that an expression is the day number of: @DATE_SERIAL x@, or a call of any rule whose
+-- body is exactly @DATE_SERIAL@ of its one parameter, gives @x@ ('dayNumberOperands').
+dayNumberOfIn :: Map Unique (Decide Resolved) -> Expr Resolved -> Maybe (Expr Resolved)
+dayNumberOfIn decides = \case
+  App _ f [x]
+    | getUnique f == TC.dateSerialUnique -> Just x
+    | Just (MkDecide _ _ (MkAppForm _ _ [p] _) (App _ g [App _ q []])) <- Map.lookup (getUnique f) decides
+    , getUnique g == TC.dateSerialUnique, getUnique q == getUnique p -> Just x
+  _ -> Nothing
 
 -- | The builtins that the library's five definitions refer to, found in the
 -- definitions of these, so empty where none is recognised. 'libraryDateBuiltins'
@@ -253,6 +322,7 @@ mkProveEnv mods0 entities = ProveEnv
       ]
   , peEntities = entities
   , peDateLibrary = libraryDatesOf decides
+  , peOwnDateOrders = ownDateOrders (Map.fromList [ (getUnique r, d) | (r, d) <- declares ]) decides
   }
  where
   mods = map elaborateUpdates mods0
@@ -698,7 +768,9 @@ data AtomDates
     -- ^ @l4 coverage@: the DATE sort, @DATE_FROM_DMY@, @DATE_DAY@, @DATE_MONTH@ and
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
-    -- operands of the operator itself (the leaves of the ladder, in 'compareOp')
+    -- operands of the operator itself (the leaves of the ladder, in 'compareOp'), unless the
+    -- file defines an order of dates of its own for that operator, which is refused with
+    -- "this file defines its own order of dates" ('ownDateOrders')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
@@ -2004,8 +2076,13 @@ lowerNode env cx = \case
           -- two dates, in the order the evaluator gives them (year, month, day). A comparison
           -- that is read back as its operator ('carameliseNode', which the ladder diagram
           -- applies to the conditions `l4 coverage` takes as cover points) is no longer the
-          -- call of the overload at DATE that 'dayNumberOperands' recognises
+          -- call of the overload at DATE that 'dayNumberOperands' recognises, and which overload it
+          -- was is forgotten: it is the calendar's order where no definition of this operator may
+          -- be another ('ownDateOrders'), and is refused ("this file defines its own order of
+          -- dates") where one may
           then do
+            when (Set.member (dateOrderName op) env.peOwnDateOrders) $
+              refuse "out of fragment: this file defines its own order of dates"
             tb <- go b >>= asSort env SDate
             unless (tb.srt == SDate) $ refuse "out of fragment: a comparison of a DATE and a non-DATE"
             days <- gets (.lsDays)
@@ -2050,12 +2127,12 @@ lowerNode env cx = \case
           refuse "out of fragment: DATE_SERIAL of a non-DATE"
         pure (Just (dx, dy))
       _ -> pure Nothing
-  dayNumberOf = \case
-    App _ f [x]
-      | getUnique f == TC.dateSerialUnique -> Just x
-      | Just (MkDecide _ _ (MkAppForm _ _ [p] _) (App _ g [App _ q []])) <- Map.lookup (getUnique f) env.peDecides
-      , getUnique g == TC.dateSerialUnique, getUnique q == getUnique p -> Just x
-    _ -> Nothing
+  dayNumberOf = dayNumberOfIn env.peDecides
+  dateOrderName = \case
+    "<"  -> "__LT__"
+    "<=" -> "__LEQ__"
+    ">"  -> "__GT__"
+    _    -> "__GEQ__"
   dateCompare op x y = case op of
     "<"  -> SList [Atom dateLtFn, x, y]
     "<=" -> SList [Atom dateLeFn, x, y]

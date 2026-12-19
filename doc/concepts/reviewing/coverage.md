@@ -165,7 +165,10 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A condition inside the _result_ of one arm is not a cover point.
 - **How many.**
   With _n_ cover points there are 2ⁿ buckets, and past twelve cover points the rule is covered by its conditions as written instead: the report says `AT RUNG LEVEL` and why, and the exit status is 3.
-  It does the same where a condition raises an error at an input that an earlier condition of the same rule already decides, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
+  It does the same where a condition raises an error at an input that an earlier condition of the same rung already decides, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
+  A rung is one of the conditions as written that the rule branches on: the whole of an `AND` or `OR` chain, and each arm of a `BRANCH`.
+  That check is made at the candidate inputs only (see below), and for the conditions of one rung: a guard in one arm of a `BRANCH` and a condition that raises in another is not seen, and nor is an input that is not a candidate.
+  A combination reported as proved impossible may then be answered by the rule at an input where a condition raises.
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
   The inputs come from a fixed set of candidates (each number the rule mentions, one either side of it, zero, both truth values, every option of a choice, and for a date the dates below), at most eight per bucket, so the witnesses among the candidates do not depend on which solver is installed; the proved impossible claims and the witnesses the solver finds do.
   An input outside that set is not tried, except for a combination that no candidate realises, which the solver is asked for: an input it finds is replayed through the evaluator before it is reported, and is marked as found by the solver.
@@ -178,6 +181,7 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`.``
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
+  A file that defines an order of two dates of its own, an overload `__GEQ__`, `__LEQ__`, `__LT__` or `__GT__` over two dates that is not the library's (it may compare the years alone), is not read as if it were the calendar's: a decision that compares two dates with that operator is covered by its conditions as written, and the report says that the file defines its own order of dates.
 - **Proved impossible** is the solver's claim alone, and nothing else checks it.
 - **Undecided** is neither, with its reason, and is never counted as covered.
 - **An input that no condition reads** is tried at one value only.
