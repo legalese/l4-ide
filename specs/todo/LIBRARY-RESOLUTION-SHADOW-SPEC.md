@@ -46,9 +46,10 @@
 > Nothing in this spec changed.
 >
 > **Amended 2026-11-21 — capitals count in a module name (§11).** Built on branch
-> `fix/import-case-1080`, not on `main`: every tier matches a module name
-> exactly, where the folder tiers used to accept any capitalisation on a
-> case-insensitive disk. Its rulings are assumed by GM for Meng's review.
+> `fix/import-case-1080`, on `unstable` since #856 (2026-11-22) and not on `main`:
+> every tier matches a module name exactly, where the folder tiers used to
+> accept any capitalisation on a case-insensitive disk. Its rulings are Meng's,
+> of 2026-12-19 (§11.3, §11.4).
 
 **Status:** Implemented on branch (2026-07)
 **Author:** Meng Wong, with analysis from Claude
@@ -478,8 +479,8 @@ built before it was ruled, and is now ruled.
 
 ## 11. The case rule for module names (smucclaw/l4-ide#1080)
 
-> **Status (2026-11-21): built on branch `fix/import-case-1080`; not on `main`.**
-> Every ruling in §11.3 was made by GM on Meng's behalf while he was away, and each is labelled "assumed (GM, 2026-11-21), for Meng's review"; none is ANSWERED by Meng.
+> **Status (2026-12-19): on `unstable` since #856 (merged 2026-11-22); not on `main`, where the port is legalese/l4-ide#986.**
+> Each ruling in §11.3 and each choice in §11.4 says who ruled it and when: Meng, on 2026-12-19, unless it says otherwise.
 > `jl4-core/src/L4/Import/ModuleNameCase.hs` cites this section by number, so renumbering it is a breaking change.
 
 ### 11.1 The defect, measured
@@ -527,33 +528,38 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
 
 ### 11.3 Rulings
 
-- **C1 = exact case on every tier, plus a hint in the not-found error**, and fix `jl4/experiments/carInsurance.l4:2` in the same branch: option C of the #1080 design, which is not this spec's Option C (the `--library-path` flag of §4). Assumed (GM, 2026-11-21), for Meng's review.
+- **C1 = exact case on every tier, plus a hint in the not-found error**, and fix `jl4/experiments/carInsurance.l4:2` in the same branch: option C of the #1080 design, which is not this spec's Option C (the `--library-path` flag of §4). Ruled by Meng 2026-12-19, as part of C4.
   Measured: P1, P2, P4, P6 to P10 above, and the sweep in §11.5, which finds `carInsurance.l4` the only tracked file the rule changes.
   The hint is one line, second in the message, only when a module of nearly that name is visible:
   ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``
   With several: ``Capital letters count in a module name: `dayDate` is a different name from each of these. Did you mean one of: `DayDate`, `daydate`?``
   When a name offered differs by more than capitals (§11.2): ``Module names must match exactly, letter for letter: `strasse` and `straße` are different names. Did you mean `straße`?``
-- **C2 = the hint on every surface**: the CLI and the language server, the web playground (its in-browser checker, `l4Check`, through `checkWithImportsLocated`) and `jl4-service`. Assumed (GM, 2026-11-21), for Meng's review.
+- **C2 = the hint on every surface**: the CLI and the language server, the web playground (its in-browser checker, `l4Check`, through `checkWithImportsLocated`) and `jl4-service`. Ruled by Meng 2026-12-19, as part of C4.
   The core owns the comparison and the sentence (`ModuleNameCase`), and each host supplies only the names it can see.
-- **C3 = warn when a variant above the winner is skipped**, even when the import resolves (P12), once per configuration per session, like the shadow warning, naming the skipped file. Assumed (GM, 2026-11-21), for Meng's review.
+- **C3 = warn when a variant above the winner is skipped**, even when the import resolves (P12), once per configuration per session, like the shadow warning, naming the skipped file. Ruled by Meng 2026-12-19, as part of C4.
   Its text, for P12:
   ``Warning | [Import Resolution] `IMPORT math` did not use `Math.l4` beside the importing file, because capital letters count in a module name: `Math` and `math` are different names.``
   ``It used the standard library's `math` instead.``
   ``To use that file, change the IMPORT to `Math`, or rename the file to `math.l4`.``
   Its other wordings, for a file whose name differs by more than capitals or in its extension, are in §11.4.
-- **C4 = no warn-first release**: the refusal is immediate. Assumed (GM, 2026-11-21), for Meng's review.
-- **C5 = accept the Unicode residual and document it; no new dependency.** Assumed (GM, 2026-11-21), for Meng's review.
+- **C4 = no warn-first release**: the refusal is immediate.
+  Ruled by Meng 2026-12-19: capitals count in a module name from the release that carries the port to `main` (legalese/l4-ide#986), not only after a release that warns and still loads the file, and not later, on two conditions.
+  (1) One fix for the cost of listing folders lands on `unstable` and in the port, and every case-rule example still passes unchanged, the examples that stand in a case-sensitive disk included; if no cheap fix kept the skipped-variant warning on Linux, the question would go back to him.
+  (2) The ruling is recorded here, as C4, and in `specs/as-built/import-resolution.md` on `main`.
+- **C5 = accept the Unicode residual and document it; no new dependency.** Ruled by Meng 2026-12-19.
   A non-ASCII name that differs from its file in both normal form and capitals (`` IMPORT `CAFÉ` `` for a decomposed `café.l4` on HFS+) is still accepted on such a disk; `ModuleNameCaseSpec` pins that answer, so closing it later is a visible change.
   Closing it would need a Unicode normalisation library, and none is a dependency of any package in this tree: `git grep -n 'text-icu\|unicode-transforms\|text-normalize' -- '*.cabal' cabal.project cabal-wasm.project` finds nothing (2026-12-11).
-- **C6 = this section is the owning record**, and `specs/as-built/import-resolution.md` says where the rule stands relative to `main`. Assumed (GM, 2026-11-21), for Meng's review.
-- **C7 = the skipped-variant warning in the editor**: published as a Warning diagnostic on the `IMPORT` line, with the log line's text. Assumed (GM, 2026-11-21), for Meng's review; its own commit, which reverts alone.
+- **C6 = this section is the owning record**, and `specs/as-built/import-resolution.md` says where the rule stands relative to `main`. Ruled by Meng 2026-12-19, as condition 2 of C4.
+- **C7 = the skipped-variant warning in the editor**: published as a Warning diagnostic on the `IMPORT` line, with the log line's text. Ruled by Meng 2026-12-19; its own commit, which reverts alone.
   `GetImports` publishes it on every check, from `ImportOutcome.skippedCaseVariantWarning`, so it is never given for an `IMPORT` inside the embedded library (§11.4), and it is pinned by `jl4-lsp/test/SkippedVariantDiagnosticSpec.hs` (P12's text and range, the text for `Math.l4` writing `IMPORT math`, and two controls).
-  Because the command line runs the same rule and prints every diagnostic, `l4 check` prints it too, after the log line, and `--json` carries one more `diagnostics` entry (measured on P12); keeping it out of the command line would need the rule to know its host (assumed, not ruled).
-  The log line is kept, once per session (assumed, not ruled), because `jl4-repl` by default shows log lines and not diagnostics; the cost is that `l4 check` prints the warning more than once (§11.7).
+  Because the command line runs the same rule and prints every diagnostic, `l4 check` prints it too, after the log line, and `--json` carries one more `diagnostics` entry (measured on P12); keeping it out of the command line would need the rule to know its host (ruled by Meng 2026-12-19).
+  The log line is kept everywhere it is written, once per session (ruled by Meng 2026-12-19), because `jl4-repl` by default shows log lines and not diagnostics; the cost is that `l4 check` prints the warning more than once (§11.7).
 
 **C8 = the case rule in the `writing-l4-rules` skill**: one paragraph under "Imports" in `skills/writing-l4-rules/SKILL.md`, saying that a module name is written with its file's exact capitals, that the error names the spelling when the capitals are all that is wrong, and which `l4` and language-server binaries that holds for; in this repository only, on the condition that the `legalese/l4-plugin` bundle is not regenerated here and `etc/build-plugin-bundle.mjs` is not run, since GM takes the regeneration to Meng separately. Ruled (GM, 2026-11-21), not assumed.
 
-### 11.4 Choices made in building, assumed, not ruled
+### 11.4 Choices made in building, ruled by Meng 2026-12-19
+
+Each is ruled as built.
 
 - The hint names only `.l4` variants: a `daydate.L4` is refused, but not suggested.
 - The language server's hint does not name a variant held only in an unsaved editor buffer (tier 0); reading those would need an untracked read of the VFS, and the web playground checks one buffer.
@@ -569,7 +575,7 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   ``because a module's file must be named exactly `math.l4`, and capitals count`` and only the rename for `Math.L4`;
   and, where the name differs in more than capitals (`strasse.L4` for ``IMPORT `straße` ``), ``because a module's file must be named exactly `straße.l4`, letter for letter``, since ß and ss are not capitals of one another (`wrongEndingReason`, the one home of the reasons).
   With several files, the capitals wording only when every one differs in capitals alone and ends in `.l4`, and "change the IMPORT" offered only for the files it can reach.
-- The importing file is never offered by the hint, and the warning never tells it to change the `IMPORT` or to rename itself (review finding A, as revised by GM on 2026-11-21; §11.2). When it is the only near match, both say what is true instead. The not-found line, for `Foo.l4` writing `IMPORT foo` with no other `foo`:
+- The importing file is never offered by the hint, and the warning never tells it to change the `IMPORT` or to rename itself (§11.2). When it is the only near match, both say what is true instead. The not-found line, for `Foo.l4` writing `IMPORT foo` with no other `foo`:
   ```foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT.``
   The warning, for `Math.l4` writing `IMPORT math`:
   ``Warning | [Import Resolution] `IMPORT math` did not use `Math.l4`, which is the importing file itself: `math` differs from `Math`, the name of this file's own module, only in its capitals.``
@@ -578,8 +584,8 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   For a difference beyond capitals the clause is `only in how its letters are written`. When other files are near too, only they are named. Neither line is given for an importing file whose name differs from the `IMPORT` only in its extension's capitals (`math.L4`), nor, in the API resolver, for a module below the one being checked, whose error names no file.
   In the API resolver every module whose resolution is in progress is left out, not only the importing one, because it keeps them as a set and importing any of them is a cycle; the CLI, the editor and the service leave out only the importing file.
 - The skipped-variant warning is not given for an `IMPORT` written inside the embedded library, recognised by its `jl4-embedded:` URI (review finding B): `currency` writes `IMPORT jurisdiction`, and a user's `Jurisdiction.l4` in the project root drew a warning about an `IMPORT` the user did not write. The case rule still keeps that file from the library's import.
-- **In the REPL, the file an expression is checked in stands in for the loaded file** (smucclaw/l4-ide#1080; assumed, not ruled). `jl4-repl` checks each expression in a new in-memory file beside the loaded one (`.repl_eval_1.l4`, `.repl_trace_1.l4` and so on) that holds a copy of the loaded file's text, and from there the loaded file used to be another file: for `Math.l4` writing `IMPORT math`, the first expression added the warning that ends ``To use that file, change the IMPORT to `Math`, or rename the file to `math.l4`.``, either of which would make `Math.l4` import itself. Now the REPL registers each such file in `ImporterStandIns`, a Shake global that maps it to the loaded file, and the resolver sets apart the loaded file instead (`resolveLibraryFor`); the folders searched are still those of the in-memory file, and no other host writes to the map. Measured 2026-11-21 UTC on HFS+ with `l4` and `jl4-repl` built before and after this change: for `Math.l4`, each of the four commands that checks an in-memory file (an expression, `:trace`, `:traceascii` and `:type`), run first in its own session, printed that warning before and does not now, and only the warning about the file itself remains; the 17 `l4` runs behind the table in §11.1 print byte-identical output, and the REPL's output for P12, for the warning-only shape and for `Foo.l4` writing `IMPORT foo` is the same apart from timestamps. No test pins it: `jl4-repl` has no test suite.
-- **Diagnostic codes** (decided by Claude 2026-11-22, pending Meng's review), given when `unstable`'s stable codes were merged in (`jl4-lsp/DIAGNOSTIC-CODES.md`).
+- **In the REPL, the file an expression is checked in stands in for the loaded file** (smucclaw/l4-ide#1080). `jl4-repl` checks each expression in a new in-memory file beside the loaded one (`.repl_eval_1.l4`, `.repl_trace_1.l4` and so on) that holds a copy of the loaded file's text, and from there the loaded file used to be another file: for `Math.l4` writing `IMPORT math`, the first expression added the warning that ends ``To use that file, change the IMPORT to `Math`, or rename the file to `math.l4`.``, either of which would make `Math.l4` import itself. Now the REPL registers each such file in `ImporterStandIns`, a Shake global that maps it to the loaded file, and the resolver sets apart the loaded file instead (`resolveLibraryFor`); the folders searched are still those of the in-memory file, and no other host writes to the map. Measured 2026-11-21 UTC on HFS+ with `l4` and `jl4-repl` built before and after this change: for `Math.l4`, each of the four commands that checks an in-memory file (an expression, `:trace`, `:traceascii` and `:type`), run first in its own session, printed that warning before and does not now, and only the warning about the file itself remains; the 17 `l4` runs behind the table in §11.1 print byte-identical output, and the REPL's output for P12, for the warning-only shape and for `Foo.l4` writing `IMPORT foo` is the same apart from timestamps. No test pins it: `jl4-repl` has no test suite.
+- **Diagnostic codes** (ruled by Meng 2026-12-19), given when `unstable`'s stable codes were merged in (`jl4-lsp/DIAGNOSTIC-CODES.md`).
   The skipped-variant warning has its own code, `import/case-variant-skipped`, one for every wording, the importing file's own included.
   The refusal of a name spelled with other capitals keeps `import/module-not-found`: it is that diagnostic with one more line, on a disk that compares capitals the same `IMPORT` already got that code (read, not run on Linux), and the codes file says that rewording a message does not change its code.
 
@@ -652,8 +658,10 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
   Not built: for a folder that is not kept, one scan of its entries memoised for the length of one resolution, in place of the index, which the review of the port to `main` (legalese/l4-ide#986) estimated, without building it, would cost less (not measured here); the index stays.
   `jl4-lsp/test/LibraryResolutionSpec.hs`, "reads each folder once for a whole check of a file with six standard-library imports", counts the folders the rules read for one such `l4 check`, after waiting for the folder to have been still for two seconds by the real clock, and "reads the project folder and the importer's folder once, for six imports that resolve to the standard library" does so for the resolver; neither measures time.
   Where nothing is kept, on Windows, a folder is read at each resolution and a count of reads is not one: these two, the warning example above, the last line of "still records the skipped variant above the winner, from a kept listing, on a disk that says no" and the count in `FolderListingSpec` are pending there (that guard was not itself run on Windows).
+  Ruled by Meng 2026-12-19, as built: a folder's listing is kept by its stamp, only if the folder was still for two seconds when it was read, and never on Windows; a folder changed in the last two seconds is read again at each resolution and builds an index that one or two questions use; the review's estimate that one scan remembered for the resolution would cost less was not built; on ExFAT and FAT32 a rename that changes only capitals, with the folder's modification time put back, leaves the old listing in a long-running engine until the folder changes again; `FolderListing` takes a type parameter so that the index is kept with the listing, the one change to `unstable`'s module, which the port to `main` carries too; and the fold test bounds a check at 25 KB allocated per name.
 - **A folder that cannot be listed** keeps the disk's answer, so on a case-insensitive disk it still accepts any capitalisation; the only sign is a Debug line, which the CLI does not print.
 - **`.L4` files** are refused, and the capitals hint does not offer them, because no `IMPORT` reaches one; the not-found message names them on a line of its own and says to rename them (`ModuleNameCase.wrongEndingHint`, added 2026-12-11 after the review of the port to `main`, legalese/l4-ide#986), and the skipped-variant warning names one and says to rename it, with the same reason (`ModuleNameCase.wrongEndingReason`; for a file whose name differs in more than capitals, such as `strasse.L4` for ``IMPORT `straße` ``, the reason says `letter for letter` and not that capitals count).
+  Ruled by Meng 2026-12-19, as built: the line for a file such as `rates.L4`, which no `IMPORT` can reach, follows the capitals line of `import/module-not-found`, and follows it in `jl4-service`'s `hint` field, joined by a newline; it has three reasons and a form for several files (`wrongEndingHint`, `wrongEndingReason`).
 - **A file that imports its own name under other capitals and means the library** (`Math.l4` writing `IMPORT math` for the standard library's `math`) is warned on every check, and nothing silences it short of renaming the file to a name that is not `math` in any capitals.
 - **An importing file whose name differs from its `IMPORT` only in its extension's capitals** (`math.L4` writing `IMPORT math`) gets neither the not-found line nor the warning about itself. Measured 2026-11-21 UTC on HFS+ with an `l4` built from this branch: `math.L4` writing `IMPORT math` checks with no warning, and `foo.L4` writing `IMPORT foo` gets the not-found error with no line about itself. No test pins it.
 - **The editor's hint ignores unsaved buffers** (§11.4).
@@ -662,6 +670,20 @@ A name listed in another Unicode normal form is "neither", not a variant, so for
 - **`l4 check` and `l4 run` print the skipped-variant warning twice**: once as the log line, and once as the diagnostic, in the block of diagnostics the command line prints.
   Measured 2026-11-22 UTC on HFS+, under `sandbox-exec` with the network denied, with an `l4` built from this branch merged with `unstable` at a12991789, which carries the fix for printing a diagnostic more than once (smucclaw/l4-ide#1082): P12 prints it twice under `l4 check` and under `l4 run`, and `l4 check --json` has 2 `diagnostics` entries, each carrying it once; with nothing else wrong (`IMPORT math` and `#EVAL 1 PLUS 1` beside `Math.l4`), the same, and all three exit 0.
   Before that merge, this branch alone printed it 3 times for P12 (the log line, then a block each time the file's diagnostics changed, the second added by the checker's error), and `--json` had 3 entries, measured 2026-11-21 UTC.
-  The log line is kept (assumed, not ruled) because the REPL shows nothing else: `jl4-repl` shows only log lines at Warning and above unless started with `--verbose` (`jl4-repl/app/Main.hs`, its recorder's filter), and a host with no editor prints its diagnostics as a log line at Info (`LogDiagsDiffButNoLspEnv`, `jl4-lsp/src/LSP/Core/Shake.hs`); measured the same day, and again on 2026-11-22 UTC with the merged build, for P12 and for `Math.l4` writing `IMPORT math`, the REPL printed the log line and no diagnostic. The editor shows the diagnostic in its list of problems and the log line only in its output channel, since the server logs to stderr (`jl4-lsp/app/Server.hs`; read, not measured). `l4 batch` shows neither for a file that checks: the row's `diagnostics` is empty and nothing else is printed (measured).
-  Open for Meng's review, not changed here: now that each diagnostic is printed once, should the log line be dropped on the hosts that show the diagnostic (`l4 check`, `l4 run`, the editor), and kept only where it is the only sign (the REPL)?
+  The log line is kept (ruled by Meng 2026-12-19) because the REPL shows nothing else: `jl4-repl` shows only log lines at Warning and above unless started with `--verbose` (`jl4-repl/app/Main.hs`, its recorder's filter), and a host with no editor prints its diagnostics as a log line at Info (`LogDiagsDiffButNoLspEnv`, `jl4-lsp/src/LSP/Core/Shake.hs`); measured the same day, and again on 2026-11-22 UTC with the merged build, for P12 and for `Math.l4` writing `IMPORT math`, the REPL printed the log line and no diagnostic. The editor shows the diagnostic in its list of problems and the log line only in its output channel, since the server logs to stderr (`jl4-lsp/app/Server.hs`; read, not measured). `l4 batch` shows neither for a file that checks: the row's `diagnostics` is empty and nothing else is printed (measured).
+  Ruled by Meng 2026-12-19: the log line is kept everywhere, as today, and not dropped on the hosts that show the diagnostic (`l4 check`, `l4 run`, the editor).
 - **The Unicode residual** of C5.
+
+---
+
+## 12. A file whose import has errors is not evaluated (smucclaw/l4-ide#1025)
+
+Ruled by Meng 2026-12-19: a file whose import has errors is not evaluated at all, as `unstable` has had it since #877 (merged 2026-11-25) and as the port to `main` (legalese/l4-ide#986) builds it.
+The alternative, to evaluate the file and answer each line that reads a name from the broken module with a plain error that names that module, is not built and was not chosen.
+`doc/reference/errors/README.md`, "An imported module has errors", says what each command does.
+
+Ruled by Meng 2026-12-19: `jl4-service` keeps the wrapper's read of the directive results straight from the heap (`evaluateModule` in `jl4-service/src/Backend/Jl4.hs`).
+A bundle posted straight to `/deployments` whose imported module's only errors are names it reads and never declares is therefore still deployed, because the deploy tolerates those errors, and a call that reads such a name still answers `Internal error: ... is not in scope.`
+That is the service's behaviour from before #877, not a gap #877 opens.
+A separate change on `unstable` is to answer one plain 422 that names the name and its module for every call that reaches a name the deploy tolerated as out of scope, in the file itself or in an import, with no refusal at deploy, in keeping with the ruling of 2026-10-12 on an `IMPORT` that resolves to nothing (§10).
+It is not built, and its wording and code are not ruled.
