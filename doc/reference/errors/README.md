@@ -1219,6 +1219,7 @@ GIVETH A NUMBER
 
 For a function, pass the values it would work on, and apply the function inside the rule.
 When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says to define it ("Define `g` with a DECIDE or MEANS instead of assuming it."): an `ASSUME` is not passed in, and a rule that reads one that is defined has no `ASSUME` to refuse.
+An `ASSUME` that takes inputs of its own, read by the rule itself (`GIVEN x IS A NUMBER` above `ASSUME f x IS A NUMBER`), is refused here as an input that is a function, as `ASSUME f IS A FUNCTION FROM NUMBER TO NUMBER` is.
 The exception is an `ASSUME` of an abstract type: one whose type mentions, anywhere, a type variable, as in `GIVEN a IS A TYPE`, `GIVETH a`, `ASSUME TBD1`, or a type that is itself assumed, as in `ASSUME Colour IS A TYPE`, `ASSUME c IS A Colour` (also a record that has a field of one, whatever its other fields are).
 No value of such a type can be written, so defining the `ASSUME` needs another `ASSUME`; its second line is "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
 For a contract rule, remove the `@export`.
