@@ -345,9 +345,10 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     -- is wanted. The two helpers write the next month in different shapes, and
     -- each rule checks only the year, so neither has evaluated the month, and
     -- the confirmation is listed many times, where one would do. The count
-    -- doubles with each month (32, 64, 128, 256 and 512 at 6 to 10 months late,
-    -- and 1,024 at 11) and is 1,025 at 12, where it allocates 0.5 GB, so it is
-    -- pinned at 7 months, which allocates 57 MB in an @l4 run@, under 100 MB. When the count falls, change it here and in
+    -- doubles with each month (32, 64, 128, 256 and 512 at 6 to 10 months
+    -- late, and 1,024 at 11) and is 1,025 at 12, where it allocates 0.5 GB, so
+    -- it is pinned at 7 months, which allocates 57 MB in an @l4 run@, under
+    -- 100 MB. When the count falls, change it here and in
     -- specs/as-built/eval-breach.md.
     it "records a known cost, not wanted behaviour: two helpers whose month neither rule reads leave 64 confirmations 7 months late, where 1 would do" $ do
       out <- evalBounded twoPeriodHelpersYearOnly

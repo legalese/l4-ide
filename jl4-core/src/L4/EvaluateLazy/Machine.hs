@@ -1434,16 +1434,15 @@ eventListKey' memoR reofferedR rf = do
 --
 -- What this gives, and what it does not. One call of EVALTRACE on the residual
 -- of a contract that names a rule twice gave the same verdict and the same
--- breach as one run in the seven
--- contracts of LateEventScaleSpec, in the 1,432 of 1,500 random contracts of 4
--- or 5 leaves from four rules that name a rule twice, and in the 190 of 300 of
--- 3 to 5 leaves from six rules. It did not in 3 of 3,000 further random
--- contracts of 4 to 7 leaves that all name a rule twice. When the rest is
--- rebuilt as a chain instead, 11 of those 3,000 differ, and this answers all 11
--- as one run does; the 3 are other contracts, which the chain answered as one
--- run does. This is kept in place of the chain because, in the nestings
--- measured, it differs far less often. The generators of the random contracts
--- are not in the repository.
+-- breach as one run in the seven contracts of LateEventScaleSpec, in the 1,432
+-- of 1,500 random contracts of 4 or 5 leaves from four rules that name a rule
+-- twice, and in the 190 of 300 of 3 to 5 leaves from six rules. It did not in 3
+-- of 3,000 further random contracts of 4 to 7 leaves that all name a rule
+-- twice. When the rest is rebuilt as a chain instead, 11 of those 3,000 differ,
+-- and this answers all 11 as one run does; the 3 are other contracts, which the
+-- chain answered as one run does. This is kept in place of the chain because,
+-- in the nestings measured, it differs far less often. The generators of the
+-- random contracts are not in the repository.
 --
 -- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
 -- in the repository either, over every nesting of every list of leaves under
