@@ -11,6 +11,8 @@ module L4.EvaluateLazy
 , ReductionOutcome(..)
 , EntityInfo
 , execEvalModuleWithEnv
+, execEvalModuleWithDeonticLog
+, captureDeonticSteps
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
 , execEvalExprsInContextOfModule
@@ -37,6 +39,7 @@ where
 import Base
 import qualified Base.Map as Map
 import qualified Base.Text as Text
+import L4.EvaluateLazy.DeonticStep (DeonticLog (..), DeonticStep, newDeonticLog)
 import L4.EvaluateLazy.Machine
 import L4.EvaluateLazy.Trace
 import L4.Evaluate.ValueLazy
@@ -565,9 +568,29 @@ evalAndNF d r = do
 -- the results of the (L)EVAL directives in this module.
 --
 execEvalModuleWithEnv :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [EvalDirectiveResult])
-execEvalModuleWithEnv evalConfig entityInfo env m@(MkModule _ moduleUri _) = do
+execEvalModuleWithEnv = execEvalModuleWith nfDirective
+
+-- | 'execEvalModuleWithEnv' with the deontic step log on: each directive's
+-- result comes with the steps the machine took while it was evaluated. The
+-- result half is exactly what 'execEvalModuleWithEnv' gives; the log is
+-- off for every other entry point, and a run's result does not depend on it.
+execEvalModuleWithDeonticLog :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [(EvalDirectiveResult, [DeonticStep])])
+execEvalModuleWithDeonticLog = execEvalModuleWith (captureDeonticSteps . nfDirective)
+
+-- | Run a directive's evaluation with a fresh step log installed, and
+-- return the steps it took, newest last. The log is one per call, so
+-- directives do not share steps.
+captureDeonticSteps :: Eval a -> Eval (a, [DeonticStep])
+captureDeonticSteps m = do
+  l <- liftIO newDeonticLog
+  r <- local (\ s -> s { deonticLog = Just l }) m
+  steps <- liftIO (readIORef l.dlSteps)
+  pure (r, toList steps)
+
+execEvalModuleWith :: (EvalDirective -> Eval r) -> EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [r])
+execEvalModuleWith runDirective evalConfig entityInfo env m@(MkModule _ moduleUri _) = do
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
-  r <- try (runEval st0 (evalModuleAndDirectives env m))
+  r <- try (runEval st0 (evalModuleAndDirectivesWith runDirective env m))
   case r of
     Left exc -> do
       hPutStrLn stderr $ "Eval failure in module: " <> show moduleUri
@@ -585,8 +608,9 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   let temporalCtx = initialTemporalContext actualTime
   temporalContext <- newIORef temporalCtx
   let evalTrace = Nothing
+      deonticLog = Nothing
   maxFrameDepth <- readMaxFrameDepthEnv
-  pure MkEvalState {moduleUri, stack, supply, evalTrace, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor}
+  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor}
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
 -- replaces 'maximumFrameDepth'. Anything else leaves the default.
@@ -606,14 +630,16 @@ parseMaxFrameDepth s = case s of
         , n <= toInteger (maxBound :: Int) -> Just (fromInteger n)
   _ -> Nothing
 
+-- | Evaluate the module, then run each of its directives as given.
+--
 -- TODO: This currently allocates the initial environment once per module.
 -- This isn't a big deal, but can we somehow do this only once per program,
 -- for example by passing this in from the outside?
-evalModuleAndDirectives :: Environment -> Module Resolved -> Eval (Environment, [EvalDirectiveResult])
-evalModuleAndDirectives env m = do
+evalModuleAndDirectivesWith :: (EvalDirective -> Eval r) -> Environment -> Module Resolved -> Eval (Environment, [r])
+evalModuleAndDirectivesWith runDirective env m = do
   ienv <- initialEnvironment
   (env', directives) <- evalModule (env <> ienv) m
-  results <- traverse nfDirective directives
+  results <- traverse runDirective directives
   -- NOTE: We are only returning the new definitions of this module, not any imports.
   -- Depending on future export semantics, this may have to change.
   pure (env', results)

@@ -14,6 +14,7 @@ module L4.EvaluateLazy.Machine
 , runEval
 , tryEval
 , traceEval
+, tellDeonticStep
 , raiseException
 , withPoppedFrame
 , newUnique
@@ -93,6 +94,7 @@ import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
+import L4.EvaluateLazy.DeonticStep hiding (Branch)
 import L4.EvaluateLazy.Exceptions
 import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..))
 import L4.TypeSynonym (substituteTypeParams)
@@ -165,6 +167,9 @@ data EvalState =
     , stack      :: !(IORef Stack)
     , supply     :: !(IORef Int)   -- used for uniques and addresses
     , evalTrace  :: !(Maybe (IORef (DList EvalTraceAction)))
+    , deonticLog :: !(Maybe DeonticLog)
+      -- ^ the deontic step log, when one is being captured; 'Nothing' otherwise
+      -- (see "L4.EvaluateLazy.DeonticStep")
     , entityInfo :: !EntityInfo    -- type information for constructors/records
     , evalTime   :: !UTCTime
     , temporalContext :: !(IORef TemporalContext)
@@ -327,6 +332,183 @@ getAnswerInJust = asks (.answerInJust)
 
 getEntityInfo :: Eval EntityInfo
 getEntityInfo = asks (.entityInfo)
+
+-----------------------------------------------------------------------------
+-- The deontic step log.
+--
+-- Modelled on 'traceEval': an optional IORef in the reader environment,
+-- newest-last. Every call site goes through 'whenDeonticLog', so with the log
+-- off the machine computes nothing for it; what it does do is carry a
+-- 'NormKey' through the contract frames, which with the log off is a constant
+-- that nothing reads. The types are in "L4.EvaluateLazy.DeonticStep".
+-----------------------------------------------------------------------------
+
+-- | Run a log-side action only when the log is on. The action receives the
+-- log so it can also bump the counters the key needs.
+whenDeonticLog :: (DeonticLog -> Eval ()) -> Eval ()
+whenDeonticLog k = asks (.deonticLog) >>= maybe (pure ()) k
+
+-- | Append a step to the log, if there is one. The write; the read is
+-- 'L4.EvaluateLazy.captureDeonticSteps'.
+tellDeonticStep :: DeonticStep -> Eval ()
+tellDeonticStep step = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlSteps (`DList.snoc` step))
+
+-- | Increment a per-key counter and return the new count (from 1).
+bumpCounter :: Ord k => IORef (Map k Int) -> k -> IO Int
+bumpCounter counter k = atomicModifyIORef' counter \ m ->
+  let n = Map.findWithDefault 0 k m + 1 in (Map.insert k n m, n)
+
+-- | Read a reference WITHOUT forcing it. The log must never change what the
+-- machine evaluates, so anything it reports about an unforced thunk is
+-- 'Nothing'.
+peekWHNF :: Reference -> Eval (Maybe WHNF)
+peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
+  WHNF v         -> Just v
+  Unevaluated {} -> Nothing
+
+-- | The contract clock held in a reference, if it has been forced.
+peekClock :: Reference -> Eval (Maybe Rational)
+peekClock rf = peekWHNF rf >>= pure . \ case
+  Just (ValNumber t) -> Just t
+  _                  -> Nothing
+
+-- | A forced value read through to normal form WITHOUT forcing anything:
+-- every reference under it is peeked, and the answer is 'Nothing' as soon as
+-- one is still a thunk. This is what lets the log carry a party in the form
+-- the list compares bearers by ('peekName') while keeping to the rule that it
+-- never changes what the machine evaluates. The depth cutoff keeps a cyclic
+-- value from looping.
+peekWholeNF :: WHNF -> Eval (Maybe (Value NF))
+peekWholeNF = go maximumStackSize
+  where
+    go d v
+      | d < 0     = pure Nothing
+      | otherwise = sequenceA <$> traverse (field d) v
+    field d rf = peekWHNF rf >>= \ case
+      Nothing -> pure Nothing
+      Just w  -> fmap MkNF <$> go (d - 1) w
+
+-- | The party as "L4.Lts.Marking" renders a live norm's bearer: the
+-- 'prettyLayout' of its @Value NF@, so that a step's 'nkBearerName' and a
+-- live norm's @lnBearer@ compare by equality. 'Nothing' unless every field
+-- has been forced; see 'peekWholeNF'.
+peekName :: WHNF -> Eval (Maybe Text)
+peekName v = fmap prettyLayout <$> peekWholeNF v
+
+-- | A party as the log keys it: a string is its own key, anything else is its
+-- pretty layout.
+partyKeyWHNF :: WHNF -> Text
+partyKeyWHNF = \ case
+  ValString t -> t
+  v           -> prettyLayout v
+
+-- | The event key for a scrutiny, from the pieces the frame holds. The stamp
+-- is always in hand (it is what the deadline was compared with); the party is
+-- passed when the frame holds it forced, and is then keyed as 'partyKeyWHNF'
+-- keys it and, if its fields are forced too, named as the list names it.
+eventKeyAt :: Rational -> Maybe WHNF -> Reference -> Eval EventKey
+eventKeyAt stamp mParty actRef = do
+  action <- fmap prettyLayout <$> peekWHNF actRef
+  name <- maybe (pure Nothing) peekName mParty
+  pure MkEventKey
+    { ekStamp = stamp, ekParty = partyKeyWHNF <$> mParty, ekPartyName = name, ekAction = action }
+
+-- | The key an obligation is armed with when it meets its event stream (the
+-- @App1@ arm below). With the log off this is a constant nothing reads; with
+-- it on, the site's activation counter is bumped.
+armNormKey :: MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey party act = asks (.deonticLog) >>= \ case
+  Nothing -> pure inertNormKey
+  Just l  -> do
+    let site = rangeOf act
+    n <- liftIO (bumpCounter l.dlActivations site)
+    -- the name is known at arming only if something before this point
+    -- happened to force the party's fields; usually nothing has, and the name
+    -- is first learned at Contract8 ('naming')
+    name <- either (const (pure Nothing)) peekName party
+    pure MkNormKey
+      { nkSite = site
+      , nkActivation = n
+      , nkBearer = either (const Nothing) (Just . partyKeyWHNF) party
+      , nkBearerName = name
+      -- the party as written: syntax, so rendering it forces nothing. A party
+      -- that arrived as a value has no written form here, and its bearer is
+      -- known anyway
+      , nkBearerSource = either (Just . prettyLayout) (const Nothing) party
+      , nkModal = act.modal
+      }
+
+-- | The key every frame carries while the log is off. Nothing reads it.
+inertNormKey :: NormKey
+inertNormKey = MkNormKey
+  { nkSite = Nothing, nkActivation = 0, nkBearer = Nothing, nkBearerName = Nothing
+  , nkBearerSource = Nothing, nkModal = DMust }
+
+-- | Refresh a key's bearer once the machine has forced the party to WHNF; a
+-- no-op with the log off.
+bearing :: WHNF -> NormKey -> Eval NormKey
+bearing v k = asks (.deonticLog) >>= \ case
+  Nothing -> pure k
+  Just _  -> pure k {nkBearer = Just (partyKeyWHNF v)}
+
+-- | Refresh a key's bearer AND its comparable name, at a site where the
+-- machine has (or may have) forced the party's fields: after the party
+-- equality, and on the expiry path. The name is peeked, never forced, and a
+-- name already known is kept if this peek finds a thunk. A no-op with the log
+-- off.
+naming :: WHNF -> NormKey -> Eval NormKey
+naming v k = asks (.deonticLog) >>= \ case
+  Nothing -> pure k
+  Just _  -> do
+    name <- peekName v
+    pure k {nkBearer = Just (partyKeyWHNF v), nkBearerName = name `mplus` k.nkBearerName}
+
+-- | A step an obligation took.
+plainStep :: Maybe Rational -> Maybe EventKey -> Scrutiny -> NormKey -> StepOutcome -> DeonticStep
+plainStep clock ev scrutiny norm outcome = MkDeonticStep
+  { dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny, dsNorm = Just norm, dsOutcome = outcome }
+
+-- | A step no obligation took and no event caused: a compound's reduction, or
+-- a declared breach.
+terminalStep :: StepOutcome -> DeonticStep
+terminalStep outcome = MkDeonticStep
+  { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing, dsOutcome = outcome }
+
+-- | An 'RBinOp1'\/'RBinOp2' reduction, logged as a 'Joined' step. The
+-- compound is not an obligation, so the step carries no key.
+joinedStep :: RBinOp -> JoinResult -> Maybe Side -> Bool -> Eval ()
+joinedStep op result winner tieBreak = tellDeonticStep $ terminalStep $
+  Joined connective MkJoinNote {jnResult = result, jnWinner = winner, jnTieBreak = tieBreak}
+  where
+    connective = case op of
+      ValRAnd -> ConnAnd
+      ValROr  -> ConnOr
+
+-- | The party a breach names, and the failure it names, as far as they have
+-- been forced: the key and, if the fields are forced too, the name the list
+-- compares bearers by. All peeked, never forced.
+breachSummary :: ReasonForBreach Reference -> Eval BreachSummary
+breachSummary = \ case
+  DeadlineMissed _ _ stamp partyR act deadline -> do
+    (party, name) <- blameOf partyR
+    pure MkBreachSummary
+      { bsBlame = party, bsBlameName = name, bsStamp = Just stamp, bsDeadline = Just deadline
+      , bsFailures = [MissedSummary party (prettyLayout act) deadline], bsAnchor = 0 }
+  ExplicitBreach mParty mReason -> do
+    (party, name) <- maybe (pure (Nothing, Nothing)) blameOf mParty
+    -- whether BY named anyone is known without forcing; who, only if forced
+    let who = maybe NobodyNamed (const (PartyNamed party)) mParty
+    why <- maybe (pure Nothing) peekReason mReason
+    pure MkBreachSummary
+      { bsBlame = party, bsBlameName = name, bsStamp = Nothing, bsDeadline = Nothing
+      , bsFailures = [DeclaredSummary who why], bsAnchor = 0 }
+  where
+    blameOf rf = peekWHNF rf >>= \ case
+      Nothing -> pure (Nothing, Nothing)
+      Just v  -> (\ name -> (Just (partyKeyWHNF v), name)) <$> peekName v
+    peekReason rf = peekWHNF rf >>= pure . \ case
+      Just (ValString t) -> Just t
+      _                  -> Nothing
 
 getModuleUri :: Eval NormalizedUri
 getModuleUri = asks (.moduleUri)
@@ -554,7 +736,12 @@ forwardExpr env = \ case
     -- Explicit breach terminal clause - immediately produces a breach value
     mPartyRef <- traverse (\p -> allocate_ p env) mParty
     mReasonRef <- traverse (\r -> allocate_ r env) mReason
-    continueBackward (ValBreached (ExplicitBreach mPartyRef mReasonRef))
+    let reason = ExplicitBreach mPartyRef mReasonRef
+    -- the step log: a terminal, not an obligation; the blame is peeked, never forced
+    whenDeonticLog \ _ -> do
+      summary <- breachSummary reason
+      tellDeonticStep (terminalStep (Breached summary))
+    continueBackward (ValBreached reason)
   -- REFUSE only ever reaches 'forwardExpr' when the machine actually REDUCES
   -- it, so a refusal inside an unforced thunk is never entered. That is what
   -- makes @FALSE AND <refusing>@ answer FALSE while @<refusing> AND FALSE@
@@ -608,6 +795,7 @@ backward val = withPoppedFrame $ \ case
           [t, r] -> pure (t, r)
           rs' -> internalException $ RuntimeTypeError $
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
+        norm <- armNormKey party act
         pushFrame (ContractFrame (Contract1 ScrutinizeEvents {..}))
         continueRef events
       ValROp env op rexpr1 rexpr2 -> do
@@ -876,7 +1064,13 @@ backwardContractFrame val = \ case
       ValCons e es -> do
         pushCFrame (Contract2 ScrutinizeEvent {events = es, ..})
         continueRef e
-      ValNil -> continueBackward (ValObligation env party act due followup lest)
+      ValNil -> do
+        -- the stream ran out; the residual stands. The clock is peeked, not
+        -- forced: with no event seen yet it may still be a thunk.
+        whenDeonticLog \ _ -> do
+          clock <- peekClock time
+          tellDeonticStep (plainStep clock Nothing NoEvent norm Waiting)
+        continueBackward (ValObligation env party act due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
   Contract2 ScrutinizeEvent {..} -> case val of
@@ -919,22 +1113,35 @@ backwardContractFrame val = \ case
       -- MUST/DO: deadline passed without action = BREACH (or LEST if specified)
       -- MUST NOT: deadline passed without prohibited action = FULFILLED (or HENCE if specified)
       -- MAY: deadline passed without exercising permission = FULFILLED (or HENCE if specified)
-      then case act.modal of
-        DMustNot ->
-          -- Prohibition was RESPECTED: the prohibited action didn't occur before deadline
-          -- Continue with HENCE (followup), which defaults to FULFILLED
-          allocateValue ev'time >>= continueWithFollowup env followup events
-        DMay ->
-          -- Permission was NOT EXERCISED: that's fine, continue with HENCE/FULFILLED
-          allocateValue ev'time >>= continueWithFollowup env followup events
-        _ -> -- DMust, DDo: deadline passed = failure
-          case lest of
-            Nothing -> do
-              -- NOTE: this is not too nice, but not wanting this would require to change `App1` to take MaybeEvaluated's
-              partyR <- either (`allocate_` env) allocateValue party
-              continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline))
-            Just lestFollowup -> allocateValue ev'time
-              >>= continueWithFollowup env lestFollowup events
+      then do
+        -- the step log: the event revealed the expiry, and the obligation
+        -- takes it. The party is whatever has been forced by now, never more.
+        let expiredStep branch = whenDeonticLog \ _ -> do
+              mParty <- peekWHNF ev'party
+              ev <- eventKeyAt stamp mParty ev'act
+              norm' <- either (const (pure norm)) (`naming` norm) party
+              tellDeonticStep (plainStep (Just time') (Just ev) Consumed norm' (Expired branch deadline))
+        case act.modal of
+          DMustNot -> do
+            -- Prohibition was RESPECTED: the prohibited action didn't occur before deadline
+            -- Continue with HENCE (followup), which defaults to FULFILLED
+            expiredStep ToHence
+            allocateValue ev'time >>= continueWithFollowup env followup events
+          DMay -> do
+            -- Permission was NOT EXERCISED: that's fine, continue with HENCE/FULFILLED
+            expiredStep ToHence
+            allocateValue ev'time >>= continueWithFollowup env followup events
+          _ -> -- DMust, DDo: deadline passed = failure
+            case lest of
+              Nothing -> do
+                -- NOTE: this is not too nice, but not wanting this would require to change `App1` to take MaybeEvaluated's
+                partyR <- either (`allocate_` env) allocateValue party
+                expiredStep ToBreach
+                continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline))
+              Just lestFollowup -> do
+                expiredStep ToLest
+                allocateValue ev'time
+                  >>= continueWithFollowup env lestFollowup events
       else do
         -- NOTE: we have observed the event and do not branch, either, the
         -- only thing that may now happen is that we try a new event. Hence we
@@ -942,20 +1149,30 @@ backwardContractFrame val = \ case
         pushCFrame (Contract6 PartyWHNF {time = ev'time, due = Right $ ValNumber newDue, ..})
         maybeEvaluate env party
   Contract6 PartyWHNF {..} -> do
-    pushCFrame (Contract7 PartyEqual {party = val, ..})
+    -- the party is forced now; every later frame's key knows the bearer
+    norm' <- bearing val norm
+    pushCFrame (Contract7 PartyEqual {party = val, norm = norm', ..})
     continueRef ev'party
   Contract7 PartyEqual {..} -> do
     pushCFrame (Contract8 ScrutinizeParty {ev'party = val, ..})
     runBinOpEquals party val
-  Contract8 ScrutinizeParty {..} ->
+  Contract8 ScrutinizeParty {..} -> do
+    -- the equality at Contract7 has forced the party's fields (all of them on
+    -- a match; up to the first difference otherwise), so this is where the key
+    -- learns the bearer's comparable name. Peeked, not forced.
+    named <- naming party norm
     case val of
       ValBool True -> do
-        pushCFrame (Contract11 (ActionDoesn'tmatch {..}))
-        pushCFrame (Contract9 ScrutinizeEnvironment {..})
+        pushCFrame (Contract11 (ActionDoesn'tmatch {norm = named, ..}))
+        pushCFrame (Contract9 ScrutinizeEnvironment {norm = named, ..})
         continuePattern ev'act env act.action
       ValBool False -> do
+        whenDeonticLog \ _ -> do
+          stamp <- assertTime time
+          ev <- eventKeyAt stamp (Just ev'party) ev'act
+          tellDeonticStep (plainStep (Just stamp) (Just ev) WitnessedOnly named PartyMismatch)
         newTime <- allocateValue time
-        tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, ..} events
+        tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, norm = named, ..} events
       _ -> internalException $ RuntimeTypeError $
         "expected BOOLEAN but found: " <> prettyLayout val
   Contract11 ActionDoesn'tmatch {} ->
@@ -970,17 +1187,26 @@ backwardContractFrame val = \ case
         "expected environment but found: " <> prettyLayout val
   Contract10 ScrutinizeActions {..} ->
     case val of
-      ValBool True ->
+      ValBool True -> do
+        -- the step log: the match, routed per modal, logged before the
+        -- continuation is entered so the log reads in machine order
+        let matchedStep branch = whenDeonticLog \ _ -> do
+              stamp <- assertTime time
+              ev <- eventKeyAt stamp (Just ev'party) ev'act
+              tellDeonticStep (plainStep (Just stamp) (Just ev) Consumed norm (Matched branch))
         -- Action matched! What happens depends on the deontic modal:
         -- MUST/MAY/DO: action done = success → continue with HENCE (followup)
         -- MUST NOT: action done = VIOLATION → continue with LEST (or BREACH if no LEST)
         case act.modal of
           DMustNot -> case lest of
             -- Prohibition violated: action was done, trigger LEST clause
-            Just lestFollowup -> allocateValue time
-              >>= continueWithFollowup (env `Map.union` henceEnv) lestFollowup events
+            Just lestFollowup -> do
+              matchedStep ToLest
+              allocateValue time
+                >>= continueWithFollowup (env `Map.union` henceEnv) lestFollowup events
             -- No LEST clause: immediate breach
             Nothing -> do
+              matchedStep ToBreach
               -- Extract timestamp from time (which has been updated to event time)
               stamp <- assertTime time
               -- allocateRecursive references for the WHNF values
@@ -990,9 +1216,16 @@ backwardContractFrame val = \ case
               -- since the action should never have happened
               continueBackward (ValBreached (DeadlineMissed ev'partyRef ev'act stamp partyRef act stamp))
           -- MUST, MAY, DO: action done = success
-          _ -> allocateValue time
-            >>= continueWithFollowup (env `Map.union` henceEnv) followup events
+          _ -> do
+            matchedStep ToHence
+            allocateValue time
+              >>= continueWithFollowup (env `Map.union` henceEnv) followup events
       ValBool False -> do
+        -- the action matched but the PROVIDED did not hold; next event
+        whenDeonticLog \ _ -> do
+          stamp <- assertTime time
+          ev <- eventKeyAt stamp (Just ev'party) ev'act
+          tellDeonticStep (plainStep (Just stamp) (Just ev) WitnessedOnly norm GuardFailed)
         newTime <- allocateValue time
         tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, ..} events
       _ -> internalException $ RuntimeTypeError $
@@ -1003,7 +1236,12 @@ backwardContractFrame val = \ case
     -- wait for the left hand side expression to run to observe
     -- how we'll have to do the blame assignment
     | ValROr <- op
-    , ValFulfilled <- val -> continueBackward ValFulfilled
+    , ValFulfilled <- val -> do
+      -- the ROR's commonest success path: the RBinOp2 arm for a fulfilled
+      -- LEFT operand is unreachable because of this short-circuit, so the step
+      -- is logged here
+      joinedStep op JoinFulfilled (Just LeftSide) False
+      continueBackward ValFulfilled
 
   RBinOp1 MkRBinOp1 {..} -> do
 
@@ -1017,8 +1255,8 @@ backwardContractFrame val = \ case
   RBinOp2 MkRBinOp2 {..}
     -- if both obligations have been
     -- breached, then we can return breached
-    | b1@(ValBreached (DeadlineMissed _ _ vt _ _ _)) <- rval1
-    , b2@(ValBreached (DeadlineMissed _ _ vt' _ _ _)) <- val
+    | b1@(ValBreached r1@(DeadlineMissed _ _ vt _ _ _)) <- rval1
+    , b2@(ValBreached r2@(DeadlineMissed _ _ vt' _ _ _)) <- val
     -> do
       -- NOTE: depending on the operation, we return
       -- the first breach, if the operation was and,
@@ -1027,19 +1265,24 @@ backwardContractFrame val = \ case
       -- because they "missed their chance"
       -- If both happen at the same time, we return
       -- an arbitrary one (consistently with CSL)
-      continueBackward
-        if vt <= vt'
-        then case op of
-           ValRAnd -> b1
-           ValROr -> b2
-        else case op of
-           ValROr -> b1
-           ValRAnd -> b2
+      let (chosen, reason, side)
+            | vt <= vt' = case op of
+                ValRAnd -> (b1, r1, LeftSide)
+                ValROr  -> (b2, r2, RightSide)
+            | otherwise = case op of
+                ValROr  -> (b1, r1, LeftSide)
+                ValRAnd -> (b2, r2, RightSide)
+      whenDeonticLog \ _ -> do
+        summary <- breachSummary reason
+        joinedStep op (JoinBreached summary) (Just side) (vt == vt')
+      continueBackward chosen
 
   RBinOp2 MkRBinOp2 {..}
     | ValFulfilled <- val
     , ValFulfilled <- rval1
-    -> continueBackward ValFulfilled
+    -> do
+      joinedStep op JoinFulfilled (Just BothSides) False
+      continueBackward ValFulfilled
 
   -- NOTE: note that blame assignment in the case of AND
   -- operators may be wrong if the events are passed out
@@ -1054,27 +1297,43 @@ backwardContractFrame val = \ case
     -- more specifically, with this assumption, there's no
     -- possibility for future events to advance a possible
     -- remaining obligation while changing the blame assignment
-    -> continueBackward (ValBreached reason)
+    -> do
+      whenDeonticLog \ _ -> do
+        summary <- breachSummary reason
+        joinedStep op (JoinBreached summary) (Just LeftSide) False
+      continueBackward (ValBreached reason)
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
     , ValBreached reason <- val
-    -> continueBackward (ValBreached reason)
+    -> do
+      whenDeonticLog \ _ -> do
+        summary <- breachSummary reason
+        joinedStep op (JoinBreached summary) (Just RightSide) False
+      continueBackward (ValBreached reason)
 
   -- OR
   RBinOp2 MkRBinOp2 {..}
     | ValROr <- op
     , ValFulfilled <- val
-    -> continueBackward ValFulfilled
+    -> do
+      joinedStep op JoinFulfilled (Just RightSide) False
+      continueBackward ValFulfilled
+  -- NOTE: unreachable: a fulfilled LEFT operand of an OR never gets past the
+  -- RBinOp1 short-circuit above, which is where that step is logged. Kept so
+  -- the arms read as the full table.
   RBinOp2 MkRBinOp2 {..}
     | ValROr <- op
     , ValFulfilled <- rval1
-    -> continueBackward ValFulfilled
+    -> do
+      joinedStep op JoinFulfilled (Just LeftSide) False
+      continueBackward ValFulfilled
 
 
   -- NOTE: otherwise, we do not have enough information to do
   -- any reduction of the contract clauses and thus have to return
   -- a value that represents the operator applied to each operand
-  RBinOp2 MkRBinOp2 {..} ->
+  RBinOp2 MkRBinOp2 {..} -> do
+    joinedStep op JoinPending Nothing False
     continueBackward (ValROp env op (Right rval1) (Right val))
   where
     tryNextEvent :: ScrutinizeEvents -> Reference -> Machine Config
@@ -1157,6 +1416,13 @@ patternMatchFailure = withPoppedFrame $ \ case
     continueBranches clauses scrutinee env branches
   -- we have unwound the frame that would reenter when scrutinizing the event
   Just (ContractFrame (Contract11 ActionDoesn'tmatch {..})) -> do
+    -- the step log: the action pattern did not match; next event
+    whenDeonticLog \ _ -> do
+      stamp <- case time of
+        ValNumber t -> pure t
+        v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
+      ev <- eventKeyAt stamp (Just ev'party) ev'act
+      tellDeonticStep (plainStep (Just stamp) (Just ev) WitnessedOnly norm ActionMismatch)
     newTime <- allocateValue time
     pushFrame $ ContractFrame $ Contract1 ScrutinizeEvents {party = Right party, time = newTime, ..}
     continueRef events
