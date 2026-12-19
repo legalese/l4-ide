@@ -18,14 +18,17 @@ import Base
 import qualified Data.Text as T
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.Annotation (emptyAnno)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy (AssertionOutcome (..), EvalDirectiveResult (..), EvalDirectiveValue (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParserWithHintPass)
 import L4.Print (prettyLayout, restoreMixfixPatterns)
+import L4.Syntax (Expr (..), Lit (..), Name (..), NamedExpr (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
+import L4.TypeCheck.Environment.TH (builtinUri)
 import Test.Hspec
 
 spec :: Spec
@@ -77,6 +80,56 @@ spec = do
     -- declaration of it: without the GIVEN its input would be lost, or the
     -- next heading would be read into this one.
     readsBackAsItself "a § with no name whose GIVEN is all the filter leaves" ["§\n    GIVEN a IS NUMBER\n§ Beta"] bareSectionGivenEmptiedSrc
+  -- ENV and FETCH are keywords with a prefix grammar, and built-ins. Unapplied
+  -- they are names, and bare they would read as the start of `ENV <expression>`
+  -- and swallow the line after them.
+  describe "prettyLayout output reads back, with a built-in that spells a keyword in an expression" $ do
+    readsBackAsItself "an unapplied ENV" ["reader IS\n  `ENV`"] unappliedEnvSrc
+    readsBackAsItself "an unapplied FETCH, passed as an argument" ["OF `FETCH`,"] fetchArgumentSrc
+    readsBackAsItself "an ENV as the field of a projection" ["key's `ENV`"] projectedEnvSrc
+    -- Where a built-in keyword is source, in each arm that prints a name. A
+    -- name given several arguments, or inputs with WITH, does not check against
+    -- ENV, so these two are built by hand.
+    let environment = MkName emptyAnno (NormalName "ENV")
+        builtinEnv = Ref environment (MkUnique 'b' 1 builtinUri) environment
+        input = MkName emptyAnno (NormalName "key")
+        inputName = Def (MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))) input
+    it "prints a built-in ENV given several arguments, with backticks" $
+      prettyLayout (App emptyAnno builtinEnv [Lit emptyAnno (StringLit emptyAnno "a"), Lit emptyAnno (StringLit emptyAnno "b")] :: Expr Resolved)
+        `shouldBe` "`ENV` OF \"a\", \"b\""
+    it "prints a built-in ENV given an input with WITH, with backticks" $
+      prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
+        `shouldBe` "`ENV` WITH key IS \"x\""
+  describe "prettyLayout names" $ do
+    -- An inference variable is a generated name, so its seed is quoted for every
+    -- reason but being a keyword.
+    let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
+    it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
+      inferenceVariable "A" `shouldBe` "A74"
+    it "puts backticks round a seed with a space in it, or that does not start with a letter" $ do
+      inferenceVariable "the thing" `shouldBe` "`the thing`74"
+      inferenceVariable "1st" `shouldBe` "`1st`74"
+    -- The built-in type variable is called A, which is a keyword. A built-in's
+    -- name is not text a user wrote, so it has no backticks; a name that a user
+    -- wrote and that spells a keyword does.
+    let polymorphic unique =
+          let name = MkName emptyAnno (NormalName "A")
+              list = MkName emptyAnno (NormalName "LIST")
+           in Forall emptyAnno [Def unique name] (TyApp emptyAnno (Ref list unique list) [TyApp emptyAnno (Ref name unique name) []]) :: Type' Resolved
+        builtin = MkUnique 'b' 1 builtinUri
+        written = MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))
+    it "prints the type variable of a built-in polymorphic type as it is, without backticks" $
+      prettyLayout (polymorphic builtin) `shouldBe` "FOR ALL A LIST OF A"
+    it "keeps the backticks of a type variable that a user wrote and that spells a keyword" $
+      prettyLayout (polymorphic written) `shouldBe` "FOR ALL `A` LIST OF `A`"
+    it "names the type of a built-in function in a checker message with its type variable bare" $
+      -- A function of the module called JUST makes the name ambiguous with the
+      -- built-in, and the message gives both types.
+      case checkWithImports (vfsFromList []) builtinTypeInMessageSrc of
+        Left errs -> expectationFailure ("did not check at all: " <> show errs)
+        Right r ->
+          T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)
+            `shouldSatisfy` T.isInfixOf "JUST (predefined) of type FOR ALL A FUNCTION FROM A TO MAYBE OF A"
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -464,4 +517,56 @@ bareSectionGivenEmptiedSrc = T.unlines
   , ""
   , "§ Beta"
   , "y MEANS 2"
+  ]
+
+-- | A function of the module called JUST: the name is ambiguous with the
+-- built-in JUST, and the checker's message names the built-in's type.
+builtinTypeInMessageSrc :: T.Text
+builtinTypeInMessageSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE JUST x IS x"
+  , ""
+  , "#EVAL JUST 1"
+  ]
+
+-- | The built-in ENV, not applied, with a rule after it that the text of a bare
+-- ENV would take for its argument.
+unappliedEnvSrc :: T.Text
+unappliedEnvSrc = T.unlines
+  [ "GIVETH A FUNCTION FROM STRING TO MAYBE OF STRING"
+  , "reader MEANS `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in FETCH, not applied, passed to a rule that applies it.
+fetchArgumentSrc :: T.Text
+fetchArgumentSrc = T.unlines
+  [ "GIVEN g IS A FUNCTION FROM STRING TO STRING"
+  , "      s IS A STRING"
+  , "GIVETH A STRING"
+  , "`call it` g s MEANS g s"
+  , ""
+  , "GIVETH A STRING"
+  , "`call fetch` MEANS `call it` `FETCH` \"https://example.com\""
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in ENV, as the field of a projection: the checker resolves the field
+-- as any term and applies it to the base, so this checks and runs.
+projectedEnvSrc :: T.Text
+projectedEnvSrc = T.unlines
+  [ "GIVEN key IS A STRING"
+  , "GIVETH A MAYBE OF STRING"
+  , "`the setting` key MEANS key's `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
   ]
