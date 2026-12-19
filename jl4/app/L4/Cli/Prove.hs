@@ -110,13 +110,13 @@ proveBound =
     , "  is listed with the evaluator's answer and is not proved again."
     , ""
     , "  `proved' is relative to the fragment: BOOLEAN, NUMBER (exact"
-    , "  rationals), DATE (below), records and enumerations, IF / BRANCH /"
-    , "  CONSIDER, the arithmetic and comparison operators, ROUND / FLOOR /"
-    , "  CEILING (exact), and calls to other DECIDEs, which are unfolded. A"
-    , "  point at which the assertion would RAISE (a division by zero, say)"
-    , "  counts against it. STRING, LIST, MAYBE, recursion, lambdas,"
-    , "  transcendental functions and regulative rules are refused by name,"
-    , "  as unknown."
+    , "  rationals), DATE (below), records and enumerations, MAYBE and types"
+    , "  of your own that take parameters (below), IF / BRANCH / CONSIDER, the"
+    , "  arithmetic and comparison operators, ROUND / FLOOR / CEILING (exact),"
+    , "  and calls to other DECIDEs, which are unfolded. A point at which the"
+    , "  assertion would RAISE (a division by zero, say) counts against it."
+    , "  STRING, LIST, recursion, lambdas, transcendental functions and"
+    , "  regulative rules are refused by name, as unknown."
     , ""
     , "  A DATE is a day, a month and a year of the Gregorian calendar, in ANY"
     , "  year (L4's dates have no first or last one, so none is assumed): every"
@@ -143,14 +143,64 @@ proveBound =
     , "  month, and read as written if it does not. l4 run"
     , "  stops at a recursion depth of about a million months in `Date`; that"
     , "  stop is not a counterexample here, and a claim false only at such a"
-    , "  month is unknown. A REFUSE of a date, which the library's `YMD` has"
-    , "  and so can a rule of one's own in an imported file (one in the file"
-    , "  being proved makes the claim unknown, usually as out of fragment), is a"
-    , "  point at which the assertion is not decided: it is never a counterexample,"
-    , "  and a claim that holds only where no REFUSE is reached has to say so in"
-    , "  its premises, or the answer is unknown, naming the point. The clock"
-    , "  (TODAY), text read as a date, the ledger's questions and the sorts"
-    , "  TIME and DATETIME are refused by name, as unknown."
+    , "  month is unknown. The clock (TODAY), text read as a date, the ledger's"
+    , "  questions and the sorts TIME and DATETIME are refused by name, as"
+    , "  unknown."
+    , ""
+    , "  A REFUSE the assertion reaches, of a sort the proof reads, in a rule of"
+    , "  this file or of an imported one (the library's `YMD` has one, for a day,"
+    , "  month and year that make no date), is a point at which the assertion is"
+    , "  not decided: a point at which the evaluator refuses is not reported as a"
+    , "  counterexample. A claim that holds only where no REFUSE is reached has"
+    , "  to say so in its premises, or the answer is unknown, naming the point"
+    , "  and the rule's own sentence (it can be refuted instead, where the"
+    , "  solver's one counterexample is a point that refuses nothing). A REFUSE"
+    , "  in a branch not taken, in a second operand of AND, OR or IMPLIES that is"
+    , "  not evaluated, or in a local nothing uses, does not count; one in a"
+    , "  field of a record that a rule returns or is given is the limit below. A"
+    , "  REFUSE has no type of its own: it takes one from where it is used (the"
+    , "  other arm of an IF, an operand, a parameter, a field and a declared type"
+    , "  are examples), and where nothing there says it (an occurrence of a local"
+    , "  that is a REFUSE and is compared there only with itself, or with"
+    , "  NOTHING, whatever other occurrences say) it is refused by name; so is a"
+    , "  CONSIDER with a NOTHING or JUST pattern whose subject has no type yet,"
+    , "  the reason naming the pattern."
+    , ""
+    , "  A record, or a JUST, whose field or payload can raise or refuse (a"
+    , "  division, a REFUSE) and that is returned from a rule, passed to one or"
+    , "  held in a field of another record, is counted by the solver as undefined"
+    , "  as a whole, where `l4 run' reads only what the claim reads. Where the"
+    , "  claim reads another field of it, or only the head, and does not keep"
+    , "  away from the point at which that part raises or refuses, the line is an"
+    , "  ENCODING DEFECT (a known limit) where the evaluator says the claim holds"
+    , "  there, refuted with a note where it finds the claim false there, and"
+    , "  unknown where it refuses there; where the premises keep away from it,"
+    , "  proved. It counts more points as undefined than L4 does, so it can cost"
+    , "  a verdict, and does not by itself make a claim proved. Where an IF,"
+    , "  BRANCH or CONSIDER has a REFUSE anywhere in one of its arms (the whole"
+    , "  arm, or a field of the record it builds) or in a local an arm names, and"
+    , "  its arms are otherwise built in place by one constructor, the record is"
+    , "  read field by field."
+    , ""
+    , "  A MAYBE of a number, a BOOLEAN, a DATE, a choice, a record or another"
+    , "  MAYBE can be an input, a field, a rule's answer or an argument: NOTHING"
+    , "  and JUST x are read as the evaluator builds them, CONSIDER matches"
+    , "  them, and EQUALS compares two as `l4 run' does. A MAYBE DATE the"
+    , "  solver chooses holds a real date. A counterexample prints as L4,"
+    , "  `m = JUST OF 2' or `m = NOTHING'. A JUST whose contents do not show"
+    , "  their own type (JUST NOTHING, a JUST of a REFUSE) is refused by name"
+    , "  wherever it stands, even beside a value that tells it, and so is a"
+    , "  NOTHING whose type this command cannot tell from where it is used."
+    , ""
+    , "  A type of your own with parameters (DECLARE Pair a b HAS ...) is read at"
+    , "  each instance the file uses, each instance a datatype of its own: a Pair"
+    , "  of NUMBER, BOOLEAN and a Pair of BOOLEAN, NUMBER are two. A constructor"
+    , "  is read at the instance its arguments give; one with no fields takes the"
+    , "  instance its position says, or is refused by name where nothing does."
+    , "  A rule defined for any type (GIVEN a IS A TYPE), the prelude's isJust"
+    , "  and fromMaybe among them, is read at each type a call gives it, and"
+    , "  refused by name where the arguments do not say. More than 128"
+    , "  instances of types with parameters are refused by name."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
@@ -213,10 +263,11 @@ proveBound =
     , "  (six do not): each arm reads its subject again, and a subject written"
     , "  inline is written out each time. A chain of WHERE or LET names, nested"
     , "  ROUNDs, nested calls and the comparison of two deeply nested records are"
-    , "  each written down once or in one step, and do not reach it. A record"
-    , "  nested so deep that its smallest value has more than half a million parts"
-    , "  leaves the evaluator nothing it can check a proof against: that is"
-    , "  unknown too."
+    , "  written down once or in one step, and did not reach it in the cases"
+    , "  measured (a chain of 30 names, each the one before used twice, among"
+    , "  them). A record nested so deep that its smallest value has more than"
+    , "  half a million parts leaves the evaluator nothing it can check a proof"
+    , "  against: that is unknown too."
     , ""
     , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
     , "  a status other than 0 and 1, prints nothing or runs out of memory has"
@@ -764,8 +815,10 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     | fv <- ob.obFree, fv.fvUnique.moduleUri /= entryUri ]
   -- R-V4: analyzeSafety's clauses are side conditions where the lowering
   -- already encodes them as definedness (division, MODULO, a CONSIDER with no
-  -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise. L6, a date or time built from a value that may not make
+  -- matching branch, and the TOTAL a caller inherits from one, and a REFUSE,
+  -- which is a point where the question is not decided, and so is reported, from
+  -- the replay, as unknown: 'EvRefused'), and named refusals otherwise. L6, a
+  -- date or time built from a value that may not make
   -- one, is such a side condition for DATE_FROM_DMY, whose lowering is defined
   -- only where the call makes a date (the same clause for the TIME and DATETIME
   -- constructors, which the lowering refuses, stays a refusal): the issue is
@@ -776,7 +829,7 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     [ "out of fragment: " <> plainIssue i
     | u <- Set.toList ob.obReached
     , i <- Map.findWithDefault [] u safety
-    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
+    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL", "REFUSE"]
     , not (i.safClause == "L6" && maybe False (`Set.member` dateCalls) i.safRange)
     ]
 
@@ -1126,10 +1179,7 @@ solve opts evalConfig tc importEnv chain mr e ob premises = askSolver True chain
 
   -- every constructor the sorts of the inputs reach that a sample value can
   -- use, and those a set of points used
-  usable =
-    [ (Map.findWithDefault (-1) (getUnique r) ctorNumbers, nameToText (getOriginal r))
-    | fv <- ob.obFree, r <- usableConstructors ob fv.fvSort ]
-  ctorNumbers = constructorNumbers ob
+  usable = [ c | fv <- ob.obFree, c <- usableConstructorNumbers ob fv.fvSort ]
 
   -- The first point the evaluator disagrees at. A point it stopped at is
   -- not a disagreement, so the check goes on past it, and reports the first

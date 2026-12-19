@@ -1,0 +1,25 @@
+-- `l4 coverage` and the Catala witness gate (`l4 export catala`) lower through `lowerAtoms`, which does not read a type that takes
+-- parameters (`l4 prove` does): a rule with an input of such a type, and one that builds a value of one, are refused by name as they were.
+DECLARE Pair a b
+  HAS first  IS A a
+      second IS A b
+
+@export
+GIVEN p IS A Pair OF NUMBER, BOOLEAN
+GIVETH A NUMBER
+`fee for a pair` p MEANS
+  BRANCH
+    IF p's second THEN p's first
+    OTHERWISE 0
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`pair is large` n MEANS (Pair n TRUE)'s first GREATER THAN 5
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee by a built pair` n MEANS
+  BRANCH
+    IF `pair is large` n THEN 0
+    OTHERWISE 1

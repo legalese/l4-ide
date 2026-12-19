@@ -1,0 +1,11 @@
+-- Against a solver that says "unsat" to everything (a wrong encoding that proves too much), the evaluator's check of a proof must reach
+-- NOTHING and JUST of each kind of value: each claim is false at one point only, and says which.
+§ `Sample points of a MAYBE`
+    GIVEN m IS A MAYBE NUMBER
+          d IS A MAYBE DATE
+
+#ASSERT NOT (m EQUALS NOTHING)
+#ASSERT m EQUALS NOTHING
+#ASSERT NOT (m EQUALS JUST 5000)
+#ASSERT NOT (d EQUALS NOTHING)
+#ASSERT NOT (d EQUALS JUST (DATE_FROM_DMY 29 2 2020))

@@ -1,6 +1,6 @@
 -- A REFUSE of a DATE in an imported file of one's own is a point where the question is not
 -- decided, as the library's `YMD` has: the first claim is unknown, saying the refusal and where, and
--- never refuted; the second, whose premises exclude the refusal, is proved.
+-- not refuted there; the second, whose premises exclude the refusal, is proved.
 IMPORT daydate
 IMPORT reflib
 

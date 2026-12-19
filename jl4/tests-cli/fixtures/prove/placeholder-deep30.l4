@@ -1,0 +1,138 @@
+-- A REFUSE of a record type nested 30 levels deep, two fields of the next type at each level: the placeholder of its sort is written once for
+-- each level and named where it is used, so the script is the size of the number of levels and not of the 2^30 parts of the value.
+DECLARE `R0`
+  HAS a IS AN `R1`
+      b IS AN `R1`
+
+DECLARE `R1`
+  HAS a IS AN `R2`
+      b IS AN `R2`
+
+DECLARE `R2`
+  HAS a IS AN `R3`
+      b IS AN `R3`
+
+DECLARE `R3`
+  HAS a IS AN `R4`
+      b IS AN `R4`
+
+DECLARE `R4`
+  HAS a IS AN `R5`
+      b IS AN `R5`
+
+DECLARE `R5`
+  HAS a IS AN `R6`
+      b IS AN `R6`
+
+DECLARE `R6`
+  HAS a IS AN `R7`
+      b IS AN `R7`
+
+DECLARE `R7`
+  HAS a IS AN `R8`
+      b IS AN `R8`
+
+DECLARE `R8`
+  HAS a IS AN `R9`
+      b IS AN `R9`
+
+DECLARE `R9`
+  HAS a IS AN `R10`
+      b IS AN `R10`
+
+DECLARE `R10`
+  HAS a IS AN `R11`
+      b IS AN `R11`
+
+DECLARE `R11`
+  HAS a IS AN `R12`
+      b IS AN `R12`
+
+DECLARE `R12`
+  HAS a IS AN `R13`
+      b IS AN `R13`
+
+DECLARE `R13`
+  HAS a IS AN `R14`
+      b IS AN `R14`
+
+DECLARE `R14`
+  HAS a IS AN `R15`
+      b IS AN `R15`
+
+DECLARE `R15`
+  HAS a IS AN `R16`
+      b IS AN `R16`
+
+DECLARE `R16`
+  HAS a IS AN `R17`
+      b IS AN `R17`
+
+DECLARE `R17`
+  HAS a IS AN `R18`
+      b IS AN `R18`
+
+DECLARE `R18`
+  HAS a IS AN `R19`
+      b IS AN `R19`
+
+DECLARE `R19`
+  HAS a IS AN `R20`
+      b IS AN `R20`
+
+DECLARE `R20`
+  HAS a IS AN `R21`
+      b IS AN `R21`
+
+DECLARE `R21`
+  HAS a IS AN `R22`
+      b IS AN `R22`
+
+DECLARE `R22`
+  HAS a IS AN `R23`
+      b IS AN `R23`
+
+DECLARE `R23`
+  HAS a IS AN `R24`
+      b IS AN `R24`
+
+DECLARE `R24`
+  HAS a IS AN `R25`
+      b IS AN `R25`
+
+DECLARE `R25`
+  HAS a IS AN `R26`
+      b IS AN `R26`
+
+DECLARE `R26`
+  HAS a IS AN `R27`
+      b IS AN `R27`
+
+DECLARE `R27`
+  HAS a IS AN `R28`
+      b IS AN `R28`
+
+DECLARE `R28`
+  HAS a IS AN `R29`
+      b IS AN `R29`
+
+DECLARE `R29`
+  HAS a IS AN `R30`
+      b IS AN `R30`
+
+DECLARE `R30`
+  HAS a IS A NUMBER
+      b IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH AN `R0`
+`deep` n MEANS REFUSE "nested"
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`touch` n MEANS IF n TIMES 8 EQUALS 101 THEN (`deep` n EQUALS `deep` n) ELSE TRUE
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT `touch` n
