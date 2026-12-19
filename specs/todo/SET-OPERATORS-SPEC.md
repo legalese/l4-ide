@@ -2588,6 +2588,7 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 
 > **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
+> **Q2 re-ruled 2026-12-20 (§18.4.2): option (a), a bracket and a lint, replaces option (b) and UMBRELLA.** Q1, Q3 and Q4 were affirmed the same day. Nothing of the re-ruling is built.
 > Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
 > **Status: ruled 2026-12-17; built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; see §18.4.1 for what was built and what the build found.**
 > Until #1079 merged, §18.1–§18.3 described the language on both tracks; since then they describe `main`, and `unstable` follows this section.
@@ -2843,3 +2844,46 @@ Assumed, not ruled: a connective in `UNLESS`'s own column is inside the group (`
 Assumed, not ruled: a connective further left ends the group.
 Assumed, not ruled: the printer and the NLG print a bare `UNLESS` as `NOT …`, as they print the infix form as `AND NOT …`, because the node is a `Not`; only exactprint keeps the word.
 Assumed, not ruled: a bare `UNLESS` after an operand is a parse error (`not-ok/tc/unless-in-operand-position.l4`); the ruling says what a bare `UNLESS` means and not where one may stand.
+
+#### 18.4.2 Q2 re-ruled: the label idiom takes a bracket, and a lint refuses it without one. RULED 2026-12-20, NOT BUILT.
+
+**Ruling (Meng, 2026-12-20, in a chat session):** Q2 option (a) with a lint, in place of option (b) and its UMBRELLA condition.
+A string label after `NOT` is written inside a bracket with what it labels, `NOT ("(3)" ... x)`, and a check catches the unbracketed spelling.
+In his words: "I am happy to rule in favour of option 1 plus a lint", and "can revisit option [3] in the long term" (labels as annotations, below).
+The same message affirmed the other three answers, which §18.4 already records as ruled on 2026-12-17: Q1, Python's placement; Q3, a one-release transition warning; Q4, the order across the tracks.
+
+**Why (b) was given up.**
+Meng found the rule brittle and hard to explain, and asked whether `..` against `...` makes a difference. It does, and that is the brittleness:
+
+- `...` is `AND` (precedence 3) and `..` is `OR` (precedence 2).
+  `labelledOperand` takes into the label's node every connective on the `NOT`'s own line that is at least as tight as the label's own.
+  So `NOT "(3)" ... x OR y` is `(NOT ("(3)" ... x)) OR y`, and `NOT "(3)" .. x OR y` is `NOT ("(3)" .. x OR y)`.
+  The ellipsis after a label decides how far the negation reaches over the rest of the line, which no reader would guess.
+- On later lines the rule takes every connective, whatever its precedence, so (b) is three rules (precedence on the `NOT`'s line, layout after it, and the label's connective setting the line's cut-off), several of them marked in §18.4.1 as assumed, not ruled.
+- A unicode `…` (U+2026) is not either ellipsis: it is a lex error, with a one-edit fix to `...` (`L4.Lexer.straightenDocument`). It cannot be read silently.
+
+A bracket is one rule anyone can state, and it means the same under every reading of `NOT`.
+
+**The lint.**
+It finds a written `NOT` directly followed by a string label (bare or in brackets, `NOT ("(3)") ... x`) and a connective, where no bracket opens before the label: the shape `labelledOperand` reads today.
+Assumed, not ruled: it is an **error**, not a warning.
+Without the bracket, a tight `NOT` negates the label alone, an inert string, and §18.4.1 measured that `NOT "(3)" ... TRUE` checks and gives `FALSE`: a forgotten bracket is a wrong answer with no diagnostic unless this check gives one.
+Assumed, not ruled: the message names the fix, `NOT ("(3)" ... x)`, and offers it as a quick fix.
+A bare `NOT "x"` with no connective after the string is untouched, as now (a type error).
+
+**The order, so that nothing changes meaning on the way.**
+A bracketed label means the same under (b) and under (a), so the corpus can move first and the parser last:
+
+1. Bracket every labelled `NOT` in the corpora. Each rewrite leaves every evaluation golden alone; only `.ep.golden` text moves.
+   Commons at `f8d09eaf` (2026-12-18): 52 code lines with `NOT` before a string, in 23 files, by text scan, comment lines left out (the 2026-12-17 scan in §18.4.1 found the same 52 in 23); none is bracketed yet.
+   This repository: the canon mirror's `regcf-denovo.l4` (7 sites), and the fixtures that pin (b).
+2. Add the lint, on the same release as step 3, so that the first build that reads an unbracketed label as tight also refuses it.
+3. Retire `labelledOperand` and the UMBRELLA reading: a `NOT` with a label is then tight like any other `NOT`, and the lint is the only thing between an unbracketed label and a silent `FALSE`.
+4. Rewrite the docs and skills that teach the unbracketed idiom (`doc/concepts/reviewing/reviewing-encoded-law.md` calls it house style), and the Commons `ENCODING-GUIDE.md`.
+
+**Option 3, for the long term: labels as annotations.**
+L4 already has an inline citation, `<<…>>`, which cites the expression after it (`doc/reference/syntax/README.md`, "@ref"; `jl4/examples/ok/ref.l4`: `<<SG-c-2025-sghcf-12>> x AND NOT y`).
+It is not an operand, so no precedence rule touches it: `NOT <<(3)>> x` would negate `x` and cite it, with no bracket.
+What it lacks today, read from the code on 2026-12-20 and not run: the logic map draws a string label as a node of its own (`InertE`, in `L4.Viz.Ladder`), and draws no citation; a citation shows in the editor's hover and in exports.
+So moving labels to `<<…>>` needs the logic map, traces and `l4 render` to show citations where they now show labels, and no change to the syntax.
+Not ruled; Meng will revisit it.
