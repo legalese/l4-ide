@@ -33,7 +33,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 - **Install the VS Code extension:** [L4 Rules-as-code on the Marketplace](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)
 - **Try the web editor:** <https://play.legalese.com/>
 - **Encode a law or a contract:** [Encoding an Act or a Contract From Scratch](#encoding-an-act-or-a-contract-from-scratch) — prerequisites, and where to get an `l4` binary without building one
-- **Get the `l4` command line:** `curl -fsSL https://legalese.com/l4/install.sh | sh` on macOS or Linux, or the VS Code extension's **L4: Install L4 CLI** command, which puts the `l4` that ships with it on your `PATH`
+- **Get the `l4` command line:** `curl -fsSL https://legalese.com/l4/install.sh | sh` on macOS or Linux, or the VS Code extension's **L4: Install L4 CLI** command, which puts the `l4` that ships with it on your `PATH`; both give the stable line, and for a build of `unstable` see [Getting an `l4`: download it](#getting-an-l4-download-it)
 - **Browse encoded law:** [L4 Commons](#l4-commons) — a public corpus of L4 encodings of existing legal text
 - **Learn L4:** [Foundation Course](https://legalese.com/l4/courses/foundation) — no prior programming experience required
 - **Deploy your L4 projects to Legalese Cloud:** [Deploy your rules](https://legalese.com/l4/tutorials/deploying-rules/exporting-rules-for-deployment) — publish rules as APIs that apps and AI agents can call
@@ -108,6 +108,7 @@ It validates and projects an encoding; it does not produce one.
 
 The VS Code extension is released from `main` under tags named `l4-ide-build-<n>` on this repository's [releases page](https://github.com/legalese/l4-ide/releases).
 Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
+Prereleases of `l4` and `jl4-lsp` built from `unstable` are on a shelf of their own: see [Getting an `l4`: download it](#getting-an-l4-download-it).
 
 ## L4 Commons
 
@@ -154,7 +155,7 @@ The directory keeps the old name: the repository was called `canon` until Octobe
 
 ## VS Code Extension
 
-Provides syntax highlighting, type checking, inline evaluation, ladder-diagram and state-graph views of rules, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
+Provides syntax highlighting, type checking, inline evaluation, ladder-diagram and state-graph views of rules, `@export` previews, deployment management, a built-in Legalese AI chat tab, and an automatically-registered local MCP server for any AI agent that speaks the protocol (Copilot, Claude Code, Cursor, ...). Connects to [Legalese Cloud](https://legalese.cloud) or a self-hosted `jl4-service` instance. Legalese AI also works with Word files: it reads attached `.docx` drafts, reviews a draft into a copy with tracked changes and comments, and writes new documents as `.docx`. See [ts-apps/vscode/README.md](ts-apps/vscode/README.md).
 
 ## Building From Source
 
