@@ -2,8 +2,8 @@
 -- for each of `__GEQ__`, `__LEQ__`, `__LT__` and `__GT__`: a local of a WHERE, a function that a LET binds, a
 -- top-level definition of no parameters whose value is a function, and a function that a WHERE binds. Each
 -- compares the years alone, and the file does not import daydate, so `d AT LEAST e` and the others are the
--- file's. A leaf that compares two dates is read back as its operator, which forgets which definition it
--- was, so none of them is read as the calendar's: the leaf is refused, and the conditions as written are not
+-- file's. A leaf that compares two dates is the call of the file's definition, which the ladder diagram does not read back
+-- as the built-in operator, so none of them is read as the calendar's: the call is refused by name, and the conditions as written are not
 -- covered either, because the file's own order is a local function or a function value, which is refused by name.
 GIVEN d IS A DATE
       e IS A DATE

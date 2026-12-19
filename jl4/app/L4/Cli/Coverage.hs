@@ -35,6 +35,19 @@
 -- Which dates are read is 'ceReadDates': the standalone report reads a DATE
 -- (and no day number), the Catala witness gate does not.
 --
+-- __Operators.__ The leaves come from the ladder diagram, which reads a call of an
+-- operator (@__GEQ__@, @__PLUS__@, @__AND__@ and the others of the 15 names that
+-- 'L4.Desugar.carameliseNode' knows) back as the built-in's node only where the call
+-- is of the built-in that the checker resolved ('L4.Desugar.carameliseExprByUnique',
+-- asked of the diagram by 'LadderViz.withReadBackByIdentity'), and not by the
+-- spelling of the callee (legalese/l4-ide#1133). A definition of the same name (a
+-- rule of the file, a local one, a function that a lambda or a LET binds, a library's
+-- overload) is a different function, and its call stays a call, lowered as any call
+-- is: by the body of a rule of the file or of a library, and refused by name where it
+-- is a local definition that takes parameters or a function value. One reading by
+-- spelling is left, the split of a decision's body into rungs ('L4.Coverage.Rungs':
+-- @asAnd@ and @asNot@ go by the name @__AND__@ and @__NOT__@).
+--
 -- __Leaf level, and when it is not used.__ The cross over leaves is the
 -- finer model, and it is used unless one of these holds, in which case the
 -- decision is covered at 'RungLevel' (the rung conditions as written), with
