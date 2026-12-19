@@ -45,7 +45,7 @@ Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 reposi
 l4 prove FILE.l4
 ```
 
-`l4 prove` looks for the solver in `Z3_EXE` if you set it, and otherwise for `z3` on your `PATH`.
+`l4 prove` looks for the solver in `Z3_EXE` if you set it, then for a `z3` in the folder that holds `l4` (following a link to `l4`, so the z3 the VS Code extension ships beside its `l4` is found), and otherwise for `z3` on your `PATH`; never in the current folder.
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits 1: it never reports success without having asked.
 
 cvc5 is optional.

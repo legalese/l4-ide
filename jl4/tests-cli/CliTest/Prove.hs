@@ -19,7 +19,7 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, unless, when)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
@@ -32,11 +32,11 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Maybe (fromMaybe)
 import System.Directory
-  ( copyFile, createDirectory, doesFileExist, findExecutable, getPermissions, listDirectory
-  , makeAbsolute, setOwnerExecutable, setPermissions )
+  ( copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, findExecutable
+  , getPermissions, listDirectory, makeAbsolute, setOwnerExecutable, setPermissions )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode (..))
-import System.FilePath ((</>))
+import System.FilePath (takeFileName, (</>))
 import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
@@ -430,6 +430,50 @@ spec bin = describe "l4 prove" $ do
     Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", assumedFixture]
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
+
+  -- On Windows, a program's own search for an executable tries the current
+  -- directory before PATH: a z3.exe left in a folder of rules would be run by
+  -- whoever runs `l4 prove` there (from main's #938).
+  it "looks for z3 on PATH, never in the current directory" $
+    withStubSolvers [] \dir env -> do
+      let rules = dir </> "rules"
+      createDirectory rules
+      writeStub dir (rules </> "z3") "z3" stubUnsat
+      copyFile assumedFixture (rules </> "rules.l4")
+      Output code _ serr <- runL4In (Just rules) (Just env) bin ["prove", "rules.l4"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("no SMT solver found" `isInfixOf`)
+      timesStarted dir "z3" `shouldReturn` 0
+      -- the same z3, on PATH, is found and asked
+      let onPath = ("PATH", rules) : [ kv | kv@(k, _) <- env, k /= "PATH" ]
+      Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "rules.l4"]
+      code' `shouldNotBe` ExitFailure 1
+      timesStarted dir "z3" `shouldReturn` 1
+
+  -- The VS Code extension ships the pinned z3 beside l4 and jl4-lsp, and links
+  -- l4 onto PATH: the shipped z3 is the one asked, before any on PATH (from
+  -- main's #978).
+  it "uses the z3 beside l4 before one on PATH, also through a link to l4" $
+    withStubSolvers [("z3", stubUnsat)] \dir env -> do
+      let shipped = dir </> "shipped"
+          l4 = shipped </> "bin" </> takeFileName bin
+      createDirectoryIfMissing True (shipped </> "bin")
+      copyFile bin l4
+      writeStub shipped (shipped </> "bin" </> "z3") "z3" stubUnsat
+      Output code _ _ <- runL4WithEnv (Just env) l4 ["prove", assumedFixture]
+      code `shouldNotBe` ExitFailure 1
+      timesStarted shipped "z3" `shouldReturn` 1
+      timesStarted dir "z3" `shouldReturn` 0
+      -- Windows needs a privilege to make a link, which a test cannot count on
+      -- (withStubSolvers is already pending there)
+      when (Info.os /= "mingw32") do
+        let link = dir </> "link" </> "l4"
+        createDirectory (dir </> "link")
+        createFileLink l4 link
+        Output code' _ _ <- runL4WithEnv (Just env) link ["prove", assumedFixture]
+        code' `shouldNotBe` ExitFailure 1
+        timesStarted shipped "z3" `shouldReturn` 2
+        timesStarted dir "z3" `shouldReturn` 0
 
   it "writes portable SMT-LIB2 with every user name prefixed, and needs no solver to do it (R-V6)" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do

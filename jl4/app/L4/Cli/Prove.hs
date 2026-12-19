@@ -59,10 +59,10 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
-import System.Environment (lookupEnv)
+import System.Directory (canonicalizePath, createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
+import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
-import System.FilePath (getSearchPath, takeBaseName, (</>))
+import System.FilePath (getSearchPath, takeBaseName, takeDirectory, (</>))
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -230,7 +230,8 @@ proveBound =
     , "  memory. The question that used up z3's memory is the one given to"
     , "  cvc5, whose memory is not limited."
     , ""
-    , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
+    , "  Two solvers. z3 (Z3_EXE, else the z3 in the folder that holds l4,"
+    , "  links followed, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, a crash, running out of memory, or its own"
     , "  unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
@@ -400,8 +401,9 @@ readSolverKind = \case
   other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
 
 -- | Where a solver is: its variable first (a path that does not exist is a
--- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
--- is not there).
+-- hard failure, 'Left'), then, for z3, the one shipped beside this program,
+-- then its name on @PATH@ ('Right' 'Nothing' when it is in neither place).
+-- The middle step is #978's (main), carried by the sync of 2026-12-19.
 locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
 locateSolver k = do
   configured <- lookupEnv (Text.unpack (kindEnv k))
@@ -409,7 +411,23 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> onPath (Text.unpack (kindName k))
+    _ -> do
+      let name = Text.unpack (kindName k)
+      shipped <- case k of
+        Z3 -> besideProgram name
+        Cvc5 -> pure Nothing
+      Right <$> maybe (onPath name) (pure . Just) shipped
+
+-- | The executable of this name in the folder that holds this program, with
+-- links followed: the VS Code extension ships the z3 that l4-ide pins
+-- (@etc/z3.pin@) beside @l4@ and @jl4-lsp@, so that the l4 a link on @PATH@
+-- points to finds it too. That folder is the installer's, not the user's,
+-- unlike the current directory.
+besideProgram :: String -> IO (Maybe FilePath)
+besideProgram name =
+  try (getExecutablePath >>= canonicalizePath) >>= \case
+    Left (_ :: IOException) -> pure Nothing
+    Right exe -> listToMaybe <$> findExecutablesInDirectories [takeDirectory exe] name
 
 -- | The first executable of this name in a directory on @PATH@, and nowhere
 -- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
@@ -474,8 +492,8 @@ openSolver k exe = do
               | otherwise -> Right (Text.pack out')
       }
 
--- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
--- on @PATH@.
+-- | @Z3_EXE@ first (a path that does not exist is a hard failure), then the
+-- z3 beside this program ('besideProgram'), then @z3@ on @PATH@.
 findZ3 :: IO (Either Text Solver)
 findZ3 = locateSolver Z3 >>= \case
   Left why -> pure (Left why)
