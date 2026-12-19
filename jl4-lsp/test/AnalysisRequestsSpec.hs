@@ -5,7 +5,10 @@
 -- The solver is @l4-solver-stub@, l4-cli-test's stand-in, told never to
 -- answer, so that an analysis runs for as long as an example needs; it is a
 -- program, not a shell script, so these examples run on Windows too.
--- That the reports agree with the @l4@ commands' is l4-agreement-test's.
+-- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
+-- tree has no such suite, and its commands are a separate implementation (D1
+-- of the sync of 2026-12-19), so the last examples run the library's own
+-- verdicts with a real z3 instead.
 -- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
 -- same way, and so is the Inspector's @l4/proveAssertion@, which gives a
 -- verdict again without a solver when an edit leaves the assertion as it was.
@@ -98,6 +101,31 @@ solverStub = do
           pure (if ok then Just p else Nothing)
         _ -> pure Nothing
   maybe (fail "l4-solver-stub not found: run cabal build all first, or set L4_SOLVER_STUB_BIN") pure found
+
+-- | A server whose z3 is a real one: @Z3_EXE@, else @z3@ on @PATH@. Without
+-- one the example is pending, or fails under @Z3_CHECK_REQUIRED=1@, as
+-- l4-cli-test's @withZ3@ does.
+withRealSolver :: (Server -> IO ()) -> IO ()
+withRealSolver body = do
+  configured <- lookupEnv "Z3_EXE"
+  found <- case configured of
+    Just p | not (null p) -> pure (Just p)
+    _ -> findExecutable "z3"
+  required <- lookupEnv "Z3_CHECK_REQUIRED"
+  case found of
+    Just z3 -> withClientUsing (\_ -> pure ([], [("Z3_EXE", z3)])) (object []) body
+    Nothing
+      | required == Just "1" -> expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
+      | otherwise -> pendingWith "skipped: z3 not found (set Z3_EXE or put z3 on PATH); no verdict was measured"
+
+-- | One #ASSERT that holds and one that does not, over an ASSUME.
+assumeVerdicts :: Text
+assumeVerdicts = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n\n#ASSERT `the amount` ABOVE 0\n"
+
+-- | The same two, over a section GIVEN, which is how unstable's rules take an
+-- input that @l4 prove@ quantifies over.
+givenVerdicts :: Text
+givenVerdicts = "\xA7 `the rules`\n    GIVEN `the amount` IS A NUMBER\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n#ASSERT `the amount` ABOVE 0\n"
 
 -- | Whether the stand-in solver has started on a script, and is waiting,
 -- within the seconds: its @z3.alive@ is there.
@@ -269,6 +297,25 @@ spec = describe "the analysis requests" do
       cancel server 3
       fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
       solverEnds server `shouldReturn` True
+
+  -- The library is main's, adapted to this tree's core by the sync of
+  -- 2026-12-19; these run its verdicts end to end with a real solver.
+  describe "with a real z3" do
+    it "proves one #ASSERT and refutes another over an ASSUME" do
+      withRealSolver \server -> do
+        open server "rules" 1 assumeVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        (reportText . snd =<< answer) `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+
+    it "proves one #ASSERT and refutes another over a section GIVEN" do
+      withRealSolver \server -> do
+        open server "rules" 1 givenVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- nextAnswer server 90
+        fmap fst answer `shouldBe` Just 2
+        (reportText . snd =<< answer) `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do
