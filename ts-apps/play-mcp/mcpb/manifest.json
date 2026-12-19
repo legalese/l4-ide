@@ -1,0 +1,81 @@
+{
+  "manifest_version": "0.3",
+  "name": "l4-notebook",
+  "display_name": "L4 Notebook",
+  "version": "0.1.2",
+  "description": "L4 Notebook: draft legal rules in L4 with Claude, in a notebook kept on your own computer that you see and edit in your browser, with a logic map of each rule.",
+  "long_description": "The L4 Notebook keeps an L4 notebook in a folder on this computer and serves its page at http://127.0.0.1:18790/n, where you see the cells, edit them yourself, and see a logic map (ladder diagram) of each decision rule. Claude reads and edits the same notebook through this extension's tools, checks and runs it with the L4 engine (build 20261118-e4f4bf30, the main line), and can open encodings from legalese/commons, the public library of laws encoded in L4. The engine runs on this computer; the page carries its own copy, so it works without our servers. Only opening from commons uses the network (GitHub). What Claude reads or writes is part of your conversation with Claude, as in any chat.",
+  "author": {
+    "name": "Legalese",
+    "url": "https://legalese.com"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "launch.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/launch.mjs"],
+      "env": {
+        "PLAY_MCP_DIR": "${user_config.notebook_folder}",
+        "PLAY_MCP_ENGINE_DIR": "${__dirname}/engine",
+        "PLAY_MCP_STANDALONE": "${__dirname}/notebook-standalone.html",
+        "PLAY_MCP_LOCAL_PORT": "18790"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "get_guide",
+      "description": "How to write L4 and use this notebook"
+    },
+    {
+      "name": "read",
+      "description": "Read the notebook"
+    },
+    {
+      "name": "edit",
+      "description": "Edit the notebook"
+    },
+    {
+      "name": "check",
+      "description": "Type-check the notebook"
+    },
+    {
+      "name": "run",
+      "description": "Run the #EVAL and #ASSERT lines"
+    },
+    {
+      "name": "draw",
+      "description": "Logic map of a function"
+    },
+    {
+      "name": "set_selection",
+      "description": "Say where the person is working"
+    },
+    {
+      "name": "open_from_commons",
+      "description": "Open an encoding from commons"
+    },
+    {
+      "name": "read_commons",
+      "description": "Read a file from commons"
+    }
+  ],
+  "tools_generated": false,
+  "keywords": ["L4", "law", "legal drafting", "logic maps", "ladder diagrams"],
+  "compatibility": {
+    "platforms": ["darwin"],
+    "runtimes": {
+      "node": ">=18.18.0"
+    }
+  },
+  "user_config": {
+    "notebook_folder": {
+      "type": "directory",
+      "title": "Notebook folder",
+      "description": "Where the L4 Notebook keeps your notebook: notebook.l4 (plain text) and notebook.json. It stays on this computer.",
+      "required": false,
+      "default": "${DOCUMENTS}/L4 Notebook"
+    }
+  }
+}

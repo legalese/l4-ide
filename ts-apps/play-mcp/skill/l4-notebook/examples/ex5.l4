@@ -1,0 +1,33 @@
+-- "The Tenant must pay the rent within 7 days of the due date. Once the Tenant
+-- has paid, the Landlord must give a receipt within 3 days. If the Tenant does
+-- not pay in time, the Tenant is in breach."
+DECLARE Party IS ONE OF Tenant, Landlord
+
+DECLARE Step IS ONE OF
+    `pay the rent` HAS amount IS A NUMBER
+    `give a receipt`
+
+-- ASSUMPTION: "within 7 days" counts from the due date, which is day 0.
+-- ASSUMPTION: the text names no consequence for a late receipt, so none is written.
+GIVEN rent IS A NUMBER
+GIVETH A DEONTIC Party Step
+DECIDE `rent clause` IS
+    PARTY Tenant
+    MUST `pay the rent` rent
+    WITHIN 7
+    HENCE (
+        PARTY Landlord
+        MUST `give a receipt`
+        WITHIN 3
+        HENCE FULFILLED
+        LEST BREACH BY Landlord BECAUSE "no receipt within 3 days of payment"
+    )
+    LEST BREACH BY Tenant BECAUSE "rent not paid within 7 days of the due date"
+
+-- Tests: a trace is a list of what each party did, and when.
+#TRACE `rent clause` 1000 AT 0 WITH
+    PARTY Tenant DOES `pay the rent` 1000 AT 5
+    PARTY Landlord DOES `give a receipt` AT 7
+
+#TRACE `rent clause` 1000 AT 0 WITH
+    PARTY Tenant DOES `pay the rent` 1000 AT 9
