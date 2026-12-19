@@ -302,6 +302,10 @@ spec = describe "L4.Prove.Smt" $ do
           untyped = [ "GIVEN a", "      b", "GIVETH A BOOLEAN" ]
           typeVariable = [ "GIVEN t IS A TYPE", "      a IS A t", "      b IS A t", "GIVETH A BOOLEAN" ]
           synonym = [ "DECLARE Deadline IS A DATE", "", "GIVEN a IS A Deadline", "      b IS A Deadline", "GIVETH A BOOLEAN" ]
+          -- a synonym that takes no arguments counts as possibly a date whatever it names; one applied to arguments counts by what it stands for
+          cents = [ "DECLARE Cents IS A NUMBER", "", "GIVEN a IS A Cents", "      b IS A Cents", "GIVETH A BOOLEAN" ]
+          identity = [ "DECLARE Id OF x IS A x", "", "GIVEN a IS AN Id NUMBER", "      b IS AN Id NUMBER", "GIVETH A BOOLEAN" ]
+          optional = [ "DECLARE Opt OF x IS A MAYBE x", "", "GIVEN a IS AN Opt NUMBER", "      b IS AN Opt NUMBER", "GIVETH A BOOLEAN" ]
           years keyword = "DATE_YEAR a " <> keyword <> " DATE_YEAR b"
           -- (what it is, the program for one operator, whether the leaf is refused)
           cases :: [(String, Text.Text -> Text.Text -> Text.Text, Bool)]
@@ -312,15 +316,20 @@ spec = describe "L4.Prove.Smt" $ do
             , ("an overload over a record", \name keyword -> imports ["daydate"] <> topLevel record name ("a's cents " <> keyword <> " b's cents") <> Text.unlines (decision keyword), False)
             , ("an overload over a DATE and a NUMBER", \name keyword -> imports ["daydate"] <> topLevel dateAndNumber name ("DATE_YEAR a " <> keyword <> " b") <> Text.unlines (decision keyword), False)
             , ("an overload over a NUMBER and a DATE", \name keyword -> imports ["daydate"] <> topLevel numberAndDate name ("a " <> keyword <> " DATE_YEAR b") <> Text.unlines (decision keyword), False)
+            , ("an overload over a synonym applied to arguments that stands for a MAYBE", \name keyword -> imports ["daydate"] <> topLevel optional name "TRUE" <> Text.unlines (decision keyword), False)
             , ("a top-level rule of two dates", \name keyword -> topLevel [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN" ] name (years keyword) <> Text.unlines (decision keyword), True)
             , ("a top-level rule whose parameters have no declared type", \name keyword -> topLevel untyped name (years keyword) <> Text.unlines (decision keyword), True)
             , ("a top-level rule over a type variable", \name keyword -> topLevel typeVariable name "a EQUALS b" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym of a NUMBER that takes no arguments", \name keyword -> imports ["daydate"] <> topLevel cents name "TRUE" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym applied to arguments that stands for its argument", \name keyword -> imports ["daydate"] <> topLevel identity name "TRUE" <> Text.unlines (decision keyword), True)
             , ("a top-level rule over a synonym of a DATE", \name keyword -> topLevel synonym name (years keyword) <> Text.unlines (decision keyword), True)
             , ("a local of a WHERE", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    GIVEN a IS A DATE", "          b IS A DATE", "    GIVETH A BOOLEAN", "    `" <> name <> "` a b MEANS " <> years keyword ]), True)
             , ("a function that a LET binds", \name keyword -> Text.unlines [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN", "`ordered` d e MEANS", "  LET `" <> name <> "` BE GIVEN a, b YIELD " <> years keyword, "  IN d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ], True)
             , ("a top-level rule of no parameters whose value is a function", \name keyword -> topLevel [ "GIVETH A FUNCTION FROM DATE AND DATE TO BOOLEAN" ] name ("GIVEN a IS A DATE, b IS A DATE YIELD " <> years keyword) <> Text.unlines (decision keyword), True)
             , ("a function that a WHERE binds", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    `" <> name <> "` MEANS GIVEN a, b YIELD " <> years keyword ]), True)
             , ("a parameter of another rule", \name keyword -> imports ["daydate"] <> topLevel [ "GIVEN `" <> name <> "` IS A NUMBER", "GIVETH A NUMBER" ] "plus one" ("`" <> name <> "` PLUS 1") <> Text.unlines (decision keyword), True)
+            , ("a name that a lambda of another rule binds", \name keyword -> imports ["daydate"] <> Text.unlines [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "`apply` x MEANS", "  LET f BE GIVEN `" <> name <> "` YIELD `" <> name <> "`", "  IN f x", "" ] <> Text.unlines (decision keyword), True)
+            , ("a function-typed parameter of another rule", \name keyword -> imports ["daydate"] <> topLevel [ "GIVEN `" <> name <> "` IS A FUNCTION FROM NUMBER TO NUMBER", "GIVETH A NUMBER" ] "apply" ("`" <> name <> "` 1") <> Text.unlines (decision keyword), True)
             , ("a name that a pattern of another rule binds", \name keyword -> imports ["daydate"] <> Text.unlines [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`unwrap` m MEANS", "  CONSIDER m", "    WHEN NOTHING THEN 0", "    WHEN JUST `" <> name <> "` THEN `" <> name <> "`", "" ] <> Text.unlines (decision keyword), True)
             ]
           -- the leaf, read back as the operator, as `l4 coverage` takes it from the ladder diagram

@@ -103,7 +103,7 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         (dir </> "expected/own-order-forms.txt")
     -- A definition of that name over something that cannot be a date, a record here, is not an order of dates, and the checker cannot have chosen
     -- it for two of them, so the leaf is read as the calendar's.
-    it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date" $ withZ3 $
+    it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date, as a top-level rule" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "own-order-unrelated.l4"] (dir </> "expected/own-order-unrelated.txt")
     -- The prelude defines the four operators over MAYBE NUMBER (and `time` and `datetime` over TIME and DATETIME), and 52 of the 61 files under
     -- jl4/examples that write `IS A DATE` import it: a file that imports it and daydate must be read at leaf level, or dates would be out of

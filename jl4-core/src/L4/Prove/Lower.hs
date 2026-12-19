@@ -202,7 +202,8 @@ data ProveEnv = ProveEnv
     -- definition it reaches the library's own ('isLibraryDate')
   , peOwnDateOrders :: Set Text
     -- ^ the overloads of the order of two dates (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) of
-    -- which the modules define anything but the calendar's ('ownDateOrders'). Lazy, so that an
+    -- which the modules define anything but the calendar comparison or a top-level rule of two
+    -- parameters one of which cannot be a date ('ownDateOrders'). Lazy, so that an
     -- environment that is not asked pays nothing, and then built once.
   }
 
@@ -225,17 +226,21 @@ libraryDatesOf decides = Set.fromList
 
 -- | The names of the overloads of the order of two dates (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) of
 -- which the modules of the environment define something that is not the calendar comparison and whose
--- two parameters may both be dates.
+-- two parameters may both be dates, or whose types are not read (below).
 --
 -- The types are read only where there is a table of them, the top-level definitions of the modules
 -- ('proveDecides'): a top-level definition of two parameters is let pass if
 --
 -- * its body is exactly the same comparison of the day numbers of its two parameters, in order, as the
 --   library's @Day a AT LEAST Day b@ ('dayNumberOfIn'; the library's own four are, so a file that imports
---   @daydate@ and defines no other has none), or
+--   @daydate@ and defines no other has none, and a copy of one in a file is the same), or
 -- * one of its parameters has a declared type that is not a date and cannot be one (a number, a
 --   record, @MAYBE NUMBER@, a TIME: the prelude's four over @MAYBE NUMBER@ and the four of @time@ and
 --   @datetime@ are such), so the checker cannot have chosen it for two dates.
+--
+-- A parameter with no declared type, a type that is not known and a synonym that takes no arguments
+-- (whatever it names: @DECLARE Cents IS A NUMBER@ counts) are taken to be possibly a date; a synonym
+-- applied to arguments counts by what it stands for ('typeMayBeDate').
 --
 -- Every other defining occurrence of the name counts, whatever its type, because its types are not
 -- read. They are found by walking every module (@toList@ over the 'Module' gives each 'Resolved' in it,
@@ -793,9 +798,9 @@ data AtomDates
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
     -- operands of the operator itself (the leaves of the ladder, in 'compareOp'), unless the
-    -- file or a module it imports defines something of that operator's name that is not the
-    -- calendar's order and whose two parameters may both be dates, which is refused with "this
-    -- file defines its own order of dates" ('ownDateOrders')
+    -- file or a module it imports defines anything of that operator's name but the calendar
+    -- comparison or a top-level rule of two parameters one of which cannot be a date, which is
+    -- refused with "this file defines its own order of dates" ('ownDateOrders')
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
