@@ -21,8 +21,8 @@
 -- [witnessed] some input realises it, found among a fixed set of candidates
 --   and confirmed by the evaluator, which also gives the decision's answer
 --   there;
--- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@
---   else @PATH@) proved;
+-- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@,
+--   else beside this program, else @PATH@) proved;
 -- [undecided] neither, with the reason: no solver, a timeout, a solver
 --   answer of @unknown@, an input the evaluator could not run.
 --

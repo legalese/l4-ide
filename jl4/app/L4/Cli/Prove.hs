@@ -23,7 +23,8 @@
 -- it does not.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library (R-V6):
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
+-- @Z3_EXE@ if set, else the @z3@ in the folder that holds this program, else
+-- @z3@ on @PATH@ ('locateSolver'). A missing solver is a named failure,
 -- because the verdicts were the thing asked for.
 --
 -- Where z3 gives no answer (a timeout, a failure to start, or its own
