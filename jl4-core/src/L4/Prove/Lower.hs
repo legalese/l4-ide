@@ -226,7 +226,8 @@ libraryDatesOf decides = Set.fromList
 
 -- | The names of the operators that 'carameliseNode' reads back ('readBackOperator') of which the
 -- modules of the environment define something that is not harmless: where one is, the ladder
--- diagram's read-back nodes of that operator are refused wherever a date is read ('refuseOwnOperator').
+-- diagram's read-back nodes of that operator are refused where a date is read, in the places that
+-- 'refuseOwnOperator' lists.
 --
 -- For the four orders (@__GEQ__@, @__LEQ__@, @__LT__@, @__GT__@) and @__EQUALS__@, which the lowering
 -- reads at the sort of dates, a defining occurrence of the name is harmless only if it is a top-level
@@ -555,8 +556,8 @@ data LState = LState
     -- of 'lowerAtoms' by its caller: 'lsNoDates', 'lsNoDays'.)
   , lsReadBack  :: !Bool
     -- ^ the expressions are those that the ladder diagram read back ('AtomsReadBack'),
-    -- in which a call of an operator of any definition is the built-in's node
-    -- ('refuseOwnOperator')
+    -- in which a call of an operator of any definition is the built-in's node, which
+    -- 'refuseOwnOperator' refuses where it is lowered through 'lowerExpr' and at the places it lists
   , lsInstKeys  :: !(Map InstInfo Unique)
     -- ^ the datatype of each instance of a type that takes a parameter, by what it is
   , lsInstOf    :: !(Map Unique InstInfo)
@@ -826,7 +827,8 @@ data AtomDates
     -- refused where the file or a module it imports defines the operator's name harmfully
     -- ('ownOperators': for an order or @__EQUALS__@ as anything but the calendar comparison or a
     -- top-level rule of two parameters one of which cannot be a date, for the others as anything
-    -- but a top-level definition), and a date is read ('refuseOwnOperator')
+    -- but a top-level definition), and a date is read, where the node is lowered through 'lowerExpr'
+    -- and at the places that 'refuseOwnOperator' lists
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
     -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
@@ -843,8 +845,9 @@ data AtomForm
     -- ^ the leaves of the ladder diagram, which reads a call of an operator back as the built-in's
     -- node by its raw name ('carameliseNode', 'readBackOperator'), whichever definition the checker
     -- chose. Where a date is read, and the file or a module it imports defines one of those names
-    -- that is harmful ('ownOperators'), each such node is refused ('refuseOwnOperator'), since
-    -- which definition it was is forgotten.
+    -- that is harmful ('ownOperators'), such a node is refused ('refuseOwnOperator': where it is
+    -- lowered through 'lowerExpr', and at the places that it lists), since which definition it was
+    -- is forgotten.
   deriving stock (Eq, Show)
 
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
@@ -1584,7 +1587,8 @@ positiveIntegerConstant env = go (8 :: Int)
               go (left - 1) body
         _ -> Nothing
 
--- | The two sides and the divisor of a quotient whose divisor is such a number.
+-- | The two sides and the divisor of a quotient whose divisor is such a number. It matches a read-back
+-- node itself, so its caller guards it ('guardReadBack').
 quotientByConstant :: ProveEnv -> Expr Resolved -> Maybe (Expr Resolved, Expr Resolved, Integer)
 quotientByConstant env = \case
   DividedBy _ a b -> withConstant a b
@@ -1993,7 +1997,7 @@ universeOf e = e : concatMap universeOf (toListOf (gplate @(Expr Resolved)) e)
 lowerExpr :: ProveEnv -> Ctx -> Expr Resolved -> L Term
 lowerExpr env cx e = do
   charge 1
-  for_ (readBackOperator e) (refuseOwnOperator env)
+  guardReadBack env e
   lowerNode env cx e
 
 -- | The operator whose name 'carameliseNode' reads a call back as this node of ('isBuiltinBinary',
@@ -2017,15 +2021,35 @@ readBackOperator = \case
   Not {}       -> Just "__NOT__"
   _            -> Nothing
 
+-- | The refusal for a node that is read back ('refuseOwnOperator'), named by its constructor. Every
+-- place that matches such a node and lowers what is below it by itself, instead of lowering the node
+-- through 'lowerExpr', must call this on the node first; the sites are listed in
+-- 'refuseOwnOperator'.
+guardReadBack :: ProveEnv -> Expr Resolved -> L ()
+guardReadBack env e = for_ (readBackOperator e) (refuseOwnOperator env)
+
 -- | The ladder diagram reads a call of one of the operators of 'readBackOperator' back as the
 -- built-in's node by its raw name ('carameliseNode'), whichever definition the checker chose,
 -- and forgets which it was. Where a date is read, and the file defines something of that name
--- that is not harmless ('ownOperators'), a node of it is refused: here, at the top of the
--- lowering of every expression, so that no branch of any of them is missed (a local order of
--- numbers would otherwise be read as the calendar's where it is applied to two day numbers, and a
--- local @__PLUS__@ as the built-in sum). A script that reaches no date is what it was ('lsDates',
--- which the second pass starts with where the first reached a date), and so are the rungs as the
--- checker wrote them ('AtomsAsWritten'), where a call is the call of the definition chosen.
+-- that is not harmless ('ownOperators'), a node of it is refused.
+--
+-- What this guarantees is stated by where it is made: in 'lowerExpr', for every expression that is
+-- lowered as an expression (a node is dispatched in 'lowerNode', which only 'lowerExpr' calls), and in
+-- each place that matches a read-back node itself and lowers what is below it without lowering the node,
+-- through 'guardReadBack'. Those places are all the matches on the constructors of 'readBackOperator'
+-- outside 'lowerNode' that were found by reading every one in this module (2026-12-19):
+--
+-- * 'quotientByConstant', for the argument of FLOOR in 'lowerBuiltin', which lowers the two sides of
+--   the quotient itself: guarded there;
+-- * the table of built-in operators and the case of @NOT@ in 'lowerBuiltin', which build the node
+--   and lower it through 'lowerExpr';
+-- * 'ownOperators' ('comparison'), which reads the body of a definition and lowers nothing;
+-- * 'exactValue', which builds a node to print a model value and lowers nothing.
+--
+-- A match added later that lowers the operands of such a node itself is not covered by this.
+-- A script that reaches no date is what it was ('lsDates', which the second pass starts with where the
+-- first reached a date), and so are the rungs as the checker wrote them ('AtomsAsWritten'), where a
+-- call is the call of the definition chosen.
 -- (Decided by Claude 2026-12-19, pending Meng's review: the refusal is conservative, and covers a
 -- node that was not read back but sits in the body of a rule that a read-back leaf calls.)
 refuseOwnOperator :: ProveEnv -> Text -> L ()
@@ -2694,6 +2718,9 @@ lowerApp env cx r args
         case quotientByConstant env x of
           -- in the Ints where the script reaches a date ('positiveIntegerConstant')
           Just (a, b, k) | dates -> do
+            -- the quotient is matched here and its sides lowered here, so the node is not lowered
+            -- by 'lowerExpr': it is guarded as the node it is ('guardReadBack')
+            guardReadBack env (DividedBy emptyAnno a b)
             ta <- realArg a; tb <- realArg b
             pure (term (SList [Atom "to_real", SList [Atom "div", SList [Atom "to_int", ta.val], intLit k]])
                        (sAnd [ta.def, tb.def, SList [Atom "not", SList [Atom "=", tb.val, realLit 0]]]) SReal)

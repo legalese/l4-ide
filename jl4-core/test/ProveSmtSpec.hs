@@ -423,6 +423,45 @@ spec = describe "L4.Prove.Smt" $ do
       readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x PLUS 1 GREATER THAN 5 AND x LESS THAN 3" ] <> local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10"))
         >>= (`shouldBe` "lowered")
 
+    -- The one place that matches a read-back node and lowers its sides itself, instead of lowering the node: the quotient inside FLOOR
+    -- (`quotientByConstant`), where the divisor is a whole number or a name for one and a date is read. A local `__DIVIDE__` is refused there
+    -- as well (decided by Claude 2026-12-19, pending Meng's review); CEILING and a divisor that is not a constant are lowered through the node.
+    it "refuses a local quotient inside FLOOR, the one place that lowers a read-back node's sides itself, where a date is read" $ do
+      let header = [ "GIVEN d IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN" ]
+          four = [ "GIVETH A NUMBER", "`four` MEANS 4", "" ]
+          local = [ "  WHERE", "    GIVEN a IS A NUMBER", "          b IS A NUMBER", "    GIVETH A NUMBER", "    `__DIVIDE__` a b MEANS a TIMES b" ]
+          program imports preamble condition definition = Text.unlines (map ("IMPORT " <>) imports <> preamble <> header <> [ "`ordered` d x MEANS " <> condition ] <> definition)
+          floorOf divisor = "FLOOR (DATE_YEAR d DIVIDED BY " <> divisor <> ") EQUALS 500 AND DATE_YEAR d LESS THAN 1000"
+          letOf body = "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " <> body
+          cases :: [(String, Text.Text, [Text.Text], [Text.Text])]
+          cases =
+            [ ("a local in a WHERE, a whole-number divisor", floorOf "4", [], local)
+            , ("a function that a LET binds, a whole-number divisor", letOf (floorOf "4"), [], [])
+            , ("a local in a WHERE, a name for a whole number as the divisor", floorOf "`four`", four, local)
+            , ("a local in a WHERE, with the library's order of dates also read", floorOf "4" <> " AND d AT LEAST d", [], local)
+            , ("a local in a WHERE, CEILING (through the node)", "CEILING (DATE_YEAR d DIVIDED BY 4) EQUALS 500 AND DATE_YEAR d LESS THAN 1000", [], local)
+            , ("a local in a WHERE, a divisor that is not a constant (through the node)", floorOf "x", [], local)
+            ]
+          readBack form src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+      forM_ cases \(what, condition, preamble, definition) -> do
+        let imports = [ "daydate" | "d AT LEAST d" `Text.isInfixOf` condition ]
+        got <- readBack AtomsReadBack (program imports preamble condition definition)
+        (what, got) `shouldBe` (what, "out of fragment: this file defines its own `__DIVIDE__`")
+        -- without the local definition the same is read
+        without <- readBack AtomsReadBack (program imports preamble (Text.replace "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " "" condition) [])
+        (what, without) `shouldBe` (what, "lowered")
+      -- the quotient is written in the Ints, which is what the site is for: the script says so
+      (env, params, cs) <- decisionOf (program [] [] (floorOf "4") []) "ordered"
+      case lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs) of
+        Right sp -> sp.asScript (replicate (length cs) True) `shouldSatisfy` Text.isInfixOf "div"
+        Left why -> expectationFailure (Text.unpack why)
+      -- the rungs as the checker wrote them are not read back: a local `__DIVIDE__` is not refused as one
+      (envW, paramsW, csW) <- decisionOf (program [] [] (floorOf "4") local) "ordered"
+      either id (const "lowered") (lowerAtoms envW AtomsReadDates AtomsAsWritten paramsW csW)
+        `shouldNotBe` "out of fragment: this file defines its own `__DIVIDE__`"
+
     -- A top-level definition of one of those names is left alone, as the libraries' are: a file that imports a library, or each of them
     -- alone, still reads the leaves of a date (decided by Claude 2026-12-19, pending Meng's review).
     it "reads the leaves of a date, for each operator, in a file that imports the libraries" $ do
