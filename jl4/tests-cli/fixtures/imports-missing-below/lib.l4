@@ -1,0 +1,10 @@
+-- smucclaw/l4-ide#1025: a module whose only error is an IMPORT that finds no
+-- module, and which reads nothing from it. The files that import this one
+-- are still evaluated.
+IMPORT nosuchmodule
+
+`the answer` MEANS 42
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `lib agrees` x IF x
