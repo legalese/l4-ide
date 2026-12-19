@@ -6,7 +6,7 @@ The shape of the change is the second part of the review of legalese/l4-ide#738 
 This page describes what `main` has, and what #783 adds.
 The "ASSUMEs" bullets below, which are the second half of the review's section 4, are in #783 only.
 
-Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the two schema generators (`jl4-core/src/L4/FunctionSchema.hs`, `jl4-core/src/L4/JsonSchema.hs`), the editor's rule `ExportCheck` (`jl4-lsp/src/LSP/L4/Rules.hs`), the commands `l4 check`, `l4 deploy` and `l4 batch`, `jl4-schema`, `jl4-mlir`, `l4_check` and the web editor's transport, the sidebar's list of exports, and the deploy gate in `jl4-service/src/Compiler.hs`.
+Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the two schema generators (`jl4-core/src/L4/FunctionSchema.hs`, `jl4-core/src/L4/JsonSchema.hs`), the editor's rule `ExportCheck` (`jl4-lsp/src/LSP/L4/Rules.hs`), the editor's deploy-preview lens (`deployableExports`, `jl4-lsp/src/LSP/L4/Actions.hs`), the commands `l4 check`, `l4 deploy` and `l4 batch`, `jl4-schema`, `jl4-mlir`, `l4_check` and the web editor's transport, the sidebar's list of exports, and the deploy gate in `jl4-service/src/Compiler.hs`.
 
 ## What it does
 
@@ -110,6 +110,8 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
 - `jl4/examples/ok/export-unsendable-types.l4` and its goldens: one warning for each rule that cannot be sent (an `EVENT` input, an `EVENT` result, a `DEONTIC` result, a `MAYBE` of a `DEONTIC` result, a function input), one warning for the `GIVEN` with no written type, and nothing for the rule that publishes and the rule that only builds an `EVENT` in its body. It is in `ok/` because `l4 check` passes it.
   The golden harness (`jl4/tests/Main.hs`) prints the export warnings after the type-check errors, with the prefix `[export warning]`, and the `#EVAL` of the refused `MAYBE` of a `DEONTIC` at the end of the file still has its result there.
 - `jl4-lsp/test/DiagnosticCodesSpec.hs`: `exportSource` has one `@export` for each kind of finding, now including one that reaches an `ASSUME` through a helper (`check/export-reaches-assume`).
+- `jl4-lsp/test/ConsiderLadderSpec.hs`: the editor offers no "Show deploy preview" for an `@export` that reaches an `ASSUME` through a rule of an imported file, or through a rule of its own file, as the deploy leaves such an export out, and offers it for one that reads an `ASSUME` of its own file itself (`deployableExports` asks `checkExports` for the exports that a deploy would publish).
+  With `checkExports` given no imported modules, the test fails: the export that reaches `rate` through the imported rule keeps its preview (measured on 2026-12-19).
 - `jl4/examples/ok/export-assume-reach.l4` and its goldens: the warning for the rule that reaches `rate` through a helper, nothing for the rule that reads it directly, and the `#EVAL` of a rule that reads none, which still runs.
 - `jl4/examples/ok/tests/desc.golden` and `pattern-matching-overloads-own-annotations.golden` gained the warning for a `GIVEN` with no written type.
 - `jl4/examples/legal/ceo-performance-award.l4`: its `@export` on a rule that returns a `DEONTIC` is as on `main`, and its golden now holds the warning for it; see the revisit note below.
