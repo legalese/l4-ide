@@ -81,13 +81,14 @@ logStdlibStandIns logger deployId l4Files =
 --
 -- When a module the import could have found differs from it only in capital
 -- letters, the line also carries a @hint@ field, the sentence the command line
--- prints (smucclaw/l4-ide#1080: every surface gives the hint). The modules it could have
--- found are the built-in stdlib's and the bundle's @.l4@ files in the two
--- folders the resolver probes for this importer: its own, and the session
--- root, which 'Jl4.typecheckAndEvalBundle' takes from the bundle's first
--- path. The importing file itself is never offered: @Foo.l4@ that writes
--- @IMPORT foo@ would otherwise be told to import itself. Lookups were always
--- exact here; only the hint is new.
+-- prints (smucclaw/l4-ide#1080). It is on the operator's log line only: the
+-- deploying client does not see it. The modules it could have found are the
+-- built-in stdlib's and the bundle's @.l4@ files in the two folders the
+-- resolver probes for this importer: its own, and the session root, which
+-- 'Jl4.typecheckAndEvalBundle' takes from the bundle's first path. The
+-- importing file itself is never offered: @Foo.l4@ that writes @IMPORT foo@
+-- would otherwise be told to import itself. Lookups were always exact here;
+-- only the hint is new.
 logUnresolvedImports :: Logger -> Text -> [FilePath] -> [(FilePath, Text)] -> IO ()
 logUnresolvedImports logger deployId bundlePaths unresolved =
   forM_ unresolved $ \(path, modName) ->

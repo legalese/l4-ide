@@ -29,7 +29,7 @@
 -- __Full case folding, and what the sentences claim.__
 -- Names are matched with full case folding ('Text.toCaseFold': @ß@ folds to
 -- @ss@, @ς@ to @σ@), because the default Mac disk ignores those differences
--- too. Measured 2026-11-21 on nye: on APFS (the internal disk), a folder
+-- too. Measured 2026-11-21 on a Mac: on APFS (the internal disk), a folder
 -- holding @straße.l4@ answers yes for @strasse.l4@, @STRASSE.l4@ and
 -- @STRAẞE.l4@, and one holding @οδος.l4@ answers yes for @οδοσ.l4@ and
 -- @ΟΔΟΣ.l4@; on HFS+ (an external volume) all five answer no. Matching by
