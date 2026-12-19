@@ -353,6 +353,7 @@ With the `WITHIN 1` of the examples above, each of these was measured to list Al
 - Both rules use the same function, with its inputs in a different order, `` `add` n 1 `` in `x` and `` `add` 1 n `` in `y`.
 
 For the last three, a function declared once at the top of the file and used in both rules, with its inputs in the same order, listed each duty once.
+For the first, no way of writing it that lists each duty once is known yet.
 
 ## Related pages
 
