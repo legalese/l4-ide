@@ -1,0 +1,71 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/prelude-imported.l4
+
+Decision `not before`  (prelude-imported.l4:7:1-13:42)
+  Inputs: d, e
+  Cover points (3):
+    c0  d AT LEAST e                                   prelude-imported.l4:11:3-12:6
+    c1  (DATE_YEAR OF d) EQUALS (DATE_YEAR OF e)       prelude-imported.l4:12:7-13:6
+    c2  (DATE_MONTH OF d) LESS THAN (DATE_MONTH OF e)  prelude-imported.l4:13:7-42
+
+  Buckets (8 combinations: 7 witnessed, 1 proved impossible, none undecided):
+    c0 c1 c2   status
+    F  F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 1900, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, -1, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, -1, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 0, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 0, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, -4, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+    F  F  T    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, e = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, e = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+    F  T  F    witnessed by 2 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+    F  T  T    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, e = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, e = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, e = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+    T  F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, e = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+    T  F  T    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 28, 2, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, e = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, e = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, e = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, e = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+    T  T  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000, e = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, e = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 0, e = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 0, e = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, e = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, e = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, e = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+    T  T  T    proved impossible: no input makes these conditions hold together
+
+Coverage: 1 decision covered (3 cover points, 8 buckets); 7 witnessed by 50 inputs, at most 8 per bucket; 1 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

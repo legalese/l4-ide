@@ -1,0 +1,13 @@
+-- A file that imports the prelude, which defines `__GEQ__` and the other three operators of order over
+-- MAYBE NUMBER, beside daydate, which defines them over DATE. The checker cannot have chosen the prelude's
+-- for two dates, so a leaf `d AT LEAST e` is read as the calendar's order, as in a file that does not import it.
+IMPORT prelude
+IMPORT daydate
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`not before` d e MEANS
+  d AT LEAST e
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e

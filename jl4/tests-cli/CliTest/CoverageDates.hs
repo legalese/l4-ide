@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-unrelated.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "prelude-imported.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-unrelated.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/prelude-imported.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -55,8 +55,8 @@ spec :: FilePath -> Spec
 spec bin = describe "l4 coverage, over a DATE" $ do
   describe "the report" $ do
     -- The status is part of the claim, so it is asserted, not assumed. Each report is that of the decisions the command asks for (every
-    -- decision of the file, but for `refuse.l4`, `own-order.l4` and `own-order-unrelated.l4`, whose overloads `__GEQ__` and
-    -- the others are decisions of the file and are left out), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
+    -- decision of the file, but for `refuse.l4`, `own-order.l4`, `own-order-forms.l4` and `own-order-unrelated.l4`, whose overloads
+    -- `__GEQ__` and the others are decisions of the file and are left out), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
     -- unless the report says otherwise below.
     it "covers a ladder over a date and a period written as two comparisons, with a witness at each boundary" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "ladder.l4"] (dir </> "expected/ladder.txt")
@@ -76,7 +76,7 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
     it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number read any way but the comparison of two dates" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
-    -- Where a file defines its own order of dates, the leaf of a ladder (`d AT LEAST e`, read back as the operator, the
+    -- Where a file defines its own order of dates as a top-level definition of two parameters, the leaf of a ladder (`d AT LEAST e`, read back as the operator, the
     -- overload forgotten) is not read as the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,
     -- `__LT__` and `__GT__` of the file, which compare the years alone: at 1 January and 1 June 2000 each differs
     -- from the calendar's order (checked 2026-12-19 with `l4 run` against the built-in day numbers), and so a
@@ -89,8 +89,25 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         , "--decision", "not in an earlier year, but an earlier month", "--decision", "not in a later year, but a later month"
         , dir </> "own-order.l4" ]
         (dir </> "expected/own-order.txt")
+    -- The same where the order is defined in a form other than a top-level definition of two parameters: a local of a WHERE,
+    -- a function that a LET binds, a top-level definition of no parameters whose value is a function, a function that a WHERE
+    -- binds (one for each operator; each differs from the calendar's order at 1 January and 1 June 2000, checked 2026-12-19
+    -- with `l4 run`). The leaf is refused, and the conditions as written are not covered either, because a local function or
+    -- a function value is refused by name, so each decision is not covered, and the report names why.
+    it "does not read the calendar's order of two dates where the file defines an order of its own as a local, a lambda or a function value" $
+      expectReport bin (ExitFailure 3)
+        [ "coverage", "--all"
+        , "--decision", "at least, a local of a WHERE", "--decision", "at most, a function that a LET binds"
+        , "--decision", "before, a top-level function value", "--decision", "after, a function that a WHERE binds"
+        , dir </> "own-order-forms.l4" ]
+        (dir </> "expected/own-order-forms.txt")
+    -- A definition of that name over something that cannot be a date, a record here, is not an order of dates, and the checker cannot have chosen
+    -- it for two of them, so the leaf is read as the calendar's.
     it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "own-order-unrelated.l4"] (dir </> "expected/own-order-unrelated.txt")
+    -- The prelude defines the four operators over MAYBE NUMBER (and `time` and `datetime` over TIME and DATETIME): a file that imports it is still read.
+    it "reads the order of two dates as the calendar's in a file that imports the prelude" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "not before", dir </> "prelude-imported.l4"] (dir </> "expected/prelude-imported.txt")
     it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
       expectReport bin (ExitFailure 3)
         [ "coverage", "--all", "--decision", "late by the date to use", "--decision", "late by no date at all"

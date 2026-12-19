@@ -47,10 +47,11 @@
 --   (@x /= 0 AND 10 / x > 2@ at @x = 0@): that input would land in no leaf
 --   bucket, and a cross over leaves that loses a reachable input is worse
 --   than a coarser model that keeps it. This is checked at the candidate
---   inputs only, and for one rung at a time: the rungs of a BRANCH are
---   evaluated as one list, which raises as a whole, so a guard in one arm and
---   a condition that raises in another is not seen, and an input that is not a
---   candidate is not seen. A bucket then reported 'Impossible' may be one that
+--   inputs only, and only where every rung has a value there: the rungs are
+--   evaluated as one list, which raises as a whole, so the check misses an
+--   input that is not a candidate, a guard and a condition that raises in
+--   different arms of a BRANCH, and a guard in one arm at an input where
+--   another arm raises. A bucket then reported 'Impossible' may be one that
 --   the decision answers at an input where a condition raises (found by an
 --   adversarial pass, 2026-12-19; not fixed: it would need an input where a
 --   condition is undefined and the decision still answers, which is a solver

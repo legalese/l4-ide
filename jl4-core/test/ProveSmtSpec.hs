@@ -167,6 +167,8 @@ spec = describe "L4.Prove.Smt" $ do
             ds -> expectationFailure ("expected one decision named " <> show name <> ", found " <> show (length ds)) >> fail "no decision"
         conjuncts = \case
           And _ a b -> conjuncts a <> conjuncts b
+          Where _ b _ -> conjuncts b
+          LetIn _ _ b -> conjuncts b
           e -> [e]
         atoms dates src name = do
           (env, params, cs) <- decisionOf src name
@@ -280,13 +282,50 @@ spec = describe "L4.Prove.Smt" $ do
         -- the library's order of dates, which is the calendar's, is read in the same form
         leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
           >>= (`shouldBe` "lowered")
-      -- an order of one's own for something that is not a date: the file's `__GEQ__` over a record
+      -- an order of one's own for something that is not a date: the file's `__GEQ__` over a record, which the checker cannot
+      -- have chosen for two dates, so the leaf is read as the calendar's
       leaves AtomsReadDates (Text.unlines
         [ "IMPORT daydate", "", "DECLARE Amount", "  HAS cents IS A NUMBER", ""
         , "GIVEN a IS A Amount", "      b IS A Amount", "GIVETH A BOOLEAN", "`__GEQ__` MEANS a's cents AT LEAST b's cents", ""
         , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
         , "`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1" ])
         >>= (`shouldBe` "lowered")
+      -- the prelude's four over @MAYBE NUMBER@ (and `time`'s and `datetime`'s over TIME and DATETIME) are such definitions too, and 52 of the
+      -- 61 corpus files with a date input import the prelude
+      leaves AtomsReadDates ("IMPORT prelude\nIMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1\n")
+        >>= (`shouldBe` "lowered")
+      leaves AtomsReadDates ("IMPORT daydate\nIMPORT time\nIMPORT datetime\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1\n")
+        >>= (`shouldBe` "lowered")
+
+    -- Any defining occurrence of the name, at any depth: the four forms a re-attack found that a scan of the top-level
+    -- definitions of two parameters missed (decided by Claude 2026-12-19, pending Meng's review). A name that a lambda or a
+    -- parameter binds is found the same way, but a file that has one cannot be checked at all where it uses the operator
+    -- (the checker reports the name ambiguous), so there is no example of it.
+    it "refuses the order of two dates read back as its operator where the name is defined as a local, a lambda or a function value" $ do
+      let header = [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN" ]
+          forms =
+            [ ( "a local of a WHERE"
+              , Text.unlines (header <>
+                  [ "`ordered` d e MEANS d AT LEAST e AND DATE_MONTH d EQUALS 1", "  WHERE", "    GIVEN a IS A DATE", "          b IS A DATE"
+                  , "    GIVETH A BOOLEAN", "    `__GEQ__` a b MEANS DATE_YEAR a AT LEAST DATE_YEAR b" ]) )
+            , ( "a function that a LET binds"
+              , Text.unlines (header <>
+                  [ "`ordered` d e MEANS", "  LET `__LEQ__` BE GIVEN a, b YIELD DATE_YEAR a AT MOST DATE_YEAR b"
+                  , "  IN d AT MOST e AND DATE_MONTH d EQUALS 1" ]) )
+            , ( "a top-level definition of no parameters whose value is a function"
+              , Text.unlines
+                  [ "GIVETH A FUNCTION FROM DATE AND DATE TO BOOLEAN"
+                  , "`__LT__` MEANS GIVEN a IS A DATE, b IS A DATE YIELD DATE_YEAR a LESS THAN DATE_YEAR b", ""
+                  , Text.unlines (header <> [ "`ordered` d e MEANS d LESS THAN e AND DATE_MONTH d EQUALS 1" ]) ] )
+            , ( "a function that a WHERE binds"
+              , Text.unlines (header <>
+                  [ "`ordered` d e MEANS d GREATER THAN e AND DATE_MONTH d EQUALS 1", "  WHERE"
+                  , "    `__GT__` MEANS GIVEN a, b YIELD DATE_YEAR a GREATER THAN DATE_YEAR b" ]) )
+            ]
+      forM_ forms \(what :: String, src) -> do
+        (env, params, cs) <- decisionOf src "ordered"
+        (what, either id (const "lowered") (lowerAtoms env AtomsReadDates params (map carameliseExpr cs)))
+          `shouldBe` (what, "out of fragment: this file defines its own order of dates")
 
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at

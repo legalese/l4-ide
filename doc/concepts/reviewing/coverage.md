@@ -165,9 +165,9 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A condition inside the _result_ of one arm is not a cover point.
 - **How many.**
   With _n_ cover points there are 2ⁿ buckets, and past twelve cover points the rule is covered by its conditions as written instead: the report says `AT RUNG LEVEL` and why, and the exit status is 3.
-  It does the same where a condition raises an error at an input that an earlier condition of the same rung already decides, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
+  It does the same where, at one of the candidate inputs at which every rung has a value, a condition raises an error where an earlier condition of its own rung already decides it, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
   A rung is one of the conditions as written that the rule branches on: the whole of an `AND` or `OR` chain, and each arm of a `BRANCH`.
-  That check is made at the candidate inputs only (see below), and for the conditions of one rung: a guard in one arm of a `BRANCH` and a condition that raises in another is not seen, and nor is an input that is not a candidate.
+  The check sees nothing else: the rungs are evaluated together, so it misses an input that is not a candidate (see below), a guard and a condition that raises in different arms of a `BRANCH`, and a guard in one arm at an input where another arm raises.
   A combination reported as proved impossible may then be answered by the rule at an input where a condition raises, which is a known limit (legalese/l4-ide#1126).
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
   The inputs come from a fixed set of candidates (each number the rule mentions, one either side of it, zero, both truth values, every option of a choice, and for a date the dates below), at most eight per bucket, so the witnesses among the candidates do not depend on which solver is installed; the proved impossible claims and the witnesses the solver finds do.
@@ -181,7 +181,9 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`.``
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
-  An overload `__GEQ__`, `__LEQ__`, `__LT__` or `__GT__` over two dates, defined in the file or in a module it imports, that does not compare the day numbers of its two parameters in order as the library's does (it may compare the years alone) is an order of dates of its own, and is not read as if it were the calendar's: a decision that compares two dates with that operator is covered by its conditions as written, and the report says that the file defines its own order of dates.
+  A definition of `__GEQ__`, `__LEQ__`, `__LT__` or `__GT__` in the file or in a module it imports, other than the library's own comparison of the day numbers of two dates and a rule of two parameters one of which cannot be a date (the prelude's, over `MAYBE NUMBER`, and those of `time` and `datetime` are such), may be an order of dates of its own (it may compare the years alone), and the report cannot tell which definition a comparison of two dates means.
+  That holds of a definition written in any other form: a local definition of a `WHERE`, or a function value (a rule of no parameters whose value is a function, or a function that a `WHERE` or a `LET` binds).
+  A decision that compares two dates with that operator is then not read as if it were the calendar's: it is covered by its conditions as written where those can be read, and the report says that the file defines its own order of dates; where they cannot, the decision is not covered, and the report names why.
 - **Proved impossible** is the solver's claim alone, and nothing else checks it.
 - **Undecided** is neither, with its reason, and is never counted as covered.
 - **An input that no condition reads** is tried at one value only.
