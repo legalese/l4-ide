@@ -2776,9 +2776,16 @@ lowerApp env cx r args
         case (wholeLiteral td.val, wholeLiteral tm.val, wholeLiteral ty.val) of
           (Just dn, Just mn, Just yn) -> modify \st -> st { lsDateLits = Set.insert (dn, mn, yn) st.lsDateLits }
           _ -> pure ()
-        -- it raises unless all three are whole numbers that make a date
+        -- it raises unless all three are whole numbers that make a date; three whole literals that make
+        -- one are defined, which is what 'validDate' says of them as the script's 'validFn' does, so that a
+        -- record that holds a date written out is not read cautiously ('lsCautious') for the sake of a
+        -- date that is there
+        let written = (,,) <$> wholeLiteral td.val <*> wholeLiteral tm.val <*> wholeLiteral ty.val
+            real = case written of
+              Just (dn, mn, yn) -> validDate dn mn yn && all ((== tru) . (.def)) [td, tm, ty]
+              Nothing -> False
         pure (term (SList [Atom dateMake, td.val, tm.val, ty.val])
-                   (sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
+                   (if real then tru else sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
     | [x] <- args, Just field <- lookup u [ (TC.dateDayUnique, dayField), (TC.dateMonthUnique, monthField), (TC.dateYearUnique, yearField) ] = do
         useDates
         t <- lowerExpr env cx x >>= asSort env SDate
