@@ -626,7 +626,7 @@ exportErrorCode :: ExportError -> Text
 exportErrorCode = \case
   ExportUnsendable _ _ site why -> unsendableCode site why
   ExportUntypedGiven{} -> "lint/export-untyped-given"
-  ExportAssumeReached{} -> "check/export-reaches-assume"
+  ExportAssumeReached{} -> "check/export-assume-reached"
  where
   unsendableCode site = \case
     UInField _ _ why -> unsendableCode site why

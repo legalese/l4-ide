@@ -307,7 +307,7 @@ spec = describe "diagnostic codes" do
         , "check/export-deontic-type"
         , "check/export-function-input"
         , "check/export-function-input"
-        , "check/export-reaches-assume"
+        , "check/export-assume-reached"
         , "lint/export-untyped-given"
         ]
 

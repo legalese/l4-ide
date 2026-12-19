@@ -1261,7 +1261,7 @@ GIVETH A BOOLEAN
 
 ---
 
-<a id="check-export-reaches-assume"></a>
+<a id="check-export-assume-reached"></a>
 
 ### An @export that reaches an ASSUME it cannot be given
 

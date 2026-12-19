@@ -678,7 +678,7 @@ spec = do
               ]
             ]
           fmap (map exportErrorCode) (exportProblemsIn (vfsFromList [("lib", lib)]) src)
-            `shouldBe` Right ["check/export-reaches-assume"]
+            `shouldBe` Right ["check/export-assume-reached"]
 
         it "are true when the body reads the ASSUME and a helper reads it too" $ do
           let src = Text.unlines
@@ -955,7 +955,7 @@ spec = do
               , advice "of a record type `R` whose field `g` is a function" "r"
               ]
             ]
-          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-reaches-assume"]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-assume-reached"]
 
         it "says the same of an EVENT" $ do
           let src = reachedThrough
