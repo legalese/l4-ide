@@ -35,11 +35,13 @@
 -- @CVC5_EXE@ if set, else @cvc5@ on @PATH@. A z3 that answers with output it
 -- cannot read is an encoding defect, and cvc5 is not asked. cvc5's answers
 -- are checked by the evaluator as z3's are; without it, the run is z3's
--- alone. The request's @solvers@ ('ProveConfig') choose the solvers and
--- their order.
+-- alone. The @solvers@ of 'ProveConfig' choose the solvers and their order:
+-- the @l4/prove@ request's own, or none given (z3, then cvc5) for a hover and
+-- for the Inspector.
 --
 -- Each evaluation, of a counterexample or at one of the up to 64 sample points
--- of a proof's check, is given the request's @timeout@ in seconds: one that
+-- of a proof's check, is given the @timeout@ of 'ProveConfig' in seconds (the
+-- @l4/prove@ request's, two for a hover, five for the Inspector): one that
 -- does not finish, or stops at a limit, is not an answer about the assertion.
 -- The evaluator runs in safe mode, so @FETCH@ and @POST@ make no request.
 --
@@ -483,7 +485,7 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
     Left why -> Left (Unknown why)
     Right ob -> case (duplicateDeclarations ob.obCommands, refusalsIn ob <> importedBinders ob) of
       -- a duplicate binder is shadowed silently by the solver, so it is a
-      -- defect in this command whatever the solver would answer
+      -- defect in this prover whatever the solver would answer
       (ds@(_ : _), _) -> Left (Defect ("the emitted script declares " <> Text.intercalate ", " ds <> " twice"))
       (_, why : _) -> Left (Unknown why)
       ([], []) -> Right ob
@@ -567,7 +569,8 @@ data Reply
   | GotSat [SExpr]     -- ^ the @get-value@ pairs
 
 -- | Read a solver's output. Strictness goes by the order asked, not by the
--- solver. The first solver asked, z3 unless @--solver@ says otherwise, is
+-- solver. The first solver asked, z3 unless the @solvers@ of 'ProveConfig'
+-- say otherwise, is
 -- read as strictly as z3 was before there was a second (smucclaw/l4-ide#1098):
 -- output it cannot read is an encoding defect. A solver asked second is
 -- asked only because the first gave no answer, so output from it that cannot
@@ -606,7 +609,7 @@ solve
 solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst []
  where
   -- Ask one solver; on no answer, the next, with the same script and the
-  -- whole --timeout. An obligation no solver answers is unknown for the
+  -- whole @timeout@ of 'ProveConfig'. An obligation no solver answers is unknown for the
   -- first solver's reason, and the report adds the others'.
   askSolver isFirst solver gaveUp = do
     out <- solver.solverRun cfg.timeout (scriptText mr ob)
@@ -671,7 +674,7 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
                        | otherwise -> mismatch ("says it raises there: " <> msg)
           -- Where the solver counted the assertion as undefined, say so: it is
           -- the known case when a record is read whole there, and a bug in this
-          -- command when it is not, and the row should let a reader tell which
+          -- prover when it is not, and the row should let a reader tell which
           -- to look for.
           EvTrue | Just SaysRaises <- says ->
                      Defect ("the solver counted the assertion as undefined at " <> showBinding shown
@@ -733,7 +736,8 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
   showPoint p = [ (quoteName fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- p ]
 
   -- Give each ASSUME its value (see 'bindAssumes'), then evaluate the
-  -- assertion's expression once against that module, for at most --timeout.
+  -- assertion's expression once against that module, for at most the
+  -- @timeout@ of 'ProveConfig'.
   evalAt binding = do
     let bound = bindAssumes (Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]) tc.module'
     mres <- timeout (cfg.timeout * 1000000)
@@ -746,7 +750,7 @@ solve cfg evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst [
         Reduction (Reduced (MkNF (ValBool False))) -> EvFalse
         -- Stuck on an ASSUME at a point where every ASSUME the lowering found
         -- has a value: the lowering missed an input. That is a defect in this
-        -- command, not an answer about the assertion, and not a raise.
+        -- prover, not an answer about the assertion, and not a raise.
         Reduction (Reduced (MkNF (ValAssumed a _))) -> EvOther (stuckOn ("`" <> nameToText (getOriginal a) <> "`"))
         Reduction (ReducedErrored (UserEvalException (Stuck (t :| _)))) -> EvOther (stuckOn (termName t))
         Reduction (ReducedUndetermined (t :| _)) -> EvOther (stuckOn (termName t))
