@@ -10526,6 +10526,7 @@ spec bin = do
         code `shouldBe` ExitFailure 1
         -- it says why: the imported file's parse error, which names that file
         (sout <> serr) `shouldSatisfy` ("helper.l4" `isInfixOf`)
+        (sout <> serr) `shouldSatisfy` ("parse/unexpected-PLUS" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
