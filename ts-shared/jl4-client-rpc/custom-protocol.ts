@@ -598,7 +598,8 @@ export interface ProveParams {
  *  refuse is refused with InvalidParams; a file with errors (or importing
  *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
 export interface AnalysisResult {
-  /** The report, as `l4 <analysis> --json` prints it. */
+  /** The report, as main's `l4 <analysis> --json` prints it; on unstable the
+   *  command's JSON has a shape of its own (D1 of legalese/l4-ide#1121). */
   report: unknown
   /** The same report as plain text. */
   text: string

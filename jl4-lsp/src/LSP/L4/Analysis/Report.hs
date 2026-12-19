@@ -5,7 +5,8 @@
 -- without it, so a script, a golden file, a model reading a tool result and a
 -- reader with no colour lose nothing. JSON is never coloured. When to colour
 -- a terminal is the CLI's to decide ("L4.Cli.Style"); the language server's
--- reports are always plain.
+-- reports are always plain. On unstable (D1 of legalese/l4-ide#1121) only the
+-- language server uses this module, and there is no "L4.Cli.Style".
 module LSP.L4.Analysis.Report
   ( -- * Style
     Style (..)

@@ -3,6 +3,9 @@
 -- @l4/prove@. Each runs the analysis the @l4@ command of the same name runs,
 -- on the file as the server has it (unsaved edits included), and answers with
 -- the command's JSON report and its text report, uncoloured.
+-- That is so on main. On unstable, since the sync of 2026-12-19 (D1 of
+-- legalese/l4-ide#1121), the @l4@ commands are a separate implementation
+-- with reports of their own, so "the command" below means main's.
 --
 -- The parameters are the command's options, named as JSON names them, and are
 -- held to the same bounds: a value the command would refuse is refused here,

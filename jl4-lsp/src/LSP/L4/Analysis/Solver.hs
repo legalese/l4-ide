@@ -1,5 +1,8 @@
 -- | The SMT solvers the analyses ask: found, started and read the same way by
--- the @l4@ commands and the language server.
+-- the @l4@ commands and the language server, on main. On unstable (D1 of
+-- legalese/l4-ide#1121) only the language server uses this module; the
+-- commands find z3 the same way (@findZ3@ in @L4.Cli.Prove@) but read no
+-- @Z3_MEMORY_MB@ and run a solver without @runBounded@.
 --
 -- A solver is a subprocess reading SMT-LIB2 text, never a library: z3
 -- (@Z3_EXE@ if set, else the z3 shipped beside this program, else @z3@ on
