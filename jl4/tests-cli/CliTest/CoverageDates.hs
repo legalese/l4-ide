@@ -103,8 +103,8 @@ spec bin = describe "l4 coverage, over a DATE" $ do
         (dir </> "expected/own-order-forms.txt")
     -- The same for a leaf that compares two dates by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`) and for
     -- EQUALS, which the ladder diagram also reads back by its name: a local order of numbers, and a local equality of dates or of numbers, are not
-    -- read as the calendar's (the five decisions each differ from the calendar's reading at 1 January and 1 June 2000 or 1 January 2001, checked
-    -- 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
+    -- read as the calendar's (the six decisions of the two fixtures each differ from the calendar's reading, the three of the order at 1 January 2000 and 1 January 2001 and
+    -- the three of the equality at 1 January and 1 June 2000, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
     it "does not read the order of two day numbers as the calendar's where the file defines a local order of numbers" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-order.l4"] (dir </> "expected/own-local-order.txt")
     it "does not read the equality of two dates as the calendar's where the file defines a local equality, of dates or of numbers" $

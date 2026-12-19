@@ -249,13 +249,15 @@ libraryDatesOf decides = Set.fromList
 --
 -- For the other operators (@__PLUS__@, @__MINUS__@, @__TIMES__@, @__DIVIDE__@, @__MODULO__@, @__AND__@,
 -- @__OR__@, @__IMPLIES__@, @__CONS__@, @__NOT__@) only a defining occurrence that is not a top-level
--- definition counts: the checker reports a top-level definition for the built-in sorts as ambiguous
--- with the built-in one, a top-level definition for anything else is lowered as the built-in's
--- node and refused there (arithmetic on a non-NUMBER, a non-BOOLEAN condition), and the libraries
--- define @__PLUS__@ and @__MINUS__@ over DATE and over @SET OF a@ at the top level.
+-- definition counts, and a top-level definition of any number of parameters is left alone: the
+-- checker reports a top-level definition for the built-in sorts as ambiguous with the built-in
+-- one, a top-level definition for anything else is lowered as the built-in's node and refused
+-- there (arithmetic on a non-NUMBER, a non-BOOLEAN condition), and the libraries define
+-- @__PLUS__@ and @__MINUS__@ over DATE and over @SET OF a@, and @__MINUS__@ over TIME, at the top level.
 --
--- Every other defining occurrence of the name counts, whatever its type, because its types are not
--- read. They are found by walking every module (@toList@ over the 'Module' gives each 'Resolved' in it,
+-- Every other defining occurrence of an order or of @__EQUALS__@ counts, whatever its type, because its
+-- types are not read, and so does one of any of the names that is not a top-level definition. They are
+-- found by walking every module (@toList@ over the 'Module' gives each 'Resolved' in it,
 -- and a 'Def' of one of the names is a defining occurrence), so it does not matter which form binds
 -- the name; a local of a WHERE or a LET, a lambda, a parameter and a pattern are each pinned in
 -- 'ProveSmtSpec'.

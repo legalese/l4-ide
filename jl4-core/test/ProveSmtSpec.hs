@@ -283,12 +283,12 @@ spec = describe "L4.Prove.Smt" $ do
         leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
           >>= (`shouldBe` "lowered")
 
-    -- Which definitions of the four operators make the leaf of two dates refused, and which do not (decided by Claude 2026-12-19,
+    -- Which definitions of the five operators make the leaf of two dates refused, and which do not (decided by Claude 2026-12-19,
     -- pending Meng's review). A definition counts when it is not the calendar comparison and may take two dates; the forms whose
     -- parameter types are not read (a local, a lambda, a parameter, a pattern) always count. A definition that cannot take two
     -- dates, such as the prelude's over MAYBE NUMBER, which 52 of the 61 files under jl4/examples that write IS A DATE import,
     -- does not, or no file that imports the prelude would have a date read. The cases are pinned in both directions, for each of
-    -- the four operators, so that neither the traversal (which finds a definition at any depth) nor the test of the types
+    -- the five operators, so that neither the traversal (which finds a definition at any depth) nor the test of the types
     -- (which lets the harmless ones pass) can be taken out unseen.
     it "pins the definitions that make an operator own against those that do not, for each of five operators" $ do
       let operators = [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN"), ("__EQUALS__", "EQUALS") ]
@@ -388,7 +388,7 @@ spec = describe "L4.Prove.Smt" $ do
 
     -- The same for every other operator that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
     -- `builtinUnaryFunctions`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the
-    -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a at the top level
+    -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a, and `__MINUS__` over TIME, at the top level
     -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines.
     it "refuses a read-back node of any other operator that the file defines as a local, where a date is read" $ do
       let local operand result name body =
