@@ -14,11 +14,21 @@ The `l4` command-line tool is the fastest way to validate and evaluate L4 files 
 
 ## Step 1: Get the Binary
 
-### Option A: From the VS Code extension
+### Option A: With the install script
+
+On macOS (Apple silicon) or Linux (x64 or arm64):
+
+```bash
+curl -fsSL https://legalese.com/l4/install.sh | sh
+```
+
+This installs `l4` and the `jl4-lsp` language server from the latest release into `~/.local/bin`. If that folder is not on your PATH, the script says so.
+
+### Option B: From the VS Code extension
 
 If you have the [L4 VS Code extension](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode) installed, it ships with a bundled `l4` binary and offers to put it on your PATH ("Install the L4 CLI? This lets you run `l4 run file.l4`, etc. from any terminal."). You can also trigger this any time with the **L4: Install L4 CLI** command from the command palette.
 
-### Option B: Build from source
+### Option C: Build from source
 
 Clone the [l4-ide repository](https://github.com/legalese/l4-ide) and build with Cabal (requires GHC 9.10.2 and Cabal 3.10+):
 

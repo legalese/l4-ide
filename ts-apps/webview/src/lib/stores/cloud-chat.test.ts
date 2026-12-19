@@ -246,6 +246,25 @@ describe('turns this webview did not start', () => {
       '',
       'and clause 5',
     ])
+    // The list is keyed on the id.
+    expect(new Set(c.turns.map((t) => t.id)).size).toBe(c.turns.length)
+  })
+
+  test('a replayed turn with two prompts gives each its own id', () => {
+    const c = conv()
+    for (const text of ['Check clause 4', 'and clause 5', 'and clause 6']) {
+      applyCloudEvent(c, {
+        type: 'user-message',
+        turnId: 't1',
+        text,
+        attachments: [],
+      })
+    }
+    expect(c.turns.map((t) => [t.id, t.content])).toEqual([
+      ['user:t1', 'Check clause 4'],
+      ['user:t1:1', 'and clause 5'],
+      ['user:t1:2', 'and clause 6'],
+    ])
   })
 
   test('ask-user returns the question', () => {

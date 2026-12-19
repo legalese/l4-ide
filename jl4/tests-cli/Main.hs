@@ -408,6 +408,20 @@ nlgLibraryWording    = fixtureDir </> "nlg-library-wording.l4"
 libraryAliasTwoTypes = fixtureDir </> "library-alias-two-types.l4"
 renderDeepNesting = fixtureDir </> "render-deep-nesting.l4"
 
+-- Which rule a HENCE or LEST belongs to (smucclaw/l4-ide#1068).
+lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest :: FilePath
+lestLayoutRepro = fixtureDir </> "lest-layout-1068.l4"
+lestLayoutFixture = fixtureDir </> "lest-layout.l4"
+lestLayoutHanging = fixtureDir </> "lest-layout-hanging.l4"
+lestLayoutHenceAfterLest = fixtureDir </> "lest-layout-hence-after-lest.l4"
+
+clauseLayoutOutside :: FilePath
+clauseLayoutOutside = fixtureDir </> "clause-layout-1074-outside.l4"
+
+clauseLayoutHeadline, clauseLayoutSecondLest :: FilePath
+clauseLayoutHeadline = fixtureDir </> "clause-layout-1074-headline.l4"
+clauseLayoutSecondLest = fixtureDir </> "clause-layout-1074-second-lest.l4"
+
 nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload :: FilePath
 nlgOwnerMain     = fixtureDir </> "nlg-owner-main.l4"
 nlgOwnerLib      = fixtureDir </> "nlg-owner-lib.l4"
@@ -736,6 +750,8 @@ main = do
        , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
+       , lestLayoutRepro, lestLayoutFixture, lestLayoutHanging, lestLayoutHenceAfterLest
+       , clauseLayoutHeadline, clauseLayoutSecondLest, clauseLayoutOutside
        , nlgPositionalMain, nlgPositionalLib
        , buildIdentityScript, buildIdentityPackageJson ]
        <> Prove.fixtures <> Verify.fixtures <> Coverage.fixtures <> Report.fixtures) \fp -> do
@@ -4569,6 +4585,90 @@ spec bin = do
           code `shouldBe` ExitSuccess
           sout `shouldSatisfy` ("[p] is shown" `isInfixOf`)
 
+  -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
+  -- belongs to. A nested rule keeps one written at its own clauses, and ends
+  -- at one written at the clauses of the rule it is nested in. Before, the
+  -- innermost open rule took it, with exit 0 everywhere. `l4 run` prints a
+  -- rule without brackets, so each case runs a #TRACE in which the Seller
+  -- delivers, and pins the rule left over whole: the Seller's LEST is gone
+  -- from it exactly when it was the Seller's. The fixtures are the same as on
+  -- unstable; where one has no such #TRACE, it is appended in a copy.
+  describe "HENCE and LEST belong to the rule whose clauses they line up with" $ do
+    let lastResult sout =
+          case [ unwords (words (unlines (takeWhile (not . null . words) rest)))
+               | ("Result:" : rest) <- tails (lines (filter (/= '\r') sout)) ] of
+            [] -> ""
+            results -> last results
+        residualOf args = do
+          Output code sout _ <- runL4 bin ("run" : args)
+          code `shouldBe` ExitSuccess
+          pure (lastResult sout)
+        residualAfterDelivery fixture contract =
+          withSystemTempDirectory "l4-lest-layout" \dir -> do
+            src <- readFile fixture
+            let file = dir </> takeFileName fixture
+            writeFile file (src <> "\n#TRACE " <> contract <> " AT 0 WITH\n  PARTY Seller DOES delivery AT 1\n")
+            residualOf [file]
+
+    it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
+      residualOf [lestLayoutRepro] >>= (`shouldBe`
+        "PARTY Buyer MUST payment EXACTLY 100 WITHIN 7 HENCE FULFILLED LEST PARTY Buyer MUST payment EXACTLY 120 WITHIN 14")
+
+    it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
+      residualAfterDelivery lestLayoutFixture "sameLine" >>= (`shouldBe`
+        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE FULFILLED")
+
+    it "chains a HENCE written at the nested rule's own clauses after that rule" $
+      residualAfterDelivery lestLayoutFixture "henceChain" >>= (`shouldBe`
+        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE PARTY Seller MUST delivery WITHIN 9")
+
+    it "keeps a nested rule's LEST at its own clauses when the outer rule's clauses hang right of them" $
+      residualAfterDelivery lestLayoutHanging "hanging" >>= (`shouldBe`
+        "PARTY Buyer MUST payment WITHIN 7 HENCE FULFILLED LEST BREACH BY Buyer")
+
+    it "so a missed delivery in that layout is the Seller's breach, not the Buyer's" $ do
+      Output code sout _ <- runL4 bin ["run", lestLayoutHanging]
+      code `shouldBe` ExitSuccess
+      unwords (words (filter (/= '\r') sout)) `shouldSatisfy`
+        ("surpassed the deadline of party Seller who had to do obligatory action MUST delivery" `isInfixOf`)
+
+    it "refuses a HENCE at the outer rule's clauses after its LEST, naming the rule" $ do
+      Output code _ serr <- runL4 bin ["check", lestLayoutHenceAfterLest]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This HENCE lines up with the clauses of the rule that starts with PARTY at line 8, column 3. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-after-lest" `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F2): on a rule's first line, a HENCE after its
+    -- LEST is that rule's, and the refusal names it; before, it named the
+    -- rule outside.
+    it "refuses a HENCE after the LEST on a nested rule's first line, naming that rule" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutHeadline]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This HENCE is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. It comes after that rule's LEST. Write HENCE before LEST. If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-after-lest" `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F1): a second LEST on a nested rule's first line
+    -- is that rule's, where before it went to the outer rule with exit 0.
+    it "refuses a second LEST on a nested rule's first line, naming that rule" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutSecondLest]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This LEST is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. That rule already has a LEST, and a rule has one. To give it to the rule that one is nested in, write it on a line of its own at column 3, in line with that rule's clauses." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/second-lest" `isInfixOf`)
+
+    -- smucclaw/l4-ide#1074 (F3): a LEST at column 1 belongs to no rule. This
+    -- file used to be accepted, with exit 0, and its LEST, meant for the
+    -- Seller, was the LEST of the Buyer's rule nested in the Seller's HENCE.
+    -- At the Seller's clauses it is the Seller's, with no brackets needed.
+    it "refuses a LEST left of its definition, naming the rule above it and where to write it" $ do
+      Output code _ serr <- runL4 bin ["check", clauseLayoutOutside]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') serr `shouldSatisfy`
+        ("This LEST is at column 1, so it does not belong to any rule. To make it the LEST of the rule that starts with PARTY at line 9, column 3, write it at column 3, in line with that rule's clauses." `isInfixOf`)
+      serr `shouldSatisfy` ("Code:     parse/hence-or-lest-belongs-to-no-rule" `isInfixOf`)
+
   describe "l4 batch" $ do
     it "streams one NDJSON row per input (default format)" $ do
       Output code sout _ <- runL4 bin ["batch", batchEligFixture, "--inputs", batchDataJson]
@@ -5347,6 +5447,36 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a number
+  -- literal has to print as the number it is. Printed through a Double, the
+  -- literal 0.1234567890123456789 comes back as 0.12345678901234568 and the rule
+  -- that matches it answers "long" with "status":"success" and no diagnostic.
+  -- The expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch prints a number literal exactly" $
+    it "keeps a decimal literal of nineteen digits" $
+      batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
+        `shouldReturn` String "other"
+
+  -- `l4 batch` runs the export for each case, as the service does, and leaves
+  -- out the module's directives, #TRACE among them. The fixture's trace fails,
+  -- a division by zero: a batch that ran it would give the trace's result ahead
+  -- of the export's, and "status":"error" and exit 1 for every case. The
+  -- expected answer is the fixture's own #EVAL under `l4 run`, alone.
+  describe "l4 batch leaves out a #TRACE" $
+    it "answers with the export's result only, whatever the trace gives" $
+      batchResults bin (fixtureDir </> "batch-trace.l4") (fixtureDir </> "batch-trace.json") "doubled"
+        `shouldReturn` [Number 42]
+
+  -- `l4 batch` re-prints the module and checks the printed text. A lambda
+  -- whose input has no written type, `GIVEN x YIELD x`, is given a type
+  -- variable by the checker, and a printer that wrote it out as `GIVEN x IS x5`
+  -- made the text fail the check: there is no x5. The expected answer is the
+  -- fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a lambda whose input has no written type" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-untyped-lambda.l4") (fixtureDir </> "batch-untyped-lambda.json") "passed through"
+        `shouldReturn` Number 42
+
   -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
   -- inside an AND has to print as source that parses. The expected answer is the
   -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
@@ -5779,6 +5909,24 @@ spec bin = do
 -- unless the row's status is @success@.
 batchAnswer :: FilePath -> FilePath -> FilePath -> String -> IO Value
 batchAnswer bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
+    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+
+-- | Like 'batchAnswer', but every result of the row, in the order of the
+-- output, so that a test can see there is no result besides the entry's.
+batchResults :: FilePath -> FilePath -> FilePath -> String -> IO [Value]
+batchResults bin file inputs entry = do
+  row <- batchRow bin file inputs entry
+  case objField row "output" of
+    Just (Array outs) -> pure [ r | o <- foldr (:) [] outs, Just r <- [objField o "result"] ]
+    other -> expectationFailure ("no output in batch row: " ++ show other) >> error "unreachable"
+
+-- | The first row of @l4 batch@ with one entry, once the run exited with
+-- success and the row's status is @success@.
+batchRow :: FilePath -> FilePath -> FilePath -> String -> IO Value
+batchRow bin file inputs entry = do
   Output code sout serr <- runL4 bin ["batch", file, "-i", inputs, "-e", entry]
   unless (code == ExitSuccess) $
     expectationFailure ("l4 batch exited " ++ show code ++ "\nstdout:\n" ++ sout ++ "\nstderr:\n" ++ serr)
@@ -5787,9 +5935,7 @@ batchAnswer bin file inputs entry = do
                       pure (eitherDecode (BSL8.pack l))
     []      -> expectationFailure "l4 batch printed no rows" >> error "unreachable"
   objField row "status" `shouldBe` Just (String "success")
-  case objField row "output" of
-    Just (Array outs) | (o : _) <- foldr (:) [] outs, Just r <- objField o "result" -> pure r
-    other -> expectationFailure ("no result in batch output: " ++ show other) >> error "unreachable"
+  pure row
 
 ----------------------------------------------------------------------------
 -- The line that names a build

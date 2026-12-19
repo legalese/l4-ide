@@ -13,6 +13,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Layout and syntax**
 
 - [Incorrect indentation](#incorrect-indentation)
+- [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
 - [Field access as an argument](#field-access-as-an-argument)
@@ -127,6 +128,50 @@ result a b c MEANS
 ```
 
 BRANCH takes the first condition that is TRUE, and OTHERWISE covers the rest. See [BRANCH](../control-flow/BRANCH.md).
+
+---
+
+<a id="parse-second-lest"></a>
+
+<a id="parse-second-hence"></a>
+
+<a id="parse-hence-after-lest"></a>
+
+<a id="parse-hence-or-lest-belongs-to-no-rule"></a>
+
+### A HENCE or LEST that no rule can take
+
+A `HENCE` or `LEST` belongs to the rule whose clauses it lines up with (see [Which rule a HENCE or LEST belongs to](../regulative/consequences.md#which-rule-a-hence-or-lest-belongs-to)). When that rule cannot take it, L4 names the rule and says where to write the keyword.
+
+| The message says                    | What to do                                                   |
+| ----------------------------------- | ------------------------------------------------------------ |
+| `so it does not belong to any rule` | Move the keyword to the column the message gives.            |
+| `already has a LEST` (or `HENCE`)   | A rule has one of each: move it to the rule it is meant for. |
+| `It comes after that rule's LEST`   | Write `HENCE` before `LEST`.                                 |
+
+```l4
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`sale` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 7
+LEST BREACH BY Seller
+```
+
+`This LEST is at column 1, so it does not belong to any rule. To make it the LEST of the rule that starts with PARTY at line 8, column 3, write it at column 3, in line with that rule's clauses.` Written as `  LEST BREACH BY Seller`, it is the Seller's.
+
+- If the message also says to put what follows `HENCE` in brackets, do that too, or the rule written there takes the keyword.
+- If the keyword's body is on the next line, move the body with it.
+- After an operator such as `RAND`, or in `f WITH x IS …`, the same mistake shows as a plain `unexpected …` error at or near that word.
 
 ---
 

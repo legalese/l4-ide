@@ -104,9 +104,9 @@ data GetImports = GetImports
   deriving anyclass (NFData, Hashable)
 
 -- | The modules a file imports, each with the range of its @IMPORT@, from a
--- first parse that needs no mixfix hints. Unlike 'GetImports', whose full parse
--- needs the hints of every imported module, this has an answer for a file in an
--- import cycle. An @IMPORT@ that resolves to no module is left out.
+-- first parse that needs no mixfix hints ('GetMixfixHintParse'). Unlike
+-- 'GetImports', whose full parse needs the hints of every imported module,
+-- this has an answer for a file in an import cycle. An @IMPORT@ that resolves to no module is left out.
 type instance RuleResult GetImportEdges = [(Maybe SrcRange, NormalizedUri)]
 data GetImportEdges = GetImportEdges
   deriving stock (Generic, Show, Eq)
@@ -114,6 +114,17 @@ data GetImportEdges = GetImportEdges
 
 type instance RuleResult GetMixfixRegistry = Parser.MixfixHintRegistry
 data GetMixfixRegistry = GetMixfixRegistry
+  deriving stock (Generic, Show, Eq)
+  deriving anyclass (NFData, Hashable)
+
+-- | A module's first parse, before the parser knows any mixfix rule's form
+-- ('Parser.execProgramParserForMixfixHints'). The module's own forms
+-- ('GetMixfixRegistry') and its imports ('GetImportEdges') are both read from
+-- it, so the walks over imports see every import of every module that has a
+-- full parse ('GetParsedAst'): when this parse fails there are no forms, and
+-- the full parse is then the plain parse this one tried first, which failed.
+type instance RuleResult GetMixfixHintParse = Module Name
+data GetMixfixHintParse = GetMixfixHintParse
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
@@ -1393,13 +1404,17 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
 
   -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
   -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixRegistry uri -> do
+  define shakeRecorder $ \GetMixfixHintParse uri -> do
     (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs ->
+    -- No diagnostics: 'GetParsedAst' reports a module that does not parse.
+    pure ([], either (const Nothing) Just (Parser.execProgramParserForMixfixHints uri contents tokens))
+
+  define shakeRecorder $ \GetMixfixRegistry uri -> do
+    use GetMixfixHintParse uri >>= \ case
+      Nothing ->
         -- If we can't parse at all, return empty registry
         pure ([], Just Parser.emptyMixfixHintRegistry)
-      Right (firstProg, _) -> do
+      Just firstProg -> do
         -- Get local mixfix hints from this module
         let localHints = Parser.buildMixfixHintRegistry firstProg
 
@@ -1430,10 +1445,9 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         pure ([], Just combinedHints)
 
   define shakeRecorder $ \GetImportEdges uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs -> pure ([], Just [])
-      Right (firstProg, _) -> do
+    use GetMixfixHintParse uri >>= \ case
+      Nothing -> pure ([], Just [])
+      Just firstProg -> do
         let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
             extractImport = \case
               Import _ (MkImport a n _) -> [(rangeOf a, n)]
