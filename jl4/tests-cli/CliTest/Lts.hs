@@ -16,11 +16,13 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, promissoryFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, promissoryFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
 promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
+-- the worked example on the reference page
+saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-example.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
 
 spec :: FilePath -> Spec
@@ -70,6 +72,14 @@ spec bin = describe "l4 lts" do
     code `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("`no subletting` — before anything has happened" `isInfixOf`)
     sout `shouldSatisfy` ("Tenant SHANT sublet — in force until 30 (30 from now)" `isInfixOf`)
+
+  it "lists the worked example on the reference page as the page shows it" do
+    (code, sout, _) <- l4 ["lts", saleFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("`sale contract` — after 1 event, the clock stands at 2" `isInfixOf`)
+    sout `shouldSatisfy` ("Buyer MUST payment OF 100 — due by 9 (7 from now)" `isInfixOf`)
+    sout `shouldSatisfy` ("Buyer does payment OF 100 now (at 2) → fulfilled" `isInfixOf`)
+    sout `shouldSatisfy` ("Next deadline: 9 (Buyer: payment OF 100)" `isInfixOf`)
 
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]

@@ -1,0 +1,268 @@
+# What is owed now: `l4 lts`
+
+You have a contract written in L4, and a record of what has happened so far: who did what, and when.
+The question a party asks at that point is not "what does the contract say" but:
+
+> **Given what has happened, what do I owe right now, what would discharge it, and what would put me in breach?**
+
+`l4 lts` answers that question as a plain list.
+It reads every `#TRACE` in a file (a trace is a contract plus the events that have happened to it, as taught in [Testing with #TRACE](README.md#testing-with-trace)) and for each one it prints:
+
+1. **where the contract stands**: still in progress, fulfilled, or breached;
+2. **what is owed now**: by whom, to do what, by when;
+3. **what would discharge it**: which act, done now, ends the contract fulfilled;
+4. **what would put someone in breach**: usually, the deadline passing;
+5. **what would move things along** without ending anything;
+6. **the next deadline**.
+
+Every one of those answers comes from **running the contract**.
+The list does not read the rule and guess what a `MUST` or a `SHANT` means.
+For each thing that could happen it appends that event to the trace, runs the whole contract again, and reports what came out.
+(The name, for the curious: the view it belongs to is the contract's "labelled transition system", its positions and the moves between them.
+This list is one rendering of it: one position, and the moves one step ahead of it.)
+
+## A worked example
+
+**Example file:** [lts-list-example.l4](lts-list-example.l4)
+
+A sale.
+The seller must deliver within three days.
+Once delivered, the buyer must pay 100 within seven days, and if the buyer misses that, a late price of 120 is owed within fourteen more.
+The seller delivered on day 2.
+
+```l4
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`sale contract` MEANS
+  PARTY Seller
+  MUST delivery
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST payment 100
+    WITHIN 7
+    LEST
+      PARTY Buyer
+      MUST payment 120
+      WITHIN 14
+  LEST BREACH BY Seller BECAUSE "late delivery"
+
+#TRACE `sale contract` AT 0 WITH
+  PARTY Seller DOES delivery AT 2
+```
+
+Run it:
+
+```bash
+l4 lts lts-list-example.l4
+```
+
+What comes back, exactly:
+
+```text
+`sale contract` — after 1 event, the clock stands at 2 (the #TRACE on line 23)
+    PARTY Seller DOES delivery AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Buyer MUST payment OF 100 — due by 9 (7 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Buyer does payment OF 100 now (at 2) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 9 (the clock reaches 10) → then:
+          · Buyer MUST payment 120 — due within 14 from now
+
+  Next deadline: 9 (Buyer: payment OF 100)
+```
+
+Reading it from the top:
+
+- **The heading** names the contract, counts the events, and says where the **contract clock** stands: the time of the last event as the file writes them, here day 2.
+  The machine does not sort events, so after events at day 5 and then day 3 the clock stands at day 3, and a countdown is counted from there.
+  A start or a stamp that the file writes as a name or a computed date, such as `AT Day (March 4 2025)`, is worked out by the evaluator, not read from the file; if it cannot be, the heading says the clock is not known here and no date is printed.
+  Every "due by" below is on that clock.
+  The events themselves are listed under it, as written in the file.
+- **Standing** is the short answer: _in progress_, _FULFILLED_, or _BREACHED_ with who and why.
+  If the contract could not be run, it says _could not be worked out_ with the reason.
+  An `ROR` all of whose alternatives are breached, or an `RAND` with such an `ROR` as one of its parts, which the evaluator has left as it is, is neither in progress nor breached: see [Limits](#limits).
+- **Owed now** is the list of obligations in force.
+  There is one: the buyer must pay 100, due by day 9.
+  That is 7 from now, because the seven days started when the seller delivered on day 2.
+  A permission (`MAY`) is listed as _open until_ its date and a prohibition (`SHANT`) as _in force until_ it, because neither is due.
+  The act is written as an event would write it: `payment OF 100` is the act `payment` with the amount 100.
+- **What would discharge it** lists the acts that, done now, end the contract fulfilled.
+  Paying 100 does.
+- **What would move things along** lists what changes the position without ending it.
+  Here, if nothing happens by day 9, the buyer is not yet in breach: the late-price clause takes over.
+  Its `WITHIN 14` counts from the event that revealed the miss, as [Deadlines and consequences](consequences.md#within) says of any rule that follows a missed deadline.
+  The list prints what would be owed after that ("then:").
+- There is no **What would put someone in breach** section, because in this position nothing does: the late-price clause catches the missed deadline.
+  In a position whose rule ends in `LEST BREACH`, the deadline passing does breach, and the section appears.
+- **Next deadline** is the soonest date anything is due, and whose it is.
+  It counts only the deadlines the list could confirm by running the contract past them.
+  If an obligation has a deadline the list could not work out, the line says so and names it, rather than quietly leaving it out.
+
+## The sections, and when each appears
+
+A section is printed only when it has something in it.
+The full set:
+
+| Section                               | What it lists                                                                                                                                                                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Owed now**                          | every obligation, permission and prohibition in force: who, `MUST`/`MAY`/`SHANT`, the act, and the date (due by, open until, or in force until). Also, marked as such, what is not in force but still part of the position: under `ROR`, an alternative that is `no longer available` |
+| **What would discharge it**           | an act that, done now, ends the contract fulfilled. Where the rule leaves a value to the party (`MUST pay amount`), this is a SET of acts, "with any `amount`", and the two lines under it say so and name the one act that was run to check it                                       |
+| **What would put someone in breach**  | an act, or a deadline passing, that ends the contract breached, with who is blamed and what they missed                                                                                                                                                                               |
+| **What would move things along**      | an act, or a deadline passing, that leads to a new position, and what would be owed there                                                                                                                                                                                             |
+| **What the contract would pass over** | an act the contract does not take: it is not the awaited act, not this party's to do, or its `PROVIDED` condition does not hold. Nothing changes                                                                                                                                      |
+| **What could not be tried**           | a shape the list can name but cannot run: see [Limits](#limits)                                                                                                                                                                                                                       |
+| **Next deadline**                     | the soonest due date among everything owed, and whose it is; any obligation whose deadline could not be confirmed is named on the same line                                                                                                                                           |
+
+The things the list tries are exactly the obligations' own acts (each one, done now by the party who owes it) and, for each distinct deadline, the clock running just past it with nothing happening.
+"Just past" is one unit past: contract time counts in whole units, so the clock reaches 4 to pass a deadline at 3, even when another deadline falls at 4, because a deadline is passed only when the clock is later than it.
+Only when two deadlines are less than a unit apart, which a contract whose numbers are whole does not have, does the clock go half-way to the next one, and a line can then read `the clock reaches 7.5`.
+That is what "what could happen" means here; it is not every conceivable event.
+
+## Acts the rule leaves open
+
+A rule often does not name the act exactly.
+`PARTY B MUST return` leaves the whole act to B.
+`MUST payment price PROVIDED price >= 20` leaves the price but tests it.
+In each case what discharges the obligation is not one act but a **set** of them, and that is what the list prints:
+
+```text
+  What would discharge it (the contract ends fulfilled):
+    - B does anything now (at 10) → fulfilled
+      this obligation's pattern matches any act by B: the rule binds `return` rather than naming an act
+      the verdict above is one act's, not the set's: `return` = delivery was replayed, and another member may end elsewhere
+```
+
+Three things are being said, and it is worth keeping them apart:
+
+1. **The set**: "anything", "with any `amount`", "with any `price` for which `price >= 20` holds".
+   This comes from the rule's own text: a name in that position is filled in by the event, and a `PROVIDED` condition that mentions it is the only thing that narrows it.
+2. **The verdict**: `→ fulfilled`.
+   This is the contract's own answer, and it is an answer about **one** act: the list picked a value, ran the whole trace again with that act appended, and reports what came back.
+3. **Which act that was**: the last line.
+   The value is never invented.
+   It is the other side of the condition when there is one (`price >= 20` gives 20), else the simplest value of the type the rule declares for that place (`0` for a number, the first choice of a `DECLARE … IS ONE OF`), else, for an act the rule leaves open entirely, an act the file's own `#TRACE` already writes.
+
+If the contract turns out not to take the act the list picked (a `PROVIDED price > 20` is not satisfied by 20), then nothing has been shown about the rest of the set, and the line moves to **What could not be tried** saying exactly that.
+The same happens when no value could be built at all.
+
+**The heading above the line is the verdict's, and the verdict is one act's.**
+That is what the last line means by "not the set's".
+The clearest case is a continuation that reads the value.
+`jl4/examples/ok/contracts.l4` writes `MUST payment price PROVIDED price >= 20 … HENCE (IF price = 20 THEN FULFILLED ELSE PARTY B MUST return WITHIN 10)`.
+Every price of 20 or more matches the rule, but only 20 discharges it, and a price of 21 leaves B owing `return`.
+None of that file's own traces stops at that point, so to see it, copy the file and give the copy a `#TRACE` whose only event is the delivery, and list that.
+The list runs 20, so the line sits under **What would discharge it**, truthfully about 20 and about nothing else in the set.
+The reach line says _this obligation's_ pattern, because that is the only rule it was read from; the list's other sections are where the rest of the position is.
+
+If you need the set's answer rather than one member's, write the members you care about as `#TRACE`s and read them.
+The list offers acts, and a trace is how you ask about a particular one.
+
+## Two rules side by side
+
+Under `RAND` and `ROR` the list shows each alternative that is still open.
+After the clock passes the tenant's deadline in `ROR`, the tenant's alternative is lost and the landlord's stands:
+
+```text
+`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 39)
+    WAITUNTIL OF 8
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+    - Landlord MUST repair — due by 10 (2 from now)
+```
+
+The lost alternative is listed under **Owed now**, marked `no longer available`, so that a reader sees that it was there and that the contract is not breached.
+Under `RAND` the same miss breaches the whole contract at once, and the list says so under **Standing**.
+
+The file is `jl4/examples/lts/compound.l4`.
+
+## `--steps`: what the contract did with each event
+
+The list is the future.
+`--steps` adds the past: one line for each time an obligation looked at an event, in the order the machine took them.
+
+```text
+  Steps, in order:
+    at 2: Seller does delivery at 2; Seller MUST — done; on to what follows
+    at 2: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+```
+
+Each line names the clock, the event, the party who owes the obligation, and what happened: the event was passed over (and why), the act was done and the contract moved on, or the deadline had passed.
+The clock on a line is the stamp of the event it looked at, except on a line where a deadline had passed, which carries the clock as it stood before that event: so a line "at 0: the clock runs to 8 …" can be followed by one at 8 for the same event.
+An event that reveals a missed deadline is taken by the obligation that missed it, and the rule that follows starts at that event's time without being offered it, as the last bullet of [Deadlines and consequences](consequences.md#within) says: "that event is not matched against it".
+
+## `--json`
+
+`l4 lts --json FILE` prints the same answers as JSON, one object per trace, for a program to read.
+Every kind of answer is a stable token in camelCase (`"kind": "owed"`, `"what": "partyMismatch"`), never a sentence, so that a program that switches on a token does not break when the wording of the text list is improved.
+Numbers on the contract clock are JSON numbers.
+`"format"` is the version of the shape; it changes only when a key or a token changes meaning.
+The step log appears under `"steps"` only with `--steps`.
+
+Every breach, wherever it appears, says what it names under `"names"` (a list of the failures) and which of them the other keys describe under `"anchor"` (its position in that list).
+A breach in this version of L4 names exactly one failure, so `"names"` has one entry and `"anchor"` is 0.
+Keys that belong to constructs this version of L4 does not have, such as a group of obligations that must all be met, are absent.
+`"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
+A position every alternative of which is breached has `"status": "allBreached"` under `"standing"`, with the breaches under `"alternatives"`, and a tick that leaves a position there is listed under `"breachingUnreduced"`.
+Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force; `lapsed` for an alternative of an `ROR` that is lost while the contract stands; `inBreach` for a breach; `unreduced` for a compound that cannot be met and that the evaluator left unreduced, with its breaches under `"alternatives"`; and `notStarted` for an alternative no event has reached, which a `#TRACE` of this L4 never holds.
+A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
+`"clock"` is `null` when the clock is not known here.
+
+## `--contract NAME`
+
+`l4 lts FILE --contract NAME` lists a rule at its outset, as if the file held `#TRACE NAME AT 0 WITH` with no events, instead of the file's own `#TRACE` directives.
+It is repeatable.
+The rule is a `MEANS` that takes no inputs, at the top level or under a `§` heading, and its name is written without backticks: `--contract "sale contract"` finds `` `sale contract` MEANS … ``.
+
+It refuses, and exits 1, when no rule has the name, when the rule is positively not a contract (a number, a text, a record), and when more than one rule has the name.
+In that case it lists each rule with the line it is defined on, because two sections may each define a rule of the same name, and the command does not guess which is meant.
+
+## Limits
+
+- **The list is the evaluator's answer for the acts and the ticks it tries, and for no others.**
+  It tries each obligation's own act and a clock tick past each deadline.
+  A position can allow other events.
+  An act or a tick the list reports as moving things along may be one the contract's own conditions would refuse in a longer run.
+- **A deadline written as a name or an expression is not known before the machine works it out.**
+  `WITHIN 7` is known at once.
+  `` WITHIN `the grace period` `` is worked out by the machine at the first event the obligation looks at.
+  Before that the obligation is listed under **What could not be tried** with the reason, and **Next deadline** names it as one whose deadline is not known here.
+  `jl4/examples/lts/named-deadline.l4` shows both positions.
+- **A tick that reveals no expiry is not reported as a deadline.**
+  The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
+  If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
+- **A compound of alternatives that are all breached may come back unreduced.**
+  The evaluator reduces an `ROR` whose alternatives are both missed deadlines to one breach, and leaves any other pair of breaches as it is; an `RAND` with such a pair as one of its parts is left too.
+  ``(PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent") ROR (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair")``, once both deadlines have passed, evaluates to a pair of breaches joined by `OR`, and `l4 run` prints exactly that.
+  The list does not reduce it, because that would be a second reading of the rule.
+  It says that every alternative is breached and that the evaluator has not reduced them to one breach, names each, and lists a tick that leaves a position there under **What would put someone in breach**.
+  It never calls such a position in progress, and never says the contract stands.
+  This is read of the whole contract, and only of it: a pair of lost alternatives beside a live one, in a larger `ROR`, is two alternatives that are no longer available, and the contract stands by the live one.
+  An `RAND` with a lost pair as one of its parts cannot be met either, and is read the same way, listing the pair; nothing is offered for it, because no act or tick changes it.
+  Decided by Claude 2026-12-19, pending Meng's review: that wording.
+- **Each candidate is a full run.**
+  A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.
+  Nothing is cached between them.
+- **Contract time is a number.**
+  A `#TRACE` starts at a number, and so does every instant the list prints.
+- **Only the rules this page describes are listed.**
+  `l4 lts` does not cover rules written with `EVERY` or `EACH`, a `BEFORE` window, an `AFTER` opening, a deadline anchored with `OF`, or a `GIVEN` written under a `§` heading; those are not part of the L4 this page describes.
+
+## Related pages
+
+- [Regulative rules](README.md), and [Testing with #TRACE](README.md#testing-with-trace)
+- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `RAND`, `ROR`
+- [EVENT](EVENT.md): events and `WAITUNTIL`
+- [DEONTIC](DEONTIC.md): the type of a rule
+- [The `l4` command line](../../tutorials/getting-started/l4-cli.md)
