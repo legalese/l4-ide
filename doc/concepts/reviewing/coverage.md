@@ -177,9 +177,16 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A date input is tried at 29 February 2000 and 1 January of year 0, then at the dates the rule writes as `DATE_FROM_DMY` of three whole numbers that make a date and the day before and the day after each of them, then at a fixed list about leap days, the ends of months and years, 1900 and 2000, and year 0 and the years before it.
   Where the rule writes no date that is 19 dates in all, so three date inputs have 6,859 combinations of candidates, and a rule is tried at 4,096 combinations at most.
   What is read is a date as an input, as a field of a record and in an option of a choice; `DATE_FROM_DMY`, `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`; and the order and the equality of two dates.
-  What is not read is a day number: `DATE_SERIAL`, which the days between two dates reach, other than where a rule compares two dates, and `DATE_FROM_SERIAL`, which the library's `Date` and `YMD` and a date some days after another reach.
+  A day number is read too: `DATE_SERIAL` and `DATE_FROM_SERIAL` wherever they stand, the library's `Date`, and the rules that are built on them, such as a date some days after another and the days between two dates.
+  A day number is read as `l4 prove` reads it, so the solver is held to the calendar: a date that it chooses is a real one, and the day number of a date and the date of a day number agree with the evaluator's.
+  A number that the solver chooses is shown as a number, and a date as `DATE_FROM_DMY`.
+  The library's `Date` rolls a day or a month outside the month on, as `l4 run` does: `Date 31 2 2023` is 3 March 2023, and a month below 2 is January.
+  The library's `YMD` is not read, because it has a `REFUSE` for a month or a day that does not exist, and a rule that reaches a `REFUSE` is not covered: the report says `out of fragment: this kind of expression`.
   The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
-  A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`.``
+  A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `TODAY`.``
+  Reading a day number makes some combinations slow for the solver, for example the month of the day after a date whose day is the 29th, in any year.
+  A combination that the solver does not decide within `--timeout` is reported undecided, with that reason, and is never counted as covered.
+  A month that the solver chooses beyond about a million, which is where the evaluator stops counting the months of the library's `Date`, is reported undecided with the words "an encoding defect", which here name the evaluator's limit.
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
   The report takes its conditions from a diagram that reads a call of an operator back as that operator only where the call is of the built-in that the checker chose, and not from the name alone (legalese/l4-ide#1133).
   A definition of the same name is a different function, whether it is a rule of the file, a local definition of a `WHERE` or a `LET`, a function that a lambda binds, or an overload from a library, and a call of it stays a call: the call is one condition, and it is lowered as any call is.
