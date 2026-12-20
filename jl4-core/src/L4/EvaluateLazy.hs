@@ -45,6 +45,7 @@ module L4.EvaluateLazy
 , prettyEvalDirectiveResultWithFields
 , datedOr
 , withNumberClock
+, agreedClock
 , prettyNotes
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
@@ -695,8 +696,14 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     -- clock stands ('numberTraceClock'; legalese/l4-ide#1135)
     NumberClock -> do
       clockAt <- case v' of
-        Reduction (Reduced nfv) -> numberTraceClock nfv
-        _                       -> pure Nothing
+        Reduction (Reduced nfv) -> numberTraceClock nfv >>= \ case
+          Nothing        -> pure Nothing
+          Just (Just c)  -> pure (Just c)
+          -- an obligation whose clock was not read, or parts that do not
+          -- agree on it: a trace with no event stands at its start, which
+          -- is what @l4 lts@ says of it too, and nothing else says a clock
+          Just Nothing   -> startOfTraceWithoutEvents env expr
+        _ -> pure Nothing
       pure ((\ c -> MkDatedDisplay Nothing (Just c) True) <$> clockAt, [], Nothing)
     DatedClock  -> do
       -- the unknown-step counter (C4) is put back once this block is done,
@@ -1497,32 +1504,72 @@ prettyEvalDirectiveValueWithFields _fields (Reduction o@(ReducedUndetermined _))
 prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = prettyLayoutNF fields v
 
 -- | Where a NUMBER trace's residual's clock stands (legalese/l4-ide#1135): the
--- latest of the clocks its obligations kept when the event stream ran out
+-- clock each obligation of the residual kept when the event stream ran out
 -- ('L4.EvaluateLazy.Machine.lifecycleClockUnique'), which is the stamp of the
--- last event an obligation looked at. Read without forcing anything, so the
--- run cannot change by being printed: a clock no event forced is not read,
--- and 'Nothing' is the answer, so a trace with no event at all prints none
--- (assumed, not ruled; the start is written on the directive's own line).
--- 'Nothing' too for a result that is not a residual of obligations.
-numberTraceClock :: NF -> Eval (Maybe Rational)
-numberTraceClock = \ case
+-- last event that obligation looked at, and which its @WITHIN@ and @AFTER@ now
+-- count from. Read without forcing anything, so the run cannot change by being
+-- printed: a clock no event forced is not read.
+--
+-- 'Nothing' for a result that is not a residual of obligations (a fulfilled
+-- contract, a breach, a number); @'Just' 'Nothing'@ for a residual whose
+-- clock is not one reading: an obligation whose clock was not read, or
+-- obligations that keep different clocks ('agreedClock'); @'Just' ('Just' t)@
+-- when every obligation stands at @t@.
+numberTraceClock :: NF -> Eval (Maybe (Maybe Rational))
+numberTraceClock nf = agreedClock <$> case nf of
   MkNF v -> go v
-  _      -> pure Nothing
+  _      -> pure []
   where
-    go :: Value NF -> Eval (Maybe Rational)
+    go :: Value NF -> Eval [Maybe Rational]
     go = \ case
-      ValObligation env _ _ _ _ _ _
-        | Just clockRef <- Map.lookup lifecycleClockUnique env ->
-            peekWHNF clockRef >>= pure . \ case
-              Just (ValNumber t) -> Just t
-              _                  -> Nothing
+      ValObligation env _ _ _ _ _ _ -> case Map.lookup lifecycleClockUnique env of
+        Just clockRef -> peekWHNF clockRef >>= pure . \ case
+          Just (ValNumber t) -> [Just t]
+          _                  -> [Nothing]
+        Nothing -> pure [Nothing]
       ValROp _ _ l r -> do
-        a <- either (const (pure Nothing)) go l
-        b <- either (const (pure Nothing)) go r
-        pure case catMaybes [a, b] of
-          [] -> Nothing
-          xs -> Just (maximum xs)
-      _ -> pure Nothing
+        a <- either (const (pure [])) go l
+        b <- either (const (pure [])) go r
+        pure (a <> b)
+      _ -> pure []
+
+-- | One reading of the clock from the clocks of a residual's obligations, one
+-- each: the clock they all stand at. A single line says where the clock
+-- stands, and the reader adds the @WITHIN@ printed beside each obligation to
+-- it, so it is said only when every obligation agrees on it; a residual whose
+-- obligations stand at different clocks, or one of whose clocks was not read,
+-- says none, which is the output a number trace had before legalese/l4-ide#1135.
+-- Every case measured agreed (a @RAND@ of a @LEST@ continuation and a live
+-- obligation, an @AFTER@ window not yet open, a @HENCE@ continuation, each
+-- with a tick after the event that entered it): @l4 lts@'s "due by" was the
+-- printed clock plus the printed @WITHIN@ for every part, as the test over
+-- @jl4/tests-cli/fixtures/number-trace-clock/clock-parts.l4@ reads. No case
+-- was found in which they disagree, so the refusal to say a clock for parts
+-- that do is a guard, tested here only on this function. 'Nothing' for no
+-- obligation at all.
+agreedClock :: [Maybe Rational] -> Maybe (Maybe Rational)
+agreedClock = \ case
+  [] -> Nothing
+  c@(Just _) : cs | all (== c) cs -> Just c
+  _ -> Just Nothing
+
+-- | The start of a number trace that has no event, as @l4 lts@ says it
+-- ("before anything has happened, the clock stands at 3"): the directive's
+-- start evaluated afresh, as 'datedStartSerial' does for a dated trace, once
+-- its event list has been evaluated afresh and found empty. 'Nothing' for a
+-- trace with an event, for a start that cannot be worked out and for any
+-- other expression, and the notes the evaluations raise are put back.
+startOfTraceWithoutEvents :: Environment -> Expr Resolved -> Eval (Maybe Rational)
+startOfTraceWithoutEvents env = \ case
+  e@(App _ f [_, _, evs]) | getUnique f == TypeCheck.evalContractUnique -> do
+    notesRef <- asks (.notes)
+    notes0   <- liftIO (readIORef notesRef)
+    r <- tryEval (runConfig (ForwardMachine env evs))
+    liftIO (writeIORef notesRef notes0)
+    case r of
+      Right ValNil -> datedStartSerial env e
+      _            -> pure Nothing
+  _ -> pure Nothing
 
 -- | A dated trace's residual for display (Time Units card U4, accepted by
 -- Meng 2026-12-02, D5 of its design): the same value, each obligation's

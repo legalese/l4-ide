@@ -2,8 +2,10 @@
 -- says where the clock stands beside it (legalese/l4-ide#1135, item 3 of
 -- Meng's ruling of 2026-12-15). One trace each for: after one event, after a
 -- wait, after two events (the later one is the clock), a fractional time, a
--- continuation, a trace with no event, a contract that was fulfilled and a
--- breach. The last three have no residual to date, so they print no clock.
+-- continuation, a trace with no event (it stands at its start, which is not
+-- 0 so that the line cannot be read as a default), a contract that was
+-- fulfilled and a breach. The last two have no residual, so they print no
+-- clock.
 DECLARE Party IS ONE OF P, Q
 DECLARE Act IS ONE OF x, y
 
@@ -37,8 +39,8 @@ GIVETH A DEONTIC Party Act
 #TRACE `x then y` AT 0 WITH
     PARTY P DOES x AT 3
 
--- no event at all: nothing has set the clock
-#TRACE px AT 0 WITH
+-- no event at all: the clock stands at the start
+#TRACE px AT 3 WITH
 
 -- fulfilled: nothing is left to count
 #TRACE px AT 0 WITH
