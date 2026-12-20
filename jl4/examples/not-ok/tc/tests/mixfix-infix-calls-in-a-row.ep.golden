@@ -1,0 +1,13 @@
+-- Two calls of rules that start and end with an input, one after the other,
+-- read two ways: no rule comes before another. The drafter is shown two of
+-- the readings and asked for brackets.
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `times` b MEANS a TIMES b
+
+#EVAL 1 `plus` 2 `plus` 3
+#EVAL 1 `plus` 2 `times` 3

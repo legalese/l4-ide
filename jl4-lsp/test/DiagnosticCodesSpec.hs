@@ -153,7 +153,8 @@ userText =
   , ("DECLARE Foo HAS `zzq a` `zzq b`\n", "parse/unexpected-identifier")
   , ("DECLARE \"zzq\"\n", "parse/unexpected-string")
   , ("DECLARE 98765\n", "parse/unexpected-number")
-  , ("DECIDE x IS 1 \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 WHERE \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 \"zzq\"\n", "check/unreadable-phrase")
   , ("DECIDE zzq IS \"zzq\n", "parse/unexpected-end-of-input")
   , ("DECIDE zzq IS 1 \\ 98765\n", "parse/syntax-error")
   ]

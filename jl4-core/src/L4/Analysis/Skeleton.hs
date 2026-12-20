@@ -419,8 +419,11 @@ mapFormula f = \case
 -- starts where its first operand does. A NOT starts at its keyword, the last
 -- NOT handed to its operand before the operand's own first word, or, for the
 -- NOT that @UNLESS@ stands for, which has no keyword, where its operand does.
--- Anything else starts at the first element of its own annotation that is not
--- a token handed down to it: an opening bracket, or a NOT and its optional OF.
+-- Anything else starts at the earliest element of its own annotation that is
+-- not a token handed down to it: an opening bracket, or a NOT and its optional
+-- OF. That is its first element, but for a call read from items in a row,
+-- which lists its function first wherever the function is written among its
+-- inputs.
 -- An operator whose first operand is written outside its own text (a
 -- parameter or a local definition's use, read through) starts where its own
 -- text does.
@@ -436,7 +439,9 @@ writtenStart e = case operands e of
           [] -> within inner
           keywords -> Just (last keywords)
   Just (operand : _) -> within (writtenStart operand)
-  _ -> listToMaybe (mapMaybe ownStart (getAnno e).payload)
+  _ -> case mapMaybe ownStart (getAnno e).payload of
+    [] -> Nothing
+    ps -> Just (minimum ps)
   where
     within inner = case (inner, rangeOf e) of
       (Just p, Just r) | p < r.start || p > r.end -> Just r.start

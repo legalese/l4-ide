@@ -1526,6 +1526,8 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
       Lam        _ _ body -> k False n a r body
       App        _ _ xs   -> chainList k n a r xs
       AppNamed   _ _ ns _ -> chainList k n a r [e' | MkNamedExpr _ _ e' <- ns]
+      -- A checked tree has no phrase: the checker read each into its calls.
+      Phrase     _ xs     -> chainList k n a r xs
       -- M5 slice 4A: IF branches are *force*-traceable — jl4-core's
       -- `simplifyEvalTrace` doesn't drop the taken-branch leaf even
       -- when it's a Lit (e.g. the `ELSE 0` in calculate-bonus's body).

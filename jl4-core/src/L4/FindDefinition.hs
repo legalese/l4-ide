@@ -4,7 +4,6 @@ module L4.FindDefinition where
 import Base
 import Control.Applicative ((<|>))
 import L4.Annotation
-import L4.Lexer (PosToken (..), TokenType (..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..), inRange)
 import L4.Syntax
 import L4.TypeCheck
@@ -34,20 +33,6 @@ findDefinition pos a = do
     isDefWithName _ _          = False
 
 -- | Where a name is written: its range and, for the name of a mixfix call,
--- each keyword after the first, which the name holds as a hidden cluster of
--- names ('L4.TypeCheck.keywordsOnName'). Its other hidden clusters, such as
--- an @\@nlg@ annotation, are not words of the name.
+-- each word after the first ('L4.TypeCheck.laterWordsOf').
 writtenAt :: Name -> [SrcRange]
-writtenAt n =
-  maybeToList (rangeOf n) <>
-    [ r
-    | AnnoCsn _ c <- (getAnno n).payload
-    , not (isCsnClusterVisible c)
-    , not (null c.payload.tokens)
-    , all (isName . (.payload)) c.payload.tokens
-    , Just r <- [c.payload.range]
-    ]
-  where
-    isName = \ case
-      TIdentifiers _ -> True
-      _ -> False
+writtenAt n = maybeToList (rangeOf n) <> laterWordsOf n

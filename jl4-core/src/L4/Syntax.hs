@@ -288,6 +288,12 @@ data Expr n =
   | Lam        Anno (GivenSig n) (Expr n)
   | App        Anno n [Expr n]
   | AppNamed   Anno n [NamedExpr n] (Maybe [Int]) -- we store the order of arguments during type checking
+  | Phrase     Anno [Expr n]
+    -- ^ Two or more items written one after another, as parsed: names,
+    -- literals, brackets and fields, and last perhaps a block such as @IF@.
+    -- Which names are words of mixfix rules, and so which calls the phrase
+    -- makes, depends on scope, so the type checker decides it
+    -- ('L4.TypeCheck.Phrase'). No checked expression is a 'Phrase'.
   | IfThenElse Anno (Expr n) (Expr n) (Expr n)
   | MultiWayIf Anno [GuardedExpr n] (Expr n)
   | Regulative Anno (Deonton n)

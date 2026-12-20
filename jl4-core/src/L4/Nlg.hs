@@ -767,6 +767,8 @@ instance Linearize (Expr Resolved) where
       , frame "where"
       , enumerate (punctuate ",") (spaced $ frame "and") (fmap lin es)
       ]
+    -- The checker resolves every phrase into calls; this reads one as written.
+    Phrase _ es -> hcat (fmap lin es)
     IfThenElse _ cond then' else' -> hcat
       [ frame "if"
       , lin cond

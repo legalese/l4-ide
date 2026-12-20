@@ -33,19 +33,6 @@ File: postfix-in-let-block.l4
 
 File: postfix-in-let-block.l4
   Hidden: no
-  Range: 14:6-14:28
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/not-a-function
-  Message:
-    You are trying to apply
-
-      radius (defined at postfix-in-let-block.l4:11:18-24) of type NUMBER
-
-    (which is not a function) to 1 argument here.
-
-File: postfix-in-let-block.l4
-  Hidden: no
   Range: 14:13-14:22
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -57,4 +44,4 @@ File: postfix-in-let-block.l4
 
     which I have inferred to be of type: 
 
-      squared10
+      FUNCTION FROM NUMBER TO NUMBER

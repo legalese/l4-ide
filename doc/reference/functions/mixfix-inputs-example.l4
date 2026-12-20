@@ -24,3 +24,17 @@ amount `kept between` minimum maximum MEANS
     `the highest award`
 
 #EVAL `the award`
+
+-- The lines of a call can also line up.
+`the capped award` MEANS
+  `the claimed amount`
+  `kept between` `the lowest award` `the highest award`
+
+#EVAL `the capped award`
+
+-- An input can be a call itself.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n `squared` MEANS n TIMES n
+
+#EVAL 60 `squared` `kept between` 100 5000   -- 3600

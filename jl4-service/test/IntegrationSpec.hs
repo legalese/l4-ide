@@ -208,6 +208,131 @@ spec = describe "integration" do
           assertSuccess resp \r ->
             Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
 
+  -- smucclaw/l4-ide#1025: `l4 run` and the editor do not evaluate a file whose
+  -- import has errors. The service deploys a bundle whose imported file's only
+  -- errors are names it reads and never declares, which 'Compiler' tolerates
+  -- ('isOutOfScope'), and it builds a deployed file's environment as it did
+  -- before, without the imported file. So a function that reads nothing from
+  -- that file is answered on the direct path, and the wrapper path, which a
+  -- `{}` for an input takes, must answer it too, not refuse what the direct
+  -- path answers.
+  --
+  -- A function that does read a name from the imported file is told, on both
+  -- paths, that the name is defined in a file that is not evaluated, and which
+  -- names that file reads and never declares ('notInScopeAnswer'). It used to
+  -- answer an internal error that the name is not in scope, which asks to be
+  -- reported as a bug. `l4 deploy` and the editor's Deploy refuse such a
+  -- bundle, so only one posted straight to `/deployments` reaches it.
+  describe "a function over an import whose only errors are names it reads and never declares (#1025)" do
+    let implicitBundle =
+          [ ("implicit_lib.l4", "`the answer` MEANS 42\n\n`the flag value` MEANS flag\n")
+          , ("implicit_main.l4", Text.unlines
+              [ "IMPORT implicit_lib.l4"
+              , ""
+              , "@export Whether b holds"
+              , "GIVEN b IS A BOOLEAN"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE holds IF b"
+              , ""
+              , "@export Whether b holds and the answer is 42"
+              , "GIVEN b IS A BOOLEAN"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE answered IF b AND `the answer` EQUALS 42"
+              ])
+          ]
+        call baseUrl mgr fn args =
+          evalFunction baseUrl mgr "implicit-import" fn
+            (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+        bothPaths = [ [ "b" Aeson..= True, "pad" Aeson..= False ], [ "b" Aeson..= True, "pad" Aeson..= Aeson.object [] ] ]
+
+    it "answers a function that reads nothing from the import alike on the direct path and on the wrapper path" do
+      withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          resp <- call baseUrl mgr "holds" args
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
+
+    it "tells a function that reads a name from the import which file is not evaluated, and why, on both paths" do
+      withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          resp <- call baseUrl mgr "answered" args
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`the answer` is defined in implicit_lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in implicit_lib.l4 and deploy again." )
+
+  -- The same tolerance in the deployed file itself: the deploy lists a name
+  -- the file reads and never declares as an input ('extractImplicitAssumeParams'),
+  -- but nothing binds a value to it, so a call that reaches it is told so, on
+  -- both paths, whatever value it gives. Such a file has no heap of its own
+  -- ('Rules.GetLazyEvaluationDependencies' needs its 'SuccessfulTypeCheck'), and
+  -- used to be called with no environment at all, so even a function that never
+  -- reaches the name answered an internal error for a name from a sound import;
+  -- it is evaluated on top of its imports now ('evaluateDeployedFile').
+  describe "a function in a file that reads a name it never declares (#1025)" do
+    let flagBundle =
+          [ ("sound_helper.l4", Text.unlines
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE `is big` IF n > 10"
+              ])
+          , ("flagged.l4", Text.unlines
+              [ "IMPORT sound_helper"
+              , ""
+              , "@export Whether the number is big"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE big IF `is big` threshold"
+              , ""
+              , "@export Whether the number is big while a standing flag holds"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE flagged IF `is big` threshold AND flag"
+              ])
+          ]
+        call baseUrl mgr fn args =
+          evalFunction baseUrl mgr "flagged-file" fn
+            (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+        bothPaths = [ [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= False ], [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= Aeson.object [] ] ]
+
+    it "answers a function that reads only a sound import, on both paths" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          resp <- call baseUrl mgr "big" args
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
+
+    it "tells a function that reads the undeclared name which name it is and where, on both paths, with or without a value for it" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ [ args <> flag | args <- bothPaths, flag <- [[], [ "flag" Aeson..= True ]] ] \args -> do
+          resp <- call baseUrl mgr "flagged" args
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`flag` is read in flagged.l4 and never declared, so it has no value, even when the call gives it one. Declare it in flagged.l4, as a GIVEN or an ASSUME, and deploy again." )
+
+    -- A library that sat on the service's host is not found ('bundleScope'),
+    -- and a name it declared is then one the file reads and never declares.
+    -- The service's WARN names the module, but the Logs page of Legalese Cloud
+    -- does not show that field, so the answer names it too.
+    it "names an IMPORT of the file that finds no module, where the name may have been meant to come from" do
+      let bundle =
+            [ ("main.l4", Text.unlines
+                [ "IMPORT sitelib"
+                , ""
+                , "@export The pay with the site's bonus"
+                , "GIVEN pay IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "DECIDE `pay with bonus` IS pay PLUS `site bonus`"
+                ])
+            ]
+      withServiceFromSources "missing-import" bundle \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "missing-import" "pay with bonus"
+          (Aeson.object [ "arguments" Aeson..= Aeson.object [ "pay" Aeson..= (1 :: Int) ] ])
+        answerOrError resp `shouldBe`
+          ( 422
+          , Left "`site bonus` is read in main.l4 and never declared, so it has no value, even when the call gives it one. main.l4 imports `sitelib`, which is neither a file of the deployment nor a module of the standard library. Add that module to the deployment, or declare it in main.l4, as a GIVEN or an ASSUME, and deploy again." )
+
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
       withServiceFromSources "maybe-null" [("maybe.l4", maybeParamJL4)] \baseUrl mgr -> do
@@ -2323,8 +2448,8 @@ spec = describe "integration" do
     it "lists an input the module never declared as it did before the restart" do
       -- The deploy turns a name the type checker finds out of scope into an
       -- input, from the type checker's errors, which a cache of the checked
-      -- module did not hold. (Calling `above` answers "flag is not in scope"
-      -- on a fresh deploy too, so only the listing is compared.)
+      -- module did not hold. (Calling `above` is told that `flag` is never
+      -- declared, on a fresh deploy too, so only the listing is compared.)
       let probe baseUrl mgr deployId =
             answerOf baseUrl deployId <$> httpGet mgr (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/above")
       (fresh, restarted) <- beforeAndAfterRestart "implicit-restart" [("flag.l4", implicitFlagJL4)] probe
@@ -5103,6 +5228,15 @@ assertSuccess resp check = do
     Nothing -> expectationFailure ("Failed to decode eval response: " <> show (responseBody resp))
     Just (SimpleResponse r) -> check r
     Just (SimpleError e) -> expectationFailure ("Evaluation error: " <> show e)
+
+-- | A call's status, and its answer or the message of its error.
+answerOrError :: Response LBS.ByteString -> (Int, Either Text FnLiteral)
+answerOrError resp =
+  ( statusCode' resp
+  , case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+      Just (SimpleResponse r) -> maybe (Left "no value") Right (Map.lookup "value" r.fnResult)
+      Just (SimpleError (InterpreterError msg)) -> Left msg
+      other -> Left ("not an answer: " <> Text.pack (show other)) )
 
 -- | Assert an evaluation stopped, with a message that names the given term.
 assertStopsOn :: Response LBS.ByteString -> Text -> IO ()

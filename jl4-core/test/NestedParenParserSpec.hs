@@ -45,7 +45,7 @@ import Base
 import Control.Exception (evaluate)
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import System.Timeout (timeout)
 import Test.Hspec
@@ -183,6 +183,11 @@ depthSpec =
 -- before MATRYOSHKA was fixed: @l4 ast@ at 21467cd84 on @unstable@. The first
 -- and third are the exception: @main@ has no @THE@ keyword and no bullet token,
 -- so its two long lists of expected tokens leave them out and end @or ||@.
+-- Since #1141 only the positions and the sixth message are still those: the
+-- lists of expected tokens are this parser's, which expects @AS@ and no longer
+-- lists @infix identifier@ or @mixfix keyword@, and after the first case's
+-- @tax@ no longer lists @(@, the literals or @identifier@. 'memoSpec' checks
+-- that each of these errors is the same with the memo on and off.
 errorSpec :: Spec
 errorSpec =
   describe "a nest of brackets in pattern position that fail both readings reports the error the parser always reported" $
@@ -211,14 +216,14 @@ brokenNests =
         ]
     , (9, 44)
     , "unexpected 's\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, or ||\n"
+        <> "expecting %, &&, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, GREATER, IMPLIES, LESS, MINUS, MODULO, OF, OR, PLUS, RAND, ROR, TIMES, UNLESS, WHERE, space token, or ||\n"
     )
   , ("WHEN (((EXACTLY 1 PLUS) z PLUS) w PLUS)", inWhen "(((EXACTLY 1 PLUS) z PLUS) w PLUS)", (3, 32), closeBracketExpected)
   , ( "WHEN (((x ,) z PLUS) w PLUS)"
     , inWhen "(((x ,) z PLUS) w PLUS)"
     , (3, 24)
     , "unexpected ,\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, or ||\n"
+        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, TIMES, UNLESS, WHERE, identifier, space token, or ||\n"
     )
   , ("WHEN (f ((g (1 PLUS) y PLUS)) x PLUS)", inWhen "(f ((g (1 PLUS) y PLUS)) x PLUS)", (3, 29), closeBracketExpected)
   , ("WHEN (f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", inWhen "(f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", (3, 31), closeBracketExpected)
@@ -237,7 +242,7 @@ brokenNests =
   where
     closeBracketExpected =
       "unexpected PLUS\n"
-        <> "expecting %, ), FOLLOWED, WHERE, infix identifier, mixfix keyword, or space token\n"
+        <> "expecting %, ), AS, FOLLOWED, WHERE, or space token\n"
 
 -- | The parser's memo ('L4.Parser.memoGroup') replays a bracketed group's
 -- first parse wherever the group is reached again. That is exact only while
@@ -324,7 +329,7 @@ memoSpec =
 -- @expected@. (The message starts with the offending source line.)
 failsWith :: Text -> (Int, Int) -> Text -> Expectation
 failsWith src at expected =
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Right _ -> expectationFailure "parsed, but should have failed"
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
@@ -350,8 +355,8 @@ memoChangesNothing src =
               <> "\nmemo off: " <> excerpt shownOff
   where
     uri = toNormalizedUri (Uri "file:///nested-paren-parser-spec")
-    memoOn = execProgramParserWithHintPass uri src
-    memoOff = execProgramParserWithHintPassUnmemoised uri src
+    memoOn = execProgramParser uri src
+    memoOff = execProgramParserUnmemoised uri src
     errors errs = unlines [show e.range <> "\n" <> T.unpack e.message | e <- toList errs]
 
 -- | Parse the module (both passes, as the tools do), force the whole syntax
@@ -359,9 +364,9 @@ memoChangesNothing src =
 parsesWithin :: Text -> Expectation
 parsesWithin src = do
   outcome <- timeout (budgetSeconds * 1000000) $ evaluate $ force $
-    case execProgramParserWithHintPass uri src of
+    case execProgramParser uri src of
       Left errs -> Left ("parse failed: " <> show errs)
-      Right (moduleAst, _hints, _warnings) ->
+      Right (moduleAst, _warnings) ->
         case exactprint moduleAst of
           Left err -> Left ("exactprint failed: " <> show err)
           Right printed
