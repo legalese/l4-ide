@@ -87,6 +87,8 @@ import { createCloudSessions } from './cloud/vscode-cloud.js'
 import { colorSettings } from './theme-colors.js'
 import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
+import { COMMONS_LINK_PATH } from './commons/commons-link.js'
+import { registerCommonsLinks } from './commons/open-commons-link.js'
 
 /***********************************************
      decode for RenderAsLadderInfo
@@ -657,8 +659,8 @@ export async function activate(context: ExtensionContext) {
   // only there: it carries a `code` the legalese.cloud login would take
   // for its own. `/cloud-session` is a link to a cloud session (e.g. a
   // "clone" button on a web page), handled by the cloud handlers, also
-  // registered further down. Everything else is the legalese.cloud login
-  // callback.
+  // registered further down. `/commons` opens a law from the Legalese
+  // Commons. Everything else is the legalese.cloud login callback.
   const mcpOAuthRef: {
     handleCallback: (uri: vscode.Uri) => Promise<McpOAuthCallbackResult>
   } = { handleCallback: async () => 'unknown' }
@@ -669,6 +671,10 @@ export async function activate(context: ExtensionContext) {
       earlyCloudLinks.push(uri)
     },
   }
+  const commonsLinks = registerCommonsLinks(context, (message) =>
+    outputChannel.appendLine(`[commons] ${message}`)
+  )
+  context.subscriptions.push(commonsLinks)
   context.subscriptions.push(
     vscode.window.registerUriHandler({
       handleUri: (uri: vscode.Uri) => {
@@ -684,6 +690,10 @@ export async function activate(context: ExtensionContext) {
         }
         if (uri.path === '/cloud-session') {
           void cloudLinkRef.open(uri)
+          return
+        }
+        if (uri.path === COMMONS_LINK_PATH) {
+          void commonsLinks.openLink(uri)
           return
         }
         void auth.handleAuthCallback(uri)
