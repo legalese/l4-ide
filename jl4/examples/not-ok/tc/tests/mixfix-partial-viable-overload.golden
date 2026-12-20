@@ -16,7 +16,7 @@ File: mixfix-partial-viable-overload.l4
     The options are:
 
       myif (defined at mixfix-partial-viable-overload.l4:23:1-5) of type FUNCTION FROM BOOLEAN AND NUMBER AND NUMBER AND NUMBER AND NUMBER TO NUMBER
-      myif (predefined) of type FUNCTION FROM BOOLEAN AND NUMBER AND NUMBER TO NUMBER
+      myif (defined at mixfix-partial-viable-overload.l4:18:1-7) of type FUNCTION FROM BOOLEAN AND NUMBER AND NUMBER TO NUMBER
 
 File: mixfix-partial-viable-overload.l4
   Hidden: no
