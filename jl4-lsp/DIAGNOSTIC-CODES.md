@@ -71,6 +71,8 @@ Its message names the one the author wrote.
 | `check/cyclic-computed-fields`           | Computed fields depend on each other in a ring.                    |
 | `check/cyclic-type-synonyms`             | Type synonyms refer to each other in a ring.                       |
 | `check/duplicate-name`                   | A name occurs twice where names must be distinct.                  |
+| `check/export-assume-reached`            | An `@export` reaches an ASSUME through another rule or an import.  |
+| `check/export-assume-untyped-input`      | An `@export` reads an ASSUME that has no type written.             |
 | `check/export-clauses-without-given`     | An `@export` of clauses with no GIVEN.                             |
 | `check/export-deontic-type`              | An `@export` takes a DEONTIC, or returns one inside another type.  |
 | `check/export-event-type`                | An `@export` takes or returns an EVENT.                            |

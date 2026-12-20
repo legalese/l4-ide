@@ -128,6 +128,7 @@ Each of these fails or reads wrong in a first draft. The slug after it is the se
 - A case the rules leave out is not `FALSE` and not zero. Write `REFUSE "reason"` as a definition of its own, named for what is not encoded, and use that name where the rule needs it. `reference/control-flow/REFUSE`
 - A duty's type is `DEONTIC Party Action`. An action is a constructor, applied without `WITH`. A plain name inside an action matches anything, so compare with `EXACTLY`. Every `LEST BREACH` gets a `BECAUSE "reason"`, and with `SHANT`, doing the action is the breach. `reference/regulative/PARTY`
 - `@export` goes directly above the `GIVEN`, never between `GIVETH` and `DECIDE`. Only types with a JSON form cross it: not a function, an `EVENT` or a `DEONTIC`. `reference/errors#an-export-with-an-input-or-result-that-cannot-be-sent-yet`
+- An `@export` takes as inputs only the `ASSUME`s that its own body reads from its own file, and each needs a written type. A helper or an imported file that reads an `ASSUME` keeps the rule from deploying: pass the value in as a `GIVEN` to the exported rule and to each rule on the way. `reference/errors#an-export-that-reaches-an-assume-it-cannot-be-given`
 - A rule's `@nlg` goes after its name, or between the `GIVEN` block and the `DECIDE`; never above the `GIVEN`. `reference/syntax/nlg#where-to-put-it`
 
 ## Write for legal readers

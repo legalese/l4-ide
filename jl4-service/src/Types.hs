@@ -157,8 +157,9 @@ instance FromJSON DeploymentMetadata where
       <*> o .:? "refusedExports" .!= []
 
 -- | An @\@export@ that the deploy left out, because the export check refuses
--- it ('L4.Export.checkExports'): its input or result cannot be sent as JSON.
--- Its reasons are the words the editor and @l4 check@ show for it.
+-- it ('L4.Export.checkExports'): an input or the result cannot be sent as JSON,
+-- or it reaches an ASSUME that the service cannot give it, or any other refusal
+-- of the check. Its reasons are the words the editor and @l4 check@ show for it.
 data RefusedExport = RefusedExport
   { reName    :: !Text
   -- ^ The name the export would have been published under.
