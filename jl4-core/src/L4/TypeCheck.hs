@@ -4756,9 +4756,7 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
     -- share the same first keyword.
     name' <- case (mMixfix, name.names) of
       (Just info, origResolved:_) -> do
-        let canonName = canonicalMixfixName info
-            canonNameNode = MkName emptyAnno canonName
-        canonResolved <- defAka origResolved canonNameNode
+        canonResolved <- defAka origResolved (canonicalMixfixNameOf info origResolved)
         pure name { names = name.names ++ [canonResolved] }
       _ -> pure name
     pure $ MkFunTypeSig
@@ -4770,6 +4768,16 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
       , arguments = extendsTySig <> extendsAppForm <> unboundInputs
       , mixfixInfo = mMixfix
       }
+
+-- | The name a mixfix rule's calls refer to, such as @_ plus _@. It carries
+-- the location of the rule's own name, read off a hole as a clause's
+-- generated name's is, and none of its tokens, so that go to definition from
+-- a call, and an error that names the rule, point at the rule: in an
+-- importing module too, where the rule's own definition is not in the syntax
+-- tree.
+canonicalMixfixNameOf :: MixfixInfo -> Resolved -> Name
+canonicalMixfixNameOf info rule =
+  MkName (mkAnno [mkHoleWithSrcRangeHint (rangeOf rule)]) (canonicalMixfixName info)
 
 scanFunSigAssume :: Assume Name -> Check (Maybe FunTypeSig)
 scanFunSigAssume (MkAssume _ _     _       (Just (Type _tann))) = pure Nothing
@@ -4786,9 +4794,7 @@ scanFunSigAssume a@(MkAssume _ tysig appForm mt) = do
     -- For mixfix functions, also register under the canonical name
     name' <- case (mMixfix, name.names) of
       (Just info, origResolved:_) -> do
-        let canonName = canonicalMixfixName info
-            canonNameNode = MkName emptyAnno canonName
-        canonResolved <- defAka origResolved canonNameNode
+        canonResolved <- defAka origResolved (canonicalMixfixNameOf info origResolved)
         pure name { names = name.names ++ [canonResolved] }
       _ -> pure name
     pure $ Just $ MkFunTypeSig
