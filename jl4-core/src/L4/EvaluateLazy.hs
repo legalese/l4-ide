@@ -702,7 +702,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
           -- an obligation whose clock was not read, or parts that do not
           -- agree on it: a trace with no event stands at its start, which
           -- is what @l4 lts@ says of it too, and nothing else says a clock
-          Just Nothing   -> startOfTraceWithoutEvents env expr
+          Just Nothing   -> pure (startOfTraceWithoutEvents expr)
         _ -> pure Nothing
       pure ((\ c -> MkDatedDisplay Nothing (Just c) True) <$> clockAt, [], Nothing)
     DatedClock  -> do
@@ -1554,22 +1554,17 @@ agreedClock = \ case
   _ -> Just Nothing
 
 -- | The start of a number trace that has no event, as @l4 lts@ says it
--- ("before anything has happened, the clock stands at 3"): the directive's
--- start evaluated afresh, as 'datedStartSerial' does for a dated trace, once
--- its event list has been evaluated afresh and found empty. 'Nothing' for a
--- trace with an event, for a start that cannot be worked out and for any
--- other expression, and the notes the evaluations raise are put back.
-startOfTraceWithoutEvents :: Environment -> Expr Resolved -> Eval (Maybe Rational)
-startOfTraceWithoutEvents env = \ case
-  e@(App _ f [_, _, evs]) | getUnique f == TypeCheck.evalContractUnique -> do
-    notesRef <- asks (.notes)
-    notes0   <- liftIO (readIORef notesRef)
-    r <- tryEval (runConfig (ForwardMachine env evs))
-    liftIO (writeIORef notesRef notes0)
-    case r of
-      Right ValNil -> datedStartSerial env e
-      _            -> pure Nothing
-  _ -> pure Nothing
+-- ("before anything has happened, the clock stands at 3"). Read from the
+-- directive's expression as the checker built it ('contractToEvalDirective'),
+-- and not evaluated: a trace whose event list is empty and whose start is a
+-- number written out. A start that is a name, a sum or anything else that
+-- would have to be evaluated says no clock, as before #1135; evaluating it
+-- here would force whatever it reads (a @TYPICALLY@ default among them) after
+-- the run's notes were read. 'Nothing' for any other expression.
+startOfTraceWithoutEvents :: Expr Resolved -> Maybe Rational
+startOfTraceWithoutEvents = \ case
+  App _ f [_, Lit _ (NumericLit _ start), List _ []] | getUnique f == TypeCheck.evalContractUnique -> Just start
+  _ -> Nothing
 
 -- | A dated trace's residual for display (Time Units card U4, accepted by
 -- Meng 2026-12-02, D5 of its design): the same value, each obligation's

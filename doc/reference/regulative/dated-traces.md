@@ -70,7 +70,7 @@ NOTE: the clock stands at 1
 
 `l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`).
 The clock is the time of the latest event, and a `WAITUNTIL` counts as one.
-A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`.
+A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out; a start that is a name, a sum or any other expression is not worked out for the line, and prints none.
 It can be a decimal: `NOTE: the clock stands at 1.5`.
 Add the number after each `WITHIN` to it and you have the instant that obligation is due by, which is what `l4 lts` calls "due by"; an `AFTER` window counts from where it opens, so add its `AFTER` too.
 No line is printed when no residual is left, after a contract that was fulfilled or one that was breached, or when the obligations of the residual do not stand at one clock, which no trace has been found to do.

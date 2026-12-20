@@ -116,6 +116,13 @@ spec bin = describe "where a number trace's clock stands (legalese/l4-ide#1135)"
     Output _ lts _ <- runL4 bin ["lts", clock]
     flat lts `shouldSatisfy` ("before anything has happened, the clock stands at 3" `isInfixOf`)
 
+  it "says no clock for a trace with no event whose start is a name" $ do
+    -- the start is read from the source and not worked out, so that printing
+    -- the line forces nothing the run did not
+    Output _ sout _ <- runL4 bin ["run", clock]
+    flat sout `shouldSatisfy`
+      ("Result: PARTY P MUST x WITHIN 5 HENCE FULFILLED Trace:" `isInfixOf`)
+
   it "says it six times, and not for a contract that was fulfilled or one that was breached" $ do
     Output _ sout _ <- runL4 bin ["run", clock]
     occurrences "NOTE: the clock stands at" (flat sout) `shouldBe` 6
@@ -150,7 +157,7 @@ spec bin = describe "where a number trace's clock stands (legalese/l4-ide#1135)"
     case objField env "results" of
       Just (Array rs) -> do
         let values = [ T.unpack v | r <- toList rs, Just (String v) <- [objField r "value"] ]
-        length values `shouldBe` 8
+        length values `shouldBe` 9
         any (isInfixOf "the clock stands") values `shouldBe` False
         let noted = [ T.unpack n | r <- toList rs, Just (Array ns) <- [objField r "notes"], String n <- toList ns ]
         any (isInfixOf "the clock stands") noted `shouldBe` False
