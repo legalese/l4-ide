@@ -63,9 +63,20 @@ oneshotL4ActionAndDiagnosticsIn
   -> FilePath
   -> (NormalizedFilePath -> Action b)
   -> IO ([Text], [FileDiagnostic], b)
-oneshotL4ActionAndDiagnosticsIn scope evalConfig fp act = do
+oneshotL4ActionAndDiagnosticsIn = oneshotL4ActionAndDiagnosticsOn Rules.realLibraryProbe
+
+-- | 'oneshotL4ActionAndDiagnosticsIn' resolving imports against the given
+-- 'Rules.LibraryProbe', for a test that counts what the rules ask the disk.
+oneshotL4ActionAndDiagnosticsOn
+  :: Rules.LibraryProbe
+  -> Rules.LibraryScope
+  -> EvalConfig
+  -> FilePath
+  -> (NormalizedFilePath -> Action b)
+  -> IO ([Text], [FileDiagnostic], b)
+oneshotL4ActionAndDiagnosticsOn probe scope evalConfig fp act = do
   (getLog, recorder) <- fmap (cmapWithPrio pretty) <$> makeRefRecorder
-  (diags, res) <- oneshotL4ActionWithDiagsIn scope recorder evalConfig fp act
+  (diags, res) <- oneshotL4ActionWithDiagsOn probe scope recorder evalConfig fp act
   errs <- getLog
   pure (errs, diags, res)
 
@@ -94,11 +105,23 @@ oneshotL4ActionWithDiagsIn
   -> FilePath
   -> (NormalizedFilePath -> Action b)
   -> IO ([FileDiagnostic], b)
-oneshotL4ActionWithDiagsIn scope recorder evalConfig fp act = do
+oneshotL4ActionWithDiagsIn = oneshotL4ActionWithDiagsOn Rules.realLibraryProbe
+
+-- | 'oneshotL4ActionWithDiagsIn' resolving imports against the given
+-- 'Rules.LibraryProbe', for a test that counts what the rules ask the disk.
+oneshotL4ActionWithDiagsOn
+  :: Rules.LibraryProbe
+  -> Rules.LibraryScope
+  -> Recorder (WithPriority Log)
+  -> EvalConfig
+  -> FilePath
+  -> (NormalizedFilePath -> Action b)
+  -> IO ([FileDiagnostic], b)
+oneshotL4ActionWithDiagsOn probe scope recorder evalConfig fp act = do
   let curDir = takeDirectory fp
   state <- Shake.oneshotIdeState (cmapWithPrio ShakeLog recorder) curDir do
     Store.fileStoreRules (cmapWithPrio StoreLog recorder) (const $ pure False)
-    Rules.jl4RulesIn scope evalConfig curDir (cmapWithPrio RulesLog recorder)
+    Rules.jl4RulesWith probe scope evalConfig curDir (cmapWithPrio RulesLog recorder)
 
   let nfp = normalizeFilePath fp
 
