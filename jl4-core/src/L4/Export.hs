@@ -189,11 +189,12 @@ inferredReturnType entInfo name =
     other -> other
 
 -- | The type the type checker inferred for an ASSUME, from how the rest of the
--- file uses it. It is for the advice that goes with a refusal, for an ASSUME
--- that is written with no type ('assumeType'), and the advice reads it only
--- where it is or holds a function ('assumeKind'): it may be a type that the
--- checker could not work out. What an export publishes or refuses for such an
--- ASSUME does not read it.
+-- file uses it. It is for an ASSUME that is written with no type
+-- ('assumeType'), and it may be a type that the checker could not work out. It
+-- chooses only which refusal such an ASSUME gets and what advice goes with it
+-- ('assumeKind', and in 'checkOneExport' an ASSUME that the body reads): an
+-- export that reads one is refused whatever was inferred, and what an export
+-- publishes does not read it.
 inferredAssumeType :: EntityInfo -> Assume Resolved -> Maybe (Type' Resolved)
 inferredAssumeType entInfo (MkAssume _ _ (MkAppForm _ name _ _) _) =
   case Map.lookup (getUnique name) entInfo of
@@ -550,6 +551,12 @@ data ExportError
     -- through, outermost first, and what kind of ASSUME it is. No rule: the
     -- exported rule itself reads an ASSUME that an imported module declares.
     ExportAssumeReached (Maybe SrcRange) Resolved Resolved [Resolved] AssumeKind
+  | -- | An ASSUME of the module, written with no type (neither after @IS A@ nor
+    -- in a @GIVETH@ above it), that the exported rule's own body reads: the
+    -- range of the @\@export@, the rule, and the ASSUME. The service would
+    -- publish it as a required input with no type and not bind what a request
+    -- gives for it, so every read of it fails with an assumed term.
+    ExportUntypedAssume (Maybe SrcRange) Resolved Resolved
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -597,6 +604,7 @@ exportErrorRange = \case
   ExportUnsendable r _ _ _ -> r
   ExportUntypedGiven r _ _ -> r
   ExportAssumeReached r _ _ _ _ -> r
+  ExportUntypedAssume r _ _ -> r
 
 -- | The exported rule the error is about.
 exportErrorFunction :: ExportError -> Resolved
@@ -604,6 +612,7 @@ exportErrorFunction = \case
   ExportUnsendable _ f _ _ -> f
   ExportUntypedGiven _ f _ -> f
   ExportAssumeReached _ f _ _ _ -> f
+  ExportUntypedAssume _ f _ -> f
 
 -- | Every finding of the export check is a warning. A refused @\@export@
 -- ('isRefusal') is left out of a deployment; the file still checks, runs and
@@ -618,6 +627,7 @@ isRefusal = \case
   ExportUnsendable{} -> True
   ExportUntypedGiven{} -> False
   ExportAssumeReached{} -> True
+  ExportUntypedAssume{} -> True
 
 -- | The stable code of the diagnostic (see @jl4-lsp/DIAGNOSTIC-CODES.md@). A
 -- type that has an EVENT or a function inside a record has the code of the
@@ -627,6 +637,7 @@ exportErrorCode = \case
   ExportUnsendable _ _ site why -> unsendableCode site why
   ExportUntypedGiven{} -> "lint/export-untyped-given"
   ExportAssumeReached{} -> "check/export-assume-reached"
+  ExportUntypedAssume{} -> "check/export-assume-untyped-input"
  where
   unsendableCode site = \case
     UInField _ _ why -> unsendableCode site why
@@ -710,6 +721,11 @@ prettyExportError = \case
     [ quoted fn <> " is published with @export, but its input " <> quoted input <> " has no written type."
     , "Write one in the GIVEN, so that the schema says what to send."
     ]
+  ExportUntypedAssume _ fn assume ->
+    [ quoted fn <> " cannot be deployed, because it reads the ASSUME " <> quoted assume <> ", which has no written type."
+    , "A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME "
+        <> quoted assume <> " IS A <type>."
+    ]
   ExportAssumeReached _ fn assume via kind ->
     [ quoted fn <> " cannot be deployed, because "
         <> (case via of
@@ -758,7 +774,8 @@ isContractResult = \case
 -- DEONTIC (a contract rule), a type variable and a type with no shape yet do
 -- not, so an @\@export@ of a rule with one is refused, with a warning at the
 -- @\@export@, and is not deployed. A GIVEN with no written type is a warning
--- that refuses nothing.
+-- that refuses nothing; an ASSUME with no written type that the body reads is
+-- refused ('ExportUntypedAssume').
 --
 -- An exported rule takes only the ASSUMEs that its own body reads, in its own
 -- module. An ASSUME that it reaches through another rule (its own module's or an
@@ -917,7 +934,9 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   ++ concat
     [ if assumeTakesInputs assume
         then [ExportUnsendable exportAt fnName (maybe (ExportAssumedInput paramName) (assumedSite assume paramName) (assumeType assume)) UFunction]
-        else maybe [] (unsendableAssumed assume paramName) (assumeType assume)
+        else case assumeType assume of
+          Just ty -> unsendableAssumed assume paramName ty
+          Nothing -> untypedAssumed assume paramName
     | (uniq, assume@(MkAssume _ _ (MkAppForm _ paramName _ _) _)) <- Map.toList assumes
     , Set.member uniq bodyReads
     ]
@@ -963,4 +982,12 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   assumedSite assume paramName ty
     | hasAbstractType envOfRule assumedTypes assume ty = ExportAssumedAbstract paramName
     | otherwise = ExportAssumedInput paramName
+  -- An ASSUME with no written type that the body reads is refused: the service
+  -- would publish it as an input with no type, and would not bind what a request
+  -- gives for it. One that the checker infers to be a function is refused as an
+  -- input of function type, as one with that type written is.
+  untypedAssumed assume paramName
+    | Just ty <- inferredAssumeType env.entities assume, isFunctionTypeExpanded synonyms ty =
+        [ExportUnsendable exportAt fnName (ExportAssumedInput paramName) UFunction]
+    | otherwise = [ExportUntypedAssume exportAt fnName paramName]
   envOfRule = env{typeVariables = Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) <- names]}

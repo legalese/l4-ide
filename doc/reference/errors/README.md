@@ -62,6 +62,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
 - [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
 - [An @export that reaches an ASSUME it cannot be given](#an-export-that-reaches-an-assume-it-cannot-be-given)
+- [An @export that reads an ASSUME with no written type](#an-export-that-reads-an-assume-with-no-written-type)
 
 ---
 
@@ -1358,3 +1359,44 @@ GIVETH A BOOLEAN
 ```
 
 Or remove the `@export`, if the rule is not meant to be published.
+
+---
+
+<a id="check-export-assume-untyped-input"></a>
+
+### An @export that reads an ASSUME with no written type
+
+**Warning:**
+
+```
+`add the rate` cannot be deployed, because it reads the ASSUME `rate`, which has no written type.
+A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `rate` IS A <type>.
+```
+
+**What you wrote:**
+
+```l4
+ASSUME rate
+
+@export Add the rate
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`add the rate` n MEANS n PLUS rate
+```
+
+**What went wrong:** `@export` publishes each `ASSUME` that the exported rule reads as an input, and a request supplies it.
+`rate` has no type after `IS A` and no `GIVETH` above it, so nothing says what to send for it, and the rule could not use what a request sends.
+So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks, and the deploy leaves the rule out and deploys the file's other rules.
+
+**How to fix it:** Write the type:
+
+```l4
+ASSUME rate IS A NUMBER
+
+@export Add the rate
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`add the rate` n MEANS n PLUS rate
+```
+
+If the rule applies the `ASSUME` to something, as in `rate n`, the `ASSUME` is a function, and the warning is [the one for an input of function type](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).

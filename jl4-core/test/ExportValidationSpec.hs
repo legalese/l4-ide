@@ -66,6 +66,8 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
           [] -> "an import"
           _ -> "through " <> Text.intercalate " > " [nameToText (getActual v) | v <- via]
       )
+    ExportUntypedAssume range fn assume ->
+      (line range, nameToText (getActual fn), Just (nameToText (getActual assume)), "an ASSUME with no written type")
   line = fmap (\rg -> rg.start.line)
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
@@ -1479,6 +1481,53 @@ spec = do
               , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is of a record type `R` whose field `g` is a function. Define `f` with a DECIDE or MEANS instead of assuming it."
               ]
             ]
+
+        -- Read by the exported rule itself, it would be published as a required
+        -- input with no type, and what a request gives for it would not be bound,
+        -- so the rule could not answer wherever it reads it.
+        let readDirectly body =
+              Text.unlines
+                [ "ASSUME f"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "readsF n MEANS " <> body
+                ]
+
+        it "is refused when the exported rule reads it, and told to write its type" $ do
+          let src = readDirectly "n PLUS f"
+          problems src `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsF` cannot be deployed, because it reads the ASSUME `f`, which has no written type."
+              , "A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `f` IS A <type>."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-assume-untyped-input"]
+
+        it "is refused when the exported rule reads it, also when the checker cannot work out its type" $ do
+          problems (readDirectly "IF f EQUALS f THEN 1 ELSE 0") `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
+
+        it "is refused as an input of function type, and told to define it, when the exported rule applies it" $ do
+          let src = readDirectly "f n"
+          problems src `shouldBe` Right [(Just 3, "readsF", Just "f", "a function")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsF` cannot be deployed, because its input `f` is a function."
+              , "Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
+
+        it "as a control, is accepted once its type is written" $ do
+          let src = Text.unlines
+                [ "ASSUME f IS A NUMBER"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "readsF n MEANS n PLUS f"
+                ]
+          problems src `shouldBe` Right []
 
         it "as a control, is told to pass it in, when the checker infers a number" $ do
           let src = reachedThrough "n PLUS f"

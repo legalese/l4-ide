@@ -1431,6 +1431,46 @@ spec = describe "integration" do
             e `shouldSatisfy` Text.isInfixOf reachReason
           other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
 
+    -- An ASSUME with no written type, read by the exported rule itself, was
+    -- published as a required input that a request could not make use of: the
+    -- rule stopped with an assumed term whatever was sent. Its export is
+    -- refused, and the file's other export is served.
+    it "refuses an @export that reads an ASSUME with no written type, and serves the rest of the file" do
+      let untyped = Text.unlines
+            [ "ASSUME rate"
+            , "ASSUME bonus IS A NUMBER"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addRate` n MEANS n PLUS rate"
+            , ""
+            , "@export Add the bonus"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addBonus` n MEANS n PLUS bonus"
+            ]
+          untypedReason = "it reads the ASSUME `rate`, which has no written type"
+          refusedAsUntyped = \case
+            [("addRate", [reason])] -> untypedReason `Text.isInfixOf` reason
+            _ -> False
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "untyped-assume"
+          (createZipBundle [("untyped.l4", untyped)])
+        statusCode' resp `shouldBe` 202
+        pollUpdate baseUrl mgr "untyped-assume" resp `shouldReturn` ("applied", Nothing)
+        status <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsUntyped
+        listed <- httpGet mgr (baseUrl <> "/deployments/untyped-assume/functions")
+        functionNames (responseBody listed) `shouldBe` ["addBonus"]
+        called <- evalFunction baseUrl mgr "untyped-assume" "addBonus"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "bonus" Aeson..= (4 :: Int)]])
+        assertSuccess called \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
+        refused <- evalFunction baseUrl mgr "untyped-assume" "addRate"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        statusCode' refused `shouldBe` 404
+
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
         let rpc method' params = do
