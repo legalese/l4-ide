@@ -2659,13 +2659,27 @@ withoutSelectorsNamed n act = do
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
 -- (the list-cons operator is not part of the pattern language's surface here),
 -- and which no reference-headed action can want anyway.
+--
+-- An application written with @OF@ is the 'App' that the expression parser
+-- makes of the same text, and is read as the application it says whatever its
+-- head's type is called ('ofKeywordWritten'). A name followed by items without
+-- @OF@ is a 'Phrase' of them, as the expression parser makes of it, so that the
+-- type checker reads it as it reads that text in an expression
+-- ('phraseOutcome'): in @(price plus 50)@ the rule @_ plus _@ is called,
+-- and a name with no rule word after it is applied to what follows when it is
+-- a function.
 patternAsExpr :: Pattern Name -> Maybe (Expr Name)
 patternAsExpr = \ case
   PatVar ann v      -> Just (Var ann v)
   PatLit ann l      -> Just (Lit ann l)
   PatExpr _ e       -> Just e
   PatApp ann v []   -> Just (Var (soleHoleAnno ann) v)
-  PatApp ann v ps   -> App ann v <$> traverse patternAsExpr ps
+  PatApp ann v ps
+    | ofKeywordWritten ann -> App ann v <$> traverse patternAsExpr ps
+    | otherwise -> do
+        args <- traverse patternAsExpr ps
+        let items = Var (mkAnno [mkHoleWithSrcRange v]) v : args
+        pure (Phrase (phraseAnno ann items) items)
   PatCons{}         -> Nothing
 
 {- Note [Hole arity of a synthesised reference]
@@ -2690,9 +2704,11 @@ into 'Nothing' — which means no tokens for the WHOLE file, no diagnostic, and
 an editor that silently falls back to parser-level highlighting
 ('LSP.L4.Rules.TypeCheckedSemanticTokens').
 
-The two helpers below are the fix, and they split the tokens so that each one
-is emitted exactly once: the wrapper contributes nothing and delegates, the
-inner node keeps every concrete token it had. -}
+The helpers below are the fix, and they split the tokens so that each one is
+emitted exactly once: the wrapper contributes nothing and delegates, the inner
+node keeps every concrete token it had. 'phraseAnno' does the same for an applied
+pattern read as a phrase: the phrase keeps the tokens and has one hole, for its
+items. -}
 
 -- | The annotation for a synthesised /wrapper/: one hole and no concrete
 -- tokens of its own, keeping the range and extra of the node it replaces. Its
@@ -2723,6 +2739,27 @@ soleHoleAnno ann =
     go [] = []
     go (e@(AnnoHole _) : rest) = e : filter (not . isHole) rest
     go (e : rest)              = e : go rest
+
+    isHole (AnnoHole _) = True
+    isHole _            = False
+
+-- | The annotation for the 'Phrase' that an applied pattern is read as: every
+-- concrete token the pattern's own annotation has, such as the brackets, and
+-- one hole, for the items, where the pattern had two, for its name and for its
+-- arguments. The hole's range is that of all the items. See Note [Hole arity
+-- of a synthesised reference].
+phraseAnno :: Anno -> [Expr Name] -> Anno
+phraseAnno ann items =
+  fixAnnoSrcRange
+    Anno
+      { extra   = ann.extra
+      , range   = ann.range
+      , payload = go ann.payload
+      }
+  where
+    go [] = []
+    go (AnnoHole _ : rest) = mkHoleWithSrcRange items : filter (not . isHole) rest
+    go (e : rest)          = e : go rest
 
     isHole (AnnoHole _) = True
     isHole _            = False
@@ -3565,7 +3602,10 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
   -- pattern at all ('resolveConstructor' would refuse it); read the whole
-  -- thing as the application it looks like.
+  -- thing as an expression ('patternAsExpr'): an application written with @OF@
+  -- as the application it says, and one written without as the type checker
+  -- reads that text anywhere in an expression, where a rule's words in it make a
+  -- call of the rule.
   --
   -- Without this the expression reading is unreachable for a parenthesised
   -- application: R2 has the parser try the pattern reading first, and
@@ -3574,13 +3614,20 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
   -- a constructor. @jl4/examples/legal/ceo-performance-award.l4@ has such
   -- sites, which the sweep of EXACTLY would otherwise break.
   --
+  -- A head that is a constructor, or a field selector in an argument, or names
+  -- nothing, stays with 'inferPatternApp', and a call of a rule that starts
+  -- with it is refused there (spec, Limits of this change).
+  --
   -- This turns an error into a meaning, never one meaning into another: the
-  -- same text was refused outright before.
+  -- same text was refused outright before. The meaning it gives a juxtaposed
+  -- application whose head is a function typed through a type synonym is the
+  -- one that #1148 reports for the same text in an expression.
   pos <- asks (.actionPatternPos)
   reading <- if pos == NotInActionPattern then pure ReadsAsConstructor else actionNameReading n
-  -- The 'PatExpr' wrapper gets an annotation of its own; @e@ keeps @ann@,
-  -- whose holes match 'App' field for field. Note [Hole arity of a
-  -- synthesised reference].
+  -- The 'PatExpr' wrapper gets an annotation of its own; @e@ keeps @ann@ for
+  -- an @OF@ application, whose holes match 'App' field for field, and gets
+  -- 'phraseAnno' for a juxtaposed one. Note [Hole arity of a synthesised
+  -- reference].
   -- No R5 notice on this path, and the reason is the notice's own text. It
   -- says the name "refers to X rather than introducing a new name of its own",
   -- and offers a placeholder as the alternative — both of which are false of an

@@ -1,0 +1,73 @@
+-- A bracket in an action argument that is a name applied with OF is the
+-- application it says, as it is in an expression, whatever the name's type is
+-- called: `g OF five` is `g` applied to `five`, and `f OF price` is `f`
+-- applied to `price` (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, R1).
+--
+-- Both heads are typed through a DECLARE of a function type. A bracket written
+-- without OF is read by the rules for a phrase, which do not yet see through
+-- such a name (issue #1148, "Limits of this change" in the spec), so none is
+-- written here without OF.
+--
+-- Every trace comes in pairs, the wrong amount first and then the right one.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+price MEANS 100
+
+DECLARE Applier IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER
+
+DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN t IS A TYPE, v IS A t
+GIVETH A NUMBER
+five v MEANS 5
+
+-- (1) an input typed through a synonym, applied to a rule that is polymorphic:
+-- `h 3 PLUS 1` with `five` for `h` is 6
+GIVEN g IS AN Applier
+GIVETH A DEONTIC Actor Action
+`applier OF` g MEANS
+    PARTY Buyer MUST pay (g OF five) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applier OF` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 5 AT 10
+#TRACE `applier OF` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 6 AT 10
+
+-- (2) an input typed through a synonym, applied to a value whose type is not
+-- written: `f OF price` is 101
+GIVEN f IS A Pricer
+GIVETH A DEONTIC Actor Action
+`pricer OF` f MEANS
+    PARTY Buyer MUST pay (f OF price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `pricer OF` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `pricer OF` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+
+-- (3) and (4) the same two with EXACTLY: the text its warning advises is the
+-- text of (1) and (2), and means the same.
+GIVEN g IS AN Applier
+GIVETH A DEONTIC Actor Action
+`applier OF with EXACTLY` g MEANS
+    PARTY Buyer MUST pay (EXACTLY (g OF five)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applier OF with EXACTLY` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 5 AT 10
+#TRACE `applier OF with EXACTLY` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 6 AT 10
+
+GIVEN f IS A Pricer
+GIVETH A DEONTIC Actor Action
+`pricer OF with EXACTLY` f MEANS
+    PARTY Buyer MUST pay (EXACTLY (f OF price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `pricer OF with EXACTLY` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `pricer OF with EXACTLY` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10

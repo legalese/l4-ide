@@ -1,0 +1,30 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-reference-mixfix-call.l4:31:1-32:33:
+  PARTY Buyer MUST pay (`_ plus _` OF price, 50) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-mixfix-call.l4:33:1-34:35:
+  FULFILLED
+regulative-reference-mixfix-call.l4:41:1-42:33:
+  PARTY Buyer MUST pay (`_ plus _` OF price, 50) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-mixfix-call.l4:43:1-44:35:
+  FULFILLED
+regulative-reference-mixfix-call.l4:52:1-53:33:
+  PARTY Buyer MUST pay (`_ doubled` OF n) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-mixfix-call.l4:54:1-55:33:
+  FULFILLED
+regulative-reference-mixfix-call.l4:61:27-34:
+  I found a problem while checking the definition of `infix call with EXACTLY`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (price plus 50)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-reference-mixfix-call.l4:63:1-64:33:
+  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF price, 50)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-mixfix-call.l4:65:1-66:35:
+  FULFILLED

@@ -8,7 +8,7 @@ module L4.Syntax where
 
 import Base
 import L4.Annotation
-import L4.Lexer (LangTag (..), PosToken (..), TokenType (TKeywords), TKeywords (TKExact), langMatchRank)
+import L4.Lexer (LangTag (..), PosToken (..), TokenType (TKeywords), TKeywords (TKExact, TKOf), langMatchRank)
 import L4.Parser.SrcSpan (SrcRange)
 
 #if defined(SERIALISE_ENABLED)
@@ -813,6 +813,22 @@ exactlyKeywordRange ann =
     | AnnoCsn _ cluster <- ann.payload
     , t <- allClusterTokens cluster
     , t.payload == TKeywords TKExact
+    ]
+
+-- | Was the node written with the keyword @OF@ among its own tokens, as in
+-- @f OF x@ and not @f x@?
+--
+-- A pattern is applied to its arguments written either way, and the parser
+-- makes the same 'PatApp' of both, with the keyword in its annotation between
+-- the holes of the name and of the arguments ('L4.Parser.patApp').
+-- 'L4.TypeCheck.patternAsExpr' reads it back off the concrete syntax, to make
+-- the application the expression parser makes of each spelling.
+ofKeywordWritten :: Anno -> Bool
+ofKeywordWritten ann =
+  or
+    [ t.payload == TKeywords TKOf
+    | AnnoCsn _ cluster <- ann.payload
+    , t <- allClusterTokens cluster
     ]
 
 newtype L4Syntax a = MkL4Syntax a
