@@ -236,6 +236,7 @@ test-suite jl4-core-test
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec
     HoverApiSpec
+    MixfixDefinitionSpec
     WarningViableForkSpec
     NegationAsFailureSpec
     ProveSampleSpec
