@@ -20,7 +20,8 @@ Comments in `Rules.hs`, `Shake.hs`, `EmbeddedLibraries/TH.hs`, `Cli/Common.hs`, 
 - Option E: the shadow warning (Behaviour, and Diagnostics).
 - §3.1: the incident the ordering guards against, a machine-global XDG symlink silently shadowing the stdlib the binary was built with.
 - §3.3: one module name resolves to one source per build, for parsing and type checking alike.
-- §3.4: the embedded stdlib is read when GHC compiles `L4.API.EmbeddedLibraries`, which Cabal does not trigger by itself when only a library changes.
+- §3.4: the embedded stdlib is read when GHC compiles `L4.API.EmbeddedLibraries`.
+  Since #957 (2026-12-04; on `main`, #829, 2026-12-05) an edit to a library makes `cabal build` compile that module again, and a new library is embedded only once its name is added to that module ("Build", under "Behaviour and rules").
 - §6: an open question, whether the VS Code bundle's `libraries/` directory is still needed now that the binary embeds the stdlib.
 
 ## What it does
@@ -69,7 +70,7 @@ Measured on 2026-10-13 with the `l4`, `jl4-lsp` and `jl4-service` built from pla
 - `ts-apps/vscode/src/embedded-library.ts`: the document selector that forwards `jl4-embedded:` documents to the server and the content provider that serves their text; `ts-apps/vscode/src/extension.mts:434` and `:607-616` wire them in, `ts-apps/vscode/src/sidebar-provider.ts:1390` keeps embedded modules out of deploy zips, and `ts-shared/jl4-client-rpc/custom-protocol.ts:490` defines the request type.
 - `jl4-core/src/L4/Import/Resolution.hs:171-273`: `resolveImports`, the API/WASM resolver; the already-resolved branch at l.200-202 is #102's fix.
 - `jl4-core/src/L4/TypeCheck/Types.hs:1733-1791`: `unionImportedCheckEnv` (#543, already on `main`): `entityInfo` is unioned left-biased (the comment says so at l.1744-1748, and the union is at l.1766), and the comment above it (l.1733-1749) gives the rationale that #143 wrote into `combineResolvedImports` (`jl4-core/src/L4/Import/Resolution.hs:484`).
-- `jl4-core/src/L4/API/EmbeddedLibraries.hs:62-122`: the TH splice that embeds `jl4-core/libraries/*.l4`; its `fail` at l.106 is #167's.
+- `jl4-core/src/L4/API/EmbeddedLibraries.hs:62-122`: the TH splice that embeds the libraries named in its list (l.64-71); its `fail` at l.106 is #167's.
 - `jl4-core/jl4-core.cabal:22`: `data-files: libraries/*.l4`, above every section, with the reason in l.7-21 (l.7 begins "KEEP THIS ABOVE THE `flag` STANZAS").
 - `jl4/app/L4/Cli/Common.hs:474-497`: `isProgressChatter` drops Info/Debug `[Import Resolution]` lines and keeps Warning/Error ones.
 - `jl4-service/src/Backend/Jl4.hs:151-165`: `bundleScope = Rules.EmbeddedStdlibOnly`, which every session the service opens runs under (l.237, l.1956, l.2357, l.2376); l.206-255 registers each embedded library at `embeddedLibraryUri`, unless the bundle ships a file of the same basename.
@@ -114,7 +115,13 @@ Winner logging, only when the variable is unset: Info "Found on filesystem (cand
 Core resolver (API/WASM): `resolved` maps each module name to its type-checked record, and a module met again hands back that record, so a diamond's second sibling sees the shared module's exports (#102, smucclaw/l4-ide#904).
 Merging imported environments keeps the first `entityInfo` entry on a key collision; a collision is the same entity reached by two paths, so the values agree.
 Build: if the TH splice finds no `prelude.l4` in the Cabal datadir, `./libraries` or `./jl4-core/libraries`, compilation fails (`jl4-core/src/L4/API/EmbeddedLibraries.hs:77-122`).
-The embed is read when GHC compiles `L4.API.EmbeddedLibraries`, and holds the libraries named in that module's splice (`embedLibraries` in `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs`); a listed name with no file is a compile error. `jl4-core.cabal` lists `libraries/*.l4` under `extra-source-files` as well as `data-files`, so an edit to a library makes `cabal build` build jl4-core again and re-embed it; a new file is embedded once its name is listed. `jl4-core-test` (`ImportResolutionSpec`) fails when the folder and the list disagree, or when an embedded text is not its file's (`doc/reference/libraries/resolution.md`, "The embed-staleness gotcha").
+The embed is read when GHC compiles `L4.API.EmbeddedLibraries`.
+It holds the libraries named in that module's splice (`embedLibraries` in `jl4-core/src/L4/API/EmbeddedLibraries/TH.hs`).
+A listed name with no file is a compile error.
+`jl4-core.cabal` lists `libraries/*.l4` under `extra-source-files` as well as `data-files`, so an edit to a library makes `cabal build` build `jl4-core` again and embed the new text.
+A new library file is embedded only once its name is added to the list in `L4.API.EmbeddedLibraries`, on any build, because the splice reads only the listed names.
+The splice takes its names from that list, not from the folder, because a build that reuses `dist-newstyle` does not notice a new file that matches the glob (measured 2026-12-04, as the comment above `addDependentFile` in `embedOneLibrary`, `TH.hs`, says).
+`jl4-core-test` (`ImportResolutionSpec`) fails when the folder and the list disagree, or when an embedded text is not its file's (`doc/reference/libraries/resolution.md`, "The embed-staleness gotcha").
 CI step "The sdist must carry the standard library" (`.github/workflows/pr-checks.yml:1277-1293`, job `haskell`) fails on a `cabal check` parser warning or an sdist without `libraries/prelude.l4`.
 
 ## Diagnostics
