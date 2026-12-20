@@ -1,0 +1,49 @@
+-- A number trace's residual counts its deadlines from the clock, so `l4 run`
+-- says where the clock stands beside it (legalese/l4-ide#1135, item 3 of
+-- Meng's ruling of 2026-12-15). One trace each for: after one event, after a
+-- wait, after two events (the later one is the clock), a fractional time, a
+-- continuation, a trace with no event, a contract that was fulfilled and a
+-- breach. The last three have no residual to date, so they print no clock.
+DECLARE Party IS ONE OF P, Q
+DECLARE Act IS ONE OF x, y
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy10 MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`x then y` MEANS PARTY P MUST x WITHIN 5 HENCE (PARTY Q MUST y WITHIN 7)
+
+-- after one event
+#TRACE px RAND qy10 AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- after a wait, with no event
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 2
+
+-- after two waits: the later one is where the clock stands
+#TRACE qy10 AT 0 WITH
+    WAITUNTIL 2
+    WAITUNTIL 4
+
+-- a time that is not a whole number
+#TRACE px RAND qy10 AT 0 WITH
+    PARTY P DOES x AT 1.5
+
+-- a continuation entered by the event
+#TRACE `x then y` AT 0 WITH
+    PARTY P DOES x AT 3
+
+-- no event at all: nothing has set the clock
+#TRACE px AT 0 WITH
+
+-- fulfilled: nothing is left to count
+#TRACE px AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- breached: the breach says its own instant
+#TRACE px AT 0 WITH
+    WAITUNTIL 9

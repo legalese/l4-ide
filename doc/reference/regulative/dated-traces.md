@@ -57,6 +57,23 @@ A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`
 Events run in the order you write them, so write them in date order.
 A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
 
+## A trace that starts at a number says where its clock stands
+
+A residual counts its deadlines from the clock: `WITHIN 9` is nine from the latest event the contract has looked at.
+A dated trace shows its deadlines as dates, so the reader needs no clock.
+A number has no calendar to read it by, so after a trace that starts at a number `l4 run` adds a line to the result that says where the clock stands:
+
+```text
+FULFILLED RAND PARTY Q MUST y WITHIN 9 HENCE FULFILLED
+NOTE: the clock stands at 1
+```
+
+`l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`).
+The clock is the time of the latest event, and a `WAITUNTIL` counts as one.
+It can be a decimal: `NOTE: the clock stands at 1.5`.
+No line is printed when the trace has no event, because nothing has set the clock yet, or when no residual is left, after a contract that was fulfilled or one that was breached.
+Like the dates, the line is text output only: `l4 run --json` and the state keys of `l4 explore` do not carry it.
+
 ## Mixing the two is refused
 
 A trace is dated or it is not; the start decides.
