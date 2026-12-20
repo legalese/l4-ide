@@ -8,51 +8,36 @@ import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
 import L4.Lexer (PError (..))
-import L4.Parser (buildMixfixHintRegistry, execProgramParserWithHintPass)
-import L4.Syntax (AppForm (..), Decide (..), Expr (..), Module (..), Name, Section (..), TopDecl (..), pattern Var, rawName, rawNameToText)
+import L4.Parser (execProgramParser)
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), Module (..), Name, Section (..), TopDecl (..), rawName, rawNameToText)
 import Test.Hspec
 
+-- | The parser reads a call of a mixfix rule as a phrase: the items written
+-- one after another, decided by layout alone. Which of them are the rule's
+-- words is the type checker's to say ('L4.TypeCheck.Phrase'), so the parser
+-- needs no rules, and parses a module the same whatever it imports.
 spec :: Spec
 spec =
-  describe "Mixfix parser hint pass" $ do
-    it "parses a simple mixfix module with registry hints" $ do
-      let uri = toNormalizedUri (Uri "file:///mixfix-parser-spec")
-          parsed = execProgramParserWithHintPass uri mixfixFixture
-      case parsed of
-        Left errs ->
-          expectationFailure $
-            "Parser failed with: " <> show errs
-        Right (moduleAst, hints, _warnings) ->
-          hints `shouldBe` buildMixfixHintRegistry moduleAst
+  describe "Mixfix calls as phrases" $ do
+    it "parses a module of mixfix rules and their calls" $
+      parsesOk mixfixFixture
 
-    it "accepts multiline mixfix and postfix invocations when aligned" $ do
-      let uri = toNormalizedUri (Uri "file:///mixfix-multiline-spec")
-          parsed = execProgramParserWithHintPass uri multilineFixture
-      case parsed of
-        Left errs ->
-          expectationFailure $
-            "Parser failed with: " <> show errs
-        Right (moduleAst, _hints, _warnings) -> do
-          postfixBody <- expectBody "demo_multiline_postfix" moduleAst
-          mixfixBody <- expectBody "demo_multiline_mixfix" moduleAst
-          chainBody <- expectBody "demo_multiline_chain" moduleAst
-          assertPostfix postfixBody
-          assertBinary mixfixBody
-          assertChain chainBody
+    it "takes the items of a phrase on later lines, right of where it starts, or in brackets" $ do
+      moduleAst <- parsed multilineFixture
+      postfixBody <- expectBody "demo_multiline_postfix" moduleAst
+      mixfixBody <- expectBody "demo_multiline_mixfix" moduleAst
+      chainBody <- expectBody "demo_multiline_chain" moduleAst
+      phraseItems postfixBody `shouldBe` Just ["radius", "squared"]
+      phraseItems mixfixBody `shouldBe` Just ["base", "raised to", "exponent"]
+      phraseItems chainBody `shouldBe` Just ["payer", "remits", "payee", "to settle", "ledger"]
 
-    -- A keyword whose rules take different numbers of inputs after it takes
-    -- one, as every keyword did before inputs in a row, so a call that gives
-    -- it more fails at the next. The error names the rules, so that the
-    -- drafter can see why.
-    it "names the rules that disagree on how many inputs follow a keyword" $ do
-      let uri = toNormalizedUri (Uri "file:///mixfix-input-counts-spec")
-      case execProgramParserWithHintPass uri inputCountsFixture of
-        Right _ -> expectationFailure "parsed a call that gives `within` two inputs"
-        Left errs -> do
-          let message = foldMap (.message) errs
-          message `shouldSatisfy` T.isInfixOf "The rules with `within` take different numbers of inputs after it:"
-          message `shouldSatisfy` T.isInfixOf "x `within` low\n"
-          message `shouldSatisfy` T.isInfixOf "x `within` low high\n"
+    -- The parser does not know how many inputs a word takes, so it does not
+    -- need to: a call that gives `within` two inputs, beside a rule that
+    -- takes one after it, is one phrase like any other.
+    it "parses a call whatever the rules with its words take" $ do
+      moduleAst <- parsed inputCountsFixture
+      body <- expectBody "two inputs after within" moduleAst
+      fmap length (phraseItems body) `shouldBe` Just 4
 
     describe "exact-print round-trip (issue #918)" $ do
       -- `l4 format` is exactprint of the parsed AST, so exactprint must be
@@ -69,24 +54,43 @@ spec =
         roundTrips issue918Fixture
 
       it "round-trips an unparenthesized chain without reordering tokens" $
-        -- `1 UNION 2 UNION 3` does not typecheck (arity), but formatting
-        -- happens before typechecking and must not reorder tokens.
+        -- `1 UNION 2 UNION 3` does not typecheck (it reads two ways), but
+        -- formatting happens before typechecking and must not reorder tokens.
         roundTrips (unionPrologue <> "chain MEANS 1 UNION 2 UNION 3\n")
 
       it "round-trips infix call sites with trailing comments" $
         roundTrips (unionPrologue <> "commented MEANS 1 UNION 2 -- trailing note\n")
 
 roundTrips :: T.Text -> Expectation
-roundTrips src =
-  case execProgramParserWithHintPass uri src of
-    Left errs ->
-      expectationFailure $ "Parser failed with: " <> show errs
-    Right (moduleAst, _hints, _warnings) ->
-      case exactprint moduleAst of
-        Left err -> expectationFailure $ "exactprint failed: " <> show err
-        Right printed -> printed `shouldBe` src
+roundTrips src = do
+  moduleAst <- parsed src
+  case exactprint moduleAst of
+    Left err -> expectationFailure $ "exactprint failed: " <> show err
+    Right printed -> printed `shouldBe` src
+
+parsesOk :: T.Text -> Expectation
+parsesOk src = void (parsed src)
+
+parsed :: T.Text -> IO (Module Name)
+parsed src =
+  case execProgramParser uri src of
+    Left errs -> do
+      expectationFailure $ "Parser failed with: " <> show (fmap (.message) errs)
+      fail "unreachable"
+    Right (moduleAst, _warnings) -> pure moduleAst
   where
-    uri = toNormalizedUri (Uri "file:///mixfix-roundtrip-spec")
+    uri = toNormalizedUri (Uri "file:///mixfix-parser-spec")
+
+-- | The spellings of a phrase's items, when each is a name or a number.
+phraseItems :: Expr Name -> Maybe [T.Text]
+phraseItems = \ case
+  Phrase _ es -> traverse item es
+  _ -> Nothing
+  where
+    item = \ case
+      App _ n [] -> Just (rawNameText n)
+      Lit _ l -> Just (T.pack (show l))
+      _ -> Nothing
 
 unionPrologue :: T.Text
 unionPrologue =
@@ -110,34 +114,6 @@ issue918Fixture =
       , ""
       , "backtick MEANS 1 `UNION` 2"
       ]
-
-assertPostfix :: Expr Name -> Expectation
-assertPostfix expr =
-  case expr of
-    App _ funcName [Var _ radiusName] -> do
-      rawNameText funcName `shouldBe` "squared"
-      rawNameText radiusName `shouldBe` "radius"
-    _ -> expectationFailure $ "Expected postfix App but got: " <> show expr
-
-assertBinary :: Expr Name -> Expectation
-assertBinary expr =
-  case expr of
-    App _ funcName [Var _ baseName, Var _ exponentName] -> do
-      rawNameText funcName `shouldBe` "raised to"
-      rawNameText baseName `shouldBe` "base"
-      rawNameText exponentName `shouldBe` "exponent"
-    _ -> expectationFailure $ "Expected binary mixfix App but got: " <> show expr
-
-assertChain :: Expr Name -> Expectation
-assertChain expr =
-  case expr of
-    App _ funcName [Var _ payerName, Var _ payeeName, Var _ keywordName, Var _ ledgerName] -> do
-      rawNameText funcName `shouldBe` "remits"
-      rawNameText payerName `shouldBe` "payer"
-      rawNameText payeeName `shouldBe` "payee"
-      rawNameText keywordName `shouldBe` "to settle"
-      rawNameText ledgerName `shouldBe` "ledger"
-    _ -> expectationFailure $ "Expected ternary mixfix chain but got: " <> show expr
 
 expectBody :: T.Text -> Module Name -> IO (Expr Name)
 expectBody target modu =
@@ -244,16 +220,18 @@ multilineFixture =
     , "GIVEN radius IS A NUMBER"
     , "demo_multiline_postfix radius MEANS"
     , "  radius"
-    , "  `squared`"
+    , "    `squared`"
     , ""
     , "GIVEN base IS A NUMBER"
     , "      exponent IS A NUMBER"
     , "base `raised to` exponent MEANS base * exponent"
     , ""
     , "demo_multiline_mixfix base exponent MEANS"
-    , "  base"
-    , "  `raised to`"
-    , "  exponent"
+    , "  ("
+    , "    base"
+    , "    `raised to`"
+    , "    exponent"
+    , "  )"
     , ""
     , "GIVEN payer IS A NUMBER"
     , "      payee IS A NUMBER"
@@ -262,10 +240,10 @@ multilineFixture =
     , ""
     , "demo_multiline_chain payer payee ledger MEANS"
     , "  payer"
-    , "  `remits`"
-    , "  payee"
-    , "  `to settle`"
-    , "  ledger"
+    , "    `remits`"
+    , "    payee"
+    , "    `to settle`"
+    , "    ledger"
     ]
 
 -- | Two rules with `within`, which take one input after it and two, and a call
@@ -281,5 +259,5 @@ inputCountsFixture =
     , "GIVETH A BOOLEAN"
     , "x `within` low high MEANS x >= low AND x <= high"
     , ""
-    , "#EVAL 5 `within` 1 10"
+    , "`two inputs after within` MEANS 5 `within` 1 10"
     ]

@@ -399,6 +399,32 @@ askedInputs evalConfig evalEnv srcPos fnName values answers tc =
       Just declined -> pure (Right (Aeson.toJSON declined))
       Nothing -> fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
 
+-- | The Wizard's reply to @l4/ask@: 'askedInputs', for a module that is
+-- evaluated. The Wizard works the rule's boxes out in the module's evaluation
+-- environment, so a module that is not evaluated ('evaluable') gets no question
+-- and no answer. One with errors of its own has no environment, and the
+-- handler refuses it before this; one whose import has errors still has one,
+-- built without that import ('GetLazyEvaluationDependenciesFile'), and is
+-- refused here, with the sentence the ladder's @l4/evalApp@ gives.
+askReply
+  :: EL.EvalConfig
+  -> EL.Environment
+  -> SrcPos
+  -> Text
+  -> Aeson.Object
+  -> Map Text Bool
+  -> TypeCheckResult
+  -> IO (Either Text Aeson.Value)
+askReply evalConfig evalEnv srcPos fnName values answers tc
+  | not (evaluable tc) = pure (Left importsHaveErrors)
+  | otherwise = first ("Could not ask: " <>) <$> askedInputs evalConfig evalEnv srcPos fnName values answers tc
+
+-- | Why a request that evaluates in a module (the ladder's @l4/evalApp@, the
+-- Wizard's @l4/ask@) is refused for a module that type-checks but imports a
+-- module with errors: such a module is not evaluated ('evaluable').
+importsHaveErrors :: Text
+importsHaveErrors = "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it."
+
 -- | How long Ask works out the boxes of one question for: past it, none is
 -- worked out, and each is asked as it is drawn.
 askEvaluationMicroseconds :: Int
@@ -684,7 +710,7 @@ deployableExports blocked tc
   | otherwise =
       Map.fromList
         [ (getUnique name, ef.exportName)
-        | ef <- Export.withoutRefused (Export.checkExports env tc.module') (Export.getExportedFunctions tc.module')
+        | ef <- Export.withoutRefused (Export.checkExports env (map (.module') (transitiveDependencies tc)) tc.module') (Export.getExportedFunctions tc.module')
         , let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
         ]
  where

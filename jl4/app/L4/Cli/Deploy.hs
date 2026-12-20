@@ -236,8 +236,8 @@ publish mode opts = do
           fns = maybe [] (mapMaybe (textField "name") . arrayField "functions") meta
           version = meta >>= textField "deploymentVersion"
           url = Text.pack (t.baseUrl <> deploymentPath t depName)
-          -- The @exports the service left out because they cannot be sent
-          -- (a service built before it left them out sends none), each with
+          -- The @exports the service left out because the export check refuses
+          -- them (a service built before it left them out sends none), each with
           -- its file, and whether an @export whose name matches it is served,
           -- so the name still answers. The exit status stays 0: the
           -- deployment is live, with the rest of its rules.

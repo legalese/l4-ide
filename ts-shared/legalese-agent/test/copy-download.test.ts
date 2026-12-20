@@ -125,6 +125,24 @@ describe('downloadSource', () => {
     )
   })
 
+  test('a play.legalese.com ?url= link downloads from where it links to, if allowed', () => {
+    const commons =
+      'https://raw.githubusercontent.com/legalese/commons/main/sg/child-order.l4'
+    assert.deepEqual(
+      downloadSource(
+        `https://play.legalese.com/?url=${encodeURIComponent(commons)}`
+      ),
+      { kind: 'fetch', url: commons, credentials: false }
+    )
+    assert.throws(
+      () =>
+        downloadSource(
+          `https://play.legalese.com/?url=${encodeURIComponent('https://example.com/a.l4')}`
+        ),
+      /can't copy from https:\/\/example\.com\/a\.l4/
+    )
+  })
+
   test('other sites and unsafe addresses are refused', () => {
     for (const url of [
       'https://example.com/a.l4',

@@ -1,0 +1,30 @@
+-- Only a rule's first word is its name. Its later words name nothing, so a
+-- nearer name spelled like one does not hide it: where a call of the rule
+-- needs the word, it is the word, and elsewhere the name is that name. Here
+-- `counted` is a WHERE name and a later word of
+-- ``whole months from` s `counted` k`, and `brought` is an input and a later
+-- word of ``the deadline` d `brought` b`.
+GIVEN s IS A NUMBER, k IS A NUMBER
+GIVETH A NUMBER
+`whole months from` s `counted` k MEANS
+    IF s PLUS k AT LEAST 12 THEN k ELSE `whole months from` s `counted` (k PLUS 1)
+
+GIVEN s IS A NUMBER
+GIVETH A NUMBER
+`the months for` s MEANS
+    IF counted LESS THAN 1 THEN 1 ELSE counted
+    WHERE
+        m MEANS `whole months from` s `counted` 0
+        counted MEANS m PLUS 1
+
+GIVEN d IS A NUMBER, b IS A BOOLEAN
+GIVETH A NUMBER
+`the deadline` d `brought` b MEANS IF b THEN d ELSE d PLUS 30
+
+GIVEN d IS A NUMBER, brought IS A BOOLEAN
+GIVETH A NUMBER
+`the deadline for` d `whether brought` brought MEANS
+    `the deadline` d `brought` brought
+
+#EVAL `the months for` 5                               -- 8
+#EVAL `the deadline for` 10 `whether brought` FALSE    -- 40

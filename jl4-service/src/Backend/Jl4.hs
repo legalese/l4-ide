@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -11,7 +11,7 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, jsonTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, jsonTimeText, jsonDatetimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import L4.Refusal (PlanDecline, planDecline)
@@ -24,8 +24,9 @@ import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (EntityInfo, Environment)
+import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
 import L4.Utils.Ratio
+import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..), prettyDiagnostic)
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsIn, oneshotL4ActionAndErrorsIn)
@@ -73,8 +74,27 @@ data CompiledModule = CompiledModule
                                                      -- modules would keep every import's check result alive.
   , compiledMissingCases :: !MissingCases            -- ^ The cases the checker found missing from the module's
                                                      -- CONSIDERs, for the rule's decision graph.
+  , compiledUndeclared :: !UndeclaredNames           -- ^ The entry file and the files it imports that read names they
+                                                     -- never declare, which the deploy tolerates ('isOutOfScope'),
+                                                     -- so that a call that reaches one is told so ('notInScopeAnswer').
   }
   deriving (Generic)
+
+-- | The files of a deployment that read names they never declare, which the
+-- deploy tolerates ('isOutOfScope'), by module.
+type UndeclaredNames = Map NormalizedUri Undeclared
+
+-- | What a file that reads names it never declares is told about them.
+data Undeclared = Undeclared
+  { undeclaredFile :: !Text
+    -- ^ the file's path in the bundle
+  , undeclaredNames :: ![Text]
+    -- ^ the names it reads and never declares, as they are written
+  , undeclaredMissing :: ![Text]
+    -- ^ the modules its IMPORTs name that are neither a file of the bundle nor
+    -- a module of the standard library, where such a name may have been meant
+    -- to come from
+  }
 
 -- | Empty evaluator environment (for files with no imports)
 emptyEvalEnvironment :: EvalEnv.Environment
@@ -100,6 +120,9 @@ data SharedModuleContext = SharedModuleContext
     --   the shared context is not kept after compilation.
   , sharedMissingCases :: !MissingCases
     -- ^ The cases the checker found missing from the module's CONSIDERs.
+  , sharedUndeclared :: !UndeclaredNames
+    -- ^ The entry file and the files it imports that read names they never
+    --   declare ('undeclaredNamesOf').
   }
 
 -- | Build shared context from an already-typechecked module.
@@ -130,6 +153,9 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     , sharedAllDeclares = moduleDeclaresOnly resolvedModule
     , sharedDependencies = dependencies
     , sharedMissingCases = noMissingCases
+    -- Nor does this path have the check's errors; the bundle-compile path
+    -- in Compiler.hs gives them ('undeclaredNamesOf').
+    , sharedUndeclared = Map.empty
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -147,6 +173,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledAllDeclares = shared.sharedAllDeclares
     , compiledDecline = decline
     , compiledMissingCases = shared.sharedMissingCases
+    , compiledUndeclared = shared.sharedUndeclared
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -274,11 +301,13 @@ typecheckAndEvalBundle moduleContext evalFiles = do
         -- rule ignores the call stack in its key and evaluates each file once
         -- (GetLazyEvaluationDependenciesFile, smucclaw/l4-ide#1008). Before
         -- that, the stack made each file's imports separate keys, and nothing
-        -- was shared between bundle files.
+        -- was shared between bundle files. A file whose only errors are names
+        -- it reads and never declares is evaluated on top of its imports all
+        -- the same ('evaluateDeployedFile').
         let evalUriMap = [(path, uri) | (path, _, uri) <- fileNfps
                                       , path `elem` evalFiles]
         evalPairs <- forM evalUriMap $ \(path, uri) -> do
-          mResult <- Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
+          mResult <- evaluateDeployedFile evalConfig uri
           pure (path, mResult)
 
         let evalMap = StrictMap.fromList
@@ -353,6 +382,9 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     , compiledAllDeclares = moduleDeclaresOnly tcRes.module'
     , compiledDecline = decline
     , compiledMissingCases = missingCasesFrom (tcRes.infos <> tcRes.errors)
+    -- Nor does it know which of the file's IMPORTs resolve to nothing: only
+    -- the bundle's session tells ('typecheckAndEvalBundle').
+    , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -882,20 +914,21 @@ evaluateDirectAST compiled params assumeRefs assumeValues traceLevel includeGrap
   case mResult of
     Nothing -> throwError $ InterpreterError "L4: Expression evaluation failed."
     Just Eval.MkEvalDirectiveResult{result, trace} ->
-      handleEvalResultDirect compiled.compiledEntityInfo result trace traceLevel includeGraphViz compiled.compiledModule
+      handleEvalResultDirect compiled.compiledUndeclared compiled.compiledEntityInfo result trace traceLevel includeGraphViz compiled.compiledModule
 
 -- | Handle evaluation result (simplified version for direct evaluation)
 handleEvalResultDirect
-  :: EntityInfo
+  :: UndeclaredNames
+  -> EntityInfo
   -> Eval.EvalDirectiveValue
   -> Maybe EvalTrace
   -> TraceLevel
   -> Bool
   -> Module Resolved
   -> ExceptT EvaluatorError IO ResponseWithReason
-handleEvalResultDirect ei result trace traceLevel includeGraphViz mModule = case result of
+handleEvalResultDirect undeclared ei result trace traceLevel includeGraphViz mModule = case result of
   Eval.Assertion _ -> throwError $ InterpreterError "L4: Got an assertion instead of a normal result."
-  Eval.Reduction (Eval.ReducedErrored evalExc) -> throwError $ InterpreterError $ Text.unlines (Eval.prettyEvalException evalExc)
+  Eval.Reduction (Eval.ReducedErrored evalExc) -> throwError $ InterpreterError $ evalExceptionText undeclared evalExc
   Eval.Reduction (Eval.ReducedRefused r) -> throwError $ EvaluatorRefused r.message
   Eval.Reduction (Eval.Reduced val) -> do
     r <- nfToFnLiteral ei val
@@ -916,6 +949,127 @@ handleEvalResultDirect ei result trace traceLevel includeGraphViz mModule = case
                 trace
             else Nothing
       }
+
+-- | An out-of-scope error for a name that an expression reads is not an error
+-- that refuses a deploy: it's how the type checker reports references the
+-- compiler turns into implicit ASSUME parameters (see
+-- 'extractImplicitAssumeParams' in "Compiler"). One whose type is TYPE is a type
+-- name that nothing declares, which is genuine and refuses the deploy, as does
+-- every other error ('Compiler.processTypecheckedFile').
+isOutOfScope :: CheckError -> Bool
+isOutOfScope (OutOfScopeError _ Type{}) = False
+isOutOfScope OutOfScopeError{}          = True
+isOutOfScope _                          = False
+
+-- | The files that a file's check shows reading names they never declare: the
+-- file itself and every file it imports, directly or not. Each is named by its
+-- path in the bundle, each name as it is written, and with the modules its
+-- IMPORTs name that resolve to nothing, as 'typecheckAndEvalBundle' gives them
+-- (importing file, module). In a deployed bundle these are a file's only errors
+-- ('isOutOfScope'): any other refuses the deploy.
+undeclaredNamesOf :: ModuleContext -> [(FilePath, Text)] -> Rules.TypeCheckResult -> UndeclaredNames
+undeclaredNamesOf moduleContext unresolved tc =
+  Map.fromList
+    [ (uri, Undeclared file names (nubOrd [ "`" <> modName <> "`" | (importer, modName) <- unresolved, Text.pack importer == file ]))
+    | m <- tc : Rules.transitiveDependencies tc
+    , let uri = Rules.moduleUriOf m
+          file = Map.findWithDefault (lastSegment uri) uri bundleFiles
+          names = nubOrd [ backquoted n | MkCheckErrorWithContext{kind = kind@(OutOfScopeError n _)} <- m.errors, isOutOfScope kind ]
+    , not (null names)
+    ]
+  where
+    -- the bundle's files are registered as @./<path>@ ('typecheckAndEvalBundle')
+    bundleFiles = Map.fromList
+      [ (normalizedFilePathToUri (toNormalizedFilePath ("./" <> path)), Text.pack path)
+      | path <- Map.keys moduleContext ]
+
+-- | The last part of a module's URI, its file's name, for a module that is
+-- not one of the bundle's files.
+lastSegment :: NormalizedUri -> Text
+lastSegment = Text.takeWhileEnd (/= '/') . getUri . fromNormalizedUri
+
+-- | A name in backquotes, as the messages write names; one that needs them to
+-- be read as one name already has them.
+backquoted :: LayoutPrinter a => a -> Text
+backquoted n = let t = Print.prettyLayout n in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
+
+-- | What a call answers when its evaluation reaches a name that has no value
+-- because of a name a file reads and never declares, which the deploy tolerates
+-- ('isOutOfScope'). Either the name is one of those, or it is defined in a file
+-- that reads one, which is not evaluated ('Rules.evaluable'): the rule that
+-- builds a file's heap needs its 'Rules.SuccessfulTypeCheck', so such a file is
+-- left out of the environment of every file that imports it. When the file has
+-- an IMPORT that resolves to nothing, the answer names that module too, since
+-- the name may have been meant to come from it: the service's log names it as
+-- well, but not every log shows that field. 'Nothing' for any other name, which
+-- is not in scope because of a fault of the evaluator's.
+--
+-- The evaluator reports both as a name that is not in scope, which it calls an
+-- internal error and asks to be reported as a bug, and a call answered that
+-- until this was added (smucclaw/l4-ide#1025).
+notInScopeAnswer :: UndeclaredNames -> Resolved -> Maybe Text
+notInScopeAnswer undeclared r = case r of
+  OutOfScope u _ ->
+    let d = Map.findWithDefault (Undeclared (lastSegment u.moduleUri) [] []) u.moduleUri undeclared
+    in Just $ backquoted r <> " is read in " <> d.undeclaredFile <> " and never declared, so it has no value, even when the call gives it one. "
+         <> advice d "it" ", as a GIVEN or an ASSUME"
+  _ -> do
+    d <- Map.lookup (getUnique r).moduleUri undeclared
+    let them = case d.undeclaredNames of
+          [_] -> "it"
+          _ -> "them"
+    Just $ backquoted r <> " is defined in " <> d.undeclaredFile <> ", which is not evaluated, because it reads "
+      <> listed d.undeclaredNames <> " and never declares " <> them <> ". "
+      <> advice d them ""
+  where
+    advice d them how = case d.undeclaredMissing of
+      [] -> "Declare " <> them <> " in " <> d.undeclaredFile <> how <> (if Text.null how then "" else ",") <> " and deploy again."
+      missing ->
+        let (which, that) = case missing of
+              [_] -> ("which is", "that module")
+              _ -> ("which are", "those modules")
+        in d.undeclaredFile <> " imports " <> listed missing <> ", " <> which
+             <> " neither a file of the deployment nor a module of the standard library. "
+             <> "Add " <> that <> " to the deployment, or declare " <> them <> " in " <> d.undeclaredFile <> how <> ", and deploy again."
+    listed = \case
+      [] -> ""
+      [n] -> n
+      ns -> Text.intercalate ", " (init ns) <> " and " <> last ns
+
+-- | The words for an evaluation that stopped with an exception: the evaluator's
+-- own, except for a name that has no value because of a name a file reads and
+-- never declares ('notInScopeAnswer').
+evalExceptionText :: UndeclaredNames -> EvalException -> Text
+evalExceptionText undeclared = \case
+  InternalEvalException (RuntimeScopeError r)
+    | Just why <- notInScopeAnswer undeclared r -> why
+  exc -> Text.unlines (Eval.prettyEvalException exc)
+
+-- | A deployed file evaluated on top of its imports' heaps, as
+-- 'Rules.GetLazyEvaluationDependencies' evaluates it: the environment its
+-- functions are called in, and its directives' results.
+--
+-- That rule needs the file's 'Rules.SuccessfulTypeCheck', which a file whose
+-- only errors are names it reads and never declares does not have, though the
+-- deploy tolerates them ('isOutOfScope'). Such a file is evaluated here on top
+-- of its imports' heaps all the same, as the rule would have evaluated it, so
+-- that a call that reads nothing undeclared is answered, and a call that reads
+-- an undeclared name is told which ('notInScopeAnswer'). Before, such a file had
+-- no environment, and a call that reached a name from any of its imports, sound
+-- ones included, answered an internal error. An import of the file that itself
+-- has such errors is still left out, as the rule leaves it out.
+evaluateDeployedFile :: Eval.EvalConfig -> NormalizedUri -> Action (Maybe (EvalEnv.Environment, [Eval.EvalDirectiveResult]))
+evaluateDeployedFile evalConfig uri =
+  Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri >>= \case
+    Just evaluated -> pure (Just evaluated)
+    Nothing -> Shake.use Rules.TypeCheck uri >>= \case
+      Just tc | not (null tc.errors), all (isOutOfScope . (.kind)) tc.errors -> do
+        imports <- maybe [] (map (.moduleUri)) <$> Shake.use Rules.GetImports uri
+        deps <- catMaybes . toList <$> Shake.uses Rules.GetLazyEvaluationDependenciesFile (filter (/= uri) imports)
+        let environment = mconcat (map fst deps)
+        (ownEnv, ownDirectives) <- liftIO (Eval.execEvalModuleWithEnv evalConfig tc.entityInfo environment tc.module')
+        pure (Just (ownEnv <> environment, ownDirectives))
+      _ -> pure Nothing
 
 -- | Wrapper-based evaluation (fallback for FnObject parameters)
 -- Uses JSONDECODE to handle complex record types
@@ -952,7 +1106,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
   case mEvalRes of
     Nothing -> throwError $ InterpreterError (mconcat errs)
     Just [Eval.MkEvalDirectiveResult{result, trace}] ->
-      handleEvalResult compiled.compiledEntityInfo result trace fnDecl.name genCode params traceLevel includeGraphViz compiled.compiledModule
+      handleEvalResult compiled.compiledUndeclared compiled.compiledEntityInfo result trace fnDecl.name genCode params traceLevel includeGraphViz compiled.compiledModule
     Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
     Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
 
@@ -1101,7 +1255,8 @@ fnLiteralToJson = \case
 -- only nested, as the @null@s that end a list answer cut short at the README's
 -- limit on list answers.
 handleEvalResult
-  :: EntityInfo
+  :: UndeclaredNames
+  -> EntityInfo
   -> Eval.EvalDirectiveValue
   -> Maybe EvalTrace
   -> Text  -- ^ the function's name, for a NOTHING no input explains
@@ -1111,12 +1266,12 @@ handleEvalResult
   -> Bool
   -> Module Resolved
   -> ExceptT EvaluatorError IO ResponseWithReason
-handleEvalResult ei result trace fnName genCode params traceLevel includeGraphViz mModule = do
+handleEvalResult undeclared ei result trace fnName genCode params traceLevel includeGraphViz mModule = do
   answer <- case (genCode.answerShape, result) of
     (WrappedInJust, Eval.Reduction (Eval.Reduced envelope)) ->
       Eval.Reduction . Eval.Reduced <$> openEnvelope envelope
     _ -> pure result
-  handleEvalResultDirect ei answer trace traceLevel includeGraphViz mModule
+  handleEvalResultDirect undeclared ei answer trace traceLevel includeGraphViz mModule
   where
     openEnvelope = \case
       Eval.MkNF (Eval.ValConstructor con [inner])
@@ -1244,7 +1399,7 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                 case mEvalRes of
                   Nothing -> throwError $ InterpreterError (mconcat errs)
                   Just [Eval.MkEvalDirectiveResult{result, trace}] ->
-                    handleEvalResult tcRes.entityInfo result trace fnDecl.name genCode params' traceLevel includeGraphViz tcRes.module'
+                    handleEvalResult (undeclaredNamesOf moduleContext [] tcRes) tcRes.entityInfo result trace fnDecl.name genCode params' traceLevel includeGraphViz tcRes.module'
                   Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
                   Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
             }
@@ -1324,8 +1479,8 @@ buildImportEnvironment filepath source moduleContext _entityInfo = do
       pure ()
     -- Add the main file
     _ <- Shake.addVirtualFile nfp source
-    -- Use GetLazyEvaluationDependencies which returns (Environment, [EvalDirectiveResult])
-    Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
+    -- The file on top of its imports' heaps, as (Environment, [EvalDirectiveResult])
+    evaluateDeployedFile evalConfig uri
 
   case result of
     (_errs, Just (importEnv, _dirResults)) ->
@@ -1644,7 +1799,17 @@ evaluateModule shape file input moduleContext = do
       pure ()
     -- Add the main file
     _ <- Shake.addVirtualFile nfp input
-    Shake.use Rules.EvaluateLazy uri
+    -- The directive results straight from the heap, as 'Rules.EvaluateLazy'
+    -- gave them before it stopped evaluating a module whose import has errors
+    -- (smucclaw/l4-ide#1025). A deployed file's environment is built from the
+    -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates a file
+    -- whose only errors are names it reads and never declares ('isOutOfScope'),
+    -- imported or not, so going through 'Rules.EvaluateLazy' here would refuse
+    -- on the wrapper path a call the direct path answers. The wrapper over
+    -- such a file has the same errors, and is evaluated as the file is
+    -- ('evaluateDeployedFile'), so that a call that reaches such a name is told
+    -- so on both paths ('notInScopeAnswer').
+    fmap snd <$> evaluateDeployedFile evalConfig uri
 
 -- ----------------------------------------------------------------------------
 -- L4 syntax builders

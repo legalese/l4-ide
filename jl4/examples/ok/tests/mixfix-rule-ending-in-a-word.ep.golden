@@ -1,0 +1,31 @@
+-- A mixfix rule may end with a word, as `the day` `plus` n `days` does, and a
+-- call of it ends with that word (smucclaw/l4-ide#1127). The word was read as
+-- a postfix operator on the last input, and then looked up as a rule of its
+-- own. A rule whose only word is its last, such as n `squared`, is still a
+-- postfix operator.
+§ `Rules ending in a word`
+
+GIVEN `the day` IS A NUMBER, n IS A NUMBER
+GIVETH A NUMBER
+`the day` `plus` n `days` MEANS `the day` PLUS n
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `between` b `inclusive` MEANS b MINUS a PLUS 1
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n `squared` MEANS n TIMES n
+
+GIVEN `the start` IS A NUMBER
+GIVETH A NUMBER
+`four weeks after` `the start` MEANS
+    `the start` `plus` 28 `days`
+
+#EVAL `four weeks after` 10            -- 38
+#EVAL 10 `plus` 28 `days`              -- 38
+#EVAL (10 `plus` 28 `days`) PLUS 1     -- 39
+#EVAL 10 `plus` 28 `days` PLUS 1       -- 39
+#EVAL 3 `between` 7 `inclusive`        -- 5
+#EVAL 10 `plus` (3 `squared`) `days`   -- 19
+#EVAL 3 `squared`                      -- 9

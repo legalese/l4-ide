@@ -494,6 +494,11 @@ forwardExpr env = \ case
   AppNamed _ann _n _nes Nothing ->
     internalException $ RuntimeTypeError
       "named application where the order of arguments is not resolved"
+  -- The checker reads every phrase as the calls it makes, and refuses one
+  -- it cannot read.
+  Phrase {} ->
+    internalException $ RuntimeTypeError
+      "a phrase the type checker did not read"
   AppNamed ann n nes (Just order) ->
     let
      -- move expressions into order, drop names

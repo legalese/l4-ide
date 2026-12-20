@@ -46,7 +46,7 @@ import Base
 import Control.Exception (evaluate)
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import System.Timeout (timeout)
 import Test.Hspec
@@ -208,7 +208,7 @@ brokenNests =
   where
     closeBracketExpected =
       "unexpected PLUS\n"
-        <> "expecting %, ), FOLLOWED, WHERE, infix identifier, mixfix keyword, or space token\n"
+        <> "expecting %, ), AS, FOLLOWED, WHERE, or space token\n"
     patternCloseExpected =
       "unexpected PLUS\n"
         <> "expecting ), FOLLOWED, or space token\n"
@@ -292,7 +292,7 @@ memoSpec =
 -- @expected@. (The message starts with the offending source line.)
 failsWith :: Text -> (Int, Int) -> Text -> Expectation
 failsWith src at expected =
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Right _ -> expectationFailure "parsed, but should have failed"
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
@@ -318,8 +318,8 @@ memoChangesNothing src =
               <> "\nmemo off: " <> excerpt shownOff
   where
     uri = toNormalizedUri (Uri "file:///nested-paren-parser-spec")
-    memoOn = execProgramParserWithHintPass uri src
-    memoOff = execProgramParserWithHintPassUnmemoised uri src
+    memoOn = execProgramParser uri src
+    memoOff = execProgramParserUnmemoised uri src
     errors errs = unlines [show e.range <> "\n" <> T.unpack e.message | e <- toList errs]
 
 -- | Parse the module (both passes, as the tools do), force the whole syntax
@@ -327,9 +327,9 @@ memoChangesNothing src =
 parsesWithin :: Text -> Expectation
 parsesWithin src = do
   outcome <- timeout (budgetSeconds * 1000000) $ evaluate $ force $
-    case execProgramParserWithHintPass uri src of
+    case execProgramParser uri src of
       Left errs -> Left ("parse failed: " <> show errs)
-      Right (moduleAst, _hints, _warnings) ->
+      Right (moduleAst, _warnings) ->
         case exactprint moduleAst of
           Left err -> Left ("exactprint failed: " <> show err)
           Right printed

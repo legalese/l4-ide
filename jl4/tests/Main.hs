@@ -20,7 +20,7 @@ import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -329,15 +329,15 @@ unresolvedMixfixName (code, message)
   | otherwise = Nothing
 
 -- | Assert that the parser answers the same on a file with its memo of
--- bracketed groups on ('execProgramParserWithHintPass', what the tools run)
--- and off: the same syntax tree, hints and warnings when the file parses, and
+-- bracketed groups on ('execProgramParser', what the tools run) and off: the
+-- same syntax tree and warnings when the file parses, and
 -- the same errors, message and position, when it does not.
 jl4ParserMemoChangesNothing :: FilePath -> IO ()
 jl4ParserMemoChangesNothing inputFile = do
   src <- Text.readFile inputFile
   let uri = toNormalizedUri (filePathToUri inputFile)
-      memoOn = execProgramParserWithHintPass uri src
-      memoOff = execProgramParserWithHintPassUnmemoised uri src
+      memoOn = execProgramParser uri src
+      memoOff = execProgramParserUnmemoised uri src
   when (memoOn /= memoOff) $
     expectationFailure $
       "the parser's memo changed its answer on " <> inputFile <> case (memoOn, memoOff) of
@@ -440,7 +440,7 @@ jl4PrettyLayoutReadBack evalConfig inputFile = do
       let leaked = leakedInfVars tc.module' printed
       if not (null leaked)
         then pure (Just (LeakedNames leaked))
-        else case execProgramParserWithHintPass printUri printed of
+        else case execProgramParser printUri printed of
           Left perrs ->
             pure (Just (NoParse (show perrs) (offending printed perrs)))
           -- Parsing is necessary but not sufficient: `l4 batch` re-runs the

@@ -92,6 +92,19 @@ function isDecline(r: AskReply | QueryPlanDecline): r is QueryPlanDecline {
   return (r as QueryPlanDecline).kind === 'declined'
 }
 
+/** What a failed `ask` says. In VS Code the language server's error reaches the Wizard tab through
+ *  the extension's relay, which passes it on as a plain `{ message }`, not an `Error`. */
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    typeof (e as { message?: unknown }).message === 'string'
+  )
+    return (e as { message: string }).message
+  return String(e)
+}
+
 const pathKey = (path: string[]): string => 'input:' + path.join('\u001f')
 
 function question(q: WireQuestion): AskQuestion {
@@ -257,10 +270,7 @@ export class AskModel {
     } catch (e) {
       if (ticket !== this.#ticket) return
       this.#reply = undefined
-      this.#state = {
-        kind: 'error',
-        message: e instanceof Error ? e.message : String(e),
-      }
+      this.#state = { kind: 'error', message: errorMessage(e) }
       this.#changed()
       return
     }

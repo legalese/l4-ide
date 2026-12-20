@@ -433,22 +433,6 @@ DECIDE `is an adult` IF age AT LEAST 18
 
 The [error message reference](../../reference/errors/README.md) lists these and more, with the messages they produce.
 
-### Avoid: field access as an unbracketed argument
-
-`` count charity's `governors` `` applies `count` to `charity` alone. Put the field access in parentheses:
-
-```l4
-IMPORT prelude
-
-DECLARE Charity HAS `governors` IS A LIST OF STRING
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`has governors` MEANS count (charity's `governors`) > 0
-```
-
-See [Field access as an argument](../../reference/errors/README.md#field-access-as-an-argument).
-
 ### Avoid: IF without ELSE
 
 Every `IF` needs an `ELSE`, because the expression must have a value in every case: `IF condition THEN "yes" ELSE "no"`. With several cases, use `BRANCH ... OTHERWISE`. See [IF without ELSE](../../reference/errors/README.md#if-without-else).

@@ -1,0 +1,40 @@
+-- A name that a LET, a WHERE, a CONSIDER or a rule's GIVEN binds is that
+-- name, even where it is spelled like a word of a mixfix rule defined further
+-- out, here `plus`: f plus 1 passes the name to f, where the rule could have
+-- read it as f `plus` 1. Outside the name's scope, the word is the rule's.
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+f a b MEANS a TIMES b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`with a let` x MEANS
+  LET plus BE x
+  IN f plus 1
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`with a where` x MEANS f plus 2
+  WHERE
+    plus MEANS x TIMES 2
+
+GIVEN plus IS A NUMBER
+GIVETH A NUMBER
+`with a given` plus MEANS f plus 3
+
+GIVEN x IS A MAYBE NUMBER
+GIVETH A NUMBER
+`with a consider` x MEANS
+  CONSIDER x
+  WHEN JUST plus THEN f plus 4
+  WHEN NOTHING THEN 0
+
+#EVAL `with a let` 5               -- 5
+#EVAL `with a where` 5             -- 20
+#EVAL `with a given` 5             -- 15
+#EVAL `with a consider` (JUST 5)   -- 20
+#EVAL 2 `plus` 3                   -- 5

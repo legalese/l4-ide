@@ -684,6 +684,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printSourceName n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    Phrase     _ es -> hsep (fmap parensIfNeeded es)
     -- Several arguments go one to a line, aligned under the first. `vcatHard`,
     -- not `vcat`: an AND or OR chain ('prettyConj') is a `group`, and under the
     -- Unbounded layout a plain `vcat` inside one flattens to nothing, which

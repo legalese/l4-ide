@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-input-after-a-line-break.l4:43:1-22:
+  8
+mixfix-input-after-a-line-break.l4:44:1-18:
+  7
+mixfix-input-after-a-line-break.l4:45:1-21:
+  16
+mixfix-input-after-a-line-break.l4:46:1-18:
+  16
