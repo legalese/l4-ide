@@ -1,7 +1,7 @@
 -- A text that is a direct operand of an AND or an OR is an inert element, and the checker gives it the context of that operator before it resolves the call:
 -- an OR's text is FALSE and an AND's is TRUE, which the evaluator reads, and a NOT, an IMPLIES and the condition of an IF inherit the context of the operator
--- they stand under. The ladder diagram's read-back used to give an inert text the context it worked out from the tree it built, and a text in a call, under a
--- NOT or as an IF condition got none (TRUE), so a cover point could be read differently from the rule: where the report called a combination impossible that
+-- they stand under. The ladder diagram's read-back used to give an inert text the context it worked out from the tree it built, and a text under a NOT, an IMPLIES
+-- or as an IF condition, also inside a call, got none (TRUE), so a cover point could be read differently from the rule: where the report called a combination impossible that
 -- the rule realises (legalese/l4-ide#1133 and the review of the read-back by identity). `l4 coverage` now keeps the context the checker gave.
 -- The decisions, and what the rule as written answers (checked 2026-12-20 with `l4 run`):
 --   `own or with text` and `own or alone`: the file's own `__OR__` over a number and a truth value (it is not ambiguous with the built-in, whose operands are
