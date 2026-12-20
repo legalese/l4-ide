@@ -1,0 +1,26 @@
+-- At x = 7/3 the stamp's second field raises, but nothing reads it, so L4 reads the
+-- stamp's date all the same. The solver reads a record built with a field that may raise as
+-- raising whole, so `l4 coverage` asks it again without definedness before it calls a
+-- combination impossible. The last condition, a month past 12, is true of no real date, and
+-- only a script that states that every date the solver may choose is a real one says so:
+-- both scripts, the one with definedness and the one without it, must state it, or a
+-- combination that no date realises is reported undecided (a witness that is not a date).
+IMPORT daydate
+
+DECLARE Stamp
+  HAS `stamped on` IS A DATE
+      extra        IS A NUMBER
+
+GIVEN s IS A Stamp
+GIVETH A BOOLEAN
+`stamped in june` s MEANS
+  s's `stamped on` AT LEAST DATE_FROM_DMY 1 6 2020
+  AND s's `stamped on` AT MOST DATE_FROM_DMY 30 6 2020
+
+GIVEN x IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+rule x d MEANS
+  x EQUALS 7 / 3
+  AND `stamped in june` (Stamp d (1 / (x - 7 / 3)))
+  AND DATE_MONTH d GREATER THAN 12

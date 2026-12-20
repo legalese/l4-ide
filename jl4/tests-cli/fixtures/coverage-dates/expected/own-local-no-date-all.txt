@@ -1,0 +1,48 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
+
+Decision `a local __PLUS__`  (own-local-no-date-all.l4:6:1-15:36)
+  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+
+Decision `a local __MINUS__`  (own-local-no-date-all.l4:17:1-26:37)
+  NOT COVERED: out of fragment: the local definition `__MINUS__` takes parameters.
+
+Decision `a local __TIMES__`  (own-local-no-date-all.l4:28:1-37:35)
+  NOT COVERED: out of fragment: the local definition `__TIMES__` takes parameters.
+
+Decision `a local __DIVIDE__`  (own-local-no-date-all.l4:39:1-48:37)
+  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+
+Decision `a local __MODULO__`  (own-local-no-date-all.l4:50:1-59:37)
+  NOT COVERED: out of fragment: the local definition `__MODULO__` takes parameters.
+
+Decision `a local __LT__`  (own-local-no-date-all.l4:61:1-70:40)
+  NOT COVERED: out of fragment: the local definition `__LT__` takes parameters.
+
+Decision `a local __LEQ__`  (own-local-no-date-all.l4:72:1-81:41)
+  NOT COVERED: out of fragment: the local definition `__LEQ__` takes parameters.
+
+Decision `a local __GT__`  (own-local-no-date-all.l4:83:1-92:37)
+  NOT COVERED: out of fragment: the local definition `__GT__` takes parameters.
+
+Decision `a local __GEQ__`  (own-local-no-date-all.l4:94:1-103:38)
+  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+
+Decision `a local __EQUALS__`  (own-local-no-date-all.l4:105:1-114:40)
+  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+
+Decision `a local __CONS__`  (own-local-no-date-all.l4:116:1-125:34)
+  NOT COVERED: out of fragment: the local definition `__CONS__` takes parameters.
+
+Decision `a local __AND__`  (own-local-no-date-all.l4:127:1-136:31)
+  NOT COVERED: out of fragment: the local definition `__AND__` takes parameters.
+
+Decision `a local __OR__`  (own-local-no-date-all.l4:138:1-147:31)
+  NOT COVERED: out of fragment: the local definition `__OR__` takes parameters.
+
+Decision `a local __IMPLIES__`  (own-local-no-date-all.l4:149:1-158:35)
+  NOT COVERED: out of fragment: the local definition `__IMPLIES__` takes parameters.
+
+Decision `a local __NOT__`  (own-local-no-date-all.l4:160:1-168:24)
+  NOT COVERED: out of fragment: the local definition `__NOT__` takes parameters.
+
+Coverage: NOTHING COVERED; NOT COVERED: `a local __PLUS__`, `a local __MINUS__`, `a local __TIMES__`, `a local __DIVIDE__`, `a local __MODULO__`, `a local __LT__`, `a local __LEQ__`, `a local __GT__`, `a local __GEQ__`, `a local __EQUALS__`, `a local __CONS__`, `a local __AND__`, `a local __OR__`, `a local __IMPLIES__`, `a local __NOT__`.

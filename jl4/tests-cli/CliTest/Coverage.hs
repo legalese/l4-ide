@@ -3,7 +3,7 @@
 -- on 2026-11-12 (TALLYSTICK); the rows for answers that differ inside a bucket
 -- and for inputs no condition reads came after, and were ruled later the same
 -- day (CROSSWORD).
-module CliTest.Coverage (spec, fixtures) where
+module CliTest.Coverage (spec, fixtures, scrubSolverVersion) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KM

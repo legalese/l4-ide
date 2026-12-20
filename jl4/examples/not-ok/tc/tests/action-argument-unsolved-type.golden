@@ -18,7 +18,7 @@ File: action-argument-unsolved-type.l4
 
     but is here of type
 
-      MAYBE OF `A`15
+      MAYBE OF A15
 
 File: action-argument-unsolved-type.l4
   Hidden: no
@@ -37,7 +37,7 @@ File: action-argument-unsolved-type.l4
 
     but is here of type
 
-      LIST OF `A`22
+      LIST OF A22
 
 File: action-argument-unsolved-type.l4
   Hidden: no

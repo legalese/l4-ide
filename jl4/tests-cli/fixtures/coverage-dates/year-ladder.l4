@@ -1,0 +1,24 @@
+-- `l4 coverage` reads the year, the month and the day of a date, and the leap-day rule behind them:
+-- 29 February 2000 is a date, and 29 February 1900 is not, so the last combination of the second decision
+-- is proved impossible and the last combination of the third is witnessed.
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`rate by year` d MEANS
+  BRANCH
+    IF DATE_YEAR d GREATER THAN 2020 THEN 0.40
+    IF DATE_YEAR d GREATER THAN 2000 THEN 0.25
+    OTHERWISE 0.10
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`a leap day in 1900` d MEANS
+  DATE_DAY d EQUALS 29
+  AND DATE_MONTH d EQUALS 2
+  AND DATE_YEAR d EQUALS 1900
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`a leap day in 2000` d MEANS
+  DATE_DAY d EQUALS 29
+  AND DATE_MONTH d EQUALS 2
+  AND DATE_YEAR d EQUALS 2000

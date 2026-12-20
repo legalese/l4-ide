@@ -53,6 +53,8 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
     -- the lowering needs every combination decided; a leaf cross that leaves
     -- one undecided gives way to the rungs, which may not
     , ceFallbackOnUndecided = True
+    -- a witness date is written DATE_FROM_DMY, which the Catala lowering does not read
+    , ceReadDates = False
     }
   coverTargetOf lt = CoverTarget
     { ctName = lt.ltName, ctDecide = lt.ltDecl, ctParams = lt.ltParams

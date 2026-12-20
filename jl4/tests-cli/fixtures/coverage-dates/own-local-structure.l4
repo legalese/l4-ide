@@ -1,0 +1,14 @@
+-- A local `__NOT__` (the identity) in a decision that uses it as a NOT. The ladder diagram reads an operator back as the
+-- built-in's NOT only where the call is of the built-in `__NOT__` that the checker resolved, so this call is a call of the
+-- local definition, drawn as a call of a rule of one condition: one cover point, which is the call, and a local definition
+-- that takes a parameter is refused by name, so the decision is not covered (the build before the read-back by identity
+-- drew the NOT as structure, read the leaves as written, and covered the decision).
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`a local not as structure` d MEANS
+  DATE_DAY d EQUALS 31
+  AND NOT (DATE_MONTH d EQUALS 2)
+  WHERE
+    GIVEN p IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__NOT__` p MEANS p

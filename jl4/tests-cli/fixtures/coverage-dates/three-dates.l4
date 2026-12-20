@@ -1,0 +1,14 @@
+-- Three date inputs: there are 19 candidate dates for each (no date is written here), 6,859 combinations of
+-- them, and a decision is tried at 4,096 points at most, so a spread subset of the combinations is tried. The
+-- report shows which combinations of the conditions that subset realises, and the solver finds a witness for
+-- two of the rest, and proves one impossible.
+IMPORT daydate
+
+GIVEN a IS A DATE
+      b IS A DATE
+      c IS A DATE
+GIVETH A BOOLEAN
+`in order` a b c MEANS
+  a AT MOST b
+  AND b AT MOST c
+  AND c GREATER THAN a

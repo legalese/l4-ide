@@ -2386,10 +2386,10 @@ function renderEventOfText(ev, actionForced) {
 // backticked otherwise. So `ship-it`, `50%`, `x.y`, `it's`, `2nd buyer` and `A`
 // are backticked, as well as `the seller`; the trace's source text then parses.
 //
-// The reserved words are the lexer's keywords except those the grammar also
-// accepts as a name (`LIST`). jl4-mlir-test reads the list below and asserts it
-// equals that set, so a keyword added to the lexer fails the test until it is
-// added here.
+// The reserved words are the lexer's keywords, all of them: the printer leaves
+// `LIST` bare only at the head of a type, and a trace's source text has no type
+// there. jl4-mlir-test reads the list below and asserts it equals that set, so
+// a keyword added to the lexer fails the test until it is added here.
 // BEGIN L4_RESERVED_WORDS
 const L4_RESERVED_WORDS = new Set([
   "GIVEN",
@@ -2422,6 +2422,7 @@ const L4_RESERVED_WORDS = new Set([
   "YIELD",
   "CONSIDER",
   "WHERE",
+  "LIST",
   "ASSUME",
   "WHEN",
   "TYPE",

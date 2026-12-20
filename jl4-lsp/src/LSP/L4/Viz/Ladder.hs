@@ -13,6 +13,7 @@ module LSP.L4.Viz.Ladder (
   retargetVizConfig,
   withSimplification,
   withCallExpansions,
+  withReadBackByIdentity,
   stampMixfixCalls,
   expansionNodeBudget,
   VizState,
@@ -113,6 +114,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , substitution
     , shouldSimplify
     , expandCalls = False
+    , readBackByIdentity = False
     , keyEnv = ConfigKeyEnv (withTypeExpander (TC.applyFinalSubstitution substitution moduleUri) (mkKeyEnv module'))
     }
 
@@ -125,7 +127,8 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
 -- the module the config used to draw.
 retargetVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> VizConfig -> VizConfig
 retargetVizConfig lspVerDocId module' substitution old =
-  (mkVizConfig lspVerDocId module' substitution old.shouldSimplify) { expandCalls = old.expandCalls }
+  (mkVizConfig lspVerDocId module' substitution old.shouldSimplify)
+    { expandCalls = old.expandCalls, readBackByIdentity = old.readBackByIdentity }
 
 data VizConfig = MkVizConfig
   { moduleUri      :: !NormalizedUri
@@ -139,6 +142,13 @@ data VizConfig = MkVizConfig
   -- only when an @l4.visualize@ request asks for it with @{"expandCalls": true}@
   -- ('LSP.L4.Actions.VisualiseOptions'); the IDE's "Show decision graph" lens does
   -- not, and @l4 verify@, the service and the REPL never do.
+  , readBackByIdentity :: !Bool
+  -- ^ Read a call of an operator back as the built-in's node only if its callee IS the built-in
+  -- the checker resolved ('L4.Desugar.carameliseExprByUnique'), and not by the spelling of the callee
+  -- ('L4.Desugar.carameliseExpr'), so that a definition of the same spelling (a local, a lambda, a
+  -- rule of the file, a library's overload) is drawn as the call it is. Off by default: the editor's
+  -- ladder reads by spelling as it always has. @l4 coverage@ turns it on.
+  -- (Decided by Claude 2026-12-20, pending Meng's review.)
   , keyEnv         :: ConfigKeyEnv
   -- ^ What names a leaf's term (R3, "L4.Viz.AtomKey"), for @module'@. It walks
   -- the whole module, so it is built once per config, lazily, and every
@@ -168,6 +178,10 @@ withSimplification b cfg = cfg { shouldSimplify = b }
 -- | Turn call expansions on (WHERE-INLINING-SPEC §10).
 withCallExpansions :: VizConfig -> VizConfig
 withCallExpansions cfg = cfg { expandCalls = True }
+
+-- | Read operators back by the definition the checker resolved, not by spelling ('readBackByIdentity').
+withReadBackByIdentity :: VizConfig -> VizConfig
+withReadBackByIdentity cfg = cfg { readBackByIdentity = True }
 
 {- | Stamp every mixfix call in a module with its canonical pattern, so that the
 ladder's labels print the call's full surface form.
@@ -334,6 +348,13 @@ mkInitialVizState cfg =
 -- | 'Internal' helper: This should only be used by other Viz monad ops
 getVizCfg :: Viz VizConfig
 getVizCfg = use #cfg
+
+-- | What turns a decision's body into the tree that is drawn: the spelling-based read-back, or the
+-- identity-based one when the config asks for it ('readBackByIdentity').
+getReadBack :: Viz (Expr Resolved -> Expr Resolved)
+getReadBack = do
+  cfg <- getVizCfg
+  pure (if cfg.readBackByIdentity then carameliseExprByUnique else carameliseExpr)
 
 getVerDocId :: Viz V.VersionedDocId
 getVerDocId = do
@@ -681,7 +702,8 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
     let funName = mkPrettyVizName funResolved
     shouldSimplify <- getShouldSimplify
     vid            <- getFresh
-    vizBody        <- translateExpr shouldSimplify (carameliseExpr body)
+    readBack       <- getReadBack
+    vizBody        <- translateExpr shouldSimplify (readBack body)
     -- The ladder of a rule written as clauses can be far larger than the clauses
     -- (see 'Transform.clauseGroupLadderBudget'), and the plan far larger still.
     -- A rule that was not written as clauses, or has nothing to read through, is
@@ -1131,7 +1153,7 @@ expandCall callee call = do
                 let body = Transform.substParams actuals instantiated
                 -- A definition's body is stored desugared (@AND@ as a function
                 -- application); resugar it as 'translateDecide' does the caller's.
-                let sweet = carameliseExpr body
+                let sweet = (if cfg.readBackByIdentity then carameliseExprByUnique else carameliseExpr) body
                 ir <- local (\e -> e { expansionStack = callee.unique : e.expansionStack }) $
                   translateGo CtxNone (if cfg.shouldSimplify then Transform.simplify sweet else sweet)
                 -- Expansions nested inside @ir@ have charged for themselves.

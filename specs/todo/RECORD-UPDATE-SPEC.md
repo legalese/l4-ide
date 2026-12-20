@@ -1,6 +1,6 @@
 # Record Update for L4 — `alice BUT WITH age IS 31`
 
-> **Status (2026-12-10): BUILT on a branch, not merged.**
+> **Status (2026-12-20): BUILT, and merged into `unstable` in legalese/l4-ide#995 on 2026-12-11.**
 > §9 steps 1 to 6 are implemented.
 > The fixtures are `jl4/examples/ok/record-update*.l4` and `jl4/examples/not-ok/tc/record-update*.l4`, and the user page is `doc/reference/types/record-update.md`.
 > §9.1 says where the build differs from the design below, and which choices were made in building that no ruling covers.

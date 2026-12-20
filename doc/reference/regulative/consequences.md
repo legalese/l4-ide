@@ -615,7 +615,8 @@ decides which by looking the name up:
    `HENCE` and `LEST`. (A name that refers only to the action's own field
    selector -- `amount` naming the `amount` field being matched -- is treated
    the same way, because a selector is a function and can never be the value
-   the slot wants.)
+   the slot wants. If a function in scope has the same spelling, the name is
+   refused: see below.)
 
 There is no keyword to choose between them: whichever is true of the name is
 what it means.
@@ -649,6 +650,27 @@ functions are never equal. `l4 check` says so
 [A function named in an action](../errors/README.md#a-function-named-in-an-action)).
 To compare with what a function gives, apply it in brackets, as in
 `MUST pay (double 5)`.
+
+A field of the action that is also the spelling of a function in scope is
+refused in the same way. The function can be one the file defines or an
+imported one, such as the prelude's `sum`, `count` or `max`. The field is a
+placeholder where it is written, so the function is the name's only other
+meaning, and `l4 check` reports `check/action-pattern-not-comparable` and
+nothing else. When several functions have the name, as the prelude's two `max`
+do, the error lists each one with its type. Give the placeholder a name that
+nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``. A use of the
+name in the rule's `PROVIDED` is the placeholder where it is compared, as in
+`sum > 0`, and the function where it is applied, as in `sum (LIST 1, 2) > 0`,
+and neither draws an error of its own. A use that fits both, such as an
+argument of a function that takes a value of any type, draws
+`check/ambiguous-identifier`. The exception is a field whose type is a type
+parameter of the action's type that no earlier argument of the action has
+settled, and the rule's `GIVETH` does not settle it: there the name still means
+the function as well as the placeholder, and a comparison draws an error of its
+own. Write the new spelling wherever the rule means the placeholder, and those
+errors go with the refusal.
+A field whose name is also a value in scope, a constant of the file or an input
+of the rule, refers to that value like any other name.
 
 The same holds for a value that holds a function, such as a list of functions,
 and for a name that is defined further down the file than the rule, when the

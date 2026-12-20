@@ -1,5 +1,20 @@
 # `TYPICALLY`: one behaviour
 
+> Ruled for removal on 2026-12-10, and not yet removed.
+> Meng later called this decision a deprecation (2026-12-11).
+> `TYPICALLY` is still in `unstable` and in its prereleases.
+> `main` and the stable releases have no keyword and no type checking for it; `main` carries only TypeScript that reads a `typically` field of the ladder data, and comments and specs that name it (checked 2026-12-20 on `unstable` at `ee213e656` and `main` at `632d1af83`).
+> GM proposed on 2026-12-10 to record that `TYPICALLY` is to be removed, and Meng approved it, adding:
+> "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind.
+> But for now let's resolve to build alternative ways to achieve the same way of doing a default.
+> There's potentially a lot to unwind -- the typically spec has coupled together with a bunch of other language features Iirc."
+> Correcting that the same day: "Sorry not the same way of doing a default but allowing the author to specify default values"
+> So what has to be replaced is an author's ability to specify default values, not the way `TYPICALLY` behaves.
+> The first alternative, record update (`x BUT WITH field IS value`, `RECORD-UPDATE-SPEC.md`), was merged into `unstable` in legalese/l4-ide#995 on 2026-12-11; the removal of `TYPICALLY` is a later change.
+> This supersedes every ruling here and elsewhere that assumes `TYPICALLY` stays, including the 2026-12-09 ruling on payload-field defaults (legalese/l4-ide#990).
+> legalese/l4-ide#990 and #809 are not to be merged; #552 and #550, drafts of the same feature, are not to be merged either.
+> To resume the work, start from the tags under `archive/typically/`; `archive/typically/unstable-2026-12-10` is `unstable` with the feature as merged.
+
 **Status:** proposed; W1 built 2026-10-01 in legalese/l4-ide#530; W2 and W3 built 2026-10-02 in `feat/typically-w2w3` (legalese/l4-ide#539, merged 2026-10-06), with the minimum of W8 they need and the checking half of W5 (§4.1); W4, W5, `T WITHAL` and the payload fields of an enum constructor built 2026-11-17 on `feat/typically-in-file` and merged in legalese/l4-ide#840 on 2026-11-24 (§4.2); W8's trace rendering (the text trace, the service's reasoning tree and the graph) and W11 (the `NOTE:` line) carried 2026-12-03 from legalese/l4-ide#552 onto `unstable`, not merged (§4.4); W7 withdrawn by HAIRCUT (2026-10-12, §4); W9's exporter work re-built on `feat/typically-w9r`, not merged; W6 not built; the bench of 2026-11-17 ruled U1 to U4 (§4.2).
 This spec is an implementation plan, not a new design.
 The design was ruled on 2026-09-04 as **R8** (`IMPLICIT-PROPS-DESIGN.md` §11.5) and extended on 2026-09-06 by **D7.3** (`SURFACE-SUGAR-CLUSTER-2026-09.md`).

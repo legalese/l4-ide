@@ -1,0 +1,45 @@
+-- A file's own, top-level definition of an operator's name, called from a condition that the decision reads a date beside
+-- (legalese/l4-ide#1133 and the own-operator limits before it). The ladder diagram reads an operator back as the built-in's
+-- node only where the checker resolved the call to the built-in, so each call below is the call of the file's definition,
+-- which is lowered as any call to a rule of the file is, by the definition's body. The decisions, in order:
+-- the file's own `__GEQ__` over dates, which is not the calendar's order (it compares the day numbers the other way round);
+-- the file's own `__CONS__` over numbers, which multiplies; and the file's own `__NOT__` over dates, which asks for January.
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__GEQ__` MEANS Day a AT MOST Day b
+
+GIVEN p IS A DATE
+GIVETH A NUMBER
+`Day` p MEANS DATE_SERIAL p
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`an order of dates that is the other way round` d e MEANS
+  d AT LEAST e
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`__CONS__` a b MEANS a TIMES b
+
+GIVEN d IS A DATE
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`a cons of numbers` d x MEANS
+  (x FOLLOWED BY 2) GREATER THAN 5
+  AND x LESS THAN 3
+  AND DATE_YEAR d EQUALS 2000
+
+GIVEN a IS A DATE
+GIVETH A BOOLEAN
+`__NOT__` MEANS DATE_MONTH a EQUALS 1
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`a not of a date` d MEANS
+  NOT d
+  AND DATE_MONTH d EQUALS 1
