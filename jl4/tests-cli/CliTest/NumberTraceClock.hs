@@ -47,7 +47,9 @@ occurrences needle = T.count (T.pack needle) . T.pack
 -- | The instants a result's obligations are due by, worked out from what
 -- @l4 run@ prints: the clock beside the residual, plus each @WITHIN@ and each
 -- @AFTER@ before one (a window counts from where it opens). The words of one
--- result, in the order printed.
+-- result, in the order printed. Right only for a @WITHIN@ that counts from the
+-- obligation's own clock: not one written @OF@ an anchor, nor one inside a
+-- continuation not yet entered, and the traces it is used on have none.
 dueFromRun :: [String] -> [Integer]
 dueFromRun ws = case clockOf ws of
   Nothing -> []
@@ -118,7 +120,8 @@ spec bin = describe "where a number trace's clock stands (legalese/l4-ide#1135)"
 
   it "says no clock for a trace with no event whose start is a name" $ do
     -- the start is read from the source and not worked out, so that printing
-    -- the line forces nothing the run did not
+    -- the line forces nothing the run did not; here nothing else works
+    -- `three` out, so none is printed, and a file that did would print one
     Output _ sout _ <- runL4 bin ["run", clock]
     flat sout `shouldSatisfy`
       ("Result: PARTY P MUST x WITHIN 5 HENCE FULFILLED Trace:" `isInfixOf`)

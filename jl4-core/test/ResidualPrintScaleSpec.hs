@@ -434,5 +434,11 @@ printedResultOf src = do
     Right r -> do
       (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
       case results of
-        [res] -> pure (prettyEvalDirectiveResult res)
+        [res] -> pure (dropClockLine (prettyEvalDirectiveResult res))
         _ -> fail ("expected one directive result, got " <> show (length results))
+  where
+    -- These tests read how a residual is laid out. The line that says where a
+    -- number trace's clock stands (legalese/l4-ide#1135) is not part of that
+    -- layout, and one more line would move every count of lines below.
+    dropClockLine =
+      Text.intercalate "\n" . filter (not . Text.isPrefixOf "NOTE: the clock stands at") . Text.splitOn "\n"

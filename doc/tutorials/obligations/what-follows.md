@@ -86,6 +86,7 @@ Now stop the story after Alice's payment:
 ```
 Result:
   PARTY `Ms Ng` MUST Receipt `Ms Ng` Alice 1500 WITHIN 5 HENCE FULFILLED LEST (BREACH BY `Ms Ng` BECAUSE "no receipt was issued")
+  NOTE: the clock stands at 6
 ```
 
 The "still owed" line no longer mentions Alice at all. What is still owed is the receipt, and it is owed by Ms Ng. A chain, played forward, shows you only the link you have reached.
@@ -151,6 +152,7 @@ Look at what is owed on day 8, when the miss has just come to light:
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1550 WITHIN 13 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent and the late fee were not paid")
+  NOTE: the clock stands at 8
 ```
 
 The original obligation is gone; the second chance is what stands, with thirteen days left on its clock. **Where does the second clock start?** At day 7 — the deadline Alice missed — and not at day 8, the day the miss came to light. Fourteen days from day 7 is day 21, which is what a lease saying "fourteen more days from the seventh" means; on day 8, one of those days has already gone. L4 only _learns_ that a deadline has passed when the next event arrives, but the second obligation is counted from the deadline regardless of when that is, so a tenant who misses the seventh and then goes quiet does not gain a day for every day of silence. The `(WAITUNTIL 8)` that every miss on this page begins with is there to show the miss on the screen before anything else happens; it does not set the clock.
@@ -166,6 +168,7 @@ Alice pays the plain rent on day 15, forgetting the fee:
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1550 WITHIN 6 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent and the late fee were not paid")
+  NOTE: the clock stands at 15
 ```
 
 Not the payment the second chance asks for, so it is passed over, and she has six days left — until day 21 — to make the right one. And if nobody does anything for a month, both chances are gone and the sentence on the screen is the inner one:
@@ -248,6 +251,7 @@ Stop the story after the payment:
 ```
 Result:
   PARTY `Ms Ng` MUST Receipt `Ms Ng` who amount WITHIN 5 HENCE FULFILLED LEST (BREACH BY `Ms Ng` BECAUSE "no receipt was issued")
+  NOTE: the clock stands at 6
 ```
 
 The receipt is owed — but the screen writes it with the rule's own input names, `who` and `amount`, rather than Alice and 1600. The figure has been carried in (the next example proves it, by offering a receipt for the wrong amount); the screen does not print it in a "still owed" line.
@@ -280,6 +284,7 @@ And a payment of $1,000 on day 3 fails the test, so it is passed over and the cl
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` amount PROVIDED (amount AT LEAST 1500) WITHIN 4 HENCE (`a receipt to` OF Alice, amount) LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")
+  NOTE: the clock stands at 3
 ```
 
 The "still owed" line writes the act as you wrote it, as a pattern rather than a value already equalled — with the blank still unfilled, the test still to be passed, and the receipt rule still waiting for its inputs.
@@ -343,6 +348,7 @@ Now the case that shows what kind of guarantee this is. Mr Lim, being careful, p
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 14 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent"))
+  NOTE: the clock stands at 3
 ```
 
 It did nothing. On day 3 the only obligation standing is Alice's, and Mr Lim's payment is not Alice paying, so it is passed over like the inspection was in [One Obligation](one-obligation.md). His obligation does not exist until hers has failed. That is the guarantee the civil codes call _simple_, and it comes with a right the lawyers call the benefit of discussion: go to the debtor first.
@@ -426,6 +432,7 @@ Alice paying on day 5 settles it just the same. With nothing paid yet, both obli
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
+  NOTE: the clock stands at 3
 ```
 
 (The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does. A side that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.)
@@ -516,6 +523,7 @@ GIVETH A DEONTIC Actor Action
 ```
 Result:
   PARTY `Ms Ng` MUST Pay `Ms Ng` Alice 500 AFTER 11 WITHIN 16 HENCE FULFILLED
+  NOTE: the clock stands at 5
 Notes:
   PARTY `Ms Ng` did Pay `Ms Ng` Alice 500 at 5, before the window opened at 16: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 32), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 ```

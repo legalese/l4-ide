@@ -3,7 +3,7 @@
 A `#TRACE` runs a contract against a list of events and tells you where it stands afterwards: what is still owed, by whom and by when, or who is in breach.
 Its clock can count in one of two ways.
 
-- **Start it at a number** (`AT 0`) and it counts in units nobody has named. `WITHIN 30` means thirty of them, and every instant it prints is a number. This is how traces have always worked, and nothing about them has changed.
+- **Start it at a number** (`AT 0`) and it counts in units nobody has named. `WITHIN 30` means thirty of them, and every instant it prints is a number. This is how traces have always worked, except that `l4 run` now says where the clock stands beside a residual ([below](#a-trace-that-starts-at-a-number-says-where-its-clock-stands)).
 - **Start it at a date** (`AT (YMD 2026 6 1)`) and it counts calendar days. `WITHIN 30` means thirty days, every time you write in its events is a date, and every instant it prints is a date with its weekday.
 
 The second is a **dated trace**.
@@ -59,7 +59,7 @@ A trace that starts at a number sorts the events whose time is a plain number; d
 
 ## A trace that starts at a number says where its clock stands
 
-A residual counts its deadlines from the clock: `WITHIN 9` is nine from the latest event the contract has looked at.
+A residual counts its deadlines from the clock: `WITHIN 9` is nine from the last event the contract looked at, in the order the trace runs its events.
 A dated trace shows its deadlines as dates, so the reader needs no clock.
 A number has no calendar to read it by, so after a trace that starts at a number `l4 run` adds a line to the result that says where the clock stands:
 
@@ -69,12 +69,15 @@ NOTE: the clock stands at 1
 ```
 
 `l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`).
-The clock is the time of the latest event, and a `WAITUNTIL` counts as one.
-A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out; a start that is a name, a sum or any other expression is not worked out for the line, and prints none.
+The clock is the time of the last event, and a `WAITUNTIL` counts as one.
 It can be a decimal: `NOTE: the clock stands at 1.5`.
-Add the number after each `WITHIN` to it and you have the instant that obligation is due by, which is what `l4 lts` calls "due by"; an `AFTER` window counts from where it opens, so add its `AFTER` too.
+A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out.
+A start that is a name, a sum or any other expression is not worked out for the line, so no line is promised for it.
+
+Add the number after an obligation's own `WITHIN` to the clock and you have the instant that obligation is due by, which is what `l4 lts` calls "due by"; for an `AFTER` window add its `AFTER` too.
+That sum is not the instant of a `WITHIN` written `OF THE DEADLINE` or another anchor, which counts from the anchor, nor of a `WITHIN` inside a `HENCE` or a `LEST` that has not been entered yet, which counts from where it is entered.
 No line is printed when no residual is left, after a contract that was fulfilled or one that was breached, or when the obligations of the residual do not stand at one clock, which no trace has been found to do.
-Like the dates, the line is text output only: `l4 run --json` and the state keys of `l4 explore` do not carry it.
+Like the dates, the line is in text output only, the editor's included: `l4 run --json`'s `value` and the state keys of `l4 explore` do not carry it.
 
 ## Mixing the two is refused
 

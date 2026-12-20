@@ -46,6 +46,7 @@ module L4.EvaluateLazy
 , datedOr
 , withNumberClock
 , agreedClock
+, isDatedResult
 , prettyNotes
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
@@ -981,6 +982,10 @@ data EvalDirectiveResult =
       -- ^ 'Just' for a dated @#TRACE@ (one whose start is a DATE, Time Units
       -- card U4, accepted by Meng 2026-12-02): the text printers then print
       -- every instant of the result as a date ('L4.Instant.renderInstant').
+      -- 'Just' as well, with 'displayNumberTrace' set and nothing to print as
+      -- a date, for a number trace's residual whose clock the printers say
+      -- beside it (legalese/l4-ide#1135): ask 'isDatedResult' whether a
+      -- result is a dated trace's, and not whether this is a 'Just'.
       -- 'Nothing' for every other directive, whose output is as it was.
       -- 'result' is the machine's value either way, so @l4 lts@ and every
       -- JSON encoder read the same numbers as before.
@@ -1361,6 +1366,13 @@ datedOr plain dated res = case dated of
     Reduction (Reduced v) | carriesBreach v -> prettyNFText v
     _ -> plain res
 
+-- | Whether a directive's result is a dated trace's, which its text printers
+-- print as dates. A number trace's result can carry a 'DatedDisplay' too, only
+-- for the line that says where its clock stands ('displayNumberTrace'), and is
+-- not a dated trace's.
+isDatedResult :: Maybe DatedDisplay -> Bool
+isDatedResult = maybe False (not . (.displayNumberTrace))
+
 -- | A number trace's residual counts its deadlines from the clock and the
 -- text does not say where it stands, so a line follows the value, as @l4 lts@
 -- says it ("the clock stands at 1"; legalese/l4-ide#1135, item 3 of Meng's
@@ -1517,36 +1529,41 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 -- when every obligation stands at @t@.
 numberTraceClock :: NF -> Eval (Maybe (Maybe Rational))
 numberTraceClock residual = agreedClock <$> case residual of
-  MkNF v -> go v
+  MkNF v -> go [] v
   _      -> pure []
   where
-    go :: Value NF -> Eval [Maybe Rational]
-    go = \ case
+    -- the clocks found so far are carried, so that a compound nested to the
+    -- left costs no more than one nested to the right
+    go :: [Maybe Rational] -> Value NF -> Eval [Maybe Rational]
+    go acc = \ case
       ValObligation env _ _ _ _ _ _ -> case Map.lookup lifecycleClockUnique env of
-        Just clockRef -> peekWHNF clockRef >>= pure . \ case
-          Just (ValNumber t) -> [Just t]
-          _                  -> [Nothing]
-        Nothing -> pure [Nothing]
+        Just clockRef -> peekWHNF clockRef >>= \ case
+          Just (ValNumber t) -> pure (Just t : acc)
+          _                  -> pure (Nothing : acc)
+        Nothing -> pure (Nothing : acc)
       ValROp _ _ l r -> do
-        a <- either (const (pure [])) go l
-        b <- either (const (pure [])) go r
-        pure (a <> b)
-      _ -> pure []
+        acc' <- either (const (pure acc)) (go acc) r
+        either (const (pure acc')) (go acc') l
+      _ -> pure acc
 
 -- | One reading of the clock from the clocks of a residual's obligations, one
 -- each: the clock they all stand at. A single line says where the clock
--- stands, and the reader adds the @WITHIN@ printed beside each obligation to
--- it, so it is said only when every obligation agrees on it; a residual whose
--- obligations stand at different clocks, or one of whose clocks was not read,
--- says none, which is the output a number trace had before legalese/l4-ide#1135.
+-- stands, so it is said only when every obligation agrees on it; a residual
+-- whose obligations stand at different clocks, or one of whose clocks was not
+-- read, says none, which is the output a number trace had before
+-- legalese/l4-ide#1135.
+--
 -- Every case measured agreed (a @RAND@ of a @LEST@ continuation and a live
 -- obligation, an @AFTER@ window not yet open, a @HENCE@ continuation, each
--- with a tick after the event that entered it): @l4 lts@'s "due by" was the
--- printed clock plus the printed @WITHIN@ for every part, as the test over
--- @jl4/tests-cli/fixtures/number-trace-clock/clock-parts.l4@ reads. No case
--- was found in which they disagree, so the refusal to say a clock for parts
--- that do is a guard, tested here only on this function. 'Nothing' for no
--- obligation at all.
+-- with a tick after the event that entered it): for each obligation's own
+-- @WITHIN@ (and @AFTER@) the printed clock plus the printed number was what
+-- @l4 lts@ calls "due by", as the test over
+-- @jl4/tests-cli/fixtures/number-trace-clock/clock-parts.l4@ reads. That sum
+-- is not the instant of a @WITHIN@ written @OF@ an anchor, which counts from
+-- the anchor, nor of one inside a @HENCE@ or @LEST@ not yet entered, which
+-- counts from where it is entered. No case was found in which the clocks
+-- disagree, so the refusal to say a clock for parts that do is a guard,
+-- tested on this function alone. 'Nothing' for no obligation at all.
 agreedClock :: [Maybe Rational] -> Maybe (Maybe Rational)
 agreedClock = \ case
   [] -> Nothing
