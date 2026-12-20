@@ -57,6 +57,7 @@ carameliseExprWithContext ctx = carameliseNode >>> \ case
   Lam        ann sig e -> Lam ann sig (carameliseExprWithContext InertCtxNone e)
   App        ann n es  -> App ann n (fmap (carameliseExprWithContext InertCtxNone) es)
   AppNamed   ann n nes morder -> AppNamed ann n (fmap caramliseNamedExpr nes) morder
+  Phrase     ann es    -> Phrase ann (fmap (carameliseExprWithContext InertCtxNone) es)
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext InertCtxNone b) (carameliseExprWithContext InertCtxNone t) (carameliseExprWithContext InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext InertCtxNone a) (carameliseExprWithContext InertCtxNone b)) es) (carameliseExprWithContext InertCtxNone e)
   Regulative ann o -> Regulative ann (carameliseDeonton o)
@@ -348,6 +349,9 @@ rewriteFieldRefs fields self = go fields
       -- Named application
       AppNamed ann n nes order ->
         AppNamed ann n (map (goNamed flds) nes) order
+      -- Every bare field name in a phrase is the field: it is bound nearer
+      -- than any rule a word of which it could be spelled like.
+      Phrase ann es -> Phrase ann (map (go flds) es)
       -- Leaf nodes and everything else: unchanged
       Lit {} -> expr
       Fetch ann e         -> Fetch ann (go flds e)

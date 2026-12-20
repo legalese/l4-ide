@@ -19,3 +19,10 @@ DECIDE `the applicant` IS Person WITH
 
 -- 's can be chained
 #EVAL `the applicant`'s address's city
+
+-- A field can be passed to a function as it is
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is an adult` n MEANS n >= 18
+
+#EVAL `is an adult` `the applicant`'s age

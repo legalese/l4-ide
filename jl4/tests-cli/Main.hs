@@ -5909,8 +5909,8 @@ spec bin = do
       map (takeWhile (/= ']')) rows `shouldBe` ["  [chosen", "  [shadowed"]
       length (filter ("prelude.l4" `isInfixOf`) rows) `shouldBe` 1
 
-    -- Two rules resolve every IMPORT: the one that collects parser hints
-    -- (GetMixfixRegistry) and the one that collects typecheck dependencies
+    -- Two rules resolve every IMPORT: the one that builds the import graph
+    -- (GetImportEdges) and the one that collects typecheck dependencies
     -- (GetImports). Each used to log "Module not found" at Warning, so one
     -- mistake printed two warnings, and both landed in `--json` diagnostics.
     it "warns once about an unresolved import, not once per rule that resolves it" $ do
@@ -5930,11 +5930,10 @@ spec bin = do
       occurrences warning checkJson `shouldBe` 1
       Output _ runJson _ <- runIn ["run", "--json", "importer.l4"]
       occurrences warning runJson `shouldBe` 1
-      -- Positive control: `l4 ast` never typechecks, so the rule that collects
-      -- dependencies never runs and the parser-hint rule is the only one that
-      -- tells you. One warning must not become none.
+      -- `l4 ast` only parses, and a parse reads no import, so it says
+      -- nothing about one.
       Output _ _ astErr <- runIn ["ast", "importer.l4"]
-      occurrences warning astErr `shouldBe` 1
+      occurrences warning astErr `shouldBe` 0
       removePathForcibly work
 
   Prove.spec bin

@@ -123,11 +123,10 @@ GIVETH A Person
 
 [Fix errors](../../tutorials/getting-started/debugging-type-errors.md) explains the common error messages and how to fix each one. Two habits help in a large rulebase:
 
-**When in doubt, add parentheses.** A field access passed to a function needs them:
+**When in doubt, add parentheses.** They show how an expression is grouped, to the reader and to L4:
 
 ```
-length (charity's `the governors`) > 0
-all (GIVEN g YIELD g's `the age` >= 18) (charity's `the governors`)
+(`the claim is late` OR `the claim is incomplete`) AND `the fee is unpaid`
 ```
 
 **Isolate the failing part.** When a rule gives a surprising answer, evaluate its parts one at a time, starting from the input:

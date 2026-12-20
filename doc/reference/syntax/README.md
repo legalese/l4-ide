@@ -318,7 +318,7 @@ A section can have a shorter alias: ``§ `Definitions for Part VII` AKA defs``, 
 
 ## Genitive
 
-`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``.
+`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``, and passed to a function as it is: `` `is an adult` `the applicant`'s age ``.
 ``age OF `the applicant` `` means the same.
 
 **Example:** [genitive-example.l4](genitive-example.l4)

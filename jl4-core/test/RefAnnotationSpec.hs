@@ -9,7 +9,7 @@ import System.CPUTime (getCPUTime)
 
 import Base
 import L4.Annotation (getAnno, rangeOf)
-import L4.Parser (execProgramParser, execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.ResolveAnnotation (refWarningMessage)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Syntax
@@ -38,11 +38,11 @@ nearestRef anno = getRef <$> view annRef anno
 moduleAndFirstDeclRefs :: Text -> IO (Maybe Text, Maybe Text)
 moduleAndFirstDeclRefs src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-module")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (m@(MkModule _ _ (MkSection _ _ _ decls)), _, _) -> do
+    Right (m@(MkModule _ _ (MkSection _ _ _ decls)), _) -> do
       let moduleRef = nearestRef (getAnno m)
       firstDeclRef <- case decls of
         (d : _) -> pure $ nearestRef (getAnno d)
@@ -60,11 +60,11 @@ decideBodyRefs = decideBodyRefs' "file:///ref-annotation-spec"
 decideBodyRefs' :: String -> Text -> IO [(Expr Name, Maybe Text)]
 decideBodyRefs' uriStr src = do
   let uri = toNormalizedUri (Uri (Text.pack uriStr))
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ decls), _, _) ->
+    Right (MkModule _ _ (MkSection _ _ _ decls), _) ->
       pure
         [ (body, nearestRef (getAnno body))
         | Decide _ (MkDecide _ _ _ body) <- decls
@@ -78,11 +78,11 @@ declRefsAndMessages :: Text -> IO ([[Text]], [Text])
 declRefsAndMessages src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-messages")
       segment = Text.takeWhileEnd (/= '/') . Text.strip . getRef
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ decls), _, warnings) ->
+    Right (MkModule _ _ (MkSection _ _ _ decls), warnings) ->
       pure
         ( [ fmap segment (view annRefs (getAnno d)) | d <- decls ]
         , mapMaybe refWarningMessage warnings
@@ -93,11 +93,11 @@ declRefsAndMessages src = do
 heldRefs :: Text -> IO [Text]
 heldRefs src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-held")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (m, _, _) -> pure [ getRef r | a <- toListOf (gplate @Anno) m, r <- view annRefs a ]
+    Right (m, _) -> pure [ getRef r | a <- toListOf (gplate @Anno) m, r <- view annRefs a ]
 
 -- | Parse a source snippet and return the last path segment of the ref NEAREST
 -- each top-level declaration, if it holds any.
@@ -105,11 +105,11 @@ declNearestRefs :: Text -> IO [Maybe Text]
 declNearestRefs src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-nearest")
       segment = Text.takeWhileEnd (/= '/') . Text.strip
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ decls), _, _) ->
+    Right (MkModule _ _ (MkSection _ _ _ decls), _) ->
       pure [ segment <$> nearestRef (getAnno d) | d <- decls ]
 
 -- | Where each ref lands: the line and column at which the node that holds it
@@ -120,11 +120,11 @@ refPlacements :: Text -> IO [((Int, Int), Text)]
 refPlacements src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-placements")
       segment = Text.takeWhileEnd (/= '/') . Text.strip . getRef
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (m, _, _) ->
+    Right (m, _) ->
       pure
         [ ((r.start.line, r.start.column), segment ref)
         | a <- toListOf (gplate @Anno) m
@@ -142,11 +142,11 @@ refHolderMarks src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-marks")
       -- 'refCitation', not 'getRef': an inline @\<\<…\>\>@ keeps its delimiters in the latter.
       segment = Text.takeWhileEnd (/= '/') . refCitation
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (m, _, _) ->
+    Right (m, _) ->
       pure $ sort
         [ (maybe 0 (\ r -> r.start.line) (rangeOf a), isJust (view annPmSynthetic a), segment ref)
         | a <- toListOf (gplate @Anno) m
@@ -159,11 +159,11 @@ refHolderMarks src = do
 refHoldersAndBody :: Text -> IO ([Maybe SrcRange], Maybe SrcRange)
 refHoldersAndBody src = do
   let uri = toNormalizedUri (Uri "file:///ref-annotation-spec-holders")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (m@(MkModule _ _ (MkSection _ _ _ decls)), _, _) ->
+    Right (m@(MkModule _ _ (MkSection _ _ _ decls)), _) ->
       case reverse [ body | Decide _ (MkDecide _ _ _ body) <- decls ] of
         (body : _) ->
           pure
