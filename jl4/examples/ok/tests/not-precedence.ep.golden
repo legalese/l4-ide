@@ -103,58 +103,58 @@ GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 exception a b c MEANS a OR b UNLESS c
 
 -- ---------------------------------------------------------------------------
--- The label idiom of encoded statutes stays inside the NOT, together with
--- everything the label's connective joins (R-NOT-2, Q2 (b), and Meng's ruling
--- UMBRELLA of 2026-12-17): NOT ("(3)" ... x). Without that rule
+-- The label idiom of encoded statutes is written with a bracket round the label
+-- and what it labels (R-NOT-2, Q2 re-ruled 2026-12-20, SET-OPERATORS-SPEC
+-- §18.4.2): NOT ("(3)" ... x). Without the bracket
 -- `NOT "(3)" ... x` would read as (NOT "(3)") ... x, and an inert label is
--- TRUE in an AND, so that is FALSE whatever x is. A NOT with no label is tight.
+-- TRUE in an AND, so that is FALSE whatever x is: it is refused (not-ok/tc).
 -- ---------------------------------------------------------------------------
 
 GIVEN x IS A BOOLEAN
-labelled x MEANS NOT "(3)" ... x
+labelled x MEANS NOT ("(3)" ... x)
 
 -- the same, with the label's connective spelled AND
 GIVEN x IS A BOOLEAN
 labelledAnd x MEANS
-    NOT "(3)" AND x
+    NOT ("(3)" AND x)
 
 -- and with the label's connective on the next line, further right than the NOT
 GIVEN x IS A BOOLEAN
 labelledNextLine x MEANS
     TRUE
-    AND NOT "(3)"
-            ... x
+    AND NOT ("(3)"
+            ... x)
 
--- the label's connective joins what follows it on the NOT's line, AND and the
--- connectives tighter than AND: this is NOT ("(3)" ... (x AND y))
+-- the bracket says what the label labels: here everything up to its close,
+-- NOT ("(3)" ... (x AND y))
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
-labelThenAnd x y MEANS NOT "(3)" ... x AND y
+labelThenAnd x y MEANS NOT ("(3)" ... x AND y)
 
--- ... but not a looser one on the NOT's own line: OR is outside,
--- (NOT ("(3)" ... x)) OR y (assumed, not ruled: the ruling does not say, and
--- the old rule refused this line)
+-- ... and here not the OR, which is outside the bracket:
+-- (NOT ("(3)" ... x)) OR y. Before the bracket, the label's own connective
+-- decided where the OR went, which is why it is now required.
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
-labelThenOr x y MEANS NOT "(3)" ... x OR y
+labelThenOr x y MEANS NOT ("(3)" ... x) OR y
 
 -- a block of deeper lines under the label: NOT ("(3)" ... x ... y)
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
 labelBlock x y MEANS
-    NOT "(3)"
+    NOT ("(3)"
         ... x
-        ... y
+        ... y)
 
 -- a bracket opened on the NOT's line and closed on deeper lines is the one
 -- node the label labels: NOT ("(3)" ... (x OR y))
 GIVEN x IS A BOOLEAN, y IS A BOOLEAN
 labelBracket x y MEANS
         TRUE
-    AND NOT "(3)" ... (
+    AND NOT ("(3)" ... (
             x
-        OR  y )
+        OR  y ))
 
 -- a run of labels: NOT ("(a)" ... ("(1)" ... x))
 GIVEN x IS A BOOLEAN
-labelRun x MEANS NOT "(a)" ... "(1)" ... x
+labelRun x MEANS NOT ("(a)" ... "(1)" ... x)
 
 -- a bare NOT at the end of a line, over a call whose arguments are on deeper
 -- lines, with no connective outside the bracket: NOT (`either holds` a b)
@@ -170,29 +170,29 @@ bareNotCall a b MEANS
                 b)
 
 -- ---------------------------------------------------------------------------
--- The label heads one chain, grouped by layout as the old scope grouped it:
--- a connective on a LATER line, right of the NOT, is in the chain whatever
--- its precedence. A label may be in brackets. (Found by the semantics review
--- of 2026-12-17: a first draft grouped the chain by precedence alone.)
+-- The bracket spells out the grouping that the label rule of 2026-12-17 gave
+-- these by layout, so each keeps its meaning. A label that was itself in
+-- brackets keeps them inside the new ones. (The cases come from the review
+-- of 2026-12-17 of that rule.)
 -- ---------------------------------------------------------------------------
 
 -- an AND left of the UNLESS and right of the NOT groups as
 -- NOT (("(3)" UNLESS a) AND b)
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN
 labelUnlessLayout a b MEANS
-  NOT "(3)" UNLESS a
-        AND b
+  NOT (("(3)" UNLESS a)
+        AND b)
 
--- an OR indented under the label's block is part of the block, whatever its
--- precedence (UMBRELLA): NOT ("(3)" ... (a OR b))
+-- an OR indented under the label's block is part of the block, as it was
+-- under UMBRELLA: NOT ("(3)" ... (a OR b))
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN
 labelBlockOr a b MEANS
-  NOT "(3)"
-    ... a
-        OR b
+  NOT ("(3)"
+    ... (a
+        OR b))
 
 GIVEN a IS A BOOLEAN
-labelBracketed a MEANS NOT ("(3)") ... a
+labelBracketed a MEANS NOT (("(3)") ... a)
 
 -- ---------------------------------------------------------------------------
 -- A WHERE further right than the NOT belongs to the NOT's operand, as it did

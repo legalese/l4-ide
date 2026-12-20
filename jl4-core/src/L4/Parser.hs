@@ -3793,8 +3793,10 @@ cellLit =
 -- @ROR@, and looser than the comparisons, arithmetic and application
 -- (SET-OPERATORS-SPEC §18.4, R-NOT-2, ruled 2026-12-17; Python's placement).
 -- So @NOT a AND b@ is @(NOT a) AND b@, and @NOT n EQUALS 0@ is
--- @NOT (n EQUALS 0)@. See 'notOperand' for the operand, and for the label
--- idiom that stays inside it.
+-- @NOT (n EQUALS 0)@. See 'notOperand' for the operand. A string label after
+-- @NOT@ is written in a bracket with what it labels, @NOT ("(3)" ... x)@
+-- (SET-OPERATORS-SPEC §18.4.2); unbracketed, the checker refuses it
+-- ('L4.Lint.NotReach.detectUnbracketedNotLabels').
 --
 -- Until R-NOT-2 the operand was a layout scope ('indentedExpr' on the @NOT@'s
 -- column): every operator to the right of the @NOT@, of any precedence, was
@@ -3802,12 +3804,11 @@ cellLit =
 negation :: Parser (Expr Name)
 negation = do
   current <- Lexer.indentLevel
-  notLine <- currentLine
   e <- attachAnno $
     Not emptyAnno
       <$  annoLexeme (spacedKeyword_ TKNot)
       <*  optional (annoLexeme (spacedKeyword_ TKOf))
-      <*> annoHole (notOperand notLine current)
+      <*> annoHole (notOperand current)
   noteNotReachChange current e
   pure e
 
@@ -3836,13 +3837,18 @@ operatorAtLeast minPrio = do
 -- (A first draft left every @WHERE@ to the enclosing expression, which moved
 -- those names out of the operand: silent.)
 --
--- The label idiom of encoded statutes, @NOT "(3)" ... x@, keeps its meaning
--- @NOT ("(3)" AND x)@ (R-NOT-2, Q2 (b)): see 'labelledOperand'. @notLine@ is
--- the line of the @NOT@ keyword.
-notOperand :: Pos -> Pos -> Parser (Expr Name)
-notOperand notLine p =
+-- A string label after the @NOT@ is no exception (SET-OPERATORS-SPEC §18.4.2,
+-- Q2 re-ruled 2026-12-20): @NOT "(3)" ... x@ is @(NOT "(3)") ... x@, and the
+-- checker refuses it ('L4.Lint.NotReach.detectUnbracketedNotLabels'), because
+-- an inert label is true in an @AND@ and that reading is a silent @FALSE@.
+-- The label idiom is written @NOT ("(3)" ... x)@. Until 2026-12-20 the parser
+-- read the unbracketed label as heading the @NOT@'s operand (@labelledOperand@,
+-- the UMBRELLA ruling of 2026-12-17), retired because how far that reached
+-- depended on which connective followed the label.
+notOperand :: Pos -> Parser (Expr Name)
+notOperand p =
   withIndent GT p $ \ _ -> do
-    e <- labelledOperand notLine p <|> tightOperand mixfixChainExpr p
+    e <- tightOperand mixfixChainExpr p
     mw <- optional (whereExpr p)
     pure (maybe id id mw e)
 
@@ -3859,67 +3865,6 @@ operandChain minPrio headP p = do
   e <- headP
   efs <- many (cont (operatorAtLeast minPrio) mixfixChainOperand p)
   pure (combine End l e efs)
-
--- | A string label directly after @NOT@, the connective that joins it to what
--- it labels, and everything that connective joins: @NOT "(3)" ... x@ is
--- @NOT ("(3)" ... x)@, as it was when the operand was a layout scope (R-NOT-2,
--- Q2 (b), the house style of @doc/concepts/reviewing/reviewing-encoded-law.md@
--- and the seven sites of @regcf-denovo.l4@).
---
--- Ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at
--- 01:32:48Z), on Q2 (b): the node a label labels is everything the label's
--- connective joins, across lines, including a block indented under the label.
--- The label heads ONE operator chain, grouped by 'combine' under the same
--- layout rules as any expression, so that the grouping is the one the layout
--- scope gave it: @NOT "(3)" UNLESS a@ with an @AND b@ on a deeper line, left
--- of the @UNLESS@, is @NOT (("(3)" UNLESS a) AND b)@, and @NOT "(3)"@ with
--- @... a@ and @... b@ on deeper lines is @NOT ("(3)" AND a AND b)@.
---
--- What goes into the chain: every continuation right of the @NOT@ whose
--- connective is at least as tight as the label's own, and every continuation
--- on a LATER line than the @NOT@, whatever its precedence: an @OR b@ indented
--- under @... a@ is part of the block the label heads. A looser connective on
--- the @NOT@'s own line is outside: @NOT "(3)" ... x OR y@ is
--- @(NOT ("(3)" ... x)) OR y@ (the old scope refused that line). A @NOT@ with no
--- label is tight. This is the one place the ruling is read, so that it can be
--- reverted on its own.
---
--- A label is an inert string, true in an @AND@ and false in an @OR@
--- ('L4.TypeCheck.setInertContext'), so @(NOT "(3)") ... x@ is not an error:
--- it is @FALSE@, and silent. That is why the rule covers every connective
--- that joined a label under the old scope and not only the ellipsis
--- (assumed, not ruled: the ruling spells the idiom with @...@, and the old
--- 'L4.Lint.NotReach' let a label through before @AND@, @OR@, @IMPLIES@ and
--- @UNLESS@ as well), and a label in brackets, as that lint did. The
--- connective may be on a later line, deeper than the @NOT@, as in
--- @cp-g5-falsidade-documental.l4@ in commons; the node may be a bracket that
--- runs onto deeper lines. A run of labels is read the same way:
--- @NOT "(a)" ... "(1)" ... x@ is @NOT ("(a)" ... ("(1)" ... x))@.
-labelledOperand :: Pos -> Pos -> Parser (Expr Name)
-labelledOperand notLine p = try do
-  l <- currentLine
-  lbl <- labelHead
-  joint@MkCont{_prio = labelPrio} <- cont labelConnective mixfixChainOperand p
-  more <- many (cont (connectiveFrom labelPrio) mixfixChainOperand p)
-  pure (combine End l lbl (joint : more))
-  where
-    labelConnective = do
-      r@(prio, _, _) <- operator
-      guard (prio < notOperandPrio)
-      pure r
-    -- as tight as the label's connective, or on a later line than the NOT
-    connectiveFrom labelPrio = do
-      line <- currentLine
-      r@(prio, _, _) <- operator
-      guard (prio >= labelPrio || unPos line > unPos notLine)
-      pure r
-
--- | The label: a string, or a string in brackets (the old lint took
--- @NOT ("(3)") ... x@ for the same idiom).
-labelHead :: Parser (Expr Name)
-labelHead =
-      attachAnno (Lit emptyAnno <$> annoHole stringLit)
-  <|> try (paren labelHead)
 
 -- | The transition warning of R-NOT-2 (Q3): the written @NOT@ just parsed is
 -- followed by a connective that starts on a later line than the @NOT@ and

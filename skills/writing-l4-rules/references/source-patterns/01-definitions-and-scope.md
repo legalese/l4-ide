@@ -665,13 +665,14 @@ GIVEN intermediary IS AN IntermediaryProfile
 GIVETH A BOOLEAN
 DECIDE `the intermediary is a funding portal` IF
         intermediary's `a broker acting as an intermediary in a section 4(a)(6) transaction`
-    AND NOT "(i)"   ... intermediary's `offers investment advice or recommendations`
-    AND NOT "(ii)"  ... intermediary's `solicits purchases, sales or offers to buy the securities displayed on its platform`
-    AND NOT "(iv)"  ... intermediary's `holds, manages, possesses, or otherwise handles investor funds or securities`
+    AND NOT ("(i)"   ... intermediary's `offers investment advice or recommendations`)
+    AND NOT ("(ii)"  ... intermediary's `solicits purchases, sales or offers to buy the securities displayed on its platform`)
+    AND NOT ("(iv)"  ... intermediary's `holds, manages, possesses, or otherwise handles investor funds or securities`)
 ```
 
-_(Checked on the release binary, exit 0, no errors; limb (iii) is elided above for length, which is
-why the tags run (i), (ii), (iv).)_ This is the corpus's own shape, at
+_(Limb (iii) is elided above for length, which is why the tags run (i), (ii), (iv). Each label is
+in one bracket with its limb after the `NOT`: without it, `NOT "(i)" ... x` negates the label alone,
+and L4 refuses it, `check/not-label-needs-bracket`.)_ This is the corpus's own shape, at
 `jl4/examples/canon/us/regcf/cleanroom/regcf-denovo.l4:2210-2218`, where all four limbs are written
 against fields declared in the positive at `:869-873`, under a comment calling them the four
 negative limbs of "funding portal".

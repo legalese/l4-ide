@@ -163,10 +163,12 @@ Encoded statutes mark each paragraph with its citation, joined to it by `...` (s
 
 ```l4
 GIVEN x IS A BOOLEAN
-`not excused` x MEANS NOT "(3)" ... x
+`not excused` x MEANS NOT ("(3)" ... x)
 ```
 
-A string directly after `NOT` stays inside the `NOT`, together with everything its connective joins: this is `NOT ("(3)" ... x)`. Without that rule it would be `(NOT "(3)") ... x`, which is FALSE whatever `x` is, because a label is TRUE in an `AND`. What the connective joins runs across lines and includes a block indented under the label, so `NOT "(3)"` with `... a` and `... b` on the lines below it is `NOT ("(3)" ... a ... b)`; a bracket that opens on the `NOT`'s line and closes on later lines is one operand, and the label's node whole. The lines that follow are grouped by their layout, as they are anywhere else, so an `OR` indented under `... a` is part of that block: `NOT "(3)"` with `... a` and, further right, `OR b` below it is `NOT ("(3)" ... (a OR b))`. On the `NOT`'s own line a connective looser than the label's is outside: after `...`, which is `AND`, the `OR` in `NOT "(3)" ... x OR y` is not joined, and this is `(NOT ("(3)" ... x)) OR y`. The label may be in brackets, as in `NOT ("(3)") ... x`. The rule covers `AND`, `OR`, `IMPLIES` and `UNLESS` written between the label and its node as well, and a run of labels: `NOT "(a)" ... "(1)" ... x` is `NOT ("(a)" ... "(1)" ... x)`. A `NOT` with no label is tight.
+The label and what it labels go in one bracket after the `NOT`: this is `NOT ("(3)" ... x)`. Without the bracket, `NOT "(3)" ... x` would be `(NOT "(3)") ... x`, which negates the label alone and is FALSE whatever `x` is, because a label is TRUE in an `AND`. L4 refuses that spelling (`check/not-label-needs-bracket`), whichever connective follows the label and whether or not the label has brackets of its own, and the message shows where the bracket goes. Everything inside the bracket is grouped as anywhere else, across lines too, so `NOT ("(3)"` with `... a` and `... b)` on the lines below it is `NOT ("(3)" ... a ... b)`. If you do mean to negate the label alone, which is never needed, write `(NOT "(3)") ... x`.
+
+Until 2026-12-20 an unbracketed label stayed inside the `NOT` by a rule of its own, which took in what the label's connective joined. How far that reached depended on the connective after the label (`...` is `AND`, `..` is `OR`), so it was retired in favour of the bracket (SET-OPERATORS-SPEC §18.4.2).
 
 #### An older rule
 

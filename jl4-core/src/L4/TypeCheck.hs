@@ -141,6 +141,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
+import L4.Lint.NotReach (NotLabelSite (..), detectUnbracketedNotLabels)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
@@ -247,6 +248,16 @@ doCheckProgramWithDependencies checkState checkEnv program =
         -- discharge makes the binder a parameter.
         [ MkCheckErrorWithContext (RestatedSectionBinder n) None
         | n <- detectRestatedSectionBinders program
+        ]
+        ++
+        -- SET-OPERATORS-SPEC §18.4.2 (Q2 re-ruled 2026-12-20): a string label
+        -- after NOT is written in a bracket with what it labels. Without one,
+        -- `NOT "(3)" ... x` is `(NOT "(3)") ... x`, which checks and is a
+        -- silent FALSE (an inert label is TRUE in an AND). Refused here, on
+        -- the tree, so that the rest of the module is still checked and the
+        -- message can show the bracket.
+        [ MkCheckErrorWithContext (NotLabelNeedsBracket site) None
+        | site <- detectUnbracketedNotLabels program
         ]
         ++
         -- RECORD-UPDATE-SPEC R6: around a BUT WITH there are places where,
@@ -10505,6 +10516,16 @@ prettyCheckError (UpdateNeedsBrackets UpdateAfterOf _) =
   , "To change what the call gives back:"
   , ""
   , "  (f OF a, b) BUT WITH …"
+  ]
+prettyCheckError (NotLabelNeedsBracket site) =
+  [ "This NOT negates only the label before " <> site.connective <> ", so it reads as"
+  , ""
+  , "  " <> prettyLayout site.reading
+  , ""
+  , "A label is not a condition, and negating it alone is never what is meant."
+  , "Put the label and what it labels in brackets after the NOT:"
+  , ""
+  , "  " <> prettyLayout site.fixed
   ]
 prettyCheckError (SuppliedComputedField fieldName) =
   [ "The field " <> quotedName fieldName <> " is a computed field"
