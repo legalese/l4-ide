@@ -412,7 +412,7 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
       -- A rule the export check refuses is left out, as jl4-service leaves it
       -- out of a deployment ('withoutRefused').
       shapeEnv = shapeEnvFromDeclares (foldMap moduleDeclares (resolvedModule : depModules)) entInfo
-      exports  = withoutRefused (checkExports shapeEnv resolvedModule)
+      exports  = withoutRefused (checkExports shapeEnv depModules resolvedModule)
                    (enrichReturnTypes entInfo (getExportedFunctions resolvedModule))
       -- Whether evaluating a definition may reach a REFUSE, following the
       -- names it calls through this module and every module it imports.
