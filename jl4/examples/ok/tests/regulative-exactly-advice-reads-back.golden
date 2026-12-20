@@ -1,0 +1,333 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-exactly-advice-reads-back.l4:51:27-34:
+  I found a problem while checking the definition of `infix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (price plus 50)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:57:1-58:33:
+  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF price, 50)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:59:1-60:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:61:1-62:33:
+  PARTY Buyer MUST pay (`_ plus _` OF price, 50) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:63:1-64:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:70:27-34:
+  I found a problem while checking the definition of `postfix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (n doubled)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:77:1-78:33:
+  PARTY Buyer MUST pay (EXACTLY (`_ doubled` OF n)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:79:1-80:33:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:81:1-82:33:
+  PARTY Buyer MUST pay (`_ doubled` OF n) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:83:1-84:33:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:90:27-34:
+  I found a problem while checking the definition of `prefix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (`the larger of` price and 150)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:96:1-97:35:
+  PARTY Buyer MUST pay (EXACTLY (`the larger of _ and _` OF price, 150)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:98:1-99:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:100:1-101:35:
+  PARTY Buyer MUST pay (`the larger of _ and _` OF price, 150) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:102:1-103:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:108:27-34:
+  I found a problem while checking the definition of `literal first`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (50 plus price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:114:1-115:33:
+  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF 50, price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:116:1-117:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:118:1-119:33:
+  PARTY Buyer MUST pay (`_ plus _` OF 50, price) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:120:1-121:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:126:27-34:
+  I found a problem while checking the definition of `applied`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (bump price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:134:27-34:
+  I found a problem while checking the definition of `applied with OF`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (bump OF price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:140:1-141:35:
+  PARTY Buyer MUST pay (EXACTLY (bump OF price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:142:1-143:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:144:1-145:35:
+  PARTY Buyer MUST pay (bump OF price) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:146:1-147:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:148:1-149:35:
+  PARTY Buyer MUST pay (EXACTLY (bump OF price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:150:1-151:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:152:1-153:35:
+  PARTY Buyer MUST pay (bump OF price) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:154:1-155:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:161:29-36:
+  I found a problem while checking the definition of `constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box 3)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:167:1-168:41:
+  PARTY Buyer MUST store (EXACTLY (Box OF 3)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:169:1-170:41:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:171:1-172:41:
+  PARTY Buyer MUST store (Box 3) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:173:1-174:41:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:181:28-35:
+  I found a problem while checking the definition of `nested constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Crate (Box 3))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:189:29-36:
+  I found a problem while checking the definition of `constructor around OF`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (bump OF price))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:197:29-36:
+  I found a problem while checking the definition of `constructor around an application`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (bump price))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:205:29-36:
+  I found a problem while checking the definition of `constructor around a call`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (price plus 1))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:211:1-212:48:
+  PARTY Buyer MUST ship (EXACTLY (Crate OF (Box OF 3))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:213:1-214:48:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:215:1-216:48:
+  PARTY Buyer MUST ship (Crate (Box 3)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:217:1-218:48:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:219:1-220:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (bump OF price))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:221:1-222:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:223:1-224:43:
+  PARTY Buyer MUST store (Box (bump OF price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:225:1-226:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:227:1-228:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (bump OF price))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:229:1-230:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:231:1-232:43:
+  PARTY Buyer MUST store (Box (bump OF price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:233:1-234:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:235:1-236:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (`_ plus _` OF price, 1))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:237:1-238:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:239:1-240:43:
+  PARTY Buyer MUST store (Box (`_ plus _` OF price, 1)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:241:1-242:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:249:31-38:
+  I found a problem while checking the definition of `list of a name`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (fee FOLLOWED BY ns)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:259:33-40:
+  I found a problem while checking the definition of `list of a constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Red FOLLOWED BY cs)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:269:31-38:
+  I found a problem while checking the definition of `list of an application`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      ((bump fee) FOLLOWED BY ns)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:276:1-277:47:
+  PARTY Buyer MUST payList (EXACTLY (fee FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:278:1-279:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:280:1-281:47:
+  PARTY Buyer MUST payList (fee FOLLOWED BY ns) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:282:1-283:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:284:1-285:55:
+  PARTY Buyer MUST paintList (EXACTLY (Red FOLLOWED BY cs)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:286:1-287:54:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:288:1-289:55:
+  PARTY Buyer MUST paintList (Red FOLLOWED BY cs) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:290:1-291:54:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:292:1-293:47:
+  PARTY Buyer MUST payList (EXACTLY ((bump OF fee) FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:294:1-295:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:296:1-297:47:
+  PARTY Buyer MUST payList ((bump OF fee) FOLLOWED BY ns) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:298:1-299:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:304:27-34:
+  I found a problem while checking the definition of `operator`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (price PLUS 50)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:310:1-311:33:
+  PARTY Buyer MUST pay (EXACTLY (price PLUS 50)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:312:1-313:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:314:1-315:33:
+  PARTY Buyer MUST pay (price PLUS 50) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:316:1-317:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:322:27-34:
+  I found a problem while checking the definition of `name`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      price
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:326:26-31:
+  I found a problem while checking the definition of `name, as advised`:
+    In this action, `price` refers to
+    
+      price (defined at regulative-exactly-advice-reads-back.l4:46:1-6)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-exactly-advice-reads-back.l4:330:27-34:
+  I found a problem while checking the definition of `literal`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      100
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:336:1-337:33:
+  PARTY Buyer MUST pay (EXACTLY price) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:338:1-339:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:340:1-341:33:
+  PARTY Buyer MUST pay price WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:342:1-343:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:344:1-345:33:
+  PARTY Buyer MUST pay (EXACTLY 100) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:346:1-347:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:348:1-349:33:
+  PARTY Buyer MUST pay 100 WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-advice-reads-back.l4:350:1-351:35:
+  FULFILLED

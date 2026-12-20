@@ -1,0 +1,259 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-exactly-call-keeps-keyword.l4:82:29-36:
+  I found a problem while checking the definition of `constructor, postfix rule`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:84:1-85:37:
+  PARTY Buyer MUST paint (EXACTLY (`_ mixed with blue` OF Red)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:86:1-87:40:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:92:29-36:
+  I found a problem while checking the definition of `constructor, infix rule`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:94:1-95:37:
+  PARTY Buyer MUST paint (EXACTLY (`_ mixed with _` OF Red, Blue)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:96:1-97:40:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:102:29-36:
+  I found a problem while checking the definition of `name of a constructor and a rule`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Blue` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Blue` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:104:1-105:38:
+  PARTY Buyer MUST paint (EXACTLY (`Blue _ tinted` OF 3)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:106:1-107:40:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:113:27-34:
+  I found a problem while checking the definition of `field selector, then a rule`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `total` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `total` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:115:1-116:34:
+  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF (total OF o), 1)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:117:1-118:34:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:124:27-34:
+  I found a problem while checking the definition of `field selector alone`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `total` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `total` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:126:1-127:33:
+  PARTY Buyer MUST pay (EXACTLY (total OF o)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:128:1-129:34:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:135:29-36:
+  I found a problem while checking the definition of `constructor around a call`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:137:1-138:44:
+  PARTY Buyer MUST shade (EXACTLY (Wrap OF (`_ mixed with blue` OF Red))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:139:1-140:47:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:145:29-36:
+  I found a problem while checking the definition of `constructor with OF around a call`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:147:1-148:44:
+  PARTY Buyer MUST shade (EXACTLY (Wrap OF (`_ mixed with blue` OF Red))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:149:1-150:47:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:156:28-35:
+  I found a problem while checking the definition of `constructor around a field selector`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `total` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `total` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:158:1-159:41:
+  PARTY Buyer MUST keep (EXACTLY (Hold OF (total OF o))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:160:1-161:42:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:167:28-35:
+  I found a problem while checking the definition of `constructor around a name of two things`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:169:1-170:41:
+  PARTY Buyer MUST keep (EXACTLY (Hold OF Red)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:171:1-172:41:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:178:29-36:
+  I found a problem while checking the definition of `constructor in brackets`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:180:1-181:37:
+  PARTY Buyer MUST paint (EXACTLY (`_ mixed with blue` OF Red)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:182:1-183:40:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:190:33-40:
+  I found a problem while checking the definition of `list, constructor and a call first`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:192:1-193:54:
+  PARTY Buyer MUST paintList (EXACTLY ((`_ mixed with blue` OF Red) FOLLOWED BY cs)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:194:1-195:57:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:201:31-38:
+  I found a problem while checking the definition of `list, field selector first`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `total` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `total` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:203:1-204:47:
+  PARTY Buyer MUST payList (EXACTLY ((total OF o) FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:205:1-206:48:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:213:31-38:
+  I found a problem while checking the definition of `list, name of two things first`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Red` is a constructor, a field or a name that is
+    not defined here. With the keyword the whole is an expression. Without
+    it, the same words in brackets are usually read as a pattern, in which
+    `Red` stands for that constructor, field or new name, and then the rule
+    is refused or means something else.
+    
+    Keep the keyword, or write the expression without that name in that
+    place. If the name is meant to be defined, define it.
+regulative-exactly-call-keeps-keyword.l4:215:1-216:47:
+  PARTY Buyer MUST payList (EXACTLY (Red FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:217:1-218:47:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:224:27-34:
+  I found a problem while checking the definition of `applied to a list`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    What follows it is a call that starts with `sumList`, which refers
+    to something, and has an argument written with FOLLOWED BY. With the
+    keyword the whole is an expression. Without it, the same words in
+    brackets are usually read as a pattern, which does not read a call with
+    such an argument, so the rule would be refused.
+    
+    Keep the keyword, or give the list a name in a WHERE and use the name in
+    the call.
+regulative-exactly-call-keeps-keyword.l4:226:1-227:33:
+  PARTY Buyer MUST pay (EXACTLY (sumList OF (price FOLLOWED BY ns))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:228:1-229:33:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:235:31-38:
+  I found a problem while checking the definition of `applied to a list with OF`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    What follows it is a call that starts with `tailOf`, which refers
+    to something, and has an argument written with FOLLOWED BY. With the
+    keyword the whole is an expression. Without it, the same words in
+    brackets are usually read as a pattern, which does not read a call with
+    such an argument, so the rule would be refused.
+    
+    Keep the keyword, or give the list a name in a WHERE and use the name in
+    the call.
+regulative-exactly-call-keeps-keyword.l4:237:1-238:44:
+  PARTY Buyer MUST payList (EXACTLY (tailOf OF (price FOLLOWED BY ns))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:239:1-240:47:
+  FULFILLED
+regulative-exactly-call-keeps-keyword.l4:248:31-38:
+  I found a problem while checking the definition of `call with a list`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    What follows it is a call that starts with `price`, which refers
+    to something, and has an argument written with FOLLOWED BY. With the
+    keyword the whole is an expression. Without it, the same words in
+    brackets are usually read as a pattern, which does not read a call with
+    such an argument, so the rule would be refused.
+    
+    Keep the keyword, or give the list a name in a WHERE and use the name in
+    the call.
+regulative-exactly-call-keeps-keyword.l4:250:1-251:47:
+  PARTY Buyer MUST payList (EXACTLY (`_ prepended to _` OF price, (fee FOLLOWED BY ns))) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-exactly-call-keeps-keyword.l4:252:1-253:50:
+  FULFILLED

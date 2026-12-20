@@ -2417,7 +2417,7 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT given =
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
 --
--- The two forms that say the keyword cannot be dropped are given here, before
+-- The four forms that say the keyword cannot be dropped are given here, before
 -- the check of what is pinned, which this takes as its last argument: they say
 -- nothing about whether the file checks, and stand beside the error of an
 -- operand that does not check, as the advice for it. The form that says to drop
@@ -2428,6 +2428,8 @@ warnDeprecatedExactly ann expr pinned = do
   case advice of
     Just (kwRange, a@(KeepItUnresolved)) -> emitDeprecatedExactly kwRange a *> pinned
     Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItBracketReadAsPattern _)) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItFollowedByInCall _)) -> emitDeprecatedExactly kwRange a *> pinned
     _ -> pinned
 
 -- | The form of the warning that says to drop the keyword, for every @EXACTLY@
@@ -2471,22 +2473,44 @@ emitDeprecatedExactly kwRange advice =
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
 -- parentheses (R2 admits a parenthesised expression in pattern position).
 --
--- Two operand classes cannot take the advice, and both are bare names, because
--- a bare name is the only operand whose reading R1 changes:
+-- The advice is given only where the text, written in place of the keyword, is
+-- read as the same expression and so gives the same verdicts. Four operand
+-- classes cannot take it:
 --
---   * one that resolves to nothing in scope, or only to a field selector,
---     would become a fresh WILDCARD rather than a reference
+--   * a bare name that resolves to nothing in scope, or only to a field
+--     selector, would become a fresh WILDCARD rather than a reference
 --     ('KeepItUnresolved');
---   * one that names a data constructor /as well as/ a value would become the
---     CONSTRUCTOR pattern, while @EXACTLY@ evaluates it as the value
---     ('KeepItShadowedByConstructor').
+--   * a bare name that names a data constructor /as well as/ a value would
+--     become the CONSTRUCTOR pattern, while @EXACTLY@ evaluates it as the value
+--     ('KeepItShadowedByConstructor');
+--   * a bracket in which a name that R1 does not read as a reference stands
+--     where the bracket without the keyword is read as a pattern for that
+--     name, and not as an expression: a constructor with a rule's word after
+--     it, a name that is a constructor and a value, a field selector, or a name
+--     that names nothing in scope, as the first name of the bracket or in the
+--     arguments of the constructors that lead from it, at any depth, and
+--     in either element of a @FOLLOWED BY@ ('KeepItBracketReadAsPattern');
+--   * a bracket that starts with a name that refers to something and has an
+--     argument that holds a @FOLLOWED BY@, whether it is that name applied to
+--     the argument or a call of a rule with words of its own that has it for an
+--     argument, which 'patternAsExpr' cannot make an expression of
+--     ('KeepItFollowedByInCall').
+--     See 'bracketReadAsPattern'.
 --
--- Everything else is safe: a literal is already a literal in pattern position,
--- a constructor alone is already a constructor pattern, and a reference is what
--- @EXACTLY@ meant in the first place. A compound operand keeps its parentheses
--- and stays an expression: 'prettyLayout' prints an application in its @OF@
--- form (@Money OF amt@), which the pattern production cannot read, so the
--- pasted text cannot fall back into a constructor pattern with fresh names.
+-- The choice for the third class is to withhold the advice, not to advise the
+-- @OF@ form: the form that reads back is the rule's canonical name with @OF@,
+-- as in @_ mixed with blue OF Red@, which this warning cannot write without
+-- the checked rule, and for a field it is the genitive, which has no such form
+-- for an arbitrary operand.
+--
+-- Everything else gives the same verdicts. A literal is already a literal in
+-- pattern position, a constructor alone is already a constructor pattern, and a
+-- reference is what @EXACTLY@ meant in the first place. A compound operand keeps
+-- its parentheses. When it starts with a name that refers to something, and
+-- no argument of that name holds a @FOLLOWED BY@, it stays an expression. When
+-- it starts with a constructor it is the constructor pattern of the same value,
+-- provided its arguments are read as they are in the expression, and so is a
+-- @FOLLOWED BY@ whose elements are.
 --
 -- R3 as drafted claimed the drop was unconditionally safe, on the reasoning
 -- that an operand resolving to nothing is already an error today. It is, but
@@ -2501,12 +2525,125 @@ exactlyReplacement = \ case
   Var _ n    -> nameReplacement n
   App _ n [] -> nameReplacement n
   Lit _ l    -> pure (DropTheKeyword (prettyLayout l))
-  e          -> pure (DropTheKeyword ("(" <> prettyLayout e <> ")"))
+  e          -> do
+    kept <- bracketReadAsPattern e
+    pure (fromMaybe (DropTheKeyword ("(" <> prettyLayout e <> ")")) kept)
   where
     nameReplacement n = actionNameReading n >>= \ case
       ReadsAsBinder                   -> pure KeepItUnresolved
       ReadsAsConstructorShadowingTerm -> pure (KeepItShadowedByConstructor n)
       _                               -> pure (DropTheKeyword (prettyLayout n))
+
+-- | Is this operand, in brackets and without its @EXACTLY@, read as a pattern
+-- that means something else, or nothing? If so, the advice that says why.
+--
+-- An operand that is a name followed by items, an application with @OF@ or a
+-- phrase, is read by the pattern parser as a pattern ('L4.Parser.patApp') when
+-- it can read the items, and then 'inferPatternAt' reads the application by its
+-- head: as an expression when 'actionNameReading' says the head refers to
+-- something and 'patternAsExpr' can make an expression of its items, and
+-- otherwise as a constructor pattern ('inferPatternApp'). A bracket whose items
+-- the pattern parser cannot read, such as one with a genitive in it, is read as
+-- an expression whatever its head is, so the advice is withheld there more
+-- often than it need be, which is safe.
+--
+-- A head that refers to something is read as an expression, but 'patternAsExpr'
+-- has no expression for a pattern @FOLLOWED BY@ (@PatCons@), so a @FOLLOWED BY@
+-- anywhere in its items, through the applications that the pattern grammar
+-- reads, sends the bracket to 'inferPatternApp', which refuses the head as a
+-- constructor that is not there. This holds whether the head is applied to the
+-- items or a word of a rule among them makes a call of the rule that has them
+-- for arguments, so the test does not ask which it is.
+--
+-- A constructor head makes the same value that the expression makes when the
+-- items are its arguments and each is read as in the expression. A rule's word
+-- among the items makes a call of the rule in the expression ('phraseOutcome'),
+-- and in the pattern an argument that the constructor does not take. The
+-- arguments of a constructor are read as patterns in turn, so each is judged
+-- the same way, at any depth: a bare name is read by 'actionNameReading'
+-- ('ReadsAsBinder' and 'ReadsAsConstructorShadowingTerm' are not an
+-- expression's reading of it), and a bracket is judged by its own head. A
+-- @FOLLOWED BY@ is read as a pattern too, its head and its tail as patterns in
+-- an argument position, and each is judged in the same way.
+--
+-- The text advised is the operand as 'prettyLayout' prints it, and a name in
+-- brackets at the start of a phrase is printed without them, so the name is
+-- judged as the head the printed text has. That is a second reason, with the
+-- genitive, why the keyword is sometimes kept where deleting only the keyword
+-- would have worked.
+bracketReadAsPattern :: Expr Name -> Check (Maybe ExactlyAdvice)
+bracketReadAsPattern = judge
+  where
+    judge :: Expr Name -> Check (Maybe ExactlyAdvice)
+    judge = \ case
+      App _ h args@(_ : _) -> byHead h False args
+      Phrase ann items@(firstItem : rest)
+        | Just h <- printedHead firstItem -> do
+            env <- ask
+            byHead h (not (appliesHead env ann items h)) rest
+      Cons _ a b -> descendActionPattern (firstAdvice [a, b])
+      _ -> pure Nothing
+
+    printedHead :: Expr Name -> Maybe Name
+    printedHead = \ case
+      App _ m [] -> Just m
+      _          -> Nothing
+
+    -- The advice for an application of a name to items; the items are read as
+    -- the arguments of the name when it is a constructor.
+    byHead :: Name -> Bool -> [Expr Name] -> Check (Maybe ExactlyAdvice)
+    byHead h otherReading args = actionNameReading h >>= \ case
+      ReadsAsLexicalReference         -> refers h args
+      ReadsAsOuterReference           -> refers h args
+      ReadsAsConstructor
+        | otherReading                -> keep h
+        | otherwise                   -> descendActionPattern (firstAdvice args)
+      ReadsAsConstructorShadowingTerm -> keep h
+      ReadsAsBinder                   -> keep h
+
+    -- A name that refers to something is read as an expression, with its items,
+    -- unless a @FOLLOWED BY@ is among them; whether the name is applied to them
+    -- or starts a call of a rule makes no difference.
+    refers :: Name -> [Expr Name] -> Check (Maybe ExactlyAdvice)
+    refers h args
+      | any holdsFollowedBy args = pure (Just (KeepItFollowedByInCall h))
+      | otherwise                = pure Nothing
+
+    -- Does the item hold a @FOLLOWED BY@, through the applications that the
+    -- pattern grammar reads as applications? An item of any other form is an
+    -- expression, which can hold one.
+    holdsFollowedBy :: Expr Name -> Bool
+    holdsFollowedBy = \ case
+      Cons {}        -> True
+      App _ _ args   -> any holdsFollowedBy args
+      Phrase _ items -> any holdsFollowedBy items
+      _              -> False
+
+    -- The first advice that any argument of a constructor draws.
+    firstAdvice :: [Expr Name] -> Check (Maybe ExactlyAdvice)
+    firstAdvice = \ case
+      []     -> pure Nothing
+      a : as -> argument a >>= maybe (firstAdvice as) (pure . Just)
+
+    argument :: Expr Name -> Check (Maybe ExactlyAdvice)
+    argument = \ case
+      App _ n [] -> actionNameReading n >>= \ case
+        ReadsAsBinder                   -> keep n
+        ReadsAsConstructorShadowingTerm -> keep n
+        _                               -> pure Nothing
+      a -> judge a
+
+    keep :: Name -> Check (Maybe ExactlyAdvice)
+    keep = pure . Just . KeepItBracketReadAsPattern
+
+    -- Does the phrase read as its head applied to the items after it? Where it
+    -- cannot be read at all the check of the operand says so, and the advice
+    -- is withheld there as it is for any operand that does not check.
+    appliesHead :: CheckEnv -> Anno -> [Expr Name] -> Name -> Bool
+    appliesHead env ann items h = case phraseOutcome env ann items of
+      PhraseReads (App _ m _) -> rawName m == rawName h
+      PhraseReads _           -> False
+      PhraseUnreadable _      -> True
 
 -- | Check the action of a regulative @MUST@\/@MAY@\/@SHANT@\/@DO@ clause
 -- against the action type declared in the contract's
@@ -2656,9 +2793,10 @@ withoutSelectorsNamed n act = do
       env & #environment %~ Map.adjust (filter (`notElem` selectors)) (rawName n)
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
--- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
--- (the list-cons operator is not part of the pattern language's surface here),
--- and which no reference-headed action can want anyway.
+-- form. Total except for @FOLLOWED BY@ ('PatCons'), which it does not map to the
+-- expression's 'Cons': an application of a name that refers to something to a
+-- pattern @FOLLOWED BY@, such as @(sumList (price FOLLOWED BY ns))@, is then
+-- not read as an expression, and is refused (spec, Limits of this change).
 --
 -- An application written with @OF@ is the 'App' that the expression parser
 -- makes of the same text, and is read as the application it says whatever its
@@ -6189,6 +6327,30 @@ prettyCheckWarning = \ case
       , ""
       , "Rename one of the two, so the name means only one thing where you"
       , "write it, and then the keyword can go."
+      ]
+    KeepItBracketReadAsPattern n ->
+      [ "EXACTLY is being retired, but here it cannot simply be dropped."
+      , ""
+      , "In what follows it, " <> quotedName n <> " is a constructor, a field or a name that is"
+      , "not defined here. With the keyword the whole is an expression. Without"
+      , "it, the same words in brackets are usually read as a pattern, in which"
+      , quotedName n <> " stands for that constructor, field or new name, and then the rule"
+      , "is refused or means something else."
+      , ""
+      , "Keep the keyword, or write the expression without that name in that"
+      , "place. If the name is meant to be defined, define it."
+      ]
+    KeepItFollowedByInCall n ->
+      [ "EXACTLY is being retired, but here it cannot simply be dropped."
+      , ""
+      , "What follows it is a call that starts with " <> quotedName n <> ", which refers"
+      , "to something, and has an argument written with FOLLOWED BY. With the"
+      , "keyword the whole is an expression. Without it, the same words in"
+      , "brackets are usually read as a pattern, which does not read a call with"
+      , "such an argument, so the rule would be refused."
+      , ""
+      , "Keep the keyword, or give the list a name in a WHERE and use the name in"
+      , "the call."
       ]
   ClauseAnnotationUnused _ headName k annotation hasGiven ->
     [ "This " <> annotation <> " is above " <> whichClause <> " of " <> quotedName headName <> ", where it is not used."

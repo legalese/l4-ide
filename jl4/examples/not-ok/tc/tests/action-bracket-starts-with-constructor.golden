@@ -3,27 +3,27 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: action-bracket-starts-with-constructor.l4
   Hidden: no
-  Range: 29:28-29:51
+  Range: 34:28-34:51
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/not-a-function
   Message:
     You are trying to apply
 
-      Red (defined at action-bracket-starts-with-constructor.l4:16:5-8) of type Colour
+      Red (defined at action-bracket-starts-with-constructor.l4:17:5-8) of type Colour
 
     (which is not a function) to 1 argument here.
 
 File: action-bracket-starts-with-constructor.l4
   Hidden: no
-  Range: 29:33-29:50
+  Range: 34:33-34:50
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/action-pattern-not-comparable
   Message:
     This pins a value that cannot be compared.
 
-      `mixed with blue` (defined at action-bracket-starts-with-constructor.l4:25:3-20)
+      `mixed with blue` (defined at action-bracket-starts-with-constructor.l4:30:3-20)
 
     is of type
 
@@ -35,3 +35,18 @@ File: action-bracket-starts-with-constructor.l4
 
     Pin something that can be compared, or -- if you meant a name that stands
     for anything here -- give it a spelling nothing else is using.
+
+File: action-bracket-starts-with-constructor.l4
+  Hidden: no
+  Range: 39:27-39:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      total
+
+    which I have inferred to be of type: 
+
+      FUNCTION FROM Order TO NUMBER

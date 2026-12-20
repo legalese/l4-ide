@@ -1456,16 +1456,27 @@ This form of the warning, which says to drop the keyword, is given only when not
 Beside an ambiguous name, a function that cannot be compared, or a value that does not fit where it is written, you see only that error, and not this warning, for any `EXACTLY` in the action, whichever argument or element of a `FOLLOWED BY` pattern the error is in.
 An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not hide the warning.
 
-The warning has two other forms, for the two cases where dropping the keyword would change what the rule requires.
+The warning has three other forms, for the three cases where dropping the keyword would change what the rule requires, or would be refused.
 Its first line is then `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by the reason.
 The first case is a name after `EXACTLY` that names nothing in scope, so that without the keyword it would be a new name that matches anything.
 Say what the name should refer to, or give the placeholder a spelling that says so.
 The second case is a name that is both a value and a constructor, so that without the keyword it would be the constructor.
 Rename one of the two, so that the name means one thing where it is written.
 The keyword can go after that.
-These two forms are given whatever else is wrong with what follows `EXACTLY`.
+The third case is an expression in brackets that, without the keyword, would be read as a pattern that the rule does not mean.
+It has two kinds.
+In the first, a name that is not read as a reference stands at the start of the brackets, in the arguments of the constructors that lead from the start, at any depth, or in an element of a `FOLLOWED BY`.
+Such a name is a constructor with a word of a rule you wrote after it, a name that is both a value and a constructor, a field of a record, or a name that is not defined.
+With the keyword the brackets hold an expression; without it they are usually read as a pattern, in which that name stands for the constructor, the field or a new name, and then the rule is refused or means something else.
+Keep the keyword, or write the expression without that name in that place; if the name is meant to be defined, define it.
+In the second, the brackets start with a name that refers to something and have an argument written with `FOLLOWED BY`, as in `EXACTLY (sumList (price FOLLOWED BY ns))`, or, with a rule that you wrote with words of its own, ``EXACTLY (price `prepended to` (fee FOLLOWED BY ns))``.
+A pattern does not read a call with such an argument, so without the keyword the rule is usually refused; keep the keyword, or give the list a name in a `WHERE` and use the name in the call.
+A constructor applied to plain arguments, `EXACTLY (Box 3)`, or around a call that starts with a name that refers to something, `EXACTLY (Box (bump price))`, and a `FOLLOWED BY` of such elements, `EXACTLY (price FOLLOWED BY ns)` where `ns` is an input, are advised as before, because the text without the keyword reads the same.
+The warning keeps the keyword in two cases where deleting only the keyword would work: when the brackets hold something that a pattern cannot, such as a genitive, and when a name at the start of a phrase is itself in brackets, which the advised text would print without them.
+These three forms are given whatever else is wrong with what follows `EXACTLY`.
 The first stands beside the error `check/unknown-identifier` for the name.
 The second stands beside `check/ambiguous-identifier` when the constructor and the value have the same type, and alone when their types differ and the value is the one that fits.
+The third stands alone when the expression checks, and beside its error when it does not.
 
 **How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
 Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.

@@ -1,0 +1,351 @@
+-- The text the EXACTLY warning advises is a rule that means what the rule
+-- with the keyword means (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, R3).
+--
+-- Each rule with EXACTLY is followed by the same rule written as its warning
+-- says, without the keyword, and both are traced with the same two events: an
+-- amount that does not fit, then the one that does. The pair of rules gives the
+-- same verdict each time.
+--
+-- The cases where the warning does not say to drop the keyword are in
+-- regulative-exactly-call-keeps-keyword.l4.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Colour IS ONE OF
+    Red
+    Blue
+
+DECLARE Box HAS size IS A NUMBER
+
+DECLARE Crate HAS contents IS A Box
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+    store HAS box IS A Box
+    ship HAS crate IS A Crate
+    payList HAS amounts IS A LIST OF NUMBER
+    paintList HAS colours IS A LIST OF Colour
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+`the larger of` a `and` b MEANS IF a > b THEN a ELSE b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+x `doubled` MEANS x TIMES 2
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+bump x MEANS x PLUS 1
+
+price MEANS 100
+
+-- (1) an infix rule on a rule's value
+GIVETH A DEONTIC Actor Action
+`infix` MEANS
+    PARTY Buyer MUST pay (EXACTLY (price `plus` 50)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`infix, as advised` MEANS
+    PARTY Buyer MUST pay (price plus 50) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `infix` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `infix` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+#TRACE `infix, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `infix, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (2) a postfix rule on an input
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`postfix` n MEANS
+    PARTY Buyer MUST pay (EXACTLY (n `doubled`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`postfix, as advised` n MEANS
+    PARTY Buyer MUST pay (n doubled) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `postfix` 4 AT 0 WITH
+    PARTY Buyer DOES pay 3 AT 10
+#TRACE `postfix` 4 AT 0 WITH
+    PARTY Buyer DOES pay 8 AT 10
+#TRACE `postfix, as advised` 4 AT 0 WITH
+    PARTY Buyer DOES pay 3 AT 10
+#TRACE `postfix, as advised` 4 AT 0 WITH
+    PARTY Buyer DOES pay 8 AT 10
+
+-- (3) a prefix rule with a word of its own among its inputs: the warning
+-- writes the words of the rule as it is written
+GIVETH A DEONTIC Actor Action
+`prefix` MEANS
+    PARTY Buyer MUST pay (EXACTLY (`the larger of` price `and` 150)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`prefix, as advised` MEANS
+    PARTY Buyer MUST pay (`the larger of` price and 150) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `prefix` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `prefix` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+#TRACE `prefix, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `prefix, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (4) a literal first
+GIVETH A DEONTIC Actor Action
+`literal first` MEANS
+    PARTY Buyer MUST pay (EXACTLY (50 `plus` price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`literal first, as advised` MEANS
+    PARTY Buyer MUST pay (50 plus price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `literal first` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `literal first` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+#TRACE `literal first, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `literal first, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (5) a function applied with OF, and one applied without
+GIVETH A DEONTIC Actor Action
+`applied` MEANS
+    PARTY Buyer MUST pay (EXACTLY (bump price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`applied, as advised` MEANS
+    PARTY Buyer MUST pay (bump price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`applied with OF` MEANS
+    PARTY Buyer MUST pay (EXACTLY (bump OF price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`applied with OF, as advised` MEANS
+    PARTY Buyer MUST pay (bump OF price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applied` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `applied` AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+#TRACE `applied, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `applied, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+#TRACE `applied with OF` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `applied with OF` AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+#TRACE `applied with OF, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `applied with OF, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+
+-- (6) a constructor applied, with no rule's word among its arguments, stays a
+-- constructor
+GIVETH A DEONTIC Actor Action
+`constructor` MEANS
+    PARTY Buyer MUST store (EXACTLY (Box 3)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor, as advised` MEANS
+    PARTY Buyer MUST store (Box 3) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor` AT 0 WITH
+    PARTY Buyer DOES store (Box 7) AT 10
+#TRACE `constructor` AT 0 WITH
+    PARTY Buyer DOES store (Box 3) AT 10
+#TRACE `constructor, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 7) AT 10
+#TRACE `constructor, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 3) AT 10
+
+-- (6a) a constructor around a constructor, around an OF call, around a call
+-- written without OF, and around a call of a rule: each argument is read as an
+-- expression, so the text reads back
+GIVETH A DEONTIC Actor Action
+`nested constructor` MEANS
+    PARTY Buyer MUST ship (EXACTLY (Crate (Box 3))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`nested constructor, as advised` MEANS
+    PARTY Buyer MUST ship (Crate (Box 3)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around OF` MEANS
+    PARTY Buyer MUST store (EXACTLY (Box (bump OF price))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around OF, as advised` MEANS
+    PARTY Buyer MUST store (Box (bump OF price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around an application` MEANS
+    PARTY Buyer MUST store (EXACTLY (Box (bump price))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around an application, as advised` MEANS
+    PARTY Buyer MUST store (Box (bump price)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around a call` MEANS
+    PARTY Buyer MUST store (EXACTLY (Box (price `plus` 1))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor around a call, as advised` MEANS
+    PARTY Buyer MUST store (Box (price plus 1)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `nested constructor` AT 0 WITH
+    PARTY Buyer DOES ship (Crate (Box 7)) AT 10
+#TRACE `nested constructor` AT 0 WITH
+    PARTY Buyer DOES ship (Crate (Box 3)) AT 10
+#TRACE `nested constructor, as advised` AT 0 WITH
+    PARTY Buyer DOES ship (Crate (Box 7)) AT 10
+#TRACE `nested constructor, as advised` AT 0 WITH
+    PARTY Buyer DOES ship (Crate (Box 3)) AT 10
+#TRACE `constructor around OF` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around OF` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+#TRACE `constructor around OF, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around OF, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+#TRACE `constructor around an application` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around an application` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+#TRACE `constructor around an application, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around an application, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+#TRACE `constructor around a call` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around a call` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+#TRACE `constructor around a call, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 100) AT 10
+#TRACE `constructor around a call, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 101) AT 10
+
+-- (6b) a FOLLOWED BY: its elements are read as they are in the expression, so
+-- the text reads back, as it does around a constructor
+GIVEN fee IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list of a name` fee ns MEANS
+    PARTY Buyer MUST payList (EXACTLY (fee FOLLOWED BY ns)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN fee IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list of a name, as advised` fee ns MEANS
+    PARTY Buyer MUST payList (fee FOLLOWED BY ns) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN cs IS A LIST OF Colour
+GIVETH A DEONTIC Actor Action
+`list of a constructor` cs MEANS
+    PARTY Buyer MUST paintList (EXACTLY (Red FOLLOWED BY cs)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN cs IS A LIST OF Colour
+GIVETH A DEONTIC Actor Action
+`list of a constructor, as advised` cs MEANS
+    PARTY Buyer MUST paintList (Red FOLLOWED BY cs) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN fee IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list of an application` fee ns MEANS
+    PARTY Buyer MUST payList (EXACTLY ((bump fee) FOLLOWED BY ns)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN fee IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list of an application, as advised` fee ns MEANS
+    PARTY Buyer MUST payList ((bump fee) FOLLOWED BY ns) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `list of a name` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 5, 1) AT 10
+#TRACE `list of a name` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 4, 1) AT 10
+#TRACE `list of a name, as advised` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 5, 1) AT 10
+#TRACE `list of a name, as advised` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 4, 1) AT 10
+#TRACE `list of a constructor` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Blue, Blue) AT 10
+#TRACE `list of a constructor` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Red, Blue) AT 10
+#TRACE `list of a constructor, as advised` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Blue, Blue) AT 10
+#TRACE `list of a constructor, as advised` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Red, Blue) AT 10
+#TRACE `list of an application` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 4, 1) AT 10
+#TRACE `list of an application` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 5, 1) AT 10
+#TRACE `list of an application, as advised` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 4, 1) AT 10
+#TRACE `list of an application, as advised` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 5, 1) AT 10
+
+-- (7) an operator of the language
+GIVETH A DEONTIC Actor Action
+`operator` MEANS
+    PARTY Buyer MUST pay (EXACTLY (price PLUS 50)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`operator, as advised` MEANS
+    PARTY Buyer MUST pay (price PLUS 50) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `operator` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `operator` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+#TRACE `operator, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `operator, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (8) a name and a literal
+GIVETH A DEONTIC Actor Action
+`name` MEANS
+    PARTY Buyer MUST pay (EXACTLY price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`name, as advised` MEANS
+    PARTY Buyer MUST pay price WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`literal` MEANS
+    PARTY Buyer MUST pay (EXACTLY 100) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`literal, as advised` MEANS
+    PARTY Buyer MUST pay 100 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `name` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `name` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `name, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `name, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `literal` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `literal` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `literal, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `literal, as advised` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10

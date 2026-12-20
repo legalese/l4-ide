@@ -304,6 +304,25 @@ data ExactlyAdvice
     -- the bare name takes R1's first row, which is the constructor. Both
     -- readings type-check and they mean different things, so the drop would
     -- silently change the rule. Carries the operand as written.
+  | KeepItBracketReadAsPattern Name
+    -- ^ A bracketed operand in which a name that is not read as a reference
+    -- stands where the bracket, without the keyword, is read as a pattern for
+    -- it: a constructor with a word of a rule after it, a name that is a
+    -- constructor and a value, a field selector, or a name that names nothing
+    -- in scope, as the first name of the bracket or as an argument of a
+    -- constructor that starts it. With the keyword the bracket is an
+    -- expression. Without it, the pattern parser can read the bracket as a
+    -- pattern, which is refused or means something else. Carries the name as
+    -- written.
+  | KeepItFollowedByInCall Name
+    -- ^ A bracketed operand that starts with a name that refers to something
+    -- and has an argument that holds a @FOLLOWED BY@, whether the name is
+    -- applied to the argument or starts a call of a rule with words of its own
+    -- that has it for an argument. With the keyword the bracket is an
+    -- expression. Without it, the pattern parser reads the bracket as a
+    -- pattern, and a pattern that applies a name to a @FOLLOWED BY@ has no
+    -- reading as an expression, so the name is refused as a constructor that is
+    -- not there. Carries the first name as written.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 

@@ -230,6 +230,8 @@ The payment of 99 does not fit, so it does not count; the payment of 100 does.
 
 To compare with something computed, put the expression in brackets: `MUST payment (price PLUS 50)`.
 Without the brackets, `PLUS 50` would read as another argument of `payment`.
+A call of a rule that you defined with words of its own can be written in the brackets as well: ``MUST payment (price `plus` 50)``.
+A call that starts with a constructor or with a field of a record is not read as a call there, and is usually refused.
 
 When a name written as an argument of the action refers to a value defined at the top of the file, or imported, `l4 check` adds a note that says which one, and where it is defined.
 There is no note for a name that is the action itself, for an input or other local value, or for an expression in brackets, such as `(price PLUS 50)`.
@@ -242,7 +244,7 @@ If a placeholder was meant, choose a name that is not already taken.
 
 `EXACTLY` before a name or an expression says to compare an event's value with it.
 `l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`) and says what to write instead: the name without the keyword, or the expression with its brackets.
-The rule means the same with the keyword as without it, except in the two cases at the end of this section.
+The rule means the same with the keyword as without it, except in the three cases at the end of this section.
 
 ```l4
 MUST payment (EXACTLY price)   -- deprecated
@@ -252,6 +254,12 @@ MUST payment price             -- means the same
 The warning does not suggest dropping the keyword where that would change the rule.
 That is the case when the name refers to nothing in scope, so that without the keyword it would be a placeholder, and the case when the name is both a value and a constructor, so that without the keyword it would be the constructor.
 Fix the name there.
+The third case is an expression in brackets that, without the keyword, would be read as a pattern that the rule does not mean.
+It is an expression in which a name that is not read as a reference stands at the start of the brackets, in the arguments of the constructors that lead from the start, at any depth, or in an element of a `FOLLOWED BY`.
+Such a name is a constructor with a word of a rule you wrote after it, a name that is both a value and a constructor, a field of a record, or a name that is not defined.
+It is also an expression that starts with a name that refers to something and has an argument written with `FOLLOWED BY`, such as `(sumList (price FOLLOWED BY ns))`.
+Without the keyword the brackets are usually read as a pattern in these cases, so the warning says to keep the keyword.
+A constructor applied to plain arguments, `EXACTLY (Box 3)`, is advised as before.
 
 ## RAND and ROR
 
