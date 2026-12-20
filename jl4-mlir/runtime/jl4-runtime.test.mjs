@@ -647,7 +647,7 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
       ["A", true],
       ["IS", true],
       ["LESS", true],
-      ["LIST", false],
+      ["LIST", true],
       ["a", false],
       ["2nd buyer", true],
       ["the seller", true],
