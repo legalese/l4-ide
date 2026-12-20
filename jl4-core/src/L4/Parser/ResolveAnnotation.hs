@@ -1090,6 +1090,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Expr n) where
       n' <- addNlg n
       ns' <- traverse addNlg ns
       pure $ AppNamed ann n' ns' order
+    Phrase ann es -> Phrase ann <$> traverse addNlg es
     IfThenElse ann b e1 e2 -> do
       b' <- addNlg b
       e1' <- addNlg e1
@@ -1931,6 +1932,9 @@ instance (HasSrcRange n, HasRef n) => HasRef (Expr n) where
       n' <- addRef n
       ns' <- traverse addRef ns
       pure $ AppNamed ann' n' ns' order
+    -- A phrase starts where its first item does, so it claims the refs before
+    -- it; the checker hands them to the call the phrase makes.
+    Phrase ann es -> attachRef expr ann >>= \ann' -> Phrase ann' <$> traverse addRef es
     IfThenElse ann b e1 e2 -> attachRef expr ann >>= \ann' -> do
       b' <- addRef b
       e1' <- addRef e1

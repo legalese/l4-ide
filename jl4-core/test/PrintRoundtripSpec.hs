@@ -23,7 +23,7 @@ import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy (AssertionOutcome (..), EvalDirectiveResult (..), EvalDirectiveValue (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
@@ -116,15 +116,15 @@ roundtrips :: String -> [T.Text] -> T.Text -> Spec
 roundtrips name mustContain src =
   it ("round-trips " <> name) $ do
     let uri = toNormalizedUri (Uri "file:///print-roundtrip-spec")
-    case execProgramParserWithHintPass uri src of
+    case execProgramParser uri src of
       Left errs -> expectationFailure ("fixture source failed to parse: " <> show errs)
-      Right (modul, _hints, _warnings) -> do
+      Right (modul, _warnings) -> do
         let printed = prettyLayout modul
         for_ mustContain $ \needle ->
           unless (needle `T.isInfixOf` printed) $
             expectationFailure $
               "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
-        case execProgramParserWithHintPass uri printed of
+        case execProgramParser uri printed of
           Left errs ->
             expectationFailure $
               "prettyLayout output did NOT re-parse:\n--- printed ---\n"

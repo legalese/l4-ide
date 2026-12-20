@@ -1,0 +1,21 @@
+-- A name defined close by hides a mixfix word spelled the same.
+
+GIVEN n IS A NUMBER
+      s IS A NUMBER
+GIVETH A NUMBER
+`the day` n `days before` s MEANS s MINUS n
+
+-- Inside `the deadline`, `the day` is its input.
+GIVEN `the day` IS A NUMBER
+GIVETH A NUMBER
+`the deadline` `the day` MEANS `the day` PLUS 30
+
+-- Here `the day` is the name the LET defines.
+`the first deadline` MEANS
+  LET `the day` MEANS 10
+  IN `the deadline` `the day`
+
+#EVAL `the first deadline`             -- 40
+
+-- Everywhere else, `the day` is the function's word.
+#EVAL `the day` 3 `days before` 10     -- 7

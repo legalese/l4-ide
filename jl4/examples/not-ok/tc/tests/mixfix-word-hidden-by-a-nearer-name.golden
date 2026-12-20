@@ -1,0 +1,16 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: mixfix-word-hidden-by-a-nearer-name.l4
+  Hidden: no
+  Range: 14:28-14:62
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unreadable-phrase
+  Message:
+    I cannot read this as a call of
+
+      the latest day _ days before _
+
+    Check that the words are in that order, and that every input is there.
+    Here `the latest day` is a name defined nearer than the rule, which hides the rule's word `the latest day`. Rename that name to call the rule here.

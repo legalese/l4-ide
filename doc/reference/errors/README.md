@@ -16,7 +16,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
-- [Field access as an argument](#field-access-as-an-argument)
+- [Calls in a row that read two ways](#calls-in-a-row-that-read-two-ways)
+- [A call L4 cannot read](#a-call-l4-cannot-read)
 - [Double equals sign](#double-equals-sign)
 - [NOT followed by AND, OR, IMPLIES or UNLESS on one line](#not-followed-by-and-or-implies-or-unless-on-one-line)
 
@@ -231,37 +232,49 @@ s MEANS triple 100 200 300
 
 ---
 
-### Field access as an argument
+<a id="check-ambiguous-phrase"></a>
 
-**Error:** `unexpected 's`
+### Calls in a row that read two ways
 
-```l4
-IMPORT prelude
-
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) charity's governors
-```
-
-When a field access such as `charity's governors` is an argument to a function, L4 cannot tell where the argument ends.
-
-**How to fix it:** Put the field access in parentheses:
+**Error:** `This can be read in more than one way, such as`, followed by two readings
 
 ```l4
-IMPORT prelude
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a + b
 
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) (charity's governors)
+#EVAL 1 `plus` 2 `plus` 3
 ```
+
+Two infix calls in a row can mean ``(1 `plus` 2) `plus` 3`` or ``1 `plus` (2 `plus` 3)``.
+
+**How to fix it:** Add brackets around the call that comes first: ``#EVAL (1 `plus` 2) `plus` 3``.
+
+---
+
+<a id="check-unreadable-phrase"></a>
+
+### A call L4 cannot read
+
+**Error:** `I cannot read this as a call of`, followed by the function, with `_` for each input
+
+```l4
+GIVEN cond IS A BOOLEAN
+      x IS A NUMBER
+      y IS A NUMBER
+GIVETH A NUMBER
+`choose` cond `then` x `else` y MEANS IF cond THEN x ELSE y
+
+#EVAL `choose` TRUE `else` 1 `then` 2
+```
+
+The words are in the wrong order, or an input is missing.
+
+**How to fix it:** Write the words in the order of the definition, with every input: ``#EVAL `choose` TRUE `then` 2 `else` 1``.
+
+- If the message adds that a name **hides** the function's word, a `GIVEN`, `LET` or `WHERE` nearby defines a name spelled like that word. Rename that name.
+- `Items written in a row are read as a call, but neither of the first two items here is a function` means two values stand side by side, such as `1 2`. Put an operator between them.
 
 ---
 
@@ -671,8 +684,7 @@ A rule whose words come first, `` `tax on` x `item costing` y ``, written as cla
 **What is not refused:** a line whose `GIVEN` names an input where the rule has its word is an ordinary rule, however much it looks like the mixfix one.
 Beside ``a `plus` b``, a rule `total plus y` with the `GIVEN` `plus` and `y` is a rule called `total` that takes two inputs, and so is ``decision `is eligible` `` when `` `is eligible` `` is one of its `GIVEN` inputs; the same goes for the clauses `DECIDE fee costs 0 IS 0` and `DECIDE fee costs n IS n` when the `GIVEN` names `costs`.
 The definition lines are left alone, and the rules they define are called as usual, `total 3 4`.
-A use of the word inside another rule is still read as a use of the mixfix rule: with ``a `plus` b`` in the file, the body `total plus y` of a rule whose inputs are `plus` and `y` is read as ``total `plus` y``, and fails to check ("The first argument of function `plus` is expected to be of type NUMBER but is here of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER").
-Give that input another name, and the body means what it says.
+Inside such a rule, the inputs mean themselves: the body `total plus y` uses the inputs `plus` and `y` ([Mixfix functions](../functions/README.md#mixfix-functions)).
 
 ---
 

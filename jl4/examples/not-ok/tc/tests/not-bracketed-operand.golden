@@ -54,15 +54,15 @@ File: not-bracketed-operand.l4
   Message:
     On one line, NOT reaches to the end of the line, so this reads as
 
-      NOT ((flip OF a) OR b)
+      NOT (flip a OR b)
 
     If that is the meaning, write those brackets in. If only
 
-      flip OF a
+      flip a
 
     is negated, put the brackets around the NOT and that alone:
 
-      (NOT (flip OF a)) OR b
+      (NOT flip a) OR b
 
     or move the OR to a line of its own, starting in the same
     column as the NOT or further left.

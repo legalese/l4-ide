@@ -1,0 +1,23 @@
+-- A name between two operands on one line is a call of it with the two:
+-- 2 EXPONENT 3 is EXPONENT 2 3. That held only where no mixfix rule was in
+-- scope. With one, here the prelude's, the line was refused
+-- (smucclaw/l4-ide#1127).
+IMPORT prelude
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+pow a b MEANS EXPONENT a b
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN rate IS A NUMBER, years IS A NUMBER
+GIVETH A NUMBER
+`growth over` rate years MEANS (1 PLUS rate) EXPONENT years
+
+#EVAL 2 EXPONENT 3                 -- 8
+#EVAL (1 PLUS 1) EXPONENT 3        -- 8
+#EVAL 2 pow 3                      -- 8
+#EVAL 2 `plus` 3                   -- 5
+#EVAL `growth over` 1 2            -- 4

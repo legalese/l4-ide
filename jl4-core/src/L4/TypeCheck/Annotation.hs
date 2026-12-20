@@ -147,6 +147,7 @@ nlgExpr = \ case
       n' <- resolveNlgAnnotationInResolved n
       ns' <- traverse nlgNamedExpr ns
       pure $ AppNamed ann n' ns' order
+    Phrase ann es -> Phrase ann <$> traverse nlgExpr es
     IfThenElse ann b e1 e2 -> do
       b' <- nlgExpr b
       e1' <- nlgExpr e1

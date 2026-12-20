@@ -60,7 +60,7 @@ Measured on 2026-10-13 with the `l4`, `jl4-lsp` and `jl4-service` built from pla
 - `jl4-lsp/src/LSP/L4/Rules.hs:385-405`: `distinctCopies` keeps each file once, by canonical path, at the rank of its first appearance.
 - `jl4-lsp/src/LSP/L4/Rules.hs:449-489`: `resolveImportShared` calls `resolveImportQuietly` and announces an unresolved import once per (importing module, module name), clearing the key when it resolves.
 - `jl4-lsp/src/LSP/L4/Rules.hs:491-610`: `resolveImportQuietly` is the in-memory tier (l.504-539), then `resolveLibrary`, the log lines, the shadow warning (`warnOnLibraryShadow`, l.617-638) and the returned `ImportOutcome`.
-- `jl4-lsp/src/LSP/L4/Rules.hs:668-681`: `jl4Rules` is `jl4RulesIn AmbientLibraries`; `jl4RulesIn` creates the session's two warn-once sets and binds `resolveImport`, which both `GetMixfixRegistry` (l.731) and `GetImports` (l.764) call.
+- `jl4-lsp/src/LSP/L4/Rules.hs:668-681`: `jl4Rules` is `jl4RulesIn AmbientLibraries`; `jl4RulesIn` creates the session's two warn-once sets and binds `resolveImport`, which both `GetImportEdges` and `GetImports` call.
 - `jl4-lsp/src/LSP/L4/Rules.hs:407-447`: `ImportOutcome`, `EmbedStatus` (`EmbedSkipped`, `EmbedEmpty`, `EmbedMissing n`) and `renderEmbedStatus` (from #167).
 - `jl4-lsp/src/LSP/L4/Rules.hs:640-666`: `unresolvedImports`, the imports `GetImports` could not resolve (it gives each the importing file's own URI as a placeholder, `mkImportUri` at l.767-787); `jl4-service/src/Backend/Jl4.hs:155-182` and `:239-243` return them from `typecheckAndEvalBundle` as (importing file, module) pairs (#642).
 - `jl4-lsp/src/LSP/L4/Oneshot.hs:31-107`: `oneshotL4ActionAndErrorsIn`, `oneshotL4ActionAndDiagnosticsIn` and `oneshotL4ActionIn` run a one-shot session under a chosen scope, all through `oneshotL4ActionWithDiagsIn`; the old names are the same with `AmbientLibraries`.
@@ -100,7 +100,7 @@ Measured: with the scope removed, a deployment of `IMPORT prelude` and `sum xs` 
 A file in the bundle with the stdlib module's name still wins, as any project copy does (it is in the in-memory tier), and the service warns.
 The CLI's root directory is the entry file's own directory (`jl4-lsp/src/LSP/L4/Oneshot.hs:98-101`), so tiers 2 and 3 coincide for the entry file.
 When `JL4_LIBRARY_PATH` is set, tier 4 is removed from the probe list, and the candidate table and the shadow warning are not produced (`Rules.hs:560`), so goldens that pin the variable stay machine-independent.
-Parser-hint resolution and type-check resolution share this one code path, so an import cannot parse against one source and type-check against another; each import is therefore resolved, and its Info lines logged, twice in a run, while its Warning lines are announced once.
+The import graph (`GetImportEdges`) and type-check resolution (`GetImports`) share this one code path, so an import cannot be one source in the graph and another when checked; each import is therefore resolved, and its Info lines logged, twice in a run, while its Warning lines are announced once. Parsing reads no import.
 An embedded winner resolves to `jl4-embedded:/<mod>.l4`, and no VFS write happens (`Rules.hs:594-608`).
 `getVirtualFile` falls back to `embeddedLibraryVfs`, so an embedded module is readable from the start of the build and a probe cannot memoise it as missing (smucclaw/l4-ide#906).
 The URI is not a `file:` URI, so no speculative in-memory probe can name it.

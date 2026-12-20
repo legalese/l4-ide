@@ -10,8 +10,6 @@ import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Parser (execProgramParserWithHintPass)
-import L4.Parser.MixfixRegistry (MixfixHintRegistry (..))
 import L4.Syntax (RawName)
 import L4.TypeCheck.Types (MixfixRegistry (..), unionMixfixRegistry)
 
@@ -48,11 +46,3 @@ spec = describe "Merging mixfix registries across imports (#1008)" $ do
     reg <- diamondRegistry
     entryCounts (unionMixfixRegistry reg reg) `shouldBe` entryCounts reg
     (unionMixfixRegistry reg reg == reg) `shouldBe` True
-
-  it "adds nothing when the parser's hint registry is merged with itself" $
-    case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///shared.l4")) sharedSrc of
-      Left errs -> expectationFailure (show errs)
-      Right (_, hints, _) -> do
-        Map.elems (length <$> hints.byFirstKeyword) `shouldBe` [1]
-        length <$> (hints <> hints).byFirstKeyword `shouldBe` length <$> hints.byFirstKeyword
-        (hints <> hints == hints) `shouldBe` True
