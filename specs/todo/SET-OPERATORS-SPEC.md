@@ -2588,7 +2588,7 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 
 > **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
-> **Q2 re-ruled 2026-12-20 (§18.4.2): option (a), a bracket and a lint, replaces option (b) and UMBRELLA.** Q1, Q3 and Q4 were affirmed the same day. Nothing of the re-ruling is built.
+> **Q2 re-ruled 2026-12-20 (§18.4.2): option (a), a bracket and a lint, replaces option (b) and UMBRELLA.** Q1, Q3 and Q4 were affirmed the same day. Built the same day; see §18.4.2, "As built".
 > Meng had planned this by voice on 2026-12-14 as the tight-`NOT` half of a loose-`UNLESS`, tight-`NOT` design (`SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §12.5).
 > **Status: ruled 2026-12-17; built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17; see §18.4.1 for what was built and what the build found.**
 > Until #1079 merged, §18.1–§18.3 described the language on both tracks; since then they describe `main`, and `unstable` follows this section.
@@ -2845,7 +2845,7 @@ Assumed, not ruled: a connective further left ends the group.
 Assumed, not ruled: the printer and the NLG print a bare `UNLESS` as `NOT …`, as they print the infix form as `AND NOT …`, because the node is a `Not`; only exactprint keeps the word.
 Assumed, not ruled: a bare `UNLESS` after an operand is a parse error (`not-ok/tc/unless-in-operand-position.l4`); the ruling says what a bare `UNLESS` means and not where one may stand.
 
-#### 18.4.2 Q2 re-ruled: the label idiom takes a bracket, and a lint refuses it without one. RULED 2026-12-20, NOT BUILT.
+#### 18.4.2 Q2 re-ruled: the label idiom takes a bracket, and a lint refuses it without one. RULED 2026-12-20, BUILT 2026-12-20.
 
 **Ruling (Meng, 2026-12-20, in a chat session):** Q2 option (a) with a lint, in place of option (b) and its UMBRELLA condition.
 A string label after `NOT` is written inside a bracket with what it labels, `NOT ("(3)" ... x)`, and a check catches the unbracketed spelling.
@@ -2887,3 +2887,11 @@ It is not an operand, so no precedence rule touches it: `NOT <<(3)>> x` would ne
 What it lacks today, read from the code on 2026-12-20 and not run: the logic map draws a string label as a node of its own (`InertE`, in `L4.Viz.Ladder`), and draws no citation; a citation shows in the editor's hover and in exports.
 So moving labels to `<<…>>` needs the logic map, traces and `l4 render` to show citations where they now show labels, and no change to the syntax.
 Not ruled; Meng will revisit it.
+
+**As built, 2026-12-20.** Steps 1 to 4 of the order above, in one pull request off `unstable` `7f62368`, after the corpus moved first:
+
+- Step 1, Commons: `aae615a8d` bracketed all 52 labelled `NOT`s, in 23 files, placing each bracket from `l4 ast`'s own range for the `NOT`'s operand, not by text. On all 37 files with a `NOT` before a string, the parsed tree (positions and tokens stripped) and `l4 run` output are identical before and after, under unstable `cd9a20f`, which still had (b). One file writes `NOT("…" …)` without a space (`cp-g2b-domicilio.l4:144-145`): with the space, the new bracket fell in the column of an `OR` opened on the line above, and `lint/and-or-same-indentation` warned on three lines with the tree unchanged. `ab0c729e8` re-blessed `regcf-denovo.ep.golden`, and `etc/canon-pin.json` points there.
+- Step 2, the lint: `L4.Lint.NotReach.detectUnbracketedNotLabels`, reported by the checker as `NotLabelNeedsBracket`, code `check/not-label-needs-bracket`, severity error (the "assumed, not ruled" above). It refuses a written `NOT` with no bracket of its own, over a string literal with or without brackets, standing as the left operand of `AND`, `OR`, `IMPLIES`, `RAND` or `ROR` in any spelling (`...`, `..`, `&&`, `||`, `=>`, and `UNLESS`, which parses to an `AND`). The message prints the reading, `(NOT "(3)") ... x`, and the fix, `NOT ("(3)" ... x)`. Assumed, not ruled: no quick fix is offered yet; the message says where the bracket goes.
+  Not refused: `(NOT "(3)") ... x`, which spells the narrow reading out, and a label after `NOT` as the RIGHT operand of a connective with nothing after it (`x ... NOT "(3)"`), which the ruling's shape does not cover and (b) did not read either.
+- Step 3: `labelledOperand` and `labelHead` are gone from `L4.Parser`; a `NOT` before a label is tight like any other. `ok/not-precedence.l4` brackets every label case, with the same tree as before (checked as in step 1); `not-ok/tc/not-label-unbracketed.l4` holds the refused spellings; `NotTightSpec` pins both.
+- Step 4: `doc/reference/operators/logical.md`, `doc/concepts/reviewing/reviewing-encoded-law.md`, the definitions example in `skills/writing-l4-rules`, and `jl4-lsp/DIAGNOSTIC-CODES.md`. The Commons `ENCODING-GUIDE.md` is changed in Commons.
