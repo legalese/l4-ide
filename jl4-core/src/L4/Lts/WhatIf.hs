@@ -152,6 +152,7 @@ import L4.EvaluateLazy
   , EntityInfo
   , ReductionOutcome (..)
   , execEvalModuleWithDeonticLog
+  , isDatedResult
   , prettyEvalException
   , prettyReductionOutcome
   , prettyRefusal
