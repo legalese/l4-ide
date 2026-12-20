@@ -73,6 +73,8 @@ library
 
   if !os(windows)
     build-depends: unix
+  else
+    build-depends: Win32
 
   exposed-modules:
     Control.Concurrent.Strict
