@@ -55,7 +55,7 @@ An `@export` anywhere else, such as between `GIVETH` and `DECIDE`, is not picked
 In VS Code, open the file, open the **L4** sidebar and select the **Deploy** tab. It lists the exported rules that can be published, with their descriptions, inputs and result types.
 
 A rule cannot be published if its input or result has a type that cannot be sent as JSON yet, such as a function.
-It cannot be published either if it reaches an `ASSUME` through another rule, or reads one that an imported file declares, because a request supplies only the `ASSUME`s that the exported rule reads itself and that its own file declares.
+It cannot be published either if it reads an `ASSUME` that has no written type, reaches an `ASSUME` through another rule, or reads one that an imported file declares: see [When an ASSUME keeps a rule from deploying](../../reference/types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying).
 It is left out of the list and is not deployed, and VS Code underlines its `@export` line as a warning, with the reason in the **Problems** panel ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet), [An @export that reaches an ASSUME it cannot be given](../../reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)).
 While the file has such a rule, the sidebar says how many errors block deploying it, and **Deploy** stays off, as it does for any other error.
 
