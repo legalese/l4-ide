@@ -127,7 +127,7 @@ spec = describe "L4.Desugar.carameliseExprByUnique" $ do
 
 -- | A text that is a direct operand of an AND or an OR is an inert element, and the checker gives it the context of that operator ('setInertContext' in
 -- "L4.TypeCheck": an OR's text is FALSE, an AND's TRUE, and a NOT, an IMPLIES and an IF condition inherit it), which the evaluator reads. The read-back by
--- spelling gives it the context that it works out from the tree it builds (an operand of an AND or an OR, and nothing else: none under a call, a NOT or an IF);
+-- spelling gives it the context that it works out from the tree it builds (an operand of an AND or an OR, and nothing else: none under a NOT, an IMPLIES or an IF condition, also inside a call's argument);
 -- the read-back by identity keeps the checker's. Decided by Claude 2026-12-20, pending Meng's review.
 inertSpec :: Spec
 inertSpec = describe "the context of an inert text, read back" $ do

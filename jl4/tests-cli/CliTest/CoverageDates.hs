@@ -140,7 +140,7 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     it "covers a decision at leaf level where it calls the file's own top-level order of dates, CONS and NOT, by the definitions of the file" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
     -- A text that is a direct operand of an AND or an OR is an inert element in the context the checker gave it, which the evaluator reads (an OR's is FALSE): the
-    -- diagram's read-back by identity keeps it, where it had given a text in a call, under a NOT or as an IF condition no context (TRUE), and the report called a
+    -- diagram's read-back by identity keeps it, where it had given a text under a NOT, an IMPLIES or as an IF condition, also inside a call, no context (TRUE), and the report called a
     -- combination impossible that the rule realises (a review of the read-back by identity; decided by Claude 2026-12-20, pending Meng's review).
     it "keeps the context the checker gave a text in a leaf: in a call of the file's own OR, as an IF condition, under a NOT as the argument of a call" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "inert-text-context.l4"] (dir </> "expected/inert-text-context.txt")
