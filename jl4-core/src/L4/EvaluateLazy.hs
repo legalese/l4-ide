@@ -1516,7 +1516,7 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 -- obligations that keep different clocks ('agreedClock'); @'Just' ('Just' t)@
 -- when every obligation stands at @t@.
 numberTraceClock :: NF -> Eval (Maybe (Maybe Rational))
-numberTraceClock nf = agreedClock <$> case nf of
+numberTraceClock residual = agreedClock <$> case residual of
   MkNF v -> go v
   _      -> pure []
   where
