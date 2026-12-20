@@ -664,6 +664,7 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - The editor shows the errors and no results for the file.
   A decision graph of a rule in the file can still be drawn.
   Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
+  The **Wizard** tab asks no question about a rule in the file, and gives the same sentence instead.
 - The REPL names the module when it loads the file, and again for each line you ask it to evaluate: ``This file imports `lib`, which has errors, so nothing is evaluated; `l4 check` on the file shows the errors.``
   The REPL does not see a change to a file it has already checked, even on `:reload` or `:reset`, so once the module is fixed, start the REPL again; the message says so too.
 - A module that `:import` added in the REPL stops every line in the same way, and the REPL says so: `` `:import` added `lib`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it. ``
@@ -674,8 +675,11 @@ What this does not cover:
   The rest of that file is still evaluated.
   So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
   What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
-- A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
-  When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
+- A bundle sent as a zip of files straight to the `/deployments` endpoint of jl4-service is still evaluated in one case.
+  This holds for a service you run yourself and for Legalese Cloud, which accepts such a zip from a signed-in caller and passes it to the service as it is.
+  When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions.
+  A function that reads nothing from that module answers as usual.
+  A function that reads a name from it gets an error that names the module and what is wrong with it: `` `the answer` is defined in lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in lib.l4 and deploy again. ``
   `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
 
 **How to fix it:** fix the error in the imported module.

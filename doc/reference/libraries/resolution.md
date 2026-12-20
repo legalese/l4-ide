@@ -80,9 +80,10 @@ The limits of the rule:
   They read the folder again as soon as it changes: a file added, renamed or deleted shows at the next `IMPORT` that looks, with no restart.
   Three cases are not covered.
   A folder that changed in the last two seconds is read again by every `IMPORT`, so a check run right after files were written into a folder of tens of thousands of files is slower than one run a moment later.
-  On Windows no list is kept, and every folder is read each time.
-  On a disk formatted ExFAT or FAT32, a rename that changes only capitals, followed by putting the folder's modification time back as an unpacking or copying program that keeps times does, can leave the old list in a long-running editor or REPL until the folder changes again.
-  Network file systems have not been tested.
+  On Windows a list is kept only for a folder on a disk formatted NTFS or ReFS; a folder on any other disk, such as one formatted ExFAT or FAT32, is read each time.
+  On a Mac or Linux, a disk formatted ExFAT or FAT32 can hide a rename from a long-running editor or REPL.
+  This happens when the rename changes only capitals, and a program then puts the folder's modification time back, as unpacking and copying programs that keep times do.
+  The editor or REPL keeps the old list until the folder changes again.
 
 **`jl4-service` uses a shorter ladder.** A service that runs bundles other
 people uploaded cannot let its own machine stand in for the standard library.
@@ -120,6 +121,7 @@ bundle is compiled, which a restart does again from the stored sources. A refusa
 deploy time is not made; it would need a ruling of its own.
 When the module's name differs only in capitals from a standard library module, or from a bundle `.l4` file other than the importing one in a directory the importing file can import from (its own, or the bundle's root as above), that `WARN` also carries a `hint` field with the sentence the command line prints, such as ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``.
 When the only near match is the importing file's own name (`Foo.l4` that writes `IMPORT foo`), the `hint` says that a module cannot import itself, as the command line does (see [When only the capitals differ](#when-only-the-capitals-differ)).
+The **Logs** page of Legalese Cloud shows this `WARN` with the deployment only: not the importing file, the module or the `hint`.
 
 This ordering is pinned by tests: `jl4-lsp/test/LibraryResolutionSpec.hs`
 (unit, table-driven), the `l4 library resolution shadow (B′)` group in
@@ -341,7 +343,8 @@ When several files qualify, the line names them all.
 The importing file is never named, because renaming it would make it import itself.
 
 The web playground's check gives the same sentence: it shows its own one-line message, `Module not found: dayDate (searched: embedded libraries, project VFS)`, with the sentence on a line of its own after it; so does the checker a program calls through the library (`checkWithImports`).
-On Legalese Cloud the sentence is the `hint` field of the service's `WARN` (see [the resolution order](#the-resolution-order), under the service's shorter ladder).
+A `jl4-service` you run yourself writes the sentence in the `hint` field of its `WARN` (see [the resolution order](#the-resolution-order), under the service's shorter ladder).
+The **Logs** page of Legalese Cloud shows that warning without its `hint`, and without the importing file and the module, so to get the sentence for a bundle you deploy there, run `l4 check` on the importing file before you deploy it.
 
 **Debugging "my edit didn't take effect":**
 
