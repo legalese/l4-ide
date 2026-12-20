@@ -4,8 +4,8 @@
 -- `l4 coverage` takes its cover points from a diagram that reads a call of `__GEQ__`, `__LEQ__`, `__LT__`
 -- or `__GT__` back as the operator only where the call is of the built-in; here it is the call of the file's
 -- definition, which is lowered by its body, so each decision below is covered at leaf level by the file's own
--- order, and the combinations that the file's order makes impossible (equal years, and the order false)
--- are not the calendar's.
+-- order, and the combinations that the file's order makes impossible (equal years, with the order false for AT LEAST
+-- and AT MOST and true for LESS THAN and GREATER THAN) are not the calendar's.
 GIVEN a IS A DATE
       b IS A DATE
 GIVETH A BOOLEAN
