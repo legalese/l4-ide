@@ -19,7 +19,7 @@
 -- The sample is what keeps this to a few seconds for each decision; the same
 -- decisions were also run over every date from 0001-01-01 to 2100-12-31 and
 -- the years -4 to 0 (see the specification).
-module CliTest.CoverageDates (spec, fixtures) where
+module CliTest.CoverageDates (spec, fixtures, arrayAt, boolsAt, expectReport, statusOf) where
 
 import Control.Monad (unless)
 import qualified Data.Aeson as Aeson
@@ -84,7 +84,7 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "two-dates.l4"] (dir </> "expected/two-dates.txt")
     it "covers a decision of three date inputs, whose candidates make more combinations than the 4,096 points a decision is tried at" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
-    it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, and a day number read any way but the comparison of two dates" $
+    it "refuses by name what it does not read of dates: the clock, text, TIME and DATETIME, the date the rules take effect, and the library's YMD" $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
     -- Where a file defines its own order of dates as a top-level definition of two parameters, the leaf of a ladder (`d AT LEAST e`) is the call of that
     -- definition and is lowered by its body, and is not the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,

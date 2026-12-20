@@ -2101,22 +2101,27 @@ datesSpec bin = describe "dates" $ do
       script `shouldSatisfy` ("(|l4fact_the date numbered| (+ |l4_n| 1.0))" `isInfixOf`)
       script `shouldSatisfy` ("(|l4fact_the date numbered| |l4_n|)" `isInfixOf`)
 
-  -- `l4 prove` reads a DATE and a day number; `l4 coverage` reads a DATE and not a day number (the report of what it
-  -- reads is in CliTest.CoverageDates), and the Catala witness gate reads neither. A decision of a day number that
-  -- `l4 coverage` is asked about is refused where it reads the day number, by name, and the date it is asked of is read:
-  -- before 2026-12-19 `is late` and `is a late day` were refused at their DATE input, as `out of fragment: DATE` (the words
-  -- an older `l4` build (version `dev`) gives the same file); `is a late number` has none and was refused at DATE_SERIAL, as
-  -- it is now. YMD is the library's, which reaches DATE_FROM_SERIAL.
-  it "leaves `l4 coverage` refusing a day number by name, where a DATE is read" $ do
-    Output code sout _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
+  -- `l4 prove` and `l4 coverage` read a DATE and a day number (the reports of what `l4 coverage` reads are in
+  -- CliTest.CoverageDates and CliTest.CoverageDayNumbers), and the Catala witness gate reads neither. A decision of a day number that
+  -- `l4 coverage` is asked about is covered at leaf level, with the day number of a date and of a date made from a number; before
+  -- 2026-12-20 each was refused at the day number, by name (`is a late day`, which asks for the library's YMD, was refused at its
+  -- DATE_FROM_SERIAL, and is refused now at the REFUSE that YMD has, as a REFUSE is in a rule of `l4 coverage`). The output is read with the
+  -- carriage returns taken out (as CliTest.Catala reads its), so that a literal "\n" in an assertion holds where the output has "\r\n".
+  it "reads a day number in `l4 coverage`, where a DATE is read too, and still refuses the library's YMD at its REFUSE" $ withZ3 $ do
+    Output code soutRaw _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]
+    let sout = filter (/= '\r') soutRaw
     code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("Decision `is late`" `isInfixOf`)
-    -- a DATE input, and a day number compared with a number: refused at the day number, and not at the DATE
-    sout `shouldSatisfy` ("Decision `is late`  (dates-day-numbers-coverage.l4:5:1-7:48)\n  NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
-    sout `shouldSatisfy` ("Decision `is a late number`  (dates-day-numbers-coverage.l4:9:1-11:76)\n  NOT COVERED: out of fragment: a call to `DATE_SERIAL`." `isInfixOf`)
-    -- the library's YMD reaches Date, whose head is DATE_FROM_SERIAL
-    sout `shouldSatisfy` ("Decision `is a late day`  (dates-day-numbers-coverage.l4:13:1-15:47)\n  NOT COVERED: out of fragment: a call to `DATE_FROM_SERIAL`." `isInfixOf`)
-    sout `shouldSatisfy` ("Coverage: NOTHING COVERED; NOT COVERED: `is late`, `is a late number`, `is a late day`." `isInfixOf`)
+    -- a DATE input, and a day number compared with a number
+    sout `shouldSatisfy` ("Decision `is late`  (dates-day-numbers-coverage.l4:5:1-7:48)\n  Inputs: d\n  Cover points (1):\n    c0  (DATE_SERIAL OF d) AT LEAST 740000" `isInfixOf`)
+    -- a number made a date, and its day number compared with a number
+    sout `shouldSatisfy` ("Decision `is a late number`  (dates-day-numbers-coverage.l4:9:1-11:76)\n  Inputs: n\n  Cover points (1):\n    c0  (DATE_SERIAL OF (DATE_FROM_SERIAL OF n)) AT LEAST 740000" `isInfixOf`)
+    forM_ ["is late", "is a late number"] \name ->
+      sout `shouldSatisfy` (("Decision `" <> name <> "`") `isInfixOf`)
+    sout `shouldSatisfy` ("Buckets (2 combinations: 2 witnessed, 0 proved impossible, none undecided)" `isInfixOf`)
+    -- the library's YMD has a REFUSE, which `l4 coverage` refuses by name as it did
+    sout `shouldSatisfy` ("Decision `is a late day`  (dates-day-numbers-coverage.l4:13:1-15:47)\n  NOT COVERED: out of fragment: this kind of expression." `isInfixOf`)
+    sout `shouldSatisfy` ("Coverage: 2 decisions covered (2 cover points, 4 buckets);" `isInfixOf`)
+    sout `shouldSatisfy` ("nothing undecided; every decision at leaf level; NOT COVERED: `is a late day`;" `isInfixOf`)
 
   -- What `l4 prove` compares is, first, the printed text of each definition: a name is one thing (its
   -- brackets and its spaces are its own), and only a plain natural-language annotation in square
@@ -2704,19 +2709,22 @@ datesSpec bin = describe "dates" $ do
       calendar <- readFile (dir </> "dates-calendar-13-1.smt2")
       forM_ ["l4.civil", "l4.serialI", "l4.dfcI"] \symbol -> calendar `shouldNotSatisfy` (symbol `isInfixOf`)
 
-  -- Only `l4 prove` reads a day number: `l4 coverage` refuses each built-in by name, and a
-  -- file that has one and nothing else that is a DATE shows it (take the name out of the list the
-  -- shared lowering refuses by name and the message changes).
-  it "leaves `l4 coverage` refusing DATE_FROM_SERIAL and DATE_SERIAL by name, each alone" $
-    forM_ [ (datesCoverageFromSerialFixture, "from only", "DATE_FROM_SERIAL")
-          , (datesCoverageSerialFixture, "ser only", "DATE_SERIAL") ] \(fixture, decision, builtin) -> do
-      Output code sout _ <- runL4 bin ["coverage", fixture, "--all"]
-      code `shouldBe` ExitFailure 3
+  -- `l4 prove` and `l4 coverage` read a day number, and a file that has one built-in and nothing else that is a DATE shows it: the
+  -- decision is covered, and the conditions that the built-in makes impossible (a date made from a number is equal to itself) are
+  -- proved so. The Catala witness gate refuses each by name: that is pinned below, in the test of the gate.
+  it "reads DATE_FROM_SERIAL and DATE_SERIAL in `l4 coverage`, each alone" $ withZ3 $
+    forM_ [ (datesCoverageFromSerialFixture, "from only", "(DATE_FROM_SERIAL OF n) EQUALS (DATE_FROM_SERIAL OF n)", "1 witnessed, 1 proved impossible")
+          , (datesCoverageSerialFixture, "ser only", "(DATE_SERIAL OF (DATE_FROM_DMY OF 1, 1, 2000)) AT LEAST 1", "2 witnessed, 2 proved impossible") ] \(fixture, decision, cover, buckets) -> do
+      Output code soutRaw _ <- runL4 bin ["coverage", fixture, "--all"]
+      let sout = filter (/= '\r') soutRaw
+      code `shouldBe` ExitSuccess
       sout `shouldSatisfy` (("Decision `" <> decision <> "`") `isInfixOf`)
-      sout `shouldSatisfy` (("NOT COVERED: out of fragment: a call to `" <> builtin <> "`.") `isInfixOf`)
+      sout `shouldSatisfy` ((cover <> "  ") `isInfixOf`)
+      sout `shouldSatisfy` ((buckets <> ", none undecided") `isInfixOf`)
+      sout `shouldSatisfy` ("every decision at leaf level; nothing skipped" `isInfixOf`)
 
   -- The Catala witness gate shares that lowering (`lowerAtoms`), and refuses a DATE and each day-number
-  -- built-in by name, which `l4 coverage` no longer does for a DATE: each ladder keeps the exhaustive grid and the gate
+  -- built-in by name, which `l4 coverage` no longer does for a DATE or a day number: each ladder keeps the exhaustive grid and the gate
   -- says why. (The Catala lowering has no counterpart for a day number, so the export of the second file then fails,
   -- after the gate has run and said so, and has none for DATE_FROM_DMY, the form a witness date is written in.)
   -- The words, the standard output and the exit status of the export are those of the `l4` build before `l4 coverage`

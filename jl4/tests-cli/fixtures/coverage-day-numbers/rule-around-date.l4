@@ -1,0 +1,20 @@
+-- A rule of the file around the library's Date, called twice in one decision at two different arguments.
+-- The library's Date reads a month below 2 as January (`Date 1 0 2020` and `Date 1 1 2020` are both 1 January
+-- 2020 under `l4 run`, checked 2026-12-20), so the first of month `a` of 2020 is the first of month `a PLUS 12`
+-- of 2019 for every `a` of 1 or more, and is not below 1. Month 13 and month 25 are January of the following
+-- years, which the conditions on `a` and on the year of the date ask about.
+IMPORT daydate
+
+GIVEN month IS A NUMBER
+      year IS A NUMBER
+GIVETH A DATE
+`the first of the month` month year MEANS Date 1 month year
+
+GIVEN a IS A NUMBER
+GIVETH A BOOLEAN
+`months counted on` a MEANS
+      `the first of the month` a 2020 EQUALS `the first of the month` (a PLUS 12) 2019
+  AND DATE_YEAR (`the first of the month` a 2020) EQUALS 2021
+  AND a EQUALS 0
+  AND a EQUALS 13
+  AND a EQUALS 25

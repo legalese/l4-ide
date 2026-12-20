@@ -1,7 +1,7 @@
 -- What `l4 coverage` does not read of dates, each in a decision of its own: the clock, text read as a date (refused
--- as the STRING it reads), the sorts TIME and DATETIME, a day number (alone, and through a date plus days, the
--- days between two dates, the library's Date and its YMD) and the date the rules take effect. Each is refused
--- by name, and the report says which.
+-- as the STRING it reads), the sorts TIME and DATETIME, the date the rules take effect, and the library's YMD, which has
+-- a REFUSE. Each is refused by name, and the report says which. (A day number is read, and the day-number
+-- fixtures are in `../coverage-day-numbers/`.)
 IMPORT daydate
 
 GIVEN d IS A DATE
@@ -19,23 +19,6 @@ GIVETH A BOOLEAN
 GIVEN t IS A DATETIME
 GIVETH A BOOLEAN
 `a datetime` t MEANS TRUE
-
-GIVEN d IS A DATE
-GIVETH A BOOLEAN
-`date plus days` d MEANS (d PLUS 5) AT LEAST DATE_FROM_DMY 1 1 2020
-
-GIVEN d IS A DATE
-      e IS A DATE
-GIVETH A BOOLEAN
-`days between` d e MEANS (d MINUS e) GREATER THAN 30
-
-GIVEN d IS A DATE
-GIVETH A BOOLEAN
-`library date` d MEANS d AT LEAST Date 1 1 2020
-
-GIVEN d IS A DATE
-GIVETH A BOOLEAN
-`day number alone` d MEANS Day d AT LEAST 700000
 
 GIVEN d IS A DATE
 GIVETH A BOOLEAN

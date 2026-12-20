@@ -75,14 +75,23 @@
 -- model there is reported @unknown@, and not @refuted@ ('L4.Cli.Prove'): see "Refusals"
 -- below.
 -- @l4 prove@ reads a DATE and a day number. The lowering that @l4 coverage@ and the Catala
--- witness gate share ('lowerAtoms') is asked which of the two it may read ('AtomDates'): @l4
--- coverage@ reads a DATE, and the Catala witness gate refuses it, so that what it reports does not
--- move. Neither reads a day number (@DATE_SERIAL@ outside the comparison of two dates, @DATE_FROM_SERIAL@,
--- the library's @Date@ and so its @YMD@): each is refused by name, as it was. Where @l4 coverage@
--- reads a DATE, the script says what @l4 prove@'s says of one (every date the solver chooses is a
--- real one, a FLOOR and a MODULO by a literal are written in the Ints, the sample points include the
--- dates a rule writes), and no more: a script of @l4 coverage@ holds none of the symbols that
--- 'dayNumberDeclarations' declares.
+-- witness gate share ('lowerAtoms') is asked what it may read ('AtomDates'): @l4 coverage@ reads a
+-- DATE and a day number, as @l4 prove@ does, and the Catala witness gate reads neither and refuses
+-- each by name, so that what it reports does not move. Where @l4 coverage@ reads a DATE, the script
+-- says what @l4 prove@'s says of one: every date the solver chooses is a real one, a FLOOR and a
+-- MODULO by a literal are written in the Ints, and the sample points include the dates a rule writes
+-- as @DATE_FROM_DMY@ of three whole numbers (a date written as the library's @Date@ is not one).
+-- Where it also reaches a day number (@DATE_SERIAL@ and @DATE_FROM_SERIAL@ wherever they stand, the
+-- library's @Date@ in closed form, and the rules built on them, a date plus days and the days between
+-- two dates among them), the script declares what @l4 prove@'s does ('dayNumberDeclarations'), states
+-- the facts recorded at each use ('dayFacts') and, at the comparison of two dates, 'olemmaFn'; the
+-- second pass of the lowering starts with 'lsDays' as the first left it, as 'lowerAsking''s does. A
+-- script of @l4 coverage@ that reaches no day number holds none of the symbols that
+-- 'dayNumberDeclarations' declares. What @l4 coverage@ still refuses by name is 'dateRefusals' (the
+-- clock, text read as a date, the ledger's questions, and the forms of other times) and a REFUSE,
+-- which the library's @YMD@ has. (Decided by Claude 2026-12-20, pending Meng's review: the same flag
+-- 'AtomDates', with its two constructors, for @l4 coverage@ to read a day number as it reads a DATE,
+-- over a third constructor for a DATE without day numbers, which no caller would ask.)
 --
 -- == Refusals
 --
@@ -436,14 +445,14 @@ data LState = LState
   , lsNoDates   :: !Bool
     -- ^ DATE is refused ('lowerAtoms', 'AtomsRefuseDates')
   , lsNoDays    :: !Bool
-    -- ^ a day number is refused ('lowerAtoms'): @DATE_SERIAL@ and @DATE_FROM_SERIAL@ outside
-    -- the comparison of two dates, and the library's @Date@ and what reaches it, are read
-    -- as written, and so refused by name
+    -- ^ a day number is refused ('lowerAtoms', 'AtomsRefuseDates'): @DATE_SERIAL@ and
+    -- @DATE_FROM_SERIAL@ outside the comparison of two dates, and the library's @Date@ and what
+    -- reaches it, are read as written, and so refused by name
   , lsAtoms     :: !Bool
     -- ^ what @l4 coverage@ and the Catala witness gate may lower, which is what
     -- they could before a REFUSE was, and before a MAYBE or a parametric type was
-    -- ('lowerAtoms'): each of the three stops the lowering. (Dates are asked
-    -- of 'lowerAtoms' by its caller: 'lsNoDates', 'lsNoDays'.)
+    -- ('lowerAtoms'): each of the three stops the lowering. (Dates and day numbers are
+    -- asked of 'lowerAtoms' by its caller: 'lsNoDates', 'lsNoDays'.)
   , lsInstKeys  :: !(Map InstInfo Unique)
     -- ^ the datatype of each instance of a type that takes a parameter, by what it is
   , lsInstOf    :: !(Map Unique InstInfo)
@@ -716,17 +725,20 @@ data AtomSpace = AtomSpace
     -- an atom raises
   }
 
--- | What 'lowerAtoms' may read of dates. Neither reads a day number.
+-- | What 'lowerAtoms' may read of dates and of day numbers: @l4 coverage@ reads both, and the Catala
+-- witness gate neither.
 data AtomDates
   = AtomsReadDates
     -- ^ @l4 coverage@: the DATE sort, @DATE_FROM_DMY@, @DATE_DAY@, @DATE_MONTH@ and
     -- @DATE_YEAR@, and the order and EQUALS of two dates where both are the day number of a
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
-    -- operands of the operator itself (in 'compareOp')
+    -- operands of the operator itself (in 'compareOp'); and the day numbers, as @l4 prove@
+    -- reads them: @DATE_SERIAL@ and @DATE_FROM_SERIAL@ wherever they stand, the library's
+    -- @Date@ in closed form ('libraryDate'), and the rules built on them
   | AtomsRefuseDates
-    -- ^ the Catala witness gate: a DATE and each built-in of dates are refused, as
-    -- they were, because the Catala lowering has no counterpart for @DATE_FROM_DMY@, the
-    -- form a witness date is written in
+    -- ^ the Catala witness gate: a DATE, each built-in of dates and each day number are
+    -- refused, as they were, because the Catala lowering has no counterpart for
+    -- @DATE_FROM_DMY@, the form a witness date is written in, or for a day number
   deriving stock (Eq, Show)
 
 -- | Each parameter is given by its binding occurrences (a GIVEN name and an
@@ -738,15 +750,19 @@ data AtomDates
 -- and a MODULO by a literal are written in the Ints, is known only at the end of the
 -- first), asserts that every date the solver may choose is a real one ('wellFormed'),
 -- and refuses a DATE inside a type that contains itself ('wfPlan'); the dates the rules
--- write are what the sampler draws from ('obDates'). It does not state the facts of day
--- numbers ('dayFacts'), because it reads none ('lsNoDays').
+-- write are what the sampler draws from ('obDates'). Where it reaches a day number
+-- ('AtomsReadDates') the second pass starts with 'lsDays' as the first left it, as
+-- 'lowerAsking''s does (a comparison of two dates states 'olemmaFn' only where a day number
+-- is reached, which is known at the end of the first pass), and the script asserts the facts
+-- recorded at each use ('dayFacts': the goal's, after 'wellFormed', as 'lowerAsking' does).
+-- Under 'AtomsRefuseDates' none is read ('lsNoDays'), so 'dayFacts' is empty.
 lowerAtoms :: ProveEnv -> AtomDates -> [([Resolved], Type' Resolved)] -> [Expr Resolved] -> Either Text AtomSpace
 lowerAtoms env dates params written = do
   let atoms = elaborateExprs written
       start = emptyState
-        { lsNoDates = dates == AtomsRefuseDates, lsNoDays = True, lsAtoms = True }
+        { lsNoDates = dates == AtomsRefuseDates, lsNoDays = dates == AtomsRefuseDates, lsAtoms = True }
   once <- runStateT (go atoms) start
-  (ts, st) <- if (snd once).lsDates then runStateT (go atoms) start { lsDates = True } else pure once
+  (ts, st) <- if (snd once).lsDates then runStateT (go atoms) start { lsDates = True, lsDays = (snd once).lsDays } else pure once
   -- the types that hold a date and are chosen by the solver must not contain
   -- themselves: what makes a date a real one is written once for each of them
   _ <- wfPlan st
@@ -763,6 +779,7 @@ lowerAtoms env dates params written = do
       commands defined bs =
         preamble st
         <> wellFormed st
+        <> dayFacts st
         <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
         <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
         <> [ SList [Atom "check-sat"]
@@ -1572,8 +1589,8 @@ wellFormed st =
 -- text, the ledger, or another time: every built-in whose type mentions a DATE
 -- and that is not lowered, with what to say of it. (@DATE_SERIAL@ and
 -- @DATE_FROM_SERIAL@ are lowered since 2026-12-18, see 'dayNumberDeclarations';
--- where day numbers are refused ('lowerAtoms'), they are refused with these. These
--- are refused by name wherever 'lowerAtoms' lowers, whatever dates it reads.)
+-- where day numbers are refused ('lowerAtoms', 'AtomsRefuseDates'), they are refused with
+-- these. These are refused by name wherever 'lowerAtoms' lowers, whatever dates it reads.)
 dateRefusals :: [(Unique, Text)]
 dateRefusals =
   [ (TC.dateFromTextUnique, "DATEVALUE (text read as a date)")
@@ -2491,9 +2508,9 @@ lowerApp env cx r args
 
   -- The checker resolves an infix operator to a call of its built-in; read it
   -- back as the operator, so there is one lowering of each.
-  -- Where dates are refused (the Catala witness gate; 'lowerAtoms'), or day numbers
-  -- are (it and `l4 coverage`), a built-in of dates is refused as any other call is, as
-  -- it was before dates were lowered: what the gate reports does not move. Which is refused follows what
+  -- Where dates and day numbers are refused (the Catala witness gate; 'lowerAtoms'), a built-in of
+  -- dates is refused as any other call is, as it was before dates were lowered: what the gate
+  -- reports does not move. Which is refused follows what
   -- each is asked to read: DATE_FROM_DMY and the three that read a field of a date
   -- where a DATE is, the two of day numbers where a day number is, and, wherever
   -- the lowering is the one of `l4 coverage` and the gate ('lsAtoms'), every built-in
