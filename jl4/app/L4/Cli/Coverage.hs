@@ -35,6 +35,19 @@
 -- Which dates are read is 'ceReadDates': the standalone report reads a DATE
 -- (and no day number), the Catala witness gate does not.
 --
+-- __Operators.__ The leaves come from the ladder diagram, which reads a call of an
+-- operator (@__GEQ__@, @__PLUS__@, @__AND__@ and the others of the 15 names that
+-- 'L4.Desugar.carameliseNode' knows) back as the built-in's node only where the call
+-- is of the built-in that the checker resolved ('L4.Desugar.carameliseExprByUnique',
+-- asked of the diagram by 'LadderViz.withReadBackByIdentity'), and not by the
+-- spelling of the callee (legalese/l4-ide#1133). A definition of the same name (a
+-- rule of the file, a local one, a function that a lambda or a LET binds, a library's
+-- overload) is a different function, and its call stays a call, lowered as any call
+-- is: by the body of a rule of the file or of a library, and refused by name where it
+-- is a local definition that takes parameters or a function value. One reading by
+-- spelling is left, the split of a decision's body into rungs ('L4.Coverage.Rungs':
+-- @asAnd@ and @asNot@ go by the name @__AND__@ and @__NOT__@).
+--
 -- __Leaf level, and when it is not used.__ The cross over leaves is the
 -- finer model, and it is used unless one of these holds, in which case the
 -- decision is covered at 'RungLevel' (the rung conditions as written), with
@@ -236,7 +249,7 @@ coverTargetWith ce t
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " atomic conditions, past the witness gate's limit of " <> tshow atomLimit))
     -- the rungs are the conditions as the checker wrote them: a call is the call of the definition it chose
-    | otherwise = case lowerAtoms env atomDates AtomsAsWritten params t.ctRungs of
+    | otherwise = case lowerAtoms env atomDates params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search params rungPoints space Nothing
@@ -248,8 +261,8 @@ coverTargetWith ce t
       | null pts -> pure (Left "the rungs have no condition to cover")
       | length pts > atomLimit ->
           pure (Left (tshow (length pts) <> " leaf conditions, past the limit of " <> tshow atomLimit))
-      -- the leaves are what the ladder diagram read back, a comparison as the built-in's node whichever definition it was
-      | otherwise -> case lowerAtoms env atomDates AtomsReadBack params (map (.cpExpr) pts) of
+      -- the leaves are what the ladder diagram read back, an operator as the built-in's node only where the call is of the built-in
+      | otherwise -> case lowerAtoms env atomDates params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
             r <- search params pts space (Just t.ctRungs)
@@ -292,8 +305,10 @@ coverTargetWith ce t
              | otherwise -> p : go (Set.insert a seen) ps
       Nothing -> p : go seen ps
 
-  -- no simplification: a cover point is what the author wrote
-  vizCfg = LadderViz.mkVizConfig
+  -- no simplification: a cover point is what the author wrote. An operator is read back by the
+  -- definition the checker resolved and not by its spelling, so that a definition of the file's own
+  -- is a call and not the built-in (decided by Claude 2026-12-20, pending Meng's review).
+  vizCfg = LadderViz.withReadBackByIdentity $ LadderViz.mkVizConfig
     LSP.VersionedTextDocumentIdentifier { LSP._uri = LSP.fromNormalizedUri (moduleUriOf tc.module'), LSP._version = 1 }
     tc.module' tc.substitution False
 

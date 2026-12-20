@@ -1,10 +1,10 @@
 -- A local definition of `__GEQ__` over NUMBERS, in a WHERE and in a LET, and a leaf that compares two dates
 -- by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`). The ladder diagram
--- reads the call back as the built-in operator and forgets which definition it was, so the leaf would be
--- read as the calendar's order (the day numbers of two dates are ordered as the dates are). Each local
+-- reads a call back as the built-in operator only where the call is of the built-in, and these calls are of the local definition, so the leaf
+-- is not read as the calendar's order (the day numbers of two dates are ordered as the dates are). Each local
 -- here is `a LESS THAN b`: at 1 January 2000 and 1 January 2001 the decision is TRUE, where the calendar's
--- reading of the first leaf is FALSE (checked 2026-12-19 with `l4 run`). A file that defines the name in
--- any form is refused where a date is read and the lowering reaches the call, so each decision is refused at leaf level, and its conditions
+-- reading of the first leaf is FALSE (checked 2026-12-19 with `l4 run`). A call of a local definition that takes parameters, or of a function
+-- that a LET binds, is refused by name, so each decision is refused at leaf level, and its conditions
 -- as written call a local function, which is refused by name too: none is covered.
 IMPORT daydate
 

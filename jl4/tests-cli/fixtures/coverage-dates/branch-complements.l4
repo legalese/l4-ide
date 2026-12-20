@@ -1,0 +1,26 @@
+-- A BRANCH whose first two guards are complements of one another over two dates, `d LESS THAN e` and `d AT LEAST e`: the ladder diagram draws a
+-- BRANCH over a BOOLEAN body as its rows, and leaves out the negated earlier guards of a row where the guards are provably exclusive, which it
+-- recognises by the built-in's nodes (`GuardedRows.exclusive`). The library's overloads at DATE are calls, so the pair is not recognised
+-- and the rows keep the negated guards: a longer diagram with the same leaves (`LadderReadBackSpec` pins both shapes), and the report is the one
+-- that the earlier build, which read the pair back as nodes, gave for this file (compared 2026-12-20). The second decision, over numbers, is the pair
+-- as the built-in's nodes, which both builds recognise.
+IMPORT daydate
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`before, or not before` d e MEANS
+  BRANCH
+    IF d LESS THAN e THEN DATE_MONTH d EQUALS 1
+    IF d AT LEAST e THEN DATE_MONTH e EQUALS 6
+    OTHERWISE FALSE
+
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`the same over numbers, with a date elsewhere` x y d MEANS
+  BRANCH
+    IF x LESS THAN y THEN DATE_MONTH d EQUALS 1
+    IF x AT LEAST y THEN DATE_MONTH d EQUALS 6
+    OTHERWISE FALSE

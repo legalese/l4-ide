@@ -1,0 +1,55 @@
+-- A text that is a direct operand of an AND or an OR is an inert element, and the checker gives it the context of that operator before it resolves the call:
+-- an OR's text is FALSE and an AND's is TRUE, which the evaluator reads, and a NOT, an IMPLIES and the condition of an IF inherit the context of the operator
+-- they stand under. The ladder diagram's read-back used to give an inert text the context it worked out from the tree it built, and a text under a NOT, an IMPLIES
+-- or as an IF condition, also inside a call, got none (TRUE), so a cover point could be read differently from the rule: where the report called a combination impossible that
+-- the rule realises (legalese/l4-ide#1133 and the review of the read-back by identity). `l4 coverage` now keeps the context the checker gave.
+-- The decisions, and what the rule as written answers (checked 2026-12-20 with `l4 run`):
+--   `own or with text` and `own or alone`: the file's own `__OR__` over a number and a truth value (it is not ambiguous with the built-in, whose operands are
+--     both truth values), called with a text; `n OR "text"` is `n GREATER THAN 0` (0 gives FALSE, 5 gives TRUE, -3 gives FALSE); no date is read;
+--   `own or of a date with text`: the same over a date, where the own `__OR__` is `DATE_YEAR d EQUALS 2000`, so a date is read;
+--   `if text in a leaf`: an IF whose condition is a text, inside a comparison, under an OR: the text is FALSE, so the IF gives 2 (n of 1 gives FALSE, n of 2 gives TRUE);
+--   `call of not text`: a call of a rule of the file whose argument is the NOT of a text, under an OR: the text is FALSE, its NOT is TRUE, so the call is TRUE at
+--     every input, and the two combinations in which it is FALSE are the ones the report calls impossible.
+-- The report calls no combination impossible that these answers realise.
+GIVEN a IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`__OR__` a b MEANS a GREATER THAN 0 OR b
+
+GIVEN n IS A NUMBER
+      c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `own or with text` n c IF
+  c AND (n OR "the amount is positive")
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `own or alone` n IF
+  n OR "the amount is positive"
+
+GIVEN a IS A DATE
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`__OR__` a b MEANS DATE_YEAR a EQUALS 2000 OR b
+
+GIVEN d IS A DATE
+      c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `own or of a date with text` d c IF
+  c AND (d OR "the year is 2000")
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `if text in a leaf` n IF
+     n EQUALS (IF "the default applies" THEN 1 ELSE 2)
+  OR n GREATER THAN 1
+
+GIVEN b IS A BOOLEAN
+GIVETH A BOOLEAN
+`holds` b MEANS b
+
+GIVEN c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `call of not text` c IF
+     c
+  OR `holds` (NOT "the default applies")
