@@ -23,7 +23,7 @@ import L4.Decision.EditorQueryPlan (l4Ask)
 import L4.Parser.SrcSpan (SrcPos (..))
 import qualified L4.Viz.Ladder as CoreLadder
 import qualified L4.Viz.VizExpr as V
-import LSP.L4.Actions (askSourceOf, askedInputs, vizConfigOf)
+import LSP.L4.Actions (askReply, askSourceOf, askedInputs, importsHaveErrors, vizConfigOf)
 import qualified LSP.L4.Viz.Ladder as Ladder
 import qualified LSP.L4.Viz.QueryPlan as VizQueryPlan
 
@@ -161,6 +161,34 @@ spec = describe "Wizard" $ do
       , "label" Aeson..= ("loan's `the book is rare`" :: T.Text)
       , "type" Aeson..= Aeson.object ["kind" Aeson..= ("boolean" :: T.Text)]
       ]))
+
+  -- A file whose import has errors still has an evaluation environment, built
+  -- without that import, and the Wizard used to work the rule out in it: it
+  -- asked about a function of the broken module as a yes-or-no question, and
+  -- settled the rule from the answer (the QA run of 2026-12-17). Such a file
+  -- is not evaluated, so the Wizard asks nothing and says why, with the
+  -- sentence the decision graph gives ('importsHaveErrors'). The same rule
+  -- over a module that checks is worked out.
+  it "asks nothing about a rule in a file whose import has errors, and says why, as the decision graph does" $ do
+    let claim lib = T.unlines
+          [ "IMPORT " <> lib
+          , ""
+          , "GIVEN `years of residence` IS A NUMBER"
+          , "      age IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `may claim` IF `years of residence` AT LEAST 10 AND `is pensioner` age"
+          ]
+        benefits pensionAge = T.unlines
+          [ "GIVEN age IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `is pensioner` age IF age AT LEAST " <> pensionAge
+          ]
+        reply lib pensionAge = do
+          (_, tc, cfg, env) <- checkSourceEvaluated [(T.unpack lib, benefits pensionAge)] ("ask-claim-" <> T.unpack lib) (claim lib)
+          fmap (lookupKey "determined") <$>
+            askReply cfg env (MkSrcPos 0 0) "`may claim`" (obj "{\"years of residence\": 12, \"age\": 70}") Map.empty tc
+    reply "askbrokenbenefits" "\"sixty-five\"" `shouldReturn` Left importsHaveErrors
+    reply "asksoundbenefits" "65" `shouldReturn` Right (Just (Aeson.Bool True))
   where
     allowed = "`the loan is allowed`"
     late = "`the book came back late`"

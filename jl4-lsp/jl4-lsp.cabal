@@ -73,6 +73,8 @@ library
 
   if !os(windows)
     build-depends: unix
+  else
+    build-depends: Win32
 
   exposed-modules:
     Control.Concurrent.Strict
@@ -109,6 +111,7 @@ library
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.EmbeddedLibrary
+    LSP.L4.FolderListing
     LSP.L4.Inspector
     LSP.L4.SemanticTokens
     LSP.L4.Rules
@@ -167,6 +170,9 @@ test-suite jl4-lsp-test
   import: defaults
   type: exitcode-stdio-1.0
   hs-source-dirs: test
+  -- GHC.Stats, which LibraryResolutionSpec reads to count the bytes a check
+  -- allocates, needs the runtime's statistics on.
+  ghc-options: "-with-rtsopts=-T"
   main-is: Spec.hs
   other-modules:
     AnalysisProtocolSpec
@@ -182,6 +188,7 @@ test-suite jl4-lsp-test
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
     FileCheckedSpec
+    FolderListingSpec
     HoverDisplaySpec
     ImportClosureSpec
     ImportOnceSpec
@@ -190,6 +197,8 @@ test-suite jl4-lsp-test
     LadderEvalAppSpec
     LibraryResolutionSpec
     SimplifySwitchSpec
+    SkippedVariantDiagnosticSpec
+    SkippedVariantMessageSpec
     TraceScopeSpec
   -- FileCheckedSpec talks to the server.
   build-tool-depends:
@@ -208,6 +217,8 @@ test-suite jl4-lsp-test
     jl4-query-plan,
     lsp-types,
     process,
+    temporary,
     text,
     text-rope,
+    time,
     vector

@@ -333,6 +333,25 @@ describe('AskModel', () => {
     expect(failing.state).toEqual({ kind: 'error', message: 'no server' })
   })
 
+  // In VS Code the language server's refusal comes through the extension's relay as a plain
+  // object, which showed as "[object Object]".
+  it("shows the message of an error that is not an Error, as VS Code's relay passes it on", async () => {
+    const refused = new AskModel({
+      ask: () =>
+        Promise.reject({
+          message:
+            'A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.',
+          data: 'the stack',
+        }),
+    })
+    await refused.refresh()
+    expect(refused.state).toEqual({
+      kind: 'error',
+      message:
+        'A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.',
+    })
+  })
+
   it('a new backend keeps the answers', async () => {
     const first = backendOf(loan)
     const m = new AskModel(first.backend)
