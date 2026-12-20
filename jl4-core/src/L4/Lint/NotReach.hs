@@ -124,9 +124,8 @@ connectiveToken ann =
 lastWrittenEnd :: Expr Name -> Maybe SrcPos
 lastWrittenEnd = \ case
   Lit ann (StringLit sann _) ->
-    case [ tok.range.end | tok <- writtenTokens ann <> writtenTokens sann ] of
-      []   -> Nothing
-      ends -> Just (foldr1 later ends)
+    foldr (\ p acc -> Just (maybe p (later p) acc)) Nothing
+      [ tok.range.end | tok <- writtenTokens ann <> writtenTokens sann ]
   _ -> Nothing
  where
   later a b = if (a.line, a.column) >= (b.line, b.column) then a else b
