@@ -42,9 +42,7 @@
     "url": "https://github.com/legalese/l4-ide",
     "directory": "ts-apps/vscode"
   },
-  "activationEvents": [
-    "workspaceContains:ENCODING-GUIDE.md"
-  ],
+  "activationEvents": [],
   "contributes": {
     "viewsContainers": {
       "activitybar": [

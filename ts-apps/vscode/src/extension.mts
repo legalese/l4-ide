@@ -83,12 +83,16 @@ import {
 import { VsCodeEditorContext } from './ai/editor-context.js'
 import { SettingsPermissionPolicy } from './ai/vscode-permissions.js'
 import { WebviewUserInteraction } from './ai/vscode-user-interaction.js'
-import { createCloudSessions } from './cloud/vscode-cloud.js'
+import {
+  cloudSessionsApiUrl,
+  createCloudSessions,
+} from './cloud/vscode-cloud.js'
 import { colorSettings } from './theme-colors.js'
 import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
-import { COMMONS_LINK_PATH } from './commons/commons-link.js'
-import { registerCommonsLinks } from './commons/open-commons-link.js'
+import { CLONE_LINK_PATH } from './clone/clone-link.js'
+import { openCloneLink } from './clone/open-clone-link.js'
+import { sessionIdFromGitUrl } from './cloud/git-sync.js'
 
 /***********************************************
      decode for RenderAsLadderInfo
@@ -659,8 +663,9 @@ export async function activate(context: ExtensionContext) {
   // only there: it carries a `code` the legalese.cloud login would take
   // for its own. `/cloud-session` is a link to a cloud session (e.g. a
   // "clone" button on a web page), handled by the cloud handlers, also
-  // registered further down. `/commons` opens a law from the Legalese
-  // Commons. Everything else is the legalese.cloud login callback.
+  // registered further down. `/clone` clones a git repository, or one
+  // folder of it; a cloud session's git URL clones as `/cloud-session`
+  // does. Everything else is the legalese.cloud login callback.
   const mcpOAuthRef: {
     handleCallback: (uri: vscode.Uri) => Promise<McpOAuthCallbackResult>
   } = { handleCallback: async () => 'unknown' }
@@ -671,10 +676,6 @@ export async function activate(context: ExtensionContext) {
       earlyCloudLinks.push(uri)
     },
   }
-  const commonsLinks = registerCommonsLinks(context, (message) =>
-    outputChannel.appendLine(`[commons] ${message}`)
-  )
-  context.subscriptions.push(commonsLinks)
   context.subscriptions.push(
     vscode.window.registerUriHandler({
       handleUri: (uri: vscode.Uri) => {
@@ -692,8 +693,19 @@ export async function activate(context: ExtensionContext) {
           void cloudLinkRef.open(uri)
           return
         }
-        if (uri.path === COMMONS_LINK_PATH) {
-          void commonsLinks.openLink(uri)
+        if (uri.path === CLONE_LINK_PATH) {
+          const sid = sessionIdFromGitUrl(
+            new URLSearchParams(uri.query).get('url') ?? undefined,
+            cloudSessionsApiUrl()
+          )
+          void (sid
+            ? cloudLinkRef.open(
+                uri.with({
+                  path: '/cloud-session',
+                  query: `sid=${sid}&action=clone`,
+                })
+              )
+            : openCloneLink(uri, (line) => outputChannel.appendLine(line)))
           return
         }
         void auth.handleAuthCallback(uri)
