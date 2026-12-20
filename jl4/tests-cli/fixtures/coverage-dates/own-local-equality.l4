@@ -1,0 +1,39 @@
+-- A local definition of `__EQUALS__`, over DATES (by the year alone) in a WHERE and in a LET, and over NUMBERS
+-- (`a AT MOST b`) with a leaf that compares two dates by their day numbers. The ladder diagram reads the call
+-- back as the built-in EQUALS and forgets which definition it was, so each leaf would be read as the equality of
+-- the dates. At 1 January and 1 June 2000 the first two decisions are TRUE where the equality of the dates is
+-- FALSE, and at the same pair the third is TRUE where the equality of the day numbers is FALSE (checked
+-- 2026-12-19 with `l4 run`). A file that defines the name in any form is refused where a date is read and the lowering reaches the call, so
+-- each decision is refused at leaf level, and its conditions as written call a local function, which is
+-- refused by name too: none is covered.
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`a local equality of dates` d e MEANS
+  d EQUALS e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e
+  WHERE
+    GIVEN a IS A DATE
+          b IS A DATE
+    GIVETH A BOOLEAN
+    `__EQUALS__` a b MEANS DATE_YEAR a EQUALS DATE_YEAR b
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`a let equality of dates` d e MEANS
+  LET `__EQUALS__` BE GIVEN a, b YIELD DATE_YEAR a EQUALS DATE_YEAR b
+  IN d EQUALS e
+     AND DATE_MONTH d LESS THAN DATE_MONTH e
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`serials, a local equality of numbers` d e MEANS
+  DATE_SERIAL d EQUALS DATE_SERIAL e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__EQUALS__` a b MEANS a AT MOST b

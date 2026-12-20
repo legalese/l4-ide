@@ -79,6 +79,7 @@ import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.CoverageDates as CoverageDates
 import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.DmnBpmn as DmnBpmn
@@ -1343,6 +1344,7 @@ runSuite = do
          , Docassemble.fixtures
          , Catala.fixtures
          , Coverage.fixtures
+         , CoverageDates.fixtures
          , Explore.fixtures
          , RunImported.fixtures
          , SiblingReads.fixtures
@@ -10644,6 +10646,7 @@ spec bin = do
   Docassemble.spec bin
   Catala.spec bin
   Coverage.spec bin
+  CoverageDates.spec bin
   Explore.spec bin
   RunImported.spec bin
   SiblingReads.spec bin

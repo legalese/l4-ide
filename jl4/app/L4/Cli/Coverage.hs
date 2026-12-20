@@ -26,8 +26,14 @@
 --
 -- Candidates come from a fixed set ('sampleValues': each literal the cover
 -- points reach, one either side of it, zero; both Booleans; every
--- constructor), so the witnesses do not depend on which solver, or which
--- version of it, is installed.
+-- constructor; for a DATE, the dates written as @DATE_FROM_DMY@ in the cover
+-- points and in the rules they call, the day either side of each, and a fixed list about leap
+-- days, the ends of months and years, and year 0 and before it), so the
+-- witnesses among them do not depend on which solver, or which version of it,
+-- is installed (the solver's own claims of 'Impossible', and the witnesses it
+-- finds, do).
+-- Which dates are read is 'ceReadDates': the standalone report reads a DATE
+-- (and no day number), the Catala witness gate does not.
 --
 -- __Leaf level, and when it is not used.__ The cross over leaves is the
 -- finer model, and it is used unless one of these holds, in which case the
@@ -40,7 +46,18 @@
 -- * a leaf raises at an input where its rung is decided without reaching it
 --   (@x /= 0 AND 10 / x > 2@ at @x = 0@): that input would land in no leaf
 --   bucket, and a cross over leaves that loses a reachable input is worse
---   than a coarser model that keeps it;
+--   than a coarser model that keeps it. This is checked at the candidate
+--   inputs only, and only where every rung has a value there: the rungs are
+--   evaluated as one list, which raises as a whole, so the check misses an
+--   input that is not a candidate, a guard and a condition that raises in
+--   different rungs (arms of a BRANCH, or a rule's condition and its UNLESS
+--   clauses, the first and those that follow it being one rung), and a guard
+--   in one rung at an input where another rung raises. A bucket then reported 'Impossible' may be one that
+--   the decision answers at an input where a condition raises (found by an
+--   adversarial pass, 2026-12-19; not fixed: it would need an input where a
+--   condition is undefined and the decision still answers, which is a solver
+--   question over the definedness of the leaves, and the arms of a BRANCH
+--   evaluated lazily);
 -- * the caller asked to fall back when some bucket is undecided
 --   ('ceFallbackOnUndecided'), and one is.
 module L4.Cli.Coverage
@@ -114,6 +131,10 @@ data CoverEnv ans = CoverEnv
   , ceFallbackOnUndecided :: Bool
     -- ^ cover at rung level when the leaf cross leaves any bucket undecided,
     -- for a caller that needs every bucket decided (the Catala gate)
+  , ceReadDates :: Bool
+    -- ^ read a DATE ('AtomsReadDates'), which the standalone report does; the Catala
+    -- gate does not, because its lowering has no counterpart for the date a
+    -- witness is written as (@DATE_FROM_DMY@). Neither reads a day number.
   }
 
 -- | One decision to cover: its rungs, the conditions it branches on.
@@ -196,6 +217,8 @@ coverTargetWith ce t
   mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
   env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
 
+  atomDates = if ce.ceReadDates then AtomsReadDates else AtomsRefuseDates
+
   paramOf ((given, mty), mapp) = do
     ty <- mty
     let extra = [ a | Just a <- [mapp], getUnique a /= getUnique given ]
@@ -212,7 +235,8 @@ coverTargetWith ce t
   rungLevel params why
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " atomic conditions, past the witness gate's limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env params t.ctRungs of
+    -- the rungs are the conditions as the checker wrote them: a call is the call of the definition it chose
+    | otherwise = case lowerAtoms env atomDates AtomsAsWritten params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search params rungPoints space Nothing
@@ -224,7 +248,8 @@ coverTargetWith ce t
       | null pts -> pure (Left "the rungs have no condition to cover")
       | length pts > atomLimit ->
           pure (Left (tshow (length pts) <> " leaf conditions, past the limit of " <> tshow atomLimit))
-      | otherwise -> case lowerAtoms env params (map (.cpExpr) pts) of
+      -- the leaves are what the ladder diagram read back, a comparison as the built-in's node whichever definition it was
+      | otherwise -> case lowerAtoms env atomDates AtomsReadBack params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
             r <- search params pts space (Just t.ctRungs)
@@ -288,6 +313,7 @@ coverTargetWith ce t
         n = length pts
         exprs = map (.cpExpr) pts
     vectors <- atomVectors params exprs vals
+    -- the guard of the leaf level (see the header): at the candidates only, and a list of rungs raises as a whole
     guarded <- case guardRungs of
       Nothing -> pure False
       Just rs -> do

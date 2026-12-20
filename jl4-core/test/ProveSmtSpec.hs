@@ -7,7 +7,7 @@
 -- z3 accepted the duplicate binder, and a FALSE assertion was "proved").
 module ProveSmtSpec (spec) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
 import Data.Foldable (toList)
 import Data.List (nub)
 import qualified Data.Text as Text
@@ -19,12 +19,13 @@ import qualified Data.Set as Set
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.Lower
-  ( Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), AtomForm (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
   , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Annotation (emptyAnno)
-import L4.Syntax (AppForm (..), Decide (..), Expr (..), Lit (..), Module, Name (..), RawName (..), Resolved (..), Type' (..), Unique (..), getOriginal, getUnique, rawName)
+import L4.Desugar (carameliseExpr)
+import L4.Syntax (AppForm (..), Decide (..), Expr (..), GivenSig (..), Lit (..), Module, Name (..), OptionallyTypedName (..), RawName (..), Resolved (..), Type' (..), TypeSig (..), Unique (..), foldTopLevelDecides, getOriginal, getUnique, rawName)
 import L4.TypeCheck.Types (CheckResult (..))
 import qualified L4.TypeCheck.Environment as TC
 
@@ -146,11 +147,368 @@ spec = describe "L4.Prove.Smt" $ do
         ty = TyApp emptyAnno pair [TyApp emptyAnno TC.numberRef [], TyApp emptyAnno TC.booleanRef []]
         maybeTy = TyApp emptyAnno TC.maybeRef [TyApp emptyAnno TC.numberRef []]
         env = error "the environment was looked at" :: ProveEnv
-        refusal params = case lowerAtoms env params [] of
+        refusal params = case lowerAtoms env AtomsRefuseDates AtomsAsWritten params [] of
           Left why -> why
           Right _ -> "lowered"
     refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
     refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
+
+  -- `l4 coverage` reads a DATE, and the Catala witness gate does not (decided by Claude 2026-12-19, pending
+  -- Meng's review: a flag, `AtomDates`, that `lowerAtoms` is asked). What a script says where dates are read is
+  -- what `l4 prove`'s says of one, and no more: no day number is read, so none of the symbols of one is in it.
+  describe "lowerAtoms" $ do
+    -- the decision of this name in the program, its conditions (a conjunction, split) and the script for a
+    -- combination of their truth values
+    let decisionOf src name = do
+          (env, m) <- checkedEnv src
+          case [ d | d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) m, rawName (getOriginal r) == NormalName name ] of
+            [MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) _) _ body] ->
+              pure (env, [ ([n], ty) | MkOptionallyTypedName _ n (Just ty) _ <- givens ], conjuncts body)
+            ds -> expectationFailure ("expected one decision named " <> show name <> ", found " <> show (length ds)) >> fail "no decision"
+        conjuncts = \case
+          And _ a b -> conjuncts a <> conjuncts b
+          Where _ b _ -> conjuncts b
+          LetIn _ _ b -> conjuncts b
+          e -> [e]
+        atoms dates src name = do
+          (env, params, cs) <- decisionOf src name
+          pure (lowerAtoms env dates AtomsAsWritten params cs, length cs)
+        script dates src name = do
+          (r, n) <- atoms dates src name
+          pure (fmap (\sp -> (sp, sp.asScript (replicate n True))) r)
+        scriptOf dates src name = script dates src name >>= \case
+          Right (_, t) -> pure t
+          Left why -> expectationFailure ("refused: " <> Text.unpack why) >> fail "refused"
+        dayNumberSymbols = ["l4.serialI", "l4.serial|", "l4.civil", "l4.dfcI", "l4.sdef", "l4.cdef", "l4.olemma", "l4.dmy"]
+        dated = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "GIVEN d IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "`dated` d MEANS"
+          , "  DATE_YEAR d MODULO 4 EQUALS 0"
+          , "  AND FLOOR (DATE_YEAR d DIVIDED BY 100) EQUALS 19"
+          , "  AND d AT LEAST DATE_FROM_DMY 1 1 2013"
+          , "  AND DATE_MONTH d EQUALS 2" ]
+
+    it "asserts that every date the solver chooses is a real one, and writes a FLOOR and a MODULO by a literal in the Ints" $ do
+      t <- scriptOf AtomsReadDates dated "dated"
+      t `shouldSatisfy` Text.isInfixOf "(assert (|l4.wfdate| |l4_d|))"
+      -- MODULO and FLOOR of a quotient by a literal, in the Ints (the second pass: the first atom is lowered before a date is reached)
+      t `shouldSatisfy` Text.isInfixOf "(mod (to_int"
+      t `shouldSatisfy` Text.isInfixOf "(div (to_int"
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ (|l4.year|"
+
+    it "writes a FLOOR and a MODULO that come before the first date in the Ints too: the lowering is made twice" $ do
+      -- no input is a date, so whether the script reaches one is known only when the first atom has been lowered
+      let late = Text.unlines
+            [ "GIVEN n IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "`late` n MEANS"
+            , "  FLOOR (n DIVIDED BY 100) EQUALS 19"
+            , "  AND n MODULO 4 EQUALS 0"
+            , "  AND DATE_YEAR (DATE_FROM_DMY 1 1 n) EQUALS 2000" ]
+      t <- scriptOf AtomsReadDates late "late"
+      t `shouldSatisfy` Text.isInfixOf "(div (to_int |l4_n|) 100)"
+      t `shouldSatisfy` Text.isInfixOf "(mod (to_int |l4_n|) 4)"
+      t `shouldNotSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+
+    it "writes no symbol of a day number, and the dates a rule writes are what the sampler draws from" $ do
+      Right (sp, t) <- script AtomsReadDates dated "dated"
+      forM_ dayNumberSymbols \symbol -> t `shouldNotSatisfy` Text.isInfixOf symbol
+      sp.asSpace.obDates `shouldBe` [(1, 1, 2013)]
+      -- the order of two dates is the order of their fields, with no day number
+      t `shouldSatisfy` Text.isInfixOf "|l4.datele|"
+
+    it "refuses a DATE and the built-ins of dates with the words it had, where dates are refused" $ do
+      let refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
+      refusal AtomsRefuseDates dated "dated" >>= (`shouldBe` "out of fragment: DATE")
+      -- a date read only through DATE_FROM_DMY, with no input that is one
+      let built = "GIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`built` n MEANS DATE_YEAR (DATE_FROM_DMY 1 1 n) EQUALS 2000\n"
+      refusal AtomsRefuseDates built "built" >>= (`shouldBe` "out of fragment: a call to `DATE_YEAR`")
+      -- and the same decision is read where dates are
+      refusal AtomsReadDates built "built" >>= (`shouldBe` "lowered")
+
+    it "refuses a day number by name, where dates are read as where they are refused" $ do
+      let serial = "GIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`serial` n MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 2000) AT LEAST n\n"
+          fromSerial = "IMPORT daydate\n\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`from serial` n MEANS DATE_FROM_SERIAL n EQUALS DATE_FROM_SERIAL n\n"
+          refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
+      refusal AtomsReadDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
+      refusal AtomsReadDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+      refusal AtomsRefuseDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
+      refusal AtomsRefuseDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+
+    it "writes the same script whichever it is asked, with no date sort and no well-formedness assertion, for a decision that reaches no date" $ do
+      let plain = Text.unlines
+            [ "GIVEN n IS A NUMBER"
+            , "      flag IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "`plain` n flag MEANS"
+            , "  n MODULO 4 EQUALS 0"
+            , "  AND FLOOR (n DIVIDED BY 100) EQUALS 19"
+            , "  AND flag" ]
+      readT <- scriptOf AtomsReadDates plain "plain"
+      refuseT <- scriptOf AtomsRefuseDates plain "plain"
+      readT `shouldBe` refuseT
+      -- as it was: Reals throughout, no date sort, nothing about the well-formedness of a date
+      readT `shouldNotSatisfy` Text.isInfixOf "l4.Date"
+      readT `shouldNotSatisfy` Text.isInfixOf "wfdate"
+      readT `shouldSatisfy` Text.isInfixOf "(to_real (to_int (/ "
+
+    -- The ladder diagram reads a call of `__GEQ__` and the others back as the operator (`carameliseExpr`), forgetting
+    -- which overload it was, and `l4 coverage` takes its cover points from it: the leaf `d AT LEAST e` of two dates is
+    -- read as the calendar's order only where no definition of that operator may be another (decided by Claude 2026-12-19,
+    -- pending Meng's review). The four operators each have a file of its own order, which compares the years alone.
+    it "refuses the order of two dates read back as its operator where the file defines an order of its own, for each of four operators" $ do
+      let ownOrder name keyword = Text.unlines
+            [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN"
+            , "`" <> name <> "` MEANS DATE_YEAR a " <> keyword <> " DATE_YEAR b"
+            , ""
+            , "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+            , "`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1" ]
+          leaves dates src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env dates AtomsReadBack params (map carameliseExpr cs)))
+          calls dates src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env dates AtomsAsWritten params cs))
+      forM_ [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN") ] \(name, keyword) -> do
+        let src = ownOrder name keyword
+        leaves AtomsReadDates src >>= (`shouldBe` ("out of fragment: this file defines its own `" <> name <> "`"))
+        leaves AtomsRefuseDates src >>= (`shouldNotBe` "lowered")
+        -- the call of the file's overload, which is what a rung is, is read as it is written
+        calls AtomsReadDates src >>= (`shouldBe` "lowered")
+        -- the library's order of dates, which is the calendar's, is read in the same form
+        leaves AtomsReadDates ("IMPORT daydate\n\nGIVEN d IS A DATE\n      e IS A DATE\nGIVETH A BOOLEAN\n`ordered` d e MEANS d " <> keyword <> " e AND DATE_MONTH d EQUALS 1\n")
+          >>= (`shouldBe` "lowered")
+
+    -- Which definitions of the five operators make the leaf of two dates refused, and which do not (decided by Claude 2026-12-19,
+    -- pending Meng's review). A definition counts when it is not the calendar comparison and may take two dates; the forms whose
+    -- parameter types are not read (a local, a lambda, a parameter, a pattern) always count. A definition that cannot take two
+    -- dates, such as the prelude's over MAYBE NUMBER, which 52 of the 61 files under jl4/examples that write IS A DATE import,
+    -- does not, or no file that imports the prelude would have a date read. The cases are pinned in both directions, for each of
+    -- the five operators, so that neither the traversal (which finds a definition at any depth) nor the test of the types
+    -- (which lets the harmless ones pass) can be taken out unseen.
+    it "pins the definitions that make an operator own against those that do not, for each of five operators" $ do
+      let operators = [ ("__GEQ__", "AT LEAST"), ("__LEQ__", "AT MOST"), ("__LT__", "LESS THAN"), ("__GT__", "GREATER THAN"), ("__EQUALS__", "EQUALS") ]
+          -- where the operator is EQUALS the second condition is not one, since a local EQUALS over dates is in scope there
+          second keyword = if keyword == "EQUALS" then "DATE_MONTH d LESS THAN 7" else "DATE_MONTH d EQUALS 1"
+          decision keyword = [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+                             , "`ordered` d e MEANS d " <> keyword <> " e AND " <> second keyword ]
+          -- the cases that the checker rejects for EQUALS, as ambiguous with the built-in one: only a local or a parameter reaches the leaf
+          notForEquals =
+            [ "a top-level rule of two dates", "a top-level rule whose parameters have no declared type", "a top-level rule over a type variable"
+            , "a top-level rule over a synonym of a DATE", "a top-level rule of no parameters whose value is a function" ]
+          imports names = Text.unlines (map ("IMPORT " <>) names)
+          topLevel types name body = Text.unlines (types <> ["`" <> name <> "` MEANS " <> body, ""])
+          record = [ "DECLARE Amount", "  HAS cents IS A NUMBER", "", "GIVEN a IS A Amount", "      b IS A Amount", "GIVETH A BOOLEAN" ]
+          dateAndNumber = [ "GIVEN a IS A DATE", "      b IS A NUMBER", "GIVETH A BOOLEAN" ]
+          numberAndDate = [ "GIVEN a IS A NUMBER", "      b IS A DATE", "GIVETH A BOOLEAN" ]
+          untyped = [ "GIVEN a", "      b", "GIVETH A BOOLEAN" ]
+          typeVariable = [ "GIVEN t IS A TYPE", "      a IS A t", "      b IS A t", "GIVETH A BOOLEAN" ]
+          synonym = [ "DECLARE Deadline IS A DATE", "", "GIVEN a IS A Deadline", "      b IS A Deadline", "GIVETH A BOOLEAN" ]
+          -- a synonym that takes no arguments counts by what it names; one that takes arguments counts as possibly a date whatever it stands for
+          money = [ "DECLARE Money IS A NUMBER", "", "GIVEN a IS A Money", "      b IS A Money", "GIVETH A BOOLEAN" ]
+          wallet = [ "DECLARE Amount", "  HAS cents IS A NUMBER", "", "DECLARE Wallet IS AN Amount", "", "GIVEN a IS A Wallet", "      b IS A Wallet", "GIVETH A BOOLEAN" ]
+          identity = [ "DECLARE Id OF x IS A x", "", "GIVEN a IS AN Id NUMBER", "      b IS AN Id NUMBER", "GIVETH A BOOLEAN" ]
+          optional = [ "DECLARE Opt OF x IS A MAYBE x", "", "GIVEN a IS AN Opt NUMBER", "      b IS AN Opt NUMBER", "GIVETH A BOOLEAN" ]
+          constant = [ "DECLARE Const OF x IS A NUMBER", "", "GIVEN a IS A Const OF DATE", "      b IS A Const OF DATE", "GIVETH A BOOLEAN" ]
+          years keyword = "DATE_YEAR a " <> keyword <> " DATE_YEAR b"
+          -- (what it is, the program for one operator, whether the leaf is refused)
+          cases :: [(String, Text.Text -> Text.Text -> Text.Text, Bool)]
+          cases =
+            [ ("the library's order of dates", \_ keyword -> imports ["daydate"] <> Text.unlines (decision keyword), False)
+            , ("the prelude's, over MAYBE NUMBER", \_ keyword -> imports ["prelude", "daydate"] <> Text.unlines (decision keyword), False)
+            , ("time's and datetime's, over TIME and DATETIME", \_ keyword -> imports ["daydate", "time", "datetime"] <> Text.unlines (decision keyword), False)
+            , ("an overload over a record", \name keyword -> imports ["daydate"] <> topLevel record name ("a's cents " <> keyword <> " b's cents") <> Text.unlines (decision keyword), False)
+            , ("an overload over a DATE and a NUMBER", \name keyword -> imports ["daydate"] <> topLevel dateAndNumber name ("DATE_YEAR a " <> keyword <> " b") <> Text.unlines (decision keyword), False)
+            , ("an overload over a NUMBER and a DATE", \name keyword -> imports ["daydate"] <> topLevel numberAndDate name ("a " <> keyword <> " DATE_YEAR b") <> Text.unlines (decision keyword), False)
+            , ("an overload over a synonym of a NUMBER that takes no arguments", \name keyword -> imports ["daydate"] <> topLevel money name "TRUE" <> Text.unlines (decision keyword), False)
+            , ("an overload over a synonym of a record that takes no arguments", \name keyword -> imports ["daydate"] <> topLevel wallet name "TRUE" <> Text.unlines (decision keyword), False)
+            , ("a top-level rule of two dates", \name keyword -> topLevel [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN" ] name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a top-level rule whose parameters have no declared type", \name keyword -> topLevel untyped name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a type variable", \name keyword -> topLevel typeVariable name "a EQUALS b" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym applied to arguments that stands for its argument", \name keyword -> imports ["daydate"] <> topLevel identity name "TRUE" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym applied to arguments that stands for a MAYBE", \name keyword -> imports ["daydate"] <> topLevel optional name "TRUE" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym applied to a DATE whose body is a NUMBER", \name keyword -> imports ["daydate"] <> topLevel constant name "TRUE" <> Text.unlines (decision keyword), True)
+            , ("a top-level rule over a synonym of a DATE", \name keyword -> topLevel synonym name (years keyword) <> Text.unlines (decision keyword), True)
+            , ("a local of a WHERE", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    GIVEN a IS A DATE", "          b IS A DATE", "    GIVETH A BOOLEAN", "    `" <> name <> "` a b MEANS " <> years keyword ]), True)
+            , ("a function that a LET binds", \name keyword -> Text.unlines [ "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN", "`ordered` d e MEANS", "  LET `" <> name <> "` BE GIVEN a, b YIELD " <> years keyword, "  IN d " <> keyword <> " e AND " <> second keyword ], True)
+            , ("a top-level rule of no parameters whose value is a function", \name keyword -> topLevel [ "GIVETH A FUNCTION FROM DATE AND DATE TO BOOLEAN" ] name ("GIVEN a IS A DATE, b IS A DATE YIELD " <> years keyword) <> Text.unlines (decision keyword), True)
+            , ("a function that a WHERE binds", \name keyword -> Text.unlines (decision keyword <> [ "  WHERE", "    `" <> name <> "` MEANS GIVEN a, b YIELD " <> years keyword ]), True)
+            , ("a parameter of another rule", \name keyword -> imports ["daydate"] <> topLevel [ "GIVEN `" <> name <> "` IS A NUMBER", "GIVETH A NUMBER" ] "plus one" ("`" <> name <> "` PLUS 1") <> Text.unlines (decision keyword), True)
+            , ("a name that a lambda of another rule binds", \name keyword -> imports ["daydate"] <> Text.unlines [ "GIVEN x IS A NUMBER", "GIVETH A NUMBER", "`apply` x MEANS", "  LET f BE GIVEN `" <> name <> "` YIELD `" <> name <> "`", "  IN f x", "" ] <> Text.unlines (decision keyword), True)
+            , ("a function-typed parameter of another rule", \name keyword -> imports ["daydate"] <> topLevel [ "GIVEN `" <> name <> "` IS A FUNCTION FROM NUMBER TO NUMBER", "GIVETH A NUMBER" ] "apply" ("`" <> name <> "` 1") <> Text.unlines (decision keyword), True)
+            , ("a name that a pattern of another rule binds", \name keyword -> imports ["daydate"] <> Text.unlines [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`unwrap` m MEANS", "  CONSIDER m", "    WHEN NOTHING THEN 0", "    WHEN JUST `" <> name <> "` THEN `" <> name <> "`", "" ] <> Text.unlines (decision keyword), True)
+            ]
+          -- the leaf, read back as the operator, as `l4 coverage` takes it from the ladder diagram
+          leaf src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs)))
+      forM_ cases \(what, program, refused) -> forM_ operators \(name, keyword) -> unless (name == "__EQUALS__" && what `elem` notForEquals) $ do
+        got <- leaf (program name keyword)
+        (what, name, got) `shouldBe` (what, name, if refused then "out of fragment: this file defines its own `" <> name <> "`" else "lowered")
+
+
+    -- The refusal is made in each branch of the lowering of a comparison and of EQUALS, and not in the one for two dates alone: a local order of
+    -- numbers is read back as the built-in one, and where it is applied to two day numbers the branch for day numbers would
+    -- otherwise read it as the calendar's (decided by Claude 2026-12-19, pending Meng's review). Each case has a local definition of
+    -- the operator, which the checker accepts only as a local, and a leaf that is read back as the built-in operator.
+    it "refuses a read-back node of an operator that the file defines itself, in each branch of a comparison and of EQUALS where a date is read" $ do
+      let header = [ "GIVEN d IS A DATE", "      e IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN" ]
+          local operand name body = [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A BOOLEAN", "    `" <> name <> "` a b MEANS " <> body ]
+          program imports condition definition = Text.unlines (map ("IMPORT " <>) imports <> header <> [ "`ordered` d e x MEANS " <> condition ] <> definition)
+          numbersGeq = local "NUMBER" "__GEQ__" "a LESS THAN b"
+          cases :: [(String, Text.Text, [Text.Text], Text.Text, [Text.Text])]
+          cases =
+            [ ("two day numbers, DATE_SERIAL, a local order of numbers", "__GEQ__", [], "DATE_SERIAL d AT LEAST DATE_SERIAL e AND DATE_MONTH d EQUALS 1", numbersGeq)
+            , ("two day numbers, Day, a local order of numbers", "__GEQ__", ["daydate"], "Day d AT LEAST Day e AND DATE_MONTH d EQUALS 1", numbersGeq)
+            , ("two numbers, where a date is read elsewhere, a local order of numbers", "__GEQ__", [], "x AT LEAST 5 AND DATE_MONTH d EQUALS 1", numbersGeq)
+            , ("two dates, a local order of dates", "__GEQ__", [], "d AT LEAST e AND DATE_MONTH d EQUALS 1", local "DATE" "__GEQ__" "DATE_YEAR a AT LEAST DATE_YEAR b")
+            , ("EQUALS of two dates, a local equality of dates", "__EQUALS__", [], "d EQUALS e AND DATE_MONTH d LESS THAN 7", local "DATE" "__EQUALS__" "DATE_YEAR a EQUALS DATE_YEAR b")
+            , ("EQUALS of two day numbers, a local equality of numbers", "__EQUALS__", [], "DATE_SERIAL d EQUALS DATE_SERIAL e AND DATE_MONTH d LESS THAN 7", local "NUMBER" "__EQUALS__" "a AT MOST b")
+            , ("EQUALS of two numbers, where a date is read elsewhere, a local equality of numbers", "__EQUALS__", [], "x EQUALS 5 AND DATE_MONTH d LESS THAN 7", local "NUMBER" "__EQUALS__" "a AT MOST b")
+            ]
+          readBack form src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+      forM_ cases \(what, name, imports, condition, definition) -> do
+        got <- readBack AtomsReadBack (program imports condition definition)
+        (what, got) `shouldBe` (what, "out of fragment: this file defines its own `" <> name <> "`")
+        -- the same without the local definition is read (with the library's order of dates, which a leaf of two dates needs)
+        without <- readBack AtomsReadBack (program (nub ("daydate" : imports)) condition [])
+        (what, without) `shouldBe` (what, "lowered")
+        -- the rungs as the checker wrote them are not read back, so they are not refused for it (what they refuse is the local function)
+        written <- readBack AtomsAsWritten (program imports condition definition)
+        (what, written) `shouldNotBe` (what, "out of fragment: this file defines its own `" <> name <> "`")
+      -- a script that reaches no date is what it was, whatever the file defines
+      readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x AT LEAST 5 AND x LESS THAN 10" ] <> numbersGeq))
+        >>= (`shouldBe` "lowered")
+
+    -- The same for the other operators that the ladder diagram reads back ('carameliseNode': the keys of `builtinBinFunctions` and
+    -- `builtinUnaryFunctions`), where the definition is a local, since a top-level one is rejected by the checker as ambiguous with the
+    -- built-in for the built-in sorts, and the libraries define `__PLUS__` and `__MINUS__` over DATE and over SET OF a, and `__MINUS__` over TIME, at the top level
+    -- (decided by Claude 2026-12-19, pending Meng's review). `__CONS__` is left out: a LIST is refused whatever the file defines. The whole condition is
+    -- given to `lowerAtoms` as one atom, where `l4 coverage` splits an `AND`, `OR`, `IMPLIES` or `NOT` that is the structure of the decision into leaves, so
+    -- for those four this test is about `lowerAtoms`, and `own-local-structure.l4` is the end-to-end case.
+    it "refuses a read-back node of any other operator that the file defines as a local, where a date is read" $ do
+      let local operand result name body =
+            [ "  WHERE", "    GIVEN a IS A " <> operand, "          b IS A " <> operand, "    GIVETH A " <> result, "    `" <> name <> "` a b MEANS " <> body ]
+          localNot = [ "  WHERE", "    GIVEN a IS A BOOLEAN", "    GIVETH A BOOLEAN", "    `__NOT__` a MEANS a" ]
+          program condition definition = Text.unlines ([ "GIVEN d IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` d x MEANS " <> condition ] <> definition)
+          cases :: [(Text.Text, Text.Text, [Text.Text])]
+          cases =
+            [ ("__PLUS__", "DATE_YEAR d PLUS 1 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10")
+            , ("__MINUS__", "DATE_YEAR d MINUS 1 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__MINUS__" "a TIMES 10")
+            , ("__TIMES__", "DATE_YEAR d TIMES 2 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__TIMES__" "a PLUS b")
+            , ("__DIVIDE__", "DATE_YEAR d DIVIDED BY 2 GREATER THAN 5 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__DIVIDE__" "a TIMES b")
+            , ("__MODULO__", "DATE_YEAR d MODULO 4 EQUALS 0 AND x LESS THAN 3", local "NUMBER" "NUMBER" "__MODULO__" "a TIMES b")
+            , ("__AND__", "DATE_MONTH d EQUALS 1 AND DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__AND__" "a OR b")
+            , ("__OR__", "DATE_MONTH d EQUALS 1 OR DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__OR__" "a AND b")
+            , ("__IMPLIES__", "DATE_MONTH d EQUALS 1 IMPLIES DATE_YEAR d EQUALS 5", local "BOOLEAN" "BOOLEAN" "__IMPLIES__" "a OR b")
+            , ("__NOT__", "NOT (DATE_MONTH d EQUALS 1) AND x LESS THAN 3", localNot)
+            ]
+          readBack form src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+      forM_ cases \(name, condition, definition) -> do
+        got <- readBack AtomsReadBack (program condition definition)
+        (name, got) `shouldBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
+        -- the same without the local definition is read
+        without <- readBack AtomsReadBack (program condition [])
+        (name, without) `shouldBe` (name, "lowered")
+        -- the rungs as the checker wrote them are not read back, so they are not refused for it
+        written <- readBack AtomsAsWritten (program condition definition)
+        (name, written) `shouldNotBe` (name, "out of fragment: this file defines its own `" <> name <> "`")
+      -- a script that reaches no date is what it was, whatever the file defines
+      readBack AtomsReadBack (Text.unlines ([ "GIVEN x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` x MEANS x PLUS 1 GREATER THAN 5 AND x LESS THAN 3" ] <> local "NUMBER" "NUMBER" "__PLUS__" "a TIMES 10"))
+        >>= (`shouldBe` "lowered")
+
+    -- The one place that matches a read-back node and lowers its sides itself, instead of lowering the node: the quotient inside FLOOR
+    -- (`quotientByConstant`), where the divisor is a whole number or a name for one and a date is read. A local `__DIVIDE__` is refused there
+    -- as well (decided by Claude 2026-12-19, pending Meng's review); CEILING and a divisor that is not a constant are lowered through the node.
+    it "refuses a local quotient inside FLOOR, the one place that lowers a read-back node's sides itself, where a date is read" $ do
+      let header = [ "GIVEN d IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN" ]
+          four = [ "GIVETH A NUMBER", "`four` MEANS 4", "" ]
+          local = [ "  WHERE", "    GIVEN a IS A NUMBER", "          b IS A NUMBER", "    GIVETH A NUMBER", "    `__DIVIDE__` a b MEANS a TIMES b" ]
+          program imports preamble condition definition = Text.unlines (map ("IMPORT " <>) imports <> preamble <> header <> [ "`ordered` d x MEANS " <> condition ] <> definition)
+          floorOf divisor = "FLOOR (DATE_YEAR d DIVIDED BY " <> divisor <> ") EQUALS 500 AND DATE_YEAR d LESS THAN 1000"
+          letOf body = "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " <> body
+          cases :: [(String, Text.Text, [Text.Text], [Text.Text])]
+          cases =
+            [ ("a local in a WHERE, a whole-number divisor", floorOf "4", [], local)
+            , ("a function that a LET binds, a whole-number divisor", letOf (floorOf "4"), [], [])
+            , ("a local in a WHERE, a name for a whole number as the divisor", floorOf "`four`", four, local)
+            , ("a local in a WHERE, with the library's order of dates also read", floorOf "4" <> " AND d AT LEAST d", [], local)
+            , ("a local in a WHERE, CEILING (through the node)", "CEILING (DATE_YEAR d DIVIDED BY 4) EQUALS 500 AND DATE_YEAR d LESS THAN 1000", [], local)
+            , ("a local in a WHERE, a divisor that is not a constant (through the node)", floorOf "x", [], local)
+            ]
+          readBack form src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates form params (map carameliseExpr cs)))
+      forM_ cases \(what, condition, preamble, definition) -> do
+        let imports = [ "daydate" | "d AT LEAST d" `Text.isInfixOf` condition ]
+        got <- readBack AtomsReadBack (program imports preamble condition definition)
+        (what, got) `shouldBe` (what, "out of fragment: this file defines its own `__DIVIDE__`")
+        -- without the local definition the same is read
+        without <- readBack AtomsReadBack (program imports preamble (Text.replace "LET `__DIVIDE__` BE GIVEN a, b YIELD a TIMES b IN " "" condition) [])
+        (what, without) `shouldBe` (what, "lowered")
+      -- the quotient is written in the Ints, which is what the site is for: the script says so
+      (env, params, cs) <- decisionOf (program [] [] (floorOf "4") []) "ordered"
+      case lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs) of
+        Right sp -> sp.asScript (replicate (length cs) True) `shouldSatisfy` Text.isInfixOf "div"
+        Left why -> expectationFailure (Text.unpack why)
+      -- the rungs as the checker wrote them are not read back: a local `__DIVIDE__` is not refused as one
+      (envW, paramsW, csW) <- decisionOf (program [] [] (floorOf "4") local) "ordered"
+      either id (const "lowered") (lowerAtoms envW AtomsReadDates AtomsAsWritten paramsW csW)
+        `shouldNotBe` "out of fragment: this file defines its own `__DIVIDE__`"
+
+    -- A top-level definition of one of those names is left alone, as the libraries' are: a file that imports a library, or each of them
+    -- alone, still reads the leaves of a date (decided by Claude 2026-12-19, pending Meng's review).
+    it "reads the leaves of a date, for each operator, in a file that imports the libraries" $ do
+      let condition = Text.intercalate "\n  AND "
+            [ "DATE_YEAR d PLUS 1 GREATER THAN 5", "DATE_YEAR d MINUS DATE_YEAR e GREATER THAN 1", "x TIMES 2 LESS THAN 20", "x DIVIDED BY 2 LESS THAN 7"
+            , "x MODULO 2 EQUALS 0", "NOT (DATE_MONTH d EQUALS 12)", "(DATE_MONTH d EQUALS 1 OR x EQUALS 3)", "(DATE_MONTH d EQUALS 1 IMPLIES x EQUALS 3)"
+            , "d AT LEAST e", "d EQUALS e" ]
+          program imports = Text.unlines (map (\i -> "IMPORT " <> i) imports <> [ "", "GIVEN d IS A DATE", "      e IS A DATE", "      x IS A NUMBER", "GIVETH A BOOLEAN", "`ordered` d e x MEANS", "  " <> condition ])
+          libraries = [ "actus", "actus-core", "actus-daycount", "actus-events", "actus-schedule", "actus-state", "actus-terms", "calendar", "currency", "date-compat"
+                      , "datetime", "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction", "legal-persons", "llm", "math", "negation-as-failure", "periods"
+                      , "prelude", "time", "timezone" ]
+          quoted name = if Text.any (== '-') name then "`" <> name <> "`" else name
+          readBack src = do
+            (env, params, cs) <- decisionOf src "ordered"
+            pure (either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs)))
+      -- the leaves that a file with the library's order of dates reads, with the prelude too
+      forM_ [ [ "daydate" ], [ "prelude", "daydate" ] ] \imports -> do
+        got <- readBack (program imports)
+        (imports, got) `shouldBe` (imports, "lowered")
+      -- no library defines, other than at the top level, any of the names: each alone leaves every operator read (the leaves that need
+      -- the library's order of dates are not asked of them)
+      forM_ libraries \library -> do
+        (env, params, cs) <- decisionOf (program [ "daydate", quoted library ]) "ordered"
+        (library, either id (const "lowered") (lowerAtoms env AtomsReadDates AtomsReadBack params (map carameliseExpr cs))) `shouldBe` (library, "lowered")
+
+    it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
+      -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
+      let candidates written = length (sampleValues (Obligation [] [] Map.empty Nothing [] Set.empty written) SDate)
+      candidates [] `shouldBe` 19
+      candidates [(1, 1, 2013)] `shouldBe` 22
+
+    it "refuses a DATE inside a type that contains itself, as `l4 prove` does" $ do
+      let chain = Text.unlines
+            [ "DECLARE Chain IS ONE OF"
+            , "  Last HAS `ends on` IS A DATE"
+            , "  Link HAS `rest` IS A Chain"
+            , ""
+            , "GIVEN c IS A Chain"
+            , "GIVETH A BOOLEAN"
+            , "`chained` c MEANS"
+            , "  CONSIDER c"
+            , "  WHEN Last d THEN DATE_YEAR d AT LEAST 2000"
+            , "  WHEN Link r THEN TRUE" ]
+      (r, _) <- atoms AtomsReadDates chain "chained"
+      either id (const "lowered") r `shouldBe` "out of fragment: a DATE inside a type that contains itself"
 
   -- How `l4 prove` compares the printed text of a definition with the library's `Date` (see
   -- 'normalisedText'; what the names in it are bound to is tested below): the

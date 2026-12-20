@@ -93,7 +93,43 @@ coverageBound =
     , "  constructor), at most 8 per bucket, so the witnesses do not depend on"
     , "  the solver. PROVED IMPOSSIBLE is the solver's claim alone: nothing"
     , "  else checks it. UNDECIDED is neither, with its reason, and is never"
-    , "  counted as covered."
+    , "  counted as covered. The claims of PROVED IMPOSSIBLE, and the witnesses"
+    , "  that the solver finds for a combination no candidate realises, do"
+    , "  depend on which solver is installed."
+    , ""
+    , "  A DATE is a day, a month and a year, and the solver chooses only dates"
+    , "  of the Gregorian calendar, in any year, as the evaluator reads one. A"
+    , "  date input is tried at 29 February 2000 and 1 January of year 0, the"
+    , "  dates the rule writes as DATE_FROM_DMY and the day either side of each,"
+    , "  and a fixed list of dates about leap days, the ends of months and"
+    , "  years, 1900 and 2000, and year 0 and the years before it (19 dates in"
+    , "  all where the rule writes none). Read: the DATE sort, DATE_FROM_DMY,"
+    , "  DATE_DAY, DATE_MONTH, DATE_YEAR, and the order and equality of two"
+    , "  dates. A call of an operator is read back from its name (the"
+    , "  comparisons __GEQ__, __LEQ__, __LT__, __GT__ and __EQUALS__, the"
+    , "  arithmetic __PLUS__, __MINUS__, __TIMES__, __DIVIDE__ and __MODULO__,"
+    , "  the connectives __AND__, __OR__, __IMPLIES__ and __NOT__, and __CONS__),"
+    , "  so the report cannot tell a definition of the file's own from the"
+    , "  built-in one. For a comparison or an equality it reads the built-in"
+    , "  only where every definition of that name, in the file or in a module"
+    , "  it imports, is the calendar comparison (the library's, or a copy that"
+    , "  compares the day numbers of its two parameters in order) or a"
+    , "  top-level rule of two parameters one of which cannot be a date (the"
+    , "  prelude's, over MAYBE NUMBER and SET OF a, is one); for the others a"
+    , "  top-level definition, of any number of parameters, is left alone."
+    , "  Any other definition of an order or the equality, and for the others"
+    , "  a local one, a function value, a parameter or a pattern, whose types"
+    , "  are not read, makes a call that was read back refused where a date is"
+    , "  read and the lowering reaches it, a quotient inside FLOOR included (a"
+    , "  NOT, AND, OR or IMPLIES that the ladder draws as its structure is not"
+    , "  lowered, and its leaves are read as written), and the decision is"
+    , "  covered by its conditions as written, or not covered where those are"
+    , "  refused too. A decision that reaches anything else of dates is not"
+    , "  covered, and the reason names it, for example: a day number"
+    , "  (DATE_SERIAL, which a difference of two dates reaches, except in the"
+    , "  comparison of two dates; and DATE_FROM_SERIAL, which the library's"
+    , "  Date and YMD and a date plus days reach); the clock; text read as a"
+    , "  date; TIME and DATETIME."
     , ""
     -- The next paragraph came after the example run that was ruled on, and
     -- was ruled separately (CROSSWORD).
@@ -107,6 +143,14 @@ coverageBound =
     , "  A condition inside the result of an arm, or a condition that raises at"
     , "  an input where an earlier condition of its rung already decides it,"
     , "  is not a cover point; the second keeps the decision at rung level."
+    , "  The check is made only at the candidate inputs at which every rung"
+    , "  has a value, so it misses an input that is not a candidate, a guard"
+    , "  and a condition that raises in different rungs (arms of a BRANCH, or"
+    , "  a rule's condition and its UNLESS clauses, the first and those that"
+    , "  follow it being one rung), and a guard in one rung at an input where"
+    , "  another rung raises; a combination reported proved impossible may"
+    , "  then be answered by the decision at an input where a condition"
+    , "  raises."
     , "  A decision that reads an ASSUME is not covered, since a witness"
     , "  cannot supply one."
     , ""
@@ -207,7 +251,8 @@ coverageWith opts evalConfig = do
             { ceEval = evalConfig, ceTc = tc, ceImportEnv = importEnv
             , ceSolver = msolver, ceSolverSecs = opts.covTimeout
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
-            , ceFallbackOnUndecided = False }
+            , ceFallbackOnUndecided = False
+            , ceReadDates = True }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do

@@ -1,0 +1,41 @@
+-- A local definition of `__GEQ__` over NUMBERS, in a WHERE and in a LET, and a leaf that compares two dates
+-- by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`). The ladder diagram
+-- reads the call back as the built-in operator and forgets which definition it was, so the leaf would be
+-- read as the calendar's order (the day numbers of two dates are ordered as the dates are). Each local
+-- here is `a LESS THAN b`: at 1 January 2000 and 1 January 2001 the decision is TRUE, where the calendar's
+-- reading of the first leaf is FALSE (checked 2026-12-19 with `l4 run`). A file that defines the name in
+-- any form is refused where a date is read and the lowering reaches the call, so each decision is refused at leaf level, and its conditions
+-- as written call a local function, which is refused by name too: none is covered.
+IMPORT daydate
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`serials, a local order of numbers` d e MEANS
+  DATE_SERIAL d AT LEAST DATE_SERIAL e
+  AND DATE_YEAR d LESS THAN DATE_YEAR e
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__GEQ__` a b MEANS a LESS THAN b
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`serials, a let order of numbers` d e MEANS
+  LET `__GEQ__` BE GIVEN a, b YIELD a LESS THAN b
+  IN DATE_SERIAL d AT LEAST DATE_SERIAL e
+     AND DATE_YEAR d LESS THAN DATE_YEAR e
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`days, a local order of numbers` d e MEANS
+  Day d AT LEAST Day e
+  AND DATE_YEAR d LESS THAN DATE_YEAR e
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__GEQ__` a b MEANS a LESS THAN b

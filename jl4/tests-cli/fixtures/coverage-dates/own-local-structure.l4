@@ -1,0 +1,14 @@
+-- A local `__NOT__` (the identity) in a decision whose NOT the ladder diagram draws as its structure: the diagram splits the
+-- decision into the leaves `DATE_DAY d EQUALS 31` and `DATE_MONTH d EQUALS 2`, and a NOT of a leaf is not a node that the
+-- lowering reaches, so nothing is refused for it and the leaves are read as written. The bucket claims are about the leaves,
+-- and each answer the report prints is the evaluator's on the rule as written. (The same local `__NOT__` inside a leaf is
+-- refused: `own-local-operators.l4`.)
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`a local not as structure` d MEANS
+  DATE_DAY d EQUALS 31
+  AND NOT (DATE_MONTH d EQUALS 2)
+  WHERE
+    GIVEN p IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__NOT__` p MEANS p

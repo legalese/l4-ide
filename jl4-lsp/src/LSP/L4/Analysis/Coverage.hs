@@ -350,7 +350,9 @@ coverTargetWith ce t = case traverse paramOf (zip t.ctParams (map Just t.ctAppAr
   rungLevel timeouts params why
     | length t.ctRungs > atomLimit =
         pure (Left (tshow (length t.ctRungs) <> " conditions, past the limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env params t.ctRungs of
+    -- as the checker wrote them; dates are refused here as they were before `l4 coverage` read them
+    -- (decided by Claude 2026-12-20, pending Meng's review: the editor's analysis stays as it was)
+    | otherwise = case lowerAtoms env AtomsRefuseDates AtomsAsWritten params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
           r <- search timeouts params rungPoints space Nothing
@@ -359,7 +361,8 @@ coverTargetWith ce t = case traverse paramOf (zip t.ctParams (map Just t.ctAppAr
   leafLevel timeouts params
     | length leaves > atomLimit =
         pure (Left (tshow (length leaves) <> " separate conditions, past the limit of " <> tshow atomLimit))
-    | otherwise = case lowerAtoms env params (map (.cpExpr) leaves) of
+    -- the leaves are what 'skeletonOf' read back ('carameliseExpr'), as the ladder diagram's leaves are
+    | otherwise = case lowerAtoms env AtomsRefuseDates AtomsReadBack params (map (.cpExpr) leaves) of
         Left why -> pure (Left why)
         Right space -> do
           r <- search timeouts params leaves space (Just t.ctRungs)

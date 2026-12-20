@@ -1,0 +1,74 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/record.l4
+
+Decision `heard after filing`  (record.l4:13:1-17:48)
+  Inputs: m
+  Cover points (2):
+    c0  (m's `heard on`) AT LEAST ((m's `the filing`)'s `filed on`)  record.l4:16:3-17:6
+    c1  ((m's `the filing`)'s fee) GREATER THAN 100                  record.l4:17:7-48
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2000), 0), (DATE_FROM_DMY OF 1, 1, 0) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2024), 0), (DATE_FROM_DMY OF 28, 2, 1900) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2024), 100), (DATE_FROM_DMY OF 1, 3, 1900) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2024), 99), (DATE_FROM_DMY OF 28, 2, 2000) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2024), 0), (DATE_FROM_DMY OF 31, 12, -1) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2024), 100), (DATE_FROM_DMY OF 28, 2, -1) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2024), 99), (DATE_FROM_DMY OF 1, 3, -1) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, 2024), 0), (DATE_FROM_DMY OF 1, 3, 0) gives FALSE
+    F  T    witnessed by 8 inputs; L4 answers FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2024), 101), (DATE_FROM_DMY OF 1, 3, 2000) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2024), 101), (DATE_FROM_DMY OF 29, 2, 0) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, 2024), 101), (DATE_FROM_DMY OF 1, 1, 0) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, 2023), 101), (DATE_FROM_DMY OF 28, 2, 1900) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 31, 12, 2023), 101), (DATE_FROM_DMY OF 31, 12, -1) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 1, 2024), 101), (DATE_FROM_DMY OF 1, 3, 0) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2000), 101), (DATE_FROM_DMY OF 1, 3, 1900) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, 2000), 101), (DATE_FROM_DMY OF 28, 2, -1) gives FALSE
+    T  F    witnessed by 8 inputs; L4 answers FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2000), 100), (DATE_FROM_DMY OF 28, 2, 2024) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2000), 99), (DATE_FROM_DMY OF 29, 2, 2024) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 1, 0), 0), (DATE_FROM_DMY OF 28, 2, 2023) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 1, 0), 100), (DATE_FROM_DMY OF 1, 3, 2023) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 1, 0), 99), (DATE_FROM_DMY OF 31, 12, 2023) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2023), 0), (DATE_FROM_DMY OF 28, 2, 2024) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2023), 100), (DATE_FROM_DMY OF 29, 2, 2024) gives FALSE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2023), 99), (DATE_FROM_DMY OF 1, 3, 2024) gives FALSE
+    T  T    witnessed by 8 inputs; L4 answers TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 2000), 101), (DATE_FROM_DMY OF 1, 3, 2024) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 1, 0), 101), (DATE_FROM_DMY OF 1, 1, 2024) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 2023), 101), (DATE_FROM_DMY OF 28, 2, 2023) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, 1900), 101), (DATE_FROM_DMY OF 28, 2, 2024) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, 1900), 101), (DATE_FROM_DMY OF 1, 3, 2023) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 28, 2, -1), 101), (DATE_FROM_DMY OF 29, 2, 2024) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 1, 3, -1), 101), (DATE_FROM_DMY OF 31, 12, 2023) gives TRUE
+          m = Matter OF (Filing OF (DATE_FROM_DMY OF 29, 2, 0), 101), (DATE_FROM_DMY OF 28, 2, 2000) gives TRUE
+
+Decision `late stage`  (record.l4:24:1-29:77)
+  Inputs: s
+  Cover points (1):
+    c0  CONSIDER s WHEN Open d THEN d AT LEAST (DATE_FROM_DMY OF 1, 1, 2020) WHEN Closed d n THEN d AT MOST (DATE_FROM_DMY OF 1, 1, 2020) AND n GREATER THAN 3  record.l4:27:3-29:77
+
+  Buckets (2 combinations: 2 witnessed, 0 proved impossible, none undecided):
+    c0   status
+    F    witnessed by 8 inputs; L4 answers FALSE
+          s = Open OF (DATE_FROM_DMY OF 29, 2, 2000) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 1, 1, 0) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 31, 12, 2019) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 28, 2, 1900) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 1, 3, 1900) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 28, 2, 2000) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 1, 3, 2000) gives FALSE
+          s = Open OF (DATE_FROM_DMY OF 31, 12, -1) gives FALSE
+    T    witnessed by 8 inputs; L4 answers TRUE
+          s = Open OF (DATE_FROM_DMY OF 1, 1, 2020) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 2, 1, 2020) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 28, 2, 2024) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 29, 2, 2024) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 1, 3, 2024) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 28, 2, 2023) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 1, 3, 2023) gives TRUE
+          s = Open OF (DATE_FROM_DMY OF 31, 12, 2023) gives TRUE
+
+Coverage: 2 decisions covered (3 cover points, 6 buckets); 6 witnessed by 48 inputs, at most 8 per bucket; 0 proved impossible; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.
