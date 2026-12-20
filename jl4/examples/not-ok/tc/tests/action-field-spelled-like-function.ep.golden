@@ -1,13 +1,16 @@
 -- A field name written as a placeholder in an action, when a function in scope
--- has the same spelling, is `check/ambiguous-identifier`, and nothing else.
+-- has the same spelling, is `check/action-pattern-not-comparable`, and nothing
+-- else.
 --
 -- `sum` is a field of `pay invoice`, and `IMPORT prelude` brings in a function
 -- `sum`. `surcharge` is a field of `pay levy`, and this file defines a function
 -- `surcharge`. `amount due` is a field of `pay balance`, and this file defines a
 -- function `amount due` of a record. Each name has two meanings, the field and the
--- function, and the checker cannot choose between them, so it says so and lists
--- both. The note that the name "refers to" something is not written beside the
--- error: the name has not been resolved.
+-- function. A field is a placeholder where it is written, so the function is the
+-- name's only other meaning, and no function can be compared: no event could
+-- match it. The checker says so, once for each name. It does not report the name
+-- as ambiguous between the field and the function, and the note that the name
+-- "refers to" something is not written beside the error.
 --
 -- Giving the placeholder another name makes all three rules check.
 --
