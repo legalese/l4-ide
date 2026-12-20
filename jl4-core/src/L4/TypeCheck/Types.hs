@@ -401,6 +401,16 @@ data CheckError =
     -- can be compared.
     --
     -- Arguments: the pinned expression, as checked, and the slot's type.
+  | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
+    -- ^ The same refusal for a name in an argument slot whose every meaning
+    -- is a function, once field selectors are left out (a field of any record
+    -- is a placeholder there), where more than one function has the name:
+    -- @MUST pay max@ with the prelude's two @max@. The checker could not pick
+    -- one of them, and need not: no function can be compared, so the answer is
+    -- the same for each.
+    --
+    -- Arguments: the name as written, and each function that has it, by its
+    -- defining name and its type. One function is 'ActionPatternNotComparable'.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -1172,6 +1182,7 @@ checkErrorCode = \ case
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1344,6 +1355,7 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
   rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
   rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ArmingUnavailable e)             = rangeOf e
@@ -1690,6 +1702,18 @@ data CheckEnv =
     -- (lexical shadowing), so we must track them explicitly: they are absent
     -- from 'sectionPaths', which otherwise conflates them with top-level and
     -- imported bindings.
+    , keptPlaceholders     :: !(Set Unique)
+    -- ^ Uniques, all of them also in 'localBindings', of the names that a
+    -- regulative action's pattern kept as the placeholder of an argument it
+    -- refused as a function ('L4.TypeCheck.inferPatternAt', @keepAsPlaceholder@):
+    -- ``MUST hand count`` with a field @count@ and a function @count@. They are
+    -- lexical locals in every way but one: they do not give locals their
+    -- absolute priority over a section-level, top-level or imported binding of
+    -- the same name. The placeholder stays in the running beside whatever the
+    -- name resolves to without it, and type-direction chooses, so that a later
+    -- use of the name that applies it (@count items@) finds the function, and a
+    -- later use that compares it (@count > 0@) finds the placeholder. Set by
+    -- 'extendKnownBound'.
     , actionPatternPos     :: !ActionPatternPos
     -- ^ Where in a /regulative action pattern/ the checker currently is, if
     -- anywhere. This is the flag that switches on R1 of
@@ -1786,6 +1810,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , errorContext = None
     , sectionStack = []
     , localBindings = Set.empty
+    , keptPlaceholders = Set.empty
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
     }
@@ -1800,6 +1825,11 @@ newtype SectionNames =
 data CheckInfo = MkCheckInfo
   { names :: [Resolved]
   , checkEntity :: CheckEntity
+  , isKeptPlaceholder :: !Bool
+  -- ^ Is this the placeholder of an action argument that the pattern refused as
+  -- a function, kept for the rest of the rule? Made by 'makeKeptPlaceholder'
+  -- and read by 'extendKnownBound', which records it in
+  -- 'CheckEnv.keptPlaceholders'.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -2413,6 +2443,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   current <- asks (.sectionStack)
   curUri  <- asks (.moduleUri)
   locals  <- asks (.localBindings)
+  placeholders <- asks (.keptPlaceholders)
   paths <- use #sectionPaths
   viable <- catMaybes <$> traverse proc options
   -- In-scope lexical LOCAL bindings (function parameters, WHERE\/LET bindings,
@@ -2430,7 +2461,13 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   -- parameter and report \"trying to apply amount ... of type Money to 1
   -- argument\". See 'resolveProjectionLabel' for why this is NOT done at
   -- ordinary occurrences.
-  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals ]
+  --
+  -- A name that an action's pattern kept as the placeholder of a refused
+  -- argument ('keptPlaceholders') is not counted among the locals that start
+  -- this restriction, but it stays among the candidates when the restriction
+  -- applies: it competes, by type, with whatever the name resolves to without
+  -- it, and so does not shadow a function that the rule applies.
+  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
       isKept (_, isVal, u, _) = u `Set.member` locals || case shadowing of
         LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
@@ -2950,6 +2987,22 @@ afterIfClean m k =
           else [(w, s')])
       (runCheck m e s)
 
+-- | Run the computation, then, along each outcome of it that reports a
+-- diagnostic the predicate picks out, replace that outcome's result with what
+-- the follow-up makes of it. The diagnostics stay: the follow-up changes what
+-- the outcome says to the code that reads it, never whether it reports them.
+--
+-- Like 'afterIfClean', the test sees what the computation itself reports.
+afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
+afterIfReported picks m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -3255,6 +3308,17 @@ extendKnownGlobalMany :: [CheckInfo] -> Check a -> Check a
 extendKnownGlobalMany cis = do
   local (extendEnv cis)
 
+-- | 'extendKnownMany' for the names that a regulative action's pattern binds,
+-- which the rest of the rule reads. A name that the pattern kept as the
+-- placeholder of an argument it refused as a function ('makeKeptPlaceholder')
+-- is also recorded in 'keptPlaceholders': see there for what that changes.
+extendKnownBound :: [CheckInfo] -> Check a -> Check a
+extendKnownBound cis act =
+  extendKnownMany cis (local markKept act)
+  where
+    kept = [ getUnique r | ci <- cis, ci.isKeptPlaceholder, r <- ci.names ]
+    markKept env = env { keptPlaceholders = foldl' (flip Set.insert) env.keptPlaceholders kept }
+
 -- | Record the 'Unique's of the given 'CheckInfo's as in-scope lexical locals.
 markLocalBindings :: [CheckInfo] -> CheckEnv -> CheckEnv
 markLocalBindings cis env =
@@ -3297,6 +3361,7 @@ extendEnv cis env =
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
+    , keptPlaceholders = e.keptPlaceholders
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
     }
@@ -3318,7 +3383,14 @@ makeKnownMany rs ce =
   MkCheckInfo
     { names = rs
     , checkEntity = ce
+    , isKeptPlaceholder = False
     }
+
+-- | The placeholder that an action's pattern keeps, for the rest of the rule,
+-- for an argument it refused as a function ('extendKnownBound').
+makeKeptPlaceholder :: Resolved -> CheckEntity -> CheckInfo
+makeKeptPlaceholder r ce =
+  (makeKnown r ce) { isKeptPlaceholder = True }
 
 -- -------------------------------------
 -- Smart constructors for Resolved names

@@ -13,9 +13,9 @@
 --  * a @desc above the ASSUME is mentioned, since it moves with it.
 --
 -- A keyword usable as a name (`LIST`) is quoted on the suggested line too,
--- pinned in jl4-core/test/DeprecatedAssumeSpec.hs rather than here: the
--- layout printer prints such a name bare wherever it stands, so a file that
--- declares one does not survive the prettyLayout round-trip this directory
+-- pinned in jl4-core/test/DeprecatedAssumeSpec.hs, and the last head of this
+-- file is one: the layout printer quotes it wherever it stands but at the head
+-- of a type, so the file survives the prettyLayout round-trip this directory
 -- is held to.
 
 GIVEN a IS A NUMBER
@@ -56,3 +56,6 @@ DECIDE `one more` IS w PLUS 1
 #CHECK `interest rate`
 #CHECK `filing fee`
 #CHECK sum
+
+-- A keyword usable as a name is quoted wherever it stands but at the head of a type.
+ASSUME `LIST` IS A NUMBER

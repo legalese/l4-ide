@@ -184,6 +184,7 @@ test-suite jl4-lsp-test
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    CompletionLabelsSpec
     CorpusSweep
     CosmosExprSpec
     DiagnosticCodesSpec

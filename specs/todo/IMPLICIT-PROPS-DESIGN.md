@@ -952,12 +952,15 @@ checker, 333 warnings; the six files with a parse error never reach it.
   rule's `GIVEN` changes its arity at every call. Both edits parse and declare the name the ruled
   way; neither is a wrong edit, but the fix could prefer the rule `GIVEN` when a sibling rule
   declares the name. Not done.
-- **The layout printer prints a keyword-usable name bare in every position.** `quoteIfNeeded`
-  (`jl4-core/src/L4/Print.hs`) exempts `LIST` because a type head may spell it bare, but a
-  `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring `` `LIST` `` does not
-  survive `prettyLayout` ("unexpected LIST, expecting identifier"). The warning quotes it on its
-  own line (pinned in `DeprecatedAssumeSpec`); the printer is not repaired here, which is why
-  `ok/assume-heads-and-roles.l4` carries no such name — the `ok/**` round-trip would reject it.
+- **The layout printer printed a keyword-usable name bare in every position. Fixed 2026-12-19.**
+  `quoteIfNeeded` (`jl4-core/src/L4/Print.hs`) exempted `LIST` because a type head may spell it
+  bare, but a `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring
+  `` `LIST` `` did not survive `prettyLayout` ("unexpected LIST, expecting identifier"). The
+  exemption is gone: `LIST` is quoted like any keyword, and only a type's head (`typeHead`) prints
+  it bare. The warning quotes it on its own line (pinned in `DeprecatedAssumeSpec`), and
+  `PrintRoundtripSpec` pins a function, a section and a field named `` `LIST` ``.
+  `ok/assume-heads-and-roles.l4` now ends with ``ASSUME `LIST` IS A NUMBER``, so that the
+  `ok/**` round-trip holds the printer to it.
 - Pre-existing, unrelated: an imported module's diagnostics print once per import path (diamond
   imports triple them); `GIVEN a IS A TYPE / GIVETH A TYPE / ASSUME B a` is an error while the
   three neighbouring spellings pass; a `FOR ALL` type declares but is not applicable at a call site;

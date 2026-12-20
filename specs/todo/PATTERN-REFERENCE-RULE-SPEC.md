@@ -319,6 +319,8 @@ A name that checks but does not fit its slot still draws the notice beside `chec
 The notice names the definition the reference resolved to, read off the checked pattern.
 A function and a constant of one spelling are told apart by type, and the first meaning the environment lists is not always the one the rule uses (`jl4/examples/ok/regulative-reference-overloaded-name.l4`).
 
+Ruled by Meng 2026-12-19: the notice is withheld beside the refusal of a name whose meanings other than a field are all functions (`check/action-pattern-not-comparable`), which draws that error alone, for that refusal only.
+
 Decided by Claude 2026-12-14, pending Meng's review: the notice is withheld only when the reference check itself reports an error.
 
 ### R6. `CONSIDER` is measured first and extended only if its numbers look like the deontic ones
@@ -476,6 +478,27 @@ Where the known part does not fit the slot, `EXACTLY NOTHING` or `EXACTLY EMPTY`
 Fixtures: `jl4/examples/not-ok/tc/action-argument-lambda-defined-below.l4`, `action-argument-list-of-functions.l4` and `action-argument-unsolved-type.l4`, the last kept apart because its messages print inference variables, whose numbers change when anything is added to the file.
 
 Decided by Claude 2026-12-14, ruled by Meng 2026-12-14: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+
+**AS BUILT 2026-12-19: a field placeholder spelled like a function is refused once.**
+In an argument slot a field of the action is a placeholder (R1's fourth row), so a name that is a field and is also the spelling of a function in scope has only functions to mean, and no function can be compared.
+`l4 check` reports `check/action-pattern-not-comparable` and nothing else, where it reported `check/ambiguous-identifier` between the field and the function, and then again for the operator the name was compared by in the rule's `PROVIDED`, shown by its internal name `__GT__`.
+That holds for a function the file defines, including one that takes a record (`amount due` of an `Invoice`), and for an imported one (`sum` with `IMPORT prelude`), and the error names both ways out, as for any pinned function.
+When several functions have the name, as the prelude's two `max`, the checker does not choose between them, since the answer is the same for each: `ActionPatternNotComparableNames` names each with its type, and the error is given once.
+Where a rule's own input of that spelling is a function, it is the meaning the name has, as any lexical local is, and the error names it alone.
+A name with any meaning that is not a function, a constant of the file or an input of the rule, is read as before.
+The refused name stays the placeholder for the rest of the rule, where the type of its field is settled and holds no function (`settledAndComparableNow`): a use of it in the `PROVIDED` or after `HENCE` that needs a number finds it, and draws no error of its own.
+The placeholder does not shadow a function of the same spelling that the rule applies.
+It is a lexical local, and `unstable` reads a local ahead of a top-level or imported binding of its name, but this one is kept out of that priority (`keptPlaceholders`, set by `extendKnownBound`) and competes with the function by type, as the name does on `main`: with a function `double` of the file and a field `double`, `MUST pay double PROVIDED double 1 > 0` draws the refusal and nothing else, the `double 1` being the function applied and the comparison the placeholder.
+A later use that fits a number and the function alike, `anything double`, finds both and draws `check/ambiguous-identifier`, and so does the same name written in a later action under `HENCE` whose field holds a function, which is refused and also finds the number that the first refusal left.
+Read ahead of the function, as any local is, the placeholder would make a later use that applies the name an error: `double 1` would apply a number (`check/not-a-function`) and the comparison would be ambiguous in its operator (`__GT__`).
+Where the field holds a function, a `LIST OF` functions or a type that is still open, the name is not bound and stays what it was written: with a field `IS A FUNCTION FROM NUMBER TO NUMBER` and a function `double` of the file, `MUST install double PROVIDED double 1 > 0` draws the refusal and nothing else, the `double 1` being the function applied (run on 2026-12-19).
+The refusal is the only diagnostic at the refused name.
+A later use that leaves open whether it means the placeholder or the function — the argument of a function that takes a value of any type, or the same name in a later action whose field holds a function — draws `check/ambiguous-identifier`, as on `main` and on #1021; on `unstable` before this change, a name that is no field of any record drew the refusal alone there, because it was not kept as the placeholder.
+Ruled by Meng 2026-12-19: in an action argument, a name whose meanings other than a field are all functions is refused (`check/action-pattern-not-comparable`), alone, naming both fixes, whether the function is the file's own, imported from the author's own module or imported from a library; the name stays the placeholder for the rest of the rule where the type of its field is settled and holds no function (as above); `consequences.md`, the errors reference and this page's limits name the case; the corpus is patched wherever the refusal breaks a file; and the same change goes to `unstable` as a pull request of its own.
+One limit, run on 2026-12-19: where the field's type is a type parameter of the action's type that no earlier argument of the action has settled, and the rule's `GIVETH` does not settle it, the name is not bound.
+With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b` and `GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)`, `MUST hand count Buyer PROVIDED count > 0` with `IMPORT prelude` draws the refusal and a `check/ambiguous-identifier` for the operator, shown as `__GT__`, and with the placeholder spelled `cnt` it checks.
+The same holds for a rule with no `GIVETH` (its top rule, and an action under its `HENCE`, even after an earlier action settled the type) and for `pair count 5 Buyer`, where no earlier argument settles the parameter; `pair 5 count Buyer`, where an earlier argument settles it, draws the refusal alone, with a `GIVETH` and without one (run on 2026-12-20).
+Fixtures: `jl4/examples/not-ok/tc/action-field-spelled-like-function.l4`, `action-field-spelled-like-overloaded-function.l4`, `action-field-spelled-like-function-used-again.l4`, `action-name-refused-as-function-used-again.l4` and `action-refused-name-used-again-where-either-fits.l4`; the functions of `prelude` are checked by the command-line tests (`jl4/tests-cli/fixtures/action-field-spelled-like-library-function.l4`), because a golden of a file that imports a library records where the library was found.
 
 **Limits of this change, as built 2026-12-14.**
 
