@@ -1,1 +1,138 @@
-placeholder
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 8:18-8:27
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before ..., so it reads as
+
+      (NOT "(3)") AND x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 11:20-11:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before AND, so it reads as
+
+      (NOT "(3)") AND x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 14:20-14:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before .., so it reads as
+
+      (NOT "(3)") OR x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" OR x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 17:25-17:36
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before ..., so it reads as
+
+      (NOT "(3)") AND x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 20:26-20:35
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before ..., so it reads as
+
+      (NOT "(3)") AND x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 25:9-25:18
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before ..., so it reads as
+
+      (NOT "(3)") AND x
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND x)
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 29:21-29:30
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-label-needs-bracket
+  Message:
+    This NOT negates only the label before UNLESS, so it reads as
+
+      (NOT "(3)") AND (NOT x)
+
+    A label is not a condition, and negating it alone is never what is meant.
+    Put the label and what it labels in brackets after the NOT:
+
+      NOT ("(3)" AND (NOT x))
+
+File: not-label-unbracketed.l4
+  Hidden: no
+  Range: 25:9-26:16
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/not-reach-changed
+  Message:
+    NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the ... on line 26 is no longer part of what this NOT negates.
+    Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+    This NOT now negates only
+
+      "(3)"
+
+    and the whole reads as
+
+      (NOT "(3)") ... …
+
+    Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+      NOT ("(3)" ... …)
+
+    If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+    This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
