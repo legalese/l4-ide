@@ -200,7 +200,16 @@ main = do
     -- (smucclaw/l4-ide#932). Unlike exactprint this path has no golden at all,
     -- so it is asserted as a property over the whole corpus rather than on a
     -- fixture: exactly the files the "ok files" block typechecks.
-    describe "prettyLayout round-trip (filter -> print -> parse; #932)" $
+    describe "prettyLayout round-trip (filter -> print -> parse; #932)" $ do
+      -- The leaked-name check builds what it forbids with the printer, so a seed
+      -- that needs backticks is named too.
+      it "names a leaked inference variable, with the backticks its seed needs" $ do
+        let rendered seed = prettyLayout (InfVar JL4.emptyAnno (NormalName seed) 2 :: Type' Resolved)
+        leakedRenderings [rendered "the thing"] "GIVEN x IS A `the thing`2" `shouldBe` ["`the thing`2"]
+        leakedRenderings [rendered "1st"] "DECIDE f IS `1st`2" `shouldBe` ["`1st`2"]
+        leakedRenderings [rendered "x"] "DECIDE f IS x2" `shouldBe` ["x2"]
+        -- not as a whole word: an identifier that ends in the same characters, or goes on
+        leakedRenderings [rendered "x"] "DECIDE s2 IS x22 PLUS x2x" `shouldBe` []
       forM_ goldenCorpus $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
           jl4PrettyLayoutRoundTrip checkMemo evalConfig inputFile
@@ -573,21 +582,33 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
           , Just n <- [readMaybe w] ]
 
 -- | The renderings of every inference variable in @m@ that occur as a whole
--- token in @printed@.
+-- word in @printed@.
 --
--- 'L4.Print' renders @InfVar _ raw uniq@ as @raw <> uniq@; that is the exact
--- string we forbid. Word-boundary matching keeps a legitimate identifier that
--- merely ends in the same characters from counting (and, conversely, catches a
--- gensym wherever it appears — binder annotation, GIVETH, nested type).
+-- 'L4.Print' renders @InfVar _ raw uniq@ as its seed and its number, with
+-- backticks round the seed when it needs them: @A74@, @`the thing`2@,
+-- @`1st`8@. Each rendering is built with that printer, so it is the exact string
+-- forbidden whatever the seed is. See 'leakedRenderings' for what counts as
+-- leaked.
 leakedInfVars :: Module Resolved -> Text -> [Text]
 leakedInfVars m printed =
-  List.nub [ v | v <- renderings, v `elem` tokens ]
+  leakedRenderings
+    [ prettyLayout (InfVar JL4.emptyAnno raw uniq :: Type' Resolved)
+    | InfVar _ raw uniq <- toListOf (gplate @(Type' Resolved)) m
+    ]
+    printed
+
+-- | The @renderings@ that occur in @printed@ as a whole word: with no
+-- identifier character right before or right after. That keeps a legitimate
+-- identifier that merely ends in the same characters (@identity1@, @const1a@,
+-- @s24@) from counting, and catches a gensym wherever it appears (input
+-- annotation, GIVETH, nested type).
+leakedRenderings :: [Text] -> Text -> [Text]
+leakedRenderings renderings printed =
+  List.nub [ v | v <- renderings, any (standsAlone v) (Text.breakOnAll v printed) ]
   where
-    renderings =
-      [ rawNameToText raw <> Text.pack (show uniq)
-      | InfVar _ raw uniq <- toListOf (gplate @(Type' Resolved)) m
-      ]
-    tokens = Text.split (not . isTokenChar) printed
+    standsAlone v (preceding, matched) =
+      maybe True (not . isTokenChar . snd) (Text.unsnoc preceding)
+        && maybe True (not . isTokenChar . fst) (Text.uncons (Text.drop (Text.length v) matched))
     isTokenChar c = isAlphaNum c || c == '_'
 
 -- | What the prettyLayout round-trip derives from a type-checked module before it
@@ -599,10 +620,10 @@ printedOf :: TypeCheckResult -> Printed
 printedOf tc = MkPrinted printed leaked
   where
     -- No gensym may reach the output. Every inference variable in the
-    -- type-checked module is rendered exactly as `seed <> uniq` by the
-    -- 'Type'' printer, so we can name the forbidden strings precisely rather
-    -- than pattern-matching on "looks like an identifier ending in digits" —
-    -- which would false-positive on `identity1`, `const1a`, `s24`.
+    -- type-checked module is rendered by the 'Type'' printer, which we call
+    -- to name the forbidden strings precisely rather than pattern-matching on
+    -- "looks like an identifier ending in digits" — which would
+    -- false-positive on `identity1`, `const1a`, `s24`.
     leaked = leakedInfVars tc.module' printed
     -- restoreMixfixPatterns first: without it the printer emits only a mixfix
     -- name's head keyword and two operators sharing one collapse together

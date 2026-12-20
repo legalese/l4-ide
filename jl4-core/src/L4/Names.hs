@@ -6,15 +6,28 @@ import Data.Text (Text)
 import GHC.Generics (Generic)
 import L4.Annotation (Anno_ (..), AnnoElement_ (..))
 import L4.Syntax
+import L4.TypeCheck.Environment.TH (builtinUri)
 
 class HasName a where
   getName :: a -> Name
+  -- | Is this the occurrence of a built-in? Only a resolved name knows: a
+  -- built-in's name is a plain 'NormalName', and what marks it is its unique
+  -- ('uniqueIsBuiltin').
+  isBuiltinName :: a -> Bool
+  isBuiltinName _ = False
 
 instance HasName Name where
   getName n = n
 
 instance HasName Resolved where
   getName = getActual
+  isBuiltinName = uniqueIsBuiltin . getUnique
+
+-- | Is this the unique of a built-in? Every built-in lives in the synthetic
+-- 'builtinUri' module ('L4.TypeCheck.Environment.TH'), which is what
+-- "L4.EvaluateLazy.Trace" also tests.
+uniqueIsBuiltin :: Unique -> Bool
+uniqueIsBuiltin u = u.moduleUri == builtinUri
 
 instance HasName a => HasName (AppForm a) where
   getName (MkAppForm _ n _ _) = getName n

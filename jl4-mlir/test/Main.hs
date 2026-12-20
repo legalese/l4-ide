@@ -38,7 +38,6 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import qualified L4.Lexer as Lexer
-import qualified L4.Print as Print
 
 import qualified Data.ByteString.Char8 as B8
 import qualified Data.Time.Zones as TZ
@@ -64,10 +63,10 @@ substitutedEntityInfo r =
 
 -- | The WASM runtime backticks a name in its trace's source text the way
 -- L4's printer does ('Print.quoteIfNeeded'), and for that it carries its own copy
--- of the reserved words: the lexer's keywords, except those the grammar also
--- accepts as a name ('Print.keywordsUsableAsNames'). Read the copy out of the
--- runtime and compare it with the lexer's set, so a keyword added to the lexer
--- fails here until it is added to the runtime.
+-- of the reserved words: the lexer's keywords, all of them (the printer leaves
+-- `LIST` bare only at the head of a type, which the runtime never prints). Read
+-- the copy out of the runtime and compare it with the lexer's set, so a keyword
+-- added to the lexer fails here until it is added to the runtime.
 testReservedWordsInSync :: IO Bool
 testReservedWordsInSync = do
   let paths = ["runtime/jl4-runtime.mjs", "jl4-mlir/runtime/jl4-runtime.mjs"]
@@ -86,9 +85,7 @@ testReservedWordsInSync = do
           -- the words are the odd-numbered pieces between double quotes
           quoted t = [w | (i, w) <- zip [0 :: Int ..] (T.splitOn "\"" t), odd i]
           inRuntime = Set.fromList (quoted section)
-          inLexer =
-            Set.fromList (Map.keys Lexer.keywords)
-              `Set.difference` Set.fromList Print.keywordsUsableAsNames
+          inLexer = Set.fromList (Map.keys Lexer.keywords)
       if not (Set.null inRuntime) && inRuntime == inLexer
         then pure True
         else do
