@@ -57,20 +57,32 @@ import qualified Optics
 -- ----------------------------------------------------------------------------
 
 carameliseExpr :: HasName n => Expr n -> Expr n
-carameliseExpr = carameliseExprBy carameliseNode
+carameliseExpr = carameliseExprBy (MkReadBack carameliseNode False)
 
--- | The same read-back with the choice of what turns a call into the built-in's node
--- left to the caller: 'carameliseNode' reads a call back by the spelling of its callee,
--- 'carameliseNodeByUnique' by the definition the checker resolved. Nothing else differs.
-carameliseExprBy :: HasName n => (Expr n -> Expr n) -> Expr n -> Expr n
+-- | What a read-back is asked to do that 'carameliseExpr' does not: the choice of what turns a
+-- call into the built-in's node ('carameliseNode' reads a call back by the spelling of its
+-- callee, 'carameliseNodeByUnique' by the definition the checker resolved), and whether an inert
+-- text keeps the context the type checker gave it ('setInertContext' in "L4.TypeCheck": the
+-- enclosing AND or OR, inherited by a NOT, an IMPLIES and an IF condition) or is given the
+-- one that the read-back works out from the tree it builds ('carameliseExpr': an operand of an
+-- AND, an OR, and nothing else). The evaluator reads the context the checker gave, so a read-back
+-- that is evaluated or lowered must keep it (decided by Claude 2026-12-20, pending Meng's review;
+-- 'carameliseExprByUnique' keeps it, and 'carameliseExpr', which the printer, the natural-language
+-- generator and the editor's ladder use, is as it was).
+data ReadBack n = MkReadBack
+  { readNode :: Expr n -> Expr n
+  , keepInertContext :: Bool
+  }
+
+carameliseExprBy :: HasName n => ReadBack n -> Expr n -> Expr n
 carameliseExprBy nd = carameliseExprWithContext nd InertCtxNone
 
 -- | Caramelize expression with context tracking for inert elements.
 -- Inert elements evaluate to the identity for their containing operator:
 -- - In AND context: True (AND identity)
 -- - In OR context: False (OR identity)
-carameliseExprWithContext :: HasName n => (Expr n -> Expr n) -> InertContext -> Expr n -> Expr n
-carameliseExprWithContext nd ctx = nd >>> \ case
+carameliseExprWithContext :: HasName n => ReadBack n -> InertContext -> Expr n -> Expr n
+carameliseExprWithContext nd ctx = nd.readNode >>> \ case
   Not        ann e -> Not ann (carameliseExprWithContext nd InertCtxNone e)
   -- For AND/OR, we propagate the context to children
   And        ann e1 e2 -> And       ann (carameliseExprWithContext nd InertCtxAnd e1) (carameliseExprWithContext nd InertCtxAnd e2)
@@ -118,25 +130,26 @@ carameliseExprWithContext nd ctx = nd >>> \ case
   Refuse     ann msg -> Refuse ann (carameliseExprWithContext nd InertCtxNone msg)
   -- Inert elements: update the context based on the desugaring context.
   -- The evaluator (Machine.hs) will read this context to determine the value.
-  Inert      ann txt _oldCtx -> Inert ann txt ctx
+  -- A read-back that is evaluated keeps the one the checker gave instead (see 'ReadBack').
+  Inert      ann txt oldCtx -> Inert ann txt (if nd.keepInertContext then oldCtx else ctx)
   Lifecycle  ann p -> Lifecycle ann p
 
-carameliseLocalDecl :: HasName n => (Expr n -> Expr n) -> LocalDecl n -> LocalDecl n
+carameliseLocalDecl :: HasName n => ReadBack n -> LocalDecl n -> LocalDecl n
 carameliseLocalDecl nd = \ case
   LocalDecide ann decide -> LocalDecide ann ((carameliseDecide nd) decide)
   LocalAssume ann assume -> LocalAssume ann assume
 
-carameliseDecide :: HasName n => (Expr n -> Expr n) -> Decide n -> Decide n
+carameliseDecide :: HasName n => ReadBack n -> Decide n -> Decide n
 carameliseDecide nd = \ case
   MkDecide ann tySig appForm expr ->
     MkDecide ann tySig appForm ((carameliseExprBy nd) expr)
 
-carameliseBranch :: HasName n => (Expr n -> Expr n) -> Branch n -> Branch n
+carameliseBranch :: HasName n => ReadBack n -> Branch n -> Branch n
 carameliseBranch nd = \ case
   MkBranch ann (When ann' pat) e -> MkBranch ann (When ann' ((caramelisePattern nd) pat)) ((carameliseExprBy nd) e)
   MkBranch ann (Otherwise ann') e -> MkBranch ann (Otherwise ann') ((carameliseExprBy nd) e)
 
-caramelisePattern :: HasName n => (Expr n -> Expr n) -> Pattern n -> Pattern n
+caramelisePattern :: HasName n => ReadBack n -> Pattern n -> Pattern n
 caramelisePattern nd = \ case
   PatVar ann n -> PatVar ann n
   PatApp ann n ps -> PatApp ann n (fmap (caramelisePattern nd) ps)
@@ -144,7 +157,7 @@ caramelisePattern nd = \ case
   PatExpr ann e -> PatExpr ann ((carameliseExprBy nd) e)
   PatLit ann l -> PatLit ann l
 
-carameliseEvent :: HasName n => (Expr n -> Expr n) -> Event n -> Event n
+carameliseEvent :: HasName n => ReadBack n -> Event n -> Event n
 carameliseEvent nd = \ case
   MkEvent { anno, party, action, timestamp, atFirst} ->
     MkEvent
@@ -155,7 +168,7 @@ carameliseEvent nd = \ case
       , atFirst
       }
 
-carameliseDeonton :: HasName n => (Expr n -> Expr n) -> Deonton n -> Deonton n
+carameliseDeonton :: HasName n => ReadBack n -> Deonton n -> Deonton n
 carameliseDeonton nd = \ case
   MkDeonton { anno, subject, action, opens, due, join = mjoin, hence, lest} ->
     MkDeonton
@@ -169,37 +182,37 @@ carameliseDeonton nd = \ case
       , lest = fmap (carameliseExprBy nd) lest
       }
 
-carameliseJoin :: HasName n => (Expr n -> Expr n) -> Join n -> Join n
+carameliseJoin :: HasName n => ReadBack n -> Join n -> Join n
 carameliseJoin nd = \ case
   JoinOnce anno th due -> JoinOnce anno th (fmap (carameliseDeadline nd) due)
   JoinUpon anno ue due -> JoinUpon anno ue (fmap (carameliseDeadline nd) due)
 
-carameliseDeadline :: HasName n => (Expr n -> Expr n) -> Deadline n -> Deadline n
+carameliseDeadline :: HasName n => ReadBack n -> Deadline n -> Deadline n
 carameliseDeadline nd = \ case
   MkDeadline anno d ma -> MkDeadline anno ((carameliseExprBy nd) d) (fmap (carameliseAnchor nd) ma)
   MkBefore anno e      -> MkBefore anno ((carameliseExprBy nd) e)
 
-carameliseFilter :: HasName n => (Expr n -> Expr n) -> Filter n -> Filter n
+carameliseFilter :: HasName n => ReadBack n -> Filter n -> Filter n
 carameliseFilter nd = \ case
   Who ann e   -> Who ann ((carameliseExprBy nd) e)
   Whose ann e -> Whose ann ((carameliseExprBy nd) e)
 
-carameliseOpening :: HasName n => (Expr n -> Expr n) -> Syntax.Opening n -> Syntax.Opening n
+carameliseOpening :: HasName n => ReadBack n -> Syntax.Opening n -> Syntax.Opening n
 carameliseOpening nd (MkOpening anno d ma) =
   MkOpening anno ((carameliseExprBy nd) d) (fmap (carameliseAnchor nd) ma)
 
-carameliseAnchor :: HasName n => (Expr n -> Expr n) -> Anchor n -> Anchor n
+carameliseAnchor :: HasName n => ReadBack n -> Anchor n -> Anchor n
 carameliseAnchor nd = \ case
   AnchorAt anno e -> AnchorAt anno ((carameliseExprBy nd) e)
   a               -> a
 
-carameliseSubject :: HasName n => (Expr n -> Expr n) -> Subject n -> Subject n
+carameliseSubject :: HasName n => ReadBack n -> Subject n -> Subject n
 carameliseSubject nd = \ case
   Party ann party -> Party ann ((carameliseExprBy nd) party)
   Every ann mCast v mRoll mFilter ->
     Every ann mCast v (fmap (carameliseExprBy nd) mRoll) (fmap (carameliseFilter nd) mFilter)
 
-carameliseRAction :: HasName n => (Expr n -> Expr n) -> RAction n -> RAction n
+carameliseRAction :: HasName n => ReadBack n -> RAction n -> RAction n
 carameliseRAction nd = \ case
   MkAction { anno, modal, action, provided } ->
     MkAction
@@ -209,7 +222,7 @@ carameliseRAction nd = \ case
       , provided = fmap (carameliseExprBy nd) provided
       }
 
-caramliseNamedExpr :: HasName n => (Expr n -> Expr n) -> NamedExpr n -> NamedExpr n
+caramliseNamedExpr :: HasName n => ReadBack n -> NamedExpr n -> NamedExpr n
 caramliseNamedExpr nd = \ case
   MkNamedExpr ann n e -> MkNamedExpr ann n ((carameliseExprBy nd) e)
 
@@ -251,9 +264,10 @@ carameliseNodeByUnique = \ case
         setAnno ann $ Not emptyAnno e1
   expr -> expr
 
--- | 'carameliseExpr' with 'carameliseNodeByUnique'.
+-- | 'carameliseExpr' with 'carameliseNodeByUnique', and with each inert text keeping the context that the
+-- type checker gave it ('ReadBack'). Nothing else differs.
 carameliseExprByUnique :: Expr Resolved -> Expr Resolved
-carameliseExprByUnique = carameliseExprBy carameliseNodeByUnique
+carameliseExprByUnique = carameliseExprBy (MkReadBack carameliseNodeByUnique True)
 
 -- | The node of the built-in binary operator that a callee of this unique is, if it is one:
 -- the unique of each of the 14 names of 'builtinBinFunctions' (the comparisons have one for each

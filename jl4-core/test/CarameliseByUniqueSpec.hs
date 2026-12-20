@@ -22,7 +22,7 @@ import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Desugar (carameliseExpr, carameliseExprByUnique)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Syntax
-  ( AppForm (..), Decide (..), Expr (..), Module, RawName (..), Resolved, foldTopLevelDecides, getOriginal, rawName )
+  ( AppForm (..), Decide (..), Expr (..), InertContext (..), Module, RawName (..), Resolved, foldTopLevelDecides, getOriginal, rawName )
 
 -- | The operator whose built-in node this is: the 15 constructors that 'carameliseExpr' can produce from a call.
 operatorOf :: Expr Resolved -> Maybe Text
@@ -47,6 +47,12 @@ operatorOf = \case
 -- | The operators of every node of an expression and of every expression in it, in the order met.
 nodesOf :: Expr Resolved -> [Text]
 nodesOf e = mapMaybe operatorOf (universe e)
+ where
+  universe x = x : concatMap universe (toListOf (gplate @(Expr Resolved)) x)
+
+-- | The context of every inert text in an expression, in the order met.
+inertContexts :: Expr Resolved -> [InertContext]
+inertContexts e = [ ctx | Inert _ _ ctx <- universe e ]
  where
   universe x = x : concatMap universe (toListOf (gplate @(Expr Resolved)) x)
 
@@ -102,6 +108,7 @@ localCases = [ if name == "__CONS__" then (name, numbers, ["(x FOLLOWED BY y) GR
 
 spec :: Spec
 spec = describe "L4.Desugar.carameliseExprByUnique" $ do
+  inertSpec
   describe "a call of the built-in, with no definition of the name beside it" $
     mapM_ builtinCase cases
   describe "a call of a definition of the name in a WHERE" $
@@ -117,3 +124,41 @@ spec = describe "L4.Desugar.carameliseExprByUnique" $ do
       e <- bodyOf (program inputs (body <> definition))
       name `elem` nodesOf (carameliseExpr e) `shouldBe` True
       name `elem` nodesOf (carameliseExprByUnique e) `shouldBe` False
+
+-- | A text that is a direct operand of an AND or an OR is an inert element, and the checker gives it the context of that operator ('setInertContext' in
+-- "L4.TypeCheck": an OR's text is FALSE, an AND's TRUE, and a NOT, an IMPLIES and an IF condition inherit it), which the evaluator reads. The read-back by
+-- spelling gives it the context that it works out from the tree it builds (an operand of an AND or an OR, and nothing else: none under a call, a NOT or an IF);
+-- the read-back by identity keeps the checker's. Decided by Claude 2026-12-20, pending Meng's review.
+inertSpec :: Spec
+inertSpec = describe "the context of an inert text, read back" $ do
+  let contexts source = do
+        e <- bodyOf source
+        pure (inertContexts (carameliseExpr e), inertContexts (carameliseExprByUnique e), inertContexts e)
+      withHolds body = Text.unlines
+        [ "GIVEN b IS A BOOLEAN", "GIVETH A BOOLEAN", "`holds` b MEANS b", ""
+        , "GIVEN n IS A NUMBER", "      c IS A BOOLEAN", "GIVETH A BOOLEAN", "`ordered` n c MEANS" ] <> Text.unlines (map ("  " <>) body)
+  it "is the same by spelling and by identity for a text that is a direct operand of an OR" $ do
+    (byName, byIdentity, written) <- contexts (withHolds [ "c OR \"the default applies\"" ])
+    (byName, byIdentity) `shouldBe` ([InertCtxOr], [InertCtxOr])
+    written `shouldBe` [InertCtxOr]
+  it "is kept by identity and recomputed by spelling for the NOT of a text under an OR" $ do
+    (byName, byIdentity, written) <- contexts (withHolds [ "c OR NOT \"the default applies\"" ])
+    written `shouldBe` [InertCtxOr]
+    byIdentity `shouldBe` [InertCtxOr]
+    byName `shouldBe` [InertCtxNone]
+  it "is kept by identity and recomputed by spelling for the condition of an IF inside a comparison under an OR" $ do
+    (byName, byIdentity, written) <- contexts (withHolds [ "n EQUALS (IF \"the default applies\" THEN 1 ELSE 2) OR c" ])
+    written `shouldBe` [InertCtxOr]
+    byIdentity `shouldBe` [InertCtxOr]
+    byName `shouldBe` [InertCtxNone]
+  it "is kept by identity and recomputed by spelling for the NOT of a text that is the argument of a call under an OR" $ do
+    (byName, byIdentity, written) <- contexts (withHolds [ "c OR `holds` (NOT \"the default applies\")" ])
+    written `shouldBe` [InertCtxOr]
+    byIdentity `shouldBe` [InertCtxOr]
+    byName `shouldBe` [InertCtxNone]
+  it "is kept by identity under an AND and an IMPLIES as the checker gave it" $ do
+    (byNameAnd, byIdentityAnd, writtenAnd) <- contexts (withHolds [ "c AND `holds` (NOT \"the default applies\")" ])
+    (writtenAnd, byIdentityAnd, byNameAnd) `shouldBe` ([InertCtxAnd], [InertCtxAnd], [InertCtxNone])
+    (byNameImp, byIdentityImp, writtenImp) <- contexts (withHolds [ "c AND (NOT \"the default applies\" IMPLIES c)" ])
+    (writtenImp, byIdentityImp) `shouldBe` ([InertCtxAnd], [InertCtxAnd])
+    byNameImp `shouldBe` [InertCtxNone]

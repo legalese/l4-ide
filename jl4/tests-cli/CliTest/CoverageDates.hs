@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "own-local-no-date.l4", "own-local-no-date-all.l4", "own-local-date-all.l4", "own-top-level-calls.l4", "rungs-own-connectives.l4", "branch-complements.l4", "prelude-ladder.l4", "lazy-field-date.l4", "record-literal-date.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "own-local-no-date.l4", "own-local-no-date-all.l4", "own-local-date-all.l4", "own-top-level-calls.l4", "rungs-own-connectives.l4", "branch-complements.l4", "inert-text-context.l4", "prelude-ladder.l4", "lazy-field-date.l4", "record-literal-date.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/own-local-no-date.txt", "expected/own-local-no-date-all.txt", "expected/own-local-date-all.txt", "expected/own-top-level-calls.txt", "expected/rungs-own-connectives.txt", "expected/branch-complements.txt", "expected/prelude-ladder.txt", "expected/lazy-field-date.txt", "expected/record-literal-date.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/own-local-no-date.txt", "expected/own-local-no-date-all.txt", "expected/own-local-date-all.txt", "expected/own-top-level-calls.txt", "expected/rungs-own-connectives.txt", "expected/branch-complements.txt", "expected/inert-text-context.txt", "expected/prelude-ladder.txt", "expected/lazy-field-date.txt", "expected/record-literal-date.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -139,6 +139,11 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- is at leaf level, and each bucket claimed impossible follows from the definition (checked by hand 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
     it "covers a decision at leaf level where it calls the file's own top-level order of dates, CONS and NOT, by the definitions of the file" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
+    -- A text that is a direct operand of an AND or an OR is an inert element in the context the checker gave it, which the evaluator reads (an OR's is FALSE): the
+    -- diagram's read-back by identity keeps it, where it had given a text in a call, under a NOT or as an IF condition no context (TRUE), and the report called a
+    -- combination impossible that the rule realises (a review of the read-back by identity; decided by Claude 2026-12-20, pending Meng's review).
+    it "keeps the context the checker gave a text in a leaf: in a call of the file's own OR, as an IF condition, under a NOT as the argument of a call" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "inert-text-context.l4"] (dir </> "expected/inert-text-context.txt")
     -- `L4.Coverage.Rungs` still splits a decision's body by the SPELLING of `__AND__` and `__NOT__`. The six forms in which a file's own definition of them can reach that
     -- split (locals of a WHERE and lambdas of a LET, each with and without a date; top-level over a DATE; top-level over a record) are each refused, and none is covered
     -- with a claim (checked 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
