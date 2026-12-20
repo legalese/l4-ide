@@ -100,28 +100,11 @@ data GetImports = GetImports
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
--- | The modules a file imports, each with the range of its @IMPORT@, from a
--- first parse that needs no mixfix hints ('GetMixfixHintParse'). Unlike
--- 'GetImports', whose full parse needs the hints of every imported module,
--- this has an answer for a file in an import cycle. An @IMPORT@ that resolves to no module is left out.
+-- | The modules a file imports, each with the range of its @IMPORT@. Unlike
+-- 'GetImports', this has an answer for a file in an import cycle. An @IMPORT@
+-- that resolves to no module is left out.
 type instance RuleResult GetImportEdges = [(Maybe SrcRange, NormalizedUri)]
 data GetImportEdges = GetImportEdges
-  deriving stock (Generic, Show, Eq)
-  deriving anyclass (NFData, Hashable)
-
-type instance RuleResult GetMixfixRegistry = Parser.MixfixHintRegistry
-data GetMixfixRegistry = GetMixfixRegistry
-  deriving stock (Generic, Show, Eq)
-  deriving anyclass (NFData, Hashable)
-
--- | A module's first parse, before the parser knows any mixfix rule's form
--- ('Parser.execProgramParserForMixfixHints'). The module's own forms
--- ('GetMixfixRegistry') and its imports ('GetImportEdges') are both read from
--- it, so the walks over imports see every import of every module that has a
--- full parse ('GetParsedAst'): when this parse fails there are no forms, and
--- the full parse is then the plain parse this one tried first, which failed.
-type instance RuleResult GetMixfixHintParse = Module Name
-data GetMixfixHintParse = GetMixfixHintParse
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
@@ -655,10 +638,9 @@ onImportRing uri = do
   (/= imported) <$> importsThatDoNotLeadBack uri imported
 
 -- | Resolve one bare-module-name import. This is the /single/ resolution code
--- path shared by 'GetMixfixRegistry' (parser-hint resolution) and 'GetImports'
+-- path shared by 'GetImportEdges' (the import graph) and 'GetImports'
 -- (typecheck-dependency resolution), so the two rules can never load different
--- sources for the same import (specs/as-built/import-resolution.md §3.3): a module
--- must not parse against source A while typechecking against source B.
+-- sources for the same import (specs/as-built/import-resolution.md §3.3).
 --
 -- VFS candidates (web/editor in-memory overlays) are checked first, then the
 -- filesystem + embedded tiers via 'resolveLibrary'. An embedded winner is
@@ -944,52 +926,10 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
             let langHints = map (mkSimpleFileDiagnostic uri . mkRedundantLangEnHint) (Parser.redundantLangEnRanges ts)
             in pure (langHints, Just (ts, contents))
 
-  -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
-  -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixHintParse uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    -- No diagnostics: 'GetParsedAst' reports a module that does not parse.
-    pure ([], either (const Nothing) Just (Parser.execProgramParserForMixfixHints uri contents tokens))
-
-  define shakeRecorder $ \GetMixfixRegistry uri -> do
-    use GetMixfixHintParse uri >>= \ case
-      Nothing ->
-        -- If we can't parse at all, return empty registry
-        pure ([], Just Parser.emptyMixfixHintRegistry)
-      Just firstProg -> do
-        -- Get local mixfix hints from this module
-        let localHints = Parser.buildMixfixHintRegistry firstProg
-
-        -- Extract imports from first-pass parse (import syntax doesn't need mixfix)
-        let extractImport :: TopDecl Name -> [Name]
-            extractImport = \case
-              Import _ (MkImport _ n _) -> [n]
-              _ -> []
-            importNames = foldTopDecls extractImport firstProg
-
-        -- Resolve import URIs via the exact code path GetImports uses
-        -- ('resolveImportShared'), so parser-hint resolution can never pick a
-        -- different source than typecheck resolution (specs/as-built/import-resolution.md §3.3).
-        let resolveImportUri :: Name -> Action (Maybe NormalizedUri)
-            resolveImportUri n = do
-              let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
-              outcome <- resolveImport uri modName
-              pure outcome.importUri
-
-        -- Resolve all import URIs
-        resolvedUris <- catMaybes <$> traverse resolveImportUri importNames
-
-        -- Recursively get mixfix hints from imported modules
-        importedHints <- mconcat . catMaybes <$> (uses GetMixfixRegistry =<< importsThatDoNotLeadBack uri resolvedUris)
-
-        -- Combine local + imported hints
-        let combinedHints = localHints <> importedHints
-        pure ([], Just combinedHints)
-
   define shakeRecorder $ \GetImportEdges uri -> do
-    use GetMixfixHintParse uri >>= \ case
+    use GetParsedAst uri >>= \ case
       Nothing -> pure ([], Just [])
-      Just firstProg -> do
+      Just prog -> do
         let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
             extractImport = \case
               Import _ (MkImport a n _) -> [(rangeOf a, n)]
@@ -998,7 +938,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport firstProg)
+        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport prog)
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
@@ -1009,10 +949,10 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
 
   define shakeRecorder $ \GetParsedAst uri -> do
     (tokens, contents) <- use_ GetLexTokens uri
-    -- Get combined mixfix hints (local + all imports)
-    combinedHints <- use_ GetMixfixRegistry uri
-    -- Parse with full mixfix knowledge
-    case Parser.execProgramParserForTokensWithHints combinedHints uri contents tokens of
+    -- The parse needs nothing but the module's own tokens: which names in a
+    -- phrase are words of mixfix rules, its own or its imports', the type
+    -- checker decides ('L4.TypeCheck.Phrase').
+    case Parser.execProgramParserForTokens uri contents tokens of
       Left errs -> do
         let diags = toList $ fmap mkParseErrorDiagnostic errs
         pure (fmap (mkSimpleFileDiagnostic uri) diags , Nothing)
@@ -1236,7 +1176,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       Nothing -> pure ([], Just [])
       Just tcRes -> do
         let declares = foldMap (Shape.moduleDeclares . (.module')) (tcRes : transitiveDependencies tcRes)
-            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) tcRes.module'
+            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) (map (.module') (transitiveDependencies tcRes)) tcRes.module'
         pure (map (mkSimpleFileDiagnostic f . exportErrorToDiagnostic) errs, Just errs)
 
   -- Callers build this key with a call stack ('EvaluateLazy' below, @l4 lts@,

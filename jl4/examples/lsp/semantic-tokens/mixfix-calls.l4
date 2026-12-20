@@ -20,5 +20,5 @@ c4 MEANS 1 `plus` 2 -- trailing
 
 DECIDE m3 x y IS
   x -- one
-  `plus` -- kw
-  y -- three
+    `plus` -- kw
+    y -- three

@@ -664,7 +664,7 @@ deployableExports blocked tc
   | otherwise =
       Map.fromList
         [ (getUnique name, ef.exportName)
-        | ef <- Export.withoutRefused (Export.checkExports env tc.module') (Export.getExportedFunctions tc.module')
+        | ef <- Export.withoutRefused (Export.checkExports env (map (.module') (transitiveDependencies tc)) tc.module') (Export.getExportedFunctions tc.module')
         , let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
         ]
  where

@@ -16,7 +16,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
-- [Field access as an argument](#field-access-as-an-argument)
+- [Calls in a row that read two ways](#calls-in-a-row-that-read-two-ways)
+- [A call L4 cannot read](#a-call-l4-cannot-read)
 - [Double equals sign](#double-equals-sign)
 - [NOT followed by AND, OR, IMPLIES or UNLESS on one line](#not-followed-by-and-or-implies-or-unless-on-one-line)
 
@@ -61,6 +62,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
 - [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
 - [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
+- [An @export that reaches an ASSUME it cannot be given](#an-export-that-reaches-an-assume-it-cannot-be-given)
+- [An @export that reads an ASSUME with no written type](#an-export-that-reads-an-assume-with-no-written-type)
 
 ---
 
@@ -229,37 +232,49 @@ s MEANS triple 100 200 300
 
 ---
 
-### Field access as an argument
+<a id="check-ambiguous-phrase"></a>
 
-**Error:** `unexpected 's`
+### Calls in a row that read two ways
 
-```l4
-IMPORT prelude
-
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) charity's governors
-```
-
-When a field access such as `charity's governors` is an argument to a function, L4 cannot tell where the argument ends.
-
-**How to fix it:** Put the field access in parentheses:
+**Error:** `This can be read in more than one way, such as`, followed by two readings
 
 ```l4
-IMPORT prelude
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a + b
 
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) (charity's governors)
+#EVAL 1 `plus` 2 `plus` 3
 ```
+
+Two infix calls in a row can mean ``(1 `plus` 2) `plus` 3`` or ``1 `plus` (2 `plus` 3)``.
+
+**How to fix it:** Add brackets around the call that comes first: ``#EVAL (1 `plus` 2) `plus` 3``.
+
+---
+
+<a id="check-unreadable-phrase"></a>
+
+### A call L4 cannot read
+
+**Error:** `I cannot read this as a call of`, followed by the function, with `_` for each input
+
+```l4
+GIVEN cond IS A BOOLEAN
+      x IS A NUMBER
+      y IS A NUMBER
+GIVETH A NUMBER
+`choose` cond `then` x `else` y MEANS IF cond THEN x ELSE y
+
+#EVAL `choose` TRUE `else` 1 `then` 2
+```
+
+The words are in the wrong order, or an input is missing.
+
+**How to fix it:** Write the words in the order of the definition, with every input: ``#EVAL `choose` TRUE `then` 2 `else` 1``.
+
+- If the message adds that a name **hides** the function's word, a `GIVEN`, `LET` or `WHERE` nearby defines a name spelled like that word. Rename that name.
+- `Items written in a row are read as a call, but neither of the first two items here is a function` means two values stand side by side, such as `1 2`. Put an operator between them.
 
 ---
 
@@ -669,8 +684,7 @@ A rule whose words come first, `` `tax on` x `item costing` y ``, written as cla
 **What is not refused:** a line whose `GIVEN` names an input where the rule has its word is an ordinary rule, however much it looks like the mixfix one.
 Beside ``a `plus` b``, a rule `total plus y` with the `GIVEN` `plus` and `y` is a rule called `total` that takes two inputs, and so is ``decision `is eligible` `` when `` `is eligible` `` is one of its `GIVEN` inputs; the same goes for the clauses `DECIDE fee costs 0 IS 0` and `DECIDE fee costs n IS n` when the `GIVEN` names `costs`.
 The definition lines are left alone, and the rules they define are called as usual, `total 3 4`.
-Inside the body of such a rule the inputs are inputs too: with ``a `plus` b`` in the file, the body `total plus y` of a rule whose inputs are `plus` and `y` is `total` applied to those two inputs ([Functions: mixfix functions](../functions/README.md#mixfix-functions)).
-A name bound in another way, such as by a `LET` or the `GIVEN` of a section, is still read as the word when the word comes after an input in the mixfix rule, as `plus` does; give it another name.
+Inside such a rule, the inputs mean themselves: the body `total plus y` uses the inputs `plus` and `y` ([Mixfix functions](../functions/README.md#mixfix-functions)).
 
 ---
 
@@ -1220,6 +1234,14 @@ For a function, pass the values it would work on, and apply the function inside 
 For a contract rule, remove the `@export`.
 For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
 
+When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says what to do with the `ASSUME`:
+
+- It is a function, takes inputs of its own, or has another type in the table: "Define `g` with a DECIDE or MEANS instead of assuming it."
+- Its type is itself assumed, or is a type variable: "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+- It stands for a value of any type, as a placeholder: "`g` stands for a value of any type, so it is a placeholder and not an input. Define `g` with REFUSE instead of assuming it."
+
+[ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
+
 ---
 
 <a id="lint-export-untyped-given"></a>
@@ -1254,3 +1276,131 @@ GIVEN n IS A NUMBER
 GIVETH A BOOLEAN
 `is it positive` MEANS n > 0
 ```
+
+---
+
+<a id="check-export-assume-reached"></a>
+
+### An @export that reaches an ASSUME it cannot be given
+
+**Warning:**
+
+```
+`scaled again` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
+An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN.
+```
+
+When the `ASSUME` is further away, the first line names the functions in order: "through `middle`, then `inner`".
+When the exported function itself reads an `ASSUME` that an imported file declares, the first line says "it reads the ASSUME `rate`, which an imported module declares".
+
+**What you wrote:**
+
+```l4
+ASSUME rate IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled` n MEANS n TIMES rate
+
+@export Scaled again
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled again` n MEANS `scaled` n
+```
+
+**What went wrong:** a request gives values only to the `ASSUME`s that the exported rule's own body reads, from its own file.
+`scaled` is another rule, so it gets no value for `rate`, and would stop with "I needed to know the value of … but it is an assumed term".
+The same holds for an `ASSUME` that an imported file declares, and for a rule that reads an `ASSUME` itself and also through another rule.
+So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks and runs, and the deploy leaves the rule out and deploys the file's other rules.
+
+**How to fix it:** Pass the value in as a `GIVEN`, to the exported rule and to each rule between it and the place that needs the value:
+
+```l4
+GIVEN n IS A NUMBER
+      rate IS A NUMBER
+GIVETH A NUMBER
+`scaled` n rate MEANS n TIMES rate
+
+@export Scaled again
+GIVEN n IS A NUMBER
+      rate IS A NUMBER
+GIVETH A NUMBER
+`scaled again` n rate MEANS `scaled` n rate
+```
+
+If a `GIVEN` of the type of the `ASSUME` would be refused too, the second line of the warning says what to do instead.
+For an `ASSUME` that is a function, whether its type is `FUNCTION FROM … TO …` or it takes inputs of its own, it says to define it:
+
+```
+`apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
+An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+```
+
+A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+Write the function out where you now assume it, and the rule deploys:
+
+```l4
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`the test` n MEANS n > 0
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`passes` n MEANS `the test` n
+
+@export Apply the test
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`apply it` n MEANS `passes` n
+```
+
+For the other kinds of `ASSUME`, the second line ends like this:
+
+- An `EVENT`, a `DEONTIC`, or a record with a function in a field: the reason, then "Define `r` with a DECIDE or MEANS instead of assuming it."
+- A type that is itself assumed, or a type variable: the reason, then "Give `c` a type that can be sent, and pass it in as a GIVEN."
+- A placeholder that stands for a value of any type: "`TBD` stands for a value of any type, so it is a placeholder and not an input. Define `TBD` with REFUSE instead of assuming it."
+
+[ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
+
+Or remove the `@export`, if the rule is not meant to be published.
+
+---
+
+<a id="check-export-assume-untyped-input"></a>
+
+### An @export that reads an ASSUME with no written type
+
+**Warning:**
+
+```
+`add the rate` cannot be deployed, because it reads the ASSUME `rate`, which has no written type.
+A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `rate` IS A <type>.
+```
+
+**What you wrote:**
+
+```l4
+ASSUME rate
+
+@export Add the rate
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`add the rate` n MEANS n PLUS rate
+```
+
+**What went wrong:** `@export` publishes each `ASSUME` that the exported rule reads as an input, and a request supplies it.
+`rate` has no type after `IS A` and no `GIVETH` above it, so nothing says what to send for it, and the rule could not use what a request sends.
+So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks, and the deploy leaves the rule out and deploys the file's other rules.
+
+**How to fix it:** Write the type:
+
+```l4
+ASSUME rate IS A NUMBER
+
+@export Add the rate
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`add the rate` n MEANS n PLUS rate
+```
+
+If the rule applies the `ASSUME` to something, as in `rate n`, the `ASSUME` is a function, and the warning is [the one for an input of function type](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).

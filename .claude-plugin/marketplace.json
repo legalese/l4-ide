@@ -18,7 +18,7 @@
         "ref": "main"
       },
       "description": "L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "author": {
         "name": "Legalese",
         "email": "hello@legalese.com"

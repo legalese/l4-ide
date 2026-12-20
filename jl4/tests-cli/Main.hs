@@ -1982,7 +1982,7 @@ spec bin = do
   -- its result. Unlike an erroring row it does NOT stop the batch (the row
   -- after it is still processed, with no -c) and does not make the command
   -- fail.
-  describe "l4 batch on a row that refuses" $
+  describe "l4 batch on a row that refuses" $ do
     it "gives a refusing batch row the status refused, its reason under its result, and still processes the next row" $ do
       Output code sout _ <-
         runL4 bin ["batch", fixtureDir </> "refuse-batch.l4", "--inputs", fixtureDir </> "refuse-batch.json"]
@@ -2004,6 +2004,43 @@ spec bin = do
               Right v | Just (Array outs) <- objField v "output" -> length outs `shouldBe` 1
               other -> expectationFailure ("Expected a row with a list of outputs, got " ++ show other)
         other -> expectationFailure ("Expected 2 rows, got " ++ show (length other))
+
+    -- The prelude's TBD is a REFUSE: a rule that reads it, itself or through a
+    -- helper, answers a row that does not reach it, and refuses a row that does,
+    -- with the prelude's reason.
+    it "answers a row that avoids the prelude's TBD, and refuses one that reaches it, in the rule's own body or through a helper" $
+      withSystemTempDirectory "l4-batch-tbd" \dir -> do
+        let file = dir </> "tbd.l4"
+            rows = dir </> "rows.json"
+            reason = "\"refused\":{\"reason\":\"TBD: this rule has not been written yet\"}"
+        writeFile file $ unlines
+          [ "IMPORT prelude"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft through a helper"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft via` n MEANS `pending` n"
+          ]
+        writeFile rows "[{\"n\":5},{\"n\":0}]"
+        forM_ ["draft", "draft via"] \entry -> do
+          Output code sout _ <- runL4 bin ["batch", file, "-e", entry, "--inputs", rows]
+          code `shouldBe` ExitSuccess
+          case filter (not . null) (lines sout) of
+            [answeredRow, refusedRow] -> do
+              answeredRow `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+              answeredRow `shouldSatisfy` ("\"result\":5" `isInfixOf`)
+              refusedRow `shouldSatisfy` ("\"status\":\"refused\"" `isInfixOf`)
+              refusedRow `shouldSatisfy` (reason `isInfixOf`)
+            other -> expectationFailure ("Expected 2 rows for " ++ entry ++ ", got " ++ show (length other))
 
   -- The REPL says a refusal is one, with its reason, where it would say
   -- "Error:" for an evaluation that raised: for an expression, for the same
@@ -5398,8 +5435,8 @@ spec bin = do
       map (takeWhile (/= ']')) rows `shouldBe` ["  [chosen", "  [shadowed"]
       length (filter ("prelude.l4" `isInfixOf`) rows) `shouldBe` 1
 
-    -- Two rules resolve every IMPORT: the one that collects parser hints
-    -- (GetMixfixRegistry) and the one that collects typecheck dependencies
+    -- Two rules resolve every IMPORT: the one that builds the import graph
+    -- (GetImportEdges) and the one that collects typecheck dependencies
     -- (GetImports). Each used to log "Module not found" at Warning, so one
     -- mistake printed two warnings, and both landed in `--json` diagnostics.
     it "warns once about an unresolved import, not once per rule that resolves it" $ do
@@ -5419,11 +5456,10 @@ spec bin = do
       occurrences warning checkJson `shouldBe` 1
       Output _ runJson _ <- runIn ["run", "--json", "importer.l4"]
       occurrences warning runJson `shouldBe` 1
-      -- Positive control: `l4 ast` never typechecks, so the rule that collects
-      -- dependencies never runs and the parser-hint rule is the only one that
-      -- tells you. One warning must not become none.
+      -- `l4 ast` only parses, and a parse reads no import, so it says
+      -- nothing about one.
       Output _ _ astErr <- runIn ["ast", "importer.l4"]
-      occurrences warning astErr `shouldBe` 1
+      occurrences warning astErr `shouldBe` 0
       removePathForcibly work
 
   Prove.spec bin

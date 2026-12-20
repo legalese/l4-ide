@@ -12,6 +12,10 @@ import {
 import type { McpOAuthManager } from './mcp-oauth.js'
 import type { LocalMcpServer, McpServerSource } from '../cloud/mcp-transfer.js'
 import { notificationText } from '../cloud/notification-text.js'
+import {
+  PREINSTALLED_MCP_SERVERS,
+  addPreinstalled,
+} from './mcp-preinstalled.js'
 
 /**
  * MCP servers for the Legalese AI sidebar.
@@ -41,6 +45,10 @@ import { notificationText } from '../cloud/notification-text.js'
  * in and now needs a new sign-in. The settings UI shows states only,
  * pushed through {@link onDidChange}.
  *
+ * Preinstalled servers ({@link PREINSTALLED_MCP_SERVERS}) are added
+ * to our list once, switched on; after that they are the user's like
+ * any other.
+ *
  * The built-in "L4 Rules" proxy is excluded from the catalog — its
  * tools already reach the model via the `l4-rules__` path and it has
  * its own permission row.
@@ -63,6 +71,10 @@ const DISABLED_TOOLS_SETTING = 'legaleseAi.mcp.disabledTools'
 
 /** globalState key holding OUR server list. */
 const OWN_SERVERS_MEMENTO_KEY = 'legaleseAi.mcp.ownServers'
+
+/** globalState key: the preinstalled servers added to our list once
+ *  already (so a removed one isn't added again). */
+const PREINSTALLED_MEMENTO_KEY = 'legaleseAi.mcp.preinstalledAdded'
 
 /** mcp.json keys owned by our own local L4 proxy (see McpProxy). */
 const BUILTIN_SERVER_KEYS = new Set(['L4 Rules', 'l4-rules', 'l4-tools'])
@@ -176,6 +188,8 @@ export class VsCodeMcpTools implements ToolProvider, McpServerSource {
    *  have changed. */
   readonly onDidChange = this.changed.event
   private readonly configSub: vscode.Disposable
+  /** Adding the preinstalled servers, once, before the first start. */
+  private readonly preinstalled: Promise<void>
 
   constructor(
     /** VS Code per-user data dir containing `mcp.json` — the import
@@ -193,6 +207,7 @@ export class VsCodeMcpTools implements ToolProvider, McpServerSource {
     this.configSub = vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('legaleseAi.mcp')) this.changed.fire()
     })
+    this.preinstalled = this.addPreinstalledServers()
   }
 
   dispose(): void {
@@ -215,6 +230,32 @@ export class VsCodeMcpTools implements ToolProvider, McpServerSource {
     next: Record<string, McpServerEntry>
   ): Promise<void> {
     await this.memento.update(OWN_SERVERS_MEMENTO_KEY, next)
+  }
+
+  /** Add the preinstalled servers this list hasn't had yet. */
+  private async addPreinstalledServers(): Promise<void> {
+    try {
+      const offered = this.memento.get<string[]>(PREINSTALLED_MEMENTO_KEY) ?? []
+      const next = addPreinstalled<McpServerEntry>(
+        this.ownServers(),
+        offered,
+        PREINSTALLED_MCP_SERVERS
+      )
+      if (next.added.length) {
+        await this.saveOwnServers(next.own)
+        this.logger.info(
+          `vscode-mcp: added preinstalled ${next.added.map((n) => `"${n}"`).join(', ')}`
+        )
+        this.changed.fire()
+      }
+      if (next.offered.length !== offered.length) {
+        await this.memento.update(PREINSTALLED_MEMENTO_KEY, next.offered)
+      }
+    } catch (err) {
+      this.logger.warn(
+        `vscode-mcp: adding preinstalled servers failed: ${err instanceof Error ? err.message : String(err)}`
+      )
+    }
   }
 
   // ── Master switch ─────────────────────────────────────────────────
@@ -252,6 +293,7 @@ export class VsCodeMcpTools implements ToolProvider, McpServerSource {
    * interactive OAuth sign-in.
    */
   async autoStart(): Promise<void> {
+    await this.preinstalled
     if (!this.isAiUsable()) return
     if (!this.allEnabled()) return
     const disabled = getDisabledServers()

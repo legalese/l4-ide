@@ -397,7 +397,7 @@ DECIDE `meets charity test` IF ...
 
 ## Debugging
 
-When something doesn't work, read the first error, fix it, and check again: one error often causes several more. Common causes are a misspelled name or a type with no `DECLARE`, a field access passed to a function without parentheses (`count (x's field)`, not `count x's field`), an `IF` condition that is not a `BOOLEAN`, a call with too few arguments for its `GIVEN`, and fields not aligned under `HAS`. [Fix errors](../../tutorials/getting-started/debugging-type-errors.md) goes through each kind of error message and how to fix it.
+When something doesn't work, read the first error, fix it, and check again: one error often causes several more. Common causes are a misspelled name or a type with no `DECLARE`, an `IF` condition that is not a `BOOLEAN`, a call with too few arguments for its `GIVEN`, and fields not aligned under `HAS`. [Fix errors](../../tutorials/getting-started/debugging-type-errors.md) goes through each kind of error message and how to fix it.
 
 ---
 

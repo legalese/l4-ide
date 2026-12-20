@@ -20,7 +20,7 @@ import Base
 import L4.Annotation (getAnno)
 import L4.Lexer (LangTag (..), PosToken, execLexer)
 import L4.Nlg (simpleLinearizer)
-import L4.Parser (execProgramParserWithHintPass, redundantLangEnRanges)
+import L4.Parser (execProgramParser, redundantLangEnRanges)
 import L4.Parser.ResolveAnnotation (Warning (..), WithSpan (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), SrcSpan (..))
 import L4.Syntax
@@ -60,11 +60,11 @@ selectedFor wanted lang m =
 parsed :: Text -> IO (Module Name, [Warning])
 parsed src = do
   let uri = toNormalizedUri (Uri "file:///nlg-multiplicity-spec")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure ("fixture source failed to parse: " <> show errs)
       error "unreachable"
-    Right (m, _hints, ws) -> pure (m, ws)
+    Right (m, ws) -> pure (m, ws)
 
 -- | The tokens of a source text, which is what the `@lang en` hint reads.
 lexed :: Text -> IO [PosToken]

@@ -1,0 +1,16 @@
+-- Inside the scope of a name that a WHERE binds, a word of a rule defined
+-- further out that is spelled like that name is that name, here
+-- `the latest day`. So the line under the WHERE is no call of the rule, and
+-- the error says which name hides which word. Rename the name to call the
+-- rule there.
+GIVEN n IS A NUMBER, s IS A NUMBER
+GIVETH A NUMBER
+`the latest day` n `days before` s MEANS s MINUS n
+
+GIVEN s IS A NUMBER
+GIVETH A NUMBER
+`the whole call` s MEANS `the latest day`
+  WHERE
+    `the latest day` MEANS `the latest day` 3 `days before` s
+
+#EVAL `the whole call` 10

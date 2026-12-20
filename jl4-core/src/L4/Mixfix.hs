@@ -20,7 +20,7 @@ data MixfixPatternToken
     -- ^ A keyword part of the function name (e.g., "is eligible for")
   | MixfixParam RawName
     -- ^ A parameter slot, with the original parameter name for documentation
-  deriving stock (Show, Eq, Generic)
+  deriving stock (Show, Eq, Ord, Generic)
   deriving anyclass (NFData)
 
 -- | Information about a mixfix function pattern.

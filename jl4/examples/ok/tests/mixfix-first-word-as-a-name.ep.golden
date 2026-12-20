@@ -1,8 +1,8 @@
--- A word that only ever begins a mixfix rule, such as `the latest day` below,
--- cannot follow an operand in a call of that rule. After an operand it is a
--- name like any other, so a name spelled the same way, defined under a WHERE
--- or by a LET, can be passed to a function (smucclaw/l4-ide#1127). It was
--- read as a postfix use of the rule on the function.
+-- A name defined under a WHERE or by a LET is that name in its scope, even
+-- when it is spelled like the first word of a mixfix rule, here
+-- `the latest day`, so it can be passed to a function (smucclaw/l4-ide#1127).
+-- It was read as a postfix use of the rule on the function. Outside that
+-- scope, the word is the rule's.
 § `First words`
 
 GIVEN n IS A NUMBER, s IS A NUMBER
@@ -17,7 +17,7 @@ GIVEN s IS A NUMBER
 GIVETH A NUMBER
 `under a where` s MEANS `inc` `the latest day`
   WHERE
-    `the latest day` MEANS `the latest day` 3 `days before` s
+    `the latest day` MEANS s MINUS 2
 
 GIVEN s IS A NUMBER
 GIVETH A NUMBER
@@ -25,6 +25,6 @@ GIVETH A NUMBER
   LET `the latest day` BE s MINUS 3
   IN `inc` `the latest day` PLUS 1
 
-#EVAL `under a where` 10                             -- 8
+#EVAL `under a where` 10                             -- 9
 #EVAL `under a let` 10                               -- 9
 #EVAL `inc` (`the latest day` 3 `days before` 10)    -- 8

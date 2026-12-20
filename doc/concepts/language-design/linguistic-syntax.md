@@ -29,7 +29,7 @@ In most programming languages, the equivalent would be dot notation: `person.age
 
 The Saxon genitive, by contrast, is immediately legible to anyone who reads English. A lawyer reviewing L4 code sees "the contract's buyer's name" and understands it without explanation. This is not a cosmetic choice -- it directly serves the goal of making L4 code reviewable by domain experts who are not programmers.
 
-**Technical detail:** The `'s` operator chains naturally, just as it does in English. `company's ceo's name` accesses the `name` field of the `ceo` field of the `company` record. When used as an argument to a function, wrap in parentheses: `f (record's field)`.
+**Technical detail:** The `'s` operator chains naturally, just as it does in English. `company's ceo's name` accesses the `name` field of the `ceo` field of the `company` record. It can be passed to a function as it is: `count charity's governors`.
 
 For the full syntax specification, see [Genitive](../../reference/syntax/README.md#genitive) in the syntax reference.
 
