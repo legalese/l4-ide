@@ -467,6 +467,10 @@ data LState = LState
     -- ^ the facts about day numbers that the term being lowered relies on,
     -- newest first, for the scope it is in (the goal, or the body of one rule):
     -- see 'recordFact'
+  , lsCautious  :: !Bool
+    -- ^ a constructor was given a field that may raise, so some 'def' may
+    -- say a record raises where L4, which reads only the fields it needs,
+    -- gives a value ('Term'); read by 'lowerAtoms' (from main's #938)
   }
 
 -- | A definition unfolded to a @define-fun@: its symbol, its definedness
@@ -591,7 +595,7 @@ uninhabitedTypes ts = [ u | u <- Map.keys ts, not (Set.member u (grow Set.empty)
     _ -> True
 
 emptyState :: LState
-emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False []
+emptyState = LState Map.empty Map.empty [] Map.empty [] Map.empty [] [] Nothing Set.empty 0 0 0 Map.empty Map.empty False False False False Map.empty Map.empty Map.empty [] Map.empty Set.empty False [] False
 
 -- | A backstop, not the way a large rule is handled: the most work one
 -- obligation may take to write down (counted in expressions lowered, and, for
@@ -699,7 +703,17 @@ data AtomSpace = AtomSpace
     -- are what 'sampleValues' draws candidates from. Its commands are unused.
   , asScript :: [Bool] -> Text
     -- ^ the script whose models realise this combination of the atoms'
-    -- truth values, every atom defined: @unsat@ means no input does
+    -- truth values, every atom defined: @unsat@ means no input does, unless
+    -- 'asCautious'
+  , asCautious :: !Bool
+    -- ^ some atom's definedness is read cautiously (a record built with a
+    -- field that may raise, read as raising whole), so an @unsat@ of
+    -- 'asScript' may rule out an input L4 gives a value at; 'asUnguarded'
+    -- does not (from main's #938)
+  , asUnguarded :: [Bool] -> Text
+    -- ^ 'asScript' without its definedness: @unsat@ means no input realises
+    -- the combination, whatever raises, and a model may be an input at which
+    -- an atom raises
   }
 
 -- | What 'lowerAtoms' may read of dates. Neither reads a day number.
@@ -736,21 +750,29 @@ lowerAtoms env dates params written = do
   -- the types that hold a date and are chosen by the solver must not contain
   -- themselves: what makes a date a real one is written once for each of them
   _ <- wfPlan st
+  -- A type that contains itself and has no other form, and a script past the
+  -- size limit, are refused here as 'lowerObligation' refuses them (from
+  -- main's #938).
+  case uninhabitedTypes st.lsTypes of
+    [] -> pure ()
+    _ : _ -> Left "out of fragment: a type that contains itself and has no other form"
   case duplicateDeclarations (preamble st) of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
   let free = reverse st.lsFree
-      script bs =
-        renderScript $
-          preamble st
-          <> wellFormed st
-          <> [ SList [Atom "assert", sAnd (map (.def) ts)] ]
-          <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
-          <> [ SList [Atom "check-sat"]
-             , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+      commands defined bs =
+        preamble st
+        <> wellFormed st
+        <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
+        <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
+        <> [ SList [Atom "check-sat"]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
+  when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
   pure AtomSpace
     { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) (Set.toList st.lsDateLits)
-    , asScript = script
+    , asScript = renderScript . commands True
+    , asCautious = st.lsCautious
+    , asUnguarded = renderScript . commands False
     }
  where
   go atoms = do
@@ -2403,6 +2425,7 @@ lowerApp env cx r args
           refuse ("out of fragment: `" <> nameOf c <> "` applied to fields of the wrong type")
         -- building a record never raises; reading a field raises only if that
         -- field's own expression does
+        when (any ((/= tru) . (.def)) ts) $ modify \st -> st { lsCautious = True }
         pure (TermF (sApp cd.cdSymbol (map (.val) ts)) (sAnd (map (.def) ts)) srt'
                     tru (Just (cd.cdSymbol, map (.def) ts)))
       _ -> refuse ("out of fragment: the constructor `" <> nameOf c <> "`")
@@ -2543,9 +2566,16 @@ lowerApp env cx r args
         case (wholeLiteral td.val, wholeLiteral tm.val, wholeLiteral ty.val) of
           (Just dn, Just mn, Just yn) -> modify \st -> st { lsDateLits = Set.insert (dn, mn, yn) st.lsDateLits }
           _ -> pure ()
-        -- it raises unless all three are whole numbers that make a date
+        -- it raises unless all three are whole numbers that make a date; three whole literals that make
+        -- one are defined, which is what 'validDate' says of them as the script's 'validFn' does, so that a
+        -- record that holds a date written out is not read cautiously ('lsCautious') for the sake of a
+        -- date that is there
+        let written = (,,) <$> wholeLiteral td.val <*> wholeLiteral tm.val <*> wholeLiteral ty.val
+            real = case written of
+              Just (dn, mn, yn) -> validDate dn mn yn && all ((== tru) . (.def)) [td, tm, ty]
+              Nothing -> False
         pure (term (SList [Atom dateMake, td.val, tm.val, ty.val])
-                   (sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
+                   (if real then tru else sAnd [td.def, tm.def, ty.def, SList [Atom validFn, td.val, tm.val, ty.val]]) SDate)
     | [x] <- args, Just field <- lookup u [ (TC.dateDayUnique, dayField), (TC.dateMonthUnique, monthField), (TC.dateYearUnique, yearField) ] = do
         useDates
         t <- lowerExpr env cx x >>= asSort env SDate

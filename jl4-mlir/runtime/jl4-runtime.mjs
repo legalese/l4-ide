@@ -2292,8 +2292,12 @@ function renderActiveDeonticExpr(expr, args, meta, _givenParams, kind) {
 
 // Pretty-print a DeonticContract subtree as L4 source text — used
 // to render the residual contract on the "a OF b, c" line of a
-// deontic 'TraceResponse'. Mirrors L4's body layout (one clause per
-// line, HENCE / LEST inline at the start of the cascading clause).
+// deontic 'TraceResponse'. Lays the clauses out one per line, HENCE / LEST
+// inline at the start of the cascading clause, as L4's printer laid out an
+// obligation's own clauses before it printed a result on a single line
+// (smucclaw/l4-ide#1164); a nested obligation is not aligned under its PARTY,
+// as the printer aligns it. jl4-service prints a result on one line now, so
+// this text does not match its text for the same contract.
 // 'deadline' override carries through if the simulator computed a
 // remaining-time number (otherwise the original WITHIN literal).
 function renderContractAsSource(c, deadlineOverride) {

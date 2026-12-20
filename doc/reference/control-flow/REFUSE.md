@@ -148,6 +148,8 @@ different reason than `BECAUSE` named. An expression that RAISES is reported as 
 refusal — an error is not a refusal, and conflating them would destroy the distinction the
 directive exists to test.
 
+When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a non-zero code, as it does for any failed `#ASSERT`.
+
 ## What each surface prints
 
 | surface               | a refusal shows up as                                                                                                                                                                        |

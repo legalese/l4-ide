@@ -15,7 +15,9 @@
     running = false,
     waiting = false,
     action,
+    archived = false,
     onStop,
+    onArchive,
     onDelete,
     onRename,
   }: {
@@ -28,17 +30,27 @@
     waiting?: boolean
     /** To the left of the menu: a cloud session's Clone / Sync. */
     action?: Snippet
+    /** In the history's Archived sessions. */
+    archived?: boolean
     onStop?: () => void
+    /** Archive (true) or bring back (false); without it, no menu item
+     *  (a conversation not saved yet). */
+    onArchive?: (archived: boolean) => void
     onDelete: () => void
     /** Rename; without it the name can't be edited. */
     onRename?: (title: string) => void
   } = $props()
 
-  // The ⋯ menu: Stop session (cloud), Delete conversation.
+  // The ⋯ menu: Stop session (cloud), Archive / Unarchive session,
+  // Delete session.
   let menuOpen = $state(false)
   function stopSession(): void {
     menuOpen = false
     onStop?.()
+  }
+  function archiveConversation(): void {
+    menuOpen = false
+    onArchive?.(!archived)
   }
   function deleteConversation(): void {
     menuOpen = false
@@ -51,6 +63,9 @@
       cloud?.state === 'waiting' ||
       cloud?.state === 'starting'
   )
+  // A conversation that runs can't be archived or deleted (as in the
+  // history): stop it first. Unarchiving is always fine.
+  const busy = $derived(live || running || waiting)
   // A new cloud session is "starting" until it runs (its title comes
   // with the start); then its name.
   const heading = $derived(
@@ -59,7 +74,7 @@
         cloud.progress === 'uploading' ||
         cloud.progress === 'starting')
       ? 'Cloud session starting…'
-      : title || (cloud ? 'Cloud session' : 'New conversation')
+      : title || (cloud ? 'Cloud session' : 'New session')
   )
   // The menu waits until a cloud session is known (while loading).
   const ready = $derived(!cloud || (!cloud.loading && !!cloud.sessionId))
@@ -134,7 +149,7 @@
         bind:this={input}
         bind:value={draft}
         maxlength="80"
-        aria-label="Conversation name"
+        aria-label="Session name"
         onkeydown={(e) => {
           if (e.key === 'Enter') finishRename(true)
           else if (e.key === 'Escape') {
@@ -161,7 +176,7 @@
         <button
           type="button"
           class="dots"
-          aria-label="Conversation actions"
+          aria-label="Session actions"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onclick={(e) => {
@@ -181,8 +196,31 @@
                 onclick={stopSession}>Stop session</button
               >
             {/if}
-            <button role="menuitem" class="danger" onclick={deleteConversation}
-              >Delete conversation</button
+            {#if onArchive}
+              <button
+                role="menuitem"
+                disabled={busy && !archived}
+                title={busy && !archived
+                  ? cloud
+                    ? 'Stop the session before archiving it'
+                    : 'Stop the turn before archiving it'
+                  : archived
+                    ? 'Back to Active sessions'
+                    : 'Move to Archived sessions'}
+                onclick={archiveConversation}
+                >{archived ? 'Unarchive session' : 'Archive session'}</button
+              >
+            {/if}
+            <button
+              role="menuitem"
+              class="danger"
+              disabled={busy}
+              title={busy
+                ? cloud
+                  ? 'Stop the session before deleting it'
+                  : 'Stop the turn before deleting it'
+                : undefined}
+              onclick={deleteConversation}>Delete session</button
             >
           </div>
         {/if}

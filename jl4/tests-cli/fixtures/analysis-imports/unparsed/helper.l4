@@ -1,0 +1,4 @@
+-- Does not parse: the PLUS has nothing after it.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`double of` x MEANS x TIMES 2 PLUS

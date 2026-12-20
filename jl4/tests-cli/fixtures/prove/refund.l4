@@ -1,0 +1,12 @@
+-- refund-example.l4
+-- A refund of nine tenths of the price paid.
+
+ASSUME `the price paid` IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A NUMBER
+`refund for` price MEANS price TIMES 0.9
+
+#ASSERT `refund for` `the price paid` AT MOST `the price paid`
+
+#ASSERT `the price paid` AT LEAST 0 IMPLIES `refund for` `the price paid` AT MOST `the price paid`

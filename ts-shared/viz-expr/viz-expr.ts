@@ -117,6 +117,13 @@ export interface FunDecl extends IRNode {
   readonly name: Name
   readonly params: readonly Name[] // TODO: Will worry about adding type info later
   readonly body: IRExpr
+  /** The DECIDE's head as written, its arguments in place (`a \`is before\` b`),
+   *  on one line; an input only the GIVEN names follows as `OF input`. Absent from older
+   *  servers. */
+  readonly head?: string
+  /** The line the DECIDE starts on (its GIVEN, when it has one), from 1. Absent from older
+   *  servers. */
+  readonly line?: number
 }
 
 /** The Ladder graph visualizer focuses on boolean formulas. */
@@ -130,6 +137,7 @@ export type IRExpr =
   | FalseE
   | App
   | InertE
+  | Consider
 
 /* Thanks to Andres for pointing out that an n-ary representation would be better for the arguments for And / Or.
 It's one of those things that seems obvious in retrospect; to quote
@@ -163,8 +171,7 @@ export interface Not extends IRNode {
 }
 
 /**
- * Material implication — the SEAM between a rule's scope and its requirement
- * (ladder DESIGN §25).
+ * Material implication — the SEAM between a rule's scope and its requirement.
  *
  * Emphatically NOT sugar for `Not scope Or requirement`. That expansion is
  * truth-functionally perfect and shape-destroying: it discards the scope /
@@ -181,8 +188,8 @@ export interface Implies extends IRNode {
   readonly $type: 'Implies'
   readonly scope: IRExpr
   readonly requirement: IRExpr
-  /** The connective AS THE DRAFTER WROTE IT: `'IMPLIES'` or `'=>'`. §17's argument
-   *  for inert prose, applied to the operator — the picture does not get to invent
+  /** The connective AS THE DRAFTER WROTE IT: `'IMPLIES'` or `'=>'`. Like prose,
+   *  the operator is shown as written — the picture does not get to invent
    *  a register the source did not use. (Never `'MUST'`: there is no constitutive
    *  MUST in L4. MUST is regulative, and the ladder does not draw those.) */
   readonly seam: string
@@ -196,8 +203,9 @@ export interface App extends IRNode {
   readonly atomId: string
   /** The called rule's body with this call's actual arguments substituted (beta reduction).
    *
-   *  jl4-lsp sends the field only when the client asks: `l4.visualize`'s fourth argument
-   *  `{"expandCalls": true}` (`decodeVisualiseArgs`, jl4-lsp/src/LSP/L4/Actions.hs).
+   *  The editor's drawing can have it: jl4-lsp's `l4.visualize` sends it for a call of a
+   *  boolean rule of the module (which drawings carry it is decided in jl4-lsp/src/LSP/L4/);
+   *  the service's query plan does not.
    *  This is the CONTRACT the server meets: it must translate the expansion in the
    *  CALLER's context, so its atomIds are in the caller's namespace and a leaf that IS one
    *  of the caller's own leaves carries that leaf's atomId; it must give every node an id fresh across the whole FunDecl (ladder-core's
@@ -207,6 +215,50 @@ export interface App extends IRNode {
    *  before. See `UBoolVar.expansion`. */
   readonly expansion?: IRExpr
 }
+
+/**
+ * A CONSIDER (or an IF / BRANCH chain) whose every result is a BOOLEAN, drawn as a switch:
+ * one lane per arm, in source order, and the first arm that matches wins.
+ *
+ * Each arm is one way the scrutinee can turn out. A `Pattern` arm is a WHEN, an `Otherwise`
+ * arm is OTHERWISE or ELSE, and a `Condition` arm is an IF or BRANCH test, whose condition
+ * is a ladder of its own. An arm that the reader answers directly carries a `name` (its
+ * Unique, so the evaluator can bind it like any other atom) and an `atomId` (so the query
+ * plan can take it as a binding): "the scrutinee is this case". A `Condition` arm has
+ * neither, because its condition's own atoms are what gets answered.
+ *
+ * The arms of one CONSIDER exclude each other: exactly one of them is taken. That is why it
+ * is a node of its own and not an OR of ANDs, which would let two cases hold at once.
+ */
+export interface Consider extends IRNode {
+  readonly $type: 'Consider'
+  /** What is looked at, as written: `worker's employment type`. */
+  readonly scrutinee: string
+  readonly arms: readonly ConsiderArm[]
+  /** Cases with no WHEN and no OTHERWISE, from the exhaustiveness check. Evaluation would
+   *  stop on any of them, so they never make the CONSIDER true. */
+  readonly missing: readonly string[]
+}
+
+export interface ConsiderArm {
+  readonly id: IRId
+  /** The lane's proposition ("the scrutinee is this case"), or null for a `Condition` arm. */
+  readonly name: Name | null
+  /** Stable id for the lane's proposition, as for `UBoolVar.atomId`; null for a `Condition` arm. */
+  readonly atomId: string | null
+  readonly guard: ConsiderGuard
+  /** Names the pattern introduces, e.g. `c` in `WHEN JUST c`. */
+  readonly binds: readonly string[]
+  /** For OTHERWISE / ELSE: the cases it stands for, when the scrutinee's type is known. */
+  readonly covers: readonly string[]
+  /** The lane's result: a BOOLEAN expression (TRUE and FALSE included). */
+  readonly body: IRExpr
+}
+
+export type ConsiderGuard =
+  | { readonly $type: 'Pattern'; readonly pattern: string }
+  | { readonly $type: 'Otherwise'; readonly keyword: string }
+  | { readonly $type: 'Condition'; readonly condition: IRExpr }
 
 /** For the original Viz / IRExpr (as opposed to the values that the frontend evaluator uses) */
 export type UBoolValue = Schema.Schema.Type<typeof UBoolValue>
@@ -246,7 +298,8 @@ export const IRExpr = Schema.Union(
   Schema.suspend((): Schema.Schema<TrueE> => TrueE),
   Schema.suspend((): Schema.Schema<FalseE> => FalseE),
   Schema.suspend((): Schema.Schema<App> => App),
-  Schema.suspend((): Schema.Schema<InertE> => InertE)
+  Schema.suspend((): Schema.Schema<InertE> => InertE),
+  Schema.suspend((): Schema.Schema<Consider> => Consider)
 ).annotations({ identifier: 'IRExpr' })
 
 export const App = Schema.Struct({
@@ -283,6 +336,8 @@ export const FunDecl = Schema.Struct({
   name: Name,
   params: Schema.Array(Name),
   body: IRExpr,
+  head: Schema.optional(Schema.String),
+  line: Schema.optional(Schema.Number),
 }).annotations({ identifier: 'FunDecl' })
 
 export const And = Schema.Struct({
@@ -311,6 +366,43 @@ export const Implies = Schema.Struct({
   seam: Schema.String,
 }).annotations({ identifier: 'Implies' })
 
+export const ConsiderGuard: Schema.Schema<ConsiderGuard> = Schema.Union(
+  Schema.Struct({ $type: Schema.tag('Pattern'), pattern: Schema.String }),
+  Schema.Struct({ $type: Schema.tag('Otherwise'), keyword: Schema.String }),
+  Schema.Struct({
+    $type: Schema.tag('Condition'),
+    condition: Schema.suspend((): Schema.Schema<IRExpr> => IRExpr),
+  })
+).annotations({ identifier: 'ConsiderGuard' })
+
+export const ConsiderArm: Schema.Schema<ConsiderArm> = Schema.Struct({
+  id: IRId,
+  name: Schema.NullOr(Name),
+  atomId: Schema.NullOr(Schema.String),
+  guard: ConsiderGuard,
+  binds: Schema.Array(Schema.String),
+  covers: Schema.Array(Schema.String),
+  body: Schema.suspend((): Schema.Schema<IRExpr> => IRExpr),
+}).annotations({ identifier: 'ConsiderArm' })
+
+export const Consider: Schema.Schema<Consider> = Schema.Struct({
+  $type: Schema.tag('Consider'),
+  id: IRId,
+  scrutinee: Schema.String,
+  arms: Schema.Array(ConsiderArm),
+  missing: Schema.Array(Schema.String),
+}).annotations({ identifier: 'Consider' })
+
+/** Every sub-expression a `Consider` holds, conditions first within each arm. */
+export function considerChildren(e: Consider): IRExpr[] {
+  const out: IRExpr[] = []
+  for (const arm of e.arms) {
+    if (arm.guard.$type === 'Condition') out.push(arm.guard.condition)
+    out.push(arm.body)
+  }
+  return out
+}
+
 export const BoolValue = Schema.Union(
   Schema.Literal('FalseV'),
   Schema.Literal('TrueV')
@@ -328,7 +420,7 @@ export const UBoolVar: Schema.Schema<UBoolVar> = Schema.Struct({
   /**
    * The atom's BOOLEAN `TYPICALLY` default, if it refers to a boolean binder
    * that declared one (`TRUE`/`FALSE`); otherwise `null`/absent. Populated by
-   * the Haskell ladder builder. A rebuttable presumption (§22): drives both the
+   * the Haskell ladder builder. A rebuttable presumption: drives both the
    * tentative rendering and the question-ordering prior. Only boolean binders
    * contribute — a numeric/string `TYPICALLY` is never a probability over a
    * derived comparison, so it never appears here. See `typicallyBridge`.
@@ -389,6 +481,9 @@ export type RenderAsLadderInfo = Schema.Schema.Type<typeof RenderAsLadderInfo>
 export const RenderAsLadderInfo = Schema.Struct({
   verDocId: VersionedDocId,
   funDecl: FunDecl,
+  /** Whether the other "Simplified" setting would draw the rule differently, when the
+   *  server has checked. The editor offers the switch only then. */
+  simplifies: Schema.optional(Schema.Boolean),
 }).annotations({ identifier: 'RenderAsLadderInfo' })
 
 /*************************
@@ -420,6 +515,17 @@ function maxNodeId(e: IRExpr): number {
       )
     case 'UBoolVar':
       return e.expansion ? Math.max(e.id.id, maxNodeId(e.expansion)) : e.id.id
+    case 'Consider':
+      return e.arms.reduce(
+        (m, arm) =>
+          Math.max(
+            m,
+            arm.id.id,
+            maxNodeId(arm.body),
+            arm.guard.$type === 'Condition' ? maxNodeId(arm.guard.condition) : 0
+          ),
+        e.id.id
+      )
     default:
       return e.id.id
   }
@@ -431,7 +537,7 @@ function maxNodeId(e: IRExpr): number {
  * This is a LOSSY rewrite, and deliberately so — it is the escape hatch for
  * consumers that have no seam of their own and must render or compile something
  * anyway (chiefly the original ladder visualizer, whose LIR predates `Implies`).
- * What it loses is precisely what DESIGN §25 is about: after this runs, a rule that
+ * What it loses is precisely what the seam is for: after this runs, a rule that
  * never reached the case and a rule the case satisfies are the same TRUE, and no
  * downstream picture can tell them apart. If you are drawing, prefer the seam.
  *
@@ -469,6 +575,18 @@ export function expandImplies(expr: IRExpr): IRExpr {
           : { ...e, args: e.args.map(go) }
       case 'UBoolVar':
         return e.expansion ? { ...e, expansion: go(e.expansion) } : e
+      case 'Consider':
+        return {
+          ...e,
+          arms: e.arms.map((arm) => ({
+            ...arm,
+            guard:
+              arm.guard.$type === 'Condition'
+                ? { ...arm.guard, condition: go(arm.guard.condition) }
+                : arm.guard,
+            body: go(arm.body),
+          })),
+        }
       default:
         return e
     }
@@ -549,6 +667,9 @@ export function typicallyBridge(expr: IRExpr): TypicallyMaps {
       case 'And':
       case 'Or':
         e.args.forEach(go)
+        return
+      case 'Consider':
+        considerChildren(e).forEach(go)
         return
       // App / TrueE / FalseE / InertE carry no atom prior; App is an opaque
       // leaf atom (its args are not decision-query variables).

@@ -114,6 +114,7 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Skeleton
     L4.Annotation
     L4.Blawx.IR
     L4.Blawx.Lower
@@ -317,6 +318,7 @@ test-suite jl4-core-test
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
+    ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec
     LibraryNlgSpec
@@ -384,6 +386,7 @@ test-suite jl4-core-test
     JsonDecodeCostSpec
     SafetySpec
     TypicallyExportSpec
+    NegationAsFailureSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

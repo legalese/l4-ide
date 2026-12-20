@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 module MixfixParserSpec (spec) where
@@ -6,6 +7,7 @@ import Base hiding (listToMaybe)
 import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
+import L4.Lexer (PError (..))
 import L4.Parser (buildMixfixHintRegistry, execProgramParserWithHintPass)
 import L4.Parser.MixfixRegistry (hasMixfixHints, isKnownMixfixKeyword, shadowMixfixWords)
 import L4.Syntax (AppForm (..), Decide (..), Expr (..), Module (..), Name, RawName (..), Section (..), TopDecl (..), pattern Var, rawName, rawNameToText)
@@ -79,6 +81,19 @@ spec =
             -- puts the parser in its permissive mode
             hasMixfixHints (shadowMixfixWords [NormalName "the day", NormalName "days before"] registry) `shouldBe` True
             buildMixfixHintRegistry moduleAst `shouldBe` registry
+    -- A keyword whose rules take different numbers of inputs after it takes
+    -- one, as every keyword did before inputs in a row, so a call that gives
+    -- it more fails at the next. The error names the rules, so that the
+    -- drafter can see why.
+    it "names the rules that disagree on how many inputs follow a keyword" $ do
+      let uri = toNormalizedUri (Uri "file:///mixfix-input-counts-spec")
+      case execProgramParserWithHintPass uri inputCountsFixture of
+        Right _ -> expectationFailure "parsed a call that gives `within` two inputs"
+        Left errs -> do
+          let message = foldMap (.message) errs
+          message `shouldSatisfy` T.isInfixOf "The rules with `within` take different numbers of inputs after it:"
+          message `shouldSatisfy` T.isInfixOf "x `within` low\n"
+          message `shouldSatisfy` T.isInfixOf "x `within` low high\n"
 
     describe "exact-print round-trip (issue #918)" $ do
       -- `l4 format` is exactprint of the parsed AST, so exactprint must be
@@ -321,4 +336,20 @@ multilineFixture =
     , "  payee"
     , "  `to settle`"
     , "  ledger"
+    ]
+
+-- | Two rules with `within`, which take one input after it and two, and a call
+-- that gives it two.
+inputCountsFixture :: T.Text
+inputCountsFixture =
+  T.unlines
+    [ "GIVEN x IS A NUMBER, low IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "x `within` low MEANS x >= low"
+    , ""
+    , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "x `within` low high MEANS x >= low AND x <= high"
+    , ""
+    , "#EVAL 5 `within` 1 10"
     ]
