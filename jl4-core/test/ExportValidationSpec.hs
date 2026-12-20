@@ -73,6 +73,7 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
     ExportInput n -> Just (nameToText (getActual n))
     ExportAssumedInput n -> Just (nameToText (getActual n))
     ExportAssumedAbstract n -> Just (nameToText (getActual n))
+    ExportAssumedPlaceholder n -> Just (nameToText (getActual n))
     ExportResult -> Nothing
 
 -- | The messages of every error (not warning) the type check gives a snippet.
@@ -1182,7 +1183,11 @@ spec = do
               ]
             ]
 
-      describe "an ASSUME that a type GIVEN quantifies" $ do
+      -- An ASSUME whose whole type is a type variable that it quantifies itself
+      -- stands for a value of any type, as the prelude's TBD did before it was
+      -- a REFUSE. No input has every type, so it is not told to be passed in or
+      -- to be given a type: it is a placeholder, and is told to be a REFUSE.
+      describe "an ASSUME that stands for a value of any type" $ do
         let tbd1 =
               [ "GIVEN a IS A TYPE"
               , "GIVETH a"
@@ -1213,11 +1218,14 @@ spec = do
                 , "via n MEANS helperT n"
                 ])
             wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            placeholder name = "`" <> name <> "` stands for a value of any type, so it is a placeholder and not an input. Define `" <> name <> "` with REFUSE instead of assuming it."
+            supply = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; "
 
-        it "is refused for its type, not as a function, whether the type is in a GIVETH or after IS A" $ do
+        it "is told to be a REFUSE when the exported rule reads it, whether the type is in a GIVETH or after IS A" $ do
           let refusal name =
                 [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
-                  , "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+                  , placeholder name
                   ]
                 ]
           wordsOf (readsIt "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
@@ -1225,14 +1233,86 @@ spec = do
           fmap (map exportErrorCode) (exportProblems (readsIt "TBD1" tbd1)) `shouldBe` Right ["check/export-unsupported-type"]
           fmap (map exportErrorCode) (exportProblems (readsIt "TBD2" tbd2)) `shouldBe` Right ["check/export-unsupported-type"]
 
-        it "gets the reason for its type, and not the advice for a function, when a helper reads it" $ do
+        it "is told to be a REFUSE when a helper reads it" $ do
           let refusal name =
                 [ [ "`via` cannot be deployed, because it reaches the ASSUME `" <> name <> "` through `helperT`."
-                  , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `a`. Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
+                  , supply <> placeholder name
                   ]
                 ]
           wordsOf (viaHelper "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
           wordsOf (viaHelper "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+          kindsOf (exportProblems (viaHelper "TBD1" tbd1)) `shouldBe` Right [Just AssumedPlaceholder]
+
+        it "is told to be a REFUSE when it holds for all types" $ do
+          let src = Text.unlines
+                [ "ASSUME anything IS FOR ALL a AN a"
+                , ""
+                , "@export Read"
+                , "GIVETH A NUMBER"
+                , "`read it` MEANS 1 + anything"
+                ]
+          fmap (map (drop 1 . prettyExportError)) (exportProblems src) `shouldBe` Right [[placeholder "anything"]]
+
+        -- A project that has its own copy of a prelude from before TBD was a
+        -- REFUSE imports this TBD. The module here is not called prelude,
+        -- because the prelude that comes with L4 is found before a module of
+        -- the VFS with that name; what the check sees is the same.
+        it "is told to be a REFUSE when it is the TBD of an older prelude, read directly or through a helper" $ do
+          let oldPrelude = Text.unlines
+                [ "-- polymorphic placeholder"
+                , "GIVEN"
+                , "  a IS A TYPE"
+                , "GIVETH AN a"
+                , "ASSUME TBD"
+                ]
+              src = Text.unlines
+                [ "IMPORT oldprelude"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+                , ""
+                , "@export Draft"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft` n MEANS `pending` n"
+                , ""
+                , "@export Draft it directly"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft it directly` n MEANS IF n > 0 THEN n ELSE TBD"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("oldprelude", oldPrelude)]) src) `shouldBe` Right
+            [ [ "`draft` cannot be deployed, because it reaches the ASSUME `TBD` through `pending`."
+              , supply <> placeholder "TBD"
+              ]
+            , [ "`draft it directly` cannot be deployed, because it reads the ASSUME `TBD`, which an imported module declares."
+              , supply <> placeholder "TBD"
+              ]
+            ]
+
+        it "as a control, is not a placeholder when its type only mentions the variable" $ do
+          let src = Text.unlines
+                [ "GIVEN a IS A TYPE"
+                , "ASSUME xs IS A LIST OF a"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperT n MEANS"
+                , "  CONSIDER xs"
+                , "  WHEN EMPTY THEN n"
+                , "  WHEN y FOLLOWED BY ys THEN 0"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helperT n"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `xs` through `helperT`."
+              , supply <> "it cannot take `xs` as an input, because it is a list whose elements are each of the type `a`. Give `xs` a type that can be sent, and pass it in as a GIVEN."
+              ]
+            ]
 
         it "is not left out of the inputs as a function is" $ do
           let src = Text.unlines (tbd1 ++ [""] ++ tbd2)

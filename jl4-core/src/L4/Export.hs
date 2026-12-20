@@ -533,6 +533,10 @@ data ExportSite
     -- abstract ('hasAbstractType'): defining it needs another ASSUME, so it is not
     -- told to be defined.
     ExportAssumedAbstract Resolved
+  | -- | An ASSUME that the body reads and that stands for a value of any type
+    -- ('isPlaceholder'), as the prelude's TBD did before it was a REFUSE: it is
+    -- told to be defined with a REFUSE.
+    ExportAssumedPlaceholder Resolved
   | ExportResult
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -566,13 +570,17 @@ data ExportError
 -- DECIDE or MEANS, when one would be refused and a value of its type can be
 -- written:
 --
+-- * 'AssumedPlaceholder': it stands for a value of any type ('isPlaceholder'),
+--   as the prelude's TBD did before it was a REFUSE. No input has every type,
+--   so it is not passed in: the advice is to define it with a REFUSE. This is
+--   looked at before anything else.
 -- * 'AssumedAbstract': its type is abstract ('hasAbstractType'): it mentions,
 --   anywhere, a type variable that its own signature quantifies
---   (@GIVEN a IS A TYPE@ above @ASSUME TBD1@) or a type that is itself assumed
---   (@ASSUME Colour IS A TYPE@ above @ASSUME c IS A Colour@), whichever reason
---   the type has first. No value of such a type can be written, so defining the
---   ASSUME needs another ASSUME: the advice is to give it a type that can be
---   sent, and then to pass it in. This is looked at first.
+--   (@GIVEN a IS A TYPE@ above @ASSUME xs IS A LIST OF a@) or a type that is
+--   itself assumed (@ASSUME Colour IS A TYPE@ above @ASSUME c IS A Colour@),
+--   whichever reason the type has first. No value of such a type can be written,
+--   so defining the ASSUME needs another ASSUME: the advice is to give it a type
+--   that can be sent, and then to pass it in. This is looked at next.
 -- * 'AssumedFunction': the ASSUME is a function. It takes inputs of its own
 --   ('assumeTakesInputs'), or its type has a function in it, behind a synonym or
 --   inside a @MAYBE OF@ too: the written type ('assumeType'), or for an ASSUME
@@ -596,6 +604,8 @@ data AssumeKind
     AssumedUnsendable Unsendable
   | -- | Its type is abstract: why.
     AssumedAbstract Unsendable
+  | -- | It stands for a value of any type.
+    AssumedPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -651,6 +661,7 @@ exportErrorCode = \case
       ExportInput _ -> "check/export-function-input"
       ExportAssumedInput _ -> "check/export-function-input"
       ExportAssumedAbstract _ -> "check/export-function-input"
+      ExportAssumedPlaceholder _ -> "check/export-function-input"
       ExportResult -> "check/export-function-result"
     UDeontic -> "check/export-deontic-type"
     UPolymorphic _ -> "check/export-unsupported-type"
@@ -669,8 +680,10 @@ isNotWorkedOut = \case
 
 -- | Is the type of an ASSUME abstract: does it mention, anywhere, a type variable
 -- that the ASSUME's own signature quantifies (@GIVEN a IS A TYPE@ above
--- @ASSUME TBD1@, @ASSUME TBD2 IS AN a@), or a type that the module or an import
--- assumes (@ASSUME Colour IS A TYPE@, @ASSUME T x IS A TYPE@)? No value of such a
+-- @ASSUME xs IS A LIST OF a@), or a type that the module or an import assumes
+-- (@ASSUME Colour IS A TYPE@, @ASSUME T x IS A TYPE@)? An ASSUME whose whole
+-- type is such a variable is a placeholder ('isPlaceholder'), which is looked
+-- at first. No value of such a
 -- type can be written, so an ASSUME that mentions one is not told to be defined,
 -- which only moves the refusal on to the ASSUME that the definition needs,
 -- whichever reason the type has first: a record with a function in one field and
@@ -702,6 +715,20 @@ hasAbstractType env assumedTypes (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _
     EnumDecl _ constructors -> or [go seen t | MkConDecl _ _ fields <- constructors, MkTypedName _ _ t _ <- fields]
     RecordDecl _ _ fields -> or [go seen t | MkTypedName _ _ t _ <- fields]
 
+-- | Does an ASSUME stand for a value of any type: is its whole type a type
+-- variable that it quantifies itself, and does it take no inputs? So it was
+-- with the prelude's TBD before it was a REFUSE (@GIVEN a IS A TYPE@,
+-- @GIVETH AN a@, @ASSUME TBD@), and so it is with @ASSUME x IS FOR ALL a AN a@.
+-- No input has every type, so such an ASSUME is a placeholder for what is not
+-- written yet, and not an input: it is told to be defined with a REFUSE, which
+-- lets the rule deploy and answer wherever it does not reach it.
+isPlaceholder :: Assume Resolved -> Bool
+isPlaceholder assume@(MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _) _ _) =
+  not (assumeTakesInputs assume) && case assumeType assume of
+    Just (TyApp _ v []) -> getUnique v `elem` [getUnique n | MkOptionallyTypedName _ n (Just Type{}) <- given]
+    Just (Forall _ vs (TyApp _ v [])) -> getUnique v `elem` map getUnique vs
+    _ -> False
+
 prettyExportError :: ExportError -> [Text]
 prettyExportError = \case
   ExportUnsendable _ fn site why ->
@@ -715,6 +742,7 @@ prettyExportError = \case
         -- first, which is the hint for a type that is not known.
         ExportAssumedInput n -> "Define " <> quoted n <> " with a DECIDE or MEANS instead of assuming it."
         ExportAssumedAbstract _ -> unsendableHint (UUnknownType "")
+        ExportAssumedPlaceholder n -> placeholderAdvice n
         _ -> unsendableHint why
     ]
   ExportUntypedGiven _ fn input ->
@@ -745,9 +773,14 @@ prettyExportError = \case
           assumeSupply <> "; it cannot take " <> quoted assume
             <> " as an input, because it is " <> unsendableWhat why <> ". Give "
             <> quoted assume <> " a type that can be sent, and pass it in as a GIVEN."
+        AssumedPlaceholder ->
+          assumeSupply <> "; " <> placeholderAdvice assume
     ]
  where
   quoted r = "`" <> resolvedToText r <> "`"
+  placeholderAdvice n =
+    quoted n <> " stands for a value of any type, so it is a placeholder and not an input. Define "
+      <> quoted n <> " with REFUSE instead of assuming it."
   -- What the first clause of the advice says, and it is true of each way that
   -- an ASSUME is reached: only through another rule; by the body and through
   -- another rule; and by the body, from an imported file. A request gives the
@@ -758,6 +791,7 @@ prettyExportError = \case
     ExportInput n -> "input " <> quoted n
     ExportAssumedInput n -> "input " <> quoted n
     ExportAssumedAbstract n -> "input " <> quoted n
+    ExportAssumedPlaceholder n -> "input " <> quoted n
     ExportResult -> "result"
 
 -- | Is this the type of a contract rule's result: a DEONTIC itself (or
@@ -957,6 +991,7 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
   assumeKind assume
+    | isPlaceholder assume = AssumedPlaceholder
     | Just ty <- adviceType, Left why <- jsonShape envOfRule ty, not (isUnresolved why)
     , hasAbstractType envOfRule assumedTypes assume ty = AssumedAbstract why
     | assumeTakesInputs assume || maybe False (isFunctionTypeExpanded synonyms) adviceType = AssumedFunction
@@ -973,13 +1008,16 @@ checkOneExport env assumes rules allAssumes synonyms decide@(MkDecide _ tySig@(M
     _ -> []
   -- The types that the module and its imports assume.
   assumedTypes = Set.fromList [getUnique n | MkAssume _ _ (MkAppForm _ n _ _) (Just Type{}) <- Map.elems allAssumes]
-  -- An ASSUME that the body reads is to be defined, unless its type is abstract
-  -- ('hasAbstractType'), and then it is to be given a type that can be sent.
+  -- An ASSUME that the body reads is to be defined, unless it is a placeholder
+  -- ('isPlaceholder'), and then it is to be defined with a REFUSE, or its type is
+  -- abstract ('hasAbstractType'), and then it is to be given a type that can be
+  -- sent.
   unsendableAssumed assume paramName ty = case jsonShape envOfRule ty of
     Left why | not (isUnresolved why) ->
       [ExportUnsendable exportAt fnName (assumedSite assume paramName ty) why]
     _ -> []
   assumedSite assume paramName ty
+    | isPlaceholder assume = ExportAssumedPlaceholder paramName
     | hasAbstractType envOfRule assumedTypes assume ty = ExportAssumedAbstract paramName
     | otherwise = ExportAssumedInput paramName
   -- An ASSUME with no written type that the body reads is refused: the service
