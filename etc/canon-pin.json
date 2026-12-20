@@ -200,12 +200,19 @@
     "BACK ON COMMONS MAIN, 2026-12-16. The same re-bless went onto commons main as one",
     "commit, 1beb4111b, whose regcf golden is byte-identical to the branch's, and the pin",
     "is that commit (--ref main). No blessed directory differs between 51f9b4005 and",
-    "1beb4111b, so the mirror did not change."
+    "1beb4111b, so the mirror did not change.",
+    "",
+    "NOT LABELS BRACKETED, 2026-12-20 (SET-OPERATORS-SPEC section 18.4.2, Q2 re-ruled): commons",
+    "aae615a8d wrote every string label after NOT as NOT (\"label\" ... x), and ab0c729e8",
+    "re-blessed regcf-denovo.ep.golden, the one golden that moved (it is the source text).",
+    "Seven lines of us/regcf/cleanroom/regcf-denovo.l4 changed; its parsed tree, l4 run",
+    "output and l4 nlg output are unchanged (unstable cd9a20f). No other blessed",
+    "directory differs between 1beb4111b and ab0c729e8. Pin on commons main (--ref main)."
   ],
   "repo": "legalese/commons",
-  "sha": "1beb4111b81c75a15c11d811f9b5225abde231b8",
+  "sha": "ab0c729e8e765eebf7bb736c474131b841b589b7",
   "ref": "main",
-  "pinned": "2026-12-16",
+  "pinned": "2026-12-20",
   "blessed": [
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",
