@@ -5,12 +5,12 @@ module Compiler (
 ) where
 
 import qualified Backend.Jl4 as Jl4
-import Backend.Jl4 (ModuleContext, buildCompiledFromShared, typecheckAndEvalBundle)
+import Backend.Jl4 (ModuleContext, buildCompiledFromShared, isOutOfScope, typecheckAndEvalBundle)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import Backend.Api (EvalBackend (..), FunctionDeclaration (..))
 import Shared (sanitizePropertyName, validateNoSanitizationCollisions)
 import L4.FunctionSchema (Parameters (..), Parameter (..), typeToParameter, uncheckedParameter, declaresFromModule)
-import L4.TypeCheck.Types (CheckErrorWithContext (..), CheckError (..), Severity (..))
+import L4.TypeCheck.Types (CheckErrorWithContext (..), Severity (..))
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
 import L4.Viz.Lanes (missingCasesFrom)
 import Types
@@ -159,7 +159,7 @@ compileBundle logger deployId sources = do
       results <- forM l4Files $ \(filepath, content) ->
         case Map.lookup filepath tcMap of
           Just (Just tcResult) ->
-            processTypecheckedFile logger deployId filepath content moduleContext tcResult evalMap
+            processTypecheckedFile logger deployId filepath content moduleContext unresolved tcResult evalMap
           _ -> do
             -- No result at all: the file did not parse, or did not get as far
             -- as being checked. The reason is in what the session reported.
@@ -249,10 +249,11 @@ processTypecheckedFile
   -> FilePath
   -> Text  -- ^ source content
   -> ModuleContext
+  -> [(FilePath, Text)]  -- ^ The bundle's IMPORTs that resolve to nothing: (importing file, module)
   -> Rules.TypeCheckResult
   -> Map FilePath EvalEnv.Environment  -- ^ Import environments from shared session
   -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport]))
-processTypecheckedFile logger deployId filepath content moduleContext
+processTypecheckedFile logger deployId filepath content moduleContext unresolved
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors}
   evalMap = do
     let allExports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
@@ -293,7 +294,9 @@ processTypecheckedFile logger deployId filepath content moduleContext
         -- tolerate OutOfScopeError for a name an expression reads: it's
         -- repurposed by extractImplicitAssumeParams to derive implicit ASSUME
         -- parameters, so a clean model with implicit ASSUMEs legitimately
-        -- carries those. An undeclared TYPE name (the same error, with the type
+        -- carries those. A call that reaches such a name is answered with a
+        -- plain error that names it and its file ('Jl4.notInScopeAnswer'). An
+        -- undeclared TYPE name (the same error, with the type
         -- TYPE) is never that, and blocks. Anything else at SError severity
         -- (e.g. AmbiguousTermError, IncorrectArgsNumberApp) means the module
         -- didn't typecheck — compiling it anyway yields a garbage schema with
@@ -347,6 +350,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
               , Jl4.sharedAllDeclares = Map.elems allDeclares
               , Jl4.sharedDependencies = map (.module') (Rules.transitiveDependencies tcResult)
               , Jl4.sharedMissingCases = missingCasesFrom (tcResult.infos <> tcErrors)
+              , Jl4.sharedUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
               }
 
         fns <- forM exports $ \export -> do
@@ -471,17 +475,6 @@ toDecl fn =
       | (long, param) <- Map.toList fn.parameters.parameterMap
       , Just alias <- [param.parameterAlias]
       ]
-
--- | An OutOfScopeError for a name that an expression reads is not a
--- deploy-blocking error: it's how the type checker reports references the
--- compiler turns into implicit ASSUME parameters (see
--- 'extractImplicitAssumeParams'). One whose type is TYPE is a type name that
--- nothing declares, which is genuine and blocks, as does every other
--- SError-severity kind.
-isOutOfScope :: CheckError -> Bool
-isOutOfScope (OutOfScopeError _ Type{}) = False
-isOutOfScope OutOfScopeError{}          = True
-isOutOfScope _                          = False
 
 -- | Collect all DECLARE entries from a TypeCheckResult and its transitive imports.
 --
