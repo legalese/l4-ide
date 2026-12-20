@@ -96,6 +96,53 @@ spec =
             hasMixfixHints (shadowMixfixWords [NormalName "the day", NormalName "days before"] registry) `shouldBe` True
             buildMixfixHintRegistry moduleAst `shouldBe` registry
 
+    describe "calls that mixfix rules in scope used to break (issue #1127)" $ do
+      it "reads the input of a word that ends its line from the next line" $
+        case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///mixfix-line-break-spec")) lineBreakFixture of
+          Left errs -> expectationFailure $ "Parser failed with: " <> show errs
+          Right (moduleAst, _hints, _warnings) -> do
+            body <- expectBodyIn "apply" moduleAst
+            case body of
+              App _ funcName [Var _ leftName, _] -> do
+                rawNameText funcName `shouldBe` "years after"
+                rawNameText leftName `shouldBe` "three"
+              _ -> expectationFailure $ "Expected `years after` with two inputs but got: " <> show body
+
+      it "ends a call with the word a rule ends with, not a postfix call on the last input" $
+        case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///mixfix-closing-word-spec")) closingWordFixture of
+          Left errs -> expectationFailure $ "Parser failed with: " <> show errs
+          Right (moduleAst, _hints, _warnings) -> do
+            body <- expectBodyIn "later" moduleAst
+            case body of
+              App _ funcName [Var _ startName, _, Var _ closingName] -> do
+                rawNameText funcName `shouldBe` "plus"
+                rawNameText startName `shouldBe` "the start"
+                rawNameText closingName `shouldBe` "days"
+              _ -> expectationFailure $ "Expected `plus` with its inputs and `days` but got: " <> show body
+
+      it "reads a name between two operands as a call of it, beside a mixfix rule" $
+        case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///mixfix-infix-name-spec")) infixNameFixture of
+          Left errs -> expectationFailure $ "Parser failed with: " <> show errs
+          Right (moduleAst, _hints, _warnings) -> do
+            body <- expectBodyIn "cube" moduleAst
+            case body of
+              App _ funcName [_, _] -> rawNameText funcName `shouldBe` "EXPONENT"
+              _ -> expectationFailure $ "Expected EXPONENT with two inputs but got: " <> show body
+
+      it "reads a word that only begins rules as a name after a function" $
+        case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///mixfix-first-word-spec")) firstWordFixture of
+          Left errs -> expectationFailure $ "Parser failed with: " <> show errs
+          Right (moduleAst, _hints, _warnings) -> do
+            body <- expectBodyIn "nextDay" moduleAst
+            case body of
+              Where _ (App _ funcName [Var _ argName]) _ -> do
+                rawNameText funcName `shouldBe` "inc"
+                rawNameText argName `shouldBe` "the latest day"
+              _ -> expectationFailure $ "Expected `inc` applied to the name but got: " <> show body
+
+      it "round-trips the four shapes" $
+        for_ [lineBreakFixture, closingWordFixture, infixNameFixture, firstWordFixture] roundTrips
+
     describe "exact-print round-trip (issue #918)" $ do
       -- `l4 format` is exactprint of the parsed AST, so exactprint must be
       -- the identity on source text. Before the fix, infix mixfix call
@@ -199,6 +246,66 @@ inputWordFixture =
     , "`twice` `the day` MEANS `inc` `the day`"
     , ""
     , "seven MEANS `the day` 3 `days before` 10"
+    ]
+
+-- | A word at the end of a line, and its input on the next.
+lineBreakFixture :: T.Text
+lineBreakFixture =
+  T.unlines
+    [ "GIVEN n IS A NUMBER, d IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "n `years after` d MEANS n PLUS d"
+    , ""
+    , "three MEANS 3"
+    , ""
+    , "GIVEN q IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "apply q MEANS"
+    , "    three `years after`"
+    , "        (q PLUS 1)"
+    ]
+
+-- | A rule that ends with a word, and a call of it.
+closingWordFixture :: T.Text
+closingWordFixture =
+  T.unlines
+    [ "GIVEN `the day` IS A NUMBER, n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`the day` `plus` n `days` MEANS `the day` PLUS n"
+    , ""
+    , "GIVEN `the start` IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "later `the start` MEANS `the start` `plus` 28 `days`"
+    ]
+
+-- | A built-in function written between its inputs, beside a mixfix rule.
+infixNameFixture :: T.Text
+infixNameFixture =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `plus` b MEANS a PLUS b"
+    , ""
+    , "cube MEANS 2 EXPONENT 3"
+    ]
+
+-- | A name defined under a WHERE, spelled like the first word of a rule.
+firstWordFixture :: T.Text
+firstWordFixture =
+  T.unlines
+    [ "GIVEN n IS A NUMBER, s IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`the latest day` n `days before` s MEANS s MINUS n"
+    , ""
+    , "GIVEN n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`inc` n MEANS n PLUS 1"
+    , ""
+    , "GIVEN s IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "nextDay s MEANS `inc` `the latest day`"
+    , "  WHERE"
+    , "    `the latest day` MEANS `the latest day` 3 `days before` s"
     ]
 
 -- | 'expectBody', for a module whose rules may sit under a section.

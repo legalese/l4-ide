@@ -101,6 +101,7 @@ Comprehensive documentation completed:
 6. **Type-directed resolution**: Types help select correct function at call sites
 7. **Leverages existing scanning**: Multi-pass infrastructure already in place
 8. **A rule's own inputs shadow mixfix words in its body** (smucclaw/l4-ide#1076, ported from unstable for #1127): inside a rule, each of its clauses, and a rule under a `WHERE`, a name that is one of the rule's `GIVEN` inputs is that input. The parser reads the body with those names in `shadowedWords` of its `MixfixHintRegistry`. Not covered: names bound by a section `GIVEN`, a `LET`, a `GIVEN ... YIELD` function or a `CONSIDER` pattern.
+9. **Mixfix rules in scope do not change how other calls parse** (#1127): a word that only ever begins its rules, coming after no input in any of them (`followsAnInput`), is a name like any other after an operand, so a `WHERE` or `LET` name spelled like it can be passed to a function; a word that no rule ends with takes its input from the next line, right of where the call starts; a word that a rule with more than one word ends with ends the call it follows (``d `plus` n `days` ``); and a name between two operands on one line is a call of it (`2 EXPONENT 3`), as it is in a file with no mixfix rule.
 
 ## Key Insights from Discussion
 

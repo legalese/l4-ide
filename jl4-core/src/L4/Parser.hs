@@ -2503,7 +2503,8 @@ regularPostfixOperator =
 -- 'postfixOrInfix' and 'genitiveAhead'.
 mixfixPostfixOpWith :: (Int -> Parser ()) -> ExprLineInfo -> Parser (Expr Name -> Expr Name)
 mixfixPostfixOpWith notFollowedByOperand exprLineInfo = hidden $ try $ do
-  (eN, sameLine) <- mixfixPostfixHead exprLineInfo
+  (eN, sameLine, isWord) <- mixfixPostfixHead exprLineInfo
+  guard isWord
   unless sameLine $ do
     nextAfterKeyword <- optional (lookAhead (spaceOrAnnotations *> anySingle))
     let allowsPostfixNewline =
@@ -2520,9 +2521,17 @@ mixfixPostfixOpWith notFollowedByOperand exprLineInfo = hidden $ try $ do
   pure $ \l -> App (fixAnnoSrcRange $ mkAnno [AnnoHole Nothing] <> mkHoleAnnoFor l <> op) funcName [l]
 
 -- | The guards of a mixfix postfix operator, and its keyword, with whether
--- the keyword is on the line where its argument ends. 'mixfixPostfixOpWith'
--- and 'infixAhead' both start here, and must agree on it.
-mixfixPostfixHead :: ExprLineInfo -> Parser (Epa Name, Bool)
+-- the keyword is on the line where its argument ends, and whether it is a
+-- word that can follow an input in a rule in scope ('followsAnInput'; always,
+-- when no rule is in scope: then the parser cannot tell). 'mixfixPostfixOpWith', 'infixAhead' and
+-- 'closingKeyword' all start here, and must agree on it.
+--
+-- A name that is no word of a rule in scope is still read as infix when its
+-- operand follows it on its line ('infixAhead'): @2 EXPONENT 3@ calls
+-- @EXPONENT@ with 2 and 3. That reading must not depend on whether some
+-- unrelated rule in scope, or in a file imported, is a mixfix rule; it used to
+-- (smucclaw\/l4-ide#1127).
+mixfixPostfixHead :: ExprLineInfo -> Parser (Epa Name, Bool, Bool)
 mixfixPostfixHead exprLineInfo = do
   hints <- asks (.mixfixHints)
   let allowNextLine = hasMixfixHints hints
@@ -2540,9 +2549,8 @@ mixfixPostfixHead exprLineInfo = do
     (spacedToken (#_TIdentifiers % #_TQuoted) "mixfix postfix operator"
      <|> spacedToken (#_TIdentifiers % #_TIdentifier) "postfix identifier")
   let candidateRaw = rawName eN.payload
-  when (hasMixfixHints hints) $
-    guard (isKnownMixfixKeyword candidateRaw hints)
-  pure (eN, sameLine)
+      isWord = not (hasMixfixHints hints) || followsAnInput candidateRaw hints
+  pure (eN, sameLine, isWord)
 
 opToken :: TokenType -> Parser Anno
 opToken t =
@@ -2623,22 +2631,75 @@ postfixOrInfix callColumn a = do
   mAhead <- optional (infixAhead callColumn (postfixLineInfo a))
   case mAhead of
     Just ahead -> pure (a, Just ahead)
+    Nothing -> (, Nothing) <$> postfixStep a
+
+-- | At most one postfix operator after an operand, when no infix keyword
+-- follows it ('postfixOrInfix').
+postfixStep :: Expr Name -> Parser (Expr Name)
+postfixStep = postfixAfter (mixfixPostfixOpWith (\ _ -> pure ())) regularPostfixOperator
+
+-- | 'postfixOrInfix' on the last input after a keyword of a mixfix call, with
+-- one more reading before the postfix one: a word that ends a rule
+-- ('closingKeyword') ends the call. Then the input comes back followed by
+-- the word's marker, as a later keyword's marker follows its inputs in the
+-- call ('pairToArgs'): @start `plus` 28 `days`@ is
+-- @App plus [start, 28, days]@, which the rule @d `plus` n `days`@ matches.
+-- Read as postfix, it was @App plus [start, App days [28]]@, which no rule
+-- matches, and the checker looked for a rule called @days@
+-- (smucclaw\/l4-ide#1127).
+postfixInfixOrClosing :: Maybe Int -> Expr Name -> Parser ([Expr Name], Maybe InfixAhead)
+postfixInfixOrClosing callColumn a = do
+  mAhead <- optional (infixAhead callColumn (postfixLineInfo a))
+  case mAhead of
+    Just ahead -> pure ([a], Just ahead)
     Nothing -> do
-      a' <- postfixAfter (mixfixPostfixOpWith (\ _ -> pure ())) regularPostfixOperator a
-      pure (a', Nothing)
+      mClosing <- optional (closingKeyword (postfixLineInfo a))
+      case mClosing of
+        Just kw -> pure ([a, App (mkSimpleEpaAnno kw) kw.payload []], Nothing)
+        Nothing -> (\ a' -> ([a'], Nothing)) <$> postfixStep a
+
+-- | A word that ends the mixfix call whose last input it follows
+-- ('closesMixfixCall'), on the line where that input ends. 'infixAhead' is
+-- tried first, so no operand follows the word on its line.
+closingKeyword :: ExprLineInfo -> Parser (Epa Name)
+closingKeyword exprLineInfo = hidden $ try $ do
+  (kw, sameLine, isWord) <- mixfixPostfixHead exprLineInfo
+  guard (sameLine && isWord)
+  hints <- asks (.mixfixHints)
+  guard (closesMixfixCall (rawName kw.payload) hints)
+  pure kw
 
 -- | A mixfix keyword on the line where the argument ends, and the base
 -- expression after it on that line.
+--
+-- The expression may start on a later line instead, right of the column the
+-- call starts at, as the inputs of a keyword may ('keywordInputs'), where the
+-- keyword is a word of a rule in scope and no rule in scope ends with it: then
+-- it cannot be a postfix operator, which is what it was read as before, and
+-- the expression on the next line was left over (smucclaw\/l4-ide#1127):
+--
+-- > three `years after`
+-- >     (q PLUS 1)
+--
+-- A name that is no word of a rule in scope needs its operand on its own line
+-- ('mixfixPostfixHead').
 --
 -- Like the look-ahead it replaces, it fails without consuming input or
 -- leaving hints: the keyword's guards are 'hidden', and every later failure
 -- happens past the keyword, so 'optional' discards it.
 infixAhead :: Maybe Int -> ExprLineInfo -> Parser InfixAhead
 infixAhead callColumn exprLineInfo = try $ do
-  (kw, sameLine) <- hidden (mixfixPostfixHead exprLineInfo)
+  (kw, sameLine, isWord) <- hidden (mixfixPostfixHead exprLineInfo)
   guard sameLine
+  hints <- asks (.mixfixHints)
   tok <- lookAhead anySingle
-  guard (tok.range.start.line == exprLineInfo.exprEndLine)
+  let onLaterLine =
+        isWord
+          && hasMixfixHints hints
+          && any (tok.range.start.column >) callColumn
+          && null (mixfixRulesEndingWith (rawName kw.payload) hints)
+          && startsKeywordInput hints tok.payload
+  guard (tok.range.start.line == exprLineInfo.exprEndLine || onLaterLine)
   operandLayout <- peekNextTokenLayout
   (inputs, operand) <- standingAside (keywordInputs callColumn kw)
   pure (MkInfixAhead kw operandLayout inputs operand)
@@ -2699,11 +2760,12 @@ keywordInputs callColumn kw = do
           Just l -> pos.line == l || any (pos.column >) callColumn
 
 -- | Can an input of a mixfix keyword ('keywordInput') start with this token?
--- A name that is a keyword of a rule in scope cannot: it is the next keyword.
+-- A name that is a keyword of a rule in scope, and can follow an input there
+-- ('followsAnInput'), cannot: it is the next keyword.
 startsKeywordInput :: MixfixHintRegistry -> TokenType -> Bool
 startsKeywordInput hints = \ case
-  TIdentifiers (TIdentifier t) -> not (isKnownMixfixKeyword (NormalName t) hints)
-  TIdentifiers (TQuoted t) -> not (isKnownMixfixKeyword (NormalName t) hints)
+  TIdentifiers (TIdentifier t) -> not (followsAnInput (NormalName t) hints)
+  TIdentifiers (TQuoted t) -> not (followsAnInput (NormalName t) hints)
   TLiterals _ -> True
   TSymbols TPOpen -> True
   _ -> False
@@ -2923,8 +2985,8 @@ mixfixChainExprNextLine nextLineOk = do
 
     afterInputs :: Maybe Int -> ExprLineInfo -> [Expr Name] -> Expr Name -> Parser ([Expr Name], ExprLineInfo, Maybe InfixAhead)
     afterInputs callColumn argLayout inputs operand = do
-      (arg, ahead) <- postfixOrInfix callColumn operand
-      pure (inputs <> [arg], advanceInfo argLayout arg, ahead)
+      (args, ahead) <- postfixInfixOrClosing callColumn operand
+      pure (inputs <> args, advanceInfo argLayout (fromMaybe operand (listToMaybe (reverse args))), ahead)
 
     -- Parse a mixfix keyword only if it's aligned with the specified anchor.
     -- Accepts both backticked names (`plus`) and bare identifiers (plus)
@@ -2940,7 +3002,7 @@ mixfixChainExprNextLine nextLineOk = do
         (spacedToken (#_TIdentifiers % #_TQuoted) "mixfix keyword"
          <|> spacedToken (#_TIdentifiers % #_TIdentifier) "infix identifier")
       when (hasMixfixHints hints) $
-        guard (isKnownMixfixKeyword (rawName kw.payload) hints)
+        guard (followsAnInput (rawName kw.payload) hints)
       pure kw
 
     -- Convert (keyword, exprs) pair to [Var keyword, expr, ...]
@@ -3188,7 +3250,9 @@ mixfixKeywordAhead hints line = do
     else do
       mName <- optional $ lookAhead (try name)
       case mName of
-        Just kwName -> pure (isKnownMixfixKeyword (rawName kwName) hints)
+        -- A word that only begins rules is an argument like any name
+        -- ('followsAnInput').
+        Just kwName -> pure (followsAnInput (rawName kwName) hints)
         Nothing -> pure False
 
 nameEndLine :: Name -> Maybe Int

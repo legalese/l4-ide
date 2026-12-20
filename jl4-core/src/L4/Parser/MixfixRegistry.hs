@@ -5,8 +5,11 @@ module L4.Parser.MixfixRegistry
   , buildMixfixHintRegistry
   , hasMixfixHints
   , isKnownMixfixKeyword
+  , followsAnInput
   , shadowMixfixWords
   , mixfixRulesWrittenAs
+  , mixfixRulesEndingWith
+  , closesMixfixCall
   , mixfixInputsAfter
   , mixfixInputCounts
   , showMixfixPattern
@@ -29,6 +32,10 @@ data MixfixHintRegistry = MkMixfixHintRegistry
     -- one after another right after it ('mixfixInputsAfter'). The parser
     -- asks this at every keyword it reads, so it is kept here rather than
     -- found by going through every rule.
+  , wordsAfterInputs :: Set RawName
+    -- ^ The words that come right after an input in some rule: @plus@ in
+    -- @a `plus` b@, and @days after@ in @the day n `days after` d@, but not
+    -- @the day@ ('followsAnInput').
   , shadowedWords :: Set RawName
     -- ^ Words of 'keywordUniverse' that the text being read does not take for
     -- mixfix words, because the rule around it has an input of that name
@@ -51,11 +58,12 @@ data MixfixHintRegistry = MkMixfixHintRegistry
 -- every one of them satisfies a test of the rule's value; the other readers
 -- ask only 'keywordUniverse' and 'inputsAfter', which is merged the same way.
 instance Semigroup MixfixHintRegistry where
-  MkMixfixHintRegistry m1 s1 i1 w1 <> MkMixfixHintRegistry m2 s2 i2 w2 =
+  MkMixfixHintRegistry m1 s1 i1 a1 w1 <> MkMixfixHintRegistry m2 s2 i2 a2 w2 =
     MkMixfixHintRegistry
       (Map.unionWith List.union m1 m2)
       (Set.union s1 s2)
       (Map.unionWith (Map.unionWith List.union) i1 i2)
+      (Set.union a1 a2)
       (Set.union w1 w2)
 
 instance Monoid MixfixHintRegistry where
@@ -63,7 +71,7 @@ instance Monoid MixfixHintRegistry where
 
 emptyMixfixHintRegistry :: MixfixHintRegistry
 emptyMixfixHintRegistry =
-  MkMixfixHintRegistry Map.empty Set.empty Map.empty Set.empty
+  MkMixfixHintRegistry Map.empty Set.empty Map.empty Set.empty Set.empty
 
 registerMixfixInfo :: MixfixInfo -> MixfixHintRegistry
 registerMixfixInfo info =
@@ -77,6 +85,10 @@ registerMixfixInfo info =
           [ (k, Map.singleton (length (takeWhile isInput rest)) [info])
           | MixfixKeyword k : rest <- List.tails info.pattern
           ])
+        (Set.fromList
+          [ k
+          | (MixfixParam _, MixfixKeyword k) <- zip info.pattern (drop 1 info.pattern)
+          ])
         Set.empty
   where
     isInput = \ case
@@ -89,6 +101,18 @@ hasMixfixHints hints = not (Set.null hints.keywordUniverse)
 isKnownMixfixKeyword :: RawName -> MixfixHintRegistry -> Bool
 isKnownMixfixKeyword kw hints =
   kw `Set.member` hints.keywordUniverse && kw `Set.notMember` hints.shadowedWords
+
+-- | Is this a word of a rule in scope that comes right after an input in some
+-- rule, as @plus@ does in @a `plus` b@? Only such a word can follow an operand
+-- in a call. A word that only ever begins its rules, as @the day@ begins
+-- @the day n `days after` d@, cannot: after an operand it is a name like any
+-- other, so @DATE_SERIAL `the day`@ applies @DATE_SERIAL@ to whatever
+-- @the day@ is there, an input or a name defined under a @WHERE@ or by a
+-- @LET@, and is not a postfix use of the rule on @DATE_SERIAL@
+-- (smucclaw\/l4-ide#1127).
+followsAnInput :: RawName -> MixfixHintRegistry -> Bool
+followsAnInput kw hints =
+  isKnownMixfixKeyword kw hints && kw `Set.member` hints.wordsAfterInputs
 
 -- | The registry as the body of a rule reads it, when the rule's own inputs
 -- have these names: a word that is the name of an input is that input there,
@@ -148,6 +172,30 @@ mixfixInputsAfter kw hints =
 -- another right after it: more than one count when they do not agree.
 mixfixInputCounts :: RawName -> MixfixHintRegistry -> Map Int [MixfixInfo]
 mixfixInputCounts kw hints = Map.findWithDefault Map.empty kw hints.inputsAfter
+
+-- | The rules in scope whose last word is this keyword, as @days@ is the last
+-- word of @d `plus` n `days`@.
+mixfixRulesEndingWith :: RawName -> MixfixHintRegistry -> [MixfixInfo]
+mixfixRulesEndingWith kw hints =
+  [ info
+  | info <- Map.findWithDefault [] 0 (mixfixInputCounts kw hints)
+  , endsWithKw info.pattern
+  ]
+  where
+    endsWithKw pat = case reverse pat of
+      MixfixKeyword k : _ -> k == kw
+      _ -> False
+
+-- | Does this keyword, met after the last input of a call, end that call? It
+-- does when it is a word of the rules in scope (and not an input of the rule
+-- being read, 'shadowMixfixWords') and some rule with more than one word ends
+-- with it: @days@ ends the call @start `plus` 28 `days`@ of the rule
+-- @d `plus` n `days`@. A rule whose only word is its last one, such as
+-- @n `squared`@, is a postfix operator and does not count.
+closesMixfixCall :: RawName -> MixfixHintRegistry -> Bool
+closesMixfixCall kw hints =
+  isKnownMixfixKeyword kw hints
+    && any (\ info -> length info.keywords > 1) (mixfixRulesEndingWith kw hints)
 
 -- | A rule's pattern as a drafter writes it, its inputs by the names its
 -- definition gave them and its keywords in backticks: @c `costs` n@.
