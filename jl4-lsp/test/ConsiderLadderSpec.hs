@@ -323,6 +323,51 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
         (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"])
       map fst3 lenses `shouldSatisfy` all (`notElem` ["Show deploy preview", "Wizard"])
 
+    -- The deploy leaves out an @export that reaches an ASSUME it cannot be
+    -- given, so no preview of it is offered: not one that reaches the ASSUME
+    -- through a rule of an imported file, which only the modules that the file
+    -- imports tell the check about, and not one that reaches it through a rule
+    -- of its own file. An @export that reads an ASSUME of its own file itself
+    -- is published, and keeps its preview.
+    it "gives an exported rule that reaches an ASSUME through another rule no deploy preview, as the deploy leaves it out" $ do
+      lenses <- lensesInWith "lens-assume-reached"
+        [ ( "lensassumelib.l4"
+          , T.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "DECIDE scaled IS n * rate"
+              ]
+          )
+        ]
+        ( T.unlines
+            [ "IMPORT lensassumelib"
+            , ""
+            , "ASSUME base IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE shifted IS n + base"
+            , ""
+            , "@export Through an imported rule"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `through import` IS scaled n"
+            , ""
+            , "@export Through a rule of its own file"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `through own` IS shifted n"
+            , ""
+            , "@export Reading its own ASSUME"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `reads own` IS n + base"
+            ]
+        )
+      [ name | ("Show deploy preview", _, [_, Aeson.String name]) <- lenses ] `shouldBe` ["reads own"]
+
     it "gives the Wizard in the browser to an exported BOOLEAN rule, after its decision-graph lens" $ do
       let titles src = case Aeson.decodeStrict (T.encodeUtf8 (l4CodeLenses src "file:///lens.l4" 1)) of
             Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], let args = KeyMap.lookup "arguments" c ]
@@ -574,10 +619,16 @@ walk plan bindings asked = do
 -- | The lenses above the DECIDEs of a source, as the editor gives them: the
 -- title, the command, and its arguments.
 lensesIn :: String -> T.Text -> IO [(T.Text, T.Text, [Aeson.Value])]
-lensesIn stem source = do
+lensesIn stem = lensesInWith stem []
+
+-- | 'lensesIn' for a source that imports other files, which are written beside
+-- it first, under the file names given.
+lensesInWith :: String -> [(FilePath, T.Text)] -> T.Text -> IO [(T.Text, T.Text, [Aeson.Value])]
+lensesInWith stem others source = do
   tmp <- getTemporaryDirectory
   let path = tmp </> "jl4-lsp-consider-ladder-spec" </> (stem <> ".l4")
   createDirectoryIfMissing True (takeDirectory path)
+  for_ others \ (name, text) -> T.writeFile (takeDirectory path </> name) text
   T.writeFile path source
   evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
   (_, diags, (mTc, closure)) <- oneshotL4ActionAndDiagnostics evalConfig path \ nfp -> do

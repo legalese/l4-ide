@@ -10,7 +10,7 @@ File: mixfix-call-type-errors.l4
   Message:
     The function
 
-      plus (predefined)
+      plus (defined at mixfix-call-type-errors.l4:5:3-9)
 
     expects 2 arguments,
     but you are applying it to 4 arguments here.
@@ -39,7 +39,7 @@ File: mixfix-call-type-errors.l4
   Message:
     The function
 
-      plus (predefined)
+      plus (defined at mixfix-call-type-errors.l4:5:3-9)
 
     expects 2 arguments,
     but you are applying it to 4 arguments here.
