@@ -48,7 +48,7 @@ How L4 reads a call:
 - Postfix calls can follow each other: `3 squared squared` is `81`.
 - Two infix calls in a row, such as ``1 `plus` 2 `plus` 3``, can be read two ways, so L4 asks for parentheses: ``(1 `plus` 2) `plus` 3``.
 - Functions that share a word can take different numbers of inputs after it. L4 uses the one that fits the call.
-- A call can go on to the next line if that line starts to the right of where the call starts. In parentheses, its lines can also line up.
+- A call can go on to the next lines if they start in line with where the call starts, or further right. So a word can start a line, in line with the input before it.
 
 A call needs no parentheses next to a built-in operator such as `AND`, `OR`, `PLUS` or `EQUALS`, because it binds tighter than the operators in the precedence table. ``1 `plus` 2 TIMES 10`` is ``(1 `plus` 2) TIMES 10``. See [Precedence](../operators/README.md#precedence).
 
@@ -61,7 +61,7 @@ a `exceeds by at least` b MEANS a AT LEAST b
 #EVAL TRUE AND 5 `exceeds by at least` 3
 ```
 
-A name defined close by, such as a `GIVEN` input, a `LET` or `WHERE` name, or a name in a `CONSIDER` pattern, hides a word spelled the same: there, the name means itself. To call the function there, rename it.
+A function's first word is its name. A name defined close by, such as a `GIVEN` input, a `LET` or `WHERE` name, or a name in a `CONSIDER` pattern, hides a function whose first word is spelled the same: there, the name means itself. To call the function there, rename it. A function's later words are not hidden: where the call needs the word, it is the word.
 
 **Example file:** [mixfix-nearer-name-example.l4](mixfix-nearer-name-example.l4)
 

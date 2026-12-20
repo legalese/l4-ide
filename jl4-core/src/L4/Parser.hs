@@ -971,8 +971,11 @@ directive = do
           <*> annoHole singleLineExpr
       ]
 
+-- | The events of a @#TRACE@, each starting a line ('blockElement'), so that
+-- a line that starts where they do is the next event: in
+-- @WAITUNTIL 17@ above a @PARTY@ line, the @PARTY@ line is no input.
 contractEvents :: AnnoParser [Expr Name]
-contractEvents = annoHole $ lmany (const expr)
+contractEvents = annoHole $ lmany (`blockElement` mkPos 1)
 
 -- | The expression of an @#ASSERT REFUSED@.
 --
@@ -1409,9 +1412,9 @@ type GroupReply a = Megaparsec.Reply ParseFailure TokenStream (a, PState)
 parenExpr :: Parser (Expr Name)
 parenExpr = memoGroup #exprGroups (paren bracketedExpr)
 
--- | The expression in brackets. The closing bracket ends its phrases, so
--- their items may be on later lines anywhere right of the left margin,
--- aligned with each other too ('phrase'):
+-- | The expression in brackets. The closing bracket ends it, so it has no
+-- margin but the left edge: its lines may be anywhere right of it, and its
+-- phrases go on as everywhere else ('phrase'):
 --
 -- > TRUE AND (
 -- >     n
@@ -1419,7 +1422,7 @@ parenExpr = memoGroup #exprGroups (paren bracketedExpr)
 -- >     x
 -- > )
 bracketedExpr :: Parser (Expr Name)
-bracketedExpr = withIndent GT margin \ _ -> exprFrom (EndsAtBracket margin) margin
+bracketedExpr = withIndent GT margin \ _ -> exprFrom (EndsByLayout margin) margin
   where
     margin = mkPos 1
 
@@ -2028,7 +2031,14 @@ param =
 --
 indentedExpr :: Pos -> Parser (Expr Name)
 indentedExpr p =
-  withIndent GT p \ _ -> exprFrom EndsByLayout p
+  withIndent GT p \ _ -> exprFrom (EndsByLayout p) p
+
+-- | An element of a block whose elements each start a line at the column
+-- given, such as an item of a @LIST@ ('lsepBy'): its phrases end at the next
+-- element, and its operators go right of the threshold given.
+blockElement :: Pos -> Pos -> Parser (Expr Name)
+blockElement col threshold =
+  withIndent GT threshold \ _ -> exprFrom (EndsByLayout col) threshold
 
 -- | An expression whose operators go right of the column given, and whose
 -- phrases end as the 'PhraseEnd' says.
@@ -2063,7 +2073,8 @@ whereExpr p =
 --   # + 2              -- continuation line with # prefix
 --
 -- The phrases themselves follow layout as everywhere else ('phrase'): an
--- item on a later line, right of where its phrase starts, goes on with it.
+-- item on a later line, in line with where its phrase starts or right of it,
+-- goes on with it.
 --
 -- IMPORTANT: When stripping directives with grep (e.g., `grep -v '^#'`), be aware
 -- that L4 supports multiline strings with literal newlines. If a string literal
@@ -2077,7 +2088,7 @@ whereExpr p =
 singleLineExpr :: Parser (Expr Name)
 singleLineExpr = do
   startLine <- currentLine
-  e <- phrase EndsByLayout
+  e <- phrase (EndsByLayout (mkPos 1))
   -- Only apply line checking to expression continuations (operators)
   efs <- many (singleLineExpressionCont startLine)
   pure (combine End startLine e efs)
@@ -2097,7 +2108,7 @@ singleLineExpressionCont startLine = try $ do
   -- Now parse the operator and its operand, as 'expressionCont' does.
   (prio, assoc, op) <- operator
   l <- currentLine
-  arg <- standingAside (phrase EndsByLayout)
+  arg <- standingAside (phrase (EndsByLayout (mkPos 1)))
   pure (MkCont op prio assoc l (mkPos 1) arg)
 
 data Stack a =
@@ -2369,14 +2380,11 @@ postfix f op l =
 -- makes, depends on what is in scope, so the parser does not decide it: the
 -- type checker reads the phrase ('L4.TypeCheck.Phrase'). The parser decides
 -- where the phrase ends: an item belongs to it when it starts on the line
--- where the item before it ends, or on a later line right of
---
---   * the column the phrase starts at ('EndsByLayout'), as the arguments of
---     @f x y@ may go on to a later line right of @f@, so that a phrase never
---     takes the next item of a list, or the next definition;
---   * or, directly in brackets, which end it, the column the bracket's
---     expression may not reach left of ('EndsAtBracket'), so that the items
---     can be in line with each other ('bracketedExpr').
+-- where the item before it ends, or on a later line that starts in line with
+-- the phrase's first item or right of it, and right of the margin
+-- ('PhraseEnd'). So the items of a call can be in line with each other,
+-- whatever their words, and a phrase never takes the next definition, nor
+-- the next item of a list, which starts at the margin ('blockElement').
 --
 -- An item is a name, a literal, a bracket or a field, perhaps with @%@
 -- after it ('phraseItem'). The last item can also be a call with @OF@ or
@@ -2413,19 +2421,18 @@ phrase ends = do
       (Just f, Just r) ->
         not (endsHere tok.payload) &&
           (   here.line == r.end.line
-           || (here.line > r.end.line && here.column > offside f))
+           || (   here.line > r.end.line
+               && here.column >= f.start.column
+               && here.column > unPos (marginOf ends)))
       _ -> False
       where
         here = tok.range.start
-        offside f = case ends of
-          EndsAtBracket margin -> unPos margin
-          _ -> f.start.column
 
     endsHere :: TokenType -> Bool
     endsHere = \ case
       TKeywords TKAt -> True
       TKeywords TKParty -> case ends of
-        EndsBeforeParty -> True
+        EndsBeforeParty _ -> True
         _ -> False
       _ -> False
 
@@ -2437,15 +2444,19 @@ phrase ends = do
 
 -- | Where a 'phrase' ends, when no token that cannot be an item ends it.
 data PhraseEnd
-  = EndsByLayout
-    -- ^ At the first item on a later line that is not right of the phrase's
-    -- first item.
-  | EndsBeforeParty
+  = EndsByLayout Pos
+    -- ^ At the first item on a later line that is left of the phrase's first
+    -- item, or not right of the margin given: the column where the next
+    -- element of the block the phrase is in starts, such as the next
+    -- definition, or 1 directly in brackets, which end it.
+  | EndsBeforeParty Pos
     -- ^ As 'EndsByLayout', and at @PARTY@: the time of an event that starts
     -- with it, @AT t PARTY p DOES a@.
-  | EndsAtBracket Pos
-    -- ^ Directly in brackets: at the first item on a later line that is not
-    -- right of the column given.
+
+marginOf :: PhraseEnd -> Pos
+marginOf = \ case
+  EndsByLayout p -> p
+  EndsBeforeParty p -> p
 
 -- | One item on its own: a name, a literal, a bracket or a field, perhaps
 -- with @%@ after it.
@@ -2516,7 +2527,7 @@ parseEvent =
     -- The time ends before the PARTY that follows it ('EndsBeforeParty').
     parseAtFirst =
       annoLexeme (spacedKeyword_ TKAt)
-      *> annoHole (withIndent GT (mkPos 1) \ _ -> exprFrom EndsBeforeParty (mkPos 1))
+      *> annoHole (withIndent GT (mkPos 1) \ _ -> exprFrom (EndsBeforeParty (mkPos 1)) (mkPos 1))
 
 nameAsApp :: (HasField "range" (AnnoToken b) SrcRange, HasAnno b, HasSrcRange a) => (Anno -> Name -> [a] -> b) -> Parser b
 nameAsApp f =
@@ -2538,7 +2549,7 @@ list = do
   attachAnno $
     List emptyAnno
       <$  annoLexeme (spacedKeyword_ TKList)
-      <*> annoHole (lsepBy (const (indentedExpr threshold)) (spacedSymbol_ TComma))
+      <*> annoHole (lsepBy (`blockElement` threshold) (spacedSymbol_ TComma))
 
 concatExpr :: Parser (Expr Name)
 concatExpr = do
@@ -2546,7 +2557,7 @@ concatExpr = do
   attachAnno $
     Concat emptyAnno
       <$  annoLexeme (spacedKeyword_ TKConcat)
-      <*> annoHole (lsepBy (const (indentedExpr threshold)) (spacedSymbol_ TComma))
+      <*> annoHole (lsepBy (`blockElement` threshold) (spacedSymbol_ TComma))
 
 -- | Pick the indent threshold for items inside a `LIST …` / `CONCAT …`
 -- block based on whether the first item sits on the same line as the
@@ -2613,7 +2624,7 @@ app = do
     fname <- annoHole name
     args <-
       ( annoLexeme (spacedKeyword_ TKOf)
-          *> annoHole (lsepBy1 (const (indentedExpr current)) (spacedSymbol_ TComma))
+          *> annoHole (lsepBy1 (`blockElement` current) (spacedSymbol_ TComma))
       )
         <|> annoHole (pure [])
     pure (App emptyAnno fname args)

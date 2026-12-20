@@ -273,7 +273,7 @@ The words are in the wrong order, or an input is missing.
 
 **How to fix it:** Write the words in the order of the definition, with every input: ``#EVAL `choose` TRUE `then` 2 `else` 1``.
 
-- If the message adds that a name **hides** the function's word, a `GIVEN`, `LET` or `WHERE` nearby defines a name spelled like that word. Rename that name.
+- If the message adds that a name **hides** the function, a `GIVEN`, `LET` or `WHERE` nearby defines a name spelled like the function's first word. Rename that name.
 - `Items written in a row are read as a call, but neither of the first two items here is a function` means two values stand side by side, such as `1 2`. Put an operator between them.
 
 ---

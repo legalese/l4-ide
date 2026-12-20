@@ -3364,10 +3364,14 @@ data PhraseOutcome
 -- | Read a phrase in the scope it is in ('L4.TypeCheck.Phrase').
 --
 -- Scope says what each item can be. A name, not in brackets, can be a word of
--- a mixfix rule in scope that has a word spelled like it, unless a binding
--- deeper than the rule has that spelling ('scopeDepth'), which hides the word:
--- a rule's own inputs, and names from @LET@, @WHERE@, @CONSIDER@ and @YIELD@,
--- are deeper than any rule outside them. A name can be applied to the items after it when it is
+-- a mixfix rule in scope that has a word spelled like it. A rule's first word
+-- is its name, so a binding deeper than the rule with that spelling
+-- ('scopeDepth') hides the rule, as any nearer name hides a further one: a
+-- rule's own inputs, and names from @LET@, @WHERE@, @CONSIDER@ and @YIELD@,
+-- are deeper than any rule outside them. The rule's later words name nothing,
+-- so nothing hides them: a name spelled like one can be that word or that
+-- name, and the reading with the most words is the one taken
+-- ('L4.TypeCheck.Phrase'). A name can be applied to the items after it when it is
 -- a function, when its type is not known yet, or when nothing in scope has it
 -- (so that applying it reports that).
 --
@@ -3437,26 +3441,32 @@ phraseOutcome env ann items =
       null (Map.findWithDefault [] sp env.environment)
         && any (\ (_, info, _) -> sp `elem` info.keywords) rulesWithWordsHere
 
-    -- The names in the phrase that are words of its rules, where a binding
-    -- deeper than the rule hides the word.
+    -- The names in the phrase that are the first word of one of its rules,
+    -- where a binding deeper than the rule hides the rule.
     hiddenWords :: [RawName]
     hiddenWords = nubOrd
       [ sp
       | Just m <- map phraseName items
       , let sp = rawName m
       , (_, info, sigs) <- rulesWithWordsHere
-      , sp `elem` info.keywords
-      , shadowed sp sigs
+      , hides sp info.keywords sigs
       ]
 
-    -- The rules the spelling is a word of, where no deeper binding hides it.
+    -- The rules the spelling is a word of, where no deeper binding hides the
+    -- rule.
     wordOf :: RawName -> Set Int
     wordOf s = Set.fromList
       [ k
       | (k, (_, rule, sigs)) <- zip [0 ..] rules
       , MixfixKeyword s `elem` rule.pattern
-      , not (shadowed s sigs)
+      , not (hides s [ w | MixfixKeyword w <- rule.pattern ] sigs)
       ]
+
+    -- Does a deeper binding of the spelling hide the rule? Only a binding of
+    -- its first word does: that word is the rule's name, the others name
+    -- nothing.
+    hides :: RawName -> [RawName] -> [FunTypeSig] -> Bool
+    hides s ws sigs = take 1 ws == [s] && shadowed s sigs
 
     -- Is the spelling bound deeper than the rule (any of its overloads)?
     shadowed :: RawName -> [FunTypeSig] -> Bool
@@ -5013,8 +5023,8 @@ prettyCheckError (UnreadablePhrase rules hidden) =
   ] <> concatMap hiddenNote hidden
   where
     hiddenNote w =
-      [ "Here " <> quoted w <> " is a name defined nearer than the rule, which hides the rule's word "
-          <> quoted w <> ". Rename that name to call the rule here."
+      [ "Here " <> quoted w <> " is a name defined nearer than the rule, which hides the rule, as "
+          <> quoted w <> " is its first word. Rename that name to call the rule here."
       ]
     quoted w = "`" <> rawNameToText w <> "`"
 prettyCheckError (CyclicTypeSynonyms cycleSyns) =

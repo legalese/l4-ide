@@ -30,12 +30,20 @@ approach is used by Agda (operators resolved after scope checking) and GHC
 
 ### Which names are words
 
-A name in a phrase is a word of a rule when the rule is in scope, the name is
-spelled like one of the rule's words, and no binding nearer than the rule has
-that spelling. A rule's own `GIVEN` inputs, and names from `LET`, `WHERE`,
-`CONSIDER` and `YIELD`, are nearer than any rule outside them. A nearer name
-hides the word wherever the name is in scope, so a call of the rule there needs
-the name renamed; the error says which name hides which word.
+A name in a phrase can be a word of a rule when the rule is in scope and the
+name is spelled like one of the rule's words.
+
+A rule's first word is its name: `` `plus` 3 5 `` calls ``a `plus` b``. So a
+binding nearer than the rule with that spelling hides the rule, as any nearer
+name hides a further one. A rule's own `GIVEN` inputs, and names from `LET`,
+`WHERE`, `CONSIDER` and `YIELD`, are nearer than any rule outside them. A call
+of the rule in the name's scope needs the name renamed; the error says which
+name hides which rule.
+
+A rule's later words name nothing, so nothing hides them. A name spelled like
+one can be the word or the name, and the reading rules below choose: in
+`` `the deadline` d `brought` brought ``, with an input called `brought`, the
+first `brought` is the word and the second the input.
 
 A name that nothing in scope has, but that a rule in scope has as a word, is
 that word and nothing else. `` `myif` TRUE `myelse` 1 `mythen` 2 ``, with the
@@ -78,22 +86,21 @@ From tightest to loosest:
 ### Layout
 
 An item belongs to the phrase when it starts on the line where the item before
-it ends, or on a later line to the right of where the phrase starts, as the
-arguments of a function may today. Directly in brackets, which end the phrase,
-an item on a later line may be anywhere right of the left margin, so the items
-can be in line with each other:
+it ends, or on a later line that starts in line with the phrase's first item
+or right of it. So a line can start with a word, in line with the input
+before it, whatever the word:
 
 ```l4
-DECIDE `spread over lines` n x IF
-    TRUE AND (
-        n
-        `exceeds by at least`
-        x
-    )
+`the total` MEANS
+    (1 PLUS 2)
+    `plus` 4
 ```
 
-Outside brackets, an item in line with the one before it starts something
-new: the next item of a list, or the next definition.
+A later line also has to start right of the margin: the column where the next
+element of the block the phrase is in starts. The next definition starts left
+of any phrase in a definition's body. In a list whose items each start a line,
+a line that starts where they do is the next item. Directly in brackets, which
+end the phrase, the margin is the left edge.
 
 ### Definitions written like a rule
 
@@ -120,9 +127,10 @@ from its first item to its last.
 - The checker's re-reading of the parser's shapes, its keyword-order errors
   (`check/mixfix-mismatch`), and the overload pre-filter's caution about names
   that might be words.
-- A word on the next line, in line with the operand before it, outside
-  brackets. It worked only for words the parser knew, which the docs did not
-  describe.
+- Renaming a call that writes a rule's first word and then its inputs to the
+  rule's canonical name. Where a module has its own function spelled like that
+  word, with the same type, the call is now ambiguous, as any two such
+  definitions are; it used to call the rule.
 
 ## Compatibility
 

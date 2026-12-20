@@ -13,4 +13,4 @@ File: mixfix-word-hidden-by-a-nearer-name.l4
       the latest day _ days before _
 
     Check that the words are in that order, and that every input is there.
-    Here `the latest day` is a name defined nearer than the rule, which hides the rule's word `the latest day`. Rename that name to call the rule here.
+    Here `the latest day` is a name defined nearer than the rule, which hides the rule, as `the latest day` is its first word. Rename that name to call the rule here.

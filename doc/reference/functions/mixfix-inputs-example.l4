@@ -25,10 +25,10 @@ amount `kept between` minimum maximum MEANS
 
 #EVAL `the award`
 
--- In parentheses, the lines of a call can also line up.
-`the capped award` MEANS (
-  `the claimed amount` `kept between`
-  `the lowest award` `the highest award`)
+-- The lines of a call can also line up.
+`the capped award` MEANS
+  `the claimed amount`
+  `kept between` `the lowest award` `the highest award`
 
 #EVAL `the capped award`
 

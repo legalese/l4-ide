@@ -1,7 +1,7 @@
--- Inside the scope of a name that a WHERE binds, a word of a rule defined
--- further out that is spelled like that name is that name, here
+-- Inside the scope of a name that a WHERE binds, a rule defined further out
+-- whose first word, its name, is spelled like that name is hidden, here
 -- `the latest day`. So the line under the WHERE is no call of the rule, and
--- the error says which name hides which word. Rename the name to call the
+-- the error says which name hides which rule. Rename the name to call the
 -- rule there.
 GIVEN n IS A NUMBER, s IS A NUMBER
 GIVETH A NUMBER

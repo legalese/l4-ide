@@ -1,4 +1,5 @@
--- A name defined close by hides a mixfix word spelled the same.
+-- A name defined close by hides a mixfix function whose first word is
+-- spelled the same.
 
 GIVEN n IS A NUMBER
       s IS A NUMBER
