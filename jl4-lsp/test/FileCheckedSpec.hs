@@ -306,6 +306,51 @@ spec = describe "l4/fileChecked" do
       (_, mended) <- awaitChecked server "main" (\p -> messages p == ["42"])
       mended.version `shouldBe` Just 1
 
+  -- The Wizard of such a file, as the QA run of 2026-12-17 drove it: the file
+  -- still has an evaluation environment, built without the import, and
+  -- l4/ask asked about `is pensioner`, a function of the broken module, as a
+  -- yes-or-no question, and settled the rule from the answer. It is refused
+  -- with the decision graph's sentence; mending the import brings the answer.
+  it "answers no l4/ask for a rule in a file whose import has errors" do
+    withServer \server -> do
+      let benefits age = "GIVEN age IS A NUMBER\nGIVETH A BOOLEAN\nDECIDE `is pensioner` age IF age AT LEAST " <> age <> "\n"
+          claim = T.unlines
+            [ "IMPORT benefits"
+            , ""
+            , "GIVEN `years of residence` IS A NUMBER"
+            , "      age IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "DECIDE `may claim` IF `years of residence` AT LEAST 10 AND `is pensioner` age"
+            ]
+          ask :: Int -> IO Value
+          ask n = do
+            send server $ object
+              [ "jsonrpc" .= ("2.0" :: Text)
+              , "id" .= n
+              , "method" .= ("l4/ask" :: Text)
+              , "params" .= object
+                  [ "verDocId" .= object ["uri" .= docUri server "claim", "version" .= (1 :: Int)]
+                  , "srcPos" .= object ["line" .= (0 :: Int), "column" .= (0 :: Int)]
+                  , "fnName" .= ("`may claim`" :: Text)
+                  , "values" .= object ["years of residence" .= (12 :: Int), "age" .= (70 :: Int)]
+                  ]
+              ]
+            last <$> await server (\m -> parseMaybe (Aeson.withObject "answer" (.: "id")) m == Just n)
+          errorOf, determinedOf :: Value -> Maybe Value
+          errorOf = parseMaybe (Aeson.withObject "answer" \o -> o .: "error" >>= (.: "message"))
+          determinedOf = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "determined"))
+      open server "benefits" 1 (benefits "\"sixty-five\"")
+      _ <- awaitChecked server "benefits" (ofVersion 1)
+      open server "claim" 1 claim
+      _ <- awaitChecked server "claim" (ofVersion 1)
+      refused <- ask 7
+      (errorOf refused, determinedOf refused) `shouldBe`
+        (Just (String "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it."), Nothing)
+      change server "benefits" 2 (benefits "65")
+      _ <- awaitChecked server "claim" (null . codes)
+      answered <- ask 8
+      (errorOf answered, determinedOf answered) `shouldBe` (Nothing, Just (Bool True))
+
   it "is sent for open files that import the edited one, directly or not" do
     withServer \server -> do
       let base rate = "DECIDE `the rate` IS " <> rate <> "\n"

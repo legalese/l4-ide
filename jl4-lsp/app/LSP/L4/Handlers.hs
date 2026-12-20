@@ -746,8 +746,7 @@ handlers evalConfig slots proofs recorder =
             -- ladder is told why.
             evalDeps <- liftIO $ runAction "l4/evalApp" ide $
               use SuccessfulTypeCheck vizConfig.moduleUri >>= \case
-                Just tc | not (evaluable tc) ->
-                  pure (Left "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.")
+                Just tc | not (evaluable tc) -> pure (Left importsHaveErrors)
                 _ -> maybe (Left ("Failed to get evaluation dependencies for " <> (fromNormalizedUri vizConfig.moduleUri).getUri)) Right
                   <$> use (AttachCallStack [vizConfig.moduleUri] GetLazyEvaluationDependencies) vizConfig.moduleUri
             case evalDeps of
@@ -812,7 +811,9 @@ handlers evalConfig slots proofs recorder =
                     ]
 
     -- The Wizard: the next questions for a rule, from the inputs given so far.
-    -- Planned from the current type check; nothing drawn is read or kept.
+    -- Planned from the current type check; nothing drawn is read or kept. A
+    -- module that is not evaluated gets no question ('askReply'): one with
+    -- errors of its own has no evaluation environment, and is refused here.
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.AskMethodName)) $ \ide params -> do
         let failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
         case Aeson.fromJSON params of
@@ -823,8 +824,8 @@ handlers evalConfig slots proofs recorder =
               (,) <$> use TypeCheck nuri <*> use (AttachCallStack [nuri] GetLazyEvaluationDependencies) nuri
             case (mTc, mDeps) of
               (Just tc, Just (evalEnv, _)) ->
-                liftIO $ either (failed . ("Could not ask: " <>)) Right <$>
-                  askedInputs evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
+                liftIO $ either failed Right <$>
+                  askReply evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
               _ -> pure (failed ("Failed to typecheck " <> getUri askParams.verDocId._uri))
 
     -- A rule's decision graph in a tab of its own: the rule a call drawn open
