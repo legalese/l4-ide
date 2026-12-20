@@ -42,6 +42,7 @@ deontic-breach-semantics.l4:83:1-84:19:
       10
 deontic-breach-semantics.l4:94:1-95:18:
   PARTY Bob MUST deliver WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 7
 deontic-breach-semantics.l4:109:1-110:30:
   FULFILLED
 deontic-breach-semantics.l4:120:1-121:30:
@@ -82,6 +83,7 @@ deontic-breach-semantics.l4:190:1-191:32:
   FULFILLED
 deontic-breach-semantics.l4:194:1-195:16:
   PARTY Alice MUST pay 100 WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 5
 deontic-breach-semantics.l4:198:1-199:16:
   DEONTIC BREACHED:
     party
@@ -118,6 +120,7 @@ deontic-breach-semantics.l4:245:1-246:31:
   FULFILLED
 deontic-breach-semantics.l4:250:1-251:33:
   PARTY Bob MUST deliver WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 3
 deontic-breach-semantics.l4:259:1-260:16:
   FULFILLED
 deontic-breach-semantics.l4:266:1-17:
