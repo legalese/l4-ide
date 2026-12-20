@@ -31,6 +31,7 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
   Closing it over `IMPORT` is the end state that `unstable`'s design rules (R-X3, `specs/todo/IMPLICIT-PROPS-DESIGN.md` on `unstable`) and is not built (`:874`, `:891`).
   So only half of this code retires with that read-set: the refusal of an `ASSUME` that a rule of the same file reaches.
   The refusal of an `ASSUME` of an imported module, read directly ("which an imported module declares") or through an imported rule, stays until the read-set crosses `IMPORT`.
+  Changed 2026-12-20, after the QA of #783: `jl4-lsp/DIAGNOSTIC-CODES.md` says only when the code is raised, as it does for every other code, and not which half retires or when; that is recorded here only.
   The rule reaches it through another rule (of its own file or of an imported one), or reads one that an imported module declares.
   `assumeReach` (`jl4-core/src/L4/Export.hs:924`) follows the rules that the exported body calls, breadth first and once each, and keeps the shortest path to each `ASSUME` for the message.
   What each rule's body calls is worked out once for the whole file, the first time an export reaches the rule, and every export shares it (`CalledRule`, built lazily in `checkExports`), so a rule's body is read once and not once for each export that reaches it.

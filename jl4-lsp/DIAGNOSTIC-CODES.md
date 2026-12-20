@@ -59,10 +59,6 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
 
-`check/export-assume-reached` exists only on `main`.
-Its refusal of an ASSUME that a rule of the same file reaches retires when `main` takes `unstable`'s read-set, which makes that ASSUME an input.
-Its refusal of an ASSUME of an imported module, read directly or through an imported rule, stays until that read-set crosses `IMPORT`.
-
 `check/negation-reaches-over-connective` is raised for every spelling of the connective after the NOT: `AND`, `&&` and `...`; `OR`, `||` and `..`; `IMPLIES` and `=>`; and `UNLESS`.
 Its message names the one the author wrote.
 
