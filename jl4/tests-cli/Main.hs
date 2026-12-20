@@ -1787,10 +1787,12 @@ spec bin = do
         let store = absDir </> "xdg" </> "jl4" </> "libraries"
         createDirectoryIfMissing True store
         writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
-        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        Output code _ serr0 <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
         code `shouldNotBe` ExitSuccess
         -- the capitals line comes first, then the line for the ending (a
-        -- diagnostic's message is printed indented)
+        -- diagnostic's message is printed indented); on Windows each line
+        -- also ends in a carriage return, which is dropped
+        let serr = filter (/= '\r') serr0
         serr `shouldSatisfy` (("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n    \
                               \`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`.") `isInfixOf`)
 
