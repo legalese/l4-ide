@@ -5,6 +5,7 @@
 -- (Decided by Claude 2026-12-20, pending Meng's review.)
 module LadderReadBackSpec (spec) where
 
+import Data.List (nub)
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.Directory (createDirectoryIfMissing, getTemporaryDirectory)
@@ -50,9 +51,22 @@ shape = \case
   V.FalseE {} -> "leaf"
   V.InertE {} -> "leaf"
 
--- | The shape of the diagram of @ordered@, drawn with the config as it is made and changed by @tweak@.
-shapeOf :: String -> (Ladder.VizConfig -> Ladder.VizConfig) -> T.Text -> IO T.Text
-shapeOf stem tweak source = do
+-- | The labels of the leaves of a diagram, in the order drawn.
+labelsOf :: V.IRExpr -> [T.Text]
+labelsOf = \case
+  V.And _ xs -> concatMap labelsOf xs
+  V.Or _ xs -> concatMap labelsOf xs
+  V.Not _ x -> labelsOf x
+  V.Implies _ p q _ -> labelsOf p <> labelsOf q
+  V.UBoolVar _ name _ _ _ _ _ -> [name.label]
+  V.App _ name _ _ _ -> [name.label]
+  V.TrueE {} -> []
+  V.FalseE {} -> []
+  V.InertE {} -> []
+
+-- | The diagram of @ordered@, drawn with the config as it is made and changed by @tweak@.
+diagramOf :: String -> (Ladder.VizConfig -> Ladder.VizConfig) -> T.Text -> IO V.IRExpr
+diagramOf stem tweak source = do
   tmp <- getTemporaryDirectory
   mRes <- checkSource (tmp </> "jl4-ladder-readback-spec" </> (stem <> ".l4")) source
   case mRes of
@@ -60,8 +74,12 @@ shapeOf stem tweak source = do
     Just (verId, tc) -> do
       let cfg = tweak (Ladder.mkVizConfig verId tc.module' tc.substitution False)
       case [ info.funDecl.body | d <- foldTopLevelDecides (\d -> [d]) tc.module', Right (info, _) <- [Ladder.doVisualize d cfg], info.funDecl.fnName.label == "ordered" ] of
-        [body] -> pure (shape body)
+        [body] -> pure body
         other -> fail ("expected one diagram of ordered, found " <> show (length other))
+
+-- | The shape of the diagram of @ordered@.
+shapeOf :: String -> (Ladder.VizConfig -> Ladder.VizConfig) -> T.Text -> IO T.Text
+shapeOf stem tweak source = shape <$> diagramOf stem tweak source
 
 -- | A decision over two numbers or two truth values, with a local of @name@ in its @WHERE@.
 withLocal :: T.Text -> T.Text -> T.Text -> T.Text -> T.Text
@@ -123,6 +141,24 @@ spec = describe "the ladder's read-back of an operator's call" $ do
       byIdentity <- shapeOf "built-in-identity" Ladder.withReadBackByIdentity source
       byIdentity `shouldBe` byName
       byName `shouldBe` "OR(AND(leaf,leaf),NOT(leaf),OR(NOT(leaf),leaf))"
+  describe "a BRANCH whose first two guards are the file's own order and its complement over two dates" $ do
+    -- `GuardedRows.exclusive` recognises `LESS THAN` and `AT LEAST` of the same operands as complements by the built-in's nodes (`Lt`, `Geq`), so a pair
+    -- that is a pair of calls of the file's overloads is recognised where the diagram reads by spelling and is not where it reads by identity: the
+    -- second row then keeps the negation of the first guard. The leaves are the same either way (decided by Claude 2026-12-20, pending Meng's review).
+    let source = T.unlines
+          [ "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN", "`__LT__` MEANS DATE_YEAR a LESS THAN DATE_YEAR b", ""
+          , "GIVEN a IS A DATE", "      b IS A DATE", "GIVETH A BOOLEAN", "`__GEQ__` MEANS DATE_YEAR a AT LEAST DATE_YEAR b", ""
+          , "GIVEN x IS A DATE", "      y IS A DATE", "GIVETH A BOOLEAN", "`ordered` x y MEANS"
+          , "  BRANCH", "    IF x LESS THAN y THEN DATE_MONTH x EQUALS 1", "    IF x AT LEAST y THEN DATE_MONTH y EQUALS 6", "    OTHERWISE FALSE" ]
+    it "is drawn with the same distinct leaves, in the order they first occur, whether the config reads operators back by identity or not" $ do
+      byName <- nub . labelsOf <$> diagramOf "branch-by-name" id source
+      byIdentity <- nub . labelsOf <$> diagramOf "branch-by-identity" Ladder.withReadBackByIdentity source
+      byIdentity `shouldBe` byName
+      byName `shouldBe` ["x LESS THAN y", "(DATE_MONTH OF x) EQUALS 1", "x AT LEAST y", "(DATE_MONTH OF y) EQUALS 6"]
+    it "is drawn without the negated first guard where it is read by spelling, and with it where it is read by identity" $ do
+      byName <- shapeOf "branch-shape-by-name" id source
+      byIdentity <- shapeOf "branch-shape-by-identity" Ladder.withReadBackByIdentity source
+      (byName, byIdentity) `shouldBe` ("OR(AND(leaf,leaf),AND(leaf,leaf))", "OR(AND(leaf,leaf),AND(NOT(leaf),leaf,leaf))")
   describe "retargetVizConfig" $
     it "keeps the choice of how operators are read back" $ do
       tmp <- getTemporaryDirectory
