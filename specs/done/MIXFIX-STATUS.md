@@ -100,6 +100,7 @@ Comprehensive documentation completed:
 5. **No implicit precedence**: Require parentheses/indentation for disambiguation
 6. **Type-directed resolution**: Types help select correct function at call sites
 7. **Leverages existing scanning**: Multi-pass infrastructure already in place
+8. **A rule's own inputs shadow mixfix words in its body** (smucclaw/l4-ide#1076, ported from unstable for #1127): inside a rule, each of its clauses, and a rule under a `WHERE`, a name that is one of the rule's `GIVEN` inputs is that input. The parser reads the body with those names in `shadowedWords` of its `MixfixHintRegistry`. Not covered: names bound by a section `GIVEN`, a `LET`, a `GIVEN ... YIELD` function or a `CONSIDER` pattern.
 
 ## Key Insights from Discussion
 

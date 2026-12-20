@@ -45,6 +45,14 @@ A word can be followed by more than one input, such as ``amount `kept between` m
 - The inputs can go on to the next line if that line starts to the right of where the call starts.
 - Every function with the same word must take the same number of inputs after it. If they do not, L4 reads only one input after that word, and the error names the functions.
 
+Inside a rule, a name that is one of the rule's own `GIVEN` inputs is that input, even when it is also a word of a mixfix function.
+Below, `` `the day` `` is an input of `twice`, and also the first word of ``the day n `days before` s``; inside `twice`, `inc` is called with the input.
+
+**Example file:** [mixfix-input-name-example.l4](mixfix-input-name-example.l4)
+
+- This holds in each clause of a rule written as [several clauses](DECIDE.md#several-clauses), and in a rule under a `WHERE`.
+- It does not hold for a name bound in another way: the `GIVEN` of a section, a `LET`, the input of a `GIVEN ... YIELD` function, or a variable in a `CONSIDER` pattern. Give such a name another name.
+
 An infix function can also be a later operand of a built-in operator such as `AND`, `OR`, `PLUS` or `EQUALS`:
 
 ```l4

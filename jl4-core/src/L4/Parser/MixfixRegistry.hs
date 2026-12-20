@@ -5,6 +5,7 @@ module L4.Parser.MixfixRegistry
   , buildMixfixHintRegistry
   , hasMixfixHints
   , isKnownMixfixKeyword
+  , shadowMixfixWords
   , mixfixRulesWrittenAs
   , mixfixInputsAfter
   , mixfixInputCounts
@@ -28,6 +29,14 @@ data MixfixHintRegistry = MkMixfixHintRegistry
     -- one after another right after it ('mixfixInputsAfter'). The parser
     -- asks this at every keyword it reads, so it is kept here rather than
     -- found by going through every rule.
+  , shadowedWords :: Set RawName
+    -- ^ Words of 'keywordUniverse' that the text being read does not take for
+    -- mixfix words, because the rule around it has an input of that name
+    -- ('shadowMixfixWords'). Empty in a module's own registry and in every
+    -- registry merged from imports; only a rule's body reads a registry with
+    -- any. It is kept apart from 'keywordUniverse' because that set's being
+    -- empty is what puts the parser in its permissive mode ('hasMixfixHints'),
+    -- and shadowing the only word of a file must not do that.
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (NFData)
@@ -42,18 +51,19 @@ data MixfixHintRegistry = MkMixfixHintRegistry
 -- every one of them satisfies a test of the rule's value; the other readers
 -- ask only 'keywordUniverse' and 'inputsAfter', which is merged the same way.
 instance Semigroup MixfixHintRegistry where
-  MkMixfixHintRegistry m1 s1 i1 <> MkMixfixHintRegistry m2 s2 i2 =
+  MkMixfixHintRegistry m1 s1 i1 w1 <> MkMixfixHintRegistry m2 s2 i2 w2 =
     MkMixfixHintRegistry
       (Map.unionWith List.union m1 m2)
       (Set.union s1 s2)
       (Map.unionWith (Map.unionWith List.union) i1 i2)
+      (Set.union w1 w2)
 
 instance Monoid MixfixHintRegistry where
   mempty = emptyMixfixHintRegistry
 
 emptyMixfixHintRegistry :: MixfixHintRegistry
 emptyMixfixHintRegistry =
-  MkMixfixHintRegistry Map.empty Set.empty Map.empty
+  MkMixfixHintRegistry Map.empty Set.empty Map.empty Set.empty
 
 registerMixfixInfo :: MixfixInfo -> MixfixHintRegistry
 registerMixfixInfo info =
@@ -67,6 +77,7 @@ registerMixfixInfo info =
           [ (k, Map.singleton (length (takeWhile isInput rest)) [info])
           | MixfixKeyword k : rest <- List.tails info.pattern
           ])
+        Set.empty
   where
     isInput = \ case
       MixfixParam _   -> True
@@ -77,7 +88,24 @@ hasMixfixHints hints = not (Set.null hints.keywordUniverse)
 
 isKnownMixfixKeyword :: RawName -> MixfixHintRegistry -> Bool
 isKnownMixfixKeyword kw hints =
-  kw `Set.member` hints.keywordUniverse
+  kw `Set.member` hints.keywordUniverse && kw `Set.notMember` hints.shadowedWords
+
+-- | The registry as the body of a rule reads it, when the rule's own inputs
+-- have these names: a word that is the name of an input is that input there,
+-- and no longer a word of a mixfix rule. In a rule with an input called
+-- @the day@, in a file with a rule @the day a is before b@, the call
+-- @DATE_SERIAL the day@ is @DATE_SERIAL@ applied to the input, and not
+-- @the day@ applied to @DATE_SERIAL@ (smucclaw\/l4-ide#1076). The same choice
+-- is made for the line that DEFINES a rule, by the first argument of
+-- 'mixfixRulesWrittenAs'.
+--
+-- The words stay in 'keywordUniverse', so a file whose only word is shadowed
+-- still has hints and the parser is not permissive in its rules.
+shadowMixfixWords :: [RawName] -> MixfixHintRegistry -> MixfixHintRegistry
+shadowMixfixWords names hints =
+  case filter (`Set.member` hints.keywordUniverse) names of
+    []     -> hints
+    words' -> hints { shadowedWords = Set.union (Set.fromList words') hints.shadowedWords }
 
 -- | The mixfix rules in scope that a run of tokens is written in the form of.
 --
