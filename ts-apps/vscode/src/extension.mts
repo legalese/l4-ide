@@ -130,6 +130,12 @@ const vizWebviewFrontend: WebviewTypeMessageParticipant = {
 /** Stored args from the last successful l4.visualize invocation, used for simplify toggle */
 let lastVizArgs: unknown[] | null = null
 
+/** The decision graph's panel the messenger listens to. Each registration of a panel adds a
+ *  listener: registering it on every drawing would have each message handled once more per
+ *  drawing, and each Simplified click (handled once per listener, each drawing again)
+ *  doubling them. */
+let registeredVizPanel: vscode.WebviewPanel | undefined
+
 function initializeWebviewMessenger(
   outputChannel: vscode.OutputChannel,
   panelManager: PanelManager
@@ -449,7 +455,11 @@ export async function activate(context: ExtensionContext) {
           lastVizArgs = args
 
           await panelManager.render(context, docUri)
-          webviewMessenger.registerWebviewPanel(panelManager.getPanel())
+          const panel = panelManager.getPanel()
+          if (panel && panel !== registeredVizPanel) {
+            webviewMessenger.registerWebviewPanel(panel)
+            registeredVizPanel = panel
+          }
           await panelManager.getWebviewFrontendIsReadyPromise()
 
           const response = await webviewMessenger.sendRequest(
