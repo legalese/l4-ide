@@ -208,7 +208,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
   Steps, in order:
     at —: a (as written; not yet resolved) MUST — no more events; still waiting
     at —: b (as written; not yet resolved) MUST — no more events; still waiting
-    at —: both parts together: not decided; both parts stay as they are
+    at —: both parts together: kept as two parts, not combined into one
 
 `loan repayment` OF `mystery party`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 133)
   Standing: in progress.
