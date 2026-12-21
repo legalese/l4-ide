@@ -28,6 +28,7 @@ module L4.Export.Document
   , PlanUnit (..)
     -- * Configuration
   , ExportConfig (..)
+  , ChosenModal (..)
   , Disposition (..)
   , defaultExportConfig
   , hiddenImports
@@ -38,6 +39,7 @@ module L4.Export.Document
   , spaceCamel
     -- * Entry points
   , buildDocument
+  , withModalWords
   , buildPlan
   ) where
 
@@ -56,6 +58,7 @@ import qualified Data.Set as Set
 import Optics (cosmosOf, gplate, toListOf, (%), (^.))
 
 import L4.Annotation (emptyAnno, rangeOf)
+import L4.Lexer (ModalWords, chosenModalWord, defaultModalWord, noModalWords, nullModalWords)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExpr, carameliseNode)
 import L4.Export (isExportedDecide)
@@ -95,6 +98,11 @@ data ExportConfig = MkExportConfig
     -- ^ The pattern of every mixfix function, keyed by the function's
     -- 'Unique', so a call is laid out as its definition declares it whatever
     -- name the call reached the renderer under ('mixfixPatternsFromRegistry').
+  , modalWords         :: !ModalWords
+    -- ^ The words the module being rendered chose for its modals
+    -- ('declaredModalWords' of ITS token stream, and of no other module's).
+    -- Applied to the finished document, to every rule in it, imported ones
+    -- included: one document has one set of words ('withModalWords').
   }
   deriving stock (Show, Generic)
 
@@ -110,6 +118,7 @@ defaultExportConfig = MkExportConfig
   , unitDispositions   = Map.empty
   , mixfixHeadings     = Map.empty
   , mixfixPatterns     = Map.empty
+  , modalWords         = noModalWords
   }
 
 -- | Hide every imported module but those a caller asks to show, by file name
@@ -130,6 +139,16 @@ data RenderedAs
   | RenderedReference { forced :: !Bool }
   deriving stock (Eq, Show, Generic)
 
+-- | A modal word the module chose, in place of the default for that modal, and
+-- what set it. The setting is the line that chose it (@\@modals@ today); a
+-- later dialect would name itself here, so that a reader of the output can tell
+-- a default from a chosen word, and one chosen word from another.
+data ChosenModal = MkChosenModal
+  { word    :: !Text
+  , setting :: !Text
+  }
+  deriving stock (Eq, Show, Generic)
+
 -- | The recursive body of a rule.
 data Clause
   = CLeaf Text                                 -- ^ a terminal sentence (prose / formula)
@@ -138,7 +157,13 @@ data Clause
   | CAny [Clause]                              -- ^ any of the following holds (OR)
   | CIf [(Text, Clause)] (Maybe Clause)        -- ^ if c1 then …; else if c2 …; else …
   | CCases Text [(Text, Clause)]               -- ^ consider <subject>: when <pattern> -> …
-  | CDeontic Text Text Text                    -- ^ party, modal, action
+  | CDeontic Text Text (Maybe ChosenModal) Text
+                                               -- ^ party, modal, the word the module chose for it (if
+                                               --   it chose one), action. The modal is the default word
+                                               --   for it ("must", "must not", "may", "shall") and
+                                               --   stays so: what the clause is does not depend on the
+                                               --   word printed for it, and 'consequenceWords' reads
+                                               --   the modal, not the word.
              (Maybe Text)                      -- ^ the window, with its own prepositions: "within 30",
                                                --   "within 30 of the join", "after 3, within 30 of that"
                                                --   (the re-anchored window, EVERY-EACH-QUANTIFIER-SPEC
@@ -632,7 +657,12 @@ resolveDisposition cfg u =
 -- ----------------------------------------------------------------------------
 
 buildDocument :: ExportConfig -> Module Resolved -> [Module Resolved] -> Document
-buildDocument cfg mainModule0 deps0 =
+buildDocument cfg mainModule deps = withModalWords cfg.modalWords (buildPlainDocument cfg mainModule deps)
+
+-- | A document with every modal in its default word: 'buildDocument' before the
+-- module's own words are put on it.
+buildPlainDocument :: ExportConfig -> Module Resolved -> [Module Resolved] -> Document
+buildPlainDocument cfg mainModule0 deps0 =
   MkDocument
     { docTitle    = title
     -- Number after pruning, so dropped (e.g. test-fixture) sections never
@@ -978,13 +1008,49 @@ overClauseText f = go
     CAny cs -> CAny (map go cs)
     CIf chain els -> CIf [ (f c, go t) | (c, t) <- chain ] (fmap go els)
     CCases s brs -> CCases (f s) [ (p, go c) | (p, c) <- brs ]
-    CDeontic p m a due prov h l -> CDeontic (f p) m (f a) (fmap f due) (fmap go prov) (fmap go h) (fmap go l)
+    CDeontic p m c a due prov h l -> CDeontic (f p) m c (f a) (fmap f due) (fmap go prov) (fmap go h) (fmap go l)
     CChain lead items -> CChain lead (map f items)
     CTable cols rows -> CTable cols (map (map go) rows)
     CWhere body defs -> CWhere (go body) [ (h, c, go cl) | (h, c, cl) <- defs ]
     CLed lead body -> CLed (f lead) (go body)
     CLeadIn lead body -> CLeadIn lead (go body)
     CLabel label body -> CLabel label (go body)
+
+-- | Print the words a module chose for its modals. A rule's modal keeps its
+-- default word as the clause's @modal@, which is what the text around it reads
+-- ('L4.Export.Render.consequenceWords') and what the JSON form's @modal@ still
+-- says; the chosen word is carried beside it, with what chose it.
+--
+-- The same words go on every rule in the document, those of imported modules
+-- included, because one document has one set of words. 'noModalWords' leaves
+-- the document as it was, byte for byte.
+withModalWords :: ModalWords -> Document -> Document
+withModalWords ws doc
+  | nullModalWords ws = doc
+  | otherwise = doc { docSections = map onSection doc.docSections }
+ where
+  onSection s = s { sectionGroups = map onGroup s.sectionGroups, sectionSubs = map onSection s.sectionSubs }
+  onGroup g = g { groupBlocks = map onBlock g.groupBlocks }
+  onBlock b = b { blockBody = onClause b.blockBody }
+  onClause = \case
+    CAll cs -> CAll (map onClause cs)
+    CAny cs -> CAny (map onClause cs)
+    CIf chain els -> CIf [ (c, onClause t) | (c, t) <- chain ] (fmap onClause els)
+    CCases s brs -> CCases s [ (p, onClause c) | (p, c) <- brs ]
+    CDeontic p m _ a due prov h l ->
+      CDeontic p m (choose m) a due (fmap onClause prov) (fmap onClause h) (fmap onClause l)
+    CTable cols rows -> CTable cols (map (map onClause) rows)
+    CWhere body defs -> CWhere (onClause body) [ (h, c, onClause cl) | (h, c, cl) <- defs ]
+    CLed lead body -> CLed lead (onClause body)
+    CLeadIn lead body -> CLeadIn lead (onClause body)
+    CLabel label body -> CLabel label (onClause body)
+    c@CLeaf{} -> c
+    c@CFields{} -> c
+    c@CChain{} -> c
+  choose m = do
+    slot <- lookup m [ (defaultModalWord sl, sl) | sl <- [minBound .. maxBound] ]
+    w <- chosenModalWord slot ws
+    pure MkChosenModal { word = w, setting = "@modals" }
 
 pruneSection :: DocSection -> Maybe DocSection
 pruneSection s =
@@ -2398,6 +2464,7 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
   CDeontic
     (subjectProse subj)
     (modalWord modal)
+    Nothing
     (actionText actPat)
     (windowText mopens mdue)
     (fmap toClause mprov)
@@ -3376,10 +3443,17 @@ instance Aeson.ToJSON Clause where
       ["$type" .= ("if" :: Text), "branches" .= map cond chain, "otherwise" .= els]
     CCases subj brs -> Aeson.object
       ["$type" .= ("cases" :: Text), "subject" .= subj, "cases" .= map cond brs]
-    CDeontic party modal action due provided hence lest -> Aeson.object
-      [ "$type" .= ("deontic" :: Text), "party" .= party, "modal" .= modal
-      , "action" .= action, "deadline" .= due, "provided" .= provided
-      , "hence" .= hence, "lest" .= lest ]
+    CDeontic party modal chosen action due provided hence lest -> Aeson.object $
+      [ "$type" .= ("deontic" :: Text), "party" .= party, "modal" .= modal ]
+      -- Only when the module chose a word for this modal: "modal" is what the
+      -- clause is and does not change; these two say what is printed for it, and
+      -- what chose it. A document of a module that chooses nothing is unchanged.
+      <> [ field
+         | Just c <- [chosen]
+         , field <- [ "modalWord" .= c.word, "modalSetting" .= c.setting ]
+         ]
+      <> [ "action" .= action, "deadline" .= due, "provided" .= provided
+         , "hence" .= hence, "lest" .= lest ]
     CChain lead items -> Aeson.object
       [ "$type" .= ("chain" :: Text), "lead" .= lead, "items" .= items ]
     CTable cols rows -> Aeson.object

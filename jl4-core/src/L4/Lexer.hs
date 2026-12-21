@@ -135,8 +135,67 @@ data TAnnotations
     -- after the herald, spacing and any trailing comment included, because
     -- 'displayTokenType' re-emits it for exactprint; the 'LangTag' is the
     -- parsed subtag, so no reader has to re-split the line.
+  | TModals       !ModalWords !Text
+    -- ^ @\@modals must=shall must-not="shall not"@ — the words the module
+    -- chooses for the modals it prints. The 'Text' is the RAW remainder after
+    -- the herald, as for 'TLang', because 'displayTokenType' re-emits it for
+    -- exactprint; the 'ModalWords' is what the line says, so no reader has to
+    -- re-split the line. A line that does not have the form (an unknown name,
+    -- a name written twice, a word with a character a word does not have) is
+    -- not this token: 'ignoredAnnotation' lexes it as trivia and warns.
   deriving stock (Eq, Generic, Ord, Show)
   deriving anyclass (ToExpr, NFData)
+
+-- | The four modals whose printed word a module can choose with @\@modals@.
+-- These are the slots of the setting, named for the word each one prints by
+-- default ("must", "must not", "may", "shall"), not the evaluator's modals: a
+-- later dialect keys its synonym sets on the same four slots.
+data ModalSlot
+  = SlotMust
+  | SlotMustNot
+  | SlotMay
+  | SlotShall
+  deriving stock (Eq, Ord, Show, Enum, Bounded, Generic)
+  deriving anyclass (ToExpr, NFData)
+
+-- | The word each slot of a @\@modals@ line chooses. A slot the line does not
+-- name is absent, and prints its default word.
+newtype ModalWords = MkModalWords (Map.Map ModalSlot Text)
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (ToExpr, NFData)
+
+-- | No word chosen: every modal prints its default word.
+noModalWords :: ModalWords
+noModalWords = MkModalWords Map.empty
+
+-- | The word chosen for a slot, if any.
+chosenModalWord :: ModalSlot -> ModalWords -> Maybe Text
+chosenModalWord slot (MkModalWords m) = Map.lookup slot m
+
+-- | Layer one setting over another: a slot the second names replaces the
+-- first's. Two @\@modals@ lines in a module are read this way, in source order.
+overlayModalWords :: ModalWords -> ModalWords -> ModalWords
+overlayModalWords (MkModalWords base) (MkModalWords top) = MkModalWords (Map.union top base)
+
+-- | Whether no slot is chosen.
+nullModalWords :: ModalWords -> Bool
+nullModalWords (MkModalWords m) = Map.null m
+
+-- | How a slot is spelled on the left of an @=@ in a @\@modals@ line.
+modalSlotName :: ModalSlot -> Text
+modalSlotName = \ case
+  SlotMust    -> "must"
+  SlotMustNot -> "must-not"
+  SlotMay     -> "may"
+  SlotShall   -> "shall"
+
+-- | The word a slot prints when the module chooses none.
+defaultModalWord :: ModalSlot -> Text
+defaultModalWord = \ case
+  SlotMust    -> "must"
+  SlotMustNot -> "must not"
+  SlotMay     -> "may"
+  SlotShall   -> "shall"
 
 -- | Associativity direction of a fixity annotation ('@infixl' / '@infixr' /
 -- '@infix'). Declared here (rather than in the parser or syntax tree) because
@@ -516,8 +575,8 @@ annotations = ["nlg", "ref", "ref-map", "ref-src"]
 -- here and not to the lexer, fails that test.
 knownAnnotationHeralds :: [Text]
 knownAnnotationHeralds =
-  [ "desc", "ends-because", "export", "infix", "infixl", "infixr", "lang", "nlg"
-  , "nonassertable", "nonexhaustive", "ref", "ref-map", "ref-src"
+  [ "desc", "ends-because", "export", "infix", "infixl", "infixr", "lang", "modals"
+  , "nlg", "nonassertable", "nonexhaustive", "ref", "ref-map", "ref-src"
   ]
 
 -- | The name after the @\@@ of an annotation: a letter, then letters, digits
@@ -544,8 +603,8 @@ isAnnotationNameChar c = isAlphaNum c || c == '_'
 -- looks the name up in 'knownAnnotationHeralds'):
 --
 --   * a name L4 has no annotation for (@\@exprot@, or one from a newer L4);
---   * a name it does know whose own lexer refused the line. Only @\@lang@ can
---     be refused: the rest accept a bare herald, a trailing space, a tab and a
+--   * a name it does know whose own lexer refused the line. Only @\@lang@ and
+--     @\@modals@ can be refused: the rest accept a bare herald, a trailing space, a tab and a
 --     non-ASCII letter after them (a tab after @\@nonassertable is the one
 --     exception: that herald takes nothing, so the tab is whitespace, which
 --     'tabErrors' refuses). A bare @\@lang@,
@@ -637,6 +696,79 @@ langAnnotation = try $ do
   tag  <- takeWhile1P (Just "language subtag") isLangTagChar
   rest <- takeWhileP (Just "character") (/= '\n')
   pure (MkLangTag tag, sp <> tag <> rest)
+
+-- | @\@modals must=shall must-not="shall not" may=may shall=will@ — the words
+-- a module chooses for the modals it prints.
+--
+-- The line is a list of @slot=word@ pairs, separated by spaces, and then
+-- nothing, or a @--@ comment. A slot is one of 'modalSlotName', written once; a
+-- word is written bare or in double quotes, and is letters, marks, apostrophes
+-- and hyphens, with single spaces inside it when it is quoted ('validModalWord').
+-- Anything else, including a slot this version does not know, is not this
+-- annotation: the line is ignored with a warning, as a bare @\@lang@ is, and
+-- not half read. That is what lets a later version add a key, a dialect's name
+-- for one, without an older one printing the wrong words in silence.
+--
+-- The remainder of the line is kept verbatim for exactprint, as 'langAnnotation'
+-- does. 'try', so that a herald that merely starts with these characters is not
+-- half-consumed on the way to failing.
+modalsAnnotation :: Lexer (ModalWords, Text)
+modalsAnnotation = try $ do
+  _ <- string "@modals"
+  (raw, pairs) <- match (takeWhile1P (Just "space") (== ' ') *> modalPairs [])
+  rest <- takeWhileP (Just "character") (/= '\n')
+  -- A line that ends "\r\n" is a line that ends: the "\r" is the line's, as it
+  -- is in the rest of @\@lang@'s line ('langAnnotation'), and exactprint gives it
+  -- back with the rest.
+  unless (Text.null rest || rest == "\r" || "--" `Text.isPrefixOf` rest) empty
+  pure (MkModalWords (Map.fromList pairs), raw <> rest)
+ where
+  -- At least one pair; after each, the end of the line, a comment, or a space.
+  modalPairs seen = do
+    slot <- modalSlot
+    when (slot `elem` map fst seen) empty
+    _ <- char '='
+    word <- modalWordValue
+    let seen' = (slot, word) : seen
+    spaces' <- takeWhileP (Just "space") (== ' ')
+    lineDone <- lookAhead (True <$ (eof <|> void (char '\n') <|> void (try (string "\r\n")) <|> void (try (string "--"))) <|> pure False)
+    if lineDone then pure (reverse seen')
+    else if Text.null spaces' then empty
+    else modalPairs seen'
+  modalSlot = do
+    name <- takeWhile1P (Just "modal name") (\ c -> isAsciiLower c || c == '-')
+    maybe empty pure (lookup name [ (modalSlotName s, s) | s <- [minBound .. maxBound] ])
+  modalWordValue =
+    (  (char '"' *> takeWhileP (Just "word") (\ c -> c /= '"' && c /= '\n') <* char '"')
+   <|> takeWhile1P (Just "word") isModalWordChar
+    ) >>= \ w -> if validModalWord w then pure w else empty
+
+-- | A character a printed modal word can be made of.
+isModalWordChar :: Char -> Bool
+isModalWordChar c = isLetter c || isMark c || c == '\'' || c == '\x2019' || c == '-'
+
+-- | The most characters a chosen word may have. A modal is a word or two
+-- ("shall not", "is obliged to"); a word that is a paragraph is a mistake, and
+-- is refused with the line, as every other word that cannot be printed is.
+maxModalWordLength :: Int
+maxModalWordLength = 40
+
+-- | Whether a text is a word a module may choose for a modal: one or more
+-- words, each of 'isModalWordChar', separated by single spaces, none starting
+-- or ending with a hyphen or containing two in a row, and at most
+-- 'maxModalWordLength' characters in all. So it cannot carry markup, a number,
+-- a comment marker or a newline into the text that prints it.
+validModalWord :: Text -> Bool
+validModalWord w =
+  not (Text.null w)
+    && Text.length w <= maxModalWordLength
+    && all okWord (Text.splitOn " " w)
+ where
+  okWord x = not (Text.null x)
+    && Text.all isModalWordChar x
+    && not ("-" `Text.isPrefixOf` x)
+    && not ("-" `Text.isSuffixOf` x)
+    && not ("--" `Text.isInfixOf` x)
 
 descAnnotation :: Lexer Text
 descAnnotation = fst <$> lineAnno "@desc"
@@ -970,6 +1102,7 @@ annotationsPayload = asum
   [ TRefSrc       <$> refSrcAnnotation
   , TRefMap       <$> refMapAnnotation
   , uncurry TLang <$> langAnnotation
+  , uncurry TModals <$> modalsAnnotation
   , TDesc         <$> descAnnotation
   , TExport       <$> exportAnnotation
   , uncurry TFixity <$> fixityAnnotation
@@ -2058,6 +2191,7 @@ displayTokenType = \case
     TNonassertable          -> "@nonassertable"
     TEndsBecause t          -> "@ends-because" <> t
     TLang _ raw       -> "@lang" <> raw
+    TModals _ raw     -> "@modals" <> raw
   TIdentifiers i -> case i of
     TGenitive         -> "'s"
     TIdentifier t     -> t

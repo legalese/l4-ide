@@ -840,6 +840,11 @@ handlers evalConfig slots proofs recorder =
                           ExportDoc.mixfixHeadingsFromRegistry tcResult.mixfixRegistry
                       , ExportDoc.mixfixPatterns =
                           ExportDoc.mixfixPatternsFromRegistry tcResult.mixfixRegistry
+                        -- The words THIS file chooses for its modals (@\@modals@),
+                        -- read off its own token stream as `l4 render` does, so a
+                        -- module it imports cannot change them.
+                      , ExportDoc.modalWords =
+                          maybe noModalWords (declaredModalWords . fst) mToks
                       }
                     rcfg = ExportRender.MkRenderConfig
                              { ExportRender.numberSections = reqParams.numberSections
