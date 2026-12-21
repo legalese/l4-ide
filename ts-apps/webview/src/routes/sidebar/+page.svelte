@@ -545,6 +545,9 @@
 
   // Data Model tab: the types and actors of the active file and its imports,
   // fetched again as the file changes while the tab is open.
+  // An Easter egg: Alt-click (Option-click on a Mac) the tab and it takes the
+  // name the code uses, Ontology. Alt-click again for Data Model.
+  let sayOntology = $state(false)
   let OntologyView: typeof OntologyViewComponent | undefined = $state()
   let ontology: Ontology | undefined = $state()
   let ontologyUri: string | undefined = $state()
@@ -1720,9 +1723,12 @@
     <button
       class="tab"
       class:active={activeTab === 'ontology'}
-      onclick={() => (activeTab = 'ontology')}
+      onclick={(e) => {
+        if (e.altKey) sayOntology = !sayOntology
+        activeTab = 'ontology'
+      }}
     >
-      Data Model
+      {sayOntology ? 'Ontology' : 'Data Model'}
     </button>
     <button
       class="tab"
