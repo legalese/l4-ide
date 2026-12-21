@@ -716,11 +716,10 @@ modalsAnnotation :: Lexer (ModalWords, Text)
 modalsAnnotation = try $ do
   _ <- string "@modals"
   (raw, pairs) <- match (takeWhile1P (Just "space") (== ' ') *> modalPairs [])
+  -- The rest of the line, verbatim, for exactprint: blank, or a comment, because
+  -- 'modalPairs' stops only where 'restOfLineIsBlankOrComment' says the line is
+  -- done.
   rest <- takeWhileP (Just "character") (/= '\n')
-  -- A line that ends "\r\n" is a line that ends: the "\r" is the line's, as it
-  -- is in the rest of @\@lang@'s line ('langAnnotation'), and exactprint gives it
-  -- back with the rest.
-  unless (Text.null rest || rest == "\r" || "--" `Text.isPrefixOf` rest) empty
   pure (MkModalWords (Map.fromList pairs), raw <> rest)
  where
   -- At least one pair; after each, the end of the line, a comment, or a space.
@@ -731,7 +730,7 @@ modalsAnnotation = try $ do
     word <- modalWordValue
     let seen' = (slot, word) : seen
     spaces' <- takeWhileP (Just "space") (== ' ')
-    lineDone <- lookAhead (True <$ (eof <|> void (char '\n') <|> void (try (string "\r\n")) <|> void (try (string "--"))) <|> pure False)
+    lineDone <- restOfLineIsBlankOrComment
     if lineDone then pure (reverse seen')
     else if Text.null spaces' then empty
     else modalPairs seen'
@@ -986,6 +985,28 @@ lineAnno herald = do
 whitespace :: Lexer Text
 whitespace =
   takeWhile1P (Just "whitespace") isSpace
+
+-- | A character of whitespace that stays on its line: what 'whitespace' reads
+-- ('isSpace'), less the newline. A tab, a no-break space and the carriage return
+-- of a CRLF line ending are all of it, because the lexer already reads them as
+-- whitespace; no annotation has to know that a file may end its lines with
+-- "\r\n".
+isHorizontalSpace :: Char -> Bool
+isHorizontalSpace c = isSpace c && c /= '\n'
+
+-- | Whether the rest of the line from here is blank or a @--@ comment: nothing
+-- but 'isHorizontalSpace', then the end of the line, the end of the file or
+-- @--@. Reads ahead and consumes nothing, so a line annotation that takes the
+-- rest of its line verbatim for exactprint (as 'langAnnotation' does) still
+-- takes it, whatever it ends with.
+--
+-- This is the one place that says what may follow the last thing an annotation
+-- reads. It is written so that @\@lang@ and the other line annotations can ask
+-- it the same question; none does yet.
+restOfLineIsBlankOrComment :: Lexer Bool
+restOfLineIsBlankOrComment =
+  try (lookAhead (True <$ (skipMany (satisfy isHorizontalSpace) *> (eof <|> void (char '\n') <|> void (string "--")))))
+    <|> pure False
 
 lineComment :: Lexer Text
 lineComment =
