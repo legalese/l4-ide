@@ -17,6 +17,7 @@ run-lest.l4:71:42-53:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:73:1-74:17:
   PARTY Landlord OF "Ms Ng" MUST Refund theLandlord WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 14
 run-lest.l4:76:1-78:50:
   FULFILLED
 run-lest.l4:80:1-82:50:
@@ -49,6 +50,7 @@ run-lest.l4:90:42-53:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:92:1-93:17:
   PARTY Landlord OF "Ms Ng" MUST Refund theLandlord WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 14
 run-lest.l4:95:1-97:50:
   DEONTIC BREACHED:
     party
@@ -324,6 +326,7 @@ run-lest.l4:330:42-53:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:332:1-333:16:
   PARTY Landlord OF "Ms Ng" MUST Refund theLandlord WITHIN 2 HENCE FULFILLED
+  NOTE: the clock stands at 8
 run-lest.l4:335:1-337:50:
   FULFILLED
 run-lest.l4:339:1-341:50:
@@ -356,6 +359,7 @@ run-lest.l4:348:42-53:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:350:1-351:17:
   PARTY Landlord OF "Ms Ng" MUST Refund theLandlord WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 14
 run-lest.l4:362:27-32:
   I found a problem while checking the definition of `sign, with a second chance`:
     In this action, `alice` refers to
@@ -372,6 +376,7 @@ run-lest.l4:364:34-39:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:368:1-369:16:
   PARTY Tenant OF "Alice" MUST Sign alice WITHIN 13 HENCE FULFILLED LEST (BREACH BY alice BECAUSE "the second chance was missed too")
+  NOTE: the clock stands at 8
 run-lest.l4:371:1-373:36:
   FULFILLED
 run-lest.l4:375:1-377:36:
@@ -389,6 +394,7 @@ run-lest.l4:397:27-32:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lest.l4:401:1-402:18:
   PARTY Tenant OF "Alice" MUST Sign alice WITHIN 2 HENCE FULFILLED LEST `sign, or try again`
+  NOTE: the clock stands at 100
 run-lest.l4:404:1-406:37:
   FULFILLED
 run-lest.l4:414:27-32:

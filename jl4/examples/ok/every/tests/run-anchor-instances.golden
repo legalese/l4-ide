@@ -33,3 +33,4 @@ run-anchor-instances.l4:31:1-33:35:
   FULFILLED
 run-anchor-instances.l4:37:1-38:35:
   PARTY bob MUST Note bob WITHIN 3 OF THE JOIN HENCE FULFILLED
+  NOTE: the clock stands at 2

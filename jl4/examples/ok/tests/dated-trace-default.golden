@@ -6,6 +6,7 @@ dated-trace-default.l4:45:1-46:47:
   NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43), to work out a date shown above
 dated-trace-default.l4:50:1-51:33:
   PARTY Buyer MUST pay 100 WITHIN grace HENCE FULFILLED
+  NOTE: the clock stands at 9
 dated-trace-default.l4:55:1-57:46:
   DEONTIC BREACHED:
     party

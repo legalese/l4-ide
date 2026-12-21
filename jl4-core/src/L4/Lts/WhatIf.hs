@@ -152,6 +152,7 @@ import L4.EvaluateLazy
   , EntityInfo
   , ReductionOutcome (..)
   , execEvalModuleWithDeonticLog
+  , isDatedResult
   , prettyEvalException
   , prettyReductionOutcome
   , prettyRefusal
@@ -609,12 +610,12 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       -- the hypothetical's own stamp, which is a serial already. A number
       -- trace is read exactly as before.
       datedStamps = case res.dated of
-        Nothing -> Nothing
-        Just d  -> Just $
+        Just d | isDatedResult res.dated -> Just $
           mapMaybe literalStamp extra
           <> loggedClocks
           <> [ e.ekStamp | s <- steps, Just e <- [s.dsEvent] ]
           <> maybeToList d.displayClock
+        _ -> Nothing
   in MkPosition
       { posResult   = res
       , posSteps    = steps
@@ -899,7 +900,7 @@ deadlineOf closed pos raw = case raw.roDue of
   -- supplies stays unknown, and the reason says what. On a number trace an
   -- unforced one is not known here, as before.
   Left (Just (MkBefore _ e))
-    | isJust pos.posResult.dated, Just ev <- closed.clEval ->
+    | isDatedResult pos.posResult.dated, Just ev <- closed.clEval ->
         closedDeadline ev closed.clReads pos raw "the BEFORE date" e >>= pure . \ case
           Right (ValNumber r) -> Right r
           Right (ValDate d)   -> anchorInstant (ValDate d)

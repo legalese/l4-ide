@@ -7,6 +7,7 @@ cast-unknown.l4:38:1-39:35:
   but it is an assumed term.
 cast-unknown.l4:52:1-53:35:
   PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
+  NOTE: the clock stands at 1
 cast-unknown.l4:66:1-67:35:
   I could not continue evaluating, because I needed to know the value of
     u
