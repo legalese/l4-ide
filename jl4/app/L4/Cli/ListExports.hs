@@ -303,8 +303,12 @@ needsInput = Answer "needs input" [] False
 notExportable :: [Text] -> Answer
 notExportable why = Answer "not exportable" [("reason", val (Text.intercalate "\n" why))] False
 
--- | An export that was due an answer and has none, which means the file's
--- evaluation gave fewer results than the exports it was asked for.
+-- | The answer for an export that was due one and has none to read. It is for
+-- two cases that the evaluation does not give today and the types allow: the
+-- result of an @#EVAL@ that is an assertion's, and a walk through the exports
+-- that has run out of answers ('evaluateCopy' hands on one answer for each
+-- export it was asked for, or a diagnostic). It is here so that either is an
+-- @error@ on that export, which fails the run, and is never a value made up.
 notEvaluated :: Answer
 notEvaluated = Answer "error" [("error", val ("the evaluation of the file gave no result for this export" :: Text))] True
 

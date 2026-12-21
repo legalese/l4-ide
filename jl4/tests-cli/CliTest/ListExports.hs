@@ -8,7 +8,8 @@
 -- check are asserted by what the line says about them and not by a golden of
 -- the diagnostics. The golden of the file that comes to undetermined is of its
 -- exports alone, because its diagnostics are the deprecation notice of the
--- module it imports, which is not what the golden is about.
+-- module it imports, which is not what the golden is about, and it is compared
+-- without the evaluator's wording of what the export waits on.
 module CliTest.ListExports (spec, fixtures) where
 
 import Control.Monad (forM, forM_, unless)
@@ -79,6 +80,20 @@ exportsOf line = case field "exports" line of
   Just (Array xs) -> [ (T.unpack n, x) | x <- toList xs, Just (String n) <- [field "name" x] ]
   _ -> []
 
+-- | A list of exports with the @message@ of each @undetermined@ object left out.
+withoutWording :: Value -> Value
+withoutWording = \ case
+  Array xs -> Array (fmap withoutWording xs)
+  Object o -> Object case KeyMap.lookup key o of
+    Just u -> KeyMap.insert key (dropMessage u) o
+    Nothing -> o
+  other -> other
+ where
+  key = Key.fromString "undetermined"
+  dropMessage = \ case
+    Object u -> Object (KeyMap.delete (Key.fromString "message") u)
+    other -> other
+
 statusOf :: Value -> Maybe String
 statusOf x = case field "status" x of
   Just (String s) -> Just (T.unpack s)
@@ -137,7 +152,12 @@ spec bin = describe "l4 list-exports" $ do
     line <- parseLine out
     golden <- readUtf8 (dir </> "expected" </> "undetermined.exports.json")
     want <- parseLine golden
-    field "exports" line `shouldBe` Just want
+    -- the structured fields (status, what it needs) are compared, and not the
+    -- evaluator's own wording of what it waits on, which may be reworded; that
+    -- there is some wording is asserted below
+    fmap withoutWording (field "exports" line) `shouldBe` Just (withoutWording want)
+    (field "message" =<< field "undetermined" =<< lookup "rate fact" (exportsOf line))
+      `shouldSatisfy` (\ m -> case m of Just (String t) -> not (T.null t); _ -> False)
     -- the one that does not wait is still a value
     (statusOf =<< lookup "plain fact" (exportsOf line)) `shouldBe` Just "success"
     (statusOf =<< lookup "rate fact" (exportsOf line)) `shouldBe` Just "undetermined"

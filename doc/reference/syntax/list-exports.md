@@ -41,7 +41,7 @@ l4 list-exports contracts-example/harbour-supply.l4
 ```
 
 It prints one line.
-Laid out to fit the page, as `jq .` would, the line is:
+Read through `jq .`, so that it fits on a page, the line is:
 
 ```json
 {
@@ -82,7 +82,13 @@ Laid out to fit the page, as `jq .` would, the line is:
       "description": "What a delivery of containers costs",
       "default": false,
       "returns": "NUMBER",
-      "params": [{ "name": "containers", "type": "NUMBER" }],
+      "params": [
+        {
+          "name": "containers",
+          "type": "NUMBER",
+          "description": ""
+        }
+      ],
       "status": "needs input"
     }
   ]
