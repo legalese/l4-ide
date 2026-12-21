@@ -17,6 +17,7 @@ module UnknownAnnotationSpec (spec) where
 
 import Base
 import Data.Either (isLeft)
+import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 
@@ -24,6 +25,8 @@ import L4.ExactPrint (exactprint)
 import L4.Lexer
   ( AnnoType (..)
   , FixityDirection (..)
+  , ModalSlot (..)
+  , ModalWords (..)
   , PError (..)
   , PosToken (..)
   , TAnnotations (..)
@@ -140,6 +143,9 @@ malformedModals =
   , ("@modals with a hyphen that ends a word", "@modals must=shall-\n")
   , ("@modals with two pairs and no space between them", "@modals must=\"shall\"may=may\n")
   , ("@modals with text after the pairs", "@modals must=shall and more\n")
+  , ("@modals with a word of 41 characters", "@modals must=" <> Text.replicate 41 "a" <> "\n")
+  , ("@modals with a quoted word of 41 characters", "@modals must=\"" <> Text.replicate 20 "a" <> " " <> Text.replicate 20 "a" <> "\"\n")
+  , ("@modals with a lone carriage return and text after it", "@modals must=shall\rmay=can\n")
   ]
 
 -- | The herald a malformed line is of.
@@ -201,6 +207,18 @@ spec = do
       toks <- lexed (Text.unlines everyKnownAnnotation)
       [ n | t <- toks, TSpaces (TIgnoredAnnotation n _) <- [computedPayload t] ]
         `shouldBe` []
+
+  describe "a @modals line in a file with CRLF line endings" $ do
+    let src = "@modals must=shall may=\"can\"\r\nGIVEN x IS A NUMBER\r\nGIVETH A NUMBER\r\nDECIDE `twice` IS x\r\n"
+    it "is read, and not refused" $ do
+      toks <- lexed src
+      [ ws | t <- toks, TAnnotations (TModals ws _) <- [computedPayload t] ]
+        `shouldBe` [MkModalWords (Map.fromList [(SlotMust, "shall"), (SlotMay, "can")])]
+      [ n | t <- toks, TSpaces (TIgnoredAnnotation n _) <- [computedPayload t] ] `shouldBe` []
+    it "keeps every byte when lexed" $
+      lexRoundTrips src
+    it "is reproduced byte for byte by exactprint" $
+      exactprintRoundTrips src
 
   describe "the token an unknown annotation makes" $ do
     it "holds the name without the @, and the rest of the line verbatim" $ do
@@ -373,6 +391,9 @@ spec = do
           , "@ends-because", "@ends-because each step is nearer the end"
           , "@modals must=shall", "@modals must=shall   may=may -- a comment"
           , "@modals must-not=\"shall not\" shall=will"
+          , "@modals must=shall\r", "@modals must=shall may=can \r", "@modals must=shall -- a comment\r"
+          , "@modals must=" <> Text.replicate 40 "a"
+          , "@modals must-not=\"" <> Text.replicate 40 "a" <> "\""
           ] $ \line ->
       it (Text.unpack line <> " is lexed as the annotation it names") $ do
         let src = line <> "\n"

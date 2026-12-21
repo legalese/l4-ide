@@ -717,7 +717,10 @@ modalsAnnotation = try $ do
   _ <- string "@modals"
   (raw, pairs) <- match (takeWhile1P (Just "space") (== ' ') *> modalPairs [])
   rest <- takeWhileP (Just "character") (/= '\n')
-  unless (Text.null rest || "--" `Text.isPrefixOf` rest) empty
+  -- A line that ends "\r\n" is a line that ends: the "\r" is the line's, as it
+  -- is in the rest of @\@lang@'s line ('langAnnotation'), and exactprint gives it
+  -- back with the rest.
+  unless (Text.null rest || rest == "\r" || "--" `Text.isPrefixOf` rest) empty
   pure (MkModalWords (Map.fromList pairs), raw <> rest)
  where
   -- At least one pair; after each, the end of the line, a comment, or a space.
@@ -728,7 +731,7 @@ modalsAnnotation = try $ do
     word <- modalWordValue
     let seen' = (slot, word) : seen
     spaces' <- takeWhileP (Just "space") (== ' ')
-    lineDone <- lookAhead (True <$ (eof <|> void (char '\n') <|> void (try (string "--"))) <|> pure False)
+    lineDone <- lookAhead (True <$ (eof <|> void (char '\n') <|> void (try (string "\r\n")) <|> void (try (string "--"))) <|> pure False)
     if lineDone then pure (reverse seen')
     else if Text.null spaces' then empty
     else modalPairs seen'
@@ -744,13 +747,21 @@ modalsAnnotation = try $ do
 isModalWordChar :: Char -> Bool
 isModalWordChar c = isLetter c || isMark c || c == '\'' || c == '\x2019' || c == '-'
 
+-- | The most characters a chosen word may have. A modal is a word or two
+-- ("shall not", "is obliged to"); a word that is a paragraph is a mistake, and
+-- is refused with the line, as every other word that cannot be printed is.
+maxModalWordLength :: Int
+maxModalWordLength = 40
+
 -- | Whether a text is a word a module may choose for a modal: one or more
 -- words, each of 'isModalWordChar', separated by single spaces, none starting
--- or ending with a hyphen or containing two in a row. So it cannot carry markup,
--- a number, a comment marker or a newline into the text that prints it.
+-- or ending with a hyphen or containing two in a row, and at most
+-- 'maxModalWordLength' characters in all. So it cannot carry markup, a number,
+-- a comment marker or a newline into the text that prints it.
 validModalWord :: Text -> Bool
 validModalWord w =
   not (Text.null w)
+    && Text.length w <= maxModalWordLength
     && all okWord (Text.splitOn " " w)
  where
   okWord x = not (Text.null x)

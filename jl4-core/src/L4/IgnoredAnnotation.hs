@@ -115,5 +115,5 @@ renderIgnoredAnnotation a =
 expectedForm :: Text -> Text
 expectedForm = \case
   "lang" -> "it needs a language code after a space, such as `@lang en` (letters, digits and hyphens)"
-  "modals" -> "it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not=\"shall not\"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens)"
+  "modals" -> "it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not=\"shall not\"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens, at most 40 characters)"
   _      -> "it is not in a form this version of L4 reads"

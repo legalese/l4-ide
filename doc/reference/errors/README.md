@@ -1391,7 +1391,7 @@ The one exception is a tab after `@nonassertable`, which takes nothing after it:
 A line `@modals` that cannot be read is ignored the same way, and every modal prints its default word:
 
 ```
-Malformed annotation `@modals`: it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not="shall not"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens), so this line is ignored.
+Malformed annotation `@modals`: it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not="shall not"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens, at most 40 characters), so this line is ignored.
 ```
 
 It is ignored whole, never half read: a slot this version does not know, a slot written twice, a word with a digit or a symbol in it, a quote that never closes and text after the pairs that is not a `--` comment each make the line malformed. See [Modal words](../syntax/modals.md).
