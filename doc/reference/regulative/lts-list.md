@@ -301,7 +301,7 @@ In that case it lists each rule with the line it is defined on, because two sect
   Under **Standing** the list says:
 
   ```text
-  Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
+  Standing: every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
   ```
 
   This means that nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.

@@ -159,7 +159,7 @@
     - Landlord does repair now (at 8) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 10 (the clock reaches 11) → every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
+    - nothing happens by 10 (the clock reaches 11) → every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
 
   Next deadline: 10 (Landlord: repair)
 
@@ -173,7 +173,7 @@
 `either, breach each` — after 2 events, the clock stands at 11 (the #TRACE on line 78)
     WAITUNTIL OF 8
     WAITUNTIL OF 11
-  Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
+  Standing: every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
 
   Steps, in order:
     at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
@@ -196,7 +196,7 @@
     - Agent does inspect now (at 11) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the evaluator has not reduced them to one breach — Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it; Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
+    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the breaches are listed separately, not combined into one — Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it; Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
 
   Next deadline: 20 (Agent: inspect)
 
@@ -223,7 +223,7 @@
     - Agent does inspect now (at 11) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair"; Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
+    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair"; Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
 
   Next deadline: 20 (Agent: inspect)
 
@@ -251,7 +251,7 @@
     - Landlord does repair now (at 8) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the evaluator has not reduced them to one breach — Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it; Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
+    - nothing happens by 20 (the clock reaches 21) → every alternative is breached, and the breaches are listed separately, not combined into one — Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it; Tenant is in breach — "no rent"; Landlord is in breach — "no repair"
 
   What would move things along (neither ends nor breaches it):
     - nothing happens by 10 (the clock reaches 11) → then:
@@ -273,7 +273,7 @@
 
 `both, one part lost` — after 1 event, the clock stands at 11 (the #TRACE on line 124)
     WAITUNTIL OF 11
-  Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
+  Standing: every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
 
   Steps, in order:
     at 0: the clock runs to 11 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback

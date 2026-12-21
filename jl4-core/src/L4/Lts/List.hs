@@ -41,7 +41,7 @@
 --   as a pair of breaches when one of them is an explicit @BREACH@; the list
 --   does not reduce it (that would be a second semantics) and does not call it
 --   in progress either: it says every alternative is breached and that the
---   evaluator has not reduced them to one breach.
+--   breaches are listed separately, not combined into one.
 -- * A fresh position ('freshTrace') is the contract at its @AT 0@ with no
 --   events, exactly as @#TRACE c AT 0 WITH@ would give. It is not "the
 --   contract in general".
@@ -345,7 +345,7 @@ forWord = \ case
 -- returned unreduced.
 unreducedWords :: [Blame] -> Text
 unreducedWords bs =
-  "every alternative is breached, and the evaluator has not reduced them to one breach — "
+  "every alternative is breached, and the breaches are listed separately, not combined into one — "
   <> Text.intercalate "; " (map blameLine bs)
 
 -- | @who MUST what@, as the contract says it.

@@ -244,7 +244,7 @@ spec = describe "the list" do
       txt `shouldNotSatisfy` has "Standing: in progress."
       txt `shouldNotSatisfy` has "the contract stands"
       txt `shouldSatisfy` has "every alternative is breached"
-      txt `shouldSatisfy` has "has not reduced them"
+      txt `shouldSatisfy` has "not combined into one"
     it "names each alternative's breach" do
       txt <- textAt False 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
@@ -309,7 +309,7 @@ spec = describe "the list" do
         , "  WAITUNTIL 11"
         ])
       txt `shouldNotSatisfy` has "Standing: in progress."
-      txt `shouldSatisfy` has "Standing: every alternative is breached, and the evaluator has not reduced them to one breach"
+      txt `shouldSatisfy` has "Standing: every alternative is breached, and the breaches are listed separately, not combined into one"
       -- nothing is offered: no act or tick changes it
       txt `shouldNotSatisfy` has "What would"
     it "is worded in the step log as left unreduced, not as still open" do

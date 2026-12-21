@@ -98,7 +98,7 @@ spec bin = describe "l4 lts" do
     (ecode, either', _) <- l4 ["lts", pageExample "either"]
     ecode `shouldBe` ExitSuccess
     either' `shouldSatisfy` ("`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)" `isInfixOf`)
-    either' `shouldSatisfy` ("Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — \"no rent\"; Landlord is in breach — \"no repair\"." `isInfixOf`)
+    either' `shouldSatisfy` ("Standing: every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — \"no rent\"; Landlord is in breach — \"no repair\"." `isInfixOf`)
     (gcode, grace, _) <- l4 ["lts", pageExample "grace"]
     gcode `shouldBe` ExitSuccess
     grace `shouldSatisfy` ("time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here" `isInfixOf`)
