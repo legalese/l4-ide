@@ -235,7 +235,7 @@ parseEvaluations file out = go (lines out)
           (_ : xs) -> breakOn pat xs
     evaluationOf body =
       let afterResult = drop 1 (dropWhile (/= "Result:") body)
-          resultLines = takeWhile (not . isHeader) afterResult
+          resultLines = withoutClockLines (takeWhile (not . isHeader) afterResult)
           afterOfficial = drop 1 (dropWhile (/= "Official record:") body)
           officialLines = takeWhile ("  " `isPrefixOf`) afterOfficial
       in MkEvaluation

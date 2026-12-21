@@ -15,6 +15,7 @@ ny-environmental-7.3.l4:119:1-125:30:
                                                                                                                                                                                                                                                                                                                                                                      WHEN JUST EIS THEN (`Hearing Notice`'s `Scheduled date`) AT LEAST ((EIS's `Draft filing date`) PLUS 15) AND (`Hearing Notice`'s `Scheduled date`) AT MOST ((EIS's `Draft filing date`) PLUS 60)) AND ((`Hearing Notice`'s `Publishing medium`)'s `General circulation area`) EQUALS (`The action`'s `Potential effect area`) AND `Hearing Notice`'s `Is in accordance with the requirements of 6 NYCRR 617.10` AND `Notice of EIS Completion`'s `Is in accordance with the requirements of 6 NYCRR 617.10`)
     WITHIN 740775
     HENCE FULFILLED
+  NOTE: the clock stands at 739816
 ny-environmental-7.3.l4:160:1-86:
   FALSE
 ny-environmental-7.3.l4:205:1-70:

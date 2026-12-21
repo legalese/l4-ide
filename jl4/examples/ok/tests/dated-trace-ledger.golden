@@ -7,6 +7,7 @@ dated-trace-ledger.l4:33:1-34:47:
     RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
 dated-trace-ledger.l4:38:1-39:33:
   PARTY Buyer MUST pay 100 WITHIN 14 HENCE FULFILLED
+  NOTE: the clock stands at 9
   Ledger (Seller):
     RECORD `orders` IS Purchase OF 2, (LIST Item OF "Lozenges", 3, Item OF "Syrup", 12)   [party=Seller, source=RECORD, at=2025-01-31T15:45:30Z]
 dated-trace-ledger.l4:50:1-51:47:

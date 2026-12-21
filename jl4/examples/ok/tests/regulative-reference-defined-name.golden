@@ -10,6 +10,7 @@ regulative-reference-defined-name.l4:26:16-19:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 regulative-reference-defined-name.l4:30:1-31:32:
   PARTY Ann MUST pay fee WITHIN 2 HENCE FULFILLED
+  NOTE: the clock stands at 3
 regulative-reference-defined-name.l4:34:1-36:16:
   DEONTIC BREACHED:
     party

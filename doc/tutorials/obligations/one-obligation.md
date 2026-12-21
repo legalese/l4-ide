@@ -142,9 +142,10 @@ And the third thing that can happen — nothing has happened yet. Write the inst
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 7 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")
+  NOTE: the clock stands at 0
 ```
 
-That is neither a success nor a breach. It is the obligation itself, written back out on one line, exactly as it stands: still open, still seven days on the clock. Read this line as **what is still owed**, and read its `WITHIN` as how long is left.
+That is neither a success nor a breach. It is the obligation itself, written back out on one line, exactly as it stands: still open, still seven days on the clock. Read this line as **what is still owed**, and read its `WITHIN` as how long is left. The `NOTE` under it says where the clock stands, here at its start, day 0; a `WITHIN` counts from there, and after an event it counts from that event's day.
 
 So an obligation, played forward, comes out as one of three things:
 
@@ -200,6 +201,7 @@ Result:
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 5 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")
+  NOTE: the clock stands at 2
 ```
 
 The same obligation, with five days left instead of seven. Every event in the list is looked at in order; one that does not fit the obligation is passed over, and the clock keeps moving.
@@ -226,6 +228,7 @@ And one experiment about the act rather than the clock. Alice pays $1,000 on day
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 2 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")
+  NOTE: the clock stands at 5
 ```
 
 Not the payment the clause asked for, so it is passed over like the inspection was, and Alice has two days left to make the right one. That is what writing the figure into the act bought you. [What Follows](what-follows.md) shows the other way to write an act — as a shape that accepts any amount and then decides whether it was enough.
@@ -327,6 +330,7 @@ And with nothing having happened yet:
 ```
 Result:
   PARTY Alice MUST NOT Sublet Alice WITHIN 365 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the flat was sublet")
+  NOTE: the clock stands at 0
 ```
 
 The screen writes `SHANT` as `MUST NOT`. The two are the same word in L4, and you may write either in your file; `MUST NOT` reads closer to most source texts.

@@ -226,6 +226,7 @@ test-suite l4-cli-test
     CliTest.SiblingReads
     CliTest.WithOverride
     CliTest.Extensions
+    CliTest.NumberTraceClock
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove
