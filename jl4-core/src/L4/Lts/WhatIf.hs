@@ -117,6 +117,9 @@ import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Optics
 
+import Data.Time.Calendar (toGregorian)
+import Data.Time.LocalTime (TimeOfDay (..))
+
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy
 import L4.EvaluateLazy
@@ -132,6 +135,7 @@ import L4.EvaluateLazy
   , prettyRefusal
   )
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.Exceptions (maximumStackSize)
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
 import L4.Lts.Marking
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -425,8 +429,9 @@ data Candidate = MkCandidate
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
-  , cdParty        :: !(Maybe (Expr Resolved))
+  , cdParty        :: !(Maybe Text)
     -- ^ for an act, the party of its obligation as 'partyOf' worked it out,
+    -- printed as the machine prints a party (which is how a breach names it),
     -- kept apart from 'cdHypothetical' so that the act is named by it even
     -- when the act cannot be built for a reason in the action. 'Nothing' when
     -- the party could not be worked out, and for a tick.
@@ -500,7 +505,8 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
   (Just residual, Just clock) | isNothing (unreducedBreaches residual) -> do
     let paired = [ (raw, renderLive raw) | raw <- liveObligations residual ]
     acts <- for paired \ (raw, live) -> do
-      party <- partyOf rig raw
+      partyRead <- partyOf rig raw
+      let party = fst <$> partyRead
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
       let hyp = do
@@ -518,7 +524,7 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound
-        , cdParty = either (const Nothing) Just party }
+        , cdParty = either (const Nothing) (Just . snd) partyRead }
     -- an obligation with no @WITHIN@ has no deadline to tick past: time alone
     -- never moves it, so it is not a candidate to try, and not one to list
     let hasWithin raw = case raw.roDue of
@@ -551,26 +557,68 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- obligation's own environment ('evalExprInEnvironment'), whatever the
 -- @#TRACE@ handed the rule and however the rule goes on to compute from it.
 -- The act is then built with that value, spelled by 'reifyNF', and listed
--- under it, as the breach beside it is. The party is therefore never an
+-- under it, printed as the machine prints it, which is how the breach beside
+-- it names it (a date is @DATE OF 1, 1, 2000@ there, though the act is built
+-- with @DATE_FROM_DMY@). The party is therefore never an
 -- expression with a name of the rule in it, and nothing is read back from the
 -- heap by shape.
 --
+-- Evaluating it forces thunks that the obligation shares with other lines
+-- (a @WITHIN@ named by an input, say); that is what the machine does too, and
+-- the lines that read such a thunk say what they read, whichever way it came
+-- to be known.
+--
 -- Two things leave the act untried, each with a sentence that says which: the
 -- evaluation failed, which is the evaluator's own message and is given as
--- such, or the value has no written form ('reifyNF' gives nothing for it): a
--- function, an assumed term, a date, or a value that the evaluator reads only
--- to a fixed depth and that goes on beyond it.
-partyOf :: Rig -> RawObligation NF -> IO (Either Text (Expr Resolved))
+-- such, or the value cannot be spelled ('unwritable' names the part that
+-- cannot: a function, an assumed term, a date with a time and a zone, or a
+-- value nested beyond the depth at which the evaluator reads one).
+partyOf :: Rig -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
 partyOf rig raw = case raw.roParty of
-  Right v -> spelled <$> reifyValue reifyNF v
+  Right v -> spelled (MkNF v)
   Left e -> do
     let MkModule _ uri _ = rig.rigModule
     r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo uri raw.roEnv e
     case r of
       Left msg -> pure (Left ("the party could not be worked out; the evaluator says: " <> msg))
-      Right nf' -> spelled <$> reifyNF nf'
+      Right nf' -> spelled nf'
   where
-    spelled = maybe (Left "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it") Right
+    spelled nf' = maybe (Left (noWrittenForm nf')) (\ e -> Right (e, prettyLayout nf')) <$> reifyNF nf'
+
+-- | The sentence for a party that has no written form, naming the part of it
+-- that has none.
+noWrittenForm :: NF -> Text
+noWrittenForm nf' = "the party " <> fromMaybe "has no written form" (unwritable nf') <> ", so the list cannot build an act by it"
+
+-- | The first part of a normal form that 'reifyValue' cannot spell and that
+-- this names, said as a predicate of the party. 'Nothing' when every part can
+-- be spelled, and when a part cannot be but is of a kind that this does not
+-- name (a breach, say); 'noWrittenForm' then says no more than that it has no
+-- written form.
+unwritable :: NF -> Maybe Text
+unwritable = \ case
+  Omitted -> Just ("is nested more than " <> Text.pack (show maximumStackSize) <> " levels deep, which the list does not write out")
+  MkNF v -> case v of
+    ValNumber _ -> Nothing
+    ValString _ -> Nothing
+    ValNil -> Nothing
+    ValDate _ -> Nothing
+    ValTime _ -> Nothing
+    ValUnappliedConstructor _ -> Nothing
+    ValCons x xs -> firstOf [x, xs]
+    ValConstructor _ args -> firstOf args
+    ValDateTime {} -> Just "is a date with a time and a time zone, which the list does not write out"
+    ValAssumed _ -> Just "is an assumed term, which stands for no value"
+    ValClosure {} -> Just "is a function"
+    ValNullaryBuiltinFun _ -> Just "is a function"
+    ValUnaryBuiltinFun _ -> Just "is a function"
+    ValBinaryBuiltinFun _ -> Just "is a function"
+    ValTernaryBuiltinFun _ -> Just "is a function"
+    ValPartialTernary {} -> Just "is a function"
+    ValPartialTernary2 {} -> Just "is a function"
+    _ -> Nothing
+  where
+    firstOf = listToMaybe . mapMaybe unwritable
 
 -- | The absolute deadline of an obligation in force, on the contract clock.
 --
@@ -1322,10 +1370,18 @@ reifyNF = \ case
 
 -- | The value shapes an event can carry: numbers, strings, constructors
 -- (nullary ones as @App c []@, the machine's own spelling for a sentinel
--- party) and lists. A closure, a date or a builtin has no literal form.
+-- party), lists, and dates and times of day, which are spelled as the call of
+-- the function that makes them (@DATE_FROM_DMY 1 1 2000@), so that the replay
+-- evaluates it to the same value. A closure, a builtin or a date with a time
+-- and a zone has no literal form here ('unwritable' says which).
 reifyValue :: (a -> IO (Maybe (Expr Resolved))) -> Value a -> IO (Maybe (Expr Resolved))
 reifyValue sub = \ case
   ValNumber r -> pure (Just (Lit emptyAnno (NumericLit emptyAnno r)))
+  ValDate day ->
+    let (y, m, d) = toGregorian day
+    in pure (Just (App emptyAnno TypeCheck.dateFromDMYRef [whole d, whole m, whole y]))
+  ValTime (TimeOfDay h m s) ->
+    pure (Just (App emptyAnno TypeCheck.timeFromHMSRef [whole h, whole m, number (toRational s)]))
   ValString s -> pure (Just (Lit emptyAnno (StringLit emptyAnno s)))
   ValNil -> pure (Just (List emptyAnno []))
   ValCons x xs -> do
@@ -1340,3 +1396,7 @@ reifyValue sub = \ case
   ValConstructor r args -> fmap (App emptyAnno r) . sequence <$> traverse sub args
   ValUnappliedConstructor r -> pure (Just (App emptyAnno r []))
   _ -> pure Nothing
+  where
+    number = Lit emptyAnno . NumericLit emptyAnno
+    whole :: Integral n => n -> Expr Resolved
+    whole = number . toRational

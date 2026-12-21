@@ -868,7 +868,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 124,
+    "line": 130,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -957,7 +957,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 127,
+    "line": 133,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1081,7 +1081,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 130,
+    "line": 136,
     "nextDeadline": {
       "at": 5,
       "whose": [
@@ -1200,7 +1200,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 133,
+    "line": 139,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1247,7 +1247,7 @@
           "kind": "act",
           "party": "borrower"
         },
-        "why": "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
+        "why": "the party is an assumed term, which stands for no value, so the list cannot build an act by it"
       }
     ]
   },
@@ -1256,23 +1256,16 @@
     "breaching": [],
     "breachingUnreduced": [],
     "clock": 0,
-    "contract": "`account repayment` OF (Acct OF (1 DIVIDED BY 0))",
-    "deadlineNotKnown": [
-      {
-        "action": "repay OF 5",
-        "modal": "MUST",
-        "party": "who"
-      }
-    ],
+    "contract": "`account promise` OF (Acct OF (1 DIVIDED BY 0))",
+    "deadlineNotKnown": [],
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 136,
+    "line": 142,
     "nextDeadline": null,
     "owed": [
       {
         "action": "repay OF 5",
-        "dueWithin": "30",
         "kind": "owed",
         "modal": "MUST",
         "party": "who"
@@ -1305,8 +1298,28 @@
           "party": "who"
         },
         "why": "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
-      },
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
       {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)"
+            }
+          ],
+          "party": "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
         "event": {
           "at": 31,
           "deadline": 30,
@@ -1318,8 +1331,335 @@
               "party": "who"
             }
           ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`booking repayment` OF (Booking OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 30, 0))",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 5",
+        "at": 0,
+        "kind": "act",
+        "party": "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 187,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
         },
-        "why": "Division by zero in the operation:\nDIVIDED BY"
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Team OF (LIST 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219, 218, 217, 216, 215, 214, 213, 212, 211, 210, 209, 208, 207, 206, 205, 204, 203, 202, 201, 200, 199, 198, 197, 196, 195, 194, 193, 192, 191, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 175, 174, 173, 172, 171, 170, 169, 168, 167, 166, 165, 164, 163, 162, 161, 160, 159, 158, 157, 156, 155, 154, 153, 152, 151, 150, 149, 148, 147, 146, 145, 144, 143, 142, 141, 140, 139, 138, 137, 136, 135, 134, 133, 132, 131, 130, 129, 128, 127, 126, 125, 124, 123, 122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, ...)"
+            }
+          ],
+          "party": "Team OF (LIST 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219, 218, 217, 216, 215, 214, 213, 212, 211, 210, 209, 208, 207, 206, 205, 204, 203, 202, 201, 200, 199, 198, 197, 196, 195, 194, 193, 192, 191, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 175, 174, 173, 172, 171, 170, 169, 168, 167, 166, 165, 164, 163, 162, 161, 160, 159, 158, 157, 156, 155, 154, 153, 152, 151, 150, 149, 148, 147, 146, 145, 144, 143, 142, 141, 140, 139, 138, 137, 136, 135, 134, 133, 132, 131, 130, 129, 128, 127, 126, 125, 124, 123, 122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, ...)",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`team repayment` OF (Team OF (upto OF 250))",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 190,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "who"
+        },
+        "why": "the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "2000-01-01T09:00:00+0800"
+            }
+          ],
+          "party": "2000-01-01T09:00:00+0800",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`moment repayment` OF (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\")",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 193,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "who"
+        },
+        "why": "the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "<function>"
+            }
+          ],
+          "party": "<function>",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "f"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`function repayment` OF double",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 196,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "f"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "f"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "f"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "f"
+        },
+        "why": "the party is a function, so the list cannot build an act by it"
       }
     ]
   }

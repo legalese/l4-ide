@@ -153,7 +153,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`loan repayment` OF `the lender`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 124)
+`loan repayment` OF `the lender`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 130)
   Standing: in progress.
 
   Owed now:
@@ -170,7 +170,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`account repayment` OF (Acct OF (1 PLUS 1)) — before anything has happened, the clock stands at 0 (the #TRACE on line 127)
+`account repayment` OF (Acct OF (1 PLUS 1)) — before anything has happened, the clock stands at 0 (the #TRACE on line 133)
   Standing: in progress.
 
   Owed now:
@@ -187,7 +187,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
   Steps, in order:
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
 
-`both duties` OF alice, ((Deal OF alice, bank)'s buyer) — before anything has happened, the clock stands at 0 (the #TRACE on line 130)
+`both duties` OF alice, ((Deal OF alice, bank)'s buyer) — before anything has happened, the clock stands at 0 (the #TRACE on line 136)
   Standing: in progress.
 
   Owed now:
@@ -210,7 +210,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
     at —: b (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-`loan repayment` OF `mystery party`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 133)
+`loan repayment` OF `mystery party`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 139)
   Standing: in progress.
 
   Owed now:
@@ -220,25 +220,89 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
     - nothing happens by 30 (the clock reaches 31) → `mystery party` is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
 
   What could not be tried:
-    - borrower does repay OF 1000 — the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it
+    - borrower does repay OF 1000 — the party is an assumed term, which stands for no value, so the list cannot build an act by it
 
   Next deadline: 30 (borrower: repay OF 1000)
 
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`account repayment` OF (Acct OF (1 DIVIDED BY 0)) — before anything has happened, the clock stands at 0 (the #TRACE on line 136)
+`account promise` OF (Acct OF (1 DIVIDED BY 0)) — before anything has happened, the clock stands at 0 (the #TRACE on line 142)
   Standing: in progress.
 
   Owed now:
-    - who MUST repay OF 5 — due within 30 from now
+    - who MUST repay OF 5 — no deadline
 
   What could not be tried:
     - who does repay OF 5 — the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY
-    - nothing happens by 30 (the clock reaches 31) — Division by zero in the operation:
-DIVIDED BY
-
-  Next deadline: not known here — who: repay OF 5 has a deadline this list could not work out
 
   Steps, in order:
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`booking repayment` OF (Booking OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 30, 0)) — before anything has happened, the clock stands at 0 (the #TRACE on line 187)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0) does repay OF 5 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0) is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`team repayment` OF (Team OF (upto OF 250)) — before anything has happened, the clock stands at 0 (the #TRACE on line 190)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Team OF (LIST 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219, 218, 217, 216, 215, 214, 213, 212, 211, 210, 209, 208, 207, 206, 205, 204, 203, 202, 201, 200, 199, 198, 197, 196, 195, 194, 193, 192, 191, 190, 189, 188, 187, 186, 185, 184, 183, 182, 181, 180, 179, 178, 177, 176, 175, 174, 173, 172, 171, 170, 169, 168, 167, 166, 165, 164, 163, 162, 161, 160, 159, 158, 157, 156, 155, 154, 153, 152, 151, 150, 149, 148, 147, 146, 145, 144, 143, 142, 141, 140, 139, 138, 137, 136, 135, 134, 133, 132, 131, 130, 129, 128, 127, 126, 125, 124, 123, 122, 121, 120, 119, 118, 117, 116, 115, 114, 113, 112, 111, 110, 109, 108, 107, 106, 105, 104, 103, 102, 101, 100, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80, 79, 78, 77, 76, 75, 74, 73, 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, ...) is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - who does repay OF 5 — the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`moment repayment` OF (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), "Asia/Singapore") — before anything has happened, the clock stands at 0 (the #TRACE on line 193)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → 2000-01-01T09:00:00+0800 is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - who does repay OF 5 — the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`function repayment` OF double — before anything has happened, the clock stands at 0 (the #TRACE on line 196)
+  Standing: in progress.
+
+  Owed now:
+    - f MUST repay OF 5 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → <function> is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - f does repay OF 5 — the party is a function, so the list cannot build an act by it
+
+  Next deadline: 30 (f: repay OF 5)
+
+  Steps, in order:
+    at —: f (as written; not yet resolved) MUST — no more events; still waiting

@@ -4,8 +4,8 @@
 -- wrote a constructor, a name, a record or a function applied, and whatever the
 -- rule goes on to compute from it, a conditional, a field, a function of its own.
 --
--- The last two traces are the ones where it cannot: a party that has no written
--- form, and a party whose evaluation fails. It says so under "What could not be tried".
+-- Some traces are the ones where it cannot: a party that has no written form, and
+-- a party whose evaluation fails. It says so under "What could not be tried".
 
 DECLARE Side IS ONE OF alice, bank
 DECLARE Person HAS name IS A STRING
@@ -114,6 +114,12 @@ GIVETH DEONTIC Acct Action
   MUST repay 5
   WITHIN 30
 
+GIVEN who IS A Acct
+GIVETH DEONTIC Acct Action
+`account promise` MEANS
+  PARTY who
+  MUST repay 5
+
 GIVEN a IS A Side
       b IS A Side
 GIVETH DEONTIC Side Action
@@ -133,4 +139,58 @@ GIVETH DEONTIC Side Action
 #TRACE (`loan repayment` `mystery party` bank) AT 0 WITH
 
 -- a party whose evaluation fails
-#TRACE (`account repayment` (Acct (1 DIVIDED BY 0))) AT 0 WITH
+#TRACE (`account promise` (Acct (1 DIVIDED BY 0))) AT 0 WITH
+
+-- parties that hold a date and a time, that are nested deeply, and that are not values
+
+DECLARE Booking HAS day IS A DATE
+                    start IS A TIME
+DECLARE Team HAS members IS A LIST OF NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+upto n MEANS IF n EQUALS 0 THEN LIST 0 ELSE n FOLLOWED BY upto (n MINUS 1)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+double x MEANS x TIMES 2
+
+GIVEN who IS A Booking
+GIVETH DEONTIC Booking Action
+`booking repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Team
+GIVETH DEONTIC Team Action
+`team repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A DATETIME
+GIVETH DEONTIC DATETIME Action
+`moment repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER
+GIVETH DEONTIC (FUNCTION FROM NUMBER TO NUMBER) Action
+`function repayment` MEANS
+  PARTY f
+  MUST repay 5
+  WITHIN 30
+
+-- a party with a date and a time of day in it
+#TRACE (`booking repayment` (Booking (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 30 0))) AT 0 WITH
+
+-- a party that is a list of 251 numbers, nested more deeply than a value is read
+#TRACE (`team repayment` (Team (upto 250))) AT 0 WITH
+
+-- a party that is a date with a time and a time zone
+#TRACE (`moment repayment` (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 0 0) "Asia/Singapore")) AT 0 WITH
+
+-- a party that is a function
+#TRACE (`function repayment` double) AT 0 WITH

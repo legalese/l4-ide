@@ -374,7 +374,7 @@ bearerText = \ case
 -- the rule's wording.
 actorText :: Outcome -> LiveNorm -> Text
 actorText o n = case (n.lnBearer, o.ocCandidate.cdParty) of
-  (UnforcedParty _, Just p) -> prettyLayout p
+  (UnforcedParty _, Just p) -> p
   _                         -> bearerText n.lnBearer
 
 -- | The hypothetical, in words: who does what, or time passing. An act the

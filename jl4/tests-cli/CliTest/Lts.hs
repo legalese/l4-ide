@@ -18,7 +18,7 @@ import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixtu
 
 obligationFixture, prohibitionFixture, partyInputFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
--- rules whose party is an input of the rule, handed over or worked out in fourteen shapes by the #TRACEs
+-- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
@@ -131,36 +131,43 @@ spec bin = describe "l4 lts" do
       other -> expectationFailure ("expected an array of reports, got " <> show other)
 
   -- A party the rule was handed as an input is worked out to try an act by it.
-  -- Twelve of the fourteen traces list the act under the party; the two that
-  -- cannot say so in the list's own words, as text and as JSON, and never in the
-  -- evaluator's internal error.
+  -- Most of the traces list the act under the party; the others cannot, and say
+  -- so in the list's own words, as text and as JSON, and never in the
+  -- evaluator's internal error. The clock is pinned, because one party reads it.
   it "works out a party that is an input of the rule, and says in its own words when it cannot" do
-    (code, sout, _) <- l4 ["lts", partyInputFixture]
+    let pinned = ["--fixed-now", "2026-01-01T00:00:00Z", partyInputFixture]
+    (code, sout, _) <- l4 ("lts" : pinned)
     code `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
     sout `shouldNotSatisfy` ("is not in scope" `isInfixOf`)
     sout `shouldNotSatisfy` ("what-if" `isInfixOf`)
-    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 11
-    sout `shouldSatisfy` ("the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it" `isInfixOf`)
+    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 12
+    sout `shouldSatisfy` ("the party is an assumed term, which stands for no value, so the list cannot build an act by it" `isInfixOf`)
+    sout `shouldSatisfy` ("the party is a function, so the list cannot build an act by it" `isInfixOf`)
     sout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY" `isInfixOf`)
-    (jcode, json) <- jsonRun run ["lts", "--json", partyInputFixture]
+    (jcode, json) <- jsonRun run ("lts" : "--json" : pinned)
     jcode `shouldBe` ExitSuccess
     case json of
       Array reports -> do
         let rs = toList reports
-        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
-        map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0]
-        -- the trace whose party fails also has a tick that fails the same way
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]
+        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0]
+        map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]
+        -- an untried tick is counted as well as an untried act
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
-          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank", "bank", "alice", "bank", "Acct OF 2"]
+          `shouldBe`
+            [ "alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank", "bank", "alice", "bank", "Acct OF 2"
+            , "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)" ]
         [ party | r <- rs, d <- arrayAt "advancing" r, Just ev <- [field "event" d], Just party <- [stringAt "party" ev] ]
           `shouldBe` ["alice", "bank"]
         [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u], "the party" `isPrefixOf` why ]
           `shouldBe`
-            [ "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
+            [ "the party is an assumed term, which stands for no value, so the list cannot build an act by it"
             , "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+            , "the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it"
+            , "the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it"
+            , "the party is a function, so the list cannot build an act by it"
             ]
       other -> expectationFailure ("expected an array, got " <> show other)
 

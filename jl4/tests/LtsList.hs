@@ -203,48 +203,54 @@ spec = do
         [] -> expectationFailure "no reports"
 
   describe "party-input: a party the #TRACE handed the rule" do
-    it "works the party out, lists the act under it, and says in its own words why it cannot for the two it cannot" do
+    it "works the party out, lists the act under it, and says in its own words why it cannot where it cannot" do
       reports <- reportsOf partyInputCase
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
-      length txts `shouldBe` 14
-      -- eleven shapes: each lists the act of the party as what discharges the contract
-      forM_ (take 11 txts) \ txt -> do
-        txt `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
-        txt `shouldNotSatisfy` has "What could not be tried:"
-      -- the act is by the value the party is, as the breach beside it says, and
-      -- not by the name of the input; the obligation keeps the rule's own wording
-      let actors =
-            [ "alice does repay OF 1000 now (at 0) → fulfilled"
-            , "alice does repay OF 1000 now (at 0) → fulfilled"
-            , "Person OF \"Ada\" does repay OF 1000 now (at 0) → fulfilled"
-            , "Person OF \"Alice\" does repay OF 1000 now (at 0) → fulfilled"
-            , "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled"
-            , "bank does repay OF 1000 now (at 0) → fulfilled"
-            , "bank does repay OF 1000 now (at 0) → fulfilled"
-            , "bank does repay OF 1000 now (at 0) → fulfilled"
-            , "alice does repay OF 1000 now (at 0) → fulfilled"
-            , "bank does repay OF 1000 now (at 0) → fulfilled"
-            , "Acct OF 2 does repay OF 5 now (at 0) → fulfilled"
+          at i = txts !! i
+      length txts `shouldBe` 18
+      -- most traces list the act of the party as what discharges the contract,
+      -- under the party the breach beside it names, and not under the input
+      let discharging =
+            [ (0, "alice does repay OF 1000 now (at 0) → fulfilled")
+            , (1, "alice does repay OF 1000 now (at 0) → fulfilled")
+            , (2, "Person OF \"Ada\" does repay OF 1000 now (at 0) → fulfilled")
+            , (3, "Person OF \"Alice\" does repay OF 1000 now (at 0) → fulfilled")
+            , (4, "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled")
+            , (5, "bank does repay OF 1000 now (at 0) → fulfilled")
+            , (6, "bank does repay OF 1000 now (at 0) → fulfilled")
+            , (7, "bank does repay OF 1000 now (at 0) → fulfilled")
+            , (8, "alice does repay OF 1000 now (at 0) → fulfilled")
+            , (9, "bank does repay OF 1000 now (at 0) → fulfilled")
+            , (10, "Acct OF 2 does repay OF 5 now (at 0) → fulfilled")
+            , (14, "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0) does repay OF 5 now (at 0) → fulfilled")
             ]
-      forM_ (zip (take 11 txts) actors) \ (txt, actor) -> do
-        txt `shouldSatisfy` has actor
-        txt `shouldNotSatisfy` has "borrower does"
-        txt `shouldNotSatisfy` has "buyer does"
-        txt `shouldNotSatisfy` has "who does"
-      txts !! 0 `shouldSatisfy` has "borrower MUST repay OF 1000 — due by 30 (30 from now)"
-      txts !! 4 `shouldSatisfy` has "buyer MUST pay OF 100 — due by 9 (7 from now)"
+      forM_ discharging \ (i, actor) -> do
+        at i `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
+        at i `shouldSatisfy` has actor
+        at i `shouldNotSatisfy` has "borrower does"
+        at i `shouldNotSatisfy` has "buyer does"
+        at i `shouldNotSatisfy` has "who does"
+      -- the obligation keeps the rule's own wording
+      at 0 `shouldSatisfy` has "borrower MUST repay OF 1000 — due by 30 (30 from now)"
+      at 4 `shouldSatisfy` has "buyer MUST pay OF 100 — due by 9 (7 from now)"
       -- under RAND neither act discharges the contract; each moves it on, and
       -- each is by the party the breach names
-      txts !! 11 `shouldSatisfy` has "alice does repay OF 1 now (at 0) → then:"
-      txts !! 11 `shouldSatisfy` has "bank does deliver now (at 0) → then:"
-      txts !! 11 `shouldNotSatisfy` has "What could not be tried:"
-      -- the two it cannot work out: the list's sentence, and the evaluator's message said to be the evaluator's
-      forM_ (drop 12 txts) \ txt -> do
-        txt `shouldSatisfy` has "What could not be tried:"
-        txt `shouldNotSatisfy` has "What would discharge it"
-      txts !! 12 `shouldSatisfy` has "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
-      txts !! 13 `shouldSatisfy` has "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+      at 11 `shouldSatisfy` has "alice does repay OF 1 now (at 0) → then:"
+      at 11 `shouldSatisfy` has "bank does deliver now (at 0) → then:"
+      at 11 `shouldNotSatisfy` has "What could not be tried:"
+      -- the ones it cannot work out: the list's sentence, and the evaluator's message said to be the evaluator's
+      let untried =
+            [ (12, "the party is an assumed term, which stands for no value, so the list cannot build an act by it")
+            , (13, "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY")
+            , (15, "the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it")
+            , (16, "the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it")
+            , (17, "the party is a function, so the list cannot build an act by it")
+            ]
+      forM_ untried \ (i, why) -> do
+        at i `shouldSatisfy` has "What could not be tried:"
+        at i `shouldSatisfy` has why
+        at i `shouldNotSatisfy` has "What would discharge it"
       forM_ txts \ txt -> do
         txt `shouldNotSatisfy` has "Internal error"
         txt `shouldNotSatisfy` has "is not in scope"
