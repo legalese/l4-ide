@@ -282,12 +282,12 @@ In that case it lists each rule with the line it is defined on, because two sect
 
   One event later, the machine has worked the deadline out, and the list says `Next deadline: 7 (Tenant: `pay rent`)`.
 
-- **A party that the trace handed over as a computation is not tried.**
+- **A party that the list cannot read back is not tried.**
   A rule can take its party as an input (`PARTY borrower`).
-  When the trace hands it over as a constructor, a name, a record or a record written out, the list reads it back and tries the act.
+  When the trace hands it over as a constructor, a name, a record, a record written out, or a function that the file defines applied to such values, such as ``(`agent of` alice)``, the list reads it back and tries the act.
   The act is listed under the party's value, as the breach beside it is, and not under the name of the input: `alice does repay`, where **Owed now** says `borrower MUST repay`.
-  A party that a function works out from an input is listed as the value the function gives.
-  When the trace hands over a computation instead, such as ``(`agent of` alice)``, or the rule works the party out for itself in a `WHERE`, the list cannot say who would act.
+  A party that a function works out is listed as the value the function gives.
+  When the trace hands over a conditional (`IF … THEN … ELSE`) or a built-in function applied, or the rule works the party out for itself in a `WHERE`, the list cannot say who would act.
   It lists the act under **What could not be tried**, with a sentence that names what it could not read.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.

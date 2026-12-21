@@ -1,10 +1,10 @@
 -- A rule can take its party as an input, and the #TRACE hands the party over.
 -- `l4 lts` reads that party back to try an act by it, whichever way the #TRACE
--- wrote it: a constructor, a name for one, a record, a record written out, or
--- a party that only appears when an obligation follows another.
+-- wrote it: a constructor, a name for one, a record (by name or written out),
+-- a function of the module applied, or the party of an obligation that follows another.
 --
--- The last two traces are the ones the list cannot read. It says so with its
--- own sentence under "What could not be tried".
+-- The last two traces are the ones the list cannot read: a function local to
+-- the rule, and a conditional. It says so under "What could not be tried".
 
 DECLARE Side IS ONE OF alice, bank
 DECLARE Person HAS name IS A STRING
@@ -87,8 +87,11 @@ GIVETH DEONTIC Side Action
 -- a party that is a function of an input, of the module
 #TRACE (`agent repayment` alice) AT 0 WITH
 
--- a party that nothing has computed yet: the input is a function applied
+-- a party that is a function of the module applied, handed over as the input
 #TRACE (`loan repayment` (`agent of` alice) bank) AT 0 WITH
 
 -- a party that is a function of an input, of the rule's own
 #TRACE (`own agent repayment` alice) AT 0 WITH
+
+-- a party that is a conditional, which the list does not run
+#TRACE (`loan repayment` (IF 1 EQUALS 1 THEN alice ELSE bank) bank) AT 0 WITH

@@ -591,7 +591,14 @@
     "clock": 0,
     "contract": "`loan repayment` OF (`agent of` OF alice), bank",
     "deadlineNotKnown": [],
-    "discharging": [],
+    "discharging": [
+      {
+        "action": "repay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "bank"
+      }
+    ],
     "events": [],
     "format": 1,
     "line": 91,
@@ -634,16 +641,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "repay OF 1000",
-          "kind": "act",
-          "party": "borrower"
-        },
-        "why": "the party names `borrower`, which the what-if cannot read back as a value"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -733,6 +731,97 @@
           "party": "`agent for` OF borrower"
         },
         "why": "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 1000",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 1000",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 1000",
+              "modal": "MUST",
+              "party": "borrower"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 97,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 1000",
+          "modal": "MUST",
+          "party": "borrower"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "borrower"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "borrower"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 1000",
+          "kind": "act",
+          "party": "borrower"
+        },
+        "why": "the party names `borrower`, which the what-if cannot read back as a value"
       }
     ]
   }

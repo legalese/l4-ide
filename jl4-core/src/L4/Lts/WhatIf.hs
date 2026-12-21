@@ -560,15 +560,16 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- ('reifyValue'). One it has not is still the expression the rule wrote
 -- (@borrower@, or @`agent of` borrower@), and what such a name stands for is
 -- whatever the @#TRACE@ handed the rule: a constructor, a record, a name, or a
--- computed value. 'reifyParty' reads each name back, following an input the
--- machine has not evaluated to the expression it was given in. What is left
--- is then held to 'closedParty': a name the replay still cannot resolve gives
--- the what-if's sentence about the party.
+-- function of the module applied to such values. 'reifyParty' reads each name
+-- back, following an input the machine has not evaluated to the expression it
+-- was given in. What is left is then held to 'closedParty': a name the replay
+-- still cannot resolve gives the what-if's sentence about the party.
 --
 -- A party that is still a computation once its names are read (@`agent of`
--- alice@) is run ('evalParty'), so that the act is listed under the party the
--- machine will name for it, as the breach beside it does, and not under the
--- expression. If it cannot be run to a value, the expression stands.
+-- alice@), whether the rule wrote it or the @#TRACE@ handed it over, is run
+-- ('evalParty'), so that the act is listed under the party the machine will
+-- name for it, as the breach beside it does, and not under the expression. If
+-- it cannot be run to a value, the expression stands.
 partyOf :: Rig -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
 partyOf rig scope raw = case raw.roParty of
   Right v -> do
@@ -591,12 +592,12 @@ partyDepth = 8
 -- | 'reifyExpr' for a party. Every name the rule's environment holds is read
 -- from what it stands for ('followRef'): its value when the machine has forced
 -- it, else the expression it was given, in the environment that expression
--- was written in. A name is replaced only when that comes to a value
--- spelling ('spellThunk'), so the party reads as the value that acts, and
--- the act can be listed under the value's name and not under the input's.
--- A name that does not come to one is left as written: a name of the module
--- or of an import, which the replay resolves itself, or a name of the rule,
--- for 'closedParty' to find.
+-- was written in. A name is replaced only when that comes to an expression
+-- the replay can evaluate in the module ('spellThunk'), so the party reads as
+-- what acts, and the act can be listed under that and not under the input's
+-- name. A name that does not come to one is left as written: a name of the
+-- module or of an import, which the replay resolves itself, or a name of the
+-- rule, for 'closedParty' to find.
 reifyParty :: EntityInfo -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved)
 reifyParty info scope env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
   Var a r | Just rf <- Map.lookup (getUnique r) env ->
@@ -621,23 +622,31 @@ followRef info scope d rf
       Unevaluated _ e env -> spellThunk info scope (d - 1) env e
 
 -- | The expression of an unevaluated thunk, in the thunk's own environment,
--- if it is a value spelling and nothing else: a literal, a list of value
--- spellings, a constructor applied to value spellings (positionally or by
--- name), or a name. A name of the thunk's environment is followed
--- ('followRef'), so a rule's input that was handed another input is read
--- through to what it was handed; a name the replay resolves stands as it is
--- when what it stands for is not a value spelling. A function or a
--- builtin applied, a lambda and a conditional are not value spellings: they
--- would be evaluated again by the replay in the module's environment, which
--- is not the one the thunk was written in.
+-- if it is one the replay can evaluate to the same value in the module's
+-- environment, and nothing else: a literal, a list of such expressions, a
+-- constructor applied to them (positionally or by name), a function of the
+-- module or of an import applied to them, or a name.
+--
+-- A name of the thunk's environment is followed ('followRef'), so a rule's
+-- input that was handed another input is read through to what it was handed;
+-- a name the replay resolves stands as it is when what it stands for is not a
+-- value spelling. A function applied is accepted only when its head is a name
+-- the replay resolves, so that its arguments, which are accepted by these same
+-- rules, mean in the module's environment what they meant in the thunk's.
+-- A builtin applied is not accepted, so that a party never makes the what-if
+-- fetch, read the environment or post; nor is a lambda, a conditional, or a
+-- function local to the rule, which the replay cannot resolve.
 spellThunk :: EntityInfo -> Set Unique -> Int -> Environment -> Expr Resolved -> IO (Maybe (Expr Resolved))
 spellThunk info scope d env = go
   where
+    -- a constructor, or a name the replay resolves: a function of the module
+    -- or of an import. A builtin is sort @\'b\'@ and is in neither
+    acceptedHead r = isConstructor info r || Set.member (getUnique r) scope
     go e = case e of
       Lit {} -> pure (Just e)
       List a es -> fmap (List a) . sequence <$> traverse go es
-      App a r es | isConstructor info r -> fmap (App a r) . sequence <$> traverse go es
-      AppNamed a r nes order | isConstructor info r ->
+      App a r es | acceptedHead r -> fmap (App a r) . sequence <$> traverse go es
+      AppNamed a r nes order | acceptedHead r ->
         fmap (\ nes' -> AppNamed a r nes' order) . sequence <$> for nes \ (MkNamedExpr na n x) ->
           fmap (MkNamedExpr na n) <$> go x
       -- a name is read to its value when it comes to one, so that the party
@@ -1302,7 +1311,8 @@ appliesLocal f = "the action applies `" <> unqualifiedName f <> "`, a function l
 
 -- | The refusal wording for a party that names a local the replay cannot
 -- resolve, and that 'reifyParty' could not read back: an input of the rule
--- that the @#TRACE@ gave as a computation nothing has evaluated, or a name
+-- that the @#TRACE@ gave as a computation 'spellThunk' does not accept (a
+-- conditional, a builtin applied, a function local to the rule), or a name
 -- the rule defines for itself. It is the party's counterpart of
 -- 'cannotChoose'; a party is never chosen, only read, so it says that the
 -- what-if could not read it.

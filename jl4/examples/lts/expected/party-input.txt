@@ -108,11 +108,11 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
   Owed now:
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
+  What would discharge it (the contract ends fulfilled):
+    - bank does repay OF 1000 now (at 0) → fulfilled
+
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → bank is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
-
-  What could not be tried:
-    - borrower does repay OF 1000 — the party names `borrower`, which the what-if cannot read back as a value
 
   Next deadline: 30 (borrower: repay OF 1000)
 
@@ -135,3 +135,20 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
 
   Steps, in order:
     at —: `agent for` OF borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank — before anything has happened, the clock stands at 0 (the #TRACE on line 97)
+  Standing: in progress.
+
+  Owed now:
+    - borrower MUST repay OF 1000 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → alice is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - borrower does repay OF 1000 — the party names `borrower`, which the what-if cannot read back as a value
+
+  Next deadline: 30 (borrower: repay OF 1000)
+
+  Steps, in order:
+    at —: borrower (as written; not yet resolved) MUST — no more events; still waiting

@@ -207,9 +207,9 @@ spec = do
       reports <- reportsOf partyInputCase
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
-      length txts `shouldBe` 8
-      -- six shapes read: each lists the act of the party as what discharges the contract
-      forM_ (take 6 txts) \ txt -> do
+      length txts `shouldBe` 9
+      -- seven shapes read: each lists the act of the party as what discharges the contract
+      forM_ (take 7 txts) \ txt -> do
         txt `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
         txt `shouldNotSatisfy` has "What could not be tried:"
       -- the act is by the value the input stands for, as the breach beside it
@@ -222,19 +222,20 @@ spec = do
             , "Person OF \"Alice\" does repay OF 1000 now (at 0) → fulfilled"
             , "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled"
             , "bank does repay OF 1000 now (at 0) → fulfilled"
+            , "bank does repay OF 1000 now (at 0) → fulfilled"
             ]
-      forM_ (zip (take 6 txts) actors) \ (txt, actor) -> do
+      forM_ (zip (take 7 txts) actors) \ (txt, actor) -> do
         txt `shouldSatisfy` has actor
         txt `shouldNotSatisfy` has "borrower does"
         txt `shouldNotSatisfy` has "buyer does"
       txts !! 0 `shouldSatisfy` has "borrower MUST repay OF 1000 — due by 30 (30 from now)"
       txts !! 4 `shouldSatisfy` has "buyer MUST pay OF 100 — due by 9 (7 from now)"
       -- the two it cannot read: the list's sentence, not the evaluator's
-      forM_ (drop 6 txts) \ txt -> do
+      forM_ (drop 7 txts) \ txt -> do
         txt `shouldSatisfy` has "What could not be tried:"
         txt `shouldNotSatisfy` has "What would discharge it"
-      txts !! 6 `shouldSatisfy` has "the party names `borrower`, which the what-if cannot read back as a value"
       txts !! 7 `shouldSatisfy` has "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
+      txts !! 8 `shouldSatisfy` has "the party names `borrower`, which the what-if cannot read back as a value"
       forM_ txts \ txt -> do
         txt `shouldNotSatisfy` has "Internal error"
         txt `shouldNotSatisfy` has "is not in scope"
