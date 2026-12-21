@@ -289,7 +289,7 @@ spec = do
               (takeWhile (not . Text.null . Text.strip)
                 (drop 1 (dropWhile (not . Text.isInfixOf "What the contract would pass over") (Text.lines txt))))
           condition = " — its condition (PROVIDED) does not hold"
-      length txts `shouldBe` 12
+      length txts `shouldBe` 14
       -- two parties, and the condition of neither holds: each act is passed over for its own condition
       map passedOver (take 8 txts) `shouldBe`
         [ [ "alice does pay OF 7 now (at 0)" <> condition
@@ -335,3 +335,19 @@ spec = do
       at 10 `shouldSatisfy` has ("alice does pay OF 13 now (at 1) — " <> cannotTell)
       at 11 `shouldSatisfy` has ("alice does pay OF 11 now (at 2) — " <> cannotTell)
       at 11 `shouldSatisfy` has ("alice does pay OF 13 now (at 2) — " <> cannotTell)
+
+    it "passes over an act whose condition is false, when an earlier act of an obligation on the right of the rule was a payment" do
+      reports <- reportsOf sharedRuleCase
+      let txts = map (renderReport False) reports
+          has needle = Text.isInfixOf needle
+          passedOver = "What the contract would pass over"
+          condition = "alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          at i = txts !! i
+      -- bob has paid, on the right of an RAND, and alice's act is not taken
+      at 12 `shouldSatisfy` has passedOver
+      at 12 `shouldSatisfy` has condition
+      at 12 `shouldNotSatisfy` has "What would move things along"
+      -- the same, with an ROR met by its right alternative
+      at 13 `shouldSatisfy` has passedOver
+      at 13 `shouldSatisfy` has condition
+      at 13 `shouldNotSatisfy` has "What would move things along"

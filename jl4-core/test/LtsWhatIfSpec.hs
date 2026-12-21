@@ -31,11 +31,11 @@ module LtsWhatIfSpec (spec) where
 import Control.Monad (forM_)
 import qualified Data.Text as Text
 
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), Scrutiny (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.Lts.Marking
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
-import L4.Syntax (getOriginal)
+import L4.Syntax (DeonticModal (..), getOriginal)
 
 import Test.Hspec
 
@@ -348,6 +348,19 @@ spec = describe "the what-if" do
       newSteps a (a <> [stepAt 3]) `shouldBe` [stepAt 3]
       newSteps a [stepAt 1, stepAt 9, stepAt 2] `shouldBe` [stepAt 9]
       newSteps a [stepAt 2, stepAt 9, stepAt 1] `shouldBe` [stepAt 9]
+    it "newSteps takes a step the position had for the same step when only what the log peeked at differs" do
+      -- the machine peeks and never forces, so the printed action (a value that holds references to the heap,
+      -- whose numbers depend on what was evaluated before) and the party's rendering say what had been
+      -- forced by then, and not which step it is
+      let eventAt action = Just MkEventKey {ekStamp = 1, ekParty = Just "Bob", ekPartyName = Nothing, ekAction = action}
+          norm bearer = Just MkNormKey
+            { nkSite = Nothing, nkActivation = 2, nkBearer = bearer, nkBearerName = bearer, nkBearerSource = Just "who", nkModal = DMust }
+          matched action bearer = (stepAt 1) { dsEvent = eventAt action, dsScrutiny = Consumed, dsNorm = norm bearer, dsOutcome = Matched ToHence }
+      newSteps [matched (Just "pay OF &124@main.l4") Nothing] [matched (Just "pay OF &131@main.l4") (Just "Bob")] `shouldBe` []
+      -- another obligation's step, or another outcome, is not the same step
+      newSteps [matched (Just "pay OF &124@main.l4") Nothing]
+        [ matched (Just "pay OF &131@main.l4") Nothing, (matched Nothing Nothing) { dsOutcome = GuardFailed } ]
+        `shouldSatisfy` \ case { [s] -> s.dsOutcome == GuardFailed; _ -> False }
     it "newSteps drops one occurrence for each the position had, so a repeat still counts" do
       newSteps [stepAt 1] [stepAt 1, stepAt 1] `shouldBe` [stepAt 1]
       newSteps [stepAt 1, stepAt 1] [stepAt 1, stepAt 1, stepAt 1] `shouldBe` [stepAt 1]

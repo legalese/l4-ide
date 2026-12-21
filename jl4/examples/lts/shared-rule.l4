@@ -86,3 +86,14 @@ GIVETH A DEONTIC NUMBER Act
 -- a part of an RAND breached inside an ROR that stands
 #TRACE ((`sized` alice 7 3 10 RAND `signs soon` bob) ROR (`sized` alice 11 5 10 RAND `sized` alice 13 6 12)) AT 0 WITH
   PARTY alice DOES pay 1 AT 2
+
+-- An act that was done before the act the list tries, by an obligation that sits to the right of one that does not take it.
+-- The list reads that earlier act, whose action carries a value, as the act it tries being taken.
+
+-- an RAND: bob's obligation is on the right, and he has paid
+#TRACE (`guarded` alice 1 RAND `guarded` bob 20) AT 0 WITH
+  PARTY bob DOES pay 7 AT 1
+
+-- an ROR met by its right alternative, beside an RAND part of the same rule
+#TRACE ((`guarded` alice 1 ROR `guarded` bob 20) RAND `guarded` alice 3) AT 0 WITH
+  PARTY bob DOES pay 7 AT 1
