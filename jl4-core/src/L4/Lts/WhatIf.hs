@@ -763,7 +763,7 @@ data PassOver
   | WrongParty
     -- ^ not this party's to do. An act is built with its own obligation's
     -- party, so this is only reached by a candidate whose own step the steps do
-    -- not single out, and then it is the first reason the steps give
+    -- not single out, when the steps it chooses among all say so
     -- ('confirmAct')
   | NoTaker
     -- ^ no step carried a pass-over reason at all: the log records no
@@ -836,11 +836,15 @@ tryCandidate rig tr pos cand = case cand.cdHypothetical of
 -- known.
 --
 -- A candidate with no key, or whose key no pass-over step has, was not told
--- from the others by the steps, and the reason is the first the steps give. It
--- is the first at the candidate's place among the steps that name its party
--- (all of them, when the party is unforced and has no name to compare), else
--- the first at the place, else the first in the log; no reason anywhere is
--- 'NoTaker'. That reason can be another obligation's.
+-- from the others by the steps. The reasons it chooses among are those of the
+-- steps at its place that name its party (all of the steps at the place, when
+-- the party is unforced and has no name to compare), else those of the steps at
+-- the place, else those of the steps in the log. The candidate's own step is
+-- among the first two whenever there is one, so when those steps agree, the
+-- reason they agree on is the candidate's own. When they give more than one
+-- reason, the act is 'Untried', with a sentence that says the list cannot tell
+-- its obligation from another of the same rule. No reason anywhere is
+-- 'NoTaker'.
 --
 -- A 'Joined' step does not count as the act being taken: it is the compound
 -- reporting where it stands after both sides looked, and under an @ROR@ with
@@ -856,7 +860,7 @@ confirmAct kind norm steps verdict = case (kind, verdict) of
     notTaken n = case ownReason of
       Just WrongParty -> Untried partyNotTaken
       Just why        -> PassedOver why
-      Nothing         -> PassedOver (firstReason n)
+      Nothing         -> chosenReason n
     ownReason = do
       ref <- norm
       listToMaybe
@@ -870,12 +874,21 @@ confirmAct kind norm steps verdict = case (kind, verdict) of
     -- party's fields: all of them on a match, which the candidate's own
     -- comparison is (the act is by its bearer), and up to the first difference
     -- on a mismatch
-    firstReason n =
+    chosenReason n =
       let atSite = [ (k, s) | s <- steps, Just k <- [s.dsNorm], k.nkSite == n.lnSite ]
           own = case n.lnBearer of
             KnownParty name -> [ s | (k, s) <- atSite, k.nkBearerName == Just name ]
             UnforcedParty _ -> map snd atSite
-      in fromMaybe NoTaker (listToMaybe (mapMaybe passOverReason own <> mapMaybe passOverReason (map snd atSite) <> mapMaybe passOverReason steps))
+          reasonsOf = nub . mapMaybe passOverReason
+      in case filter (not . null) [reasonsOf own, reasonsOf (map snd atSite), reasonsOf steps] of
+           []          -> PassedOver NoTaker
+           ([why] : _) -> PassedOver why
+           _           -> Untried cannotTell
+
+-- | What is known of an act that was not taken, when the steps at its rule give
+-- more than one reason and do not say which is its own obligation's.
+cannotTell :: Text
+cannotTell = "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
 
 -- | What is known of an act that its own obligation's step passed over as not
 -- by its party, when the act was built with that party.

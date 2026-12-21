@@ -1,4 +1,4 @@
-(guarded OF alice, 3) RAND (guarded OF bob, 5) — before anything has happened, the clock stands at 0 (the #TRACE on line 29)
+(guarded OF alice, 3) RAND (guarded OF bob, 5) — before anything has happened, the clock stands at 0 (the #TRACE on line 43)
   Standing: in progress.
 
   Owed now:
@@ -19,7 +19,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(guarded OF alice, 3) RAND (guarded OF bob, 12) — before anything has happened, the clock stands at 0 (the #TRACE on line 32)
+(guarded OF alice, 3) RAND (guarded OF bob, 12) — before anything has happened, the clock stands at 0 (the #TRACE on line 46)
   Standing: in progress.
 
   Owed now:
@@ -43,7 +43,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(guarded OF alice, 3) RAND (guarded OF alice, 12) — before anything has happened, the clock stands at 0 (the #TRACE on line 35)
+(guarded OF alice, 3) RAND (guarded OF alice, 12) — before anything has happened, the clock stands at 0 (the #TRACE on line 49)
   Standing: in progress.
 
   Owed now:
@@ -66,7 +66,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(guarded OF alice, 3) RAND (guarded OF alice, 4) — before anything has happened, the clock stands at 0 (the #TRACE on line 38)
+(guarded OF alice, 3) RAND (guarded OF alice, 4) — before anything has happened, the clock stands at 0 (the #TRACE on line 52)
   Standing: in progress.
 
   Owed now:
@@ -87,7 +87,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(guarded OF alice, 3) RAND (guarded OF bob, 5) RAND (guarded OF carol, 8) — before anything has happened, the clock stands at 0 (the #TRACE on line 41)
+(guarded OF alice, 3) RAND (guarded OF bob, 5) RAND (guarded OF carol, 8) — before anything has happened, the clock stands at 0 (the #TRACE on line 55)
   Standing: in progress.
 
   Owed now:
@@ -112,7 +112,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(sized OF alice, 7, 3, 10) RAND (sized OF alice, 9, 4, 12) — after 1 event, the clock stands at 1 (the #TRACE on line 44)
+(sized OF alice, 7, 3, 10) RAND (sized OF alice, 9, 4, 12) — after 1 event, the clock stands at 1 (the #TRACE on line 58)
     PARTY alice DOES pay OF 1 AT 1
   Standing: in progress.
 
@@ -137,7 +137,7 @@
     at 1: alice MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5) — before anything has happened, the clock stands at 0 (the #TRACE on line 48)
+(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5) — before anything has happened, the clock stands at 0 (the #TRACE on line 62)
   Standing: in progress.
 
   Owed now:
@@ -158,7 +158,7 @@
     at —: share (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5) — after 1 event, the clock stands at 1 (the #TRACE on line 51)
+(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5) — after 1 event, the clock stands at 1 (the #TRACE on line 65)
     PARTY 5 DOES pay OF 1 AT 1
   Standing: in progress.
 
@@ -181,3 +181,119 @@
     at 1: 5 does something at 1; 0.3333333333333333 MUST — not this party's event; passed over
     at 1: 0.3333333333333333 MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
+
+((guarded OF alice, 3) ROR (signs OF bob)) RAND `then carol` — after 2 events, the clock stands at 1 (the #TRACE on line 73)
+    PARTY bob DOES sign AT 1
+    PARTY erin DOES sign AT 1
+  Standing: in progress.
+
+  Owed now:
+    - who MUST pay OF 7 — due by 11 (10 from now)
+
+  What would put someone in breach:
+    - nothing happens by 11 (the clock reaches 12) → carol is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 11; the clock reached 12 without it
+
+  What could not be tried:
+    - carol does pay OF 7 now (at 1) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+
+  Next deadline: 11 (who: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: erin does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; bob MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the second part)
+    at 1: bob does sign at 1; erin MUST — not this party's event; passed over
+    at 1: erin does sign at 1; erin MUST — done; on to what follows
+    at 1: who (as written; not yet resolved) MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+((guarded OF alice, 3) ROR (signs OF bob)) RAND (guarded OF carol, 5) — after 1 event, the clock stands at 1 (the #TRACE on line 78)
+    PARTY bob DOES sign AT 1
+  Standing: in progress.
+
+  Owed now:
+    - carol MUST pay OF 7 — due by 10 (9 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → carol is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - carol does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (carol: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; bob MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the second part)
+    at 1: bob does sign at 1; carol MUST — not this party's event; passed over
+    at 1: carol MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+((sized OF alice, 7, 3, 10) ROR (signs OF bob)) RAND (sized OF alice, 11, 5, 10) RAND (sized OF alice, 13, 6, 12) — after 2 events, the clock stands at 1 (the #TRACE on line 82)
+    PARTY bob DOES sign AT 1
+    PARTY alice DOES pay OF 1 AT 1
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 11 — due by 10 (9 from now)
+    - alice MUST pay OF 13 — due by 12 (11 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
+
+  What could not be tried:
+    - alice does pay OF 11 now (at 1) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+    - alice does pay OF 13 now (at 1) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+
+  Next deadline: 10 (alice: pay OF 11)
+
+  Steps, in order:
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice does pay OF … at 1; alice MUST — not the act awaited; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; bob MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the second part)
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice does pay OF … at 1; alice MUST — not the act awaited; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice does pay OF … at 1; alice MUST — not the act awaited; passed over
+    at 1: alice MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+    at —: both parts together: kept as two parts, not combined into one
+
+((sized OF alice, 7, 3, 10) RAND (`signs soon` OF bob)) ROR ((sized OF alice, 11, 5, 10) RAND (sized OF alice, 13, 6, 12)) — after 1 event, the clock stands at 2 (the #TRACE on line 87)
+    PARTY alice DOES pay OF 1 AT 2
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): bob is in breach: MUST sign was due by 1; seen at 2, when pay OF 1 happened instead
+    - alice MUST pay OF 11 — due by 10 (8 from now)
+    - alice MUST pay OF 13 — due by 12 (10 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
+
+  What could not be tried:
+    - alice does pay OF 11 now (at 2) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+    - alice does pay OF 13 now (at 2) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+
+  Next deadline: 10 (alice: pay OF 11)
+
+  Steps, in order:
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 2: alice MUST — no more events; still waiting
+    at 0: alice does pay OF … at 2; who (as written; not yet resolved) MUST — deadline 1 passed without the act; that is a breach
+    at —: both parts together: breached by bob (decided by the second part)
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 2: alice MUST — no more events; still waiting
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 2: alice MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+    at —: either part: kept as two parts, not combined into one

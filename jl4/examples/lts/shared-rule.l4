@@ -79,10 +79,10 @@ GIVETH A DEONTIC NUMBER Act
   PARTY bob DOES sign AT 1
 
 -- the same, for one party and three amounts
-#TRACE ((`sized` alice 7 3 10 ROR `signs` bob) RAND (`sized` alice 11 5 10 RAND `sized` alice 13 6 10)) AT 0 WITH
+#TRACE ((`sized` alice 7 3 10 ROR `signs` bob) RAND (`sized` alice 11 5 10 RAND `sized` alice 13 6 12)) AT 0 WITH
   PARTY bob DOES sign AT 1
   PARTY alice DOES pay 1 AT 1
 
 -- a part of an RAND breached inside an ROR that stands
-#TRACE ((`sized` alice 7 3 10 RAND `signs soon` bob) ROR (`sized` alice 11 5 10 RAND `sized` alice 13 6 10)) AT 0 WITH
+#TRACE ((`sized` alice 7 3 10 RAND `signs soon` bob) ROR (`sized` alice 11 5 10 RAND `sized` alice 13 6 12)) AT 0 WITH
   PARTY alice DOES pay 1 AT 2
