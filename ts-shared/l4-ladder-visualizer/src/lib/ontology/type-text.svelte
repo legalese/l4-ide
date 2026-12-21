@@ -26,6 +26,7 @@
 <style>
   .type-text {
     white-space: nowrap;
+    font-family: var(--ladder-code-font);
   }
   .type {
     color: var(--l4-tok-identifier, var(--eink));

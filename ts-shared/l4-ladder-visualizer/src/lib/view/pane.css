@@ -121,8 +121,14 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .l4-pane {
 }
 .l4-bar .l4-bar-icon:active:not(:disabled),
 .l4-bar .l4-bar-text:active:not(:disabled),
-.l4-bar .l4-bar-text[aria-pressed='true'] {
+.l4-bar .l4-bar-text[aria-pressed='true'],
+.l4-bar .l4-bar-text[aria-pressed='true']:hover:not(:disabled) {
   background: var(--bar-on);
+}
+/* A toggle shows, while it is pressed, the state it is going into: a toggle that is on
+   loses its fill, as one that is off gains it. */
+.l4-bar .l4-bar-text[aria-pressed='true']:active:not(:disabled) {
+  background: transparent;
 }
 .l4-bar .l4-bar-icon:disabled,
 .l4-bar .l4-bar-text:disabled {
@@ -143,13 +149,48 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .l4-pane {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* The bar floating over a graph, as the Render tab's: at the foot of the canvas, its
+   buttons the Render bar's size. The ontology's; the decision graph keeps its bar on top. */
+.l4-bar.l4-bar-floating {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 8;
+  height: auto;
+  padding: 4px;
+  background: var(--vscode-input-background, var(--box));
+  border: 1px solid var(--vscode-widget-border, rgb(128 128 128 / 0.35));
+  border-radius: 8px;
+}
+.l4-bar-floating .l4-bar-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+}
+.l4-bar-floating .l4-bar-text {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+.l4-bar-floating .l4-bar-search {
+  height: 28px;
+}
+
 /* A search box, as the Docs tab's: plain, the theme's input colours. */
-.l4-bar .l4-bar-search {
+.l4-bar .l4-bar-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
   flex: 0 1 240px;
   min-width: 90px;
+}
+.l4-bar .l4-bar-search {
+  flex: 1;
+  min-width: 0;
   height: 26px;
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: 5px 26px 5px 8px;
   font: inherit;
   font-size: 12px;
   background: var(--vscode-input-background, var(--box));
@@ -163,4 +204,34 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .l4-pane {
 }
 .l4-bar .l4-bar-search:focus {
   border-color: var(--vscode-foreground, var(--eink));
+}
+/* The browser's own clear button shows only while the box is focused: ours replaces it. */
+.l4-bar .l4-bar-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+/* A small grey dot with the x cut out of it, at the box's right end. */
+.l4-bar .l4-bar-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--vscode-input-placeholderForeground, var(--emut));
+  cursor: pointer;
+}
+.l4-bar .l4-bar-search-clear:hover {
+  color: var(--vscode-input-foreground, var(--eink));
+}
+.l4-bar .l4-bar-search-clear:focus-visible {
+  outline: 1px solid var(--bar-focus);
+  outline-offset: 0;
 }

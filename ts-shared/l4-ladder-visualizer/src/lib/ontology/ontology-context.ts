@@ -9,6 +9,8 @@ export interface OntologyActions {
   selectRow(card: string, row: string): void
   /** A double click, or a Cmd/Ctrl-click: shows where it is written. */
   open(at: Located | null): void
+  /** The chevron on a card's heading: hides its rows, or shows them again. */
+  toggle(key: string): void
   /** The ×N on a clause: lists its clauses. */
   listClauses(card: string, row: string): void
   /** A click on a type's name: goes to its card. */

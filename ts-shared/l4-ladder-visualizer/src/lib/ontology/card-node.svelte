@@ -60,71 +60,92 @@
   }}
   ondblclick={(e) => dblclick(e, card.at)}
 >
-  <div class="head">
+  <div class="head" class:collapsed={card.collapsed}>
     <OntologyIcon name={icon} size={card.kind === 'actor' ? 14 : 13} />
     <span class="title"
       >{card.title}{#if card.params.length}{' '}<span class="kw">OF</span
         >{' '}{card.params.join(', ')}{/if}</span
     >
+    {#if card.collapsed}<span class="summary">{card.summary}</span>{/if}
     {#if card.badge}<span class="badge" class:events={card.badge === 'events'}
         >{card.badge}</span
       >{/if}
-  </div>
-  <div class="body">
-    {#each card.rows as r (r.key)}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div
-        class="row {r.kind}"
-        class:on={data.selectedRow === r.key}
-        style:height="{r.h}px"
-        role="presentation"
-        title={r.kind === 'clause' && r.clauses[0]?.rule
-          ? `In ${r.clauses.map((c) => c.rule ?? '').join(', ')}`
-          : undefined}
-        onclick={(e) => click(e, r.at, r)}
-        ondblclick={(e) => dblclick(e, r.at)}
+    {#if card.summary}
+      <button
+        type="button"
+        class="fold"
+        aria-expanded={!card.collapsed}
+        title={card.collapsed ? 'Expand' : 'Collapse'}
+        aria-label="{card.collapsed ? 'Expand' : 'Collapse'} {card.title}"
+        onclick={(e) => {
+          e.stopPropagation()
+          actions.toggle(card.key)
+        }}
+        ondblclick={(e) => e.stopPropagation()}
       >
-        {#if r.kind === 'field' || r.kind === 'cfield'}
-          <span class="name" class:computed={r.computed}>{r.name}</span>
-          <span class="ty"><TypeText type={r.type} /></span>
-        {:else if r.kind === 'case'}
-          <span class="name">{r.name}</span>
-        {:else if r.kind === 'synonym'}
-          <span class="ty"
-            ><span class="kw">IS</span> <TypeText type={r.type} /></span
-          >
-        {:else if r.kind === 'has'}
-          <span class="has">HAS <span class="name">{r.name}</span></span>
-          <span class="ty"><TypeText type={r.type} /></span>
-        {:else if r.kind === 'clause'}
-          <span class="what">
-            <b class="pill {r.modal}">{r.modal}</b>
-            <span class="name">{r.name}</span>
-          </span>
-          {#if r.clauses.length > 1}
-            <button
-              type="button"
-              class="count"
-              title="Its {r.clauses.length} clauses"
-              aria-label="Its {r.clauses.length} clauses"
-              onclick={(e) => {
-                e.stopPropagation()
-                actions.listClauses(card.id, r.key)
-              }}
-              ondblclick={(e) => e.stopPropagation()}
-              >×{r.clauses.length}</button
-            >
-          {:else if r.clauses[0]?.due}
-            <span class="due" title="within {r.clauses[0].due}"
-              >within {r.clauses[0].due}</span
-            >
-          {/if}
-        {:else if r.kind === 'note'}
-          <span class="note">{r.text}</span>
-        {/if}
-      </div>
-    {/each}
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><path
+            d={card.collapsed ? 'M6 3.5 10.5 8 6 12.5' : 'M3.5 6 8 10.5 12.5 6'}
+          /></svg
+        >
+      </button>
+    {/if}
   </div>
+  {#if !card.collapsed}<div class="body">
+      {#each card.rows as r (r.key)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div
+          class="row {r.kind}"
+          class:on={data.selectedRow === r.key}
+          style:height="{r.h}px"
+          role="presentation"
+          title={r.kind === 'clause' && r.clauses[0]?.rule
+            ? `In ${r.clauses.map((c) => c.rule ?? '').join(', ')}`
+            : undefined}
+          onclick={(e) => click(e, r.at, r)}
+          ondblclick={(e) => dblclick(e, r.at)}
+        >
+          {#if r.kind === 'field' || r.kind === 'cfield'}
+            <span class="name" class:computed={r.computed}>{r.name}</span>
+            <span class="ty"><TypeText type={r.type} /></span>
+          {:else if r.kind === 'case'}
+            <span class="name">{r.name}</span>
+          {:else if r.kind === 'synonym'}
+            <span class="ty"
+              ><span class="kw">IS</span> <TypeText type={r.type} /></span
+            >
+          {:else if r.kind === 'has'}
+            <span class="has">HAS <span class="name">{r.name}</span></span>
+            <span class="ty"><TypeText type={r.type} /></span>
+          {:else if r.kind === 'clause'}
+            <span class="what">
+              <b class="pill {r.modal}">{r.modal}</b>
+              <span class="name">{r.name}</span>
+            </span>
+            {#if r.clauses.length > 1}
+              <button
+                type="button"
+                class="count"
+                title="Its {r.clauses.length} clauses"
+                aria-label="Its {r.clauses.length} clauses"
+                onclick={(e) => {
+                  e.stopPropagation()
+                  actions.listClauses(card.id, r.key)
+                }}
+                ondblclick={(e) => e.stopPropagation()}
+                >×{r.clauses.length}</button
+              >
+            {:else if r.clauses[0]?.due}
+              <span class="due" title="within {r.clauses[0].due}"
+                >within {r.clauses[0].due}</span
+              >
+            {/if}
+          {:else if r.kind === 'note'}
+            <span class="note">{r.text}</span>
+          {/if}
+        </div>
+      {/each}
+    </div>{/if}
 </div>
 
 <style>
@@ -168,6 +189,53 @@
     white-space: nowrap;
     color: var(--emut);
   }
+  .head.collapsed {
+    border-bottom: 0;
+  }
+  /* What a collapsed card's rows are: 4 fields. */
+  .summary {
+    flex: none;
+    margin-left: 2px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--emut);
+  }
+  /* The chevron that collapses a card, at its heading's right end. */
+  .fold {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    margin-right: -3px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: var(--emut);
+    cursor: pointer;
+  }
+  .badge + .fold {
+    margin-left: 0;
+  }
+  .fold:hover {
+    background: rgba(128, 128, 128, 0.18);
+    color: var(--eink);
+  }
+  .fold:focus-visible {
+    outline: 1px solid var(--eink);
+    outline-offset: -1px;
+  }
+  .fold svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .actor .head {
     height: 28px;
     color: var(--l4-tok-variable, var(--eink));
@@ -178,6 +246,14 @@
     font-weight: 600;
     font-size: 12.5px;
     color: var(--l4-tok-identifier, var(--eink));
+  }
+  /* A type's name, as the code is set: the editor's font, not bold. */
+  .card.type .title,
+  .synonym .ty {
+    font-family: var(--ladder-code-font);
+  }
+  .card.type .title {
+    font-weight: 400;
   }
   .actor .title {
     color: var(--l4-tok-variable, var(--eink));

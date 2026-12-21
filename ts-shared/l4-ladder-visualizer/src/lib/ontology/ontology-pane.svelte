@@ -52,9 +52,14 @@
 
   let root: HTMLDivElement | undefined = $state()
   let canvas: HTMLDivElement | undefined = $state()
+  let bar: HTMLDivElement | undefined = $state()
   let canvasWidth = $state(0)
+  let canvasHeight = $state(0)
   let measure: OntologyMeasure | undefined = $state()
   let libraries = $state(false)
+  let imports = $state(true)
+  /** The keys of the cards whose rows are hidden. */
+  let collapsed = $state<ReadonlySet<string>>(new Set())
   let query = $state('')
   let selected = $state<string | null>(null)
   let selectedRow = $state<{ card: string; row: string } | null>(null)
@@ -62,11 +67,14 @@
   /** The match Enter went to last. */
   let matchAt = -1
 
-  /** Text widths in the type faces the cards use, in the pane's own font. */
-  function canvasMeasure(family: string): OntologyMeasure {
+  /** Text widths in the type faces the cards use: the pane's own font, and the editor's
+   *  for types. */
+  function canvasMeasure(family: string, code: string): OntologyMeasure {
     const ctx = document.createElement('canvas').getContext('2d')!
     const faces: Record<OntologyFont, string> = {
       title: `600 12.5px ${family}`,
+      codeTitle: `12.5px ${code}`,
+      code: `11px ${code}`,
       text: `12px ${family}`,
       small: `11px ${family}`,
       case: `600 12px ${family}`,
@@ -92,14 +100,18 @@
   }
 
   onMount(() => {
-    const family = getComputedStyle(root!).fontFamily || 'sans-serif'
-    measure = canvasMeasure(family)
+    const style = getComputedStyle(root!)
+    const family = style.fontFamily || 'sans-serif'
+    const code =
+      style.getPropertyValue('--ladder-code-font').trim() || 'monospace'
+    measure = canvasMeasure(family, code)
     // A web font that arrives late changes every width: measure again once fonts are in.
     void document.fonts?.ready.then(() => {
-      measure = canvasMeasure(family)
+      measure = canvasMeasure(family, code)
     })
     const ro = new ResizeObserver(() => {
       canvasWidth = canvas?.clientWidth ?? 0
+      canvasHeight = canvas?.clientHeight ?? 0
     })
     ro.observe(root!)
     return () => ro.disconnect()
@@ -113,11 +125,34 @@
       )
   )
 
+  const hasImports = $derived(
+    !!ontology &&
+      ontology.modules.some(
+        (m) =>
+          m.role === 'import' && ontology.types.some((t) => t.module === m.uri)
+      )
+  )
+
   const scene = $derived(
     ontology && measure
-      ? layoutOntology({ ontology, measure, libraries })
+      ? layoutOntology({ ontology, measure, libraries, imports, collapsed })
       : undefined
   )
+
+  /** The cards that can collapse, and whether every one of them is. */
+  const foldable = $derived(scene?.cards.filter((c) => c.summary) ?? [])
+  const allCollapsed = $derived(
+    foldable.length > 0 && foldable.every((c) => c.collapsed)
+  )
+
+  function toggleAll() {
+    if (allCollapsed) collapsed = new Set()
+    else {
+      collapsed = new Set([...collapsed, ...foldable.map((c) => c.key)])
+      selectedRow = null
+      listing = null
+    }
+  }
 
   const needle = $derived(query.trim().toLowerCase())
   const matches = $derived(
@@ -139,6 +174,7 @@
       selectedRow = null
       listing = null
       matchAt = -1
+      collapsed = new Set()
       void flow.setViewport({ x: 0, y: 0, zoom: 1 })
     })
   })
@@ -212,6 +248,11 @@
     return w && h ? { w, h } : undefined
   }
 
+  /** How much of the canvas's foot the floating bar covers, with its margins. */
+  function barCover(): number {
+    return bar ? bar.offsetHeight + 32 : 0
+  }
+
   /** The whole graph in view, never larger than life. */
   function fit() {
     const size = canvasSize()
@@ -219,7 +260,7 @@
     const v = getViewportForBounds(
       { x: 0, y: 0, width: scene.width, height: scene.height },
       size.w,
-      size.h,
+      Math.max(1, size.h - barCover()),
       MIN_ZOOM,
       1,
       0
@@ -240,8 +281,10 @@
     const size = canvasSize()
     if (!box || !size) return
     const zoom = flow.getZoom()
-    const h = Math.min(box.h, size.h / zoom - 32)
-    void flow.setCenter(box.x + box.w / 2, box.y + h / 2, {
+    // In the part of the canvas the floating bar leaves free.
+    const cover = barCover()
+    const h = Math.min(box.h, (size.h - cover) / zoom - 32)
+    void flow.setCenter(box.x + box.w / 2, box.y + h / 2 + cover / 2 / zoom, {
       zoom,
       duration: 200,
     })
@@ -263,6 +306,20 @@
       listing = null
     },
     open,
+    toggle(key) {
+      const next = new Set(collapsed)
+      if (next.has(key)) next.delete(key)
+      else {
+        next.add(key)
+        // A clause selected in it is hidden now.
+        const c = scene?.cards.find((c) => c.key === key)
+        if (c && selectedRow?.card === c.id) {
+          selectedRow = null
+          listing = null
+        }
+      }
+      collapsed = next
+    },
     listClauses(card, row) {
       selected = card
       selectedRow = { card, row }
@@ -279,6 +336,14 @@
       return !!scene?.anchors.has(type)
     },
   })
+
+  let searchBox: HTMLInputElement | undefined = $state()
+
+  function clearSearch() {
+    query = ''
+    matchAt = -1
+    searchBox?.focus()
+  }
 
   function onsearchkey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -314,7 +379,12 @@
     }
   }
 
-  const wide = $derived(!!scene && scene.width > canvasWidth * 1.6)
+  /** The graph is much larger than the view, at 100%: the mini map helps find a way round. */
+  const large = $derived(
+    !!scene &&
+      (scene.width > canvasWidth * 1.6 ||
+        scene.height > (canvasHeight - barCover()) * 1.6)
+  )
   const searchStatus = $derived(
     needle
       ? matches.length === 1
@@ -326,36 +396,6 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="l4-ontology l4-pane" bind:this={root} {onkeydown}>
-  <div class="l4-bar">
-    <input
-      class="l4-bar-search"
-      type="search"
-      placeholder="Search types and actors..."
-      aria-label="Search types and actors"
-      spellcheck="false"
-      autocomplete="off"
-      bind:value={query}
-      oninput={() => (matchAt = -1)}
-      onkeydown={onsearchkey}
-    />
-    <span class="l4-bar-spacer"></span>
-    {#if hasLibraries}
-      <button
-        type="button"
-        class="l4-bar-text"
-        aria-pressed={libraries}
-        title={libraries ? 'Hide the libraries' : 'Show the libraries'}
-        onclick={() => (libraries = !libraries)}>Libraries</button
-      >
-    {/if}
-    <div class="l4-bar-tools" role="toolbar" aria-label="Ontology">
-      <ZoomGroup
-        onzoomout={() => zoomBy(1 / ZOOM_STEP)}
-        onfit={fit}
-        onzoomin={() => zoomBy(ZOOM_STEP)}
-      />
-    </div>
-  </div>
   {#if note}
     <div class="note" role="status">{note}</div>
   {/if}
@@ -420,15 +460,98 @@
             </div>
           {/if}
         </NodeToolbar>
-        {#if wide}
+        {#if large}
+          <!-- Bottom right, above the floating bar (see the style below). -->
           <MiniMap pannable zoomable width={160} height={90} />
         {/if}
       </SvelteFlow>
     {:else if scene}
-      <p class="empty">No types, and no PARTY clauses, in this file.</p>
+      <div class="empty">
+        <p>No types, and no PARTY clauses, in this file.</p>
+      </div>
     {:else if placeholder}
-      <p class="empty">{placeholder}</p>
+      <div class="empty"><p>{placeholder}</p></div>
     {/if}
+    <!-- The bar floats over the graph, as the Render tab's does. -->
+    <div class="l4-bar l4-bar-floating" bind:this={bar}>
+      <span class="l4-bar-search-box">
+        <input
+          class="l4-bar-search"
+          type="search"
+          placeholder="Search types and actors..."
+          aria-label="Search types and actors"
+          spellcheck="false"
+          autocomplete="off"
+          bind:this={searchBox}
+          bind:value={query}
+          oninput={() => (matchAt = -1)}
+          onkeydown={onsearchkey}
+        />
+        {#if query}
+          <!-- Our own clear button, there while the box has text, focused or not. -->
+          <button
+            type="button"
+            class="l4-bar-search-clear"
+            title="Clear the search"
+            aria-label="Clear the search"
+            onclick={clearSearch}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path
+                fill="currentColor"
+                fill-rule="evenodd"
+                d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1ZM9.87 5.07 10.93 6.13 9.06 8 10.93 9.87 9.87 10.93 8 9.06 6.13 10.93 5.07 9.87 6.94 8 5.07 6.13 6.13 5.07 8 6.94Z"
+              />
+            </svg>
+          </button>
+        {/if}
+      </span>
+      <span class="l4-bar-spacer"></span>
+      {#if hasImports}
+        <button
+          type="button"
+          class="l4-bar-text"
+          aria-pressed={imports}
+          title={imports
+            ? 'Hide the imported files'
+            : 'Show the imported files'}
+          onclick={() => (imports = !imports)}>Imports</button
+        >
+      {/if}
+      {#if hasLibraries}
+        <button
+          type="button"
+          class="l4-bar-text"
+          aria-pressed={libraries}
+          title={libraries ? 'Hide the libraries' : 'Show the libraries'}
+          onclick={() => (libraries = !libraries)}>Libraries</button
+        >
+      {/if}
+      <div class="l4-bar-tools" role="toolbar" aria-label="Model">
+        <button
+          type="button"
+          class="l4-bar-icon"
+          title={allCollapsed ? 'Expand all' : 'Collapse all'}
+          aria-label={allCollapsed ? 'Expand all' : 'Collapse all'}
+          disabled={foldable.length === 0}
+          onclick={toggleAll}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"
+            ><path
+              d={allCollapsed
+                ? 'M4.5 6 8 2.5 11.5 6M4.5 10 8 13.5 11.5 10'
+                : 'M4.5 2.5 8 6 11.5 2.5M4.5 13.5 8 10 11.5 13.5'}
+            /></svg
+          >
+        </button>
+        <span class="l4-bar-sep" aria-hidden="true"></span>
+        <ZoomGroup
+          onzoomout={() => zoomBy(1 / ZOOM_STEP)}
+          onfit={fit}
+          onzoomin={() => zoomBy(ZOOM_STEP)}
+        />
+      </div>
+    </div>
   </div>
 </div>
 
@@ -455,11 +578,23 @@
     flex: 1;
     min-height: 0;
   }
+  /* A message in place of the graph, as the Inspector tab shows its hint. */
   .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 40vh;
+    padding: 16px;
+    box-sizing: border-box;
+    text-align: center;
+    color: var(--vscode-descriptionForeground, var(--emut));
+  }
+  .empty p {
     margin: 0;
-    padding: 24px 16px;
-    font-size: 13px;
-    color: var(--emut);
+    max-width: 200px;
+    font-size: 0.95em;
+    line-height: 1.2;
   }
   .sr-only {
     position: absolute;
@@ -555,6 +690,11 @@
   }
   .l4-ontology :global(.svelte-flow__node) {
     border-radius: 7px;
+  }
+  /* The mini map sits just above the floating bar: 16px below the bar, the bar's 38px,
+     then 8px. */
+  .l4-ontology :global(.svelte-flow__minimap) {
+    margin: 0 16px 62px 0;
   }
   .l4-ontology :global(.svelte-flow__node:focus-visible) {
     outline: 1px solid var(--bar-focus);

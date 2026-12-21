@@ -44,7 +44,7 @@ describe('ontology layout', () => {
     const s = lay('escrow')
     const frame = s.frames.find((f) => f.kind === 'actors')!
     expect(frame.title).toBe('Escrow Party')
-    expect([frame.x, frame.y]).toEqual([16, 16])
+    expect([frame.x, frame.y]).toEqual([32, 32])
     expect(frame.badge).toBe('actors · 3')
     const actors = s.cards.filter((c) => c.kind === 'actor')
     expect(actors.map((c) => c.title)).toEqual([
@@ -157,10 +157,73 @@ describe('ontology layout', () => {
     )
   })
 
+  it('collapses a card to its heading, with its rows counted', () => {
+    const open = lay('loan')
+    const terms = card(open, 'Loan Terms')
+    expect(terms.summary).toBe('5 fields')
+    expect(card(open, 'Borrower').summary).toBe('2 cases')
+    expect(card(open, 'Loan Action').summary).toBe('1 event')
+    expect(card(open, 'the borrower party').summary).toBe('1 field · 3 clauses')
+    expect(card(open, 'the lender party').summary).toBe('1 field')
+
+    const shut = layoutOntology({
+      ontology: golden('loan'),
+      measure: mono,
+      libraries: false,
+      collapsed: new Set([terms.key]),
+    })
+    const folded = card(shut, 'Loan Terms')
+    expect(folded.collapsed).toBe(true)
+    expect(folded.h).toBe(33)
+    expect(folded.w).toBe(terms.w)
+    // Its edge to Penalty Terms leaves from its heading, once.
+    const out = shut.edges.filter((e) => e.from.card === folded.id)
+    expect(out.map((e) => e.to.card)).toEqual(
+      out.map((e) => e.to.card).filter((t, i, a) => a.indexOf(t) === i)
+    )
+    expect(out.length).toBeGreaterThan(0)
+    for (const e of out) {
+      expect(e.from.row).toBe('')
+      expect(
+        e.d.startsWith(`M ${folded.x + folded.w} ${folded.y + folded.headerY} `)
+      ).toBe(true)
+    }
+    // Every other card keeps its place or moves up.
+    for (const c of shut.cards) {
+      const was = open.cards.find((o) => o.id === c.id)!
+      expect(c.x).toBe(was.x)
+      expect(c.y).toBeLessThanOrEqual(was.y)
+    }
+  })
+
+  it('leaves the imported files out when asked', () => {
+    const on = lay('escrow')
+    const off = layoutOntology({
+      ontology: golden('escrow'),
+      measure: mono,
+      libraries: false,
+      imports: false,
+    })
+    expect(on.frames.some((f) => f.kind === 'import')).toBe(true)
+    expect(off.frames.some((f) => f.kind === 'import')).toBe(false)
+    expect(off.cards.some((c) => c.title === 'Money')).toBe(false)
+    expect(off.width).toBeLessThan(on.width)
+  })
+
   it('never puts one card on another', () => {
     for (const name of ['escrow', 'loan', 'kinds', 'money'])
-      for (const libraries of [false, true]) {
-        const s = lay(name, libraries)
+      for (const [libraries, fold] of [
+        [false, false],
+        [true, false],
+        [true, true],
+      ]) {
+        const keys = new Set(lay(name, libraries).cards.map((c) => c.key))
+        const s = layoutOntology({
+          ontology: golden(name),
+          measure: mono,
+          libraries,
+          collapsed: fold ? keys : new Set(),
+        })
         for (const [i, a] of s.cards.entries())
           for (const b of s.cards.slice(i + 1))
             expect(overlap(a, b), `${name}: ${a.title} / ${b.title}`).toBe(

@@ -25,6 +25,8 @@ import type {
 /** The type faces the layout measures with; the stylesheet sets the same ones. */
 export type OntologyFont =
   | 'title' // a card's or frame's heading: 600 12.5px
+  | 'codeTitle' // a type's name in a heading: 12.5px, in the editor's font
+  | 'code' // a type in a row: 11px, in the editor's font
   | 'text' // a row: 12px
   | 'small' // a type, a deadline, HAS: 11px
   | 'case' // a case of a type: 600 12px
@@ -35,8 +37,11 @@ export type OntologyMeasure = (text: string, font: OntologyFont) => number
 
 /** The sizes, in pixels at zoom 1. */
 export const SIZES = {
+  /** Round the graph on the right and at the foot. */
   MARGIN: 16,
-  COLUMN_GAP: 40,
+  /** Above the graph and left of it. */
+  INSET: 32,
+  COLUMN_GAP: 64,
   CARD_GAP: 16,
   /** Between the actor cards in a frame. */
   ACTOR_GAP: 8,
@@ -54,7 +59,7 @@ export const SIZES = {
     note: 22,
   },
   MIN_CARD: 160,
-  MAX_CARD: 360,
+  MAX_CARD: 540,
   /** A frame's heading, and its padding round the cards. */
   FRAME_HEAD: 38,
   FRAME_PAD: 10,
@@ -112,6 +117,8 @@ export type CardBadge = 'events' | 'one of' | null
 export interface Card {
   /** The node's id: a type's id (t3), or an actor's (a1.2). */
   id: string
+  /** What stays the same across edits, to remember that it is collapsed: its file and name. */
+  key: string
   kind: 'type' | 'actor'
   x: number
   y: number
@@ -122,6 +129,11 @@ export interface Card {
   params: string[]
   badge: CardBadge
   rows: Row[]
+  /** What its rows are, counted, as its heading shows when it is collapsed: 4 fields. Empty
+   *  when it cannot collapse. */
+  summary: string
+  /** Its rows are hidden: it is its heading. */
+  collapsed: boolean
   /** An actor with no clause. */
   muted: boolean
   at: Located | null
@@ -187,6 +199,10 @@ export interface LayoutInput {
   measure: OntologyMeasure
   /** Draw the libraries' types too. */
   libraries: boolean
+  /** Draw the types of the files it imports too (true when left out). */
+  imports?: boolean
+  /** The keys of the cards whose rows are hidden. */
+  collapsed?: ReadonlySet<string>
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -268,7 +284,7 @@ function actorRows(a: OntologyActor, typeUri: string): RowSpec[] {
 
 /** How wide a row wants to be. */
 function rowWidth(r: RowSpec, m: OntologyMeasure): number {
-  const typeW = (t: OntologyTypeExpr) => m(typeText(t), 'small')
+  const typeW = (t: OntologyTypeExpr) => m(typeText(t), 'code')
   const inner = 4 * 2 + 6 * 2 // the row's margin and padding
   switch (r.kind) {
     case 'field':
@@ -278,7 +294,7 @@ function rowWidth(r: RowSpec, m: OntologyMeasure): number {
     case 'case':
       return inner + m(r.name, 'case')
     case 'synonym':
-      return inner + m('IS ', 'small') + typeW(r.type)
+      return inner + m('IS ', 'code') + typeW(r.type)
     case 'has':
       return inner + m('HAS ', 'small') + m(r.name, 'small') + 8 + typeW(r.type)
     case 'clause': {
@@ -301,6 +317,8 @@ function headerWidth(
   title: string,
   params: string[],
   badge: string | null,
+  summary: string,
+  font: OntologyFont,
   m: OntologyMeasure
 ): number {
   const name = params.length ? `${title} OF ${params.join(', ')}` : title
@@ -309,9 +327,30 @@ function headerWidth(
     10 * 2 +
     14 +
     6 +
-    m(name, 'title') +
-    (badge ? 12 + m(badge.toUpperCase(), 'badge') : 0)
+    m(name, font) +
+    (badge ? 12 + m(badge.toUpperCase(), 'badge') : 0) +
+    // Its count when collapsed, and the chevron that collapses it.
+    (summary ? 8 + m(summary, 'small') + 6 + 16 : 0)
   )
+}
+
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** A card's rows, counted, for its heading when it is collapsed; empty when there is nothing
+ *  to hide (a synonym's one line, or an actor with no clauses). */
+function summaryOf(rows: RowSpec[], badge: CardBadge): string {
+  const n = (k: RowSpec['kind']) => rows.filter((r) => r.kind === k).length
+  const parts: string[] = []
+  const fields = n('field') + n('has')
+  if (fields) parts.push(counted(fields, 'field'))
+  if (n('case'))
+    parts.push(counted(n('case'), badge === 'events' ? 'event' : 'case'))
+  const clauses = rows.reduce(
+    (s, r) => s + (r.kind === 'clause' ? r.clauses.length : 0),
+    0
+  )
+  if (clauses) parts.push(counted(clauses, 'clause'))
+  return parts.join(' · ')
 }
 
 /** Places the rows of a card from its top, and returns its height. */
@@ -343,15 +382,24 @@ function makeCard(
   at: Located | null,
   muted: boolean,
   m: OntologyMeasure,
-  minWidth = 0
+  { key, collapsed }: { key: string; collapsed: ReadonlySet<string> }
 ): Card {
   const header = kind === 'actor' ? SIZES.ACTOR_HEADER : SIZES.HEADER
   const placed = placeRows(rows, header)
+  const summary = summaryOf(rows, badge)
+  const folded = summary !== '' && collapsed.has(key)
+  // As wide collapsed as not, so that collapsing moves nothing sideways.
   const w = Math.ceil(
     clamp(
       Math.max(
-        minWidth,
-        headerWidth(title, params, badge, m),
+        headerWidth(
+          title,
+          params,
+          badge,
+          summary,
+          kind === 'actor' ? 'title' : 'codeTitle',
+          m
+        ),
         ...rows.map((r) => rowWidth(r, m) + SIZES.BORDER * 2)
       ),
       SIZES.MIN_CARD,
@@ -366,15 +414,18 @@ function makeCard(
   ]
   return {
     id,
+    key,
     kind,
     x: 0,
     y: 0,
     w,
-    h: placed.h,
+    h: folded ? Math.round(SIZES.BORDER * 2 + header) : placed.h,
     title,
     params,
     badge,
     rows: placed.rows,
+    summary,
+    collapsed: folded,
     muted,
     at,
     words,
@@ -488,6 +539,8 @@ export function layoutOntology({
   ontology,
   measure: m,
   libraries,
+  imports = true,
+  collapsed = new Set(),
 }: LayoutInput): OntologyScene {
   const root = ontology.modules.find((mod) => mod.role === 'root')
   const typeById = new Map(ontology.types.map((t) => [t.id, t]))
@@ -517,7 +570,8 @@ export function layoutOntology({
           typeRows(t),
           { uri: t.module, line: t.line },
           false,
-          m
+          m,
+          { key: `${t.module}#${t.name}`, collapsed }
         )
       )
     at.actors.forEach((a, i) => {
@@ -535,7 +589,8 @@ export function layoutOntology({
           actorRows(a, t.module),
           { uri: caseUri, line: caseLine },
           a.clauses.length === 0,
-          m
+          m,
+          { key: `${t.module}#${t.name}#${a.name}`, collapsed }
         )
       )
     })
@@ -544,7 +599,7 @@ export function layoutOntology({
     for (const c of inner) if (c.kind === 'actor') c.words.push(t.name)
     const iw = Math.max(...inner.map((c) => c.w))
     const titleW =
-      m(t.name, 'title') + m(`ACTORS · ${at.actors.length}`, 'badge') + 50
+      m(t.name, 'codeTitle') + m(`ACTORS · ${at.actors.length}`, 'badge') + 50
     const w = Math.ceil(Math.max(iw + SIZES.FRAME_PAD * 2, titleW))
     for (const c of inner) c.w = w - SIZES.FRAME_PAD * 2
     const h =
@@ -613,7 +668,8 @@ export function layoutOntology({
       typeRows(t),
       { uri: t.module, line: t.line },
       false,
-      m
+      m,
+      { key: `${t.module}#${t.name}`, collapsed }
     )
     cards.push(card)
     units.push({
@@ -631,13 +687,13 @@ export function layoutOntology({
   }
 
   // The root's columns, then a column for each imported file and each library.
-  let x: number = SIZES.MARGIN
-  let bottom: number = SIZES.MARGIN
+  let x: number = SIZES.INSET
+  let bottom: number = SIZES.INSET
   let column = 0
   const unitIds = new Set(units.map((u) => u.id))
   for (const col of columnsOf(units)) {
     const w = Math.max(...col.map((u) => u.w))
-    let y = SIZES.MARGIN
+    let y = SIZES.INSET
     for (const u of col) {
       u.place(x, y)
       for (const c of u.cards) c.column = column
@@ -653,6 +709,7 @@ export function layoutOntology({
   for (const mod of ontology.modules) {
     if (mod.role === 'root') continue
     if (mod.role === 'library' && !libraries) continue
+    if (mod.role === 'import' && !imports) continue
     const ts = ontology.types.filter(
       (t) => t.module === mod.uri && !unitIds.has(t.id)
     )
@@ -667,7 +724,8 @@ export function layoutOntology({
         typeRows(t),
         { uri: t.module, line: t.line },
         false,
-        m
+        m,
+        { key: `${t.module}#${t.name}`, collapsed }
       )
     )
     const badge = mod.role === 'library' ? 'library' : 'imported'
@@ -675,7 +733,7 @@ export function layoutOntology({
     const w = Math.ceil(
       Math.max(Math.max(...inner.map((c) => c.w)) + SIZES.FRAME_PAD * 2, titleW)
     )
-    let y = SIZES.MARGIN + SIZES.GROUP_HEAD
+    let y = SIZES.INSET + SIZES.GROUP_HEAD
     for (const c of inner) {
       c.x = x + SIZES.FRAME_PAD
       c.y = y
@@ -683,12 +741,12 @@ export function layoutOntology({
       c.column = column
       y += c.h + SIZES.CARD_GAP
     }
-    const h = y - SIZES.CARD_GAP + 12 - SIZES.MARGIN
+    const h = y - SIZES.CARD_GAP + 12 - SIZES.INSET
     frames.push({
       id: mod.uri,
       kind: mod.role === 'library' ? 'library' : 'import',
       x,
-      y: SIZES.MARGIN,
+      y: SIZES.INSET,
       w,
       h,
       title: mod.label,
@@ -696,7 +754,7 @@ export function layoutOntology({
       at: { uri: mod.uri, line: 1 },
     })
     cards.push(...inner)
-    bottom = Math.max(bottom, SIZES.MARGIN + h)
+    bottom = Math.max(bottom, SIZES.INSET + h)
     x += w + SIZES.COLUMN_GAP
     column++
   }
@@ -713,9 +771,11 @@ export function layoutOntology({
     })
   }
 
-  // The edges: from each row that names a type drawn here, to that type.
+  // The edges: from each row that names a type drawn here, to that type; from a collapsed
+  // card's heading, once for each type its rows name.
   const edges: Edge[] = []
   for (const c of cards) {
+    const sent = new Set<string>()
     for (const r of c.rows) {
       const t =
         r.kind === 'field' ||
@@ -729,13 +789,21 @@ export function layoutOntology({
         const to = anchors.get(ref)
         const own = c.id === ref || c.id === ref + '.type'
         if (!to || own) continue
+        if (c.collapsed && sent.has(ref)) continue
+        sent.add(ref)
+        const row = c.collapsed ? '' : r.key
         edges.push(
           edgeBetween(
-            `${c.id}/${r.key}->${ref}`,
-            { card: c.id, row: r.key },
+            c.collapsed ? `${c.id}->${ref}` : `${c.id}/${r.key}->${ref}`,
+            { card: c.id, row },
             { card: ref },
             'ref',
-            { x: c.x, y: c.y + r.y, w: c.w, column: c.column },
+            {
+              x: c.x,
+              y: c.y + (c.collapsed ? c.headerY : r.y),
+              w: c.w,
+              column: c.column,
+            },
             { ...to, y: to.y + to.headerY }
           )
         )
@@ -849,9 +917,13 @@ export function clauseEdge(
 ): Edge | undefined {
   const c = scene.cards.find((c) => c.id === cardId)
   const r = c?.rows.find((r) => r.key === rowKey)
-  if (!c || !r || r.kind !== 'clause' || !r.eventType) return undefined
+  if (!c || c.collapsed || !r || r.kind !== 'clause' || !r.eventType)
+    return undefined
   const target = scene.cards.find((t) => t.id === r.eventType)
-  const tr = target?.rows.find((t) => t.key === r.event)
+  // Its event's row, unless the event type's card is collapsed: then its heading.
+  const tr = target?.collapsed
+    ? undefined
+    : target?.rows.find((t) => t.key === r.event)
   if (!target) return undefined
   const ca = { x: c.x, y: c.y + r.y, w: c.w, column: c.column }
   const ta = {

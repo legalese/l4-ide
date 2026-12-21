@@ -610,7 +610,7 @@ export class L4WasmBridge {
       throw new Error('WASM module not initialized')
     }
     if (!this.exports.l4_ontology) {
-      return { ok: false, error: 'This build cannot show the ontology.' }
+      return { ok: false, error: 'This build cannot show the model.' }
     }
     return JSON.parse(await this.exports.l4_ontology(source))
   }

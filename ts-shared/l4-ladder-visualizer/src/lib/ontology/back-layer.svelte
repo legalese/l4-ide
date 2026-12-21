@@ -133,6 +133,8 @@
   }
   .heading.actors .title {
     color: var(--l4-tok-identifier, var(--eink));
+    font-family: var(--ladder-code-font);
+    font-weight: 400;
   }
   .heading.selected .title {
     text-decoration: underline;
