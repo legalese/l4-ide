@@ -118,6 +118,17 @@ shapes = Text.unlines
   , "g e nb sb f MEANS 1"
   ]
 
+-- | A type with a parameter, given a type that has arguments of its own.
+nestedArgument :: Text
+nestedArgument = Text.unlines
+  [ "DECLARE Box a HAS contents IS AN a"
+  , ""
+  , "@export default takes a box of a list of lists"
+  , "GIVEN b IS A Box OF (LIST OF (LIST OF NUMBER))"
+  , "GIVETH A NUMBER"
+  , "f b MEANS 1"
+  ]
+
 -- | Synonyms for MAYBE twenty deep, without an argument and with one.
 chain :: Text
 chain = Text.unlines $
@@ -391,6 +402,17 @@ spec = describe "a type named like a builtin" $ do
       fmap (.parameterType) (contents "nb") `shouldBe` Just "number"
       fmap (.parameterType) (contents "sb") `shouldBe` Just "string"
       (parameter r "nb").parameterL4Type `shouldBe` Just "Box"
+
+    -- The key is the type it is given as it has always been written in a key,
+    -- without the brackets that a type argument with arguments of its own has
+    -- in 'L4.Print.prettyLayout' now: a schema file kept from an earlier
+    -- version has the same keys.
+    it "a type with parameters is keyed by the type it is given, without brackets round its arguments" $ do
+      let r = checked [] nestedArgument
+      jsonProperty r "b" `shouldBe` Aeson.object [("$ref", "#/$defs/Box OF LIST OF LIST OF NUMBER")]
+      fmap Aeson.toJSON (KeyMap.lookup "properties" (jsonDefinition r "Box OF LIST OF LIST OF NUMBER"))
+        `shouldBe` Just (Aeson.object [("contents", Aeson.object [("items", Aeson.object [("items", Aeson.object [("type", "number")]), ("type", "array")]), ("type", "array")])])
+      (parameter r "b").parameterL4Type `shouldBe` Just "Box"
 
     it "a type that contains itself refers to its definition, and to none that is not there" $ do
       let r = checked [] (Text.unlines

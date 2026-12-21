@@ -315,8 +315,8 @@ function diffNode(
  * are read without the brackets. A bracket inside a quoted name belongs to
  * the name, and stays. Two types that differ only in how their arguments
  * group read alike, as the text of an earlier version cannot tell them apart
- * either. The gate has the same function (`returnTypeWithoutBrackets` in
- * `jl4-service/src/Compatibility.hs`).
+ * either. The gate compares the same way (`typeTextWithoutBrackets` in
+ * `jl4-core/src/L4/Print.hs`, used by `jl4-service/src/Compatibility.hs`).
  */
 export function returnTypeWithoutBrackets(text: string): string {
   let quoted = false

@@ -183,6 +183,26 @@ typeHead n
   | rawNameToText (rawName (getName n)) == "LIST" = "LIST"
   | otherwise = printWithLayout n
 
+-- | The text of a type without the brackets round its type arguments.
+--
+-- 'prettyLayout' and 'prettyTypeForDisplay' bracket a type argument that has
+-- arguments of its own, @LIST OF (LIST OF NUMBER)@, because the arguments of a
+-- type are comma-separated and @LIST OF LIST OF NUMBER@ does not say which list
+-- takes the number. Before they did, that was the text, and a text that is a
+-- key, or is compared with one recorded by an earlier version, keeps the form
+-- it has had: this gives it back. A bracket inside a backtick-quoted name
+-- belongs to the name, and stays. The result is for comparing and for keys,
+-- not for reading: two types that differ only in how their arguments group
+-- give the same text, as they did before.
+typeTextWithoutBrackets :: Text -> Text
+typeTextWithoutBrackets = Text.pack . go False . Text.unpack
+  where
+    go _ [] = []
+    go quoted (c : cs)
+      | c == '`' = c : go (not quoted) cs
+      | not quoted, c == '(' || c == ')' = go quoted cs
+      | otherwise = c : go quoted cs
+
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
 -- above prints @prefix <> uniq@. Left raw, that makes hover and the deployed

@@ -67,6 +67,7 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
 
 import L4.FunctionSchema (Parameter (..), Parameters (..))
+import L4.Print (typeTextWithoutBrackets)
 import Types (Function (..), FunctionSummary (..))
 
 -- | The compatibility-relevant slice of a deployed/incoming function.
@@ -122,10 +123,18 @@ detectBreakingChanges old new =
 diffFn :: FnIface -> FnIface -> [Text]
 diffFn old new =
   let fn = old.ifName
+      -- A return type is compared as 'typeTextWithoutBrackets' reads it. The
+      -- text is what 'L4.Print.prettyTypeForDisplay' wrote, and a summary
+      -- recorded by an earlier version holds it without the brackets round a
+      -- type argument that has arguments of its own (@LIST OF LIST OF NUMBER@),
+      -- which the text of this version has (@LIST OF (LIST OF NUMBER)@): one
+      -- type in two texts. A message shows both texts as they are. The deploy
+      -- panel compares the same way (@returnTypeWithoutBrackets@ in
+      -- @ts-apps/webview/src/lib/breaking-changes.ts@).
       returnTypeChanged =
         not (Text.null old.ifReturnType)
           && not (Text.null new.ifReturnType)
-          && returnTypeWithoutBrackets old.ifReturnType /= returnTypeWithoutBrackets new.ifReturnType
+          && typeTextWithoutBrackets old.ifReturnType /= typeTextWithoutBrackets new.ifReturnType
       retMsg
         | returnTypeChanged =
             [ fn <> " return type changed from "
@@ -142,31 +151,6 @@ diffFn old new =
           (False, Just os, Just ns) -> diffNode Out fn "" os ns
           _                         -> []
   in retMsg ++ paramMsgs ++ retSchemaMsgs
-
--- | A return type's display text, read without the brackets round its type
--- arguments.
---
--- The text is what 'L4.Print.prettyTypeForDisplay' wrote when the function was
--- compiled, and a text recorded for a deployment, such as the cached metadata
--- of one that has not been compiled since, is as the version that recorded it
--- wrote it. Until that printer bracketed a type argument that has arguments of
--- its own, it wrote @LIST OF LIST OF NUMBER@, and it writes
--- @LIST OF (LIST OF NUMBER)@ now. That is one type in two texts, and comparing
--- them as they are reports a change in a type that has not changed, so both are
--- read without the brackets. A bracket inside a quoted name belongs to the
--- name, and stays. Two types that differ only in how their arguments group read
--- alike, as the text of an earlier version cannot tell them apart either.
--- The deploy panel has the same function
--- (@returnTypeWithoutBrackets@ in @ts-apps/webview/src/lib/breaking-changes.ts@).
--- A message about a changed return type shows both texts as they are.
-returnTypeWithoutBrackets :: Text -> Text
-returnTypeWithoutBrackets = Text.pack . go False . Text.unpack
-  where
-    go _ [] = []
-    go quoted (c : cs)
-      | c == '`' = c : go (not quoted) cs
-      | not quoted, c == '(' || c == ')' = go quoted cs
-      | otherwise = c : go quoted cs
 
 -- | Diff a single schema node (old vs new). Recurses into object
 -- properties and array items so nested record/list shapes are compared
