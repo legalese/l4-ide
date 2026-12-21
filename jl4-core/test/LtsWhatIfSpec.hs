@@ -23,13 +23,15 @@
 --      reads it: from the last event as written;
 --  12. an obligation with no deadline has no tick to try;
 --  13. a tick that leaves an @ROR@ of breaches the evaluator does not reduce;
---  14. a tick is confirmed only by the expiry of the obligations it was computed for.
+--  14. a tick is confirmed only by the expiry of the obligations it was computed for;
+--  15. an act is held to the step of the obligation it was built for, which one
+--      rule used for two obligations writes at one place.
 module LtsWhatIfSpec (spec) where
 
 import Control.Monad (forM_)
 import qualified Data.Text as Text
 
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), Scrutiny (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.Lts.Marking
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
@@ -37,7 +39,7 @@ import L4.Syntax (getOriginal)
 
 import Test.Hspec
 
-import ContractSource (module')
+import ContractSource (module', prologue)
 import LtsTestSupport (loadTraces)
 
 -- | The enabled set of the n-th trace.
@@ -349,6 +351,72 @@ spec = describe "the what-if" do
     it "newSteps drops one occurrence for each the position had, so a repeat still counts" do
       newSteps [stepAt 1] [stepAt 1, stepAt 1] `shouldBe` [stepAt 1]
       newSteps [stepAt 1, stepAt 1] [stepAt 1, stepAt 1, stepAt 1] `shouldBe` [stepAt 1]
+
+  describe "15. the obligation an act was built for" do
+    -- one rule, used for two obligations: both are written at one place
+    let twoParties =
+          Text.unlines $ prologue <>
+            [ "GIVEN who IS A Person"
+            , "GIVETH DEONTIC Person Action"
+            , "guarded who MEANS PARTY who MUST pay 5 PROVIDED 1 > 2 WITHIN 7"
+            , ""
+            , "GIVETH DEONTIC Person Action"
+            , "c MEANS (guarded Alice) RAND (guarded Bob)"
+            , ""
+            , "#TRACE c AT 0 WITH"
+            ]
+        -- the left side of the ROR is fulfilled by Bob, and leaves a step of its own beside
+        -- the one obligation still in force at the same place
+        oneDropped =
+          Text.unlines $ prologue <>
+            [ "GIVEN who IS A Person"
+            , "      ok IS A BOOLEAN"
+            , "GIVETH DEONTIC Person Action"
+            , "guarded who ok MEANS PARTY who MUST pay 5 PROVIDED ok WITHIN 7"
+            , ""
+            , "GIVETH DEONTIC Person Action"
+            , "c MEANS ((guarded Alice FALSE) ROR (guarded Bob TRUE)) RAND (guarded Alice FALSE)"
+            , ""
+            , "#TRACE c AT 0 WITH"
+            , "  PARTY Bob DOES pay 5 AT 1"
+            ]
+        refsOf src = do
+          (rig, traces) <- loadTraces src
+          case traces of
+            (tr : _) -> do
+              pos <- position rig tr >>= maybe (fail "no position") pure
+              pure (liveRefs pos.posSteps (map renderLive (maybe [] liveObligations pos.posResidual)))
+            [] -> fail "no trace"
+    it "pairs the obligations written at one place with their own steps, in the order the residual holds them" do
+      refs <- refsOf twoParties
+      map (fmap (.nrActivation)) refs `shouldBe` [Just 1, Just 2]
+      case refs of
+        [Just a, Just b] -> a.nrSite `shouldBe` b.nrSite
+        _ -> expectationFailure ("expected two keys, got " <> show refs)
+    it "pairs none of them when the place holds a step of an obligation that is no longer in force" do
+      refs <- refsOf oneDropped
+      refs `shouldBe` [Nothing]
+    it "gives each act the reason of its own obligation" do
+      es <- enabledAt 0 twoParties
+      [ (k, v) | (k, v) <- outcomes es, k /= "tick past 7.0" ] `shouldBe` [("act pay 5", P GuardFalse), ("act pay 5", P GuardFalse)]
+    it "is Untried, and gives no reason, when the step of its own obligation says the party did not match" do
+      es <- enabledAt 0 twoParties
+      case [ o | o <- es.esOutcomes, Just ref <- [o.ocCandidate.cdNorm], ref.nrActivation == 2 ] of
+        (o : _) | Just ref <- o.ocCandidate.cdNorm -> do
+          let own :: DeonticStep -> Bool
+              own s = case s.dsNorm of
+                Just k -> k.nkSite == ref.nrSite && k.nkActivation == ref.nrActivation && s.dsOutcome == GuardFailed
+                Nothing -> False
+              -- the machine's own step for the obligation, said the other way
+              mismatched = [ if own s then s {dsOutcome = PartyMismatch} else s | s <- o.ocSteps ]
+          length (filter own o.ocSteps) `shouldBe` 1
+          confirmAct o.ocCandidate.cdKind o.ocCandidate.cdNorm o.ocSteps (Advancing []) `shouldBe` PassedOver GuardFalse
+          confirmAct o.ocCandidate.cdKind o.ocCandidate.cdNorm mismatched (Advancing []) `shouldSatisfy` \ case
+            Untried why -> "did not take it as that party's" `Text.isInfixOf` why
+            _ -> False
+          -- with no key, the first reason at the place stands, as it did before: here the other obligation's
+          confirmAct o.ocCandidate.cdKind Nothing o.ocSteps (Advancing []) `shouldBe` PassedOver WrongParty
+        _ -> expectationFailure "no candidate for the second obligation"
 
 -- A step that only says when it was logged, for the prefix cases.
 stepAt :: Rational -> DeonticStep

@@ -11,12 +11,13 @@ GIVEN who IS AN Actor
 GIVETH A DEONTIC Actor Act
 `guarded` who least MEANS PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
 
--- the amount is an input, which an event makes the machine work out
+-- the amount and the deadline are inputs, which an event makes the machine work out
 GIVEN who IS AN Actor
       sum IS A NUMBER
       least IS A NUMBER
+      by IS A NUMBER
 GIVETH A DEONTIC Actor Act
-`sized` who sum least MEANS PARTY who MUST pay (EXACTLY sum) PROVIDED least > 9 WITHIN 10
+`sized` who sum least by MEANS PARTY who MUST pay (EXACTLY sum) PROVIDED least > 9 WITHIN by
 
 -- the party is a share, a number that is not always written out in full
 GIVEN share IS A NUMBER
@@ -39,8 +40,8 @@ GIVETH A DEONTIC NUMBER Act
 -- three parties
 #TRACE ((`guarded` alice 3 RAND `guarded` bob 5) RAND `guarded` carol 8) AT 0 WITH
 
--- one party twice, each owing a different amount, and alice has paid neither
-#TRACE (`sized` alice 7 3 RAND `sized` alice 9 4) AT 0 WITH
+-- one party twice, each owing a different amount by a different day, and alice has paid neither
+#TRACE (`sized` alice 7 3 10 RAND `sized` alice 9 4 12) AT 0 WITH
   PARTY alice DOES pay 1 AT 1
 
 -- two parties that print alike: a third and 0.3333333333333333

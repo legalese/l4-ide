@@ -26,6 +26,10 @@
 --   function of an input. The list reads the party back and tries its act;
 --   where it cannot read it, it says so in its own words and never in the
 --   evaluator's.
+-- * @shared-rule@ is one rule used for two obligations, and for three: they
+--   are written at one place, and two of the parties print alike. An act that
+--   the contract passes over is listed with the reason of the obligation it was
+--   built for.
 --
 -- Two properties over all of them. The step log changes no result: the machine
 -- is run over every file of the corpus and of the documentation that holds a
@@ -88,6 +92,7 @@ cases =
   , MkCase "out-of-order" (\ d -> d </> "examples" </> "lts" </> "out-of-order.l4")
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4")
   , partyInputCase
+  , sharedRuleCase
   ]
 
 -- | Rules whose party is an input of the rule, handed over by each @#TRACE@.

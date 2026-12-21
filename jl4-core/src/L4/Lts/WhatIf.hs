@@ -73,6 +73,8 @@ module L4.Lts.WhatIf
   , hypotheticalExpr
   , Candidate (..)
   , CandidateKind (..)
+  , NormRef (..)
+  , liveRefs
   , BoundAct (..)
   , BoundScope (..)
   , candidatesOf
@@ -443,8 +445,60 @@ data Candidate = MkCandidate
     -- kept apart from 'cdHypothetical' so that the act is named by it even
     -- when the act cannot be built for a reason in the action. 'Nothing' when
     -- the party could not be worked out, and for a tick.
+  , cdNorm         :: !(Maybe NormRef)
+    -- ^ for an act, which obligation of the position it was built for, as the
+    -- position's own steps name it ('liveRefs'). 'Nothing' for a tick, and for
+    -- an act whose obligation the steps do not single out.
   }
   deriving stock (Eq, Show)
+
+-- | An obligation of the position, as the machine's steps name it: the place
+-- its action is written, and which entry into that place it is
+-- ('NormKey.nkSite', 'NormKey.nkActivation'). It is not its party's name:
+-- one rule used for two obligations writes both at one place, and two parties
+-- can print alike and differ.
+data NormRef = MkNormRef
+  { nrSite       :: !(Maybe SrcRange)
+  , nrActivation :: !Int
+  }
+  deriving stock (Eq, Ord, Show)
+
+-- | The 'NormRef' of each obligation in force, given in the order the residual
+-- holds them, read off the position's steps.
+--
+-- Every obligation in force at the end of a trace logged one 'Waiting' step,
+-- when the events ran out, and it carries the obligation's key. The step does
+-- not say which obligation it belongs to beyond its place, so the pairing is
+-- made by order: the machine runs the left operand of an @RAND@ or @ROR@
+-- through every event before it starts the right one, so the 'Waiting' steps
+-- of the obligations at one place come in the order the residual holds those
+-- obligations in, and the /i/-th obligation at a place is paired with the
+-- /i/-th 'Waiting' step there.
+--
+-- That holds only when the two have the same length. An obligation can have
+-- logged a 'Waiting' step and not be in force at the end: the alternative of
+-- an @ROR@ whose other alternative was fulfilled, or the part of an @RAND@
+-- whose other part was breached, goes with its compound. Then a place has more
+-- 'Waiting' steps than obligations in force, which of them belongs to which
+-- cannot be told from the steps, and none of the obligations at that place is
+-- paired: they get 'Nothing'.
+liveRefs :: [DeonticStep] -> [LiveNorm] -> [Maybe NormRef]
+liveRefs steps lives = go Map.empty lives
+  where
+    waiting :: Map.Map (Maybe SrcRange) [Int]
+    waiting = Map.fromListWith (flip (<>))
+      [ (k.nkSite, [k.nkActivation]) | s <- steps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+    inForce :: Map.Map (Maybe SrcRange) Int
+    inForce = Map.fromListWith (+) [ (n.lnSite, 1) | n <- lives ]
+    go _ [] = []
+    go seen (n : ns) =
+      let rank = Map.findWithDefault 0 n.lnSite seen
+          acts = Map.findWithDefault [] n.lnSite waiting
+          ref
+            | length acts == Map.findWithDefault 0 n.lnSite inForce
+            , Just a <- listToMaybe (drop rank acts) = Just (MkNormRef n.lnSite a)
+            | otherwise = Nothing
+      in ref : go (Map.insertWith (+) n.lnSite (1 :: Int) seen) ns
 
 -- | An action pattern that BINDS a variable describes a SET of acts rather
 -- than one act. The what-if answers for the set by replaying ONE act drawn
@@ -512,7 +566,8 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
   -- whenever an obligation is live, so nothing is lost
   (Just residual, Just clock) | isNothing (unreducedBreaches residual) -> do
     let paired = [ (raw, renderLive raw) | raw <- liveObligations residual ]
-    acts <- for paired \ (raw, live) -> do
+        refs = liveRefs pos.posSteps (map snd paired)
+    acts <- for (zip paired refs) \ ((raw, live), ref) -> do
       partyRead <- partyOf rig pos.posDocEnv raw
       let party = fst <$> partyRead
       shape <- patternExpr raw.roEnv raw.roAction.action
@@ -532,7 +587,8 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound
-        , cdParty = either (const Nothing) (Just . snd) partyRead }
+        , cdParty = either (const Nothing) (Just . snd) partyRead
+        , cdNorm = ref }
     -- an obligation with no @WITHIN@ has no deadline to tick past: time alone
     -- never moves it, so it is not a candidate to try, and not one to list
     let hasWithin raw = case raw.roDue of
@@ -547,10 +603,11 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
               , cdHypothetical = Right (Tick (tickPast (Map.keys deadlines) d))
               , cdShape = Nothing
               , cdBound = Nothing
-              , cdParty = Nothing }
+              , cdParty = Nothing
+              , cdNorm = Nothing }
           | (d, ns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdParty = Nothing}
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdParty = Nothing, cdNorm = Nothing}
           | (live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
   _ -> pure []
@@ -703,7 +760,11 @@ data Verdict
 data PassOver
   = GuardFalse     -- ^ the act matched but its @PROVIDED@ came out false
   | WrongAct       -- ^ not the act awaited
-  | WrongParty     -- ^ not this party's to do
+  | WrongParty
+    -- ^ not this party's to do. An act is built with its own obligation's
+    -- party, so this is only reached by a candidate whose own step the steps do
+    -- not single out, and then it is the first reason the steps give
+    -- ('confirmAct')
   | NoTaker
     -- ^ no step carried a pass-over reason at all: the log records no
     -- obligation matching, expiring or passing over this act. Listed, so that
@@ -747,7 +808,7 @@ tryCandidate rig tr pos cand = case cand.cdHypothetical of
     replayed <- replay rig tr [hypotheticalExpr hyp]
     let (verdict, steps) = verdictOf pos (snd replayed)
         verdict' = confirmBound cand.cdBound
-                     (confirmAct cand.cdKind steps (confirmTick cand.cdKind hyp steps verdict))
+                     (confirmAct cand.cdKind cand.cdNorm steps (confirmTick cand.cdKind hyp steps verdict))
     pure MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}
 
 -- | The act's self-check; see 'tryCandidate'. The candidate set is read off
@@ -759,45 +820,67 @@ tryCandidate rig tr pos cand = case cand.cdHypothetical of
 -- 'PassedOver' with the reason, read from the machine's steps rather than
 -- decided here.
 --
--- Which step's reason: the candidate's own obligation is the one at the
--- candidate's site ('LiveNorm.lnSite' against 'NormKey.nkSite') with the
--- candidate's bearer ('LiveNorm.lnBearer' against 'NormKey.nkBearerName',
--- which the machine records in the same rendering where the party comparison
--- has forced the party's fields). The name is known on the candidate's own
--- pass-over step for a narrower reason than "the comparison ran": the
--- hypothetical act is BY the candidate's bearer, so its own obligation's party
--- comparison MATCHED, and a match forces every field. A mismatch does not: the
--- equality stops at the first field that differs, so another obligation whose
--- party differs from the actor's in an earlier field is logged with no name on
--- that step — but that step is not the candidate's, and the filter here only
--- needs the candidate's own to be named.
--- Under an @RAND@\/@ROR@ the other side's obligation scrutinises the same
--- event and logs its own pass-over first, in the machine's order, so the first
--- reason in the log is the wrong norm's; the site tells them apart.
+-- Which step's reason: the one the candidate's own obligation logged. Under an
+-- @RAND@\/@ROR@ every obligation scrutinises the same event and logs its own
+-- pass-over, in the machine's order, so the first reason in the log is not
+-- always the candidate's. The step is found by its key: the place the action
+-- is written and the entry into it ('NormRef'), which the candidate carries
+-- ('liveRefs'). The party's name does not tell obligations apart: one rule used
+-- for two obligations writes both at one place, a party the residual holds
+-- unforced has no name to compare, and two parties can print alike and differ.
 --
--- A candidate whose party the residual holds unforced ('UnforcedParty') has no
--- rendered name to compare, and every step at its site is taken to be its own.
--- No step with the bearer's name at the site falls back to the site's first
--- reason in the machine's order; no step at the site at all falls back to the
--- first reason in the log; no reason anywhere is 'NoTaker'.
+-- The act is built with its own obligation's party, so that obligation's step
+-- says the party matched. If it says it did not, the run did not take the act
+-- as that party's though the act was built by it, and the list has no reason
+-- to give for it: the act is 'Untried', with a sentence that says what is
+-- known.
+--
+-- A candidate with no key, or whose key no pass-over step has, was not told
+-- from the others by the steps, and the reason is the first the steps give. It
+-- is the first at the candidate's place among the steps that name its party
+-- (all of them, when the party is unforced and has no name to compare), else
+-- the first at the place, else the first in the log; no reason anywhere is
+-- 'NoTaker'. That reason can be another obligation's.
 --
 -- A 'Joined' step does not count as the act being taken: it is the compound
 -- reporting where it stands after both sides looked, and under an @ROR@ with
 -- nothing matched it says "still open" — which is exactly the pass-over case.
-confirmAct :: CandidateKind -> [DeonticStep] -> Verdict -> Verdict
-confirmAct kind steps verdict = case (kind, verdict) of
-  (ActBy n, Advancing _) | not (eventTaken steps) -> PassedOver (reasonFor n)
+confirmAct :: CandidateKind -> Maybe NormRef -> [DeonticStep] -> Verdict -> Verdict
+confirmAct kind norm steps verdict = case (kind, verdict) of
+  (ActBy n, Advancing _) | not (eventTaken steps) -> notTaken n
   -- a position that is already breached stays breached whatever it is told, so
   -- "breached" says nothing about whether the act was taken
-  (ActBy n, Breaching _) | not (eventTaken steps) -> PassedOver (reasonFor n)
+  (ActBy n, Breaching _) | not (eventTaken steps) -> notTaken n
   _ -> verdict
   where
-    reasonFor n =
+    notTaken n = case ownReason of
+      Just WrongParty -> Untried partyNotTaken
+      Just why        -> PassedOver why
+      Nothing         -> PassedOver (firstReason n)
+    ownReason = do
+      ref <- norm
+      listToMaybe
+        [ why
+        | s <- steps
+        , Just k <- [s.dsNorm]
+        , k.nkSite == ref.nrSite
+        , k.nkActivation == ref.nrActivation
+        , Just why <- [passOverReason s] ]
+    -- the name is recorded on a step where the party comparison forced the
+    -- party's fields: all of them on a match, which the candidate's own
+    -- comparison is (the act is by its bearer), and up to the first difference
+    -- on a mismatch
+    firstReason n =
       let atSite = [ (k, s) | s <- steps, Just k <- [s.dsNorm], k.nkSite == n.lnSite ]
           own = case n.lnBearer of
             KnownParty name -> [ s | (k, s) <- atSite, k.nkBearerName == Just name ]
             UnforcedParty _ -> map snd atSite
       in fromMaybe NoTaker (listToMaybe (mapMaybe passOverReason own <> mapMaybe passOverReason (map snd atSite) <> mapMaybe passOverReason steps))
+
+-- | What is known of an act that its own obligation's step passed over as not
+-- by its party, when the act was built with that party.
+partyNotTaken :: Text
+partyNotTaken = "the act was built with this obligation's own party, and the run did not take it as that party's, so the list has no reason to give"
 
 -- | Did any of these steps take the event: match it, expire on it or breach on
 -- it? 'confirmAct' reads pass-over as "none did". A 'Joined' step does not
