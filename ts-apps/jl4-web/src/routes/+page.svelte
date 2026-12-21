@@ -243,7 +243,7 @@
   let ladderInfo: RenderAsLadderInfo | undefined
   let ladderModel: LadderModel | undefined = $state.raw()
   let ladderError: string | undefined = $state()
-  /** Answers to hand the next ladder drawn (the Wizard's "Show on the ladder"). */
+  /** Answers to hand the next ladder drawn (the Wizard's "Show decision graph"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
   /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */

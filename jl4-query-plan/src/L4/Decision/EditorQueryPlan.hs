@@ -113,7 +113,7 @@ l4Ask source _uriText functionName valuesJson answersJson =
                 , missingCases = missingCasesFrom result.tcdErrors
                 , imports = editorImports result
                 , declares = concatMap moduleDeclaresOnly (result.tcdModule : modulesOf result)
-                , evaluate = Ask.evaluateBooleans evalConfig result.tcdEntityInfo importEnv result.tcdModule
+                , evaluate = Ask.evaluateExprs evalConfig result.tcdEntityInfo importEnv result.tcdModule
                   -- the web editor's decision graph ('L4.API.l4VisualizeByName')
                 , atomIds = Ask.DrawnAtomIds
                 }

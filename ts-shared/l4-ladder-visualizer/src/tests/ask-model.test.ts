@@ -17,6 +17,7 @@ import {
   answerText,
   choiceOptions,
   valueText,
+  yesNoOptions,
   type AskBackend,
   type AskQuestion,
 } from '../lib/ask/ask-model.js'
@@ -278,7 +279,7 @@ describe('AskModel', () => {
     const m = new AskModel(backend)
     await m.refresh()
     await m.answer(true)
-    expect(m.state).toEqual({ kind: 'stuck' })
+    expect(m.state).toEqual({ kind: 'stuck', graph: true })
   })
 
   it('says where evaluation stops for a case the rule leaves out', async () => {
@@ -333,6 +334,70 @@ describe('AskModel', () => {
     expect(failing.state).toEqual({ kind: 'error', message: 'no server' })
   })
 
+  describe('a rule that works out a value, not yes or no', () => {
+    const days: Input = {
+      kind: 'input',
+      path: ['days late'],
+      label: '`days late`',
+      type: { kind: 'number' },
+    }
+    /** The fine: 100 for each day late, none when it came back on time; it cannot be worked
+     *  out for a negative number of days, and it reads a rate no input gives past 30. */
+    function fine(values: Values): AskReply {
+      const d = values['days late'] as number | undefined
+      return {
+        determined: null,
+        value: null,
+        next: d === undefined ? days : null,
+        open: d === undefined ? [days] : [],
+        settled: {},
+        graph: false,
+        result:
+          d === undefined || d < 0 || d > 30
+            ? null
+            : { value: d === 0 ? null : d * 100 },
+        fails: d !== undefined && d < 0 ? 'Division by zero.' : null,
+      }
+    }
+
+    it('asks what the backend says, then shows the value', async () => {
+      const m = new AskModel(backendOf(fine).backend)
+      await m.refresh()
+      expect(m.state).toMatchObject({ kind: 'asking', estimate: false })
+      await m.answer(3)
+      expect(m.state).toEqual({ kind: 'result', value: 300 })
+    })
+
+    it('says when the questions are only the inputs the rule reads, which may not all matter', async () => {
+      const m = new AskModel(
+        backendOf((v) => ({ ...fine(v), estimate: true })).backend
+      )
+      await m.refresh()
+      expect(m.state).toMatchObject({ kind: 'asking', estimate: true })
+    })
+
+    it('shows a value of none as the answer', async () => {
+      const m = new AskModel(backendOf(fine).backend)
+      await m.refresh()
+      await m.answer(0)
+      expect(m.state).toEqual({ kind: 'result', value: null })
+    })
+
+    it('says why it cannot be worked out', async () => {
+      const m = new AskModel(backendOf(fine).backend)
+      await m.refresh()
+      await m.answer(-1)
+      expect(m.state).toEqual({ kind: 'fails', message: 'Division by zero.' })
+    })
+
+    it('has no decision graph to show what is left on', async () => {
+      const m = new AskModel(backendOf(fine).backend)
+      await m.refresh()
+      await m.answer(31)
+      expect(m.state).toEqual({ kind: 'stuck', graph: false })
+    })
+  })
+
   // In VS Code the language server's refusal comes through the extension's relay as a plain
   // object, which showed as "[object Object]".
   it("shows the message of an error that is not an Error, as VS Code's relay passes it on", async () => {
@@ -380,5 +445,45 @@ describe('valueText', () => {
     expect(valueText({ 'ACTUS Other': { isoCode: 'NZD' } })).toBe(
       'ACTUS Other: isoCode: NZD'
     )
+  })
+
+  it('says Unsure for a MAYBE of a yes or no given as none, in a record too', () => {
+    const maybeYesNo: AskType = { kind: 'maybe', of: { kind: 'boolean' } }
+    expect(valueText(null, maybeYesNo)).toBe('Unsure')
+    expect(valueText(true, maybeYesNo)).toBe('Yes')
+    expect(valueText(null, { kind: 'maybe', of: { kind: 'number' } })).toBe(
+      'None'
+    )
+    expect(
+      valueText(
+        { 'was warned': null, days: 3 },
+        {
+          kind: 'record',
+          name: 'Notice',
+          fields: [
+            { name: 'was warned', type: maybeYesNo },
+            { name: 'days', type: { kind: 'number' } },
+          ],
+        }
+      )
+    ).toBe('was warned: Unsure, days: 3')
+  })
+})
+
+describe('yesNoOptions', () => {
+  it('offers Yes and No for a yes or no, and Unsure, as none, for a MAYBE of one', () => {
+    expect(yesNoOptions({ kind: 'boolean' })).toEqual([
+      { text: 'Yes', value: true },
+      { text: 'No', value: false },
+    ])
+    expect(yesNoOptions({ kind: 'maybe', of: { kind: 'boolean' } })).toEqual([
+      { text: 'Yes', value: true },
+      { text: 'No', value: false },
+      { text: 'Unsure', value: null },
+    ])
+    expect(yesNoOptions({ kind: 'maybe', of: { kind: 'number' } })).toBe(
+      undefined
+    )
+    expect(yesNoOptions(membership)).toBe(undefined)
   })
 })

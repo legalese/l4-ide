@@ -11,6 +11,12 @@
 -- inputs are all given but which cannot be worked out (it reads something no
 -- input gives) is asked as it is drawn, yes or no, and a CONSIDER of such a
 -- value by its cases.
+--
+-- A rule that works out a value, not yes or no, has no drawing. Its plan
+-- reads it as whether it is worked out ('askValue'): its conditions are asked
+-- as a ladder's are, and the inputs each part of the value reads once the
+-- conditions lead to it. It is worked out with the values given, each one
+-- not given standing for itself, until the value is the answer.
 module L4.Decision.Ask
   ( AskSource (..)
   , AtomIds (..)
@@ -18,7 +24,7 @@ module L4.Decision.Ask
   , AskQuestion (..)
   , AskReply (..)
   , askRule
-  , evaluateBooleans
+  , evaluateExprs
   , inputType
   ) where
 
@@ -38,7 +44,7 @@ import qualified Data.Time as Time
 import L4.Annotation (emptyAnno)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.EvaluateLazy.Machine as Machine
-import L4.Evaluate.ValueLazy (Environment, NF (..))
+import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..), resolvedNameText)
 import L4.EvaluateLazy.Machine (jsonDateText, jsonDatetimeText, jsonTimeText)
 import L4.Export.ModuleInfo
 import L4.Print (prettyLayout)
@@ -48,7 +54,7 @@ import qualified L4.Viz.Ladder as Ladder
 import L4.Viz.Lanes (MissingCases)
 import L4.Viz.VizExpr (FunDecl (..), RenderAsLadderInfo (..))
 import qualified L4.Viz.VizExpr as V
-import L4.Decision.LadderQuery (cachedDecisionQueryFromLadder, cachedDecisionQueryWithLadderAtomIds, ladderAtomIds, plannedAtomIds)
+import L4.Decision.LadderQuery (cachedDecisionQueryForValue, cachedDecisionQueryFromLadder, cachedDecisionQueryWithLadderAtomIds, ladderAtomIds, plannedAtomIds)
 import qualified L4.Decision.QueryPlan as QP
 
 -- | A checked file, as Ask reads a rule of it.
@@ -62,9 +68,9 @@ data AskSource = MkAskSource
   , declares :: [Declare Resolved]
     -- ^ its own and its imports', for the records and enumerations an input's
     -- value is read against
-  , evaluate :: [Expr Resolved] -> IO [Maybe Bool]
-    -- ^ each expression worked out in the module: 'Nothing' when it cannot be
-    -- (it reads an input not given)
+  , evaluate :: [Expr Resolved] -> IO [Maybe EL.ReductionOutcome]
+    -- ^ each expression worked out in the module ('evaluateExprs'):
+    -- 'Nothing' when it is not worked out at all (it took too long)
   , atomIds :: AtomIds
     -- ^ the atomIds of the decision graph the client draws beside it, which
     -- the boxes asked and the answers settled are named by
@@ -158,6 +164,18 @@ data AskReply = MkAskReply
   , stops :: Maybe QP.QueryStop
     -- ^ the CONSIDER where evaluation stops, when what is given reaches one
     -- with no WHEN for the case: the rule has no answer, and nothing is asked
+  , graph :: Bool
+    -- ^ whether the rule answers yes or no, and has a decision graph the
+    -- answers can be shown on: not so for a rule that works out a value
+  , result :: Maybe Aeson.Value
+    -- ^ for a rule that works out a value, the value, once what is given is
+    -- enough to work it out ('answerJSON')
+  , fails :: Maybe Text
+    -- ^ for a rule that works out a value, why it cannot be worked out with
+    -- what is given (it divides by zero, or has no WHEN for the case)
+  , estimate :: Bool
+    -- ^ whether 'open' may hold questions that do not matter: for a rule too
+    -- large to plan, the inputs it reads, whatever the case
   }
   deriving stock (Show)
 
@@ -169,6 +187,11 @@ instance Aeson.ToJSON AskReply where
     , "open" .= r.open
     , "settled" .= r.settled
     , "stops" .= r.stops
+    , "graph" .= r.graph
+      -- an object, so that a value of none (@null@) is an answer too
+    , "result" .= fmap (\ v -> Aeson.object ["value" .= v]) r.result
+    , "fails" .= r.fails
+    , "estimate" .= r.estimate
     ]
 
 -- | The rule's next question, given the values of some of its inputs (an
@@ -178,15 +201,14 @@ askRule :: AskSource -> Text -> Aeson.Object -> Map Text Bool -> IO (Either Text
 askRule src fnName values answers =
   case (Ladder.findDecideByName src.module' fnName, Ladder.editorLadderByName src.imports src.missingCases src.uri "" 1 src.module' src.substitution False fnName) of
     (Nothing, _) -> pure (Left ("no rule " <> fnName))
+    (Just decide, Left Ladder.InvalidDecideMustHaveBoolRetType) -> askValue src fnName decide values
     (_, Left err) -> pure (Left (Ladder.prettyPrintVizError err))
     (Just decide@(MkDecide _ _ _ ruleBody), Right (info, st)) -> case bindingsFor mi src.uri decide values of
       Left err -> pure (Left err)
       Right (params, bindings) -> do
         let body = info.funDecl.body
             refsOf u = IntMap.findWithDefault Set.empty u (Ladder.getAtomAskRefs st)
-            given r = case IntMap.lookup r.rootUnique params of
-              Nothing -> True    -- not an input: nothing to give
-              Just (key, _, ty) -> maybe False (\ v -> givenAt mi ty v r.path) (KeyMap.lookup (Key.fromText key) values)
+            given = givenRef mi params values
             name = info.funDecl.fnName.label
             deps = Ladder.getAtomDeps st
             inputRefs = Ladder.getAtomInputRefs st
@@ -201,7 +223,7 @@ askRule src fnName values answers =
               , not (Map.member aid answers)
               , all given (Set.toList (refsOf u))
               ]
-        results <- src.evaluate [ Where emptyAnno e bindings | e <- ruleBody : map snd toWorkOut ]
+        results <- map (>>= boolOf) <$> src.evaluate [ Where emptyAnno e bindings | e <- ruleBody : map snd toWorkOut ]
         let (value, boxResults) = case results of
               r : rs -> (r, rs)
               [] -> (Nothing, [])
@@ -234,20 +256,250 @@ askRule src fnName values answers =
           , open = if done then [] else questions
           , settled
           , stops
+          , graph = True
+          , result = Nothing
+          , fails = Nothing
+          , estimate = False
           }
   where
     mi = buildModuleInfo src.declares
+    -- yes or no, or 'Nothing' when it is not worked out to one (it reads an
+    -- input not given)
+    boolOf = \case
+      EL.Reduced (MkNF v) -> Machine.boolView v
+      _ -> Nothing
+
+-- | The Wizard of a rule that works out a value, not yes or no. Such a rule
+-- has no decision graph: its plan reads it as whether it is worked out
+-- ('Ladder.valueLadderByName'). It is worked out with the values given, each
+-- input not given, and each field of a record not given, standing for itself
+-- ('standIns'): a value, or why it cannot be worked out, is the answer. While
+-- it stops at an input not given, every condition whose inputs are all given
+-- is worked out, and the plan says which inputs still matter and which to ask
+-- next, as for a rule that answers yes or no; of a condition's inputs, the
+-- one evaluation stopped at first. A rule too large to plan is asked in the
+-- order it reads its inputs: the one evaluation stops at, then the others it
+-- reads, whatever the case ('estimate').
+askValue :: AskSource -> Text -> Decide Resolved -> Aeson.Object -> IO (Either Text AskReply)
+askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
+  case standIns mi src.uri params values of
+    Left err -> pure (Left err)
+    Right standing -> do
+      let bindings = withStandIns src.uri standing (const Nothing)
+          holes = Map.fromList [ (getUnique d, ref) | (d, ref) <- snd standing ]
+          planned = either (const Nothing) Just
+            (Ladder.valueLadderByName src.imports src.missingCases src.uri src.module' src.substitution fnName)
+          toWorkOut = case planned of
+            Nothing -> []
+            Just (_, st) ->
+              [ (u, e)
+              | (u, e) <- IntMap.toList (Ladder.getAtomExprs st)
+              , all given (Set.toList (IntMap.findWithDefault Set.empty u (Ladder.getAtomAskRefs st)))
+              ]
+      outcomes <- src.evaluate (Where emptyAnno ruleBody bindings : [ Where emptyAnno e bindings | (_, e) <- toWorkOut ])
+      let worked = [ (u, b) | ((u, _), Just b) <- zip toWorkOut (map (>>= boolOf) (drop 1 outcomes)) ]
+          -- The plan's questions. When it has none, or says nothing left
+          -- matters, evaluation still stopped at an input: it reads the left
+          -- of an AND whose right is FALSE first, say. The value is then the
+          -- one it has whatever that input holds ('whatever'), or else only
+          -- the input itself gives it for certain.
+          stoppedAt r = case Map.lookup (getUnique r) holes of
+            Nothing -> pure (reply Nothing [] Nothing Nothing False)
+            Just hole
+              | Just (info, st) <- planned
+              , Just (q : qs) <- plannedQuestions info st worked hole ->
+                  pure (reply (Just q) (q : qs) Nothing Nothing False)
+              | otherwise -> do
+                  same <- whatever (16 :: Int) Map.empty hole
+                  pure case fst same of
+                    Just (result, fails) -> reply Nothing [] result fails False
+                    Nothing -> inOrder hole
+          -- The value, when it is the same for each value an input of a type
+          -- with a few can hold ('fewValues'), and so for the next such input
+          -- evaluation then stops at, up to so many evaluations: these being
+          -- all the values the inputs can hold, it is the rule's value.
+          -- 'Nothing' when one differs, or cannot be worked out.
+          whatever budget fill hole = case valuesAt hole of
+            Just vs | length vs <= budget -> do
+              let fills = [ Map.insert hole v fill | v <- vs ]
+              outs <- src.evaluate [ Where emptyAnno ruleBody (withStandIns src.uri standing (`Map.lookup` f)) | f <- fills ]
+              each (budget - length vs) Nothing (zip fills outs)
+            _ -> pure (Nothing, budget)
+            where
+              each b acc = \case
+                [] -> pure (acc, b)
+                (fill', out) : rest -> do
+                  (r, b') <- case out of
+                    Just o
+                      | Just a <- answered o -> pure (Just (a.result, a.fails), b)
+                      | Just next <- stuckAt o, Map.notMember next fill' -> whatever b fill' next
+                    _ -> pure (Nothing, b)
+                  case (r, acc) of
+                    (Just x, Just y) | x == y -> each b' acc rest
+                    (Just x, Nothing) -> each b' (Just x) rest
+                    _ -> pure (Nothing, b')
+          stuckAt = \case
+            EL.Reduced v | Just r <- assumedIn v -> Map.lookup (getUnique r) holes
+            EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck r)) -> Map.lookup (getUnique r) holes
+            _ -> Nothing
+          -- a rule too large to plan, or an input the plan does not ask: the
+          -- input evaluation stopped at, and the others the rule reads
+          inOrder hole =
+            let q = inputQuestion mi params hole
+            in reply (Just q) (nubOrdOn questionKey (q : others)) Nothing Nothing True
+          failing msg = reply Nothing [] Nothing (Just (Text.unwords (map Text.strip msg))) False
+          -- what an outcome answers, when it is not stuck
+          answered = \case
+            EL.Reduced v | isNothing (assumedIn v) -> Just (reply Nothing [] (Just (answerJSON mi v)) Nothing False)
+            EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck _)) -> Nothing
+            EL.ReducedErrored exc -> Just (failing (EL.prettyEvalException exc))
+            EL.ReducedRefused ref -> Just (failing (EL.prettyRefusal ref))
+            _ -> Nothing
+      case take 1 outcomes of
+        [Just o] | Just r <- answered o -> pure (Right r)
+        [Just (EL.Reduced v)] | Just r <- assumedIn v -> Right <$> stoppedAt r
+        [Just (EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck r)))] -> Right <$> stoppedAt r
+        _ -> pure (Left "the rule could not be worked out in time")
+  where
+    mi = buildModuleInfo src.declares
+    params = paramsOf decide
+    given = givenRef mi params values
+    callees = Ladder.calleesOf src.uri src.substitution src.module' <> src.imports
+    -- each value the input at this path can hold, when it has a few
+    valuesAt ref = do
+      (_, _, pty) <- IntMap.lookup ref.rootUnique params
+      ty <- typeAt mi pty ref.path
+      vs <- fewValues (inputType mi ty)
+      traverse (either (const Nothing) Just . valueExpr mi (snd (notGivenAt src.uri 0)) ty) vs
+    boolOf = \case
+      EL.Reduced (MkNF v) -> Machine.boolView v
+      _ -> Nothing
+    -- The plan, given the conditions worked out (by unique): the questions
+    -- that still matter, the one its route asks first. An atom is asked by
+    -- its inputs not given, each field of a record one at a time; one whose
+    -- inputs are all given but which is not worked out reads an ASSUME, and
+    -- so does the rule, which evaluation has said already.
+    plannedQuestions info st worked hole =
+      let askRefs = Ladder.getAtomAskRefs st
+          cache = cachedDecisionQueryForValue info.funDecl.body (Ladder.getAtomDeps st) (Ladder.getAtomInputRefs st)
+            (Ladder.getValueOutcomes st) (Ladder.getGivenAtoms st) askRefs
+          paramsByUnique = Map.fromList [ (u, l) | V.MkName u l <- info.funDecl.params ]
+          plan = QP.queryPlanWith (QP.QueryPlanOptions True) info.funDecl.fnName.label paramsByUnique cache
+            [ (Text.pack (show u), b) | (u, b) <- worked ]
+          holeFirst qs = let (h, rest) = partition (\ q -> questionKey q == questionKey (inputQuestion mi params hole)) qs in h <> rest
+          questionsFor (u :: Int) = holeFirst
+            [ inputQuestion mi params leaf
+            | r <- Set.toList (IntMap.findWithDefault Set.empty u askRefs)
+            , leaf <- leavesOf r
+            , not (given leaf)
+            ]
+          routeFirst = case plan.route of
+            Just QP.QueryRoute {next = QP.NextAtom a} -> questionsFor a.unique
+            Just QP.QueryRoute {next = QP.NextChoice cid} ->
+              concat [ questionsFor l.unique | c <- plan.choices, c.choiceId == cid, l <- take 1 c.lanes ]
+            _ -> []
+          questions = nubOrdOn questionKey (routeFirst <> concatMap (questionsFor . (.unique)) (plan.ranked <> plan.stillNeeded))
+      in if null questions then Nothing else Just questions
+    -- an input, or a field of one, as it is asked: each field of a record in
+    -- it one at a time
+    leavesOf r = case IntMap.lookup r.rootUnique params of
+      Just (_, _, ty) | Just fty <- typeAt mi ty r.path -> [ Ladder.MkInputRef r.rootUnique (r.path <> p) | p <- leafPaths mi fty ]
+      _ -> [r]
+    others =
+      [ q
+      | r <- Ladder.inputReads (Ladder.readComputedFields callees ruleBody)
+      , leaf <- leavesOf r
+      , IntMap.member leaf.rootUnique params
+      , not (given leaf)
+      , let q = inputQuestion mi params leaf
+      ]
+    reply next open result fails estimate = MkAskReply
+      { determined = Nothing
+      , value = Nothing
+      , next
+      , open
+      , settled = Map.empty
+      , stops = Nothing
+      , graph = False
+      , result
+      , fails
+      , estimate
+      }
+
+-- | The first assumed term in a value: an input not given that the value
+-- holds, where evaluation did not need it to go on.
+assumedIn :: NF -> Maybe Resolved
+assumedIn = \case
+  Omitted -> Nothing
+  MkNF (ValAssumed r) -> Just r
+  MkNF v -> asum (map assumedIn (toList v))
+
+-- | The rule's value in JSON, written as an input of its type is given
+-- ('valueExpr'): a record as an object of its fields, a case that has fields
+-- as @{"Case": {its fields}}@, a case that has none as its name, a MAYBE as
+-- @null@ or what it holds, a list as an array, a DATE as @"2026-12-16"@.
+answerJSON :: ModuleInfo -> NF -> Aeson.Value
+answerJSON mi = go
+  where
+    records = Map.fromList [ (getUnique ctor, map fst fields) | (ctor, fields) <- Map.elems mi.miRecords ]
+    tagged = Map.fromList [ (getUnique c, map fst fields) | (_, ctors) <- Map.elems mi.miTagged, (_, c, fields) <- ctors ]
+    go = \case
+      Omitted -> Aeson.Null
+      MkNF (ValCons x xs) -> Aeson.toJSON (go x : rest xs)
+      MkNF (ValConstructor c [x]) | getUnique c == TC.justUnique -> go x
+      MkNF (ValConstructor c xs@(_ : _))
+        | Just names <- Map.lookup (getUnique c) records, length names == length xs -> fieldsOf names xs
+        | Just names <- Map.lookup (getUnique c) tagged, length names == length xs ->
+            Aeson.object [Key.fromText (resolvedNameText c) .= fieldsOf names xs]
+        | otherwise -> Aeson.object [Key.fromText (resolvedNameText c) .= map go xs]
+      MkNF v -> Aeson.toJSON v
+    fieldsOf names xs = Aeson.object [ Key.fromText n .= go x | (n, x) <- zip names xs ]
+    -- the rest of a list; an improper tail is written as an element
+    rest = \case
+      MkNF ValNil -> []
+      MkNF (ValCons x xs) -> go x : rest xs
+      other -> [go other]
 
 -- | Each expression worked out in the module, on the environment of the
--- modules it imports ('evaluate'): yes or no, or 'Nothing' when it is not
--- worked out to one (it reads an input not given).
-evaluateBooleans :: EL.EvalConfig -> EL.EntityInfo -> Environment -> Module Resolved -> [Expr Resolved] -> IO [Maybe Bool]
-evaluateBooleans cfg entities env m exprs =
-  map (>>= boolOf) <$> EL.execEvalExprsInContextOfModule cfg entities exprs (env, m)
+-- modules it imports ('evaluate'), to its normal form: 'Nothing' when the
+-- module's evaluation does not give it.
+evaluateExprs :: EL.EvalConfig -> EL.EntityInfo -> Environment -> Module Resolved -> [Expr Resolved] -> IO [Maybe EL.ReductionOutcome]
+evaluateExprs cfg entities env m exprs =
+  map (>>= outcomeOf) <$> EL.execEvalExprsInContextOfModule cfg entities exprs (env, m)
   where
-    boolOf = \case
-      EL.MkEvalDirectiveResult _ (EL.Reduction (EL.Reduced (MkNF v))) _ -> Machine.boolView v
+    outcomeOf = \case
+      EL.MkEvalDirectiveResult _ (EL.Reduction o) _ -> Just o
       _ -> Nothing
+
+-- | Is this input, or this field of one, given? One that is not an input of
+-- the rule has nothing to give.
+givenRef :: ModuleInfo -> IntMap (Text, Resolved, Type' Resolved) -> Aeson.Object -> Ladder.InputRef -> Bool
+givenRef mi params values r = case IntMap.lookup r.rootUnique params of
+  Nothing -> True
+  Just (key, _, ty) -> maybe False (\ v -> givenAt mi ty v r.path) (KeyMap.lookup (Key.fromText key) values)
+
+-- | The type at a path of fields of a value of this type: through a MAYBE,
+-- the field of what it holds ('fieldType').
+typeAt :: ModuleInfo -> Type' Resolved -> [Text] -> Maybe (Type' Resolved)
+typeAt mi ty0 = \case
+  [] -> Just ty0
+  f : rest
+    | Just inner <- stripMaybe ty -> typeAt mi inner (f : rest)
+    | Just (_, fields) <- lookupRecord mi ty, Just fty <- lookup f fields -> typeAt mi fty rest
+    | otherwise -> Nothing
+  where
+    ty = expandSyn mi ty0
+
+-- | The parts of a value of this type that are asked one at a time, by their
+-- paths: each field of a record, and of a record in it; anything else, a
+-- MAYBE among them, whole.
+leafPaths :: ModuleInfo -> Type' Resolved -> [[Text]]
+leafPaths mi = go (8 :: Int)
+  where
+    go depth ty0
+      | depth > 0, Just (_, fields) <- lookupRecord mi (expandSyn mi ty0) =
+          [ f : p | (f, fty) <- fields, p <- go (depth - 1) fty ]
+      | otherwise = [[]]
 
 -- | Is a value of this type given at this path? A value is given whole, or
 -- a record's fields one at a time: a record is given when each of its fields
@@ -323,25 +575,89 @@ inputType mi = go (4 :: Int)
 -- out. A record given in part has an assumption in place of each field not
 -- given.
 bindingsFor :: ModuleInfo -> NormalizedUri -> Decide Resolved -> Aeson.Object -> Either Text (IntMap (Text, Resolved, Type' Resolved), [LocalDecl Resolved])
-bindingsFor mi uri (MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) values = do
+bindingsFor mi uri decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) values = do
   let params = [ (n, ty) | MkOptionallyTypedName _ n (Just ty) <- names ]
       key n = rawNameToText (rawName (getActual n))
+      (notGiven, notGivenRef) = notGivenAt uri 0
   bound <- for params \ (n, ty) -> case KeyMap.lookup (Key.fromText (key n)) values of
-    Nothing -> Right (assume n)
+    Nothing -> Right (localAssume n)
     Just v -> first (\ err -> key n <> ": " <> err) (localDecide n <$> valueExpr mi notGivenRef ty v)
-  pure
-    ( IntMap.fromList [ ((getUnique n).unique, (key n, n, ty)) | (n, ty) <- params ]
-    , assume notGiven : bound
-    )
+  pure (paramsOf decide, localAssume notGiven : bound)
+
+-- | The rule's inputs by unique: name, the name's 'Resolved', type.
+paramsOf :: Decide Resolved -> IntMap (Text, Resolved, Type' Resolved)
+paramsOf (MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) = IntMap.fromList
+  [ ((getUnique n).unique, (rawNameToText (rawName (getActual n)), n, ty))
+  | MkOptionallyTypedName _ n (Just ty) <- names
+  ]
+
+-- | What a rule that works out a value is worked out with ('askValue'): each
+-- input given bound to its value, and each input not given, and each field of
+-- a record not given, to an assumption of its own, which evaluation stops at
+-- when it needs it. A record not given, or given in part, is built of its
+-- fields, so that what is asked is a field the rule reads, never the record
+-- whole. The inputs' bindings, and each assumption with the input or field it
+-- stands for ('withStandIns').
+standIns :: ModuleInfo -> NormalizedUri -> IntMap (Text, Resolved, Type' Resolved) -> Aeson.Object -> Either Text ([LocalDecl Resolved], [(Resolved, Ladder.InputRef)])
+standIns mi uri params values = runStateT (traverse bind (IntMap.toList params)) []
   where
-    notGivenName = L4.Syntax.MkName emptyAnno (PreDef "an input not given yet")
-    notGivenUnique = MkUnique 'a' 2000000000 uri
-    notGiven = Def notGivenUnique notGivenName
-    notGivenRef = App emptyAnno (Ref notGivenName notGivenUnique notGivenName) []
-    localDecide n e = LocalDecide emptyAnno $
-      MkDecide emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno n [] Nothing) e
-    assume n = LocalAssume emptyAnno $
-      MkAssume emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno n [] Nothing) Nothing
+    -- in a list, or a case's fields, where no question reaches
+    notGivenRef = snd (notGivenAt uri 0)
+    bind (root, (key, n, ty)) = localDecide n <$>
+      within key (standIn (8 :: Int) root [] ty (KeyMap.lookup (Key.fromText key) values))
+    within f = mapStateT (first (\ err -> f <> ": " <> err))
+    standIn depth root path ty0 given
+      | depth > 0, Just inner <- stripMaybe ty, Just v@(Aeson.Object _) <- given =
+          (\ e -> App emptyAnno TC.justRef [e]) <$> standIn depth root path inner (Just v)
+      | depth > 0, Just (ctor, fields) <- lookupRecord mi ty, maybe True isObject given =
+          App emptyAnno ctor <$> for fields \ (f, fty) ->
+            within f (standIn (depth - 1) root (path <> [f]) fty (fieldOf f =<< given))
+      | Just v <- given = lift (valueExpr mi notGivenRef ty v)
+      | otherwise = do
+          holes <- get
+          let (d, ref) = notGivenAt uri (1 + length holes)
+          put ((d, Ladder.MkInputRef root path) : holes)
+          pure ref
+      where
+        ty = expandSyn mi ty0
+    isObject = \case
+      Aeson.Object _ -> True
+      _ -> False
+    fieldOf f = \case
+      Aeson.Object o -> KeyMap.lookup (Key.fromText f) o
+      _ -> Nothing
+
+-- | The bindings a rule is worked out with: the inputs', and each stand-in
+-- bound to what this gives for its input, or else to an assumption.
+withStandIns :: NormalizedUri -> ([LocalDecl Resolved], [(Resolved, Ladder.InputRef)]) -> (Ladder.InputRef -> Maybe (Expr Resolved)) -> [LocalDecl Resolved]
+withStandIns uri (bound, holes) fill =
+  localAssume (fst (notGivenAt uri 0)) : [ maybe (localAssume d) (localDecide d) (fill ref) | (d, ref) <- holes ] <> bound
+
+-- | Every value of a type that has only a few: a BOOLEAN, an enumeration, a
+-- type each of whose cases has no fields, a MAYBE of one ('askValue').
+fewValues :: AskType -> Maybe [Aeson.Value]
+fewValues = \case
+  AskBoolean -> Just [Aeson.Bool False, Aeson.Bool True]
+  AskEnum cs | length cs <= 8 -> Just (map Aeson.String cs)
+  AskVariant cs | length cs <= 8, all (null . snd) cs -> Just (map (Aeson.String . fst) cs)
+  AskMaybe t -> (Aeson.Null :) <$> fewValues t
+  _ -> Nothing
+
+-- | An assumption that stands for a value not given, by its number: its
+-- 'Resolved', and a reference to it.
+notGivenAt :: NormalizedUri -> Int -> (Resolved, Expr Resolved)
+notGivenAt uri i = (Def u name, App emptyAnno (Ref name u name) [])
+  where
+    name = L4.Syntax.MkName emptyAnno (PreDef "an input not given yet")
+    u = MkUnique 'a' (2000000000 + i) uri
+
+localDecide :: Resolved -> Expr Resolved -> LocalDecl Resolved
+localDecide n e = LocalDecide emptyAnno $
+  MkDecide emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno n [] Nothing) e
+
+localAssume :: Resolved -> LocalDecl Resolved
+localAssume n = LocalAssume emptyAnno $
+  MkAssume emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno n [] Nothing) Nothing
 
 -- | A value given in JSON, as an L4 value of its input's type: @null@ is a
 -- MAYBE's NOTHING, a string a case of an enumeration, a DATE, a TIME or a

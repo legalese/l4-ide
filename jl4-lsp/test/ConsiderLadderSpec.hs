@@ -314,9 +314,15 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       -- the rules that are not exported have the graph lens only
       drop 3 (map fst3 lenses) `shouldBe` replicate 4 "Show decision graph"
 
-    it "gives an exported rule that does not return a BOOLEAN the deploy preview only" $ do
+    -- It has no decision graph; the Wizard works it out.
+    it "gives an exported rule that does not return a BOOLEAN the deploy preview and the Wizard" $ do
       lenses <- lensesIn "lens-number" (T.unlines ["@export Twice", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"])
-      map fst3 lenses `shouldBe` ["Show deploy preview"]
+      map fst3 lenses `shouldBe` ["Show deploy preview", "Wizard"]
+      case map thd3 lenses of
+        [_, [_, askPos, askName]] -> do
+          askPos `shouldBe` Aeson.object ["line" Aeson..= (2 :: Int), "column" Aeson..= (1 :: Int)]
+          askName `shouldBe` Aeson.String "twice"
+        args -> expectationFailure ("arguments: " <> show args)
 
     it "gives a file with a type error neither the deploy preview nor the Wizard" $ do
       lenses <- lensesIn "lens-type-error"
@@ -380,6 +386,16 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       map fst (titles (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])) `shouldBe` ["Show decision graph"]
       map fst (titles (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"]))
         `shouldSatisfy` notElem "Wizard"
+
+    it "gives the Wizard in the browser, alone, to an exported rule that does not return a BOOLEAN" $ do
+      let lenses src = case Aeson.decodeStrict (T.encodeUtf8 (l4CodeLenses src "file:///lens.l4" 1)) of
+            Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], Just (Aeson.Array args) <- [KeyMap.lookup "arguments" c] ]
+            _ -> []
+      case lenses (T.unlines ["@export Twice", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"]) of
+        [("Wizard", args)] -> drop 1 (Vector.toList args) `shouldBe` [Aeson.String "twice", Aeson.Bool False, Aeson.String "twice"]
+        other -> expectationFailure ("lenses: " <> show other)
+      -- not exported: neither lens
+      map fst (lenses (T.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"])) `shouldBe` []
 
 -- ----------------------------------------------------------------------------
 -- The sample

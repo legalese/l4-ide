@@ -242,6 +242,18 @@ export type AskReply = {
   /** Where evaluation stops, when what is given reaches a CONSIDER with no WHEN for the case:
    *  the rule has no answer, and nothing is asked. */
   stops?: QueryStop | null
+  /** Whether the rule answers yes or no and has a decision graph the answers can be shown on.
+   *  A rule that works out a value has none. */
+  graph?: boolean
+  /** Whether the questions are the inputs the rule reads, in the order it reads them, rather
+   *  than the ones its query plan says still matter: a rule too large to plan. Some of them
+   *  may not matter. */
+  estimate?: boolean
+  /** For a rule that works out a value, the value, once what is given is enough to work it
+   *  out: written as an input of its type is (a record as an object of its fields). */
+  result?: { value: unknown } | null
+  /** For a rule that works out a value, why it cannot be worked out with what is given. */
+  fails?: string | null
 }
 
 /**

@@ -116,6 +116,16 @@ data CachedDecisionQuery = CachedDecisionQuery
   -- it stops, each by the variable that stands for the result there
   -- ('L4.Decision.LadderQuery.ladderStops'): no question asks it, so a
   -- result that depends on it alone is that stop
+  , outcomes :: !(Set Int)
+  -- ^ for a rule that works out a value, the variables that stand for the
+  -- ways it can come out ('L4.Decision.LadderQuery.cachedDecisionQueryForValue'):
+  -- no question asks them, and the value is settled once the result depends
+  -- on nothing else. Empty for a ladder.
+  , givenOnly :: !(Set Int)
+  -- ^ the variables that say an input is given: answered yes, never no
+  , implies :: !(IntMap [Int])
+  -- ^ for a variable, the 'givenOnly' variables that asking it answers too:
+  -- a condition is asked by asking its inputs
   }
 
 -- | A CONSIDER of the ladder, asked as one question.
@@ -595,27 +605,49 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     stopVars :: Set Int
     stopVars = Map.keysSet cached.stops
 
+    -- The variables no question asks: the stops', and a value's outcomes.
+    sinkVars :: Set Int
+    sinkVars = stopVars <> cached.outcomes
+
     -- Evaluation stops at a CONSIDER when the result depends on nothing but
-    -- the variable that stands for it.
+    -- the variable that stands for it (and, for a value, its outcomes).
     stopsAt :: Maybe QueryStop
     stopsAt = case Set.toList resWithStops.support of
-      vs@(v : _) | all (`Set.member` stopVars) vs -> Map.lookup v cached.stops
+      vs@(_ : _) | all (`Set.member` sinkVars) vs, v : _ <- filter (`Set.member` stopVars) vs -> Map.lookup v cached.stops
       _ -> Nothing
 
-    -- The plan without the stops' variables, which are no question.
+    -- The plan without the stops' variables and the outcomes, which are no
+    -- question.
     res :: BDQ.DecisionQueryResult Int
     res =
-      let asked = Set.filter (`Set.notMember` stopVars)
+      let asked = Set.filter (`Set.notMember` sinkVars)
           outcome o = BDQ.QueryOutcome {determined = o.determined, support = asked o.support}
        in BDQ.DecisionQueryResult
             { determined = resWithStops.determined
             , support = asked resWithStops.support
-            , ranked = filter (`Set.notMember` stopVars) resWithStops.ranked
+            , ranked = filter (`Set.notMember` sinkVars) resWithStops.ranked
             , impact =
                 Map.map
                   (\ vi -> BDQ.VarImpact {ifTrue = outcome vi.ifTrue, ifFalse = outcome vi.ifFalse})
-                  (Map.withoutKeys resWithStops.impact stopVars)
+                  (Map.withoutKeys resWithStops.impact sinkVars)
             }
+
+    -- The variables in the order they are asked about. For a value, one
+    -- settles it when what is left depends on its outcomes only, and an
+    -- input is only ever given, never not: ties go to the order the rule is
+    -- drawn in, which is the order it reads.
+    rankedVars :: [Int]
+    rankedVars
+      | Set.null cached.outcomes = res.ranked
+      | otherwise = List.sortOn (\v -> (Down (settles v), level v)) res.ranked
+     where
+      settles v = case Map.lookup v res.impact of
+        Nothing -> 0 :: Int
+        Just vi ->
+          fromEnum (done vi.ifTrue)
+            + (if v `Set.member` cached.givenOnly then 0 else fromEnum (done vi.ifFalse))
+      done o = Maybe.isJust o.determined || Set.null o.support
+      level v = Map.findWithDefault maxBound v cached.compiled.vToIdx
 
     atomOf :: Int -> QueryAtom
     atomOf u =
@@ -862,7 +894,7 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     -- The questions the route is planned over: each CONSIDER, and each
     -- other atom (atoms that share an atomId are one question).
     rankOf :: Map Int Int
-    rankOf = Map.fromList (zip res.ranked [0 ..])
+    rankOf = Map.fromList (zip rankedVars [0 ..])
 
     rankOfVars :: Set Int -> Int
     rankOfVars vs = minimum (maxBound : [r | v <- Set.toList vs, Just r <- [Map.lookup v rankOf]])
@@ -884,16 +916,29 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     routeQuestions =
       List.sortOn
         (\(_, _, r) -> r)
-        ( [ (NextChoice g.choiceId, Map.elems bl <> noneOf g bl, rankOfVars (groupVars bl))
+        ( [ ( NextChoice g.choiceId
+            , map (<> answeredBy (Set.toList (groupVars bl))) (Map.elems bl <> noneOf g bl)
+            , rankOfVars (groupVars bl)
+            )
           | (g, bl) <- openGroups
           ]
             <> [ ( NextAtom (atomOf (headOr u0 [u | u <- us, u `Set.member` res.support]))
-                 , [Map.fromList [(u, b) | u <- us] | b <- [True, False]]
+                 , answersOf us
                  , rankOfVars (Set.fromList us)
                  )
                | us@(u0 : _) <- atomQuestions
                ]
         )
+
+    -- An input is only ever given; anything else is yes or no, and asking it
+    -- gives the inputs it reads.
+    answersOf :: [Int] -> [Map Int Bool]
+    answersOf us
+      | all (`Set.member` cached.givenOnly) us = [Map.fromList [(u, True) | u <- us]]
+      | otherwise = [Map.fromList [(u, b) | u <- us] <> answeredBy us | b <- [True, False]]
+
+    answeredBy :: [Int] -> Map Int Bool
+    answeredBy us = Map.fromList [(g, True) | u <- us, g <- IntMap.findWithDefault [] u cached.implies]
 
     -- A missing case is an answer too: no lane is taken.
     noneOf :: ChoiceGroup -> Map Int (Map Int Bool) -> [Map Int Bool]
@@ -909,7 +954,7 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
       | Maybe.isJust res.determined = Nothing
       | Maybe.isJust stopsAt = Nothing
       | otherwise =
-          case BDQ.planRouteWith stopVars BDQ.defaultRouteBudget cached.compiled knownBindings [answers | (_, answers, _) <- routeQuestions] of
+          case BDQ.planRouteWith sinkVars BDQ.defaultRouteBudget cached.compiled knownBindings [answers | (_, answers, _) <- routeQuestions] of
             BDQ.RoutePlanned qi most least
               | (step, _, _) : _ <- drop qi routeQuestions ->
                   Just QueryRoute {next = step, atMost = most, atLeast = least, exact = True}
@@ -922,7 +967,7 @@ queryPlanWith options name paramsByUnique cached flattenedLabelBindings =
     QueryPlanResponse
       { determined = res.determined
       , stillNeeded = atomsOfSet res.support
-      , ranked = map atomOf res.ranked
+      , ranked = map atomOf rankedVars
       , inputs = inputsRanked
       , asks = asksRanked
       , impact = impactJson

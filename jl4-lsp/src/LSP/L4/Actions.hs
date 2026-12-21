@@ -430,7 +430,7 @@ askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   , imports = CoreLadder.importedCallees (importsOf tc)
   , declares = concatMap moduleDeclaresOnly (tc.module' : map (.module') (transitiveDependencies tc))
   , evaluate = \ exprs -> fromMaybe (map (const Nothing) exprs) <$>
-      timeout askEvaluationMicroseconds (Ask.evaluateBooleans quiet tc.entityInfo evalEnv tc.module' exprs)
+      timeout askEvaluationMicroseconds (Ask.evaluateExprs quiet tc.entityInfo evalEnv tc.module' exprs)
     -- as 'visualise' names them in the decision graph it sends
   , atomIds = Ask.PlannedAtomIds
   }
@@ -703,8 +703,10 @@ deployableExports blocked tc
 --    document and the name the deploy lists it under.
 -- 2. The decision-graph lens ('decisionGraphCodeLenses').
 -- 3. "Wizard", on a rule its Deploy would publish whose decision graph is
---    drawn: command @l4.askMe@, arguments the document, the rule's position
---    (as @l4.visualize@ has it) and the rule's name as its ladder has it.
+--    drawn, or that works out a value and so has none ("L4.Decision.Ask"):
+--    command @l4.askMe@, arguments the document, the rule's position (as
+--    @l4.visualize@ has it) and the rule's name as L4 prints it (as its
+--    ladder names it).
 decideCodeLenses :: VersionedTextDocumentIdentifier -> Map Unique Text -> TypeCheckResult -> [CodeLens]
 decideCodeLenses verTextDocId deployable typeCheck =
   foldTopLevelDecides lensesOf typeCheck.module'
@@ -718,8 +720,13 @@ decideCodeLenses verTextDocId deployable typeCheck =
             drawn = lensDraw verTextDocId typeCheck decide
         in [ mkLens srcPos "Show deploy preview" "l4.showDeployPreview" [Aeson.toJSON verTextDocId, Aeson.toJSON n] | Just n <- [exported] ]
            <> graphLensOf verTextDocId decide drawn
-           <> [ mkLens srcPos "Wizard" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON info.funDecl.fnName.label]
-              | Just _ <- [exported], Right (info, _) <- [drawn] ]
+           <> [ mkLens srcPos "Wizard" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON (prettyLayout (getActual name))]
+              | Just _ <- [exported], askable drawn ]
+
+    askable = \case
+      Right _ -> True
+      Left Ladder.InvalidDecideMustHaveBoolRetType -> True
+      Left _ -> False
 
     mkLens srcPos title command args = CodeLens
       { _command = Just Command { _title = title, _command = command, _arguments = Just args }

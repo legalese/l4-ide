@@ -1,13 +1,15 @@
 <!--
-  An input's value, by its type: a checkbox for yes or no, a field for a number or a text, a
-  date picker, a time picker, a list to pick a case from, "None" for a MAYBE, a field for each
-  of a record's fields, a case and then its fields for a type whose cases have fields, and
-  JSON for a list or any other type. It reports the value as JSON whenever it changes, or
-  undefined while it is not complete.
+  An input's value, by its type: Yes or No for yes or no, and Yes, No or Unsure for a MAYBE of
+  one (buttons, the one picked pressed: a question that is one asks it with buttons that
+  answer, in ask-view.svelte, so these are the fields of a record), a field for a number or a
+  text, a date picker, a time picker, a list to pick a case
+  from, a None button that stays pressed for any other MAYBE, a field for each of a record's fields, a case and then its
+  fields for a type whose cases have fields, and JSON for a list or any other type. It reports
+  the value as JSON whenever it changes, or undefined while it is not complete.
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import type { AskType } from './ask-model.js'
+  import { yesNoOptions, type AskType } from './ask-model.js'
   import ValueEditor from './value-editor.svelte'
 
   interface Props {
@@ -16,15 +18,15 @@
     /** The field's name, for a screen reader. */
     label: string
     autofocus?: boolean
-    /** A checkbox's text: the field's name in a record, else "Yes". */
-    caption?: string
+    /** Inside a record or a case: a record's fields are indented under its name. */
+    nested?: boolean
   }
   let {
     type,
     onvalue,
     label,
     autofocus = false,
-    caption = 'Yes',
+    nested = false,
   }: Props = $props()
 
   let raw = $state('')
@@ -32,10 +34,16 @@
   let inner: unknown = undefined
   const fields: Record<string, unknown> = {}
   let el: HTMLElement | undefined = $state()
+  /** Yes and No, and Unsure for a MAYBE: one of the buttons pressed, none at first. */
+  const choices = $derived(yesNoOptions(type))
 
   onMount(() => {
     report()
-    if (autofocus) el?.focus({ preventScroll: true })
+    // the first of the buttons
+    if (autofocus)
+      (el?.querySelector<HTMLElement>('button') ?? el)?.focus({
+        preventScroll: true,
+      })
   })
 
   function time(t: string): string | undefined {
@@ -44,10 +52,11 @@
   }
 
   function read(): unknown {
+    if (choices) return raw === '' ? undefined : choices[Number(raw)]?.value
     const t = type
     switch (t.kind) {
       case 'boolean':
-        return raw === 'yes'
+        return undefined
       case 'enum':
         return raw === '' ? undefined : raw
       case 'number': {
@@ -101,29 +110,25 @@
     report()
   }
 
-  function check(e: Event) {
-    raw = (e.currentTarget as HTMLInputElement).checked ? 'yes' : ''
-    report()
+  /** Is a value of this type given in one control: a field, a date or time picker, a list? */
+  function oneControl(t: AskType): boolean {
+    return !['boolean', 'maybe', 'variant', 'record'].includes(t.kind)
   }
 </script>
 
-{#if type.kind === 'boolean'}
-  <label class="check">
-    <input
-      bind:this={el}
-      type="checkbox"
-      checked={raw === 'yes'}
-      onchange={check}
-      onkeydown={(e) => {
-        // Enter answers, as it does in a field
-        if (e.key !== 'Enter') return
-        e.preventDefault()
-        e.currentTarget.form?.requestSubmit()
-      }}
-      aria-label={caption === 'Yes' ? label : undefined}
-    />
-    {caption}
-  </label>
+{#if choices}
+  <span class="choices" role="group" aria-label={label} bind:this={el}>
+    {#each choices as c, i (c.text)}
+      <button
+        type="button"
+        aria-pressed={raw === String(i)}
+        onclick={() => {
+          raw = String(i)
+          report()
+        }}>{c.text}</button
+      >
+    {/each}
+  </span>
 {:else if type.kind === 'enum'}
   <select bind:this={el} value={raw} onchange={take} aria-label={label}>
     <option value="">—</option>
@@ -175,22 +180,29 @@
     aria-label={label}
   />
 {:else if type.kind === 'maybe'}
-  <span class="maybe">
+  <span class="maybe" role="group" aria-label={label}>
     {#if !none}
       <ValueEditor
         type={type.of}
         {label}
         {autofocus}
+        {nested}
         onvalue={(v) => {
           inner = v
           report()
         }}
       />
     {/if}
-    <label class="none">
-      <input type="checkbox" bind:checked={none} onchange={report} />
-      None
-    </label>
+    <button
+      type="button"
+      aria-pressed={none}
+      onclick={() => {
+        none = !none
+        // the field comes back empty
+        inner = undefined
+        report()
+      }}>None</button
+    >
   </span>
 {:else if type.kind === 'variant'}
   {@const picked = type.cases.find((c) => c.name === raw)}
@@ -214,6 +226,7 @@
         <ValueEditor
           type={{ kind: 'record', name: picked.name, fields: picked.fields }}
           label={picked.name}
+          nested
           onvalue={(v) => {
             inner = v
             report()
@@ -223,33 +236,24 @@
     {/if}
   </span>
 {:else if type.kind === 'record'}
-  <span class="record">
+  <span class="record" class:sub={nested}>
     {#each type.fields as f, i (f.name)}
-      {#if f.type.kind === 'boolean'}
+      <!-- a label only around one control: Yes and No are buttons of their own, a MAYBE
+           has its None button beside its field, and a record's fields and a case's have
+           labels, which a label may not hold -->
+      <svelte:element this={oneControl(f.type) ? 'label' : 'div'} class="field">
+        <span class="name">{f.name}</span>
         <ValueEditor
           type={f.type}
           label={f.name}
-          caption={f.name}
           autofocus={autofocus && i === 0}
+          nested
           onvalue={(v) => {
             fields[f.name] = v
             report()
           }}
         />
-      {:else}
-        <label class="field">
-          <span class="name">{f.name}</span>
-          <ValueEditor
-            type={f.type}
-            label={f.name}
-            autofocus={autofocus && i === 0}
-            onvalue={(v) => {
-              fields[f.name] = v
-              report()
-            }}
-          />
-        </label>
-      {/if}
+      </svelte:element>
     {/each}
   </span>
 {:else}
@@ -260,9 +264,9 @@
     rows="3"
     spellcheck="false"
     aria-label={label}
-    placeholder={type.kind === 'list'
-      ? '[ … ] as JSON'
-      : `${type.type} as JSON`}
+    placeholder={type.kind === 'other'
+      ? `${type.type} as JSON`
+      : '[ … ] as JSON'}
   ></textarea>
 {/if}
 
@@ -270,7 +274,7 @@
   /* as the sidebar's fields: the 1px border brightens on focus, no outline. Outside VS Code
      (the web editor) the colours fall back to the page's own. */
   select,
-  input:not([type='checkbox']),
+  input,
   textarea {
     font: inherit;
     color: var(--vscode-input-foreground, inherit);
@@ -285,13 +289,13 @@
   /* one line high, as a text field of the sidebar's is: a date or time field or a list would
      stand taller than the buttons beside it */
   select,
-  input:not([type='checkbox']) {
+  input {
     height: 26px;
     padding-top: 0;
     padding-bottom: 0;
   }
   select:focus,
-  input:not([type='checkbox']):focus,
+  input:focus,
   textarea:focus {
     border-color: var(--vscode-foreground, currentColor);
   }
@@ -305,27 +309,50 @@
     gap: 6px 10px;
     align-items: center;
   }
-  .none,
-  .check {
+  /* as the buttons a question is answered with (ask-view.svelte), the one picked, or a
+     MAYBE's None when pressed, as its Answer button */
+  .choices {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 6px;
     align-items: center;
   }
-  .check {
+  .choices button,
+  .maybe > button {
+    font: inherit;
+    color: var(--vscode-button-secondaryForeground, var(--ask-ink, inherit));
+    background: var(--vscode-button-secondaryBackground, transparent);
+    border: 1px solid var(--ask-line, #555);
+    border-radius: 4px;
     min-height: 26px;
+    padding: 0 12px;
+    cursor: pointer;
   }
-  input[type='checkbox'] {
-    margin: 0;
-    accent-color: var(--ask-primary, auto);
+  .choices button:hover,
+  .maybe > button:hover {
+    border-color: var(--ask-muted, currentColor);
   }
-  input[type='checkbox']:focus {
-    outline: 1px solid var(--vscode-foreground, currentColor);
-    outline-offset: 1px;
+  .choices button:focus-visible,
+  .maybe > button:focus-visible {
+    outline: 2px solid var(--ask-focus, currentColor);
+    outline-offset: 2px;
+  }
+  .choices button[aria-pressed='true'],
+  .maybe > button[aria-pressed='true'] {
+    color: #ffffff;
+    background: var(--ask-primary, #c8376a);
+    border-color: transparent;
   }
   .record {
     display: grid;
     gap: 8px;
     width: 100%;
+    box-sizing: border-box;
+  }
+  /* a record inside one, a case's fields: indented under its name */
+  .record.sub {
+    padding-left: 12px;
+    border-left: 2px solid var(--ask-line, #555);
   }
   .field {
     display: grid;
