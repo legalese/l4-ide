@@ -32,3 +32,6 @@ The two approaches are built for different jobs.
 ## Further reading
 
 For who is formalising law and how, see the list [legal-formalization-resources](https://github.com/legalese/legal-formalization-resources), which Legalese maintains and appears in, and the survey [Comparing formal readings of law](https://github.com/legalese/legal-formalization-resources/blob/main/surveys/comparing-formal-readings-of-law.md#9-neighbours-in-the-proof-assistant-world), whose section 9 covers the Lean projects.
+
+For how to judge a report that a project has found errors in law, see [What to make of reported errors in law](https://claude.ai/artifact/2sbfhE8kxiNcPwjqdRVsbS), a research note from Legalese dated 21 December 2026.
+It also links three listings of these projects.
