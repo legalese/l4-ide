@@ -85,7 +85,7 @@ l4QueryPlan source uriText functionName bindingsJson =
               in encodeJson result'
 
 
--- | The Wizard in the browser: the next question for a rule, given the values
+-- | The Interview in the browser: the next question for a rule, given the values
 -- of its inputs (a JSON object by name) and the answers to the boxes asked as
 -- they are drawn (a JSON object by atomId), as the language server's @l4/ask@
 -- gives it ('Ask.askRule'). For a rule that may refuse to answer, the
@@ -113,7 +113,7 @@ l4Ask source _uriText functionName valuesJson answersJson =
                 , missingCases = missingCasesFrom result.tcdErrors
                 , imports = editorImports result
                 , declares = concatMap moduleDeclaresOnly (result.tcdModule : modulesOf result)
-                , evaluate = Ask.evaluateBooleans evalConfig result.tcdEntityInfo importEnv result.tcdModule
+                , evaluate = Ask.evaluateExprs evalConfig result.tcdEntityInfo importEnv result.tcdModule
                   -- the web editor's decision graph ('L4.API.l4VisualizeByName')
                 , atomIds = Ask.DrawnAtomIds
                 }

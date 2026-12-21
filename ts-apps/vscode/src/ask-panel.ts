@@ -13,7 +13,7 @@ import {
 import { PanelManager } from './webview-panel.js'
 import type { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 
-/** The "Wizard" code lens's command: `[verDocId, srcPos, fnName]`. */
+/** The "Interview" code lens's command: `[verDocId, srcPos, fnName]`. */
 export const cmdAskMe = 'l4.askMe'
 
 type VerDocId = AskMeInfo['verDocId']
@@ -27,7 +27,7 @@ const askFrontend: WebviewTypeMessageParticipant = {
 const shown = (name: string) => name.replace(/`/g, '')
 
 /**
- * The Wizard tab ("Wizard · rule"): one panel, which the "Wizard" lens opens on a rule. It asks the
+ * The Interview tab ("Interview · rule"): one panel, which the "Interview" lens opens on a rule. It asks the
  * language server for the query plan through this extension, and follows the rule's edits.
  */
 export class AskMePanel {
@@ -49,7 +49,7 @@ export class AskMePanel {
   ) {
     this.#panels = new PanelManager({
       viewType: askFrontend.webviewType,
-      title: 'Wizard',
+      title: 'Interview',
       position: vscode.ViewColumn.Beside,
       htmlSubpath: 'ask',
       onDispose: async () => {
@@ -69,20 +69,20 @@ export class AskMePanel {
         await this.showOnLadder(msg.verDocId, msg.srcPos, msg.answers)
       } catch (e) {
         this.outputChannel.appendLine(
-          `[wizard] Show on the ladder failed: ${e instanceof Error ? e.message : String(e)}`
+          `[interview] Show decision graph failed: ${e instanceof Error ? e.message : String(e)}`
         )
       }
     })
   }
 
-  /** The "Wizard" lens: open the tab on this rule. */
+  /** The "Interview" lens: open the tab on this rule. */
   async open(verDocId: VerDocId, srcPos: SrcPos, fnName: string) {
     const info = await this.#describe(verDocId, srcPos, fnName)
     this.#rule = info
     await this.#panels.render(this.context, vscode.Uri.parse(verDocId.uri))
     const panel = this.#panels.getPanel()
     if (!panel) return
-    panel.title = `Wizard · ${shown(fnName)}`
+    panel.title = `Interview · ${shown(fnName)}`
     if (this.#registered !== panel) {
       this.#messenger.registerWebviewPanel(panel)
       this.#registered = panel
@@ -103,7 +103,7 @@ export class AskMePanel {
       this.#pending = undefined
       void this.#follow(verDocId).catch((e: unknown) =>
         this.outputChannel.appendLine(
-          `[wizard] Following the edit failed: ${e instanceof Error ? e.message : String(e)}`
+          `[interview] Following the edit failed: ${e instanceof Error ? e.message : String(e)}`
         )
       )
     }, 400)
@@ -112,7 +112,7 @@ export class AskMePanel {
   async #follow(verDocId: VerDocId) {
     const rule = this.#rule
     if (!rule || rule.verDocId.uri !== verDocId.uri) return
-    // The rule may have moved: its "Wizard" lens says where it is now.
+    // The rule may have moved: its "Interview" lens says where it is now.
     const lenses =
       (await vscode.commands.executeCommand<vscode.CodeLens[]>(
         'vscode.executeCodeLensProvider',

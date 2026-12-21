@@ -306,7 +306,7 @@ spec = describe "l4/fileChecked" do
       (_, mended) <- awaitChecked server "main" (\p -> messages p == ["42"])
       mended.version `shouldBe` Just 1
 
-  -- The Wizard of such a file, as the QA run of 2026-12-17 drove it: the file
+  -- The Interview of such a file, as the QA run of 2026-12-17 drove it: the file
   -- still has an evaluation environment, built without the import, and
   -- l4/ask asked about `is pensioner`, a function of the broken module, as a
   -- yes-or-no question, and settled the rule from the answer. It is refused

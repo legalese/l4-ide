@@ -253,17 +253,17 @@
   let errorMessage: string | undefined = $state(undefined)
 
   /***********************************
-          The ladder and the Wizard
+          The ladder and the Interview
   ************************************/
 
   let backendApi: LadderBackendApi
   let ladderInfo: RenderAsLadderInfo | undefined
   let ladderModel: LadderModel | undefined = $state.raw()
   let ladderError: string | undefined = $state()
-  /** Answers to hand the next ladder drawn (the Wizard's "Show on the ladder"). */
+  /** Answers to hand the next ladder drawn (the Interview's "Show decision graph"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
-  /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */
+  /** The rule the Interview asks about: the "Interview" lens's arguments, and the document it is in. */
   interface AskRule {
     fnName: string
     srcPos?: SrcPos
@@ -322,7 +322,7 @@
     showVisualizer = true
   }
 
-  /** An edit: the Wizard works its route out again on the new text, keeping its answers. */
+  /** An edit: the Interview works its route out again on the new text, keeping its answers. */
   const followAskEdit = debounce((verDocId: VersionedDocId) => {
     const rule = askRule
     if (!rule || !askModel || rule.verDocId.uri !== verDocId.uri) return
@@ -960,7 +960,7 @@
     await runClient()
     console.log('✅ runClient() completed')
 
-    // The "Wizard" lens shows Ask in the right column, in place of what is there (the
+    // The "Interview" lens shows Ask in the right column, in place of what is there (the
     // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
     commandDisposables.push(
       vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>
