@@ -8817,6 +8817,18 @@ runBinOpEquals (ValConstructor n1 rs1) (ValConstructor n2 rs2)
           pushFrame (EqConstructor1 Nothing r2 rss)
           continueRef r1
   | otherwise                                           = continueBackward $ ValBool False
+-- The party and the act of a WAITUNTIL are two constructors that belong to no
+-- declared type, and stand in an event whatever its party and action types
+-- are. The clause above compares them with a constructor. Neither is equal to
+-- a STRING, a NUMBER, a LIST or any other value that has an equality.
+runBinOpEquals v1 v2
+  | clockEvent v1 && supportsEquality v2 || clockEvent v2 && supportsEquality v1
+  = continueBackward $ ValBool False
+  where
+    clockEvent = \ case
+      ValNeverMatchesParty -> True
+      ValNeverMatchesAct   -> True
+      _                    -> False
 -- TODO: we probably also want to check ValObligations for equality
 runBinOpEquals v1                       v2              = userException (EqualityOnUnsupportedType v1 v2)
 
