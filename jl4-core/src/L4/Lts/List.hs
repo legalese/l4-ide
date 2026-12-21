@@ -552,7 +552,7 @@ renderStep s = Text.unwords $ catMaybes
     joinResultWords note = case note.jnResult of
       JoinFulfilled  -> "fulfilled" <> sideWords note
       JoinBreached b -> "breached" <> maybe "" (" by " <>) (partyText b.bsBlameName b.bsBlame) <> sideWords note
-      JoinPending    -> "not reduced; both parts are left as they stand"
+      JoinPending    -> "not decided; both parts stay as they are"
     sideWords note = case note.jnWinner of
       Nothing -> ""
       Just LeftSide  -> " (decided by the first part" <> tie note <> ")"

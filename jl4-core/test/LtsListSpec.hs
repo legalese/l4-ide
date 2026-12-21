@@ -312,14 +312,14 @@ spec = describe "the list" do
       txt `shouldSatisfy` has "Standing: every alternative is breached, and the breaches are listed separately, not combined into one"
       -- nothing is offered: no act or tick changes it
       txt `shouldNotSatisfy` has "What would"
-    it "is worded in the step log as left unreduced, not as still open" do
+    it "is worded in the step log as not decided, not as still open" do
       txt <- textAt True 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 8"
         , "  WAITUNTIL 11"
         ])
       txt `shouldNotSatisfy` has "still open"
-      txt `shouldSatisfy` has "not reduced"
+      txt `shouldSatisfy` has "not decided; both parts stay as they are"
 
   describe "10. the clock" do
     it "is the stamp of the last event as written, as the machine counts from it" do

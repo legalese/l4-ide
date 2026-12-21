@@ -22,7 +22,7 @@
   Steps, in order:
     at —: Tenant (as written; not yet resolved) MUST — no more events; still waiting
     at —: Landlord (as written; not yet resolved) MUST — no more events; still waiting
-    at —: both parts together: not reduced; both parts are left as they stand
+    at —: both parts together: not decided; both parts stay as they are
 
 rent — after 2 events, the clock stands at 5 (the #TRACE on line 31)
     PARTY Tenant DOES `pay rent` AT 1
