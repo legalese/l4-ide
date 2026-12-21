@@ -289,9 +289,9 @@ spec = do
               (takeWhile (not . Text.null . Text.strip)
                 (drop 1 (dropWhile (not . Text.isInfixOf "What the contract would pass over") (Text.lines txt))))
           condition = " — its condition (PROVIDED) does not hold"
-      length txts `shouldBe` 8
+      length txts `shouldBe` 12
       -- two parties, and the condition of neither holds: each act is passed over for its own condition
-      map passedOver txts `shouldBe`
+      map passedOver (take 8 txts) `shouldBe`
         [ [ "alice does pay OF 7 now (at 0)" <> condition
           , "bob does pay OF 7 now (at 0)" <> condition ]
         -- the condition of bob's holds, and his act moves things along
@@ -317,3 +317,21 @@ spec = do
       forM_ txts \ txt -> do
         txt `shouldNotSatisfy` Text.isInfixOf "it is not this party's to do"
         txt `shouldNotSatisfy` Text.isInfixOf "it is not the act awaited"
+
+    it "says so, and gives no reason, when it cannot tell which obligation of the rule passed an act over" do
+      reports <- reportsOf sharedRuleCase
+      let txts = map (renderReport False) reports
+          has needle = Text.isInfixOf needle
+          cannotTell = "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
+          condition = " — its condition (PROVIDED) does not hold"
+          at i = txts !! i
+      -- an obligation of the rule logged a step and is gone, and the steps do not say which one is carol's
+      at 8 `shouldSatisfy` has ("carol does pay OF 7 now (at 1) — " <> cannotTell)
+      -- carol's name is known, so the steps that name her are hers alone
+      at 9 `shouldSatisfy` has ("carol does pay OF 7 now (at 1)" <> condition)
+      at 9 `shouldNotSatisfy` has cannotTell
+      -- one party with three amounts: the acts of the two that are in force
+      at 10 `shouldSatisfy` has ("alice does pay OF 11 now (at 1) — " <> cannotTell)
+      at 10 `shouldSatisfy` has ("alice does pay OF 13 now (at 1) — " <> cannotTell)
+      at 11 `shouldSatisfy` has ("alice does pay OF 11 now (at 2) — " <> cannotTell)
+      at 11 `shouldSatisfy` has ("alice does pay OF 13 now (at 2) — " <> cannotTell)

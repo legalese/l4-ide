@@ -414,8 +414,13 @@ spec = describe "the what-if" do
           confirmAct o.ocCandidate.cdKind o.ocCandidate.cdNorm mismatched (Advancing []) `shouldSatisfy` \ case
             Untried why -> "did not take it as that party's" `Text.isInfixOf` why
             _ -> False
-          -- with no key, the first reason at the place stands, as it did before: here the other obligation's
-          confirmAct o.ocCandidate.cdKind Nothing o.ocSteps (Advancing []) `shouldBe` PassedOver WrongParty
+          -- with no key, the steps at the place are all the list has: they give two reasons, the other
+          -- obligation's and its own, so no reason is given
+          confirmAct o.ocCandidate.cdKind Nothing o.ocSteps (Advancing []) `shouldSatisfy` \ case
+            Untried why -> "cannot tell this act's obligation from another of the same rule" `Text.isInfixOf` why
+            _ -> False
+          -- and when the steps at the place agree, the reason they agree on is the act's own
+          confirmAct o.ocCandidate.cdKind Nothing (filter own o.ocSteps) (Advancing []) `shouldBe` PassedOver GuardFalse
         _ -> expectationFailure "no candidate for the second obligation"
 
 -- A step that only says when it was logged, for the prefix cases.
