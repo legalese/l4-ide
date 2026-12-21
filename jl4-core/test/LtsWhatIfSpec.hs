@@ -365,7 +365,7 @@ spec = describe "the what-if" do
             , ""
             , "#TRACE c AT 0 WITH"
             ]
-        -- the left side of the ROR is fulfilled by Bob, and leaves a step of its own beside
+        -- the right side of the ROR is met by Bob, and the left, Alice's, leaves a step of its own beside
         -- the one obligation still in force at the same place
         oneDropped =
           Text.unlines $ prologue <>

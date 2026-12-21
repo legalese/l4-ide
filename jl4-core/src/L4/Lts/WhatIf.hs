@@ -475,7 +475,7 @@ data NormRef = MkNormRef
 -- obligations in, and the /i/-th obligation at a place is paired with the
 -- /i/-th 'Waiting' step there.
 --
--- That holds only when the two have the same length. An obligation can have
+-- The pairing is made only when the two have the same length. An obligation can have
 -- logged a 'Waiting' step and not be in force at the end: the alternative of
 -- an @ROR@ whose other alternative was fulfilled, or the part of an @RAND@
 -- whose other part was breached, goes with its compound. Then a place has more
