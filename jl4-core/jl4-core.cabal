@@ -326,6 +326,7 @@ test-suite jl4-core-test
     TracePostprocessSpec
     UnknownInputsSpec
     UnknownAnnotationSpec
+    LexerLineEndSpec
     TabCharacterSpec
     GraphVizStubSpec
     EdgeCrashSpec
