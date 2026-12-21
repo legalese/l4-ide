@@ -53,7 +53,9 @@
   }
 
   /** The value typed into a question's fields, while it is asked. */
-  let draft: unknown = $state(undefined)
+  // raw: $state would wrap a list or a record in a proxy, which VS Code cannot post to the
+  // extension ("could not be cloned")
+  let draft: unknown = $state.raw(undefined)
 
   /** The answers a box, a CONSIDER's cases or an input that is a yes or no are given with,
    *  in order, with their keys. Any other input is answered in a form, by its type. */

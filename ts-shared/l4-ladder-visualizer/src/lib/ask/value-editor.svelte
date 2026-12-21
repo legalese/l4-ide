@@ -3,9 +3,10 @@
   one (buttons, the one picked pressed: a question that is one asks it with buttons that
   answer, in ask-view.svelte, so these are the fields of a record), a field for a number or a
   text, a date picker, a time picker, a list to pick a case
-  from, a None button that stays pressed for any other MAYBE, a field for each of a record's fields, a case and then its
-  fields for a type whose cases have fields, and JSON for a list or any other type. It reports
-  the value as JSON whenever it changes, or undefined while it is not complete.
+  from, a None button that stays pressed for any other MAYBE, a field for each of a record's
+  fields, a case and then its fields for a type whose cases have fields, a numbered item each
+  for a list, asked as its type is, and JSON for any other type. It reports the value as JSON
+  whenever it changes, or undefined while it is not complete.
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
@@ -33,15 +34,21 @@
   let none = $state(false)
   let inner: unknown = undefined
   const fields: Record<string, unknown> = {}
+  /** A list's items, by an id each, so that removing one keeps what the others hold. */
+  let items: number[] = $state([0])
+  let nextItem = 1
+  const itemValues = new Map<number, unknown>()
+  /** The item Add another put last, to take the focus. */
+  let added: number | undefined = $state()
   let el: HTMLElement | undefined = $state()
   /** Yes and No, and Unsure for a MAYBE: one of the buttons pressed, none at first. */
   const choices = $derived(yesNoOptions(type))
 
   onMount(() => {
     report()
-    // the first of the buttons
+    // Yes and No: the first of the buttons
     if (autofocus)
-      (el?.querySelector<HTMLElement>('button') ?? el)?.focus({
+      (choices ? el?.querySelector<HTMLElement>('button') : el)?.focus({
         preventScroll: true,
       })
   })
@@ -90,7 +97,10 @@
         }
         return out
       }
-      case 'list':
+      case 'list': {
+        const out = items.map((id) => itemValues.get(id))
+        return out.includes(undefined) ? undefined : out
+      }
       case 'other':
         try {
           return raw.trim() === '' ? undefined : JSON.parse(raw)
@@ -112,7 +122,20 @@
 
   /** Is a value of this type given in one control: a field, a date or time picker, a list? */
   function oneControl(t: AskType): boolean {
-    return !['boolean', 'maybe', 'variant', 'record'].includes(t.kind)
+    return !['boolean', 'maybe', 'variant', 'record', 'list'].includes(t.kind)
+  }
+
+  function addItem() {
+    const id = nextItem++
+    items = [...items, id]
+    added = id
+    report()
+  }
+
+  function removeItem(id: number) {
+    items = items.filter((x) => x !== id)
+    itemValues.delete(id)
+    report()
   }
 </script>
 
@@ -256,6 +279,38 @@
       </svelte:element>
     {/each}
   </span>
+{:else if type.kind === 'list'}
+  {@const of = type.of}
+  <div class="list" role="group" aria-label={label}>
+    {#each items as id, i (id)}
+      <div class="item">
+        <span class="number">{i + 1}.</span>
+        <ValueEditor
+          type={of}
+          label="{label} {i + 1}"
+          autofocus={id === added || (autofocus && i === 0)}
+          nested
+          onvalue={(v) => {
+            itemValues.set(id, v)
+            report()
+          }}
+        />
+        <button
+          type="button"
+          class="link"
+          aria-label="Remove {label} {i + 1}"
+          onclick={() => removeItem(id)}>Remove</button
+        >
+      </div>
+    {:else}
+      <p class="empty">No items. Answer gives an empty list.</p>
+    {/each}
+    <span>
+      <button type="button" class="add" onclick={addItem}
+        >{items.length ? 'Add another' : 'Add one'}</button
+      >
+    </span>
+  </div>
 {:else}
   <textarea
     bind:this={el}
@@ -264,9 +319,7 @@
     rows="3"
     spellcheck="false"
     aria-label={label}
-    placeholder={type.kind === 'other'
-      ? `${type.type} as JSON`
-      : '[ … ] as JSON'}
+    placeholder="{type.kind === 'other' ? type.type : 'A value'} as JSON"
   ></textarea>
 {/if}
 
@@ -318,7 +371,8 @@
     align-items: center;
   }
   .choices button,
-  .maybe > button {
+  .maybe > button,
+  .list .add {
     font: inherit;
     color: var(--vscode-button-secondaryForeground, var(--ask-ink, inherit));
     background: var(--vscode-button-secondaryBackground, transparent);
@@ -329,11 +383,13 @@
     cursor: pointer;
   }
   .choices button:hover,
-  .maybe > button:hover {
+  .maybe > button:hover,
+  .list .add:hover {
     border-color: var(--ask-muted, currentColor);
   }
   .choices button:focus-visible,
-  .maybe > button:focus-visible {
+  .maybe > button:focus-visible,
+  .list button:focus-visible {
     outline: 2px solid var(--ask-focus, currentColor);
     outline-offset: 2px;
   }
@@ -357,6 +413,43 @@
   .field {
     display: grid;
     gap: 3px;
+  }
+  /* a list: its items numbered, each with Remove on its right, Add another under them */
+  .list {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+  }
+  .item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: start;
+  }
+  /* level with a field's text */
+  .item > .number,
+  .item > .link {
+    line-height: 26px;
+  }
+  .item > .number {
+    min-width: 1.4em;
+    color: var(--vscode-descriptionForeground, inherit);
+  }
+  /* as Skip for now (ask-view.svelte) */
+  .link {
+    font: inherit;
+    color: var(--ask-primary, #c8376a);
+    background: none;
+    border: none;
+    padding: 0 6px;
+    cursor: pointer;
+  }
+  .link:hover {
+    color: var(--ask-primary-hover, #d94d7e);
+  }
+  .empty {
+    margin: 0;
+    color: var(--vscode-descriptionForeground, inherit);
   }
   .name {
     color: var(--vscode-descriptionForeground, inherit);
