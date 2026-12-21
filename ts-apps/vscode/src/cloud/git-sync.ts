@@ -94,7 +94,7 @@ export interface GitApi<U extends GitUri = GitUri> {
   readonly onDidOpenRepository: GitEvent<GitRepository<U>>
   clone(
     uri: U,
-    options?: { parentPath?: U; postCloneAction?: 'none' }
+    options?: { parentPath?: U; postCloneAction?: 'none'; ref?: string }
   ): Promise<U | null>
   openRepository(root: U): Promise<GitRepository<U> | null>
   registerCredentialsProvider(provider: GitCredentialsProvider<U>): Disposable

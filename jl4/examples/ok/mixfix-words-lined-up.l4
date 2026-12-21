@@ -1,0 +1,37 @@
+-- A call can go on to later lines that start in line with where it starts,
+-- or right of it, whatever its words: a line can start with the word of a
+-- postfix or infix rule, in line with the input before it. In a LIST whose
+-- items each start a line, a line that starts where they do is the next
+-- item.
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+x `doubled` MEANS x TIMES 2
+
+`the total` MEANS
+    (1 PLUS 2)
+    `plus` 4
+
+`the doubled total` MEANS
+    `the total`
+    `doubled`
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`under a where` x MEANS y
+    WHERE
+        y MEANS
+            (x TIMES 3)
+            `plus` 1
+
+`both totals` MEANS LIST
+    `the total`
+    `the doubled total`
+
+#EVAL `the total`           -- 7
+#EVAL `the doubled total`   -- 14
+#EVAL `under a where` 2     -- 7
+#EVAL `both totals`         -- LIST 7, 14

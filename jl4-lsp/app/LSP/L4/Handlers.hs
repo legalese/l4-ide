@@ -81,6 +81,7 @@ import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Export.Document as ExportDoc
+import qualified L4.Ontology as Ontology
 import qualified L4.Export.Render as ExportRender
 import qualified L4.Nlg as Nlg
 
@@ -741,14 +742,21 @@ handlers evalConfig slots proofs recorder =
         liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.EvalAppMethodName) params ide $
           \evalParams tcRes recentViz -> do
             let vizConfig = Ladder.getVizConfig . (.vizState) $ recentViz
-            mEvalDeps <- liftIO $ runAction "l4/evalApp" ide $ use (AttachCallStack [vizConfig.moduleUri] GetLazyEvaluationDependencies) vizConfig.moduleUri
-            case mEvalDeps of
-              Nothing -> throwError $ TResponseError
+            -- A module whose imports did not all typecheck is not evaluated,
+            -- as a module with errors of its own is not ('evaluable'), and the
+            -- ladder is told why.
+            evalDeps <- liftIO $ runAction "l4/evalApp" ide $
+              use SuccessfulTypeCheck vizConfig.moduleUri >>= \case
+                Just tc | not (evaluable tc) -> pure (Left importsHaveErrors)
+                _ -> maybe (Left ("Failed to get evaluation dependencies for " <> (fromNormalizedUri vizConfig.moduleUri).getUri)) Right
+                  <$> use (AttachCallStack [vizConfig.moduleUri] GetLazyEvaluationDependencies) vizConfig.moduleUri
+            case evalDeps of
+              Left why -> throwError $ TResponseError
                 { _code = InR ErrorCodes_InvalidRequest
-                , _message = "Failed to get evaluation dependencies for " <> (fromNormalizedUri vizConfig.moduleUri).getUri
+                , _message = why
                 , _xdata = Nothing
                 }
-              Just (evalEnv, _) -> do
+              Right (evalEnv, _) -> do
                 result <- MkVizHandler $ evalApp evalConfig tcRes.entityInfo (evalEnv, tcRes.module') evalParams recentViz
                 logWith recorder Debug $
                   LogHandlingCustomRequest evalParams.verDocId._uri
@@ -803,8 +811,10 @@ handlers evalConfig slots proofs recorder =
                     , Ladder.prettyPrintVizError vizError
                     ]
 
-    -- The Wizard: the next questions for a rule, from the inputs given so far.
-    -- Planned from the current type check; nothing drawn is read or kept.
+    -- The Interview: the next questions for a rule, from the inputs given so far.
+    -- Planned from the current type check; nothing drawn is read or kept. A
+    -- module that is not evaluated gets no question ('askReply'): one with
+    -- errors of its own has no evaluation environment, and is refused here.
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.AskMethodName)) $ \ide params -> do
         let failed msg = Left TResponseError {_code = InR ErrorCodes_InvalidRequest, _message = msg, _xdata = Nothing}
         case Aeson.fromJSON params of
@@ -815,8 +825,8 @@ handlers evalConfig slots proofs recorder =
               (,) <$> use TypeCheck nuri <*> use (AttachCallStack [nuri] GetLazyEvaluationDependencies) nuri
             case (mTc, mDeps) of
               (Just tc, Just (evalEnv, _)) ->
-                liftIO $ either (failed . ("Could not ask: " <>)) Right <$>
-                  askedInputs evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
+                liftIO $ either failed Right <$>
+                  askReply evalConfig evalEnv askParams.srcPos askParams.fnName askParams.values askParams.answers tc
               _ -> pure (failed ("Failed to typecheck " <> getUri askParams.verDocId._uri))
 
     -- A rule's decision graph in a tab of its own: the rule a call drawn open
@@ -1144,6 +1154,27 @@ handlers evalConfig slots proofs recorder =
                     (planModule, planDeps) = Nlg.prepareModules Nothing tcResult.module' deps
                     plan = ExportDoc.buildPlan ExportDoc.defaultExportConfig planModule planDeps
                 pure $ Right $ Aeson.toJSON plan
+      -- The Ontology view: the file's types and the actors of its PARTY clauses,
+      -- with the files it imports. A file with errors still answers, with what
+      -- checked (@ok@ false), so the view can say so and keep its last picture.
+    , requestHandler (SMethod_CustomMethod (Proxy @Ladder.OntologyMethodName)) $ \_ide params -> do
+        case Aeson.fromJSON params of
+          Aeson.Error _ -> pure $ Left $ TResponseError
+            { _code = InR ErrorCodes_InvalidParams
+            , _message = "Failed to parse ontology params"
+            , _xdata = Nothing }
+          Aeson.Success (reqParams :: Ladder.OntologyParams) -> do
+            let nuri = toNormalizedUri reqParams.verDocId._uri
+            mTc <- liftIO $ runAction "l4/ontology" _ide $ use TypeCheck nuri
+            case mTc of
+              Nothing -> pure $ Left $ TResponseError
+                { _code = InR ErrorCodes_InvalidRequest
+                , _message = "No type check result available"
+                , _xdata = Nothing }
+              Just tcResult -> pure $ Right $ Aeson.object
+                [ "ok"       Aeson..= tcResult.success
+                , "ontology" Aeson..= Ontology.extractOntology (ontologyModules tcResult)
+                ]
       -- The analyses of `l4 verify`, `l4 coverage` and `l4 prove`, on the file
       -- as this server has it. Each is called on purpose, never on an edit:
       -- what it finds is a question about the rules, often about the text they

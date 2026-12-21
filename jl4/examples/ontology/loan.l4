@@ -1,0 +1,215 @@
+-- The loan contract of doc/courses/advanced/module-a3-contracts-examples.l4:
+-- the Ontology view's test of records, ONE OF types with fields, an actor
+-- type with a case no clause names, and one event in three clauses.
+
+--------------------------------------------------------------------------------
+-- SECTION 1: Type Definitions
+--------------------------------------------------------------------------------
+
+-- Money type with currency
+DECLARE Money
+    HAS `the amount` IS A NUMBER
+        `the currency` IS A STRING
+
+-- Currency constructors
+GIVEN n IS A NUMBER
+GIVETH A Money
+USD MEANS Money WITH `the amount` IS n, `the currency` IS "USD"
+
+GIVEN n IS A NUMBER
+GIVETH A Money
+SGD MEANS Money WITH `the amount` IS n, `the currency` IS "SGD"
+
+-- Person and Company types (basic definitions)
+DECLARE Person
+    HAS `the name` IS A STRING
+
+DECLARE Company
+    HAS `the name` IS A STRING
+
+-- Party types
+DECLARE Party IS ONE OF
+    `the borrower party` HAS `the borrower` IS A Borrower
+    `the lender party` HAS `the lender` IS A Lender
+
+-- Borrower can be individual or company
+DECLARE Borrower IS ONE OF
+    `individual borrower` HAS `the person` IS A Person
+    `corporate borrower` HAS `the company` IS A Company
+
+DECLARE Lender IS ONE OF
+    `individual lender` HAS `the person` IS A Person
+    `institutional lender` HAS `the company` IS A Company
+
+-- Payment record
+DECLARE Payment
+    HAS `the amount` IS A Money
+        `the due date` IS A NUMBER  -- Days from commencement
+
+-- Penalty terms
+DECLARE `Penalty Terms`
+    HAS `the penalty rate` IS A NUMBER
+        `the grace period` IS A NUMBER  -- in days
+
+--------------------------------------------------------------------------------
+-- SECTION 2: Loan Terms
+--------------------------------------------------------------------------------
+
+DECLARE `Loan Terms`
+    HAS `the principal` IS A Money
+        `the annual interest rate` IS A NUMBER
+        `the number of installments` IS A NUMBER
+        `the days until default` IS A NUMBER
+        `the penalty terms` IS A `Penalty Terms`
+
+-- Example loan
+`the example loan` MEANS `Loan Terms` WITH
+    `the principal`              IS USD 25000
+    `the annual interest rate`   IS 0.15             -- 15% annual interest
+    `the number of installments` IS 12               -- 12 monthly installments
+    `the days until default`     IS 30               -- Default after 30 days late
+    `the penalty terms`          IS `Penalty Terms` WITH
+                                      `the penalty rate` IS 0.05   -- 5% penalty
+                                      `the grace period` IS 10
+
+--------------------------------------------------------------------------------
+-- SECTION 3: Payment Calculations
+--------------------------------------------------------------------------------
+
+-- Monthly interest rate
+GIVEN terms IS A `Loan Terms`
+GIVETH A NUMBER
+`monthly rate` MEANS terms's `the annual interest rate` / 12
+
+-- Power function for calculations
+GIVEN base IS A NUMBER
+      exp IS A NUMBER
+GIVETH A NUMBER
+`power` MEANS
+    IF exp = 0
+    THEN 1
+    ELSE IF exp = 1
+         THEN base
+         ELSE base * `power` base (exp - 1)
+
+-- Monthly payment using amortization formula
+-- PMT = P × (r(1+r)^n) / ((1+r)^n - 1)
+GIVEN terms IS A `Loan Terms`
+GIVETH A Money
+`monthly payment amount` MEANS
+    Money WITH `the amount` IS payment, `the currency` IS terms's `the principal`'s `the currency`
+    WHERE
+        p MEANS terms's `the principal`'s `the amount`
+        r MEANS `monthly rate` terms
+        n MEANS terms's `the number of installments`
+        `the compound factor` MEANS `power` (1 + r) n
+        payment MEANS p * (r * `the compound factor`) / (`the compound factor` - 1)
+
+-- Placeholder functions for payment scheduling
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A Money
+`calculate next payment` MEANS `monthly payment amount` terms
+
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A NUMBER
+`calculate due date` MEANS 30  -- Simplified: 30 days between payments
+
+--------------------------------------------------------------------------------
+-- SECTION 4: Loan Contract Actions
+--------------------------------------------------------------------------------
+
+-- Actions for the loan contract
+DECLARE `Loan Action` IS ONE OF
+    `pay installment` HAS `the recipient` IS A Lender
+                          `the amount` IS A Money
+
+-- Validate payment amount
+GIVEN paid IS A Money
+      expected IS A Money
+GIVETH A BOOLEAN
+`is valid payment` MEANS
+    paid's `the currency` EQUALS expected's `the currency`
+    AND paid's `the amount` >= (expected's `the amount` - 0.05)  -- Allow small rounding
+
+--------------------------------------------------------------------------------
+-- SECTION 5: Recursive Payment Obligations
+--------------------------------------------------------------------------------
+
+-- Test borrower and lender for examples
+`Alice the borrower` MEANS `individual borrower` (Person WITH `the name` IS "Alice")
+`Bob the lender` MEANS `individual lender` (Person WITH `the name` IS "Bob")
+
+-- The recursive payment obligation
+GIVEN terms IS A `Loan Terms`
+      debtor IS A Borrower
+      creditor IS A Lender
+      outstanding IS A Money  -- Remaining balance
+GIVETH A DEONTIC Party `Loan Action`
+`payment obligation` MEANS
+    IF outstanding's `the amount` > 0
+    THEN
+        PARTY `the borrower party` debtor
+        MUST `pay installment` EXACTLY creditor
+                               `the amount paid` PROVIDED `the amount paid`'s `the amount` >= `the payment due`'s `the amount`
+        WITHIN `the next due date`
+        HENCE
+            -- Recursive call with reduced balance
+            `payment obligation` terms debtor creditor `the new outstanding balance`
+        LEST
+            -- Late: apply penalty
+            `late payment handling` terms debtor creditor outstanding
+    ELSE FULFILLED
+    WHERE
+        -- Calculate next payment
+        `the payment due` MEANS `calculate next payment` terms outstanding
+        `the next due date` MEANS `calculate due date` terms outstanding
+        -- After payment, reduce outstanding (simplified)
+        `the new outstanding balance` MEANS Money WITH
+            `the amount`   IS outstanding's `the amount` - `the payment due`'s `the amount`
+            `the currency` IS outstanding's `the currency`
+
+-- Late payment with penalty
+GIVEN terms IS A `Loan Terms`
+      debtor IS A Borrower
+      creditor IS A Lender
+      outstanding IS A Money
+GIVETH A DEONTIC Party `Loan Action`
+`late payment handling` MEANS
+    -- Grace period with penalty interest
+    PARTY `the borrower party` debtor
+    MUST `pay installment` EXACTLY creditor
+                           `the amount paid` PROVIDED `the amount paid`'s `the amount` >= `the payment with penalty`'s `the amount`
+    WITHIN (`the next due date` + terms's `the penalty terms`'s `the grace period`)
+    HENCE
+        -- Continue with remaining payments
+        `payment obligation` terms debtor creditor `the new outstanding balance`
+    LEST
+        -- Default: full balance due
+        `default handling` terms debtor creditor outstanding
+    WHERE
+        `the base payment` MEANS `calculate next payment` terms outstanding
+        `the penalty amount` MEANS `the base payment`'s `the amount` * terms's `the penalty terms`'s `the penalty rate`
+        `the payment with penalty` MEANS Money WITH
+            `the amount`   IS `the base payment`'s `the amount` + `the penalty amount`
+            `the currency` IS `the base payment`'s `the currency`
+        `the next due date` MEANS `calculate due date` terms outstanding
+        `the new outstanding balance` MEANS Money WITH
+            `the amount`   IS outstanding's `the amount` - `the payment with penalty`'s `the amount`
+            `the currency` IS outstanding's `the currency`
+
+-- Default: Full balance due
+GIVEN terms IS A `Loan Terms`
+      debtor IS A Borrower
+      creditor IS A Lender
+      outstanding IS A Money
+GIVETH A DEONTIC Party `Loan Action`
+`default handling` MEANS
+    PARTY `the borrower party` debtor
+    MUST `pay installment` EXACTLY creditor
+                           EXACTLY outstanding  -- Full balance required
+    WITHIN terms's `the days until default`
+    HENCE FULFILLED
+    LEST BREACH BY (`the borrower party` debtor) BECAUSE "loan default"
+

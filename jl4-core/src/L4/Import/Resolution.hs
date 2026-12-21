@@ -48,7 +48,9 @@ module L4.Import.Resolution
   , ImportResolutionError(..)
     -- * Type Checking with Dependencies
   , typecheckWithDependencies
+  , typecheckWithDependenciesKnowing
   , typecheckWithDependenciesLocated
+  , typecheckWithDependenciesKnowingLocated
   , TypeCheckWithDepsResult(..)
   ) where
 
@@ -56,12 +58,14 @@ import Base
 import qualified Base.Text as Text
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import Control.Applicative ((<|>))
 
 import L4.Annotation (emptyAnno, rangeOf)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
-import L4.Lexer (PError(..), PosToken, execLexer)
+import L4.Lexer (PError(..))
 import L4.Syntax
-import L4.Parser (buildMixfixHintRegistry, execProgramParserForMixfixHints, execProgramParserForTokensWithHints)
+import L4.Parser (execProgramParser)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (doCheckProgramWithDependencies, initialCheckState, initialCheckEnv, applyFinalSubstitution)
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap)
@@ -155,7 +159,11 @@ data ResolvedImport = ResolvedImport
 
 -- | Errors that can occur during import resolution.
 data ImportResolutionError
-  = ModuleNotFound Text [Text]  -- ^ Module name, list of places searched
+  = ModuleNotFound Text [Text] [Text]
+    -- ^ Module name, list of places searched, and the modules whose
+    -- resolution was in progress when it was missed: each one's import of
+    -- this name led here, so importing any of them would be a cycle, and the
+    -- not-found hint never offers one (smucclaw/l4-ide#1080)
   | ParseError Text [Text]      -- ^ Module name, parse error messages
   | CyclicImport [Text]         -- ^ Cycle of module names
   deriving stock (Eq, Show, Generic)
@@ -200,31 +208,27 @@ resolveImports lookupModule inProgress resolved (modName : rest)
       mSource <- lookupModule modName
       case mSource of
         Nothing -> 
-          pure $ Left $ ModuleNotFound modName ["embedded libraries", "project VFS"]
+          pure $ Left $ ModuleNotFound modName ["embedded libraries", "project VFS"] (toList inProgress)
         
         Just source -> do
           let uri = moduleNameToProjectUri modName
           
           -- Parse the module
-          case firstParse uri source of
+          case execProgramParser uri source of
             Left parseErrors ->
               pure $ Left $ ParseError modName $ map (.message) (toList parseErrors)
             
-            Right parsedFirst@(_, firstModule) -> do
+            Right (parsed, _warnings) -> do
               -- Extract and resolve transitive imports first
               -- Add this module to inProgress while resolving its imports
-              let transitiveImports = extractImportNames firstModule
+              let transitiveImports = extractImportNames parsed
                   newInProgress = Set.insert modName inProgress
               
               transitiveResult <- resolveImports lookupModule newInProgress resolved transitiveImports
               
               case transitiveResult of
                 Left err -> pure $ Left err
-                Right transitiveResolved ->
-                  case parseWithImportedForms transitiveResolved uri source parsedFirst of
-                    Left parseErrors ->
-                      pure $ Left $ ParseError modName $ map (.message) (toList parseErrors)
-                    Right (parsed, _warnings) -> do
+                Right transitiveResolved -> do
                       -- Type-check this module with its dependencies
                       let (depState, depEnv) = combineResolvedImports uri transitiveResolved
                           updatedParsed = updateModuleImports transitiveResolved parsed
@@ -292,14 +296,15 @@ data TypeCheckWithDepsResult = TypeCheckWithDepsResult
 -- | Type-check a module with its dependencies.
 --
 -- This is the main entry point for type-checking with import resolution.
+-- A not-found error from it never names another module; a host that can say
+-- which modules exist uses 'typecheckWithDependenciesKnowing' instead.
 typecheckWithDependencies
   :: forall m. Monad m
   => ModuleLookup m     -- ^ How to find module sources
   -> NormalizedUri      -- ^ URI of the main module
   -> Text               -- ^ Source code of the main module
   -> m (Either [Text] TypeCheckWithDepsResult)
-typecheckWithDependencies lookupModule uri source =
-  either (Left . snd) Right <$> typecheckWithDependenciesLocated lookupModule uri source
+typecheckWithDependencies = typecheckWithDependenciesKnowing [] Nothing
 
 -- | 'typecheckWithDependencies', where an import error also carries the range
 -- of the main module's @IMPORT@ it belongs to, when that is known: the
@@ -310,16 +315,64 @@ typecheckWithDependenciesLocated
   -> NormalizedUri      -- ^ URI of the main module
   -> Text               -- ^ Source code of the main module
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
-typecheckWithDependenciesLocated lookupModule uri source = do
+typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated [] Nothing
+
+-- | 'typecheckWithDependencies', told every module name the host can see. When
+-- an import is not found and one of those names differs from it only in capital
+-- letters, the error says so, on a line of its own after the usual one
+-- (smucclaw/l4-ide#1080). The command line, the editor, the REPL and the web
+-- playground show it in the error; jl4-service puts it in the @hint@ field of
+-- its operator's log line instead, which the deploying client does not see. The
+-- lookup itself is unchanged: a name is found only under its exact spelling, as
+-- it always was here.
+--
+-- A module whose resolution is in progress is never offered, because
+-- importing it would be a cycle; the module being checked is not among them,
+-- so a host leaves its name out of @knownNames@ itself (as
+-- 'L4.API.VirtualFS.checkWithImportsAndUri' and
+-- 'L4.API.VirtualFS.checkWithImportsLocated' do). The editor and the command
+-- line leave out only the importing file.
+--
+-- When the module being checked writes its own name under other capitals
+-- (@Foo@ writing @IMPORT foo@) and no other name is near, the line is
+-- 'selfImportHint' instead, which says so and that a module cannot import
+-- itself. Not for the same shape in a module further down: the error names
+-- no file, so its "this file" would point at the module being checked.
+typecheckWithDependenciesKnowing
+  :: forall m. Monad m
+  => [Text]             -- ^ Every module name the host can see, for the hint
+  -> Maybe Text         -- ^ The name of the module being checked, if it has one
+  -> ModuleLookup m     -- ^ How to find module sources
+  -> NormalizedUri      -- ^ URI of the main module
+  -> Text               -- ^ Source code of the main module
+  -> m (Either [Text] TypeCheckWithDepsResult)
+typecheckWithDependenciesKnowing knownNames ownName lookupModule uri source =
+  either (Left . snd) Right <$> typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri source
+
+-- | The worker behind the three above: 'typecheckWithDependenciesKnowing'
+-- (the case hint, smucclaw/l4-ide#1080), where an import error also carries
+-- the range of the main module's @IMPORT@ it belongs to, as
+-- 'typecheckWithDependenciesLocated' says. Each of the others is this one
+-- told less or reporting less, so no entry point can miss the hint or the
+-- range by calling another.
+typecheckWithDependenciesKnowingLocated
+  :: forall m. Monad m
+  => [Text]             -- ^ Every module name the host can see, for the hint
+  -> Maybe Text         -- ^ The name of the module being checked, if it has one
+  -> ModuleLookup m     -- ^ How to find module sources
+  -> NormalizedUri      -- ^ URI of the main module
+  -> Text               -- ^ Source code of the main module
+  -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
+typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri source = do
   -- Parse the main module
-  case firstParse uri source of
+  case execProgramParser uri source of
     Left parseErrors ->
       pure $ Left (Nothing, map (.message) (toList parseErrors))
     
-    Right parsedFirst@(_, firstModule) -> do
+    Right (parsed, annotationWarnings) -> do
       -- Extract and resolve imports
-      let importNames = extractImportNames firstModule
-          importRanges = foldTopDecls importRange firstModule
+      let importNames = extractImportNames parsed
+          importRanges = foldTopDecls importRange parsed
           importRange = \case
             Import _ (MkImport a n _) -> [(rawNameToText (rawName n), rangeOf a)]
             _ -> []
@@ -330,18 +383,25 @@ typecheckWithDependenciesLocated lookupModule uri source = do
       importResult <- resolveImports lookupModule Set.empty Map.empty importNames
       
       case importResult of
-        Left (ModuleNotFound modName searched) ->
-          pure $ Left (rangeOfImportOf [modName], ["Module not found: " <> modName <> " (searched: " <> Text.intercalate ", " searched <> ")"])
+        Left (ModuleNotFound modName searched importing) ->
+          let reachable = filter (`notElem` importing) knownNames
+              -- The capitals line, or the line for the file whose name is the
+              -- module's own, then the line for a file that no IMPORT can reach.
+              hints = toList (caseVariantHint modName reachable
+                                <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                        <> toList (wrongEndingHint modName reachable)
+          in pure $ Left
+            ( rangeOfImportOf [modName]
+            , [ "Module not found: " <> modName <> " (searched: " <> Text.intercalate ", " searched <> ")"
+                  <> foldMap ("\n" <>) hints
+              ]
+            )
         Left (ParseError modName errs) ->
           pure $ Left (rangeOfImportOf [modName], ("Parse error in " <> modName <> ":") : errs)
         Left (CyclicImport cycleModules) ->
           pure $ Left (rangeOfImportOf cycleModules, ["Cyclic import detected: " <> Text.intercalate " -> " cycleModules])
         
-        Right resolvedImports ->
-          case parseWithImportedForms resolvedImports uri source parsedFirst of
-            Left parseErrors ->
-              pure $ Left (Nothing, map (.message) (toList parseErrors))
-            Right (parsed, annotationWarnings) -> do
+        Right resolvedImports -> do
               -- Combine environments from imports
               let (initState, initEnv) = combineResolvedImports uri resolvedImports
                   updatedParsed = updateModuleImports resolvedImports parsed
@@ -376,25 +436,6 @@ typecheckWithDependenciesLocated lookupModule uri source = do
 -- ----------------------------------------------------------------------------
 -- Internal Helpers
 -- ----------------------------------------------------------------------------
-
--- | A module's first parse, which its imports and its rules' forms are read
--- from before the parser knows any forms ('execProgramParserForMixfixHints'),
--- and the module's tokens.
-firstParse :: NormalizedUri -> Text -> Either (NonEmpty PError) ([PosToken], Module Name)
-firstParse uri source = do
-  ts <- execLexer uri source
-  (ts,) <$> execProgramParserForMixfixHints uri source ts
-
--- | A module parsed with the forms of its own rules and of the rules of every
--- module it imports, as the language server parses it (its
--- @GetMixfixRegistry@ rule). A call to an imported rule then parses here as it
--- does there: a parser that knows some forms takes only their words as
--- keywords, so without the imported ones it would not.
-parseWithImportedForms :: [ResolvedImport] -> NormalizedUri -> Text -> ([PosToken], Module Name) -> Either (NonEmpty PError) (Module Name, [Resolve.Warning])
-parseWithImportedForms imports uri source (ts, firstModule) =
-  execProgramParserForTokensWithHints hints uri source ts
-  where
-    hints = buildMixfixHintRegistry firstModule <> foldMap (buildMixfixHintRegistry . (.riParsed)) imports
 
 -- | Combine resolved imports into initial CheckState and CheckEnv.
 combineResolvedImports :: NormalizedUri -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)

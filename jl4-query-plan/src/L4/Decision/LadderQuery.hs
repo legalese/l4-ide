@@ -10,10 +10,13 @@ module L4.Decision.LadderQuery (
   plannedAtomIds,
   cachedDecisionQueryFromLadder,
   cachedDecisionQueryWithLadderAtomIds,
+  cachedDecisionQueryForValue,
 ) where
 
 import Data.IntMap.Strict (IntMap)
+import qualified Data.IntMap.Strict as IntMap
 import Data.IntSet (IntSet)
+import qualified Data.IntSet as IntSet
 import qualified Data.List as List
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -230,18 +233,49 @@ withStops f stops =
 -- | The query plan's cache of a ladder: its formula compiled, the atoms'
 -- labels and inputs, its CONSIDERs, and where evaluation can stop.
 cachedDecisionQueryFromLadder :: IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> CachedDecisionQuery
-cachedDecisionQueryFromLadder body deps inputRefs =
+cachedDecisionQueryFromLadder = cachedWithOrder id
+
+-- | 'cachedDecisionQueryFromLadder', its variables in this order.
+cachedWithOrder :: ([Int] -> [Int]) -> IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> CachedDecisionQuery
+cachedWithOrder reorder body deps inputRefs =
   let (boolExpr, labels, order) = ladderBoolExpr body
       stops = zip (map stopVar [0 ..]) (ladderStops body)
    in CachedDecisionQuery
         { varLabelByUnique = labels
         , varDepsByUnique = deps
         , varInputRefsByUnique = fmap (Set.map (\ref -> QP.MkInputRef ref.rootUnique ref.path)) inputRefs
-        , compiled = BDQ.compileDecisionQuery (order <> map fst stops) (withStops boolExpr [(v, c) | (v, (_, c)) <- stops])
+        , compiled = BDQ.compileDecisionQuery (reorder order <> map fst stops) (withStops boolExpr [(v, c) | (v, (_, c)) <- stops])
         , choiceGroups = ladderChoiceGroups body
         , drawnAtomIds = mempty
         , stops = Map.fromList [(v, stop) | (v, (stop, _)) <- stops]
+        , outcomes = Set.empty
+        , givenOnly = Set.empty
+        , implies = IntMap.empty
         }
+
+-- | The query plan's cache of a rule that works out a value, drawn as whether
+-- it is worked out ('Ladder.valueLadderByName'): its outcomes, which no
+-- question asks and which come last in the BDD's order, under the choices
+-- that lead to them; the atoms that say an input is given, answered yes
+-- only; and for each other atom, those it answers when asked, for asking a
+-- condition asks for what it reads (@asks@, each atom's inputs to the field).
+cachedDecisionQueryForValue :: IRExpr -> IntMap IntSet -> IntMap (Set Ladder.InputRef) -> IntSet -> IntMap Ladder.InputRef -> IntMap (Set Ladder.InputRef) -> CachedDecisionQuery
+cachedDecisionQueryForValue body deps inputRefs outcomes givens asks =
+  (cachedWithOrder lastOutcomes body deps inputRefs)
+    { outcomes = Set.fromList (IntSet.toList outcomes)
+    , givenOnly = Set.fromList (IntMap.keys givens)
+    , implies = IntMap.filter (not . null) (IntMap.mapWithKey answered asks)
+    }
+ where
+  lastOutcomes order = filter (`IntSet.notMember` outcomes) order <> filter (`IntSet.member` outcomes) order
+  -- an atom's input given whole gives every field of it
+  answered u refs
+    | IntMap.member u givens = []
+    | otherwise =
+        [ g
+        | (g, r) <- IntMap.toList givens
+        , any (\p -> p.rootUnique == r.rootUnique && p.path `List.isPrefixOf` r.path) (Set.toList refs)
+        ]
 
 -- | 'cachedDecisionQueryFromLadder', whose atoms keep the atomIds the ladder
 -- gives them, for a client that draws the ladder in a call of its own and

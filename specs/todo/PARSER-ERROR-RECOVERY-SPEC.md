@@ -122,14 +122,9 @@ Two limits keep the output honest:
 - _`GIVEN` and `GIVETH` split from their definition._ A `GIVEN` block is several lines at column 1 and one declaration. An error in the `GIVEN` resynchronises at `GIVETH`, which is then a signature with no definition problem of its own, so it stays quiet.
 - _A resolved name with no definition._ Parsing does not resolve names, so a broken declaration leaves no "undefined name" errors behind: a file with a syntax error is never type-checked. This is why declaration-level recovery is much safer in the parser than it would be in the checker.
 
-**Mixfix hints.** `GetMixfixRegistry` returns an empty registry when the hint-free first parse fails, and `GetParsedAst` then parses with no hints. Today that cannot matter, because the first parse stops at the same place. With recovery the parser keeps going, so a later declaration that needs a hint from this module or an import could report a false error. Options, best first:
+**Mixfix calls.** The parser reads no rule and no import: it leaves the items of a call in a row for the type checker to read ([MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md](../done/MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md)). So recovery cannot make a later declaration parse differently, whatever failed before it.
 
-1. Build the registry from the tokens or from the declarations parsed so far, even when the parse failed.
-2. If the registry is empty because the first parse failed, report only errors in declarations that use no mixfix form.
-
-This has to be settled before the feature ships. The fixtures below include this case.
-
-**Import edges.** `GetImportEdges` also reads the first parse and returns no edges when it fails. That behaviour stays: a file with a syntax error has no edges. It does not get worse.
+**Import edges.** `GetImportEdges` reads the parse and returns no edges when it fails. That behaviour stays: a file with a syntax error has no edges. It does not get worse.
 
 **Nested constructs that rely on failure.** `try` around alternatives such as `decidePatternMatch`, and the `clauseMemo` state, assume that failure backtracks. Recovery sits only at the section level, outside all of them, so they are not affected. `PState` (`nlgs`, `refs`, `comments`) is rolled back with a failed branch and must remain consistent for the declarations that parsed.
 

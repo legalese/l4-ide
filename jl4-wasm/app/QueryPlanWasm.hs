@@ -1,7 +1,7 @@
 {-# LANGUAGE CPP #-}
 -- | Query plan computation for WASM: the JavaScript export of the web
 -- editor's query planner, 'L4.Decision.EditorQueryPlan.l4QueryPlan', and of
--- its Wizard, 'L4.Decision.EditorQueryPlan.l4Ask'.
+-- its Interview, 'L4.Decision.EditorQueryPlan.l4Ask'.
 module QueryPlanWasm (l4QueryPlan, l4Ask) where
 
 import L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask)
@@ -29,7 +29,7 @@ js_l4_query_plan source uri functionName bindingsJson =
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString bindingsJson)
 
--- | The Wizard: the next question for a rule, given the values of its inputs (a
+-- | The Interview: the next question for a rule, given the values of its inputs (a
 -- JSON object by name) and the answers to boxes (a JSON object by atomId).
 foreign export javascript "l4_ask"
   js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
