@@ -1,0 +1,14 @@
+-- A prohibition that continues with HENCE and LEST, and a word chosen for it.
+-- What leads into them is read from the modal, which is still a prohibition
+-- whatever word is printed for it: "If that is not done," and "If that is done,".
+@modals must-not="shall not"
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF `keep a pet`, `return the deposit`
+
+GIVETH A DEONTIC Party Act
+`the pet ban` MEANS
+  PARTY Tenant SHANT `keep a pet` WITHIN 30
+  HENCE PARTY Landlord MUST `return the deposit` WITHIN 7
+  LEST BREACH BY Tenant

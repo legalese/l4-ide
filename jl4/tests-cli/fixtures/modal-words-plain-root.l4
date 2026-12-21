@@ -1,0 +1,9 @@
+-- Chooses nothing, and imports a library that does. It prints the default words.
+IMPORT prelude
+IMPORT `modal-words-lib`
+
+GIVETH A DEONTIC Party Act
+`the root duty` MEANS
+  PARTY Landlord MAY `enter the flat` WITHIN 3
+  HENCE `the library duty`
+  LEST FULFILLED

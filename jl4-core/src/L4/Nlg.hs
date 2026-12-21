@@ -8,6 +8,7 @@ module L4.Nlg (
   simpleLinearizerIn,
   linearizeDirectives,
   linearizeDirectivesIn,
+  linearizeDirectivesWith,
   selectLanguage,
   NlgSite (..),
   decideNlg,
@@ -67,7 +68,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import L4.Annotation
-import L4.Lexer (LangTag, PosToken, isNlgEscapable, langMatchRank)
+import L4.Lexer (LangTag, ModalSlot (..), ModalWords, PosToken, chosenModalWord, isNlgEscapable, langMatchRank, noModalWords)
 import L4.Syntax
 import L4.Utils.Ratio (prettyRatio)
 import L4.Desugar
@@ -86,6 +87,16 @@ deonticModalText = \case
   DMustNot -> "must not"
   DDo      -> "do"
 
+-- | The slot of a module's @\@modals@ setting that chooses the word for a modal.
+-- @DO@ is the @shall@ slot: that is the word @l4 render@ prints for it, and a
+-- module that chooses "will" for it chooses it here too.
+deonticModalSlot :: DeonticModal -> ModalSlot
+deonticModalSlot = \case
+  DMust    -> SlotMust
+  DMay     -> SlotMay
+  DMustNot -> SlotMustNot
+  DDo      -> SlotShall
+
 -- TODO: I would like to be able to attach meta information and
 -- to be able to tell apart variables, parameters and global definitions.
 -- So, perhaps we rather want a 'Doc' type?
@@ -98,6 +109,10 @@ data LinToken = MkLinToken
 
 data LinType
   = LinText
+  | LinModal !ModalSlot
+    -- ^ The word for a modal. It is a frame word, and is read as one everywhere
+    -- ('isFrameLike') unless the module chose a word for its slot, which
+    -- 'withModalWords' puts in its place as the author's own text.
   | LinFrame
     -- ^ A word the LINEARIZER supplies rather than the author: "is equal to",
     -- "with", "not". Only these are looked up in a phrasebook ('localize');
@@ -128,7 +143,31 @@ simpleLinearizer = renderLinTree . linearize
 -- With 'Nothing', or a language that has no phrasebook, the text is exactly
 -- 'simpleLinearizer''s and the set is empty.
 simpleLinearizerIn :: Linearize a => Maybe LangTag -> a -> (Text, Set.Set Text)
-simpleLinearizerIn mlang a = first renderLinTree (localizeIn mlang (linearize a))
+simpleLinearizerIn = simpleLinearizerWith noModalWords
+
+-- | 'simpleLinearizerIn' with the words the module chose for its modals
+-- ('withModalWords'). With 'noModalWords' it is 'simpleLinearizerIn'.
+simpleLinearizerWith :: Linearize a => ModalWords -> Maybe LangTag -> a -> (Text, Set.Set Text)
+simpleLinearizerWith ws mlang a = first renderLinTree (localizeIn mlang (withModalWords ws (linearize a)))
+
+-- | Whether a token is a word of the linearizer's own, and so one a phrasebook
+-- may translate: a frame word, or the word for a modal.
+isFrameLike :: LinType -> Bool
+isFrameLike = \case
+  LinFrame   -> True
+  LinModal _ -> True
+  _          -> False
+
+-- | Put the module's chosen word in place of the word for each modal it chose
+-- one for. The chosen word is the author's own text, so a phrasebook does not
+-- translate it; a modal it chose nothing for stays a frame word, and prints as
+-- before. 'noModalWords' leaves the tree as it was.
+withModalWords :: ModalWords -> LinTree -> LinTree
+withModalWords ws (MkLinTree toks) = MkLinTree (map choose toks)
+ where
+  choose t = case t.type' of
+    LinModal slot | Just w <- chosenModalWord slot ws -> t { type' = LinText, payload = w }
+    _ -> t
 
 -- | 'simpleLinearizer' with its frame words marked, for text that is kept and put
 -- into a language later. @l4 render@ builds its sentences before a writer sees
@@ -333,6 +372,7 @@ renderTokens onFrame tree =
       LinVar -> "`" <> t.payload <> "`"
       LinText -> t.payload
       LinFrame -> onFrame t.payload
+      LinModal _ -> onFrame t.payload
   in
     case tree.tokens of
       [] -> ""
@@ -388,8 +428,8 @@ localize pb (MkLinTree toks0) = first MkLinTree (go toks0)
       []         -> bimap (w :) (if Text.any isLetter w then Set.insert w else id)
                           (translate ws')
 
-  isFrameWord t = t.type' == LinFrame && Text.any isLetter t.payload
-  isSpaceTok t  = t.type' `elem` [LinText, LinFrame] && not (Text.null t.payload)
+  isFrameWord t = isFrameLike t.type' && Text.any isLetter t.payload
+  isSpaceTok t  = (t.type' == LinText || isFrameLike t.type') && not (Text.null t.payload)
                   && Text.all (== ' ') t.payload
   frameTok w    = MkLinToken { payload = w, type' = LinFrame }
   spaceTok      = MkLinToken { payload = " ", type' = LinText }
@@ -690,9 +730,16 @@ linearizeDirectives mlang mod'' deps'' = fst (linearizeDirectivesIn mlang mod'' 
 -- words, plus the "with", "and" and "where" of the calls themselves, and those
 -- are all in every phrasebook, so the two sets of misses are equal.
 linearizeDirectivesIn :: Maybe LangTag -> Module Resolved -> [Module Resolved] -> ([Text], Set.Set Text)
-linearizeDirectivesIn mlang mod'' deps'' =
-  ( fmap (fst . simpleLinearizerIn mlang . substituteNlgDirectiveIn mlang heralds . spliceLeadIns mlang heralds leadIns) directives
-  , foldMap (snd . simpleLinearizerIn mlang) directives
+linearizeDirectivesIn = linearizeDirectivesWith noModalWords
+
+-- | 'linearizeDirectivesIn' with the words the module being read chose for its
+-- modals (@\@modals@; 'L4.Parser.declaredModalWords' of ITS tokens). The caller
+-- gives the words of the root module only: a line in an imported one is not
+-- passed, so it cannot change what the root prints.
+linearizeDirectivesWith :: ModalWords -> Maybe LangTag -> Module Resolved -> [Module Resolved] -> ([Text], Set.Set Text)
+linearizeDirectivesWith ws mlang mod'' deps'' =
+  ( fmap (fst . simpleLinearizerWith ws mlang . substituteNlgDirectiveIn mlang heralds . spliceLeadIns ws mlang heralds leadIns) directives
+  , foldMap (snd . simpleLinearizerWith ws mlang) directives
   )
  where
   (mod', deps') = prepareModules mlang mod'' deps''
@@ -754,8 +801,8 @@ leadInRules mods = Map.fromList
 -- the rule's name ('splicingCall'), as does a call inside the lead-in's own
 -- clauses. A rule with inputs is not expanded: a call to one reads as the rule's
 -- name with its inputs, wherever it is.
-spliceLeadIns :: Maybe LangTag -> NlgFnInfo -> Map.Map Unique (Nlg, Expr Resolved) -> Directive Resolved -> Directive Resolved
-spliceLeadIns mlang info leadIns
+spliceLeadIns :: ModalWords -> Maybe LangTag -> NlgFnInfo -> Map.Map Unique (Nlg, Expr Resolved) -> Directive Resolved -> Directive Resolved
+spliceLeadIns ws mlang info leadIns
   | Map.null leadIns = id
   | otherwise        = over (gplate @(Expr Resolved)) step
  where
@@ -765,7 +812,7 @@ spliceLeadIns mlang info leadIns
           -- Its words are a sentence like any other, so a slot that names a
           -- constant reads its wording.
           let lead    = renderNlgWithIn mlang (constantSlotsInside info (Set.singleton (getUnique n)) nlg) nlg
-              clauses = fst (simpleLinearizerIn mlang (substituteNlgCallsIn mlang (apart mlang info [body]) body))
+              clauses = fst (simpleLinearizerWith ws mlang (substituteNlgCallsIn mlang (apart mlang info [body]) body))
           in Inert ann (lead <> " " <> clauses) InertCtxNone
     e -> e
 
@@ -1043,7 +1090,7 @@ instance Linearize (Expr Resolved) where
       in hcat $ foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) said <> lastWords
     Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline mjoin mfollowup mlest) -> hcat $
       linSubject subj
-      <> [ frame (deonticModalText modal)
+      <> [ modalWord modal
          , lin rule
          ]
       <> maybe [] (\ provided -> [ frame "provided that", lin provided ]) mprovided
@@ -1483,6 +1530,16 @@ frame t = MkLinTree
   [ MkLinToken
     { type' = LinFrame
     , payload = t
+    }
+  ]
+
+-- | The word for a modal: a frame word that the module may have chosen another
+-- word for ('withModalWords').
+modalWord :: DeonticModal -> LinTree
+modalWord modal = MkLinTree
+  [ MkLinToken
+    { type' = LinModal (deonticModalSlot modal)
+    , payload = deonticModalText modal
     }
   ]
 

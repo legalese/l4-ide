@@ -328,7 +328,7 @@ The other is a file written for a newer version of L4 that has an annotation thi
 That file still opens, checks and is highlighted in the older version, which reads past what it does not know.
 An annotation that changes what a rule means is not applied by a version that does not know it, so the warning is the only sign that it was left out.
 
-The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
+The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@modals`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
 
 - **What counts as a name.** A letter, then letters, digits and underscores, with hyphens between them, as in `@ref-src`. An `@` followed by anything else, a space or a digit or a symbol, is still an error.
 - **A name that begins with a known annotation's is that annotation.** `@exports default x` is `@export` followed by the text `s default x`, and `@descr` is `@desc` followed by `r`, as they always have been. They are not unknown, so they are not warned about, and the stray text is the annotation's own: `@exports` publishes nothing, because the first word of an export's text must be `export`. The lexer ignores only a name it used to refuse.
@@ -562,6 +562,7 @@ It also appears in types (`LIST OF NUMBER`, `Box OF NUMBER`), in enumerations (`
 ## Related pages
 
 - [@nlg](nlg.md): a definition's wording, in one language or several
+- [Modal words](modals.md): the words a module prints for must, must not, may and shall
 - [Glossary](../GLOSSARY.md): every keyword, with links
 - [Functions](../functions/README.md)
 - [Operators](../operators/README.md)

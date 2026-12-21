@@ -1,0 +1,41 @@
+-- Four rules, one for each modal the text renderer prints: must, may, must not
+-- and shall. This file says nothing about the printed words, so it prints the
+-- default ones. Its twin, modal-words-chosen.l4, differs only by the one line
+-- that chooses them.
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+
+DECLARE Act IS ONE OF
+  `pay the rent`
+  `enter the flat`
+  `keep a pet`
+  `post a notice`
+
+GIVETH A DEONTIC Party Act
+`the rent duty` MEANS
+  PARTY Tenant MUST `pay the rent` WITHIN 7
+  HENCE FULFILLED
+  LEST PARTY Landlord MAY `post a notice`
+
+GIVETH A DEONTIC Party Act
+`the entry permission` MEANS
+  PARTY Landlord MAY `enter the flat` WITHIN 14
+  HENCE PARTY Tenant MUST `pay the rent` WITHIN 3
+  LEST FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the pet ban` MEANS
+  PARTY Tenant SHANT `keep a pet`
+
+GIVETH A DEONTIC Party Act
+`the notice duty` MEANS
+  PARTY Landlord DO `post a notice` WITHIN 5
+  HENCE FULFILLED
+  LEST BREACH BY Landlord
+
+-- A directive for each modal, so that `l4 nlg` has something to print.
+#EVAL PARTY Tenant MUST `pay the rent`
+#EVAL PARTY Landlord MAY `enter the flat`
+#EVAL PARTY Tenant SHANT `keep a pet`
+#EVAL PARTY Landlord DO `post a notice`
