@@ -287,7 +287,7 @@ In that case it lists each rule with the line it is defined on, because two sect
 - **An act by a party the list cannot work out is not tried.**
   A rule can take its party as an input (`PARTY borrower`).
   The list works the party out as the contract does when an event arrives, and lists each act under that party (`alice does repay`), where **Owed now** keeps the rule's words (`borrower MUST repay`).
-  It does not try the act when the party is a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
+  It does not try the act when the party is, or holds, a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.

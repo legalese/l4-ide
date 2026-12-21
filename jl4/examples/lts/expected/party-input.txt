@@ -357,3 +357,54 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
 
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`meeting repayment` OF (Meeting OF "kickoff", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), "Asia/Singapore")) — before anything has happened, the clock stands at 0 (the #TRACE on line 264)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Meeting OF "kickoff", (2000-01-01T09:00:00+0800) is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - who does repay OF 5 — the party holds a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`tool repayment` OF (Tool OF "doubler", double) — before anything has happened, the clock stands at 0 (the #TRACE on line 267)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Tool OF "doubler", <function> is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - who does repay OF 5 — the party holds a function, so the list cannot build an act by it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`stamp repayment` OF (Stamp OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_SERIAL OF 1)) — before anything has happened, the clock stands at 0 (the #TRACE on line 270)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0) does repay OF 5 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0) is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting

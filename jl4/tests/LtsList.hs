@@ -208,7 +208,7 @@ spec = do
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
           at i = txts !! i
-      length txts `shouldBe` 21
+      length txts `shouldBe` 24
       -- most traces list the act of the party as what discharges the contract,
       -- under the party the breach beside it names, and not under the input
       let discharging =
@@ -227,6 +227,7 @@ spec = do
             , (18, "alice does repay OF 1000 now (at 0) → fulfilled")
             , (19, "bank does repay OF 5 now (at 0) → fulfilled")
             , (20, "alice does repay OF 5 now (at 0) → fulfilled")
+            , (23, "Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0) does repay OF 5 now (at 0) → fulfilled")
             ]
       forM_ discharging \ (i, actor) -> do
         at i `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
@@ -256,6 +257,8 @@ spec = do
             , (15, "the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it")
             , (16, "the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it")
             , (17, "the party is a function, so the list cannot build an act by it")
+            , (21, "the party holds a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it")
+            , (22, "the party holds a function, so the list cannot build an act by it")
             ]
       forM_ untried \ (i, why) -> do
         at i `shouldSatisfy` has "What could not be tried:"

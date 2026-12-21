@@ -118,7 +118,7 @@ import qualified Base.Text as Text
 import qualified Optics
 
 import Data.Time.Calendar (toGregorian)
-import Data.Time.LocalTime (TimeOfDay (..))
+import Data.Time.LocalTime (TimeOfDay (..), timeOfDayToTime)
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy
@@ -601,34 +601,40 @@ noWrittenForm :: NF -> Text
 noWrittenForm nf' = "the party " <> fromMaybe "has no written form" (unwritable nf') <> ", so the list cannot build an act by it"
 
 -- | The first part of a normal form that 'reifyValue' cannot spell and that
--- this names, said as a predicate of the party. 'Nothing' when every part can
--- be spelled, and when a part cannot be but is of a kind that this does not
--- name (a breach, say); 'noWrittenForm' then says no more than that it has no
--- written form.
+-- this names, said as a predicate of the party: that the party /is/ it, when
+-- the party as a whole is, and that it /holds/ it when only a part of it is (a
+-- record with a function in a field). 'Nothing' when every part can be
+-- spelled, and when a part cannot be but is of a kind that this does not name
+-- (a breach, say); 'noWrittenForm' then says no more than that the party has
+-- no written form.
 unwritable :: NF -> Maybe Text
-unwritable = \ case
-  Omitted -> Just ("is nested more than " <> Text.pack (show maximumStackSize) <> " levels deep, which the list does not write out")
-  MkNF v -> case v of
-    ValNumber _ -> Nothing
-    ValString _ -> Nothing
-    ValNil -> Nothing
-    ValDate _ -> Nothing
-    ValTime _ -> Nothing
-    ValUnappliedConstructor _ -> Nothing
-    ValCons x xs -> firstOf [x, xs]
-    ValConstructor _ args -> firstOf args
-    ValDateTime {} -> Just "is a date with a time and a time zone, which the list does not write out"
-    ValAssumed _ -> Just "is an assumed term, which stands for no value"
-    ValClosure {} -> Just "is a function"
-    ValNullaryBuiltinFun _ -> Just "is a function"
-    ValUnaryBuiltinFun _ -> Just "is a function"
-    ValBinaryBuiltinFun _ -> Just "is a function"
-    ValTernaryBuiltinFun _ -> Just "is a function"
-    ValPartialTernary {} -> Just "is a function"
-    ValPartialTernary2 {} -> Just "is a function"
-    _ -> Nothing
+unwritable = go True
   where
-    firstOf = listToMaybe . mapMaybe unwritable
+    go whole = \ case
+      -- the value as a whole is cut off, wherever the cut falls
+      Omitted -> Just ("is nested more than " <> Text.pack (show maximumStackSize) <> " levels deep, which the list does not write out")
+      MkNF v -> case v of
+        ValNumber _ -> Nothing
+        ValString _ -> Nothing
+        ValNil -> Nothing
+        ValDate _ -> Nothing
+        ValTime _ -> Nothing
+        ValUnappliedConstructor _ -> Nothing
+        ValCons x xs -> firstOf [x, xs]
+        ValConstructor _ args -> firstOf args
+        ValDateTime {} -> Just (be "a date with a time and a time zone, which the list does not write out")
+        ValAssumed _ -> Just (be "an assumed term, which stands for no value")
+        ValClosure {} -> Just (be "a function")
+        ValNullaryBuiltinFun _ -> Just (be "a function")
+        ValUnaryBuiltinFun _ -> Just (be "a function")
+        ValBinaryBuiltinFun _ -> Just (be "a function")
+        ValTernaryBuiltinFun _ -> Just (be "a function")
+        ValPartialTernary {} -> Just (be "a function")
+        ValPartialTernary2 {} -> Just (be "a function")
+        _ -> Nothing
+      where
+        be what = (if whole then "is " else "holds ") <> what
+    firstOf = listToMaybe . mapMaybe (go False)
 
 -- | The absolute deadline of an obligation in force, on the contract clock.
 --
@@ -1390,8 +1396,12 @@ reifyValue sub = \ case
   ValDate day ->
     let (y, m, d) = toGregorian day
     in pure (Just (App emptyAnno TypeCheck.dateFromDMYRef [whole d, whole m, whole y]))
-  ValTime (TimeOfDay h m s) ->
-    pure (Just (App emptyAnno TypeCheck.timeFromHMSRef [whole h, whole m, number (toRational s)]))
+  -- 23:59:60, which the clock gives for a whole day (@TIME_FROM_SERIAL 1@), is
+  -- refused by @TIME_FROM_HMS@, so a time with 60 seconds or more is spelled as
+  -- the part of the day it is, which @TIME_FROM_SERIAL@ reads back exactly
+  ValTime tod@(TimeOfDay h m s)
+    | s >= 60 -> pure (Just (App emptyAnno TypeCheck.timeFromSerialRef [number (toRational (timeOfDayToTime tod) / 86400)]))
+    | otherwise -> pure (Just (App emptyAnno TypeCheck.timeFromHMSRef [whole h, whole m, number (toRational s)]))
   ValString s -> pure (Just (Lit emptyAnno (StringLit emptyAnno s)))
   ValNil -> pure (Just (List emptyAnno []))
   ValCons x xs -> do

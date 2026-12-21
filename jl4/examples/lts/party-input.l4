@@ -229,3 +229,42 @@ GIVETH DEONTIC Side Action
 
 -- and the same rule without the party reading it, where the deadline is not known yet
 #TRACE (`deadline only` alice 7) AT 0 WITH
+
+-- parties that hold a part that cannot be written, and a time of day with 60 seconds
+
+DECLARE Meeting HAS title IS A STRING
+                    at IS A DATETIME
+DECLARE Tool HAS name IS A STRING
+                 run IS A FUNCTION FROM NUMBER TO NUMBER
+DECLARE Stamp HAS day IS A DATE
+                  time IS A TIME
+
+GIVEN who IS A Meeting
+GIVETH DEONTIC Meeting Action
+`meeting repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Tool
+GIVETH DEONTIC Tool Action
+`tool repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Stamp
+GIVETH DEONTIC Stamp Action
+`stamp repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+-- a party that holds a date with a time and a time zone
+#TRACE (`meeting repayment` (Meeting "kickoff" (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 0 0) "Asia/Singapore"))) AT 0 WITH
+
+-- a party that holds a function
+#TRACE (`tool repayment` (Tool "doubler" double)) AT 0 WITH
+
+-- a party that holds a time of day of 60 seconds, which `TIME_FROM_HMS` does not accept
+#TRACE (`stamp repayment` (Stamp (DATE_FROM_DMY 1 1 2000) (TIME_FROM_SERIAL 1))) AT 0 WITH

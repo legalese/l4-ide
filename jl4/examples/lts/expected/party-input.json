@@ -1909,5 +1909,276 @@
         "why": "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
       }
     ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Meeting OF \"kickoff\", (2000-01-01T09:00:00+0800)"
+            }
+          ],
+          "party": "Meeting OF \"kickoff\", (2000-01-01T09:00:00+0800)",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`meeting repayment` OF (Meeting OF \"kickoff\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 264,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "who"
+        },
+        "why": "the party holds a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Tool OF \"doubler\", <function>"
+            }
+          ],
+          "party": "Tool OF \"doubler\", <function>",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`tool repayment` OF (Tool OF \"doubler\", double)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 267,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "who"
+        },
+        "why": "the party holds a function, so the list cannot build an act by it"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0)"
+            }
+          ],
+          "party": "Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0)",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`stamp repayment` OF (Stamp OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_SERIAL OF 1))",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 5",
+        "at": 0,
+        "kind": "act",
+        "party": "Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0)"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 270,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
   }
 ]
