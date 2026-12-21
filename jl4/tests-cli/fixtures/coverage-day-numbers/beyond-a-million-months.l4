@@ -1,7 +1,7 @@
 -- The solver is asked for a month of the library's Date that the evaluator cannot count to: the combination
 -- where the date is on or after 1 January of the year 100000 and `m` is not 5 needs more than a million months from
--- 2020, and the evaluator stops at its recursion depth of 1000000 (`#EVAL Date 1 2500000 2020` gives a stack overflow,
--- checked 2026-12-20). `l4 coverage` replays the solver's witness through the evaluator, and reports the stop as
+-- 2020, and the evaluator stops at its recursion depth of 1000000, which a month of about 500000 reaches (`#EVAL Date 1 2500000 2020`
+-- gives a stack overflow, checked 2026-12-20). `l4 coverage` replays the solver's witness through the evaluator, and reports the stop as
 -- an encoding defect, where it is the evaluator's limit: the test pins what is reported (a known mislabel, decided by
 -- Claude 2026-12-20, pending Meng's review: not changed in this commit).
 IMPORT daydate

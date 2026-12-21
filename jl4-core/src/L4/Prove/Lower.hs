@@ -2497,9 +2497,10 @@ lowerApp env cx r args
   -- part of the day, less one ('dayNumberDeclarations'). The lowering raises where
   -- its year is not a whole number (the first thing the library's Date does is
   -- DATE_FROM_DMY 1 1 year) and nowhere else: a day or a month that is a fraction
-  -- is floored. The evaluator itself stops, for a month of about a million, at its
-  -- recursion depth, where this has a value; the replay counts that as a limit
-  -- and not as a raise ('L4.Cli.Prove', isDepthStop).
+  -- is floored. The evaluator itself stops, for a month of about 500,000 (measured
+  -- 2026-12-22: a value at 498,750, a stack overflow at 499,999), at its recursion
+  -- depth, where this has a value; the replay counts that as a limit and not as a
+  -- raise ('L4.Cli.Prove', isDepthStop).
   libraryDate a b c = do
     useDates
     modify \st -> st { lsDays = True }

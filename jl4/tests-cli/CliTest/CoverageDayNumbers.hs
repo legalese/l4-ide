@@ -75,8 +75,9 @@ spec bin = describe "l4 coverage, over a day number" $ do
     it "covers one date compared as a date and by its day number, with a day number read as a number in the same decision" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "one-date-two-paths.l4"] (dir </> "expected/one-date-two-paths.txt")
 
-  -- The evaluator counts the library's Date by a recursion of one call for each month, and stops at a depth of a million (a stack
-  -- overflow). A month the solver chooses beyond that is a witness the replay cannot read, and `l4 coverage` calls it an encoding defect,
+  -- The evaluator counts the library's Date by a recursion that goes deeper with each month, and stops with a stack overflow at a depth of
+  -- 1,000,000, which a month of about 500,000 reaches (measured 2026-12-22: a value at `Date 1 498750 2020`, a stack overflow at
+  -- `Date 1 499999 2020`). A month the solver chooses beyond that is a witness the replay cannot read, and `l4 coverage` calls it an encoding defect,
   -- where `l4 prove` calls it a limit. Pinned as it is, not changed (decided by Claude 2026-12-20, pending Meng's review).
   -- Measured 2026-12-20 on nye: 18.6 s under z3 4.16.0, 4.13.0 and 4.8.9, almost all of it the evaluator's recursion.
   -- The ladder diagram reads a call of `__PLUS__` back as the built-in's node only where the call is of the built-in (legalese/l4-ide#1133), and the library's

@@ -186,7 +186,13 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `TODAY`.``
   Reading a day number makes some combinations slow for the solver, for example the month of the day after a 29th of February, in any year.
   A combination that the solver does not decide within `--timeout` is reported undecided, with that reason, and is never counted as covered.
-  A month that the solver chooses beyond about a million, which is where the evaluator stops counting the months of the library's `Date`, is reported undecided with the words "an encoding defect", which here name the evaluator's limit.
+  A month that the solver chooses beyond about 500,000, which is where the evaluator stops counting the months of the library's `Date`, is reported undecided with the words "an encoding defect", which here name the evaluator's limit.
+  That figure was measured, with the year 2020, as a value at `Date 1 498750 2020` and a stack overflow at `Date 1 499999 2020`, and it is not exact.
+  `--timeout` bounds the solver and not the evaluator, which replays the candidates.
+  A decision that builds a date with the library's `Date` from a month that is an input can be slow in the evaluator, because every number the decision mentions is a candidate for that month and the evaluator counts the months of the `Date` one at a time.
+  With a year such as 2020 in the decision, one run took about half a minute on a busy machine, where numbers of 10 or less took a second, and with a number in the hundreds of thousands a run can last minutes and use more than a gigabyte.
+  `--eval-timeout SECONDS` and `--max-eval-memory-mb MB` stop such a run, and both are off unless given: a decision that reaches one is `NOT COVERED: the evaluator stopped at a limit at an input it tried`, with the limit named.
+  The memory limit counts every byte that an evaluation allocates and not only what it keeps, so it can stop a run that would have finished.
   A date that is built from a number, `DATE_FROM_DMY 1 1 (y PLUS 1)`, raises where `y PLUS 1` is not a whole number, and no combination of conditions that holds only there is witnessed.
   The report takes its conditions from a diagram that reads a call of an operator back as that operator only where the call is of the built-in that the checker chose, and not from the name alone (legalese/l4-ide#1133).
   A definition of the same name is a different function, whether it is a rule of the file, a local definition of a `WHERE` or a `LET`, a function that a lambda binds, or an overload from a library, and a call of it stays a call: the call is one condition, and it is lowered as any call is.
