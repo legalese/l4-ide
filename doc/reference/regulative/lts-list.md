@@ -158,11 +158,22 @@ The same happens when no value could be built at all.
 **The heading above the line is the verdict's, and the verdict is one act's.**
 That is what the last line means by "not the set's".
 The clearest case is a continuation that reads the value.
-`jl4/examples/ok/contracts.l4` writes `MUST payment price PROVIDED price >= 20 … HENCE (IF price = 20 THEN FULFILLED ELSE PARTY B MUST return WITHIN 10)`.
-Every price of 20 or more matches the rule, but only 20 discharges it, and a price of 21 leaves B owing `return`.
-None of that file's own traces stops at that point, so to see it, copy the file and give the copy a `#TRACE` whose only event is the delivery, and list that.
+
+**Example file:** [lts-list-price-example.l4](lts-list-price-example.l4)
+
+The buyer's rule is `MUST payment price PROVIDED price >= 20`, and what follows it is `HENCE (IF price = 20 THEN FULFILLED ELSE PARTY Seller MUST refund WITHIN 10)`.
+Every price of 20 or more matches the rule, but only 20 discharges it, and a price of 21 leaves the seller owing a refund.
+With no events yet, the list says:
+
+```text
+  What would discharge it (the contract ends fulfilled):
+    - Buyer does payment OF price, with any `price` for which price AT LEAST 20 holds now (at 0) → fulfilled
+      this obligation's pattern matches any `price` the condition accepts: the rule binds it and tests it only through that condition
+      the verdict above is one act's, not the set's: `price` = 20 was replayed, and another member may end elsewhere
+```
+
 The list runs 20, so the line sits under **What would discharge it**, truthfully about 20 and about nothing else in the set.
-The reach line says _this obligation's_ pattern, because that is the only rule it was read from; the list's other sections are where the rest of the position is.
+The last line says _this obligation's_ pattern, because that is the only rule it was read from; the list's other sections are where the rest of the position is.
 
 If you need the set's answer rather than one member's, write the members you care about as `#TRACE`s and read them.
 The list offers acts, and a trace is how you ask about a particular one.
@@ -170,10 +181,14 @@ The list offers acts, and a trace is how you ask about a particular one.
 ## Two rules side by side
 
 Under `RAND` and `ROR` the list shows each alternative that is still open.
+In this example the tenant must pay rent within 7 days or the landlord must repair within 10, and either is enough.
+
+**Example file:** [lts-list-either-example.l4](lts-list-either-example.l4)
+
 After the clock passes the tenant's deadline in `ROR`, the tenant's alternative is lost and the landlord's stands:
 
 ```text
-`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 39)
+`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)
     WAITUNTIL OF 8
   Standing: in progress.
 
@@ -184,8 +199,6 @@ After the clock passes the tenant's deadline in `ROR`, the tenant's alternative 
 
 The lost alternative is listed under **Owed now**, marked `no longer available`, so that a reader sees that it was there and that the contract is not breached.
 Under `RAND` the same miss breaches the whole contract at once, and the list says so under **Standing**.
-
-The file is `jl4/examples/lts/compound.l4`.
 
 ## `--steps`: what the contract did with each event
 
@@ -199,7 +212,22 @@ The list is the future.
 ```
 
 Each line names the clock, the event, the party who owes the obligation, and what happened: the event was passed over (and why), the act was done and the contract moved on, or the deadline had passed.
-The clock on a line is the stamp of the event it looked at, except on a line where a deadline had passed, which carries the clock as it stood before that event: so a line "at 0: the clock runs to 8 …" can be followed by one at 8 for the same event.
+The number after `at` is the time on the contract clock.
+Usually it is the time of the event the line is about.
+A line about a missed deadline is the exception: it shows the time before that event, and says where the clock runs to.
+Add `WAITUNTIL 10` to the trace in the worked example, and the buyer's deadline of day 9 is missed.
+The steps then read:
+
+```text
+  Steps, in order:
+    at 2: Seller does delivery at 2; Seller MUST — done; on to what follows
+    at 2: the clock runs to 10 with nothing happening; Buyer (as written; not yet resolved) MUST — deadline 9 passed without the act; on to the fallback
+    at 10: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+```
+
+The second line is the missed deadline.
+It is dated 2, the time before the wait, and says the clock runs to 10.
+The third line is the late-price clause that takes over, and it is dated 10.
 An event that reveals a missed deadline is taken by the obligation that missed it, and the rule that follows starts at that event's time without being offered it, as the last bullet of [Deadlines and consequences](consequences.md#within) says: "that event is not matched against it".
 
 ## `--json`
@@ -238,7 +266,22 @@ In that case it lists each rule with the line it is defined on, because two sect
   `WITHIN 7` is known at once.
   `` WITHIN `the grace period` `` is worked out by the machine at the first event the obligation looks at.
   Before that the obligation is listed under **What could not be tried** with the reason, and **Next deadline** names it as one whose deadline is not known here.
-  `jl4/examples/lts/named-deadline.l4` shows both positions.
+  The example below shows both positions.
+
+  **Example file:** [lts-list-grace-example.l4](lts-list-grace-example.l4)
+
+  Its deadline is the name `the grace period`.
+  With no event yet, the list says:
+
+  ```text
+  What could not be tried:
+    - time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here
+
+  Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out
+  ```
+
+  One event later, the machine has worked the deadline out, and the list says `Next deadline: 7 (Tenant: `pay rent`)`.
+
 - **A party that the trace handed over as a computation is not tried.**
   A rule can take its party as an input (`PARTY borrower`).
   When the trace hands it over as a constructor, a name, a record or a record written out, the list reads it back and tries the act.
@@ -247,14 +290,25 @@ In that case it lists each rule with the line it is defined on, because two sect
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
-- **A compound of alternatives that are all breached may come back unreduced.**
-  The evaluator reduces an `ROR` whose alternatives are both missed deadlines to one breach, and leaves any other pair of breaches as it is; an `RAND` with such a pair as one of its parts is left too.
-  ``(PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent") ROR (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair")``, once both deadlines have passed, evaluates to a pair of breaches joined by `OR`, and `l4 run` prints exactly that.
-  The list does not reduce it, because that would be a second reading of the rule.
-  It says that every alternative is breached and that the evaluator has not reduced them to one breach, names each, and lists a tick that leaves a position there under **What would put someone in breach**.
-  It never calls such a position in progress, and never says the contract stands.
-  This is read of the whole contract, and only of it: a pair of lost alternatives beside a live one, in a larger `ROR`, is two alternatives that are no longer available, and the contract stands by the live one.
-  An `RAND` with a lost pair as one of its parts cannot be met either, and is read the same way, listing the pair; nothing is offered for it, because no act or tick changes it.
+- **When every alternative of an `ROR` is breached, the list shows the breaches and does not pick one.**
+  Take an `ROR` whose alternatives each end in a `BREACH` that the rule declares.
+  Once both deadlines have passed, `l4 run` shows the two breaches joined by `OR`.
+  The evaluator leaves them side by side and does not combine them into one breach.
+  The list does the same.
+  The example file for [two rules side by side](#two-rules-side-by-side) has this rule as `either, breach each`, and its second trace passes both deadlines.
+  Under **Standing** the list says:
+
+  ```text
+  Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
+  ```
+
+  This means that nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
+  A tick that leads to this position is listed under **What would put someone in breach**.
+  An `ROR` whose alternatives only miss their deadlines, with no `BREACH` of their own, is different: the evaluator reduces it to one breach, and the list shows that one under **Standing**.
+  If one alternative of the `ROR` is still open, the others are listed as `no longer available`, and the contract stands by the open one.
+  An `RAND` that has such an `ROR` as one of its parts cannot be met either.
+  The list shows its breaches the same way, and offers no act or tick, because none would change it.
+
 - **Each candidate is a full run.**
   A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.
   Nothing is cached between them.

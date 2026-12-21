@@ -29,6 +29,10 @@ saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-exam
 refuseFixture = fixtureDir </> "lts-refuse.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
 
+-- | The other worked examples on the reference page, in the page's own directory.
+pageExample :: String -> FilePath
+pageExample name = ".." </> "doc" </> "reference" </> "regulative" </> ("lts-list-" <> name <> "-example.l4")
+
 spec :: FilePath -> Spec
 spec bin = describe "l4 lts" do
   let run = runner bin
@@ -84,6 +88,22 @@ spec bin = describe "l4 lts" do
     sout `shouldSatisfy` ("Buyer MUST payment OF 100 — due by 9 (7 from now)" `isInfixOf`)
     sout `shouldSatisfy` ("Buyer does payment OF 100 now (at 2) → fulfilled" `isInfixOf`)
     sout `shouldSatisfy` ("Next deadline: 9 (Buyer: payment OF 100)" `isInfixOf`)
+
+  -- The page quotes these lines; if the list's words change, the page has to.
+  it "lists the other examples on the reference page as the page shows them" do
+    (pcode, price, _) <- l4 ["lts", pageExample "price"]
+    pcode `shouldBe` ExitSuccess
+    price `shouldSatisfy` ("Buyer does payment OF price, with any `price` for which price AT LEAST 20 holds now (at 0) → fulfilled" `isInfixOf`)
+    price `shouldSatisfy` ("the verdict above is one act's, not the set's: `price` = 20 was replayed, and another member may end elsewhere" `isInfixOf`)
+    (ecode, either', _) <- l4 ["lts", pageExample "either"]
+    ecode `shouldBe` ExitSuccess
+    either' `shouldSatisfy` ("`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)" `isInfixOf`)
+    either' `shouldSatisfy` ("Standing: every alternative is breached, and the evaluator has not reduced them to one breach — Tenant is in breach — \"no rent\"; Landlord is in breach — \"no repair\"." `isInfixOf`)
+    (gcode, grace, _) <- l4 ["lts", pageExample "grace"]
+    gcode `shouldBe` ExitSuccess
+    grace `shouldSatisfy` ("time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here" `isInfixOf`)
+    grace `shouldSatisfy` ("Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out" `isInfixOf`)
+    grace `shouldSatisfy` ("Next deadline: 7 (Tenant: `pay rent`)" `isInfixOf`)
 
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]

@@ -1,0 +1,25 @@
+-- A deadline written as a name is not known until an event makes the machine work it out.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  `issue receipt`
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN `the grace period`
+  HENCE
+    PARTY Landlord
+    MUST `issue receipt`
+    WITHIN 3
+
+`the grace period` MEANS 7
+
+-- no event yet: the deadline is a name that nothing has worked out
+#TRACE `rent` AT 0 WITH
+
+-- one event later, the machine has worked it out
+#TRACE `rent` AT 0 WITH
+  PARTY Landlord DOES `issue receipt` AT 1

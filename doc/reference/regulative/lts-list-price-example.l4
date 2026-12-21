@@ -1,0 +1,16 @@
+-- The buyer may pay any price of 20 or more. Paying exactly 20 ends the contract.
+-- Paying more leaves the seller owing a refund.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF
+  payment HAS price IS A NUMBER
+  refund
+
+GIVETH A DEONTIC Person Action
+`price rule` MEANS
+  PARTY Buyer
+  MUST payment price PROVIDED price >= 20
+  WITHIN 10
+  HENCE (IF price = 20 THEN FULFILLED ELSE PARTY Seller MUST refund WITHIN 10)
+
+#TRACE `price rule` AT 0 WITH
