@@ -683,8 +683,8 @@ handlers evalConfig slots proofs recorder =
               in mkSymbol paramName detail kind parentRange selRange
 
             -- | The outline's icon for an input or an assumed term, from its type:
-            -- a MAYBE has the icon of what it may hold, as the type is written
-            -- either way, @MAYBE (LIST OF NUMBER)@ and @MAYBE LIST OF NUMBER@.
+            -- a MAYBE has the icon of what it holds, so @MAYBE (LIST OF NUMBER)@
+            -- has the icon of the list.
             typeToSymbolKind :: Type' Resolved -> SymbolKind
             typeToSymbolKind = \case
               TyApp _ n []

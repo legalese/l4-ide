@@ -424,9 +424,11 @@ spec = describe "integration" do
         waits fn = fn `elem` ["plain size", "cell count"]
     aroundAll (\k -> withServiceFromSources "nested-inputs" [("nested.l4", nestedInputs)] (curry k)) do
       forM_ calls \(fn, shown, args, answer) ->
-        forM_ [("direct", Aeson.Number 1), ("wrapper", Aeson.object [])] \(path, pad) -> do
-          let name = Text.unpack fn <> " " <> Text.unpack shown <> ", " <> path <> ": answers " <> show answer
-          if path == "wrapper" && waits fn
+        -- named by the pad, not by the path: a null in a list takes the wrapper
+        -- with either pad
+        forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) -> do
+          let name = Text.unpack fn <> " " <> Text.unpack shown <> ", " <> padName <> ": answers " <> show answer
+          if padName == "pad {}" && waits fn
             then it name \_ -> pendingWith "a list whose elements the rule does not take as MAYBE does not check on the wrapper path"
             else it name \(baseUrl, mgr) -> do
               resp <- evalFunction baseUrl mgr "nested-inputs" fn
