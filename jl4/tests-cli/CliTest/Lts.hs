@@ -149,6 +149,9 @@ spec bin = describe "l4 lts" do
         let rs = toList reports
         map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 0, 0]
         map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 1, 1]
+        -- the act is by the value, not by the name of the input
+        [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
+          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "`agent of` OF alice"]
         [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u] ]
           `shouldBe`
             [ "the party names `borrower`, which the what-if cannot read back as a value"

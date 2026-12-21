@@ -285,6 +285,7 @@ In that case it lists each rule with the line it is defined on, because two sect
 - **A party that the trace handed over as a computation is not tried.**
   A rule can take its party as an input (`PARTY borrower`).
   When the trace hands it over as a constructor, a name, a record or a record written out, the list reads it back and tries the act.
+  The act is listed under the party's value, as the breach beside it is, and not under the name of the input: `alice does repay`, where **Owed now** says `borrower MUST repay`.
   When the trace hands over a computation instead, such as ``(`agent of` alice)``, or the rule works the party out for itself in a `WHERE`, the list cannot say who would act.
   It lists the act under **What could not be tried**, with a sentence that names what it could not read.
 - **A tick that reveals no expiry is not reported as a deadline.**

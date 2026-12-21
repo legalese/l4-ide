@@ -5,7 +5,7 @@
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - borrower does repay OF 1000 now (at 0) → fulfilled
+    - alice does repay OF 1000 now (at 0) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → alice is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
@@ -22,7 +22,7 @@
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - borrower does repay OF 1000 now (at 0) → fulfilled
+    - alice does repay OF 1000 now (at 0) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → alice is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
@@ -39,7 +39,7 @@
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - borrower does repay OF 1000 now (at 0) → fulfilled
+    - Person OF "Ada" does repay OF 1000 now (at 0) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → Person OF "Ada" is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
@@ -56,7 +56,7 @@
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - borrower does repay OF 1000 now (at 0) → fulfilled
+    - Person OF "Alice" does repay OF 1000 now (at 0) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → Person OF "Alice" is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
@@ -74,7 +74,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
     - buyer MUST pay OF 100 — due by 9 (7 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - buyer does pay OF 100 now (at 2) → fulfilled
+    - Person OF "Bea" does pay OF 100 now (at 2) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 9 (the clock reaches 10) → Person OF "Bea" is in breach: MUST pay 100 was due by 9; the clock reached 10 without it
@@ -92,7 +92,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
     - `agent of` OF borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
-    - `agent of` OF borrower does repay OF 1000 now (at 0) → fulfilled
+    - `agent of` OF alice does repay OF 1000 now (at 0) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → bank is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it

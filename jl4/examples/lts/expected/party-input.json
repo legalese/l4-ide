@@ -41,7 +41,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "borrower"
+        "party": "alice"
       }
     ],
     "events": [],
@@ -130,7 +130,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "borrower"
+        "party": "alice"
       }
     ],
     "events": [],
@@ -219,7 +219,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "borrower"
+        "party": "Person OF \"Ada\""
       }
     ],
     "events": [],
@@ -308,7 +308,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "borrower"
+        "party": "Person OF \"Alice\""
       }
     ],
     "events": [],
@@ -397,7 +397,7 @@
         "action": "pay OF 100",
         "at": 2,
         "kind": "act",
-        "party": "buyer"
+        "party": "Person OF \"Bea\""
       }
     ],
     "events": [
@@ -507,7 +507,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "`agent of` OF borrower"
+        "party": "`agent of` OF alice"
       }
     ],
     "events": [],

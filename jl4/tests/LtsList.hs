@@ -212,6 +212,23 @@ spec = do
       forM_ (take 6 txts) \ txt -> do
         txt `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
         txt `shouldNotSatisfy` has "What could not be tried:"
+      -- the act is by the value the input stands for, as the breach beside it
+      -- says, and not by the name of the input; the obligation keeps the
+      -- rule's own wording
+      let actors =
+            [ "alice does repay OF 1000 now (at 0) → fulfilled"
+            , "alice does repay OF 1000 now (at 0) → fulfilled"
+            , "Person OF \"Ada\" does repay OF 1000 now (at 0) → fulfilled"
+            , "Person OF \"Alice\" does repay OF 1000 now (at 0) → fulfilled"
+            , "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled"
+            , "`agent of` OF alice does repay OF 1000 now (at 0) → fulfilled"
+            ]
+      forM_ (zip (take 6 txts) actors) \ (txt, actor) -> do
+        txt `shouldSatisfy` has actor
+        txt `shouldNotSatisfy` has "borrower does"
+        txt `shouldNotSatisfy` has "buyer does"
+      txts !! 0 `shouldSatisfy` has "borrower MUST repay OF 1000 — due by 30 (30 from now)"
+      txts !! 4 `shouldSatisfy` has "buyer MUST pay OF 100 — due by 9 (7 from now)"
       -- the two it cannot read: the list's sentence, not the evaluator's
       forM_ (drop 6 txts) \ txt -> do
         txt `shouldSatisfy` has "What could not be tried:"

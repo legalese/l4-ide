@@ -562,17 +562,19 @@ partyOf rig scope raw = case raw.roParty of
 partyDepth :: Int
 partyDepth = 8
 
--- | 'reifyExpr' for a party. A name of the module or of an import, which the
--- replay resolves itself, is read as 'reifyExpr' reads it. A name of the rule
--- is read from what it stands for ('followRef'): its value when the machine
--- has forced it, else the expression it was given, in the environment that
--- expression was written in. A name is replaced only when that comes to a
--- value spelling ('spellThunk'); anything else is left as written, for
--- 'closedParty' to find.
+-- | 'reifyExpr' for a party. Every name the rule's environment holds is read
+-- from what it stands for ('followRef'): its value when the machine has forced
+-- it, else the expression it was given, in the environment that expression
+-- was written in. A name is replaced only when that comes to a value
+-- spelling ('spellThunk'), so the party reads as the value that acts, and
+-- the act can be listed under the value's name and not under the input's.
+-- A name that does not come to one is left as written: a name of the module
+-- or of an import, which the replay resolves itself, or a name of the rule,
+-- for 'closedParty' to find.
 reifyParty :: EntityInfo -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved)
 reifyParty info scope env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
   Var a r | Just rf <- Map.lookup (getUnique r) env ->
-    fromMaybe (Var a r) <$> (if resolvedByReplay scope r then reifyRef rf else followRef info scope partyDepth rf)
+    fromMaybe (Var a r) <$> followRef info scope partyDepth rf
   other -> pure other
 
 -- | A name the replay resolves without help: a module-level or imported one
@@ -595,9 +597,10 @@ followRef info scope d rf
 -- | The expression of an unevaluated thunk, in the thunk's own environment,
 -- if it is a value spelling and nothing else: a literal, a list of value
 -- spellings, a constructor applied to value spellings (positionally or by
--- name), or a name. A name the replay resolves stands as it is; a name of the
--- thunk's environment is followed ('followRef'), so a rule's input that was
--- handed another input is read through to what it was handed. A function or a
+-- name), or a name. A name of the thunk's environment is followed
+-- ('followRef'), so a rule's input that was handed another input is read
+-- through to what it was handed; a name the replay resolves stands as it is
+-- when what it stands for is not a value spelling. A function or a
 -- builtin applied, a lambda and a conditional are not value spellings: they
 -- would be evaluated again by the replay in the module's environment, which
 -- is not the one the thunk was written in.
@@ -611,9 +614,12 @@ spellThunk info scope d env = go
       AppNamed a r nes order | isConstructor info r ->
         fmap (\ nes' -> AppNamed a r nes' order) . sequence <$> for nes \ (MkNamedExpr na n x) ->
           fmap (MkNamedExpr na n) <$> go x
-      Var _ r
-        | resolvedByReplay scope r -> pure (Just e)
-        | Just rf <- Map.lookup (getUnique r) env -> followRef info scope d rf
+      -- a name is read to its value when it comes to one, so that the party
+      -- is the value and not the name of the input it was handed in; a name
+      -- the replay resolves stands as it is when it does not
+      Var _ r -> do
+        value <- maybe (pure Nothing) (followRef info scope d) (Map.lookup (getUnique r) env)
+        pure (value `mplus` (if resolvedByReplay scope r then Just e else Nothing))
       _ -> pure Nothing
 
 -- | The absolute deadline of an obligation in force, on the contract clock.
