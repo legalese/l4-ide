@@ -333,6 +333,106 @@ spec = describe "integration" do
           ( 422
           , Left "`site bonus` is read in main.l4 and never declared, so it has no value, even when the call gives it one. main.l4 imports `sitelib`, which is neither a file of the deployment nor a module of the standard library. Add that module to the deployment, or declare it in main.l4, as a GIVEN or an ASSUME, and deploy again." )
 
+  -- An input whose type has a type argument of its own, on the wrapper path.
+  -- The wrapper declares each input as a MAYBE of the input's type, lifting
+  -- the type of a list's elements too (MaybeLiftSpec). The printer brackets a
+  -- type argument that has arguments of its own, and the lifting, which read
+  -- the type from its printed text, read `LIST OF (MAYBE NUMBER)` as a list of
+  -- `(MAYBE OF NUMBER)`, wrapped that element in a second MAYBE, and the
+  -- wrapper did not check: a list with a null in it, which is the request such
+  -- a type exists for, was answered "check/type-mismatch". Each rule below is
+  -- called with a pad of 1, which keeps a request on the direct path unless the
+  -- request itself takes the wrapper (a null in a list does), and with a pad of
+  -- {}, which sends it through the wrapper. A MAYBE DATE input is read the same
+  -- way, as a MAYBE STRING that the wrapper converts: read from its text, it was
+  -- left as a MAYBE DATE, and the wrapper applied TODATE to a date.
+  describe "an input whose type has a type argument of its own, on the wrapper path" do
+    let nestedInputs = Text.unlines
+          [ "GIVEN ys IS A LIST OF NUMBER"
+          , "GIVETH A NUMBER"
+          , "`size of` ys MEANS"
+          , "  CONSIDER ys"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN y FOLLOWED BY rest THEN 1 PLUS `size of` rest"
+          , ""
+          , "GIVEN m IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`one if present` m MEANS"
+          , "  CONSIDER m"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST n THEN 1"
+          , ""
+          , "@export how many of the numbers are present"
+          , "GIVEN xs IS A LIST OF (MAYBE NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`present count` xs pad MEANS"
+          , "  CONSIDER xs"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN x FOLLOWED BY rest THEN `one if present` x PLUS `present count` rest pad"
+          , ""
+          , "@export how many numbers there are, if there is a list"
+          , "GIVEN xs IS A MAYBE (LIST OF NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`optional size` xs pad MEANS"
+          , "  CONSIDER xs"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST ys THEN `size of` ys"
+          , ""
+          , "@export one if there is a date"
+          , "GIVEN d IS A MAYBE DATE"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has date` d pad MEANS"
+          , "  CONSIDER d"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST day THEN 1"
+          , ""
+          , "@export how many numbers there are in a plain list"
+          , "GIVEN xs IS A LIST OF NUMBER"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`plain size` xs pad MEANS `size of` xs"
+          , ""
+          , "@export how many numbers there are in all the rows"
+          , "GIVEN rows IS A LIST OF (LIST OF NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`cell count` rows pad MEANS"
+          , "  CONSIDER rows"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN row FOLLOWED BY rest THEN `size of` row PLUS `cell count` rest pad"
+          ]
+        -- each rule, how its call reads (for the example's name), what it is
+        -- called with, and what it answers
+        calls :: [(Text, Text, [(Aeson.Key.Key, Aeson.Value)], Int)]
+        calls =
+          [ ("present count", "[1, null, 3]", ["xs" Aeson..= [Aeson.Number 1, Aeson.Null, Aeson.Number 3]], 2)
+          , ("present count", "[null, null]", ["xs" Aeson..= [Aeson.Null, Aeson.Null]], 0)
+          , ("optional size", "[1, 2, 3]", ["xs" Aeson..= [1, 2, 3 :: Int]], 3)
+          , ("has date", "\"2024-01-15\"", ["d" Aeson..= ("2024-01-15" :: Text)], 1)
+          , ("plain size", "[1, 2, 3]", ["xs" Aeson..= [1, 2, 3 :: Int]], 3)
+          , ("cell count", "[[1, 2], [3]]", ["rows" Aeson..= [[1, 2], [3 :: Int]]], 3)
+          ]
+        -- The wrapper takes a list's elements as MAYBE and passes them on to
+        -- the rule as they are, so a list whose elements the rule takes as
+        -- they are, and not as MAYBE, does not check on the wrapper path: the
+        -- answer is a type mismatch whatever the printer writes, and the
+        -- examples for it wait for that.
+        waits :: Text -> Bool
+        waits fn = fn `elem` ["plain size", "cell count"]
+    aroundAll (\k -> withServiceFromSources "nested-inputs" [("nested.l4", nestedInputs)] (curry k)) do
+      forM_ calls \(fn, shown, args, answer) ->
+        forM_ [("direct", Aeson.Number 1), ("wrapper", Aeson.object [])] \(path, pad) -> do
+          let name = Text.unpack fn <> " " <> Text.unpack shown <> ", " <> path <> ": answers " <> show answer
+          if path == "wrapper" && waits fn
+            then it name \_ -> pendingWith "a list whose elements the rule does not take as MAYBE does not check on the wrapper path"
+            else it name \(baseUrl, mgr) -> do
+              resp <- evalFunction baseUrl mgr "nested-inputs" fn
+                (Aeson.object [ "arguments" Aeson..= Aeson.object (args <> ["pad" Aeson..= pad]) ])
+              resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
+
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
       withServiceFromSources "maybe-null" [("maybe.l4", maybeParamJL4)] \baseUrl mgr -> do
