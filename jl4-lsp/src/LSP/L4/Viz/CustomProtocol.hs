@@ -198,6 +198,19 @@ instance FromJSON ExportPlanParams where
   parseJSON = withObject "ExportPlanParams" $ \o ->
     ExportPlanParams <$> o .: "verDocId"
 
+-- | Params for the Ontology view: the file's types and actors.
+newtype OntologyParams = OntologyParams
+  { verDocId :: LSP.VersionedTextDocumentIdentifier
+  }
+  deriving stock (Eq, Show, Generic)
+
+instance ToJSON OntologyParams where
+  toJSON p = object ["verDocId" .= p.verDocId]
+
+instance FromJSON OntologyParams where
+  parseJSON = withObject "OntologyParams" $ \o ->
+    OntologyParams <$> o .: "verDocId"
+
 ------------------------------------------------------
 --  Custom methods for LSP
 ------------------------------------------------------
@@ -223,6 +236,9 @@ type ExportDocumentMethodName = "l4/exportDocument"
 type ExportPlanMethodName :: Symbol
 type ExportPlanMethodName = "l4/exportPlan"
 
+type OntologyMethodName :: Symbol
+type OntologyMethodName = "l4/ontology"
+
 ------------------------------------------------------
 --  CustomMethod typeclass
 ------------------------------------------------------
@@ -238,6 +254,7 @@ instance CustomMethod AskMethodName
 instance CustomMethod RuleLadderMethodName
 instance CustomMethod ExportDocumentMethodName
 instance CustomMethod ExportPlanMethodName
+instance CustomMethod OntologyMethodName
 
 ------------------------------------------------------
 --  LadderRequestParams typeclass

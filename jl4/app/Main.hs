@@ -51,6 +51,7 @@ import L4.Cli.Coverage (CoverageOptions, coverageBound, coverageCmd, coverageOpt
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Ontology (OntologyOptions, ontologyCmd, ontologyOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
 import L4.Cli.Run (RunOptions, runCmd, runOptionsParser)
@@ -70,6 +71,7 @@ data Command
   | CmdBatch      BatchOptions
   | CmdTrace      TraceOptions
   | CmdStateGraph StateGraphOptions
+  | CmdOntology   OntologyOptions
   | CmdRender     RenderOptions
   | CmdDeploy     DeployOptions
   | CmdRedeploy   DeployOptions
@@ -114,6 +116,9 @@ commandParser =
       <> command "state-graph"
            (info (helper <*> (CmdStateGraph <$> stateGraphOptionsParser))
              (progDesc "Extract regulative-rule state transition graphs as GraphViz DOT"))
+      <> command "ontology"
+           (info (helper <*> (CmdOntology <$> ontologyOptionsParser))
+             (progDesc "The types and actors (PARTY clauses and their events) of an L4 file and its imports, as JSON"))
       <> command "render"
            (info (helper <*> (CmdRender <$> renderOptionsParser))
              (progDesc "Render an L4 file to a formatted document (html|text|json|plan)"))
@@ -195,6 +200,7 @@ main = do
     CmdBatch      opts -> batchCmd      opts
     CmdTrace      opts -> traceCmd      opts
     CmdStateGraph opts -> stateGraphCmd opts
+    CmdOntology   opts -> ontologyCmd   opts
     CmdRender     opts -> renderCmd     opts
     CmdDeploy     opts -> deployCmd     opts
     CmdRedeploy   opts -> redeployCmd   opts
