@@ -43,6 +43,7 @@
 - [Syntax and directives](syntax/README.md)
   - [@nlg](syntax/nlg.md)
   - [Modal words](syntax/modals.md)
+  - [Reading a contract's named facts: `l4 list-exports`](syntax/list-exports.md)
   - [Sections](syntax/sections.md)
   - [The section GIVEN](syntax/section-given.md)
   - [Field opening](syntax/field-opening.md)

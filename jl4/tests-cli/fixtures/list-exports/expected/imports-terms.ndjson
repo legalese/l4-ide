@@ -1,0 +1,1 @@
+{"schema":1,"file":"imports-terms.l4","ok":true,"diagnostics":[],"exports":[{"name":"own fact","description":"This file's own fact","default":true,"returns":"STRING","params":[],"status":"success","value":"in the importing file"}]}

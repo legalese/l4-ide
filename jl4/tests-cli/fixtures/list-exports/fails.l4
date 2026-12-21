@@ -1,0 +1,11 @@
+-- One export whose evaluation fails, between two that do not. The failure is
+-- reported on that export; the others are still listed with their values.
+
+@export The first fact
+`first fact` MEANS "before"
+
+@export A fact that cannot be worked out
+`broken` MEANS 1 DIVIDED BY 0
+
+@export The last fact
+`last fact` MEANS "after"

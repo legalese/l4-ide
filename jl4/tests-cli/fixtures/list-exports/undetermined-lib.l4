@@ -1,0 +1,4 @@
+-- A module that leaves a number for somebody outside to supply, and has no
+-- export of its own.
+
+ASSUME `base rate` IS A NUMBER

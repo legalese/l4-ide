@@ -310,7 +310,7 @@ langOption what = optional $
 ----------------------------------------------------------------------------
 
 -- | Build an `EvalConfig` honoring either the `--fixed-now` flag or the
--- `L4_NOW` environment variable. Use this for the verbs that never print a
+-- `JL4_FIXED_NOW` environment variable. Use this for the verbs that never print a
 -- trace (`check`, `batch`, the exporters); `l4 run` uses 'makeRunEvalConfig'.
 makeEvalConfig :: FixedNowOpt -> IO EvalConfig
 makeEvalConfig (FixedNowOpt mClock) = do

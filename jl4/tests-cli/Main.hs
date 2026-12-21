@@ -87,6 +87,7 @@ import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
 import qualified CliTest.Explore as Explore
+import qualified CliTest.ListExports as ListExports
 import qualified CliTest.ManyFiles as ManyFiles
 import qualified CliTest.OutputBytes as OutputBytes
 import qualified CliTest.RunImported as RunImported
@@ -1371,6 +1372,7 @@ runSuite = do
          , Ledger.fixtures
          , Lint.fixtures
          , RecordUpdate.fixtures
+         , ListExports.fixtures
          , ManyFiles.fixtures
          , AllocationBudget.fixtures
          ]) \fp -> do
@@ -10774,6 +10776,7 @@ spec bin = do
   BuildIdentity.spec
   Ledger.spec bin
   Lint.spec bin
+  ListExports.spec bin
   ManyFiles.spec bin
   AllocationBudget.spec bin
   OutputBytes.spec
