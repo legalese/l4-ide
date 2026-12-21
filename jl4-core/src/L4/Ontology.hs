@@ -336,13 +336,21 @@ extractOntology ms =
       Type _ -> [keyword "TYPE"]
       TyApp _ n [] -> [named n]
       TyApp _ n args ->
-        [named n, space, keyword "OF", space] <> intercalate [punct ", "] (map go args)
+        [named n, space, keyword "OF", space] <> intercalate [punct ", "] (map argument args)
       Fun _ args res ->
         [keyword "FUNCTION", space, keyword "FROM", space]
           <> intercalate [space, keyword "AND", space] [ go a | MkOptionallyNamedType _ _ a <- args ]
           <> [space, keyword "TO", space] <> go res
       Forall _ _ t -> go t
       InfVar _ r _ -> [MkOntPiece (rawNameToText r) "type" Nothing]
+    -- A type argument that has arguments of its own is bracketed, as the
+    -- printers bracket it: the arguments of a type are comma-separated, so
+    -- @LIST OF LIST OF NUMBER@ does not say which list takes the number.
+    argument a = case a of
+      Type _ -> go a
+      TyApp _ _ [] -> go a
+      InfVar {} -> go a
+      _ -> [punct "("] <> go a <> [punct ")"]
     named n
       | nameOf n == "LIST" = keyword "LIST"
       | otherwise = MkOntPiece (nameOf n) "type" (Map.lookup (getUnique n) typeIds)
