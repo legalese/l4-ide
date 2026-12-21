@@ -2105,7 +2105,7 @@ datesSpec bin = describe "dates" $ do
   -- CliTest.CoverageDates and CliTest.CoverageDayNumbers), and the Catala witness gate reads neither. A decision of a day number that
   -- `l4 coverage` is asked about is covered at leaf level, with the day number of a date and of a date made from a number; before
   -- 2026-12-20 each was refused at the day number, by name (`is a late day`, which asks for the library's YMD, was refused at its
-  -- DATE_FROM_SERIAL, and is refused now at the REFUSE that YMD has, as a REFUSE is in a rule of `l4 coverage`). The output is read with the
+  -- DATE_FROM_SERIAL, and is refused now at the REFUSE that YMD has, as a REFUSE in a condition is). The output is read with the
   -- carriage returns taken out (as CliTest.Catala reads its), so that a literal "\n" in an assertion holds where the output has "\r\n".
   it "reads a day number in `l4 coverage`, where a DATE is read too, and still refuses the library's YMD at its REFUSE" $ withZ3 $ do
     Output code soutRaw _ <- runL4 bin ["coverage", datesDayNumbersCoverageFixture, "--all"]

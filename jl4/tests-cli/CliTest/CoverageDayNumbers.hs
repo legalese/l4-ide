@@ -19,9 +19,9 @@
 --   truth values of its own combination, as the evaluator reads them there, and
 -- * every combination some input realises is a bucket reported witnessed.
 --
--- The sample is what keeps this to a few seconds for each decision; the same
--- decisions were also run over every date from 0001-01-01 to 2100-12-31 and
--- the years -4 to 0 (see the specification).
+-- The sample is what keeps this to a few seconds for each decision; the
+-- conditions of those that have one date were also run over every date from
+-- 0001-01-01 to 2100-12-31 and the years -4 to 0 (see the specification).
 module CliTest.CoverageDayNumbers (spec, fixtures) where
 
 import qualified Data.Aeson as Aeson
@@ -77,7 +77,7 @@ spec bin = describe "l4 coverage, over a day number" $ do
 
   -- The evaluator counts the library's Date by a recursion of one call for each month, and stops at a depth of a million (a stack
   -- overflow). A month the solver chooses beyond that is a witness the replay cannot read, and `l4 coverage` calls it an encoding defect,
-  -- where `l4 prove` calls it a limit. Pinned as it is, not changed (the scoping note, risk 7; decided by Claude 2026-12-20, pending Meng's review).
+  -- where `l4 prove` calls it a limit. Pinned as it is, not changed (decided by Claude 2026-12-20, pending Meng's review).
   -- Measured 2026-12-20 on nye: 18.6 s under z3 4.16.0, 4.13.0 and 4.8.9, almost all of it the evaluator's recursion.
   -- The ladder diagram reads a call of `__PLUS__` back as the built-in's node only where the call is of the built-in (legalese/l4-ide#1133), and the library's
   -- `__PLUS__` of a date and a number is a rule of `daydate.l4`, a call lowered by its body. A file that defines the operator at those types itself

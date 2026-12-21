@@ -1,6 +1,6 @@
 -- What `l4 coverage` does not read of dates, each in a decision of its own: the clock, text read as a date (refused
 -- as the STRING it reads), the sorts TIME and DATETIME, the date the rules take effect, and the library's YMD, which has
--- a REFUSE. Each is refused by name, and the report says which. (A day number is read, and the day-number
+-- a REFUSE. Each is refused; all but `ymd` by name. (A day number is read, and the day-number
 -- fixtures are in `../coverage-day-numbers/`.)
 IMPORT daydate
 

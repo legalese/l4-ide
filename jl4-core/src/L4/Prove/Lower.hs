@@ -82,15 +82,16 @@
 -- MODULO by a literal are written in the Ints, and the sample points include the dates a rule writes
 -- as @DATE_FROM_DMY@ of three whole numbers (a date written as the library's @Date@ is not one).
 -- Where it also reaches a day number (@DATE_SERIAL@ and @DATE_FROM_SERIAL@ wherever they stand, the
--- library's @Date@ in closed form, and the rules built on them, a date plus days and the days between
--- two dates among them), the script declares what @l4 prove@'s does ('dayNumberDeclarations'), states
--- the facts recorded at each use ('dayFacts') and, at the comparison of two dates, 'olemmaFn'; the
+-- library's @Date@ in closed form, and a rule built on them where nothing else in the rule is refused,
+-- a date plus days and the days between two dates among them), the script declares what @l4 prove@'s
+-- does ('dayNumberDeclarations'), states the facts recorded at each use ('dayFacts') and, at the
+-- comparison of two dates, 'olemmaFn'; the
 -- second pass of the lowering starts with 'lsDays' as the first left it, as 'lowerAsking''s does. A
 -- script of @l4 coverage@ that reaches no day number holds none of the symbols that
--- 'dayNumberDeclarations' declares. What @l4 coverage@ still refuses by name is 'dateRefusals' (the
--- clock, text read as a date, the ledger's questions, and the forms of other times) and a REFUSE,
--- which the library's @YMD@ has. (Decided by Claude 2026-12-20, pending Meng's review: the same flag
--- 'AtomDates', with its two constructors, for @l4 coverage@ to read a day number as it reads a DATE,
+-- 'dayNumberDeclarations' declares. What @l4 coverage@ still refuses is 'dateRefusals' (the
+-- clock, text read as a date, the ledger's questions, and the forms of other times), by name, and a
+-- REFUSE, which the library's @YMD@ has. (Decided by Claude 2026-12-20, pending Meng's review: the
+-- same flag 'AtomDates', with its two constructors, for @l4 coverage@ to read a day number as it reads a DATE,
 -- over a third constructor for a DATE without day numbers, which no caller would ask.)
 --
 -- == Refusals
@@ -734,7 +735,8 @@ data AtomDates
     -- date ('dayNumberOperands'), which is read with no day number, and where both are
     -- operands of the operator itself (in 'compareOp'); and the day numbers, as @l4 prove@
     -- reads them: @DATE_SERIAL@ and @DATE_FROM_SERIAL@ wherever they stand, the library's
-    -- @Date@ in closed form ('libraryDate'), and the rules built on them
+    -- @Date@ in closed form ('libraryDate'), and a rule built on them where nothing else in the
+    -- rule is refused
   | AtomsRefuseDates
     -- ^ the Catala witness gate: a DATE, each built-in of dates and each day number are
     -- refused, as they were, because the Catala lowering has no counterpart for
