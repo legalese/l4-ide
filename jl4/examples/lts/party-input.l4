@@ -194,3 +194,15 @@ GIVETH DEONTIC (FUNCTION FROM NUMBER TO NUMBER) Action
 
 -- a party that is a function
 #TRACE (`function repayment` double) AT 0 WITH
+
+-- a party that reads the clock, in the zone that the file declares
+
+TIMEZONE IS "America/Los_Angeles"
+
+GIVETH DEONTIC Side Action
+`dated repayment` MEANS
+  PARTY (IF TODAY EQUALS DATE_FROM_DMY 31 12 2025 THEN alice ELSE bank)
+  MUST repay 1000
+  WITHIN 30
+
+#TRACE `dated repayment` AT 0 WITH

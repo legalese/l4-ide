@@ -577,8 +577,7 @@ partyOf :: Rig -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
 partyOf rig raw = case raw.roParty of
   Right v -> spelled (MkNF v)
   Left e -> do
-    let MkModule _ uri _ = rig.rigModule
-    r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo uri raw.roEnv e
+    r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule raw.roEnv e
     case r of
       Left msg -> pure (Left ("the party could not be worked out; the evaluator says: " <> msg))
       Right nf' -> spelled nf'

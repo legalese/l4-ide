@@ -1662,5 +1662,94 @@
         "why": "the party is a function, so the list cannot build an act by it"
       }
     ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 1000",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 1000",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 1000",
+              "modal": "MUST",
+              "party": "IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`dated repayment`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "alice"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 208,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 1000",
+          "modal": "MUST",
+          "party": "IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
   }
 ]

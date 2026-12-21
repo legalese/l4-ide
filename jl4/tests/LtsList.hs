@@ -208,7 +208,7 @@ spec = do
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
           at i = txts !! i
-      length txts `shouldBe` 18
+      length txts `shouldBe` 19
       -- most traces list the act of the party as what discharges the contract,
       -- under the party the breach beside it names, and not under the input
       let discharging =
@@ -224,6 +224,7 @@ spec = do
             , (9, "bank does repay OF 1000 now (at 0) → fulfilled")
             , (10, "Acct OF 2 does repay OF 5 now (at 0) → fulfilled")
             , (14, "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0) does repay OF 5 now (at 0) → fulfilled")
+            , (18, "alice does repay OF 1000 now (at 0) → fulfilled")
             ]
       forM_ discharging \ (i, actor) -> do
         at i `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
@@ -239,6 +240,8 @@ spec = do
       at 11 `shouldSatisfy` has "alice does repay OF 1 now (at 0) → then:"
       at 11 `shouldSatisfy` has "bank does deliver now (at 0) → then:"
       at 11 `shouldNotSatisfy` has "What could not be tried:"
+      -- the clock is the document's: TODAY in the declared zone is 31 December
+      at 18 `shouldSatisfy` has "alice is in breach"
       -- the ones it cannot work out: the list's sentence, and the evaluator's message said to be the evaluator's
       let untried =
             [ (12, "the party is an assumed term, which stands for no value, so the list cannot build an act by it")
