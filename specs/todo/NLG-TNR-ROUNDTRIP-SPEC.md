@@ -413,10 +413,10 @@ What follows, if pursued:
   clause — "your house style is lossy, here is where" is a product finding in
   its own right.
 
-#### The interim step: a setting in the source (2026-12-21; the design points below are decided by Claude 2026-12-21, pending Meng's review)
+#### The interim step: a setting in the source (2026-12-21; the design points below were decided by Claude 2026-12-20, and the syntax by Claude 2026-12-21, both pending Meng's review)
 
 The first dialect-shaped thing to be built is smaller than a dialect.
-Meng ruled on 2026-12-19 (legalese/l4-ide#1132, option A of the modal-word question, marked "modify") that the printed words for the four modals come first from **a setting in the L4 source, once per module**, and that this step keeps an upgrade path to the dialect described above: "If the smallest step is forward compatible with the glorious future of D then let's do the small step first and leave open an upgrade path to D as future requirements evolve."
+Meng ruled on 2026-12-19 (legalese/l4-ide#1132, option A of the modal-word question, marked "modify") that the printed words for the four modals come first from **a setting in the L4 source, once per module**, and that this step keeps an upgrade path to the dialect described above: "If the smallest step is forward compatible with the glorious future of D then let’s do the small step first and leave open an upgrade path to D as future requirements evolve."
 It is the line `@modals must=shall must-not="shall not" may=can shall=will` (`doc/reference/syntax/modals.md`; legalese/l4-ide#1132).
 
 What it is, and is not, against this section:
@@ -433,7 +433,7 @@ What it is, and is not, against this section:
 - **What it does not do.** It does not choose a synonym set, check a synonym against the §2.6 back-translation gate, or take a word from a table.
   Those are D.
   It does not choose the word that introduces a `PROVIDED NOT` (smucclaw/l4-ide#1166), which is not ruled.
-- **Not built yet:** the dialect table, its selection by a render option, and the per-rule override that #1145 and #1166 ask for.
+- **Not built yet:** the dialect table, its selection by a render option, a choice of word for one rule (asked for in a comment on smucclaw/l4-ide#1145), and a word for `PROVIDED NOT` (smucclaw/l4-ide#1166).
 
 When D is built, the plan is that `@modals` becomes the author's override of the chosen dialect's word for a slot, so a module that has the line keeps printing what it prints.
 That is proposed, not decided.

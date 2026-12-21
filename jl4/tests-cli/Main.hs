@@ -1223,13 +1223,14 @@ renderAlikeFixture = fixtureDir </> "render-alike.l4"
 
 -- | The fixtures of the @\@modals@ setting (legalese/l4-ide#1132).
 modalWordsPlainRootFixture, modalWordsOwnRootFixture, modalWordsTwoLinesFixture
-  , modalWordsMalformedFixture, modalWordsHebrewFixture, modalWordsLibFixture :: FilePath
+  , modalWordsMalformedFixture, modalWordsHebrewFixture, modalWordsLibFixture, modalWordsShantFixture :: FilePath
 modalWordsPlainRootFixture = fixtureDir </> "modal-words-plain-root.l4"
 modalWordsOwnRootFixture = fixtureDir </> "modal-words-own-root.l4"
 modalWordsTwoLinesFixture = fixtureDir </> "modal-words-two-lines.l4"
 modalWordsMalformedFixture = fixtureDir </> "modal-words-malformed.l4"
 modalWordsHebrewFixture = fixtureDir </> "modal-words-hebrew.l4"
 modalWordsLibFixture = fixtureDir </> "modal-words-lib.l4"
+modalWordsShantFixture = fixtureDir </> "modal-words-shant.l4"
 
 renderOmitInputFixture, renderOmitInputHebrewFixture :: FilePath
 renderOmitInputFixture       = fixtureDir </> "render-omit-input.l4"
@@ -1478,7 +1479,7 @@ coreFixtures =
   , refTrailingFixture, batchSingleObjectJson
   , renderOmitInputFixture, renderOmitInputHebrewFixture, renderAlikeFixture
   , modalWordsPlainRootFixture, modalWordsOwnRootFixture, modalWordsTwoLinesFixture
-  , modalWordsMalformedFixture, modalWordsHebrewFixture, modalWordsLibFixture
+  , modalWordsMalformedFixture, modalWordsHebrewFixture, modalWordsLibFixture, modalWordsShantFixture
   , batchBlankFixture, batchBlankCsv, batchBlankIncomeCsv, batchEscapeCellsCsv
   ]
 
@@ -9880,9 +9881,6 @@ spec bin = do
       filter (/= '\r') serr `shouldSatisfy`
         ("This LEST is part of the rule that starts with PARTY at line 10, column 9, because it is on that rule's first line. That rule already has a LEST, and a rule has one. To give it to the rule that one is nested in, write it on a line of its own at column 3, in line with that rule's clauses." `isInfixOf`)
 
-  -- The verifier footing. Every negative control asserts the finding KIND, not
-  -- merely a red exit: a checker that goes red for the wrong reason is a
-  -- checker whose green runs mean nothing either.
   -- The setting that chooses the words printed for the modals, once per module
   -- (legalese/l4-ide#1132; doc/reference/syntax/modals.md). Every example is invented.
   describe "@modals chooses the words printed for the modals" $ do
@@ -9916,6 +9914,12 @@ spec bin = do
     it "keeps the sentence round a chosen word as it was: what follows a permission is still read as one" $ do
       out <- render "text" modalWordsOwnRootFixture
       out `shouldSatisfy` ("If that is done, the library duty." `isInfixOf`)
+
+    it "reads what follows a prohibition from the modal, not from the word chosen for it" $ do
+      out <- render "text" modalWordsShantFixture
+      out `shouldSatisfy` ("Tenant shall not keep a pet within 30:" `isInfixOf`)
+      out `shouldSatisfy` ("(a) If that is not done, Landlord must return the deposit within 7." `isInfixOf`)
+      out `shouldSatisfy` ("(b) If that is done, Tenant is in breach." `isInfixOf`)
 
     it "prints the chosen word in HTML, and in Akoma Ntoso" $ do
       html <- render "html" modalWordsOwnRootFixture
@@ -9962,12 +9966,20 @@ spec bin = do
     it "prints a chosen word as written in a Hebrew document, and the Hebrew words round it as before" $ do
       out <- render "text" modalWordsHebrewFixture
       out `shouldSatisfy` ("Tenant shall pay the rent" `isInfixOf`)
-      out `shouldSatisfy` ("Landlord can enter the flat" `isInfixOf`)
+      -- The fixture chooses "must" for MAY, and "must" is a word the Hebrew
+      -- phrasebook translates (to the word for MUST). Printed as written it stays
+      -- English; sent through the phrasebook it would turn into Hebrew, and the
+      -- Hebrew word for MAY would be gone for the wrong reason.
+      out `shouldSatisfy` ("Landlord must enter the flat" `isInfixOf`)
+      out `shouldNotSatisfy` ("Landlord \1495\1497\1497\1489 enter the flat" `isInfixOf`)
       -- SHANT is not chosen: the phrasebook still words it
       out `shouldSatisfy` ("Tenant \1488\1505\1493\1512 \1500\1493 enter the flat" `isInfixOf`)
       -- what follows a MUST that fails is still the Hebrew of "if that is not done"
       out `shouldSatisfy` ("\1488\1501 \1500\1488 \1504\1506\1513\1492 \1499\1503" `isInfixOf`)
 
+  -- The verifier footing. Every negative control asserts the finding KIND, not
+  -- merely a red exit: a checker that goes red for the wrong reason is a
+  -- checker whose green runs mean nothing either.
   describe "l4 verify" $ do
     it "reports no findings on a clean module and exits 0" $ do
       Output code sout serr <- runL4 bin ["verify", verifyCleanFixture]

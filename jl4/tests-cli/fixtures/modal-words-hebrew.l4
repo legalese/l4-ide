@@ -2,7 +2,7 @@
 -- choose, and the words around them, come from the Hebrew phrasebook as before;
 -- a word it chooses prints as written.
 @lang he
-@modals must=shall may=can
+@modals must=shall may=must
 IMPORT prelude
 
 DECLARE Party IS ONE OF Tenant, Landlord

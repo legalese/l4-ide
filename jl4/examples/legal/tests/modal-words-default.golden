@@ -1,2 +1,11 @@
 Parsing successful
 Typechecking successful
+Evaluation successful
+modal-words-default.l4:38:1-39:
+  PARTY Tenant MUST `pay the rent` HENCE FULFILLED
+modal-words-default.l4:39:1-42:
+  PARTY Landlord MAY `enter the flat` HENCE FULFILLED
+modal-words-default.l4:40:1-38:
+  PARTY Tenant MUST NOT `keep a pet` HENCE FULFILLED
+modal-words-default.l4:41:1-40:
+  PARTY Landlord DO `post a notice` HENCE FULFILLED

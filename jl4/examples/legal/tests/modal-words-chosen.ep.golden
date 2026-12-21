@@ -34,3 +34,9 @@ GIVETH A DEONTIC Party Act
   PARTY Landlord DO `post a notice` WITHIN 5
   HENCE FULFILLED
   LEST BREACH BY Landlord
+
+-- A directive for each modal, so that `l4 nlg` has something to print.
+#EVAL PARTY Tenant MUST `pay the rent`
+#EVAL PARTY Landlord MAY `enter the flat`
+#EVAL PARTY Tenant SHANT `keep a pet`
+#EVAL PARTY Landlord DO `post a notice`

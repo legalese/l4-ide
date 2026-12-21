@@ -331,8 +331,8 @@ modalWordsOfToken = \ case
 -- with no such line, which then prints every default word.
 --
 -- Only the tokens of the module being rendered are read, so a line in a module
--- it imports does not change what it prints (decided by Claude 2026-12-21,
--- pending Meng's review; legalese/l4-ide#1132).
+-- it imports does not change what it prints (design point 2 of
+-- legalese/l4-ide#1132, decided by Claude 2026-12-20, pending Meng's review).
 declaredModalWords :: [PosToken] -> ModalWords
 declaredModalWords ts =
   foldl' overlayModalWords noModalWords [ ws | t <- ts, Just ws <- [modalWordsOfToken t.payload] ]
