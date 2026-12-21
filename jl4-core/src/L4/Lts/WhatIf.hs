@@ -955,7 +955,7 @@ patternExpr env = \ case
   PatApp _ con ps -> do
     args <- traverse (patternExpr env) ps
     pure (App emptyAnno con <$> sequence args)
-  PatCons _ _ _ -> pure (Left "the action is a list pattern, which the what-if does not instantiate")
+  PatCons _ _ _ -> pure (Left "the action is a list pattern, which this list does not instantiate")
 
 -- | The variables an action pattern binds, in source order, each with where it
 -- sits: a 'PatVar' at the top IS the action, one under a constructor is an
@@ -1215,14 +1215,14 @@ unqualifiedName = unqualifiedRawNameToText . rawName
 -- The name is spelled as the rule wrote it, without its section, so the two
 -- halves of one line spell one name one way.
 cannotChoose :: Name -> Text
-cannotChoose v = "the action binds `" <> unqualifiedName v <> "`, which the what-if cannot choose"
+cannotChoose v = "the action binds `" <> unqualifiedName v <> "`, which the list cannot choose"
 
 -- | The refusal wording for a function local to the rule that the action
 -- applies (@pay (f 3)@, with @f@ an input of the rule or a @WHERE@ local),
 -- which the replay cannot resolve and the residual cannot read back: a
 -- function is not a value 'reifyRef' can spell.
 appliesLocal :: Name -> Text
-appliesLocal f = "the action applies `" <> unqualifiedName f <> "`, a function local to the rule, which the what-if cannot supply"
+appliesLocal f = "the action applies `" <> unqualifiedName f <> "`, a function local to the rule, which the list cannot supply"
 
 -- | An instantiated action the replay can evaluate, or the reason it cannot:
 -- the first local it still names that the residual holds unforced and the
