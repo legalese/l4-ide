@@ -3,6 +3,7 @@ module Main (main) where
 
 import Base
 import Control.Monad.Trans.Maybe
+import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AP
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text.Encoding as TE
@@ -18,6 +19,7 @@ import qualified L4.Export.Render as Render
 import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
+import qualified L4.Ontology as Ontology
 import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
 import qualified L4.TypeCheck as JL4
@@ -74,6 +76,7 @@ main = do
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
   semanticTokenFiles <- sort <$> globDir1 (compile "lsp/semantic-tokens/**/*.l4") examplesRoot
   hoverFiles <- sort <$> globDir1 (compile "lsp/hover/**/*.l4") examplesRoot
+  ontologyFiles <- sort <$> globDir1 (compile "ontology/*.l4") examplesRoot
   hspec do
     describe "corpus sanity (every glob matched something)" $ do
       let corpusNonEmpty nm xs = it (nm <> " corpus is non-empty") $ xs `shouldSatisfy` (not . null)
@@ -84,6 +87,7 @@ main = do
       corpusNonEmpty "nlg-fails"       nlgFailsFiles
       corpusNonEmpty "semantic-tokens" semanticTokenFiles
       corpusNonEmpty "hover"           hoverFiles
+      corpusNonEmpty "ontology"        ontologyFiles
     describe "ok files" $ tests evalConfig (True, True) (okFiles <> legalFiles <> librariesFiles) examplesRoot
     -- The legal examples are what a reader of a rendered document sees. A change
     -- to the wording shows here as a diff, line by line, across all of them.
@@ -120,6 +124,12 @@ main = do
     describe "nlg fails" $ tests evalConfig (True, False) nlgFailsFiles examplesRoot
     describe "lsp" $ SemanticTokens.semanticTokenTests evalConfig semanticTokenFiles examplesRoot
     describe "lsp hover" $ Hover.hoverTests evalConfig hoverFiles examplesRoot
+    -- What the Ontology view of VS Code and the web editor draws: a change to
+    -- the types or actors it finds shows here as a diff.
+    describe "ontology" $
+      forM_ ontologyFiles $ \inputFile ->
+        it (makeRelative examplesRoot inputFile) $
+          jl4OntologyGolden evalConfig (takeDirectory inputFile </> "tests") inputFile
     KeywordList.keywordListTests dataDir
   where
     tests evalConfig (tcOk, nlgOk) files root =
@@ -300,6 +310,37 @@ jl4RenderGolden evalConfig dir inputFile = do
       , actualFile = Just (dir </> takeFileName inputFile -<.> "render.actual")
       , failFirstTime = True
       }
+
+-- | What @l4 ontology@ prints for a file, with each module's URI cut to its
+-- file name, so the golden is the same on every machine.
+jl4OntologyGolden :: JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
+jl4OntologyGolden evalConfig dir inputFile = do
+  (_, moutput) <- oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use Rules.SuccessfulTypeCheck uri
+  let output = case moutput of
+        Nothing -> "Cannot draw the ontology of a module that doesn't typecheck\n"
+        Just checkResult ->
+          TE.decodeUtf8 (BL.toStrict (AP.encodePretty (fileNames (Aeson.toJSON
+            (Ontology.extractOntology (Rules.ontologyModules checkResult)))))) <> "\n"
+  pure
+    Golden
+      { output
+      , encodePretty = Text.unpack
+      , writeToFile = Text.writeFile
+      , readFromFile = Text.readFile
+      , goldenFile = dir </> takeFileName inputFile -<.> "ontology.golden"
+      , actualFile = Just (dir </> takeFileName inputFile -<.> "ontology.actual")
+      , failFirstTime = True
+      }
+ where
+  fileNames = \case
+    Aeson.String t
+      | any (`Text.isPrefixOf` t) ["file:", "jl4-embedded:"] -> Aeson.String (last (Text.splitOn "/" t))
+    Aeson.Object o -> Aeson.Object (fmap fileNames o)
+    Aeson.Array a -> Aeson.Array (fmap fileNames a)
+    v -> v
 
 -- | Which of a module's definitions a document does not show once.
 coverageNote :: Doc.ExportPlan -> Doc.Document -> Text

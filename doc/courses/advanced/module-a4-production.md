@@ -183,7 +183,7 @@ DECIDE `is eligible` IF
 **Deployment**
 
 - [ ] Rules marked with `@export`, and every input described with `@desc`
-- [ ] The Deploy tab preview shows the expected rules
+- [ ] The Exports tab preview shows the expected rules
 - [ ] A few calls to the deployed API return the answers your tests expect
 
 ---

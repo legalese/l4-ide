@@ -1,5 +1,6 @@
 import type {
   L4RpcRequestType,
+  Ontology,
   L4RpcNotificationType,
   FunctionParameter,
   FunctionParameters,
@@ -672,6 +673,24 @@ export const RequestCopySignInLink: NotificationType<void> = {
 /** Sidebar asks extension to disconnect (clear credentials + service URL) */
 export const RequestDisconnect: NotificationType<void> = {
   method: 'requestDisconnect',
+}
+
+/** What the Ontology tab draws for the active L4 file. */
+export interface SidebarOntologyResponse {
+  success: boolean
+  /** The file it is of. */
+  uri?: string
+  fileName?: string
+  /** The file checks; when not, `ontology` is what did. */
+  ok?: boolean
+  ontology?: Ontology
+  error?: string
+}
+
+/** Ontology tab asks the extension for the active file's types and actors
+ *  (`l4/ontology`). */
+export const RequestOntology: RequestType<void, SidebarOntologyResponse> = {
+  method: 'requestOntology',
 }
 
 /** Sidebar asks extension to open a file at a specific line */
