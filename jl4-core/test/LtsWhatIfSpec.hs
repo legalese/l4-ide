@@ -357,7 +357,7 @@ spec = describe "the what-if" do
             { nkSite = Nothing, nkActivation = 2, nkBearer = bearer, nkBearerName = bearer, nkBearerSource = Just "who", nkModal = DMust }
           matched action bearer = (stepAt 1) { dsEvent = eventAt action, dsScrutiny = Consumed, dsNorm = norm bearer, dsOutcome = Matched ToHence }
       newSteps [matched (Just "pay OF &124@main.l4") Nothing] [matched (Just "pay OF &131@main.l4") (Just "Bob")] `shouldBe` []
-      -- another obligation's step, or another outcome, is not the same step
+      -- a step with another outcome is not the same step
       newSteps [matched (Just "pay OF &124@main.l4") Nothing]
         [ matched (Just "pay OF &131@main.l4") Nothing, (matched Nothing Nothing) { dsOutcome = GuardFailed } ]
         `shouldSatisfy` \ case { [s] -> s.dsOutcome == GuardFailed; _ -> False }
