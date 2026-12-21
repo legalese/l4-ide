@@ -129,6 +129,13 @@ main = do
         | (file, _) <- readBackPending
         , file `notElem` map (corpusKey examplesRoot) (okFiles <> legalFiles <> librariesFiles)
         ] `shouldBe` []
+      -- The entries are written with /, and a path made on Windows has \ in it.
+      it "names a file of the corpus with / whichever separators its path has" $ do
+        corpusKey "/x/examples" "/x/examples/ok/mixfix-basic.l4" `shouldBe` "ok/mixfix-basic.l4"
+        corpusKey "/x/examples" "/x/examples\\ok\\mixfix-basic.l4" `shouldBe` "ok/mixfix-basic.l4"
+        corpusKey "examples" "examples\\legal\\library-card.l4" `shouldBe` "legal/library-card.l4"
+        corpusKey "/x/examples" "/x/jl4-core/libraries/time.l4" `shouldBe` "jl4-core/libraries/time.l4"
+        corpusKey "/x/examples" "/x/jl4-core\\libraries\\time.l4" `shouldBe` "jl4-core/libraries/time.l4"
       -- The leaked-name check builds what it forbids with the printer, so a seed
       -- that needs backticks is named too.
       it "names a leaked inference variable, with the backticks its seed needs" $ do
@@ -296,13 +303,20 @@ readBackPending =
   ]
 
 -- | The name a file of the corpus goes by in 'readBackPending': its path under
--- the examples root, or, for a library, @jl4-core/libraries/@ and its name.
+-- the examples root, or, for a library, @jl4-core/libraries/@ and its name,
+-- written with @/@ on every platform. 'makeRelative' and '</>' write a @\\@ on
+-- Windows and the entries are written with @/@, so the paths are read with @/@
+-- and the key is written with @/@.
 corpusKey :: FilePath -> FilePath -> FilePath
-corpusKey examplesRoot inputFile
-  | isRelative rel = rel
-  | otherwise = "jl4-core/libraries" </> takeFileName inputFile
+corpusKey examplesRoot inputFile =
+  slashes $
+    if isRelative rel
+      then rel
+      else "jl4-core/libraries" </> takeFileName file
   where
-    rel = makeRelative examplesRoot inputFile
+    rel = makeRelative (slashes examplesRoot) file
+    file = slashes inputFile
+    slashes = map \ c -> if c == '\\' then '/' else c
 
 -- | An example for a file that is known not to read back, because it calls the
 -- mixfix function with the given canonical name.
