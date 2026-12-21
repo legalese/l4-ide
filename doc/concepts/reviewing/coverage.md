@@ -133,12 +133,12 @@ The answers shown for that decision are then answers at that one value, and the 
 
 A script can tell a complete run from an incomplete one by the exit status:
 
-| status | meaning                                                                                                                      |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| 0      | every rule is covered, and every bucket is witnessed or proved impossible                                                    |
-| 1      | the file did not check, or `--decision` names a rule the file does not have                                                  |
-| 2      | at least one bucket is undecided                                                                                             |
-| 3      | none is undecided, but some rule is covered only by its conditions as written (below), or not at all, or nothing was covered |
+| status | meaning                                                                                                                                                         |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | every rule is covered, and every bucket is witnessed or proved impossible                                                                                       |
+| 1      | the file did not check, `--decision` names a rule the file does not have, or `--eval-timeout` or `--max-eval-memory-mb` stopped the run, whatever else it found |
+| 2      | at least one bucket is undecided                                                                                                                                |
+| 3      | none is undecided, but some rule is covered only by its conditions as written (below), or not at all, or nothing was covered                                    |
 
 A run that covered nothing exits 3, not 0, so that a file with no conditions is not read as a clean bill.
 

@@ -32,9 +32,10 @@
 --
 -- Exit status, so that a script cannot read an incomplete run as complete: 0
 -- when every decision is covered at leaf level and every bucket is witnessed
--- or proved impossible; 1 when the file does not type-check or an option
--- names no decision; 2 when some bucket is undecided; 3 when none is, but
--- some decision is covered only at rung level or not at all.
+-- or proved impossible; 1 when the file does not type-check, an option names
+-- no decision, or --eval-timeout or --max-eval-memory-mb stopped the run,
+-- whatever else it found; 2 when some bucket is undecided; 3 when none is,
+-- but some decision is covered only at rung level or not at all.
 module L4.Cli.CoverageReport
   ( CoverageOptions (..)
   , coverageOptionsParser
@@ -150,10 +151,12 @@ coverageBound =
     , "  A decision that reads an ASSUME is not covered, since a witness"
     , "  cannot supply one."
     , ""
-    , "  Exit status: 0 every decision covered at leaf level and every bucket"
-    , "  witnessed or proved impossible; 1 the file does not type-check or an"
-    , "  option names no decision; 2 some bucket undecided; 3 none undecided,"
-    , "  but some decision covered only at rung level or not at all."
+    , "  Exit status: 0 every decision covered at leaf level and every"
+    , "  bucket witnessed or proved impossible; 1 the file does not"
+    , "  type-check, an option names no decision, or --eval-timeout or"
+    , "  --max-eval-memory-mb stopped the run, whatever else it found; 2"
+    , "  some bucket undecided; 3 none undecided, but some decision"
+    , "  covered only at rung level or not at all."
     ]
 
 ----------------------------------------------------------------------------
