@@ -85,6 +85,7 @@ library l4-cli
     L4.Cli.Format
     L4.Cli.Install
     L4.Cli.Lint
+    L4.Cli.ListExports
     L4.Cli.Lts
     L4.Cli.Main
     L4.Cli.Nlg
@@ -218,6 +219,7 @@ test-suite l4-cli-test
     CliTest.Docassemble
     CliTest.Ledger
     CliTest.Lint
+    CliTest.ListExports
     CliTest.ManyFiles
     CliTest.Explore
     CliTest.RunImported
@@ -225,6 +227,7 @@ test-suite l4-cli-test
     CliTest.SiblingReads
     CliTest.WithOverride
     CliTest.Extensions
+    CliTest.NumberTraceClock
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove

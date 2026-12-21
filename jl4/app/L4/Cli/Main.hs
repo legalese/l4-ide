@@ -70,6 +70,7 @@ import L4.Cli.Extensions (ExtCommand (..), Extensions (..), checkExtensions, ext
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Lint (LintOptions, lintCmd, lintOptionsParser)
+import L4.Cli.ListExports (ListExportsOptions, listExportsCmd, listExportsOptionsParser)
 import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
@@ -92,6 +93,7 @@ data Command
   | CmdFormat     FormatOptions
   | CmdAst        AstOptions
   | CmdBatch      BatchOptions
+  | CmdListExports ListExportsOptions
   | CmdTrace      TraceOptions
   | CmdStateGraph StateGraphOptions
   | CmdRender     RenderOptions
@@ -147,6 +149,10 @@ commandParser exts =
              -- used to say just "NDJSON streaming", which read as if
              -- `--input-format ndjson` were available (smucclaw/l4-ide#932).
              (progDesc "Evaluate an @export function against many input rows (json|yaml|csv in, NDJSON streaming out)"))
+      <> command "list-exports"
+           (info (helper <*> (CmdListExports <$> listExportsOptionsParser))
+             (progDesc "List the @export functions of each file, one JSON line a file, with the value of each that takes no input (a contract's named facts, read by a script)"
+               <> footer "One line a file: {\"schema\":1,\"file\":...,\"ok\":...,\"diagnostics\":[...],\"exports\":[...]}. Each export has name, description, default, returns, params and status (success, needs input, error, refused, undetermined, not exportable); a success has value. Only the file's own @export functions are listed, not those of a module it imports. Exit status: 0 if every file checked and no export came to error or undetermined; 1 otherwise."))
       <> command "trace"
            (info (helper <*> (CmdTrace <$> traceOptionsParser))
              (progDesc "Render #EVALTRACE evaluation traces as GraphViz (dot|png|svg)"))
@@ -339,6 +345,7 @@ mainWith exts = do
     CmdFormat     opts -> formatCmd     opts
     CmdAst        opts -> astCmd        opts
     CmdBatch      opts -> batchCmd      opts
+    CmdListExports opts -> listExportsCmd opts
     CmdTrace      opts -> traceCmd      opts
     CmdStateGraph opts -> stateGraphCmd opts
     CmdRender     opts -> renderCmd     opts

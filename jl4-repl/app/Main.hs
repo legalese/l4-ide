@@ -48,7 +48,7 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as LspQueryPlan
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
-import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, skipLedgerDisplay, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), DatedDisplay (..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
+import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, skipLedgerDisplay, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), DatedDisplay (..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, withNumberClock, prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.EvaluateLazy.Exceptions (maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
@@ -1096,8 +1096,8 @@ traceLine st uri tc = do
 datedLayout :: Maybe DatedDisplay -> Lazy.NF -> Text
 datedLayout dated nf = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> Print.prettyDatedNF shown
-  _ | Print.carriesBreach nf -> Print.prettyNFText nf
-    | otherwise -> Print.prettyLayout nf
+  _ -> withNumberClock dated
+         if Print.carriesBreach nf then Print.prettyNFText nf else Print.prettyLayout nf
 
 -- | Format evaluation results showing ASCII trace
 formatAsciiTraceResults :: [EvalDirectiveResult] -> Text

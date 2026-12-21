@@ -25,7 +25,8 @@ import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import qualified L4.Lexer as Lexer
+import L4.Parser (PError (..), declaredModalWords, execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
 import L4.Print (prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
@@ -640,6 +641,11 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
     if isOk
       then typeCheckedShared memo "nlg-golden" evalConfig inputFile LogNotNeeded Remember
       else typeCheckedFresh "nlg-golden" evalConfig inputFile
+  -- The words the file itself chooses for its modals, as @l4 nlg@ reads them.
+  source <- Text.readFile inputFile
+  let chosenWords = case Lexer.execLexer (toNormalizedUri (filePathToUri inputFile)) source of
+        Right toks -> declaredModalWords toks
+        Left _     -> Lexer.noModalWords
   let output_ = case moutput of
         Nothing -> "Cannot linearize module that doesn't typecheck\n"
         Just checkResult ->
@@ -649,7 +655,7 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
           -- a heralded call in a directive can name a rule an imported module
           -- defines, and its sentence is read from there.
           let deps = map (.module') (Rules.transitiveDependencies checkResult)
-          in Text.unlines $ Nlg.linearizeDirectives Nothing checkResult.module' deps
+          in Text.unlines $ fst $ Nlg.linearizeDirectivesWith chosenWords Nothing checkResult.module' deps
   -- Strip ANSI codes and normalize whitespace for cross-platform consistency
   let output = normalizeWhitespace $ stripAnsiCodes $
         if isOk
@@ -671,6 +677,12 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
 jl4RenderGolden :: CheckMemo -> JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
 jl4RenderGolden memo evalConfig dir inputFile = do
   (_, moutput) <- typeCheckedShared memo "render-golden" evalConfig inputFile LogNotNeeded Remember
+  -- The words the file itself chooses for its modals, read off its own tokens
+  -- as @l4 render@ does (jl4/app/L4/Cli/Render.hs).
+  source <- Text.readFile inputFile
+  let chosenWords = case Lexer.execLexer (toNormalizedUri (filePathToUri inputFile)) source of
+        Right toks -> declaredModalWords toks
+        Left _     -> Lexer.noModalWords
   let output = normalizeWhitespace $ case moutput of
         Nothing -> "Cannot render a module that doesn't typecheck\n"
         Just checkResult ->
@@ -680,6 +692,7 @@ jl4RenderGolden memo evalConfig dir inputFile = do
                 { Doc.moduleDispositions = Doc.hiddenImports (const False) rawDeps
                 , Doc.mixfixHeadings = Doc.mixfixHeadingsFromRegistry checkResult.mixfixRegistry
                 , Doc.mixfixPatterns = Doc.mixfixPatternsFromRegistry checkResult.mixfixRegistry
+                , Doc.modalWords = chosenWords
                 }
               (mainModule, deps) = Nlg.prepareModules Nothing checkResult.module' rawDeps
               doc = Doc.buildDocument cfg mainModule deps

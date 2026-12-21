@@ -163,7 +163,7 @@ reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \
   writeFile (dir </> "t.l4") (unlines (own <> ["#TRACE " <> name <> " AT 0 WITH"] <> map ("  " <>) events))
   Output rcode rout _ <- runL4 bin ["run", dir </> "t.l4"]
   rcode `shouldBe` ExitSuccess
-  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))))
+  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))))
 
 -- | Words with every @AT <instant>@ taken out: a number, or a date and its
 -- weekday (@AT 2026-07-01, Wednesday@), with the time of day an instant that
@@ -691,7 +691,7 @@ spec bin = describe "l4 explore" $ do
             writeFile (dir </> "clocks.l4") (unlines (own <> ["#TRACE clocks AT 0 WITH"] <> map ("  " <>) events))
             Output rcode rout _ <- runL4 bin ["run", dir </> "clocks.l4"]
             rcode `shouldBe` ExitSuccess
-            let got = unwords (words (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))
+            let got = unwords (words (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))
             got `shouldBe` residual
 
     it "clocks.l4 has no fractional instant, on a grid of 1 either, and says how many instants it tried" $ do

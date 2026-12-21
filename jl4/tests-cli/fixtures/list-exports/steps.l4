@@ -1,0 +1,18 @@
+-- An export that takes many steps to work out, between two that take none.
+-- Under a low --max-steps the slow one is reported as an error that names the
+-- limit; the others are still listed with their values.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `count down` n IS
+  IF n EQUALS 0 THEN 0 ELSE 1 PLUS `count down` (n MINUS 1)
+
+@export A fact that needs no work
+`quick` MEANS 1
+
+@export A fact that needs a thousand steps
+GIVETH A NUMBER
+`slow` MEANS `count down` 1000
+
+@export Another fact that needs no work
+`also quick` MEANS 2

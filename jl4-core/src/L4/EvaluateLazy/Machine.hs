@@ -4661,13 +4661,13 @@ backwardContractFrame val = \ case
         residualEnv <- withoutHandoffStamp env
         -- Time Units U4: on a dated trace the residual keeps its own clock,
         -- so that its edges, which are relative to that clock, can be printed
-        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). Under a key no
-        -- program can name, and on a dated directive only: a number trace's
-        -- residual is exactly what it was.
-        clock <- asks (.traceClock)
-        let residualEnv' = case clock of
-              DatedClock  -> Map.insert lifecycleClockUnique time residualEnv
-              NumberClock -> residualEnv
+        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). A number trace's
+        -- residual keeps it too (legalese/l4-ide#1135, item 3 of Meng's ruling
+        -- of 2026-12-15), so that @l4 run@ can print where the clock stands
+        -- beside it: its @WITHIN 9@ counts from there, and without it the
+        -- text does not say from where. Under a key no program can name;
+        -- nothing the machine computes reads it.
+        let residualEnv' = Map.insert lifecycleClockUnique time residualEnv
         continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
@@ -6583,11 +6583,12 @@ lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
 -- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
 -- sets nor deletes it, because a guard is not an obligation's continuation.
 lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
--- | Time Units U4: a dated trace's residual's own clock, bound when its
--- event stream runs out (@Contract1@ at 'ValNil'), on a dated directive only,
--- and read by the printer's display copy
--- ('L4.EvaluateLazy.datedDisplayResidual'). Not an anchor: no program can
--- read it, and nothing the machine computes reads it.
+-- | Time Units U4: a residual's own clock, bound when its event stream runs
+-- out (@Contract1@ at 'ValNil'), and read by the printer: the display copy of
+-- a dated trace ('L4.EvaluateLazy.datedDisplayResidual') and, since
+-- legalese/l4-ide#1135, the clock line of a number trace
+-- ('L4.EvaluateLazy.numberTraceClock'). Not an anchor: no program can read
+-- it, and nothing the machine computes reads it.
 lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 
 lifecycleUri :: NormalizedUri

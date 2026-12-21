@@ -149,6 +149,7 @@ regcf.l4:1158:1-136:
   assertion satisfied
 regcf.l4:1162:1-1163:62:
   PARTY Issuer MUST `file a Form C-AR annual report` WITHIN `days to file the annual report after fiscal year end` HENCE (`ongoing reporting obligation` OF status, (`annual cycles` MINUS 1))
+  NOTE: the clock stands at 100
 regcf.l4:1167:1-1168:71:
   FULFILLED
 regcf.l4:1171:1-1172:72:

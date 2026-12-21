@@ -11,6 +11,7 @@ module L4.Cli.Run
   , bareRunOptionsParser
   , runCmd
   , runEvalConfig
+  , limitField
   ) where
 
 import Base (for_, toList)
@@ -221,6 +222,28 @@ putEnvelope file ok errs results =
     , Key.fromString "results"     Aeson..= map evalResultToJson results
     ]
 
+-- | smucclaw/l4-ide#1075: a directive the machine stopped for going over
+-- a budget says which one, as jl4-service's "@limit" does, so that a
+-- consumer can tell "stopped" from "wrong" without reading the text.
+-- One that was not evaluated, because an earlier one stopped the run,
+-- names that limit too, and says it was not evaluated (decided by
+-- Claude 2026-11-21, pending Meng's review). Only such directives have the keys. The names of the counted
+-- budgets are decided by Claude 2026-11-21, pending Meng's review.
+limitField :: EvalException -> [(Key.Key, Aeson.Value)]
+limitField = \ case
+  UserEvalException (OverBudget b)     -> [Key.fromString "limit" Aeson..= budgetName b]
+  UserEvalException (NotEvaluated b _) ->
+    [Key.fromString "limit" Aeson..= budgetName b, Key.fromString "evaluated" Aeson..= False]
+  _                                    -> []
+
+budgetName :: Budget -> Text
+budgetName = \ case
+  OpenObligations {}     -> "obligations"
+  JoinedBreaches {}      -> "breaches"
+  ClosureApplications {} -> "steps"
+  TimeLimit {}           -> "time"
+  MemoryLimit {}         -> "memory"
+
 -- | Does this result say that the run stopped: it went over the time or
 -- memory limit, or was not evaluated because an earlier one did?
 resultSaysStop :: EvalDirectiveValue -> Bool
@@ -326,23 +349,3 @@ evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = mTrace, n
       Reduction (ReducedErrored exc) ->
         ("error", Aeson.String (Text.unlines ("evaluation exception:" : prettyEvalException exc)), limitField exc)
       Reduction (Reduced val) -> ("value", Aeson.String (renderEvalValue (Reduction (Reduced val))), [])
-    -- smucclaw/l4-ide#1075: a directive the machine stopped for going over
-    -- a budget says which one, as jl4-service's "@limit" does, so that a
-    -- consumer can tell "stopped" from "wrong" without reading the text.
-    -- One that was not evaluated, because an earlier one stopped the run,
-    -- names that limit too, and says it was not evaluated (decided by
-    -- Claude 2026-11-21, pending Meng's review). Only such directives have the keys. The names of the counted
-    -- budgets are decided by Claude 2026-11-21, pending Meng's review.
-    limitField :: EvalException -> [(Key.Key, Aeson.Value)]
-    limitField = \ case
-      UserEvalException (OverBudget b)     -> [Key.fromString "limit" Aeson..= budgetName b]
-      UserEvalException (NotEvaluated b _) ->
-        [Key.fromString "limit" Aeson..= budgetName b, Key.fromString "evaluated" Aeson..= False]
-      _                                    -> []
-    budgetName :: Budget -> Text
-    budgetName = \ case
-      OpenObligations {}     -> "obligations"
-      JoinedBreaches {}      -> "breaches"
-      ClosureApplications {} -> "steps"
-      TimeLimit {}           -> "time"
-      MemoryLimit {}         -> "memory"
