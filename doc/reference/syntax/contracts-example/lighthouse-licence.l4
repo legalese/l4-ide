@@ -1,0 +1,14 @@
+-- An invented licence to use a lighthouse's name. It has no term, because it
+-- runs until it is ended, so it exports no `term in months`: a script that
+-- asks every file for one finds that this file has none.
+
+DECLARE Jurisdiction IS ONE OF
+  Singapore
+  `England and Wales`
+  Delaware
+
+@export default Which law governs this agreement
+`governing law` MEANS Delaware
+
+@export The days of notice that end the agreement
+`notice period in days` MEANS 30

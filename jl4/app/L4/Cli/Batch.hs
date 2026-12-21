@@ -39,6 +39,7 @@ module L4.Cli.Batch
   , Presumption(..)
   , batchOptionsParser
   , batchCmd
+  , quoteIdent
   ) where
 
 import Base.Text (Text)

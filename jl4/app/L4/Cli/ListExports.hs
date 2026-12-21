@@ -1,0 +1,308 @@
+-- | @l4 list-exports FILE...@ — list the @\@export@ functions of each file's
+-- own module, with the value of each one that takes no input.
+--
+-- The reader is a script over a directory of contracts, so the output is one
+-- JSON object a line, one line a file, in the order the files were given:
+--
+-- > {"schema":1,"file":"a.l4","ok":true,"diagnostics":[],"exports":[ ... ]}
+--
+-- A file that does not check has @"ok":false@, its diagnostics and no
+-- exports, and the exit status is 1. Each export is
+--
+-- > {"name":..,"description":..,"default":..,"returns":..,"params":[..],"status":..}
+--
+-- and, by @"status"@: @success@ adds @"value"@, which is what
+-- @l4 batch FILE -i rows.json -e NAME@ prints under @"result"@ with @[{}]@ as
+-- its rows; @needs input@ has parameters and no value; @error@, @refused@ and
+-- @undetermined@ say why there is none; @not exportable@ is an export the
+-- export check refuses (a result with no JSON form), which @l4 batch@ refuses
+-- to run too.
+--
+-- The exit status is 0 if every file was read and checks and no export came to
+-- @error@ or @undetermined@, the two that fail @l4 batch@; a @refused@ or
+-- @needs input@ export leaves it at 0. It is 1 otherwise, and the lines of the
+-- other files are still printed.
+--
+-- Only the file's own @\@export@s are listed: a module it imports has its own.
+-- The zero-input ones are evaluated together, in one evaluation of the file
+-- with a @#EVAL@ appended for each, under the limits and the clock of
+-- @l4 run@ and @l4 batch@ ('evalLimitsParser', 'fixedNowParser').
+--
+-- Decided by Claude 2026-12-21, pending Meng's review: a command of its own,
+-- named @list-exports@, one line a file, with the exit status above.
+-- Rejected: a flag of @l4 batch@, which takes one file and a file of rows, has
+-- the rows it is asked for and writes a line a row, where a scan of a corpus
+-- wants a line a file and no rows; @l4 exports@, one letter from @l4 export@,
+-- which takes a FORMAT, so that a slip of the finger would turn a usage error
+-- into a command that runs; and a field of @l4 check --json@, because @l4
+-- check@ is the fast path that never evaluates. Given several files it shares
+-- a session as @l4 check@ does ('overSeveralFiles').
+module L4.Cli.ListExports
+  ( ListExportsOptions (..)
+  , listExportsOptionsParser
+  , listExportsCmd
+  ) where
+
+import Base.Text (Text)
+import qualified Base.Text as Text
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.Encoding as Encoding
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import qualified Data.ByteString.Lazy.Char8 as BSL8
+import Data.List.NonEmpty (NonEmpty)
+import Data.Maybe (fromMaybe)
+import Options.Applicative
+
+import Development.IDE.Graph (Action)
+import qualified LSP.Core.Shake as Shake
+import qualified LSP.L4.Rules as Rules
+import Language.LSP.Protocol.Types (NormalizedFilePath, fromNormalizedFilePath, normalizedFilePathToUri, toNormalizedFilePath)
+
+import L4.Cli.Batch (quoteIdent)
+import L4.Cli.Common
+import L4.Cli.Run (limitField)
+import L4.DirectiveFilter (filterIdeDirectives)
+import L4.EvaluateLazy
+  ( EvalDirectiveResult (..)
+  , EvalDirectiveValue (..)
+  , ReductionOutcome (..)
+  , Refusal (..)
+  , evalDirectiveResultToJsonWithFields
+  , prettyEvalException
+  , undeterminedJson
+  )
+import L4.Export
+  ( ExportError
+  , ExportedFunction (..)
+  , ExportedParam (..)
+  , enrichParamTypes
+  , enrichReturnTypes
+  , getExportedFunctions
+  , prettyExportError
+  , refusalsOf
+  )
+import L4.Print (ConstructorFieldNames, extractConstructorFieldNames, prettyLayout, prettyTypeForDisplay, restoreMixfixPatterns)
+
+----------------------------------------------------------------------------
+-- Options
+----------------------------------------------------------------------------
+
+data ListExportsOptions = ListExportsOptions
+  { leFiles    :: NonEmpty FilePath
+  , leFixedNow :: FixedNowOpt
+  , leLimits   :: EvalLimits
+  }
+
+listExportsOptionsParser :: Parser ListExportsOptions
+listExportsOptionsParser = ListExportsOptions
+  <$> filesParser "Path to the .l4 file whose @export functions to list. Give several to list them in one run, one line each, which checks a module that several of them import once"
+  <*> fixedNowParser
+  <*> evalLimitsParser
+
+----------------------------------------------------------------------------
+-- Entry point
+----------------------------------------------------------------------------
+
+listExportsCmd :: ListExportsOptions -> IO ()
+listExportsCmd opts = do
+  evalConfig <- withEvalLimits opts.leLimits =<< makeEvalConfig opts.leFixedNow
+  -- One run stop for all the files, as for @l4 run@: a time or memory limit
+  -- stops the command, says so on the error output and fails; an export the
+  -- run had not reached is reported on its line as not evaluated.
+  guardRunStop "l4 list-exports" evalConfig $
+    overSeveralFiles "l4 list-exports" True evalConfig opts.leFiles lookAtFile reportFile \ file why ->
+      putLine file False [why] []
+
+-- | What the pipeline made of one file.
+data Looked = Looked
+  { lookedCheck   :: Maybe Rules.TypeCheckResult
+    -- ^ the file's check, if it can be evaluated ('Rules.useEvaluableTypeCheck')
+  , lookedRefused :: [ExportError]
+    -- ^ what the export check refuses
+  , lookedEval    :: Evaluation
+  }
+
+-- | The evaluation of the exports of a file that take no input.
+data Evaluation
+  = NothingToEvaluate
+  | EvaluationFailed
+    -- ^ the copy of the file that is evaluated did not check or did not run
+  | Evaluated [EvalDirectiveResult] Rules.TypeCheckResult
+    -- ^ the results of the copy's directives, and its check, which names the
+    -- fields of the constructors the values are written with
+
+-- | The exports of the file's own module, with the types the checker worked
+-- out filled in.
+exportsOf :: Rules.TypeCheckResult -> [ExportedFunction]
+exportsOf tc = enrichParamTypes tc.entityInfo (enrichReturnTypes tc.entityInfo (getExportedFunctions tc.module'))
+
+-- | Does the export need no input, and have a result that has a JSON form?
+-- Those are the ones that are evaluated.
+isEvaluated :: [ExportError] -> ExportedFunction -> Bool
+isEvaluated refused ex = null ex.exportParams && null (refusalsOf refused ex)
+
+-- | What the command asks of the pipeline about one file: the check (so that it
+-- can be evaluated), what the export check refuses, as @l4 batch@ asks, and the
+-- evaluation of the exports that take no input.
+--
+-- The evaluation is of a copy of the file, in the session of the file, so that
+-- the modules it imports are checked and evaluated once for all the files that
+-- import them.
+lookAtFile :: NormalizedFilePath -> Action Looked
+lookAtFile nfp = do
+  let uri = normalizedFilePathToUri nfp
+  _ <- Shake.addVirtualFileFromFS nfp
+  refused <- fromMaybe [] <$> Shake.use Rules.ExportCheck uri
+  mTc <- Rules.useEvaluableTypeCheck uri
+  evaluation <- case mTc of
+    Nothing -> pure NothingToEvaluate
+    Just tc -> case [ ex.exportName | ex <- exportsOf tc, isEvaluated refused ex ] of
+      [] -> pure NothingToEvaluate
+      names -> do
+        let copy    = toNormalizedFilePath (fromNormalizedFilePath nfp <> ".exports.l4")
+            copyUri = normalizedFilePathToUri copy
+        _ <- Shake.addVirtualFile copy (evaluationProgram tc names)
+        results <- Shake.use Rules.EvaluateLazy copyUri
+        checked <- Shake.use Rules.SuccessfulTypeCheck copyUri
+        pure (maybe EvaluationFailed id (Evaluated <$> results <*> checked))
+  pure Looked { lookedCheck = mTc, lookedRefused = refused, lookedEval = evaluation }
+
+-- | The file as @l4 batch@ prints it, less its @#EVAL@, @#ASSERT@ and the like
+-- ('filterIdeDirectives'), so that a directive of the file's own neither costs
+-- time here nor stops the run before the exports are reached, with one @#EVAL@
+-- appended for each export. The results to read are the last ones, as @l4
+-- batch@ reads the last result as the row's: the file's @#TRACE@ and
+-- @#CONTRACT@ are kept and come first.
+evaluationProgram :: Rules.TypeCheckResult -> [Text] -> Text
+evaluationProgram tc names = Text.unlines $
+  [ prettyLayout (filterIdeDirectives (restoreMixfixPatterns tc.mixfixRegistry tc.module'))
+  , ""
+  , "-- ========== GENERATED =========="
+  , ""
+  ] <> [ "#EVAL " <> quoteIdent name | name <- names ]
+
+-- | Print the line of one file, and say whether the file leaves the exit
+-- status at 0: it checked and no export of it is an @error@ or
+-- @undetermined@, which are the two that fail @l4 batch@ (a refusal does not).
+reportFile :: FilePath -> FileRun Looked -> IO Bool
+reportFile file (errs, diags, looked) = case looked.lookedCheck of
+  Just tc | not (hasBlockingError diags) -> do
+    let refused = looked.lookedRefused
+        exports = exportsOf tc
+        answers = case looked.lookedEval of
+          NothingToEvaluate -> []
+          EvaluationFailed -> replicate (length (filter (isEvaluated refused) exports)) evaluationFailed
+          Evaluated results checked ->
+            let wanted = length (filter (isEvaluated refused) exports)
+            in if length results >= wanted
+                 then map (answerOf (extractConstructorFieldNames checked.entityInfo)) (drop (length results - wanted) results)
+                 else replicate wanted notEvaluated
+        entries = walk exports answers
+        walk [] _ = []
+        walk (ex : rest) as
+          | not (null (refusalsOf refused ex)) =
+              (ex, notExportable (concatMap prettyExportError (refusalsOf refused ex))) : walk rest as
+          | not (null ex.exportParams) = (ex, needsInput) : walk rest as
+          | (a : more) <- as = (ex, a) : walk rest more
+          | otherwise = (ex, notEvaluated) : walk rest []
+    putLine file True errs (map (uncurry entry) entries)
+    pure (not (any ((.failsRun) . snd) entries))
+  _ -> do
+    putLine file False errs []
+    pure False
+
+----------------------------------------------------------------------------
+-- What an export came to
+----------------------------------------------------------------------------
+
+-- | What one export came to: its @"status"@, the keys that go with it, and
+-- whether it fails the command.
+data Answer = Answer
+  { status  :: Text
+  , extra   :: [(Key.Key, Encoding.Encoding)]
+  , failsRun :: Bool
+  }
+
+needsInput :: Answer
+needsInput = Answer "needs input" [] False
+
+notExportable :: [Text] -> Answer
+notExportable why = Answer "not exportable" [("reason", val why)] False
+
+-- | An export that was due an answer and has none, which means the file's
+-- evaluation gave fewer results than the exports it was asked for.
+notEvaluated :: Answer
+notEvaluated = Answer "error" [("error", val ("the evaluation of the file gave no result for this export" :: Text))] True
+
+-- | The copy of the file that is evaluated did not check or did not run. That is
+-- a fault of L4's printer and not of the file, which does check.
+evaluationFailed :: Answer
+evaluationFailed = Answer "error"
+  [ ("error", val ("the file checks, but the copy of it that is evaluated for this command did not; l4 batch FILE -i rows.json -e NAME runs the same copy and says why" :: Text)) ]
+  True
+
+-- | The answer a @#EVAL@ gave, in the words of the statuses of @l4 batch@: its
+-- value is what @l4 batch@ prints under @"result"@ ('evalDirectiveResultToJsonWithFields').
+answerOf :: ConstructorFieldNames -> EvalDirectiveResult -> Answer
+answerOf fields r = case r.result of
+  Reduction (Reduced _) ->
+    let written = case evalDirectiveResultToJsonWithFields fields r of
+          Aeson.Object o -> o
+          _ -> mempty
+        notes = [ ("notes", val n) | Just n <- [KeyMap.lookup "notes" written] ]
+    in Answer "success"
+         ([ ("value", val (fromMaybe Aeson.Null (KeyMap.lookup "result" written))) ] <> notes)
+         False
+  Reduction (ReducedRefused ref) ->
+    Answer "refused" [ ("reason", val ref.message) ] False
+  Reduction (ReducedErrored exc) ->
+    Answer "error"
+      ([ ("error", val (Text.intercalate "\n" (prettyEvalException exc))) ]
+        <> [ (k, val v) | (k, v) <- limitField exc ])
+      True
+  -- what it waits on, as every JSON surface of L4 says it
+  Reduction o@(ReducedUndetermined _) ->
+    Answer "undetermined"
+      [ ("undetermined", val (fromMaybe Aeson.Null (undeterminedJson (Reduction o)))) ]
+      True
+  Assertion _ -> notEvaluated
+
+----------------------------------------------------------------------------
+-- The line of one file
+----------------------------------------------------------------------------
+
+-- | The line of one file. The keys are in the order a reader meets them, which
+-- is why this is built as an encoding and not as a 'Aeson.Value', whose keys
+-- are sorted.
+putLine :: FilePath -> Bool -> [Text] -> [Encoding.Encoding] -> IO ()
+putLine file ok errs exports =
+  BSL8.putStrLn $ Encoding.encodingToLazyByteString $ object
+    [ ("schema", val (1 :: Int))
+    , ("file", val file)
+    , ("ok", val ok)
+    , ("diagnostics", val errs)
+    , ("exports", Encoding.list id exports)
+    ]
+
+entry :: ExportedFunction -> Answer -> Encoding.Encoding
+entry ex ans = object $
+  [ ("name", val ex.exportName)
+  , ("description", val ex.exportDescription)
+  , ("default", val ex.exportIsDefault)
+  , ("returns", typeOrNull ex.exportReturnType)
+  , ("params", Encoding.list param ex.exportParams)
+  , ("status", val ans.status)
+  ] <> ans.extra
+  where
+    param p = object $
+      [ ("name", val p.paramName)
+      , ("type", typeOrNull p.paramType)
+      ] <> [ ("description", val d) | Just d <- [p.paramDescription] ]
+    typeOrNull = maybe Encoding.null_ (val . prettyTypeForDisplay)
+
+object :: [(Key.Key, Encoding.Encoding)] -> Encoding.Encoding
+object = Encoding.pairs . foldMap (uncurry Encoding.pair)
+
+val :: Aeson.ToJSON a => a -> Encoding.Encoding
+val = Aeson.toEncoding

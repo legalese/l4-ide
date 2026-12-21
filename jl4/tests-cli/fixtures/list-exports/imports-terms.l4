@@ -1,0 +1,7 @@
+-- Imports a module that has an export of its own. The listing of this file
+-- has this file's export and not that one.
+
+IMPORT `supplier-terms`
+
+@export This file's own fact
+`own fact` MEANS "in the importing file"
