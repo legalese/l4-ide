@@ -676,7 +676,7 @@ export function initializeSidebarMessenger(
     }
   })
 
-  // Model tab: the active file's types and the actors of its PARTY
+  // Data Model tab: the active file's types and the actors of its PARTY
   // clauses, as the language server finds them (`l4/ontology`). A file with
   // errors still answers, with what checked; the tab keeps its last picture.
   messenger.onRequest(RequestOntology, async () => {

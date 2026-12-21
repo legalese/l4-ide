@@ -44,7 +44,7 @@
     type Harness,
   } from 'jl4-client-rpc'
   import type { WebviewApi } from 'vscode-webview'
-  // The Model tab's view is loaded when the tab is first shown (Svelte Flow and all).
+  // The Data Model tab's view is loaded when the tab is first shown (Svelte Flow and all).
   import type { OntologyView as OntologyViewComponent } from 'l4-ladder-visualizer/ontology'
   import {
     detectBreakingChanges,
@@ -543,8 +543,11 @@
     }
   })
 
-  // Model tab: the types and actors of the active file and its imports,
+  // Data Model tab: the types and actors of the active file and its imports,
   // fetched again as the file changes while the tab is open.
+  // An Easter egg: Alt-click (Option-click on a Mac) the tab and it takes the
+  // name the code uses, Ontology. Alt-click again for Data Model.
+  let sayOntology = $state(false)
   let OntologyView: typeof OntologyViewComponent | undefined = $state()
   let ontology: Ontology | undefined = $state()
   let ontologyUri: string | undefined = $state()
@@ -1724,9 +1727,12 @@
     <button
       class="tab"
       class:active={activeTab === 'ontology'}
-      onclick={() => (activeTab = 'ontology')}
+      onclick={(e) => {
+        if (e.altKey) sayOntology = !sayOntology
+        activeTab = 'ontology'
+      }}
     >
-      Model
+      {sayOntology ? 'Ontology' : 'Data Model'}
     </button>
     <button
       class="tab"
@@ -3127,7 +3133,7 @@
     margin-top: 16px;
   }
 
-  /* The Model tab is a full-bleed graph, as the decision graph is. */
+  /* The Data Model tab is a full-bleed graph, as the decision graph is. */
   .ontology-pane {
     padding: 0;
     display: flex;
