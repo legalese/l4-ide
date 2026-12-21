@@ -84,6 +84,13 @@ class LayoutPrinter a where
   printWithLayout :: a -> Doc ann
   parensIfNeeded :: a -> Doc ann
   parensIfNeeded = printWithLayout
+  -- | The keyword a name is written as when it is the built-in whose surface
+  -- syntax is a prefix keyword (@FETCH@, @ENV@), and 'Nothing' for any other
+  -- name. Only a resolved name can be told to be the built-in, by its unique: a
+  -- name that spells the keyword and refers to something of the user's own is
+  -- another name, and keeps its backticks.
+  prefixKeywordBuiltin :: a -> Maybe (Doc ann)
+  prefixKeywordBuiltin _ = Nothing
 
 type LayoutPrinterWithName name = (LayoutPrinter name, HasName name)
 
@@ -103,6 +110,10 @@ instance LayoutPrinter Resolved where
     -- the user's own, and keeps its backticks in both.
     MkName _ (NormalName t) | uniqueIsBuiltin (getUnique r) -> pretty (quoteUnlessIdentifier t)
     n -> printWithLayout n
+  prefixKeywordBuiltin r
+    | getUnique r == TCEnv.fetchUnique = Just "FETCH"
+    | getUnique r == TCEnv.envUnique   = Just "ENV"
+    | otherwise                        = Nothing
 
 -- | Is this the unique of a built-in? Every built-in lives in the synthetic
 -- 'builtinUri' module ('L4.TypeCheck.Environment.TH').
@@ -691,7 +702,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- only un-desugars the operators in 'builtinUnaryFunctions'. Printing them
     -- as applications yields `ENV OF "HOME"`, but ENV and FETCH are *keywords*
     -- with a prefix grammar, so that never re-parses.
-    App        _ n [e] | Just kw <- prefixKeywordBuiltin (rawName (getName n)) ->
+    App        _ n [e] | Just kw <- prefixKeywordBuiltin n ->
       kw <+> parensIfNeeded e
     App        _ n es -> printSourceName n <> case es of
       [] -> mempty
@@ -1350,21 +1361,6 @@ prettyConj cnj (d:ds) =
 -- turns into a failure, so 'group' keeps the vertical rendering.
 vcatHard :: [Doc ann] -> Doc ann
 vcatHard = concatWith (\ x y -> x <> hardline <> y)
-
--- | Builtins that survive type checking as an @App@ of their own name, but
--- whose surface syntax is a prefix KEYWORD rather than @f OF x@. 'carameliseNode'
--- restores the operators listed in 'L4.Desugar.builtinUnaryFunctions' (only
--- @NOT@); FETCH and ENV are desugared the same way but are not on that list, so
--- the printer has to recognise them here or emit @ENV OF "HOME"@, which the
--- lexer reads as the keyword ENV followed by a stray OF.
-prefixKeywordBuiltin :: RawName -> Maybe (Doc ann)
-prefixKeywordBuiltin r
-  | t == nameText TCEnv.fetchName = Just "FETCH"
-  | t == nameText TCEnv.envName   = Just "ENV"
-  | otherwise                     = Nothing
-  where
-    t = rawNameToText r
-    nameText = rawNameToText . rawName
 
 -- | 'pretty' for a text that may hold line breaks, which a group keeps: 'pretty'
 -- turns each into a soft @line@, which a group flattens to a space. Outside a

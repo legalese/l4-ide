@@ -80,6 +80,7 @@ spec = do
     keepsMeaning "a name qualified with a section that encloses the section it is used in" nestedSectionQualifiedSrc
     keepsMeaning "a § with no name between two sections" bareSectionSrc
     keepsMeaning "a function named like a keyword" keywordNameSrc
+    keepsMeaning "a function of the user's named ENV or FETCH" userEnvFetchSrc
     keepsMeaning "a function named LIST" listFunctionSrc
     keepsMeaning "a section named LIST" listSectionSrc
     keepsMeaning "a field named LIST" listFieldSrc
@@ -111,6 +112,22 @@ spec = do
     it "prints a built-in ENV given an input with WITH, with backticks" $
       prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
         `shouldBe` "`ENV` WITH key IS \"x\""
+  -- A function of the user's that spells one of those keywords is not the
+  -- built-in. It reads back as the user's function only because the checker
+  -- picks it by its argument's type, so the printer has to keep its backticks and
+  -- not write it as the keyword: it is the unique that tells the built-in from
+  -- the user's function, and not the spelling.
+  describe "prettyLayout output keeps a function of the user's named ENV or FETCH" $ do
+    it "prints a call of it with its backticks, and a call of the built-in as the keyword" $
+      checkedWithoutError "source" userAndBuiltinEnvFetchSrc >>= \ case
+        Nothing -> pure ()
+        Just r -> do
+          let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+          [ fragment | fragment <- ["`ENV` OF 1", "`FETCH` OF 2", "ENV \"HOME\"", "FETCH \"https://example.com/api\""], not (fragment `T.isInfixOf` printed) ]
+            `shouldBe` []
+          -- the user's function as the keyword, which is what it printed as
+          [ fragment | fragment <- ["ENV 1", "FETCH 2"], fragment `T.isInfixOf` printed ]
+            `shouldBe` []
   -- The display of a type, in hover, #CHECK and a function's return type, is
   -- written as the printer of the checker's messages writes it: the arguments of
   -- a type are comma-separated, so one that has arguments of its own is
@@ -1095,6 +1112,50 @@ keywordNameSrc = T.unlines
   , "`use it` n MEANS `LESS` n 1"
   , ""
   , "#ASSERT `use it` 5 EQUALS 4"
+  ]
+
+-- | Functions of the user's that are named ENV and FETCH, which are keywords
+-- with a prefix grammar and the names of built-ins. Each takes a number, and
+-- the built-ins take a string, so a call is the user's by the type of its
+-- argument. None is called here, so the module can be run.
+userEnvFetchSrc :: T.Text
+userEnvFetchSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ENV` x MEANS x PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`FETCH` x MEANS x TIMES 2"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`use them` n MEANS `FETCH` (`ENV` n)"
+  , ""
+  , "#ASSERT `use them` 5 EQUALS 12"
+  ]
+
+-- | The same functions, called, and the built-ins ENV and FETCH, called too. It
+-- is checked and printed, and never run: the built-ins reach the environment
+-- and the network.
+userAndBuiltinEnvFetchSrc :: T.Text
+userAndBuiltinEnvFetchSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ENV` x MEANS x PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`FETCH` x MEANS x TIMES 2"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`the user's functions` MEANS `ENV` 1 PLUS `FETCH` 2"
+  , ""
+  , "GIVETH A MAYBE STRING"
+  , "`the home directory` MEANS ENV \"HOME\""
+  , ""
+  , "GIVETH A STRING"
+  , "`the page` MEANS FETCH \"https://example.com/api\""
   ]
 
 -- | LIST is a keyword, and the parser takes it as a name only at the head of a
