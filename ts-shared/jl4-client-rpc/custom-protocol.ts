@@ -511,6 +511,124 @@ export const ExportPlanRequestType = makeL4RpcRequestType<
 >('l4/exportPlan')
 
 // ---------------------------------------------------------------------------
+// l4/ontology — the types of a file and its imports, and the actors of its
+// PARTY clauses with their events: what the Ontology view draws
+// ---------------------------------------------------------------------------
+
+export interface OntologyParams {
+  verDocId: { uri: string; version: number }
+}
+
+/** The file the view is of, a file of the user's it imports, or a library. */
+export type OntologyRole = 'root' | 'import' | 'library'
+
+export interface OntologyModule {
+  uri: string
+  /** The file name; a library's name alone (prelude). */
+  label: string
+  role: OntologyRole
+}
+
+/** A piece of a type as written, coloured as the code colours it. */
+export interface OntologyPiece {
+  text: string
+  kind: 'keyword' | 'type' | 'punct'
+  /** The id of the type's card, for a type the file or its imports declare. */
+  ref?: string
+}
+
+export interface OntologyTypeExpr {
+  pieces: OntologyPiece[]
+  /** LIST OF … */
+  many: boolean
+  /** MAYBE … */
+  optional: boolean
+}
+
+export interface OntologyField {
+  name: string
+  type: OntologyTypeExpr
+  /** A MEANS field: worked out, not given. */
+  computed: boolean
+  /** 1-based, as RequestRevealLocation takes it. */
+  line: number | null
+}
+
+export interface OntologyCase {
+  id: string
+  name: string
+  fields: OntologyField[]
+  line: number | null
+}
+
+export interface OntologyType {
+  id: string
+  name: string
+  params: string[]
+  /** The URI of the module that declares it. */
+  module: string
+  line: number | null
+  kind: 'record' | 'enum' | 'synonym'
+  fields: OntologyField[]
+  cases: OntologyCase[]
+  synonym: OntologyTypeExpr | null
+  /** Its cases are the events of PARTY clauses. */
+  events: boolean
+  /** The parties of PARTY clauses are of it. */
+  actors: boolean
+}
+
+export type OntologyModal = 'MUST' | 'MAY' | 'SHANT' | 'DO'
+
+export interface OntologyClause {
+  modal: OntologyModal
+  /** The case of the event type the clause names. */
+  event: string | null
+  eventName: string
+  eventType: string | null
+  /** The deadline, as written after WITHIN. */
+  due: string | null
+  module: string
+  line: number | null
+  /** The rule the clause is in. */
+  rule: string | null
+}
+
+/** A case of an actor type (every case, one with no clause too), or a party
+ *  written otherwise, as written. */
+export interface OntologyActor {
+  case: string | null
+  name: string
+  fields: OntologyField[]
+  clauses: OntologyClause[]
+}
+
+export interface OntologyActorType {
+  type: string
+  actors: OntologyActor[]
+}
+
+export interface Ontology {
+  /** The file first, then everything it imports, once each. */
+  modules: OntologyModule[]
+  types: OntologyType[]
+  actors: OntologyActorType[]
+}
+
+export interface OntologyResult {
+  /** The file checks. When it does not, `ontology` is what did check. */
+  ok: boolean
+  ontology?: Ontology
+  /** Its imports could not be read (the web editor). */
+  error?: string
+}
+
+export const OntologyRequestType = makeL4RpcRequestType<
+  OntologyParams,
+  OntologyResult
+>('l4/ontology')
+
+// ---------------------------------------------------------------------------
 // l4/verify, l4/coverage, l4/prove — the analyses of `l4 verify`, `l4 coverage`
 // and `l4 prove`, on a file as the server has it
 // ---------------------------------------------------------------------------
