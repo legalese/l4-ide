@@ -92,12 +92,19 @@ spec bin = describe "l4 lts" do
     sout `shouldSatisfy` ("Buyer does payment OF 100 now (at 2) → fulfilled" `isInfixOf`)
     sout `shouldSatisfy` ("Next deadline: 9 (Buyer: payment OF 100)" `isInfixOf`)
 
-  -- The page quotes these lines; if the list's words change, the page has to.
-  it "lists the other examples on the reference page as the page shows them" do
+  -- The page quotes more of these outputs than this pins. These are the lines
+  -- the test holds to the command: one to three of each example's quotes, not
+  -- every line of every quoted block (the `--steps` excerpt is not pinned).
+  it "prints some of the lines that the reference page quotes from its other examples" do
     (pcode, price, _) <- l4 ["lts", pageExample "price"]
     pcode `shouldBe` ExitSuccess
     price `shouldSatisfy` ("Buyer does payment OF price, with any `price` for which price AT LEAST 20 holds now (at 0) → fulfilled" `isInfixOf`)
     price `shouldSatisfy` ("the verdict above is one act's, not the set's: `price` = 20 was replayed, and another member may end elsewhere" `isInfixOf`)
+    (acode, anything, _) <- l4 ["lts", pageExample "anything"]
+    acode `shouldBe` ExitSuccess
+    anything `shouldSatisfy` ("Buyer does anything now (at 2) → fulfilled" `isInfixOf`)
+    anything `shouldSatisfy` ("this obligation's pattern matches any act by Buyer: the rule binds `return` rather than naming an act" `isInfixOf`)
+    anything `shouldSatisfy` ("the verdict above is one act's, not the set's: `return` = delivery was replayed, and another member may end elsewhere" `isInfixOf`)
     (ecode, either', _) <- l4 ["lts", pageExample "either"]
     ecode `shouldBe` ExitSuccess
     either' `shouldSatisfy` ("`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)" `isInfixOf`)

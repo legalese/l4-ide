@@ -131,14 +131,17 @@ That is what "what could happen" means here; it is not every conceivable event.
 ## Acts the rule leaves open
 
 A rule often does not name the act exactly.
-`PARTY B MUST return` leaves the whole act to B.
+`PARTY Buyer MUST return` leaves the whole act to the buyer.
 `MUST payment price PROVIDED price >= 20` leaves the price but tests it.
-In each case what discharges the obligation is not one act but a **set** of them, and that is what the list prints:
+In each case what discharges the obligation is not one act but a **set** of them, and that is what the list prints.
+For the first, in a rule where the buyer must return after the seller delivers:
+
+**Example file:** [lts-list-anything-example.l4](lts-list-anything-example.l4)
 
 ```text
   What would discharge it (the contract ends fulfilled):
-    - B does anything now (at 10) → fulfilled
-      this obligation's pattern matches any act by B: the rule binds `return` rather than naming an act
+    - Buyer does anything now (at 2) → fulfilled
+      this obligation's pattern matches any act by Buyer: the rule binds `return` rather than naming an act
       the verdict above is one act's, not the set's: `return` = delivery was replayed, and another member may end elsewhere
 ```
 
