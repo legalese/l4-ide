@@ -130,12 +130,19 @@ main = do
         , file `notElem` map (corpusKey examplesRoot) (okFiles <> legalFiles <> librariesFiles)
         ] `shouldBe` []
       -- The entries are written with /, and a path made on Windows has \ in it.
+      -- The roots are the harness's own, which are absolute on the host: a path
+      -- that starts with / and has no drive letter is relative on Windows, so
+      -- "/x/examples" would test another platform's paths there.
       it "names a file of the corpus with / whichever separators its path has" $ do
-        corpusKey "/x/examples" "/x/examples/ok/mixfix-basic.l4" `shouldBe` "ok/mixfix-basic.l4"
-        corpusKey "/x/examples" "/x/examples\\ok\\mixfix-basic.l4" `shouldBe` "ok/mixfix-basic.l4"
+        let exampleFile = examplesRoot </> "ok" </> "mixfix-basic.l4"
+            libraryFile = dataDirCore </> "libraries" </> "time.l4"
+            backslashes = map \ c -> if c == '/' then '\\' else c
+        corpusKey examplesRoot exampleFile `shouldBe` "ok/mixfix-basic.l4"
+        corpusKey examplesRoot (backslashes exampleFile) `shouldBe` "ok/mixfix-basic.l4"
+        corpusKey (backslashes examplesRoot) exampleFile `shouldBe` "ok/mixfix-basic.l4"
+        corpusKey examplesRoot libraryFile `shouldBe` "jl4-core/libraries/time.l4"
+        corpusKey examplesRoot (backslashes libraryFile) `shouldBe` "jl4-core/libraries/time.l4"
         corpusKey "examples" "examples\\legal\\library-card.l4" `shouldBe` "legal/library-card.l4"
-        corpusKey "/x/examples" "/x/jl4-core/libraries/time.l4" `shouldBe` "jl4-core/libraries/time.l4"
-        corpusKey "/x/examples" "/x/jl4-core\\libraries\\time.l4" `shouldBe` "jl4-core/libraries/time.l4"
       -- The leaked-name check builds what it forbids with the printer, so a seed
       -- that needs backticks is named too.
       it "names a leaked inference variable, with the backticks its seed needs" $ do
