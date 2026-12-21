@@ -144,11 +144,11 @@ proveBound =
     , "  refused as recursion if it still reaches"
     , "  `Months since year start to days`, which calls itself once for each"
     , "  month, and read as written if it does not. l4 run"
-    , "  stops at a recursion depth of about a million months in `Date`; that"
-    , "  stop is not a counterexample here, and a claim false only at such a"
-    , "  month is unknown. The clock (TODAY), text read as a date, the ledger's"
-    , "  questions and the sorts TIME and DATETIME are refused by name, as"
-    , "  unknown."
+    , "  stops at a recursion depth that a month of about 500,000 reaches in"
+    , "  `Date`; that stop is not a counterexample here, and a claim false only"
+    , "  at such a month is unknown. The clock (TODAY), text read as a date,"
+    , "  the ledger's questions and the sorts TIME and DATETIME are refused by"
+    , "  name, as unknown."
     , ""
     , "  A REFUSE the assertion reaches, of a sort the proof reads, in a rule of"
     , "  this file or of an imported one (the library's `YMD` has one, for a day,"
@@ -1284,7 +1284,7 @@ evalExprIn evalConfig tc importEnv ex binding = do
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
 
 -- | Whether the evaluator stopped at its limit of recursion depth, which it
--- reaches in the library's @Date@ at a month of about a million (it evaluates
+-- reaches in the library's @Date@ at a month of about 500,000 (it evaluates
 -- the rule that counts the days before a month by calling it once for each
 -- month; 'L4.Prove.Lower' reads that rule in closed form, for every month). That is
 -- the evaluator's limit and not an answer about the assertion, so the replay of
