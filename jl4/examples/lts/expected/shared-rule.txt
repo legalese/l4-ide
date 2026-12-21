@@ -297,3 +297,48 @@
     at 2: alice MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
     at —: either part: kept as two parts, not combined into one
+
+(guarded OF alice, 1) RAND (guarded OF bob, 20) — after 1 event, the clock stands at 1 (the #TRACE on line 94)
+    PARTY bob DOES pay OF 7 AT 1
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 7 — due by 10 (9 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (alice: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does something at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does pay OF … at 1; bob MUST — done; on to what follows
+    at —: both parts together: kept as two parts, not combined into one
+
+((guarded OF alice, 1) ROR (guarded OF bob, 20)) RAND (guarded OF alice, 3) — after 1 event, the clock stands at 1 (the #TRACE on line 98)
+    PARTY bob DOES pay OF 7 AT 1
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 7 — due by 10 (9 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (alice: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does something at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does pay OF … at 1; bob MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the second part)
+    at 1: bob does pay OF … at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one

@@ -136,7 +136,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (maximumStackSize)
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
 import L4.Lts.Marking
@@ -1017,17 +1017,35 @@ confirmTick kind hyp steps verdict = case (kind, hyp) of
 -- that changes what the left operand does changes the middle of the log, and
 -- everything the right operand did before is still there, further on. A
 -- prefix comparison would count that history as the hypothetical's. A step
--- carries its norm, its activation and its clock, so two equal steps are the
--- same thing happening, and a hypothetical that repeats an earlier event
--- still leaves its own step standing, because only one occurrence is removed.
--- The replay's order is kept.
+-- carries its norm, its activation and its clock, so two steps that agree in
+-- those are the same thing happening, and a hypothetical that repeats an
+-- earlier event still leaves its own step standing, because only one
+-- occurrence is removed. The replay's order is kept.
+--
+-- What the log peeked at does not say which step it is ('sameStep'): the
+-- printed action and party, which say what had been forced by then. An action
+-- that holds a value prints a reference into the heap, and the number of the
+-- reference depends on what was evaluated before it, which is not the same in
+-- the replay when the left operand has one more event to read before the
+-- right one starts.
 newSteps :: [DeonticStep] -> [DeonticStep] -> [DeonticStep]
-newSteps before = go (Map.fromListWith (+) [ (s, 1 :: Int) | s <- before ])
+newSteps before = go (Map.fromListWith (+) [ (sameStep s, 1 :: Int) | s <- before ])
   where
     go _ [] = []
-    go had (s : ss) = case Map.lookup s had of
-      Just n | n > 0 -> go (Map.insert s (n - 1) had) ss
+    go had (s : ss) = case Map.lookup (sameStep s) had of
+      Just n | n > 0 -> go (Map.insert (sameStep s) (n - 1) had) ss
       _              -> s : go had ss
+
+-- | A step without the texts the log peeks at: the event's action and party,
+-- and the norm's bearer. The log never forces what it prints, so each says how
+-- much had been evaluated when the step was logged, which differs between a
+-- run and a longer run of the same trace. The place of the obligation, its
+-- activation, its modal, the stamp, the clock and the outcome stay.
+sameStep :: DeonticStep -> DeonticStep
+sameStep s = s
+  { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing}) <$> s.dsEvent
+  , dsNorm = (\ k -> k {nkBearer = Nothing, nkBearerName = Nothing}) <$> s.dsNorm
+  }
 
 classify :: EvalDirectiveResult -> Verdict
 classify res = case res.result of
