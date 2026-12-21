@@ -200,12 +200,21 @@
     "BACK ON COMMONS MAIN, 2026-12-16. The same re-bless went onto commons main as one",
     "commit, 1beb4111b, whose regcf golden is byte-identical to the branch's, and the pin",
     "is that commit (--ref main). No blessed directory differs between 51f9b4005 and",
-    "1beb4111b, so the mirror did not change."
+    "1beb4111b, so the mirror did not change.",
+    "",
+    "EIGHTH BRANCH PIN, 2026-12-20 UTC (legalese/l4-ide#1135, item 3 of Meng's ruling of",
+    "2026-12-15 on smucclaw/l4-ide#1167): a number trace's residual is printed with a line",
+    "that says where its clock stands, so two us/regcf goldens each gained that one line,",
+    "legalese/tests/regcf.golden and cleanroom-2026-08/tests/regcf-denovo.golden. They were",
+    "re-blessed in commons on branch rebless/number-trace-clock-1135 (577ce3437), off the",
+    "previous pin 1beb4111b, so this bump moved those two files and nothing else. To end the",
+    "branch pin, put the re-bless on commons main as one commit and bump to it with --ref",
+    "main; owed once the l4-ide PR has merged."
   ],
   "repo": "legalese/commons",
-  "sha": "1beb4111b81c75a15c11d811f9b5225abde231b8",
-  "ref": "main",
-  "pinned": "2026-12-16",
+  "sha": "577ce34377a635fd14fa93ae8efa53a5c8faacc5",
+  "ref": "rebless/number-trace-clock-1135",
+  "pinned": "2026-12-20",
   "blessed": [
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",

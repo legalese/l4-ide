@@ -19,6 +19,7 @@ prohibition.l4:91:1-92:15:
       30
 prohibition.l4:103:1-27:
   PARTY Alice MUST NOT smoke WITHIN 30 HENCE FULFILLED
+  NOTE: the clock stands at 0
 prohibition.l4:108:1-109:31:
   DEONTIC BREACHED:
     party
@@ -35,6 +36,7 @@ prohibition.l4:108:1-109:31:
       15
 prohibition.l4:114:1-28:
   PARTY Bob MUST NOT drink WITHIN 30 HENCE FULFILLED
+  NOTE: the clock stands at 0
 prohibition.l4:119:1-120:29:
   DEONTIC BREACHED:
     party
@@ -53,7 +55,9 @@ prohibition.l4:124:1-125:31:
   FULFILLED
 prohibition.l4:129:1-27:
   PARTY Alice MUST drink WITHIN 30 HENCE FULFILLED
+  NOTE: the clock stands at 0
 prohibition.l4:133:1-134:29:
   FULFILLED
 prohibition.l4:139:1-26:
   PARTY Bob MAY drink WITHIN 30 HENCE FULFILLED
+  NOTE: the clock stands at 0
