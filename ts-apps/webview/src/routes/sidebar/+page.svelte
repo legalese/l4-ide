@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Messenger } from 'vscode-messenger-webview'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
   import {
@@ -553,20 +553,24 @@
   let ontologyTimer: ReturnType<typeof setTimeout> | null = null
   let ontologySeq = 0
 
+  // Only while the tab is on screen: a hidden sidebar asks nothing, and asks once when shown.
+  // What the last answer was, and the view's loading, are read untracked: an answer must not
+  // ask again.
   $effect(() => {
-    const _deps = [activeTab, activeFileUri, activeFileVersion]
+    const _deps = [activeTab, activeFileUri, activeFileVersion, sidebarVisible]
     void _deps
-    if (activeTab !== 'ontology') return
-    if (!OntologyView)
-      void import('l4-ladder-visualizer/ontology').then(
-        (m) => (OntologyView = m.OntologyView)
-      )
-    if (!activeFileUri || !messenger) return
-    if (ontologyTimer) clearTimeout(ontologyTimer)
-    ontologyTimer = setTimeout(
-      fetchOntology,
-      activeFileUri === ontologyUri ? 250 : 0
-    )
+    if (activeTab !== 'ontology' || !sidebarVisible) return
+    const uri = activeFileUri
+    const m = messenger
+    untrack(() => {
+      if (!OntologyView)
+        void import('l4-ladder-visualizer/ontology').then(
+          (mod) => (OntologyView = mod.OntologyView)
+        )
+      if (!uri || !m) return
+      if (ontologyTimer) clearTimeout(ontologyTimer)
+      ontologyTimer = setTimeout(fetchOntology, uri === ontologyUri ? 250 : 0)
+    })
   })
 
   // A tab scrolled out of a narrow tab bar comes back into view when chosen.
