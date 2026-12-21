@@ -227,7 +227,7 @@ goDisplayTy m = \ case
   Type _ -> "TYPE"
   TyApp _ n ps -> typeHead n <> case ps of
     [] -> mempty
-    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayTy m) params))
+    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayArg m) params))
   Fun _ args ty' ->
     "FUNCTION FROM" <+> hsep (punctuate (space <> "AND") (fmap (goDisplayTy m . ontType) args))
       <+> "TO" <+> goDisplayTy m ty'
@@ -236,6 +236,18 @@ goDisplayTy m = \ case
   InfVar _ _ uniq -> pretty (Map.findWithDefault "_" uniq m)
   where
     ontType (MkOptionallyNamedType _ _ t) = t
+
+-- | A type argument of 'goDisplayTy', bracketed as 'parensIfNeeded' brackets
+-- one of 'printWithLayout': an argument that has arguments of its own
+-- (@LIST OF (LIST OF NUMBER)@), or is a function or a quantified type, is one
+-- argument only in brackets, since the arguments of a type are comma-separated
+-- and a nested application flattens ambiguously.
+goDisplayArg :: Map Int Text -> Type' Resolved -> Doc ann
+goDisplayArg m t = case t of
+  Type _       -> goDisplayTy m t
+  TyApp _ _ [] -> goDisplayTy m t
+  InfVar {}    -> goDisplayTy m t
+  _            -> surround (goDisplayTy m t) "(" ")"
 
 -- We currently have no syntax for actual names occurring here
 instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where

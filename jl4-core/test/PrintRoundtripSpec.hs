@@ -25,8 +25,9 @@ import L4.EvaluateLazy (AssertionOutcome (..), EvalDirectiveResult (..), EvalDir
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParser)
-import L4.Print (prettyLayout)
-import L4.Syntax (Expr (..), Lit (..), Name (..), NamedExpr (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import L4.Print (prettyLayout, prettyTypeForDisplay)
+import L4.Syntax (Expr (..), Lit (..), Name (..), NamedExpr (..), OptionallyNamedType (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import qualified L4.TypeCheck.Environment as TCEnv
 import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
@@ -110,6 +111,31 @@ spec = do
     it "prints a built-in ENV given an input with WITH, with backticks" $
       prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
         `shouldBe` "`ENV` WITH key IS \"x\""
+  -- The display of a type, in hover, #CHECK and a function's return type, is
+  -- written as the printer of the checker's messages writes it: the arguments of
+  -- a type are comma-separated, so one that has arguments of its own is
+  -- bracketed, or `LIST OF LIST OF NUMBER` is a list of an unfinished list.
+  describe "prettyTypeForDisplay brackets a type argument that has arguments of its own" $ do
+    let functionFrom argument result = Fun emptyAnno [MkOptionallyNamedType emptyAnno Nothing argument] result
+        list = TCEnv.list
+        maybeType = TCEnv.maybeType
+        eitherType = TCEnv.eitherType
+        number = TCEnv.number
+        string = TCEnv.string
+        types =
+          [ ("a list of lists", list (list number), "LIST OF (LIST OF NUMBER)")
+          , ("a MAYBE list", maybeType (list number), "MAYBE OF (LIST OF NUMBER)")
+          , ("a MAYBE MAYBE list", maybeType (maybeType (list number)), "MAYBE OF (MAYBE OF (LIST OF NUMBER))")
+          , ("an EITHER of two applications", eitherType (list string) (maybeType number), "EITHER OF (LIST OF STRING), (MAYBE OF NUMBER)")
+          , ("a list of functions", list (functionFrom number number), "LIST OF (FUNCTION FROM NUMBER TO NUMBER)")
+          , ("a function from a list of lists", functionFrom (list (list number)) number, "FUNCTION FROM LIST OF (LIST OF NUMBER) TO NUMBER")
+          , ("a type argument that has none", list number, "LIST OF NUMBER")
+          , ("a MAYBE number", maybeType number, "MAYBE OF NUMBER")
+          ]
+    forM_ types \(what, ty, shown) ->
+      it ("writes " <> what <> " as it writes it in a checker message") $ do
+        prettyTypeForDisplay ty `shouldBe` shown
+        prettyLayout ty `shouldBe` shown
   describe "prettyLayout names" $ do
     let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
     it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
