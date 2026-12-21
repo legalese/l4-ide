@@ -368,7 +368,7 @@ spec = do
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
           condition = " — its condition (PROVIDED) does not hold"
-      length txts `shouldBe` 5
+      length txts `shouldBe` 6
       forM_ (zip [0 :: Int ..] txts) \ (i, txt) -> do
         -- the party who breached is bob; alice and carol still owe, and neither condition holds
         (i, txt) `shouldSatisfy` \ _ -> has "What the contract would pass over" txt
