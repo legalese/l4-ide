@@ -527,7 +527,7 @@
           onclick={() => (libraries = !libraries)}>Libraries</button
         >
       {/if}
-      <div class="l4-bar-tools" role="toolbar" aria-label="Model">
+      <div class="l4-bar-tools" role="toolbar" aria-label="Data Model">
         <button
           type="button"
           class="l4-bar-icon"

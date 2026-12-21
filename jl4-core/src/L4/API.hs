@@ -47,7 +47,7 @@ import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (severity, prettyCheckErrorWithContext, applyFinalSubstitution)
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext(..), Severity(..), Substitution)
 import L4.Print (prettyLayout, prettyLayoutNF, prettyTypeForDisplay, ConstructorFieldNames, extractConstructorFieldNames)
-import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), directiveLabel)
+import L4.Syntax (Info(..), Type'(..), Resolved, OptionallyNamedType(..), TopDecl(..), Module(..), Section(..), Decide(..), AppForm(..), directiveLabel, getActual)
 import qualified L4.Syntax
 import L4.Diagnostic (evalResultSeverity, evalResultSuccess)
 import qualified L4.Diagnostic as Diagnostic
@@ -722,7 +722,9 @@ l4VisualizeByName source uriText version functionName simplify =
 --
 -- After it, on a rule exported with @\@export@ that could be deployed (the
 -- file has no type error and the export check does not refuse the rule), an
--- "Wizard" lens, command @l4.askMe@, with the same arguments.
+-- "Interview" lens, command @l4.askMe@, with the same arguments. A rule that
+-- works out a value, not yes or no, has no decision graph: such a rule that
+-- could be deployed has the "Interview" lens alone.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -737,21 +739,28 @@ l4CodeLenses source uriText version =
           -- check refuses. The browser has no deploy tab; this is the rule
           -- its deploy would apply.
           deployable = result.tcdSuccess && not (any ((== SError) . severity) result.tcdErrors)
-          exportedAt =
-            [ (r.start.line, r.start.column)
+          exported =
+            [ (ef.exportDecide, r.start)
             | deployable
             , ef <- Export.withoutRefused (exportErrorsOf result) (Export.getExportedFunctions result.tcdModule)
             , Just r <- [rangeOf ef.exportDecide]
             ]
-          askable vd = (vd.vdStartLine, vd.vdStartCol) `elem` exportedAt
+          askable vd = any (\ (_, p) -> (p.line, p.column) == (vd.vdStartLine, vd.vdStartCol)) exported
           vizLenses = concat
             [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
                 -- the visualize lens's arguments, and the rule's name
-                : [ mkVizLens "l4.askMe" "Wizard" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+                : [ mkVizLens "l4.askMe" "Interview" [Aeson.String vd.vdName] uriText version vd | askable vd ]
             | vd <- decides
             ]
+          valueLenses =
+            [ mkVizLens "l4.askMe" "Interview" [Aeson.String name] uriText version
+                Ladder.MkVisualizableDecide {vdName = name, vdStartLine = p.line, vdStartCol = p.column}
+            | (d@(MkDecide _ _ (MkAppForm _ n _ _) _), p) <- exported
+            , Ladder.returnsValue result.tcdUri result.tcdModule result.tcdSubstitution d
+            , let name = prettyLayout (getActual n)
+            ]
           directiveLenses = collectDirectiveLenses (directiveToCodeLens uriText version) result.tcdModule
-      in encodeJson (vizLenses <> directiveLenses)
+      in encodeJson (vizLenses <> valueLenses <> directiveLenses)
   where
     mkVizLens :: Text -> Text -> [Aeson.Value] -> Text -> Int -> Ladder.VisualizableDecide -> Aeson.Value
     mkVizLens commandId title extraArgs uriTxt ver vd = Aeson.object

@@ -25,6 +25,7 @@ module L4.Decision.BooleanDecisionQuery (
 
 import qualified Data.IntMap.Strict as IntMap
 import Data.IntMap.Strict (IntMap)
+import qualified Data.IntSet as IntSet
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -145,38 +146,45 @@ apply op a b bdd
            in (res, bdd4)
 
 restrictVar :: Int -> Bool -> NodeId -> Bdd -> (NodeId, Bdd)
-restrictVar v val nid bdd =
-  case bdd.nodes Map.! nid of
-    Terminal _ -> (nid, bdd)
-    Branch v' lo hi
-      | v' == v -> if val then (hi, bdd) else (lo, bdd)
-      | otherwise ->
-          let (nlo, bdd1) = restrictVar v val lo bdd
-              (nhi, bdd2) = restrictVar v val hi bdd1
-           in mk v' nlo nhi bdd2
+restrictVar v val = restrictMany (Map.singleton v val)
 
+-- | The formula with these variables bound, in one pass: each node is
+-- restricted once ('restricted'), and below the last variable bound nothing
+-- changes, since a node's children are only ever on later variables.
 restrictMany :: Map Int Bool -> NodeId -> Bdd -> (NodeId, Bdd)
-restrictMany bindings nid bdd =
-  Map.foldlWithKey'
-    (\(accId, accBdd) v val -> restrictVar v val accId accBdd)
-    (nid, bdd)
-    bindings
+restrictMany bindings nid0 bdd0 = case Map.lookupMax bindings of
+  Nothing -> (nid0, bdd0)
+  Just (lastVar, _) ->
+    let go nid st@(bdd, restricted)
+          | isTerminal nid = (nid, st)
+          | Just r <- IntMap.lookup nid restricted = (r, st)
+          | otherwise = case bdd.nodes Map.! nid of
+              Terminal _ -> (nid, st)
+              Branch v lo hi
+                | v > lastVar -> (nid, st)
+                | Just b <- Map.lookup v bindings ->
+                    let (r, (bdd1, restricted1)) = go (if b then hi else lo) st
+                     in (r, (bdd1, IntMap.insert nid r restricted1))
+                | otherwise ->
+                    let (nlo, st1) = go lo st
+                        (nhi, (bdd2, restricted2)) = go hi st1
+                        (r, bdd3) = mk v nlo nhi bdd2
+                     in (r, (bdd3, IntMap.insert nid r restricted2))
+        (root', (bdd', _)) = go nid0 (bdd0, IntMap.empty)
+     in (root', bdd')
 
+-- | The variables a formula depends on, each node visited once.
 support :: NodeId -> Bdd -> Set Int
-support root bdd = go Set.empty Set.empty root
+support root bdd = snd (go root (IntSet.empty, Set.empty))
  where
-  go :: Set NodeId -> Set Int -> NodeId -> Set Int
-  go seen vars nid
-    | isTerminal nid = vars
-    | nid `Set.member` seen = vars
+  go :: NodeId -> (IntSet.IntSet, Set Int) -> (IntSet.IntSet, Set Int)
+  go nid acc@(seen, vars)
+    | isTerminal nid = acc
+    | nid `IntSet.member` seen = acc
     | otherwise =
         case bdd.nodes Map.! nid of
-          Terminal _ -> vars
-          Branch v lo hi ->
-            let seen' = Set.insert nid seen
-                vars' = Set.insert v vars
-                vars'' = go seen' vars' lo
-             in go seen' vars'' hi
+          Terminal _ -> acc
+          Branch v lo hi -> go hi (go lo (IntSet.insert nid seen, Set.insert v vars))
 
 determinedFromRoot :: NodeId -> Maybe Bool
 determinedFromRoot 0 = Just False
@@ -359,8 +367,12 @@ data RouteBudget = RouteBudget
   }
   deriving stock (Eq, Show)
 
+-- | A search that solves more formulas than this rarely finishes: a table of
+-- many CONSIDERs on the same inputs, which it cannot tell exclude each other.
+-- It gives up in tens of milliseconds rather than most of a second, and the
+-- route is then the ranked order.
 defaultRouteBudget :: RouteBudget
-defaultRouteBudget = RouteBudget {maxSupport = 40, maxStates = 20000}
+defaultRouteBudget = RouteBudget {maxSupport = 40, maxStates = 2000}
 
 data RouteResult
   = RouteDecided
@@ -397,7 +409,7 @@ planRoute = planRouteWith Set.empty
 planRouteWith :: (Ord v) => Set v -> RouteBudget -> CompiledDecisionQuery v -> Map v Bool -> [[Map v Bool]] -> RouteResult
 planRouteWith sinks budget compiled known questions
   | settled root bdd0 = RouteDecided
-  | Set.size (support root bdd0) > budget.maxSupport = RouteOverBudget
+  | Set.size (support root bdd0 `Set.difference` sinkIdx) > budget.maxSupport = RouteOverBudget
   | otherwise = case solve root (RouteState bdd0 IntMap.empty 0) of
       Just (Solved w b q, _) | q >= 0 -> RoutePlanned q w b
       _ -> RouteOverBudget

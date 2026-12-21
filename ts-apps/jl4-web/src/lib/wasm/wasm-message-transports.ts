@@ -582,7 +582,7 @@ export class WasmLspHandler {
   }
 
   /**
-   * Handle l4/ask request: the Wizard's next question for a rule, given the values of its
+   * Handle l4/ask request: the Interview's next question for a rule, given the values of its
    * inputs. A rule that may refuse to answer is declined; an error is thrown, for the Ask
    * tab to show.
    */

@@ -52,7 +52,7 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
-/** Answers for the ladder to take over, by atomId (from the Wizard's "Show on the ladder"). */
+/** Answers for the ladder to take over, by atomId (from the Interview's "Show decision graph"). */
 export interface LadderAnswersMessage {
   answers: Record<string, boolean>
 }
@@ -87,10 +87,10 @@ export const OpenCallInTab: NotificationType<OpenCallInTabMessage> = {
 }
 
 /*************************************************************
-                     Wizard
+                     Interview
 **************************************************************/
 
-/** The rule the Wizard asks about, sent to the Wizard tab when it opens and after each edit. */
+/** The rule the Interview asks about, sent to the Interview tab when it opens and after each edit. */
 export interface AskMeInfo {
   verDocId: { uri: string; version: number }
   /** The rule's position, as `l4.visualize` takes it. */

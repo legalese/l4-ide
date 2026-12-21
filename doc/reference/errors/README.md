@@ -679,7 +679,7 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - The editor shows the errors and no results for the file.
   A decision graph of a rule in the file can still be drawn.
   Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
-  The **Wizard** tab asks no question about a rule in the file, and gives the same sentence instead.
+  The **Interview** tab asks no question about a rule in the file, and gives the same sentence instead.
 - The REPL names the module when it loads the file, and again for each line you ask it to evaluate: ``This file imports `lib`, which has errors, so nothing is evaluated; `l4 check` on the file shows the errors.``
   The REPL does not see a change to a file it has already checked, even on `:reload` or `:reset`, so once the module is fixed, start the REPL again; the message says so too.
 - A module that `:import` added in the REPL stops every line in the same way, and the REPL says so: `` `:import` added `lib`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it. ``
