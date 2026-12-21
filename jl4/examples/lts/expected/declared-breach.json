@@ -47,7 +47,7 @@
       "PARTY Person OF \"erin\", 4 DOES sign AT 2"
     ],
     "format": 1,
-    "line": 32,
+    "line": 45,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -342,7 +342,7 @@
       "PARTY Person OF \"erin\", 4 DOES sign AT 2"
     ],
     "format": 1,
-    "line": 37,
+    "line": 50,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -637,7 +637,7 @@
       "PARTY Person OF \"erin\", 4 DOES sign AT 2"
     ],
     "format": 1,
-    "line": 42,
+    "line": 55,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -929,7 +929,7 @@
       "PARTY Person OF \"erin\", 4 DOES sign AT 2"
     ],
     "format": 1,
-    "line": 47,
+    "line": 60,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -1224,7 +1224,7 @@
       "PARTY Person OF \"bob\", 4 DOES sign AT 2"
     ],
     "format": 1,
-    "line": 52,
+    "line": 65,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -1438,6 +1438,247 @@
         "clock": 2,
         "norm": {
           "activation": 2,
+          "modal": "MUST",
+          "party": "Person OF …, …"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED why EQUALS \"never\"",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED why EQUALS \"never\"",
+              "party": "Person OF \"alice\", 1"
+            }
+          ],
+          "party": "Person OF \"alice\", 1",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "Person OF \"alice\", 1"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "Person OF \"carol\", 3"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 2,
+    "contract": "(checked OF (Person OF \"alice\", 1), `the reason`) RAND ((`late given` OF (Person OF \"bob\", 2), `the reason`) ROR (guarded OF (Person OF \"carol\", 3), 5))",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Person OF \"erin\", 4 DOES sign AT 2"
+    ],
+    "format": 1,
+    "line": 70,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "Person OF \"alice\", 1"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "Person OF \"carol\", 3"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Person OF \"alice\", 1",
+        "remaining": 8
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "reason": "\"late\""
+            }
+          ],
+          "reason": "\"late\""
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Person OF \"carol\", 3",
+        "remaining": 8
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 2,
+          "kind": "act",
+          "party": "Person OF \"alice\", 1"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 2,
+          "kind": "act",
+          "party": "Person OF \"carol\", 3"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 2,
+        "event": {
+          "action": "sign",
+          "at": 2,
+          "kind": "act",
+          "party": "Person OF …, …"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Person OF …, …"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Person OF …, …"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "action": "sign",
+          "at": 2,
+          "kind": "act",
+          "party": "Person OF …, …"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "deadline": 1,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": null,
+          "names": [
+            {
+              "named": false,
+              "party": null,
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "sign",
+          "at": 2,
+          "kind": "act",
+          "party": "Person OF …, …"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Person OF …, …"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
           "modal": "MUST",
           "party": "Person OF …, …"
         },

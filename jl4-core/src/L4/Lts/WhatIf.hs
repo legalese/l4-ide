@@ -1040,13 +1040,14 @@ newSteps before = go (Map.fromListWith (+) [ (sameStep s, 1 :: Int) | s <- befor
 
 -- | A step without the texts the log peeks at: the event's action and party,
 -- the norm's bearer, and the party that a breach in the outcome names (blamed,
--- missed by, or declared). The log never forces what it prints, so each says
--- how much had been evaluated when the step was logged, which differs between
--- a run and a longer run of the same trace; a party that is a record prints its
--- fields as references into the heap even when they are forced. The place of
--- the obligation, its activation, its modal, the stamp, the clock and the rest
--- of the outcome stay: that a declared breach named a party stays too, as
--- 'PartyNamed' against 'NobodyNamed'.
+-- missed by, or declared) and the reason it gives. The log never forces what
+-- it prints, so each says how much had been evaluated when the step was
+-- logged, which differs between a run and a longer run of the same trace; a
+-- party that is a record prints its fields as references into the heap even
+-- when they are forced, and a reason is there only if it had been evaluated.
+-- The place of the obligation, its activation, its modal, the stamp, the clock
+-- and the rest of the outcome stay: that a declared breach named a party stays
+-- too, as 'PartyNamed' against 'NobodyNamed'.
 sameStep :: DeonticStep -> DeonticStep
 sameStep s = s
   { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing}) <$> s.dsEvent
@@ -1060,8 +1061,8 @@ sameStep s = s
     unnamed b = b {bsBlame = Nothing, bsBlameName = Nothing, bsFailures = map failure b.bsFailures}
     failure = \ case
       MissedSummary _ what deadline -> MissedSummary Nothing what deadline
-      DeclaredSummary (PartyNamed _) why -> DeclaredSummary (PartyNamed Nothing) why
-      declared@(DeclaredSummary NobodyNamed _) -> declared
+      DeclaredSummary (PartyNamed _) _ -> DeclaredSummary (PartyNamed Nothing) Nothing
+      DeclaredSummary NobodyNamed _ -> DeclaredSummary NobodyNamed Nothing
 
 classify :: EvalDirectiveResult -> Verdict
 classify res = case res.result of
