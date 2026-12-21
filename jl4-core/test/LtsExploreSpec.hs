@@ -56,7 +56,7 @@ import Text.Read (readMaybe)
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Evaluate.Ledger (emptyStore)
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), emptyStore)
 import L4.Evaluate.ValueLazy (Value (ValBreached))
 import L4.EvaluateLazy (EvalDirectiveResult (..), execEvalModuleWithDeonticLog, resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
@@ -1288,6 +1288,356 @@ graphViews ex g = do
 besidesUnread :: Graph -> [UntriedNote]
 besidesUnread g = [ n | n <- g.gCoverage.cvUntried, not ("(unread)" `Text.isPrefixOf` n.unWhat) ]
 
+-- | A tender whose winner is who the next rule is about, under a name the run
+-- has not worked out when the two bids are told apart (legalese/l4-ide#1165).
+tenderSrc :: [Text.Text] -> Text.Text
+tenderSrc rules = Text.unlines $
+  [ "DECLARE Person IS ONE OF buyer, `the wholesaler`, `the importer`"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm"
+  , ""
+  , "GIVEN b IS A Bid"
+  , "GIVETH A Person"
+  , "`the bidder of` b MEANS IF b EQUALS `the first bid` THEN `the wholesaler` ELSE `the importer`"
+  , ""
+  , "GIVEN `appointed` IS A MAYBE Person"
+  , "GIVETH A BOOLEAN"
+  , "`the importer is never appointed` MEANS NOT (`appointed` EQUALS JUST `the importer`)"
+  , ""
+  ] <> rules
+
+awardThen :: Text.Text -> [Text.Text]
+awardThen next =
+  [ ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE " <> next
+  ]
+
+-- | @confirmation of@ whoever it is given, which records them.
+confirmationRule :: [Text.Text]
+confirmationRule =
+  [ "GIVEN supplier IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`confirmation of` supplier MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `appointed` IS supplier"
+  , "        HENCE FULFILLED"
+  ]
+
+-- | The name is an input of the rule.
+tenderInputSrc :: Text.Text
+tenderInputSrc = tenderSrc (confirmationRule <> awardThen "(`confirmation of` (`the bidder of` b))")
+
+-- | The same, both bids leading to the same words and the same bidder.
+tenderSameSrc :: Text.Text
+tenderSameSrc = tenderSrc (confirmationRule <> awardThen "(`confirmation of` (`the bidder of` `the first bid`))")
+
+-- | The name is a section @GIVEN@ that a @WITH@ gives another value.
+tenderSectionSrc :: Text.Text
+tenderSectionSrc = tenderSrc $
+  [ "§ `the parties`"
+  , "    GIVEN `the supplier` IS A Person TYPICALLY `the wholesaler`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`supply` MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `appointed` IS `the supplier`"
+  , "        HENCE FULFILLED"
+  ] <> awardThen "(`supply` WITH `the supplier` IS (`the bidder of` b))"
+
+-- | The name is a function the rule is given, applied.
+tenderFunctionSrc :: Text.Text
+tenderFunctionSrc = tenderSrc
+  [ "GIVEN pick IS A FUNCTION FROM Bid TO Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`confirmation by` pick MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `appointed` IS (pick `the second bid`)"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVEN x IS A Bid"
+  , "GIVETH A Person"
+  , "`always the wholesaler` x MEANS `the wholesaler`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE IF b EQUALS `the first bid`"
+  , "        THEN (`confirmation by` `always the wholesaler`)"
+  , "        ELSE (`confirmation by` `the bidder of`)"
+  ]
+
+-- | The name is a deadline: 3 days after one bid, 30 after the other.
+tenderDeadlineSrc :: Text.Text
+tenderDeadlineSrc = tenderSrc $
+  [ "GIVEN b IS A Bid"
+  , "GIVETH A NUMBER"
+  , "`days of` b MEANS IF b EQUALS `the first bid` THEN 3 ELSE 30"
+  , ""
+  , "GIVEN days IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`confirmation in` days MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 100"
+  , "  HENCE PARTY buyer MUST confirm WITHIN days"
+  ] <> awardThen "(`confirmation in` (`days of` b))"
+
+-- | The name is a field of a record a ledger holds, after the obligations have
+-- stopped mentioning it.
+tenderRecordSrc :: Text.Text
+tenderRecordSrc = tenderSrc $
+  [ "DECLARE Slate HAS who IS A Person"
+  , ""
+  , "GIVEN supplier IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`record` supplier MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `slate` IS (Slate WITH who IS supplier)"
+  , "        HENCE PARTY buyer MUST confirm WITHIN 10"
+  ] <> awardThen "(`record` (`the bidder of` b))"
+
+-- | The name is read only after a join, which a member's residual writes as
+-- @the join@ and no more.
+tenderJoinSrc :: Text.Text
+tenderJoinSrc = tenderSrc $
+  [ "DECLARE Signer IS ONE OF alice, bob"
+  , ""
+  , "`both signers` MEANS LIST alice, bob"
+  , ""
+  , "GIVEN supplier IS A Person"
+  , "GIVETH A DEONTIC Signer Act"
+  , "`signing for` supplier MEANS"
+  , "  EVERY t IN `both signers`"
+  , "    MUST confirm"
+  , "    WITHIN 10"
+  , "    ONCE ALL HAVE"
+  , "    HENCE COMMIT `appointed` IS supplier"
+  , "          HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Signer Act"
+  , "`the tender` MEANS"
+  , "  PARTY alice MUST award b WITHIN 5"
+  , "  HENCE (`signing for` (`the bidder of` b))"
+  ]
+
+-- | Two joins with the same members and the same names, and different lines after
+-- them: which one a member belongs to is written only in the source.
+twoJoinsSrc :: Text.Text
+twoJoinsSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, alice, bob"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE (EVERY p IN (LIST alice, bob)"
+  , "           MUST pay WITHIN 10"
+  , "           ONCE ALL HAVE"
+  , "           HENCE COMMIT `x` IS \"chose a\" HENCE FULFILLED)"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE (EVERY p IN (LIST alice, bob)"
+  , "                  MUST pay WITHIN 10"
+  , "                  ONCE ALL HAVE"
+  , "                  HENCE COMMIT `x` IS \"chose b\" HENCE FULFILLED))"
+  , ""
+  , "GIVEN `x` IS A MAYBE STRING"
+  , "GIVETH A BOOLEAN"
+  , "`never b` MEANS NOT (`x` EQUALS JUST \"chose b\")"
+  ]
+
+-- | A breached position that still waits on an obligation whose continuation
+-- reads a name the run has not worked out: the seller's delivery lapses inside a
+-- @RAND@, and the buyer's confirmation is still owed.
+pendingSrc :: Text.Text
+pendingSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller, `the wholesaler`, `the importer`"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm"
+  , "  deliver"
+  , ""
+  , "GIVEN b IS A Bid"
+  , "GIVETH A Person"
+  , "`the bidder of` b MEANS IF b EQUALS `the first bid` THEN `the wholesaler` ELSE `the importer`"
+  , ""
+  , "GIVEN supplier IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`confirmation of` supplier MEANS"
+  , "  PARTY buyer MUST confirm AFTER 2 WITHIN 10"
+  , "  HENCE COMMIT `appointed` IS supplier"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED)"
+  , "         RAND (`confirmation of` (`the bidder of` b)))"
+  , ""
+  , "GIVEN `appointed` IS A MAYBE Person"
+  , "      `delivered` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the importer is appointed only after delivery` MEANS"
+  , "  (`appointed` EQUALS JUST `the importer`) IMPLIES (`delivered` EQUALS JUST TRUE)"
+  ]
+
+-- | A value built up and handed on, never read.
+counterSrc :: Text.Text
+counterSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer"
+  , "DECLARE Act IS ONE OF tick"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`loop` n MEANS"
+  , "  PARTY buyer MAY tick WITHIN 5"
+  , "  HENCE `loop` (n PLUS 1)"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS `loop` 0"
+  ]
+
+-- | A finite roll of twelve, held by name and read by a guard each round.
+rollSrc :: Text.Text
+rollSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12"
+  , "DECLARE Act IS ONE OF ping"
+  , ""
+  , "GIVEN who IS A LIST OF Person"
+  , "GIVETH A BOOLEAN"
+  , "`has the buyer` who MEANS"
+  , "  CONSIDER who"
+  , "  WHEN EMPTY THEN FALSE"
+  , "  WHEN x FOLLOWED BY rest THEN IF x EQUALS buyer THEN TRUE ELSE `has the buyer` rest"
+  , ""
+  , "GIVEN who IS A LIST OF Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`watch` who MEANS"
+  , "  PARTY buyer MAY ping PROVIDED (`has the buyer` who) WITHIN 5"
+  , "  HENCE `watch` who"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS `watch` (LIST p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, buyer)"
+  ]
+
+-- | A contract held by name that is breached, handed round.
+heldBreachSrc :: Text.Text
+heldBreachSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF pay"
+  , ""
+  , "GIVEN penalty IS A DEONTIC Person Act"
+  , "GIVETH A DEONTIC Person Act"
+  , "`loop` penalty MEANS"
+  , "  penalty ROR (PARTY buyer MAY pay WITHIN 5 HENCE `loop` penalty)"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS `loop` (BREACH BY seller)"
+  ]
+
+-- | Nullary constructors that reach one position written two ways.
+sameWordsSrc :: Text.Text
+sameWordsSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, `the wholesaler`"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN p IS A Person"
+  , "GIVETH A Person"
+  , "`same` p MEANS p"
+  , ""
+  , "GIVEN t IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`hold` t MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `appointed` IS t"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "      s IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`begin` k s MEANS"
+  , "  IF k EQUALS `the second kind`"
+  , "  THEN `hold` (`same` s)"
+  , "  ELSE `hold` (`same` s)"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`begin` k x"
+  , "         WHERE x MEANS `the wholesaler`)"
+  ]
+
+-- | A join followed by an act with its own deadline, and no name to tell two
+-- positions apart.
+handoverSrc :: Text.Text
+handoverSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF Landlord, alice, bob"
+  , "DECLARE Action IS ONE OF sign, `hand over the keys`"
+  , ""
+  , "tenants MEANS LIST alice, bob"
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
+  , "`the tenancy` MEANS"
+  , "  EVERY t IN tenants"
+  , "    MUST sign"
+  , "    WITHIN 14"
+  , "    ONCE ALL HAVE"
+  , "    HENCE PARTY Landlord MUST `hand over the keys` WITHIN 5"
+  , "    LEST BREACH"
+  ]
+
+-- | An input nothing works out, handed on to the next round of a contract that
+-- comes back to itself.
+handedOnSrc :: Text.Text
+handedOnSrc = tenderSrc
+  [ "GIVEN supplier IS A Person"
+  , "GIVETH A DEONTIC Person Act"
+  , "`rounds` supplier MEANS"
+  , "  PARTY buyer MAY confirm WITHIN 10"
+  , "  HENCE (`rounds` supplier)"
+  , "  LEST COMMIT `appointed` IS supplier"
+  , "       HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE (`rounds` (`the bidder of` b))"
+  ]
+
+-- | Where each award leads from the outset.
+afterAwards :: Graph -> [Int]
+afterAwards g = [ t.tnTo | t <- g.gTransitions, t.tnFrom == 0, "DOES award" `Text.isInfixOf` t.tnLabel ]
+
+-- | The differential the issue asks for: follow every walk of the graph up to
+-- this many edges, replay its events on the evaluator, and say which end with
+-- a ledger other than the one the graph gives the state they end in.
+walksThatDisagree :: Text.Text -> Graph -> Int -> IO [[Text.Text]]
+walksThatDisagree src g depth = do
+  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+  r <- case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("typecheck failed: " <> show errs)
+    Right r -> pure r
+  let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
+      walks 0 _ = [[]]
+      walks n i =
+        [] : [ (t, ev) : rest
+             | t <- g.gTransitions, t.tnFrom == i
+             , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+             , rest <- walks (n - 1 :: Int) t.tnTo ]
+      cells store = [ prettyLayout v | Assign _ v _ <- toList store.officialLedger ]
+  fmap concat $ forM [ w | w@(_ : _) <- walks depth 0 ] \ walk -> do
+    let end = (fst (last walk)).tnTo
+    mpos <- replayPath rig g.gStart (map snd walk)
+    pure [ map ((.tnLabel) . fst) walk
+         | pos <- maybe [] pure mpos, s <- g.gStates, s.snId == end
+         , cells pos.posResult.ledger /= cells s.snStore ]
+
 -- | A day fixed at the outset held beside a fresh countdown, after an act whose
 -- instant decides how the two stand (#1088).
 anchorBesideSrc :: Text.Text
@@ -2188,6 +2538,7 @@ spec = describe "l4 explore" do
       [ (bool "breached" s, strs "breach" s) | s <- arrayOf "states" g, bool "breached" s /= Just True, "BREACHED" `Text.isInfixOf` maybe "" id (str "residual" s) ]
         `shouldBe` []
       [ strs "breach" s | s <- stateOf g 0 ] `shouldBe` [Just []]
+
   describe "11. from the position a #TRACE's events leave (--from-trace)" do
     let json = defaultExploreOptions
     it "every state of the outset graph, its path given as a history, is the state the history starts from: residual, what it waits on and ledger alike" do
@@ -2254,6 +2605,73 @@ spec = describe "l4 explore" do
       let path = [ e | st <- g.gStates, not (null st.snPath), e <- take 1 st.snPath ]
       take 1 (drop 2 (Text.lines (traceText g.gStart "c" (take 1 path)))) `shouldBe` ["    (WAITUNTIL OF 3)"]
       take 1 (drop 3 (Text.lines (traceText g.gStart "c" (take 1 path)))) `shouldBe` ["    -- l4 explore's own moves from here"]
+
+  describe "12. two positions are one state only when the names in them stand for the same (#1165)" do
+    let neverAppointed src = do
+          (g, rs) <- checkSrc src "the tender" defaultExploreOptions Nothing [ask Always "the importer is never appointed"]
+          verdicts rs `shouldBe` ["violated"]
+          pure g
+    it "an input not yet worked out: the second bid's importer is found" do
+      g <- neverAppointed tenderInputSrc
+      length (nub (afterAwards g)) `shouldBe` 2
+    it "a section GIVEN a WITH has given another value" do
+      g <- neverAppointed tenderSectionSrc
+      length (nub (afterAwards g)) `shouldBe` 2
+    it "a function local to the rule, applied" do
+      g <- neverAppointed tenderFunctionSrc
+      length (nub (afterAwards g)) `shouldBe` 2
+    it "a name read only after a join" do
+      g <- neverAppointed tenderJoinSrc
+      length (nub (afterAwards g)) `shouldBe` 2
+    it "two joins with the same members and names, and different lines after them" do
+      (g, rs) <- checkSrc twoJoinsSrc "the tender" defaultExploreOptions Nothing [ask Always "never b"]
+      verdicts rs `shouldBe` ["violated"]
+      g.gCoverage.cvMergedByName `shouldBe` []
+    it "a breached position's pending obligation, whose continuation reads a name not yet worked out" do
+      (_, rs) <- checkSrc pendingSrc "the tender" defaultExploreOptions Nothing [ask Always "the importer is appointed only after delivery"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a value built up and handed on, never read, is compared by name only, and says the graph is incomplete" do
+      g <- exploreSrc counterSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvStops `shouldBe` []
+      g.gCoverage.cvMergedByName `shouldBe` ["n"]
+      coverageComplete g.gCoverage `shouldBe` False
+      map (.unWhat) g.gCoverage.cvUntried `shouldBe` ["positions that differ only in what a name stands for"]
+      g.gCoverage.cvStates `shouldSatisfy` (< 40)
+    it "a finite roll of twelve, held by name, is no deeper for being long" do
+      g <- exploreSrc rollSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvMergedByName `shouldBe` []
+      coverageComplete g.gCoverage `shouldBe` True
+    it "a held breach, which has no text two runs agree on, is compared by name only and says so" do
+      g <- exploreSrc heldBreachSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvMergedByName `shouldBe` ["penalty"]
+      coverageComplete g.gCoverage `shouldBe` False
+    it "a nullary constructor reached two ways is one state" do
+      g <- exploreSrc sameWordsSrc "the tender" defaultExploreOptions []
+      length [ s | s <- g.gStates, "COMMIT" `Text.isInfixOf` s.snResidual ] `shouldBe` 1
+    it "positions that differ only in when a signer signed, or in what the replay worked out, are still one state" do
+      g <- exploreSrc handoverSrc "the tenancy" defaultExploreOptions []
+      [ s.snResidual | s <- g.gStates, "hand over" `Text.isInfixOf` s.snResidual, "MUST" `Text.isInfixOf` s.snResidual, not ("the join" `Text.isInfixOf` s.snResidual), not ("BREACHED" `Text.isInfixOf` s.snResidual) ]
+        `shouldBe` ["PARTY Landlord MUST `hand over the keys` WITHIN 5 HENCE FULFILLED"]
+    it "a deadline not yet worked out keeps the two positions apart" do
+      g <- exploreSrc tenderDeadlineSrc "the tender" defaultExploreOptions []
+      length (nub (afterAwards g)) `shouldBe` 2
+    it "a record field in a ledger keeps them apart after the obligations no longer name it" do
+      g <- exploreSrc tenderRecordSrc "the tender" defaultExploreOptions [("slate", True)]
+      let settled = [ s | s <- g.gStates, s.snResidual == "FULFILLED" ]
+      length settled `shouldBe` 2
+    it "positions whose names stand for the same are still one state" do
+      g <- exploreSrc tenderSameSrc "the tender" defaultExploreOptions []
+      length (afterAwards g) `shouldBe` 2
+      length (nub (afterAwards g)) `shouldBe` 1
+    it "a value handed on from round to round does not make a new state each round" do
+      g <- exploreSrc handedOnSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvStops `shouldBe` []
+      g.gCoverage.cvStates `shouldSatisfy` (< 12)
+    it "every walk of the graph, replayed, ends with the ledger of the state it ends in" do
+      forM_ [tenderInputSrc, tenderSectionSrc, tenderFunctionSrc, tenderJoinSrc] \ src -> do
+        (g, _) <- checkSrc src "the tender" defaultExploreOptions Nothing [ask Always "the importer is never appointed"]
+        wrong <- walksThatDisagree src g 3
+        wrong `shouldBe` []
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

@@ -137,20 +137,22 @@ Two positions are **the same state** when four things agree:
 1. **The contract as it now stands**, called the _residual_: what is still owed, by whom, by when.
    In the sale above every state has its own residual.
    In the dinner example below every state has the same one, because the rule renews itself, and the ledgers tell the states apart.
-2. **The ledgers**, but only the cells that some rule or property reads.
-   Records made with `RECORD` and `COMMIT` go into ledgers, and `RECALL` reads them back.
-   A cell that a `RECALL ALL` reads is kept with its whole history, in the order it was written.
-   A cell that only a `RECALL` reads is kept as its latest entry, which is all that read can see.
-   Where an `ROR` has settled, that is the latest entry a `RECALL` does not skip ([RAND and ROR](consequences.md#rand-and-ror)), and where a `RECALL` skips every entry of the cell, the latest is kept all the same.
-   A kept entry that a `RECALL` skips is printed with `(dropped)`, in the text and in `--json`.
-   A cell nothing reads is dropped from the state and named on the coverage line.
-3. **The answer of any rule with no inputs that reads a ledger**, if it has been asked.
+   Where the residual names something the run has not worked out yet, or a function, or a section `GIVEN` that a `WITH` has given another value, the text shows the name, and the states compare what the name stands for.
+   So two states can print the same residual: after one bid `supplier` is the bidder of the first, after another the bidder of the second.
+   The same goes for a ledger value and a rule's answer that have no literal form, and for what a breached position still waits on.
+   A member of an `EVERY … ONCE ALL HAVE` prints only `HENCE` `` `the join` ``, not the line after the join, so for such a member the states compare where its `EVERY` is written and every value the member holds that can differ.
+   A value is followed five links deep, where a link is something still to be worked out, or a closure or a contract that holds values of its own; the cells of a list or a record are not links.
+   Deeper is a value handed on from round to round of a contract that calls itself (`loop (n PLUS 1)`), which would be a new state every round: there the states are compared by name only, the line says so, and the graph is incomplete (exit status 2).
+   Two ways of writing one value can make two states where one would have done, which costs states.
+   A contract whose guards read a value that differs every round (a counter) has infinitely many states, and runs to a bound, slowly: with `--max-depth 12` one such contract gave 96 states in 3 seconds, and at the default bounds it was still running after 2 minutes, using 11 GB.
+   Give it a small `--max-depth`.
+2. **The answer of any rule with no inputs that reads a ledger**, if it has been asked.
    L4 keeps such a rule's first answer, so it is part of where the run stands.
    A rule counts wherever it is defined, in the file or in a file it imports, however many imports away, and however it reaches the `RECALL`: itself, or by calling a rule that does, of the file or of a file it imports, with its inputs in order, with `WITH`, as a genitive (``Bob's `taken by` ``), or through another rule that does any of these.
    Each path asks such a rule afresh, an imported one too, as a run of that path alone asks it.
    On `unstable` only a rule of the file called with its inputs in order counts: a constant that calls its reader with `WITH`, as a genitive, through such a wrapper, or in a file it imports is left out, and so is a constant that a file it imports defines, so two positions that differ only in its kept answer are merged, and the graph gives one of them the other's acts with nothing on the coverage line to say so (`jl4/tests-cli/fixtures/explore-kept-answers/`, and `kept.l4`, `hop1.l4` and `hop2.l4` in `explore-imported/`: 4 states where there are 5, and after `go skip` a `buy` the run passes over, measured 2026-11-25).
    On `unstable`, with the clock fixed (`--fixed-now`), such an imported constant also keeps from one path to the next the answer it gave the first path that asked it.
-4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
+3. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
 
 Two positions that agree on all four are merged into one, and that is what makes the exploration stop.
@@ -445,8 +447,8 @@ Here it is for the sale, with each clause labelled:
 | `no write-only cell dropped`                                                                            | no ledger cell was thrown away from the state                                                                                                                                                                                          | `write-only cells dropped: …` names the ledger cells that were written and never read. Positions that differ only in those cells are one state                                                                                         |
 | `time by regions (…)`                                                                                   | which way of choosing instants was used (the section above), and, with `--until`, `clock bounded at T`; with a bound, `n ticks past the clock bound not taken` says how many moves the bound cut                                       | `time on a grid of N (the clock is in the state)` with `--grid`                                                                                                                                                                        |
 | `instants: n acts tried at m instants (k ties, g gaps)`                                                 | how many (state, act) pairs were tried, at how many instants in all, and why those: `k` of them because a deadline the act starts fell on one already live, `g` as the whole instant between two others. A grid prints no ties or gaps | an account, not a verdict: what the scheme could not try is among the `UNTRIED` entries, which is why this clause comes last                                                                                                           |
-| _(only when present)_ `compared by name only: …`                                                        | a residual held a local value the run never worked out, so two positions that differ only in it would be merged                                                                                                                        | it names each such local                                                                                                                                                                                                               |
-| _(only when present)_ `n ledger values compared by printed form`, `answers compared by printed form: …` | a ledger value, or a rule's answer, has no literal form (a function, say), so the state compares how it prints                                                                                                                         | two different values that print alike would be merged                                                                                                                                                                                  |
+| _(only when present)_ `compared by name only: …`                                                        | a value a residual holds is handed on or built up more than five links deep, so two positions that differ only in it are taken for one state                                                                                           | it names each such name, and `UNTRIED` has `positions that differ only in what a name stands for`. Exit status 2                                                                                                                       |
+| _(only when present)_ `n ledger values compared by printed form`, `answers compared by printed form: …` | a ledger value, or a rule's answer, has no literal form (a function, say), so the graph can only show how it prints                                                                                                                    | states that print the value alike are still told apart by what it holds                                                                                                                                                                |
 
 Two cautions on reading it.
 **"Frontier exhausted" does not mean complete.**
@@ -791,9 +793,6 @@ These are all in the output, on the coverage line or the property's own line, an
 - **A property reads a cell that no state explored writes.** The property's line says `never written in any state explored`.
   The file's text does write the cell (a cell that no write names is refused, above), but no state the exploration reached has it written, so the property reads an empty cell and can hold vacuously.
   The verdict is `holds` and the exit status is 0.
-- **Compared by name only; compared by printed form.** The clauses in the coverage table that appear only when they apply.
-  Each means two positions that differ in one value could be merged.
-  None of the files on this page produces them, so what they say here is taken from the explorer's source and not from a run.
 
 ### Silent: not on the coverage line either
 
