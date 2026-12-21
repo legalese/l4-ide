@@ -122,7 +122,7 @@ The full set:
 | **What would put someone in breach**  | an act, or a deadline passing, that ends the contract breached, with who is blamed and what they missed                                                                                                                                                                               |
 | **What would move things along**      | an act, or a deadline passing, that leads to a new position, and what would be owed there                                                                                                                                                                                             |
 | **What the contract would pass over** | an act the contract does not take, with the reason the obligation it was built for gives: it is not the awaited act, or its `PROVIDED` condition does not hold. Nothing changes                                                                                                       |
-| **What could not be tried**           | a shape the list can name but cannot run: see [Limits](#limits)                                                                                                                                                                                                                       |
+| **What could not be tried**           | a shape the list can name but cannot run, or an act that was not taken and whose reason it cannot give: see [Limits](#limits)                                                                                                                                                         |
 | **Next deadline**                     | the soonest due date among everything owed, and whose it is; any obligation whose deadline could not be confirmed is named on the same line                                                                                                                                           |
 
 The things the list tries are exactly the obligations' own acts (each one, done now by the party who owes it) and, for each distinct deadline, the clock running just past it with nothing happening.
@@ -290,10 +290,12 @@ In that case it lists each rule with the line it is defined on, because two sect
   A rule can take its party as an input (`PARTY borrower`).
   The list works the party out as the contract does when an event arrives, and lists each act under that party (`alice does repay`), where **Owed now** keeps the rule's words (`borrower MUST repay`).
   It does not try the act when the party is, or holds, a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
-- **A rule used for two obligations can give an act the other obligation's reason.**
+- **A rule used for two obligations can leave the list unable to tell which of them passed an act over.**
   Each act is built for one obligation, and is listed with the reason that obligation gives.
-  The list finds that obligation among the contract's own steps, and cannot when the rule also has an obligation that is no longer in force, such as the alternative of an `ROR` whose other alternative was met.
-  It then gives the first reason the steps give for that rule, which can be the other obligation's, and can say that an act "is not this party's to do" when its own condition is what does not hold.
+  The list finds that obligation among the contract's own steps, and cannot when another obligation of the same rule was still waiting when the events ran out but is no longer in force, because the compound it belonged to was settled without it: an alternative of an `ROR` when another alternative was met, or a part of an `RAND` whose other part was breached, inside an `ROR` that still stands.
+  It then reads the reason from the steps at that rule.
+  When they all give the same reason, that is the one it lists.
+  When they give more than one, it lists the act under **What could not be tried**, and says that no obligation took it and that it cannot tell this act's obligation from another of the same rule.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
