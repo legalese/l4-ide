@@ -90,8 +90,9 @@ Reading it from the top:
   The events themselves are listed under it, as written in the file.
 - **Standing** is the short answer: _in progress_, _FULFILLED_, or _BREACHED_ with who and why.
   If the contract could not be run, it says _could not be worked out_ with the reason.
-  If every alternative of an `ROR` is breached, or an `RAND` has such an `ROR` as one of its parts, it says _every alternative is breached_ and lists each breach.
-  That means nothing is left that could meet the contract, so it is not in progress; see [Limits](#limits).
+  If every alternative of an `ROR` is breached and their breaches are kept apart, or an `RAND` has such an `ROR` as one of its parts, it says _every alternative is breached_ and lists each breach.
+  An `ROR` whose alternatives only miss their deadlines shows _BREACHED_ with one breach instead.
+  Either way nothing is left that could meet the contract, so it is not in progress; see [Limits](#limits).
 - **Owed now** is the list of obligations in force.
   There is one: the buyer must pay 100, due by day 9.
   That is 7 from now, because the seven days started when the seller delivered on day 2.
