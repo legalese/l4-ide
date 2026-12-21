@@ -311,6 +311,7 @@ In that case it lists each rule with the line it is defined on, because two sect
   A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.
   Nothing is cached between them.
   The party of each of the _k_ obligations is also worked out once, so a party that is slow to compute is paid for once more for each obligation.
+  The list has no time limit: a rule, a party or an act that never finishes evaluating makes `l4 lts` never finish, and only the evaluator's limit on nested calls stops one that nests without end.
 - **Contract time is a number.**
   A `#TRACE` starts at a number, and so does every instant the list prints.
 

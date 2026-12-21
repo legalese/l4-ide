@@ -9,6 +9,7 @@ module CliTest.Lts (spec) where
 import Data.Aeson (Value (..))
 import Data.Foldable (toList)
 import Data.List (isInfixOf, isPrefixOf)
+import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
@@ -16,10 +17,12 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, partyInputFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
+-- a party that takes 2000 nested calls to work out
+partyLimitFixture = fixtureDir </> "lts-party-limit.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
 promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
@@ -170,6 +173,19 @@ spec bin = describe "l4 lts" do
             , "the party is a function, so the list cannot build an act by it"
             ]
       other -> expectationFailure ("expected an array, got " <> show other)
+
+  -- The evaluation of a party stops where the replays stop: at the evaluator's
+  -- limit on nested calls, which `JL4_MAX_FRAME_DEPTH` sets. `l4 lts` has no
+  -- time limit, for the party or for the replays, so none is tested.
+  it "stops working out a party at the evaluator's limit on nested calls, and says so" do
+    (code, sout, _) <- l4 ["lts", partyLimitFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("alice does repay OF 5 now (at 0) → fulfilled" `isInfixOf`)
+    parent <- getEnvironment
+    (lcode, lout, _) <- run (Just (("JL4_MAX_FRAME_DEPTH", "300") : filter ((/= "JL4_MAX_FRAME_DEPTH") . fst) parent)) ["lts", partyLimitFixture]
+    lcode `shouldBe` ExitSuccess
+    lout `shouldNotSatisfy` ("What would discharge it" `isInfixOf`)
+    lout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Stack overflow: Recursion depth of 300 exceeded." `isInfixOf`)
 
   it "--contract exits 1, and says so, for a name that is no rule" do
     (code, _, serr) <- l4 ["lts", "--contract", "nothing", obligationFixture]
