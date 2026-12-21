@@ -699,9 +699,13 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
 -- | Evaluate an expression to normal form in an environment that an earlier
 -- evaluation left behind, as the machine evaluates an expression it meets in
 -- that environment ('ForwardMachine'), and not as a directive of a module.
--- It is given the module the environment came from, and the module's
--- @TIMEZONE IS@ declarations are applied first, as they are while the module
--- is evaluated, so that @TODAY@ and @CURRENTTIME@ mean what they meant there.
+-- It is given the module, and the environment its declarations are evaluated
+-- in (its own top-level bindings over its imports'), and the module's
+-- @TIMEZONE IS@ declarations are applied first in that environment, as they
+-- are while the module is evaluated, so that @TODAY@ and @CURRENTTIME@ mean
+-- what they meant there. That is not the environment of the expression: an
+-- obligation of a rule from an imported file has the imported file's, which
+-- holds neither the zone's name nor the main file's names.
 -- The state is made as every entry point makes it, so the configuration and
 -- the limits (the frame limit among them) are the module's own. An exception
 -- of the evaluator comes back as its message, on one line.
@@ -709,12 +713,12 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
 -- @L4.Lts.WhatIf@ uses it to work out the party of an obligation in force from
 -- the obligation's own environment, so that an act can be built and listed
 -- under the party that the machine itself would name.
-evalExprInEnvironment :: EvalConfig -> EntityInfo -> Module Resolved -> Environment -> Expr Resolved -> IO (Either Text NF)
-evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) env expr = do
+evalExprInEnvironment :: EvalConfig -> EntityInfo -> Module Resolved -> Environment -> Environment -> Expr Resolved -> IO (Either Text NF)
+evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) docEnv env expr = do
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
   let MkSection sann sresolved maka _ = section
       timezones = MkModule ann moduleUri (MkSection sann sresolved maka (timezoneDecls section))
-  r <- runEval st0 (tryEval (evalModule env timezones *> runConfig (ForwardMachine env expr) >>= nf))
+  r <- runEval st0 (tryEval (evalModule docEnv timezones *> runConfig (ForwardMachine env expr) >>= nf))
   pure (either (Left . Text.unwords . concatMap Text.words . prettyEvalException) Right r)
   where
     timezoneDecls (MkSection _ _ _ decls) = concatMap timezoneDecl decls

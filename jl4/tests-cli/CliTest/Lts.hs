@@ -17,12 +17,14 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
 -- a party that takes 2000 nested calls to work out
 partyLimitFixture = fixtureDir </> "lts-party-limit.l4"
+-- a file that names its time zone as the timezone library documents, with its rules in an imported file
+zoneFixture = fixtureDir </> "ltszone.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
 promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
@@ -180,6 +182,19 @@ spec bin = describe "l4 lts" do
             , "the party is a function, so the list cannot build an act by it"
             ]
       other -> expectationFailure ("expected an array, got " <> show other)
+
+  -- A rule of an imported file has the imported file's environment, which holds
+  -- neither the zone's name (`PST`, of the timezone library) nor the names of the
+  -- file that declares the zone. The zone is applied where the module run applies
+  -- it, and a party that does not read the clock is worked out under it too.
+  it "works a party out under a time zone that the file names, for a rule of an imported file" do
+    (code, sout, _) <- l4 ["lts", "--fixed-now", "2026-01-01T00:00:00Z", zoneFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("TIMEZONE IS must be" `isInfixOf`)
+    sout `shouldNotSatisfy` ("What could not be tried:" `isInfixOf`)
+    -- the bare party, and the party that reads TODAY, which is 31 December in Los Angeles at that time
+    length (filter ("alice does repay OF 5 now (at 0) → fulfilled" `isInfixOf`) (lines sout)) `shouldBe` 2
+    length (filter ("alice is in breach" `isInfixOf`) (lines sout)) `shouldBe` 2
 
   -- The evaluation of a party stops where the replays stop: at the evaluator's
   -- limit on nested calls, which `JL4_MAX_FRAME_DEPTH` sets. `l4 lts` has no

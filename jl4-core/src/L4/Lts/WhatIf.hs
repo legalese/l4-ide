@@ -297,11 +297,18 @@ data Position = MkPosition
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
-    -- ('replay' returns that heap; only its keys are kept), and the imports'
-    -- ('rigEnv'). Builtins are known by their sort and are not listed. A local
-    -- an obligation closed over — a pattern-bound or @GIVEN@-bound name — is
-    -- not among them, which is how 'openLocals' tells the two apart without a
-    -- second resolver.
+    -- ('replay' returns that heap; only its keys are kept here, and the heap
+    -- itself is 'posDocEnv'), and the imports' ('rigEnv'). Builtins are known
+    -- by their sort and are not listed. A local an obligation closed over — a
+    -- pattern-bound or @GIVEN@-bound name — is not among them, which is how
+    -- 'openLocals' tells the two apart without a second resolver.
+  , posDocEnv :: !Environment
+    -- ^ the environment the module's own declarations are evaluated in: its
+    -- top-level bindings, as the replay's own pass built them, over the
+    -- imports' ('rigEnv'), which is what the module run gives a declaration
+    -- such as @TIMEZONE IS PST@ to look its name up in. It is not the
+    -- environment of an obligation, which can come from an imported file and
+    -- then holds neither the zone's name nor the main file's names.
   }
 
 -- | Replay the trace as written.
@@ -342,6 +349,7 @@ positionFrom rig tr extra (topLevel, mres) = for mres \ (res, steps) -> do
     -- no floor: a trace that starts below 0 has its clock below 0
     , posClock    = clock
     , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
+    , posDocEnv = topLevel <> rig.rigEnv
     }
 
 -- | What the evaluator says a number is, for a stamp the source does not write
@@ -505,7 +513,7 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
   (Just residual, Just clock) | isNothing (unreducedBreaches residual) -> do
     let paired = [ (raw, renderLive raw) | raw <- liveObligations residual ]
     acts <- for paired \ (raw, live) -> do
-      partyRead <- partyOf rig raw
+      partyRead <- partyOf rig pos.posDocEnv raw
       let party = fst <$> partyRead
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
@@ -556,6 +564,9 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- machine works it out when an event arrives: evaluated to normal form in the
 -- obligation's own environment ('evalExprInEnvironment'), whatever the
 -- @#TRACE@ handed the rule and however the rule goes on to compute from it.
+-- The document's @TIMEZONE IS@ is applied in the module's own environment
+-- ('posDocEnv'), the one the module run applies it in, and not in the
+-- obligation's, which can belong to an imported file.
 -- The act is then built with that value, spelled by 'reifyNF', and listed
 -- under it, printed as the machine prints it, which is how the breach beside
 -- it names it (a date is @DATE OF 1, 1, 2000@ there, though the act is built
@@ -573,11 +584,11 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- such, or the value cannot be spelled ('unwritable' names the part that
 -- cannot: a function, an assumed term, a date with a time and a zone, or a
 -- value nested beyond the depth at which the evaluator reads one).
-partyOf :: Rig -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
-partyOf rig raw = case raw.roParty of
+partyOf :: Rig -> Environment -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
+partyOf rig docEnv raw = case raw.roParty of
   Right v -> spelled (MkNF v)
   Left e -> do
-    r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule raw.roEnv e
+    r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule docEnv raw.roEnv e
     case r of
       Left msg -> pure (Left ("the party could not be worked out; the evaluator says: " <> msg))
       Right nf' -> spelled nf'
