@@ -1,0 +1,56 @@
+{
+    "actors": [],
+    "modules": [
+        {
+            "label": "money.l4",
+            "role": "root",
+            "uri": "money.l4"
+        }
+    ],
+    "types": [
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 4,
+                    "name": "the amount",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 5,
+                    "name": "the currency",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t1",
+            "kind": "record",
+            "line": 3,
+            "module": "money.l4",
+            "name": "Money",
+            "params": [],
+            "synonym": null
+        }
+    ]
+}

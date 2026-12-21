@@ -19,6 +19,8 @@ import {
   GetExportedFunctionsRequestType,
   ExportDocumentRequestType,
   ExportPlanRequestType,
+  OntologyRequestType,
+  RequestOntology,
   RequestRenderPreview,
   RequestRenderInline,
   RequestRenderSave,
@@ -671,6 +673,44 @@ export function initializeSidebarMessenger(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       return { success: false, error: msg }
+    }
+  })
+
+  // Ontology tab: the active file's types and the actors of its PARTY
+  // clauses, as the language server finds them (`l4/ontology`). A file with
+  // errors still answers, with what checked; the tab keeps its last picture.
+  messenger.onRequest(RequestOntology, async () => {
+    const doc = await resolveL4Document()
+    if (!doc) {
+      return {
+        success: false,
+        error: 'Open an L4 file to see its types and actors.',
+      }
+    }
+    const verDocId = { uri: doc.uri.toString(), version: doc.version }
+    const fileName = path.posix.basename(doc.uri.path)
+    try {
+      const res = await client.sendRequest(OntologyRequestType, { verDocId })
+      if (!res) throw new Error('No response from the language server.')
+      return {
+        success: true,
+        uri: verDocId.uri,
+        fileName,
+        ok: res.ok,
+        ontology: res.ontology,
+        error: res.error,
+      }
+    } catch (err) {
+      // No check result yet (a file that does not parse, say): the tab keeps
+      // its last picture of this file.
+      const msg = err instanceof Error ? err.message : String(err)
+      return {
+        success: true,
+        uri: verDocId.uri,
+        fileName,
+        ok: false,
+        error: msg,
+      }
     }
   })
 

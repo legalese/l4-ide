@@ -152,6 +152,12 @@ export interface L4WasmExports {
   ): Promise<string>
 
   /**
+   * The ontology of a file: its types and actors, and those of the libraries it imports.
+   * Returns the JSON OntologyResult. Absent from older builds.
+   */
+  l4_ontology?(source: string): Promise<string>
+
+  /**
    * Initialize the WASI reactor (and Haskell RTS).
    * Must be called before any other exported functions.
    */
@@ -594,6 +600,19 @@ export class L4WasmBridge {
       JSON.stringify(answers)
     )
     return JSON.parse(json)
+  }
+
+  /**
+   * The ontology of a file (`l4_ontology`): the JSON OntologyResult, parsed.
+   */
+  async ontology(source: string): Promise<unknown> {
+    if (!this.exports) {
+      throw new Error('WASM module not initialized')
+    }
+    if (!this.exports.l4_ontology) {
+      return { ok: false, error: 'This build cannot show the ontology.' }
+    }
+    return JSON.parse(await this.exports.l4_ontology(source))
   }
 
   /**

@@ -1,0 +1,166 @@
+/*
+  The look the decision graph and the ontology share: their palette, light and dark, and the
+  bar over each graph, so that the two read as one tool. The editor's own background, text and
+  muted colours win where the host has them (VS Code). Nodes use these and never inline
+  colours, so a theme change recolours without a re-render.
+*/
+.l4-pane {
+  color-scheme: light;
+  --ladder-font: var(--vscode-font-family, Inter, system-ui, sans-serif);
+  --ladder-code-font: var(
+    --vscode-editor-font-family,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace
+  );
+  --ed: var(--vscode-editor-background, light-dark(#fff, #1e1e1e));
+  --eink: var(--vscode-editor-foreground, light-dark(#1f2328, #d6d6d6));
+  --emut: var(--vscode-descriptionForeground, light-dark(#646d76, #9ba2a9));
+  --eline: light-dark(#d5d9dd, #3a3d41);
+  --box: light-dark(#fff, #262b2f);
+  --boxl: light-dark(#8a959d, #6d7880);
+  --wire: light-dark(#b3bcc2, #515c63);
+  --on: light-dark(#1d9a60, #4cd68f);
+  --yes: light-dark(#1d9a60, #4cd68f);
+  --yesbg: light-dark(#e5f6ec, #16352a);
+  --no: light-dark(#d4432e, #ff8670);
+  --nobg: light-dark(#fdebe7, #3b1f1a);
+  --case: light-dark(#2d5fc4, #8fb3ff);
+  --casebg: light-dark(#eef3fd, #1a2333);
+  --grp: light-dark(#f6f8f9, #23272b);
+  --oncase: light-dark(#fff, #10141c);
+  /* The bar's buttons, as the Render tab's: a grey fill on hover, a stronger one while
+     pressed or on, no colour; keyboard focus a white outline (dark ink on a light page). */
+  --bar-hover: rgb(128 128 128 / 0.18);
+  --bar-on: rgb(128 128 128 / 0.32);
+  --bar-focus: light-dark(#1f2328, #fff);
+}
+body.vscode-dark .l4-pane,
+body.vscode-high-contrast:not(.vscode-high-contrast-light) .l4-pane {
+  color-scheme: dark;
+}
+/* Svelte Flow pins its own color-scheme (light by default): take the pane's, and its
+   background. */
+.l4-pane .svelte-flow {
+  color-scheme: inherit;
+  --xy-background-color: var(--ed);
+  background: var(--ed);
+}
+/* The mini map in the pane's colours, dark in a dark theme. */
+.l4-pane .svelte-flow__minimap {
+  --xy-minimap-background-color: var(--ed);
+  --xy-minimap-mask-background-color: light-dark(
+    rgb(240 240 240 / 0.6),
+    rgb(60 60 60 / 0.6)
+  );
+  --xy-minimap-node-background-color: light-dark(#e2e2e2, #3a3d41);
+}
+
+/* The bar: what the graph is of (or a search box) on the left, then its controls, then its
+   tools, the zoom group last. */
+.l4-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 35px;
+  box-sizing: border-box;
+  flex: none;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--eline));
+  font-size: 13px;
+}
+.l4-bar .l4-bar-spacer {
+  flex: 1;
+}
+.l4-bar .l4-bar-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.l4-bar .l4-bar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--vscode-panel-border, var(--eline));
+}
+/* Three kinds of button: an icon, a text (Reset), and a text that toggles (Simplified,
+   Libraries), which is pressed in while it is on. */
+.l4-bar .l4-bar-icon,
+.l4-bar .l4-bar-text {
+  height: 22px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--vscode-icon-foreground, var(--eink));
+  font: inherit;
+  cursor: pointer;
+}
+.l4-bar .l4-bar-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+}
+.l4-bar .l4-bar-text {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.l4-bar .l4-bar-icon:hover:not(:disabled),
+.l4-bar .l4-bar-text:hover:not(:disabled) {
+  background: var(--bar-hover);
+  border-color: transparent;
+}
+.l4-bar .l4-bar-icon:active:not(:disabled),
+.l4-bar .l4-bar-text:active:not(:disabled),
+.l4-bar .l4-bar-text[aria-pressed='true'] {
+  background: var(--bar-on);
+}
+.l4-bar .l4-bar-icon:disabled,
+.l4-bar .l4-bar-text:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.l4-bar .l4-bar-icon:focus-visible,
+.l4-bar .l4-bar-text:focus-visible {
+  outline: 1px solid var(--bar-focus);
+  outline-offset: -1px;
+}
+.l4-bar .l4-bar-icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* A search box, as the Docs tab's: plain, the theme's input colours. */
+.l4-bar .l4-bar-search {
+  flex: 0 1 240px;
+  min-width: 90px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12px;
+  background: var(--vscode-input-background, var(--box));
+  color: var(--vscode-input-foreground, var(--eink));
+  border: 1px solid var(--vscode-input-border, var(--eline));
+  border-radius: 3px;
+  outline: none;
+}
+.l4-bar .l4-bar-search::placeholder {
+  color: var(--vscode-input-placeholderForeground, var(--emut));
+}
+.l4-bar .l4-bar-search:focus {
+  border-color: var(--vscode-foreground, var(--eink));
+}

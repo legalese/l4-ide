@@ -1,0 +1,610 @@
+{
+    "actors": [
+        {
+            "actors": [
+                {
+                    "case": "c1",
+                    "clauses": [
+                        {
+                            "due": "`the next due date`",
+                            "event": "c7",
+                            "eventName": "pay installment",
+                            "eventType": "t10",
+                            "line": 153,
+                            "modal": "MUST",
+                            "module": "loan.l4",
+                            "rule": "payment obligation"
+                        },
+                        {
+                            "due": "`the next due date` PLUS ((terms's `the penalty terms`)'s `the grace period`)",
+                            "event": "c7",
+                            "eventName": "pay installment",
+                            "eventType": "t10",
+                            "line": 181,
+                            "modal": "MUST",
+                            "module": "loan.l4",
+                            "rule": "late payment handling"
+                        },
+                        {
+                            "due": "terms's `the days until default`",
+                            "event": "c7",
+                            "eventName": "pay installment",
+                            "eventType": "t10",
+                            "line": 209,
+                            "modal": "MUST",
+                            "module": "loan.l4",
+                            "rule": "default handling"
+                        }
+                    ],
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 32,
+                            "name": "the borrower",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t5",
+                                        "text": "Borrower"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "name": "the borrower party"
+                },
+                {
+                    "case": "c2",
+                    "clauses": [],
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 33,
+                            "name": "the lender",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t6",
+                                        "text": "Lender"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "name": "the lender party"
+                }
+            ],
+            "type": "t4"
+        }
+    ],
+    "modules": [
+        {
+            "label": "loan.l4",
+            "role": "root",
+            "uri": "loan.l4"
+        }
+    ],
+    "types": [
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 11,
+                    "name": "the amount",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 12,
+                    "name": "the currency",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t1",
+            "kind": "record",
+            "line": 10,
+            "module": "loan.l4",
+            "name": "Money",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 25,
+                    "name": "the name",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t2",
+            "kind": "record",
+            "line": 24,
+            "module": "loan.l4",
+            "name": "Person",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 28,
+                    "name": "the name",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t3",
+            "kind": "record",
+            "line": 27,
+            "module": "loan.l4",
+            "name": "Company",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": true,
+            "cases": [
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 32,
+                            "name": "the borrower",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t5",
+                                        "text": "Borrower"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c1",
+                    "line": 32,
+                    "name": "the borrower party"
+                },
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 33,
+                            "name": "the lender",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t6",
+                                        "text": "Lender"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c2",
+                    "line": 33,
+                    "name": "the lender party"
+                }
+            ],
+            "events": false,
+            "fields": [],
+            "id": "t4",
+            "kind": "enum",
+            "line": 31,
+            "module": "loan.l4",
+            "name": "Party",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 37,
+                            "name": "the person",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t2",
+                                        "text": "Person"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c3",
+                    "line": 37,
+                    "name": "individual borrower"
+                },
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 38,
+                            "name": "the company",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t3",
+                                        "text": "Company"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c4",
+                    "line": 38,
+                    "name": "corporate borrower"
+                }
+            ],
+            "events": false,
+            "fields": [],
+            "id": "t5",
+            "kind": "enum",
+            "line": 36,
+            "module": "loan.l4",
+            "name": "Borrower",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 41,
+                            "name": "the person",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t2",
+                                        "text": "Person"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c5",
+                    "line": 41,
+                    "name": "individual lender"
+                },
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 42,
+                            "name": "the company",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t3",
+                                        "text": "Company"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c6",
+                    "line": 42,
+                    "name": "institutional lender"
+                }
+            ],
+            "events": false,
+            "fields": [],
+            "id": "t6",
+            "kind": "enum",
+            "line": 40,
+            "module": "loan.l4",
+            "name": "Lender",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 46,
+                    "name": "the amount",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "ref": "t1",
+                                "text": "Money"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 47,
+                    "name": "the due date",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t7",
+            "kind": "record",
+            "line": 45,
+            "module": "loan.l4",
+            "name": "Payment",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 51,
+                    "name": "the penalty rate",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 52,
+                    "name": "the grace period",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t8",
+            "kind": "record",
+            "line": 50,
+            "module": "loan.l4",
+            "name": "Penalty Terms",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 59,
+                    "name": "the principal",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "ref": "t1",
+                                "text": "Money"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 60,
+                    "name": "the annual interest rate",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 61,
+                    "name": "the number of installments",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 62,
+                    "name": "the days until default",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 63,
+                    "name": "the penalty terms",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "ref": "t8",
+                                "text": "Penalty Terms"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t9",
+            "kind": "record",
+            "line": 58,
+            "module": "loan.l4",
+            "name": "Loan Terms",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 125,
+                            "name": "the recipient",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t6",
+                                        "text": "Lender"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "computed": false,
+                            "line": 126,
+                            "name": "the amount",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t1",
+                                        "text": "Money"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c7",
+                    "line": 125,
+                    "name": "pay installment"
+                }
+            ],
+            "events": true,
+            "fields": [],
+            "id": "t10",
+            "kind": "enum",
+            "line": 124,
+            "module": "loan.l4",
+            "name": "Loan Action",
+            "params": [],
+            "synonym": null
+        }
+    ]
+}

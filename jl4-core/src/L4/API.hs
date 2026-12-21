@@ -26,6 +26,7 @@ module L4.API
   , evaluateImports
   , l4Definition
   , l4References
+  , l4Ontology
   ) where
 
 import Base
@@ -69,6 +70,7 @@ import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
+import qualified L4.Ontology as Ontology
 
 
 #if defined(wasm32_HOST_ARCH)
@@ -370,6 +372,22 @@ evaluateImports evalConfig imports =
         pure (Map.insert n (own <> depEnv) done')
     | otherwise = pure done
 
+-- | The Ontology view of the web editor: the file's types and the actors of its
+-- PARTY clauses, with what it imports. Everything a web editor file imports is
+-- a library. A file with errors still answers, with what checked (@ok@ false);
+-- one whose imports fail answers with the error alone.
+l4Ontology :: Text -> Text
+l4Ontology source = case checkWithImports emptyVFS source of
+  Left errs -> encodeJson $ Aeson.object
+    [ "ok" .= False, "error" .= Text.intercalate "\n" errs ]
+  Right result -> encodeJson $ Aeson.object
+    [ "ok" .= result.tcdSuccess
+    , "ontology" .= Ontology.extractOntology
+        ( Ontology.MkOntologyModule Ontology.RootModule result.tcdModule
+            : [ Ontology.MkOntologyModule Ontology.LibraryModule ri.riTypeChecked.program
+              | ri <- nubOrdOn (.riUri) result.tcdResolvedImports ] )
+    ]
+
 -- ----------------------------------------------------------------------------
 -- JavaScript FFI Exports (WASM backend only)
 -- ----------------------------------------------------------------------------
@@ -453,6 +471,13 @@ foreign export javascript "l4_references"
 js_l4_references :: JSString -> Int -> Int -> IO JSString
 js_l4_references source line col = pure $ toJSString $ Text.unpack $
   l4References (Text.pack $ fromJSString source) line col
+
+-- | The Ontology view: types, and the actors of PARTY clauses.
+foreign export javascript "l4_ontology"
+  js_l4_ontology :: JSString -> IO JSString
+
+js_l4_ontology :: JSString -> IO JSString
+js_l4_ontology source = pure $ toJSString $ Text.unpack $ l4Ontology $ Text.pack $ fromJSString source
 
 #endif
 
