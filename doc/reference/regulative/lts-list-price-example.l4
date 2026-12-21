@@ -1,4 +1,5 @@
--- The buyer may pay any price of 20 or more. Paying exactly 20 ends the contract.
+-- The buyer may pay any price of 20 or more.
+-- Paying exactly 20 ends the contract.
 -- Paying more leaves the seller owing a refund.
 
 DECLARE Person IS ONE OF Buyer, Seller

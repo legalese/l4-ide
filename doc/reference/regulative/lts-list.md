@@ -240,10 +240,9 @@ The step log appears under `"steps"` only with `--steps`.
 
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
 A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.
-A program should still read the entry at `"anchor"` and not assume the list has one entry.
 `"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
 A position every alternative of which is breached has `"status": "allBreached"` under `"standing"`, with the breaches under `"alternatives"`, and a tick that leaves a position there is listed under `"breachingUnreduced"`.
-Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force; `lapsed` for an alternative of an `ROR` that is lost while the contract stands; `inBreach` for a breach; and `unreduced` for a compound that cannot be met and that the evaluator left unreduced, with its breaches under `"alternatives"`.
+Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.
 
@@ -280,7 +279,7 @@ In that case it lists each rule with the line it is defined on, because two sect
   Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out
   ```
 
-  One event later, the machine has worked the deadline out, and the list says `Next deadline: 7 (Tenant: `pay rent`)`.
+  One event later, the machine has worked the deadline out, and the list says ``Next deadline: 7 (Tenant: `pay rent`)``.
 
 - **An act by a party the list cannot work out is not tried.**
   A rule can take its party as an input (`PARTY borrower`).
@@ -303,7 +302,7 @@ In that case it lists each rule with the line it is defined on, because two sect
 
   This means that nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
   A tick that leads to this position is listed under **What would put someone in breach**.
-  An `ROR` whose alternatives only miss their deadlines, with no `BREACH` of their own, is different: the evaluator reduces it to one breach, and the list shows that one under **Standing**.
+  An `ROR` whose alternatives only miss their deadlines, with no `BREACH` of their own, is different: the evaluator combines them into one breach, and the list shows that one under **Standing**.
   If one alternative of the `ROR` is still open, the others are listed as `no longer available`, and the contract stands by the open one.
   An `RAND` that has such an `ROR` as one of its parts cannot be met either.
   The list shows its breaches the same way, and offers no act or tick, because none would change it.
