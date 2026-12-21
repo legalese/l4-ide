@@ -1,12 +1,13 @@
 # Find gaps and contradictions
 
-`#EVAL` and `#ASSERT` check the examples you write. Three `l4` commands check what you did not think to write an example for. You can also ask Legalese AI to run them, or see `prove`'s verdict in the editor: [Run the checks](running-checks.md) shows how.
+`#EVAL` and `#ASSERT` check the examples you write. Four `l4` commands check what you did not think to write an example for. You can also ask Legalese AI to run them, or see `prove`'s verdict in the editor: [Run the checks](running-checks.md) shows how.
 
 | Command            | What it asks                                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------- |
 | `l4 verify FILE`   | Does a yes-or-no rule hold a condition that can never matter, or a requirement nobody can meet?           |
 | `l4 coverage FILE` | Which combinations of a rule's conditions can happen, and what does the rule give in each?                |
 | `l4 prove FILE`    | Does an `#ASSERT` hold for **every** value of the inputs it reads, from a section `GIVEN` or an `ASSUME`? |
+| `l4 explore FILE`  | Can a contract reach a position it should never be in, and by which path?                                 |
 
 **Examples:** [checking-rules-example.l4](checking-rules-example.l4) and [tax-bounds.prove.l4](tax-bounds.prove.l4)
 
@@ -119,6 +120,24 @@ The second claim fails for a negative income: the rule gives 0, which is more th
 | `ENCODING DEFECT` | the solver and the evaluator disagree: a bug in `l4 prove`; please report it                                 |
 
 An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is decided by the evaluator, and listed as `decided` with its answer. [Prove an assertion for every input](proving-assertions.md) says more: how each answer is checked, the second solver, and the limits.
+
+## `l4 explore`: every position a contract can reach
+
+The three commands above read rules that give an answer. A contract that says who must do what, and by when, is somewhere at every moment, and each thing that happens moves it somewhere else.
+`l4 explore FILE` starts the contract at its outset, tries every move from every position it reaches, and stops when no new position turns up.
+What you get is the map of those positions and the moves between them, and a coverage line at the end that says how much of the contract the map covers.
+
+Every move is made by running the contract, so the map is what the evaluator does and not a second reading of your rules.
+It can answer what one trace cannot: whether any path puts the contract in a place it should never be, and, if one does, which path, printed as a `#TRACE` you can run.
+
+For example, on [lts-list-example.l4](../../reference/regulative/lts-list-example.l4), a sale with a delivery and a payment:
+
+```bash
+l4 explore lts-list-example.l4
+```
+
+[Every position a contract can reach](../../reference/regulative/explore.md) has the outputs, the options for asking such a question (`--always`, `--reachable`, `--stays` and `--eventually`) and the limits.
+`l4 explore` is in the standalone prereleases cut from the `unstable` branch; the stable release does not have it yet (checked on `main` on 21 December 2026).
 
 ## In scripts and CI
 
