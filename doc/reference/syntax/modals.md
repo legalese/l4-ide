@@ -59,9 +59,9 @@ Without the first line it reads _must_, _may_, _must not_ and _shall_ in the sam
 - **A word** is written bare (`shall`) or in double quotes (`"shall not"`). It is made of letters, marks, apostrophes and hyphens, and may be several words separated by single spaces when it is in quotes. It is at most 40 characters. It cannot hold a digit, a symbol, a double quotation mark or `--`. An apostrophe is part of a word, so `must='shall'` prints _'shall'_ with its marks: double quotes are the ones that hold spaces.
 - **Letters that print as nothing.** L4 checks that a word is made of letters and marks. A few letters and marks print as nothing, or as a stray accent beside a space. Typing one is the author's own doing, and L4 does not check what a word looks like.
 - **A slot you leave out** prints its default word: _must_, _must not_, _may_ and _shall_.
-- **Where it goes.** On a line of its own, and the top of the file is where a reader looks for it. L4 also reads the line where it ends a line of code and where it is indented inside a definition, and does not refuse those placements; they hide the setting, so this page supports only the line of its own. Line endings, including the CRLF of a file written on Windows, are the lexer's business and not this setting's: the line is read as it is in any other file.
+- **Where it goes.** On a line of its own, and the top of the file is where a reader looks for it. L4 also reads the line where it ends a line of code and where it is indented inside a definition, and does not refuse those placements; they hide the setting, so this page supports only the line of its own. A file with Windows line endings is read the same as one without. Spaces, tabs and other blank characters after the last pair are allowed; between two pairs only ordinary spaces are.
 - **Two lines** in one module are read in order, and the later line wins a slot that both name.
-- **A trailing comment** starting with `--` is allowed after the pairs.
+- **A trailing comment** starting with `--` or `//`, as anywhere in a file, is allowed after the pairs.
 
 ## What it changes, and what it does not
 
@@ -107,7 +107,8 @@ These make a line malformed:
 - the same slot twice in one line;
 - a word with a digit, a symbol or a doubled space in it, an empty one, or one of more than 40 characters;
 - a quotation mark that is never closed, or two pairs with no space between them;
-- text after the pairs that is not a `--` comment.
+- text after the pairs that is not a `--` or `//` comment;
+- a tab, a no-break space or any blank character other than an ordinary space between two pairs.
 
 A newer version of L4 may add a key to the line. An older version then ignores the whole line, with this warning, and prints its default words; it does not guess at the key.
 

@@ -143,6 +143,8 @@ malformedModals =
   , ("@modals with a hyphen that ends a word", "@modals must=shall-\n")
   , ("@modals with two pairs and no space between them", "@modals must=\"shall\"may=may\n")
   , ("@modals with text after the pairs", "@modals must=shall and more\n")
+  , ("@modals with a tab between two pairs", "@modals must=shall\tmay=can\n")
+  , ("@modals with a no-break space between two pairs", "@modals must=shall\160may=can\n")
   , ("@modals with a word of 41 characters", "@modals must=" <> Text.replicate 41 "a" <> "\n")
   , ("@modals with a quoted word of 41 characters", "@modals must=\"" <> Text.replicate 20 "a" <> " " <> Text.replicate 20 "a" <> "\"\n")
   ]
@@ -393,6 +395,7 @@ spec = do
           , "@ends-because", "@ends-because each step is nearer the end"
           , "@modals must=shall", "@modals must=shall   may=may -- a comment"
           , "@modals must-not=\"shall not\" shall=will"
+          , "@modals must=shall\t", "@modals must=shall\160", "@modals must=shall // a comment"
           , "@modals must=" <> Text.replicate 40 "a"
           , "@modals must-not=\"" <> Text.replicate 40 "a" <> "\""
           ] $ \line ->
