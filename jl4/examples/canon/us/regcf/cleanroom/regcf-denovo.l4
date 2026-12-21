@@ -1207,7 +1207,7 @@ GIVEN person IS A CoveredPerson
 GIVETH A BOOLEAN
 DECIDE `the covered person is disqualified` person `the filing` IF
         `a disqualifying event has occurred with respect to the covered person` person `the filing`
-    AND NOT "(3)" ... person's `the court or regulatory authority that entered the relevant order, judgment or decree advised in writing that disqualification should not arise`
+    AND NOT ("(3)" ... person's `the court or regulatory authority that entered the relevant order, judgment or decree advised in writing that disqualification should not arise`)
     AND NOT `503(c) — the event is excused as a pre-affiliation event of an affiliated issuer` person
 
 -- The issuer-level test. (b)(2) — a Commission waiver on a showing of good
@@ -1218,8 +1218,8 @@ GIVEN issuer IS AN IssuerProfile
 GIVETH A BOOLEAN
 DECIDE `no exemption is available because of a disqualification` issuer IF
         any (`is disqualified at the filing date`) (issuer's `covered persons`)
-    AND NOT "(2)" ... issuer's `the Commission has determined that it is not necessary under the circumstances that an exemption be denied`
-    AND NOT "(4)" ... issuer's `did not know and, in the exercise of reasonable care, could not have known that a disqualification existed`
+    AND NOT ("(2)" ... issuer's `the Commission has determined that it is not necessary under the circumstances that an exemption be denied`)
+    AND NOT ("(4)" ... issuer's `did not know and, in the exercise of reasonable care, could not have known that a disqualification existed`)
     WHERE
         `is disqualified at the filing date` person MEANS
             `the covered person is disqualified` person (issuer's `date the offering statement was filed`)
@@ -2214,10 +2214,10 @@ DECIDE `the intermediary's financial interests comply with § 227.300(b)` interm
 GIVEN intermediary IS AN IntermediaryProfile
 GIVETH A BOOLEAN
 DECIDE `the intermediary is a funding portal` intermediary IF
-        NOT "(i)"   ... intermediary's `offers investment advice or recommendations`
-    AND NOT "(ii)"  ... intermediary's `solicits purchases, sales or offers to buy the securities displayed on its platform`
-    AND NOT "(iii)" ... intermediary's `compensates employees, agents, or other persons for such solicitation or based on the sale of securities displayed or referenced on its platform`
-    AND NOT "(iv)"  ... intermediary's `holds, manages, possesses, or otherwise handles investor funds or securities`
+        NOT ("(i)"   ... intermediary's `offers investment advice or recommendations`)
+    AND NOT ("(ii)"  ... intermediary's `solicits purchases, sales or offers to buy the securities displayed on its platform`)
+    AND NOT ("(iii)" ... intermediary's `compensates employees, agents, or other persons for such solicitation or based on the sale of securities displayed or referenced on its platform`)
+    AND NOT ("(iv)"  ... intermediary's `holds, manages, possesses, or otherwise handles investor funds or securities`)
 
 @ref § 227.300(c)(1), (3), (4) and the Instruction to paragraph (c)(4)
 GIVETH A BOOLEAN
