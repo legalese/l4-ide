@@ -73,6 +73,7 @@ Without the first line it reads _must_, _may_, _must not_ and _shall_ in the sam
 | The words that lead into `HENCE` and `LEST` ("Once that is done,", "Failing that,")                        | No: they follow what the rule is, not the word |
 | A sentence an author wrote in an `@nlg`                                                                    | No: the author's words are the author's        |
 | The word that introduces a `PROVIDED NOT`, and any other word of the rendering                             | No                                             |
+| A contract written as an argument inside another sentence, such as `wrapped (PARTY Tenant MUST …)`         | No: it prints its default words                |
 
 **In the JSON form**, a clause for which the module chose a word carries `"modalWord"`, the word printed, and `"modalSetting"`, what chose it (`"@modals"`).
 The clause's `"modal"` stays what it was ("must", "must not", "may" or "shall"), so a reader that sorts clauses by their modal still does.
