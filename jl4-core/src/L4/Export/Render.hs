@@ -191,6 +191,10 @@ data Span
   | Key Text        -- ^ a structural word: "If", "Otherwise"
   | Condition Text  -- ^ the condition of a branch
   | Modal Text      -- ^ must, may, shall, must not
+  | ChosenModal Text
+    -- ^ A word the module chose for its modal ('L4.Export.Document.ChosenModal'):
+    -- printed as written, and not looked up in a phrasebook, as a word of the
+    -- author's own is not.
   | Glue Text       -- ^ punctuation, set against what comes before it
 
 -- | A sentence or a list entry: what it says, what hangs off it, and the local
@@ -360,10 +364,13 @@ clauseFlow = \case
     | otherwise -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) (trimOtherwise brs)))
   CChain lead items ->
     opened [Word lead] (Items (Joined (chainWord lead)) (map (said . pure . Phrase) items))
-  CDeontic p m a due prov h l ->
+  CDeontic p m chosen a due prov h l ->
     -- @LEST FULFILLED@ is the default after @MAY@ only; after @MUST@, @SHANT@ and
     -- @DO@ the default is @BREACH@, so the text keeps it ('consequenceWords').
-    deonticFlow p m a due prov (notFulfilled =<< h) (if m == "may" then notFulfilled =<< l else l)
+    -- Both read the modal, which stays the default word whatever word is
+    -- printed for it: a module that prints "shall not" for a prohibition still
+    -- has one.
+    deonticFlow p m ((.word) <$> chosen) a due prov (notFulfilled =<< h) (if m == "may" then notFulfilled =<< l else l)
   CTable cols rows -> opened [] (Grid cols (map (map clauseFlow) rows))
   CWhere inner defs -> (clauseFlow inner) { flowWhere = map whereDef defs }
   CLed lead inner -> (clauseFlow inner) { flowLead = [Phrase lead] }
@@ -475,15 +482,15 @@ trimOtherwise brs = case reverse brs of
 
 -- | An obligation, with what follows it. What @HENCE@ and @LEST@ mean depends on
 -- the modal ('consequenceWords').
-deonticFlow :: Text -> Text -> Text -> Maybe Text -> Maybe Clause -> Maybe Clause -> Maybe Clause -> Flow
-deonticFlow party modal act due prov hence lest =
+deonticFlow :: Text -> Text -> Maybe Text -> Text -> Maybe Text -> Maybe Clause -> Maybe Clause -> Maybe Clause -> Flow
+deonticFlow party modal chosen act due prov hence lest =
   case catMaybes [fmap (onHence,) hence, fmap (onLest,) lest] of
     [] | null longProviso -> said base
     [(lab, c)] | isSentence (clauseFlow c), null longProviso ->
       said (base <> [Glue ".", Word lab] <> (clauseFlow c).flowLead)
     conseq -> opened base (Items Sentences (longProviso <> [ prefixed [Word lab] (clauseFlow c) | (lab, c) <- conseq ]))
  where
-  base = [Phrase party, Modal modal, Phrase act]
+  base = [Phrase party, maybe (Modal modal) ChosenModal chosen, Phrase act]
            <> maybe [] (pure . Phrase) due
            <> shortProviso
   -- A proviso that is a single condition stays in the sentence. One with its own
@@ -622,6 +629,7 @@ renderText cfg doc =
     Key t       -> own t
     Condition t -> phrased t
     Modal t     -> own t
+    ChosenModal t -> t
     Glue t      -> inLanguage cfg t
 
   bodyLines :: Int -> Flow -> [Text]
@@ -782,6 +790,7 @@ renderHtml cfg doc =
     Key t       -> "<span class=\"kw\">" <> esc (own t) <> "</span>"
     Condition t -> "<span class=\"cond\">" <> lk t <> "</span>"
     Modal t     -> "<strong>" <> esc (own t) <> "</strong>"
+    ChosenModal t -> "<strong>" <> esc t <> "</strong>"
     Glue t      -> esc (inLanguage cfg t)
 
   contentHtml = \case
@@ -943,6 +952,7 @@ renderAkn cfg doc =
     Key t       -> xesc (own t)
     Condition t -> phrased t
     Modal t     -> xesc (own t)
+    ChosenModal t -> xesc t
     Glue t      -> xesc (inLanguage cfg t)
 
   contentAkn = \case
@@ -1083,7 +1093,7 @@ clauseSummary = \case
   CIf _ _        -> "determined by conditions"
   CCases s _     -> "depending on " <> s
   CChain lead items -> lead <> " " <> Text.pack (show (length items)) <> " terms"
-  CDeontic p m a _ _ _ _ -> p <> " " <> m <> " " <> a
+  CDeontic p m chosen a _ _ _ _ -> p <> " " <> maybe m (.word) chosen <> " " <> a
   CTable cols _  -> "a table of " <> Text.intercalate ", " cols
   CWhere body _  -> clauseSummary body
   CLed lead _    -> lead

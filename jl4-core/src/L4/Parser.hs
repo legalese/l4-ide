@@ -16,6 +16,7 @@ module L4.Parser (
   PState (..),
   langTagOfToken,
   declaredModuleLang,
+  declaredModalWords,
   redundantLangEnRanges,
   overriddenLangWarnings,
   spacedSlotsIn,
@@ -295,7 +296,7 @@ spaces =
 spaceOrAnnotations :: Parser (Lexeme ())
 spaceOrAnnotations = do
   ws <- spaces
-  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable, EndsBecause]] <- many (fmap (S . S . S . S . S . S . S . Z) endsBecauseP <|> fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
+  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable, EndsBecause, ModalWords]] <- many (fmap (S . S . S . S . S . S . S . S . Z) modalsP <|> fmap (S . S . S . S . S . S . S . Z) endsBecauseP <|> fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
   traverse_ addAnnotation nlgs
   let
     epaNlgs = fmap (collapse_NS . map_NS (K . epaToHiddenCluster)) nlgs
@@ -309,6 +310,32 @@ spaceOrAnnotations = do
 -- the same hidden cluster and exactprint re-emits the line unchanged.
 langP :: Parser (Epa LangTag)
 langP = hidden $ spacedTokenWs langTagOfToken "Language declaration"
+
+-- | @\@modals must=shall@. Collected like any other annotation, so its tokens
+-- ride in the same hidden cluster and exactprint re-emits the line unchanged.
+-- The parser does nothing else with it: the words are read off the token
+-- stream by 'declaredModalWords', which is where a module's @\@lang@ is read
+-- too, so that an imported module's line has no way to reach the importer.
+modalsP :: Parser (Epa ModalWords)
+modalsP = hidden $ spacedTokenWs modalWordsOfToken "Modal words declaration"
+
+-- | The words a @\@modals@ token carries, if that is what this token is.
+modalWordsOfToken :: TokenType -> Maybe ModalWords
+modalWordsOfToken = \ case
+  TAnnotations (TModals ws _) -> Just ws
+  _ -> Nothing
+
+-- | The words a module chooses for the modals it prints, read straight off its
+-- token stream: every @\@modals@ line in it, layered in source order, so that
+-- a slot named twice takes the later line's word. 'noModalWords' for a module
+-- with no such line, which then prints every default word.
+--
+-- Only the tokens of the module being rendered are read, so a line in a module
+-- it imports does not change what it prints (decided by Claude 2026-12-21,
+-- pending Meng's review; legalese/l4-ide#1132).
+declaredModalWords :: [PosToken] -> ModalWords
+declaredModalWords ts =
+  foldl' overlayModalWords noModalWords [ ws | t <- ts, Just ws <- [modalWordsOfToken t.payload] ]
 
 -- | The language tag a @\@lang@ token carries, if that is what this token is.
 --

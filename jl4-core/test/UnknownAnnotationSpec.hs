@@ -104,8 +104,8 @@ positions =
     , Text.unlines $ ["@future-annotation-2 x", "@v2 y"] <> rule)
   ]
 
--- | A KNOWN annotation that does not have the form it needs. Only @\@lang@ can
--- fail this way: every other herald accepts a bare herald, a trailing space, a
+-- | A KNOWN annotation that does not have the form it needs. Only @\@lang@ and
+-- @\@modals@ can fail this way: every other herald accepts a bare herald, a trailing space, a
 -- tab and a non-ASCII letter (the test "can only be @lang" below keeps that
 -- true, with the exception of a tab after @nonassertable, which takes nothing).
 -- The lexer used to stop at each of these, which blanks the whole file in an
@@ -119,6 +119,32 @@ malformedLangs =
   , ("@lang then a non-ASCII code", "@lang \233\n")
   , ("@lang then a colon, as @nlg:he has", "@lang:en\n")
   ]
+
+-- | The same for @\@modals@: no pair, a slot this version does not know, a slot
+-- twice, a word it cannot print, and text after the pairs that is not a comment.
+malformedModals :: [(String, Text)]
+malformedModals =
+  [ ("a bare @modals", "@modals\n")
+  , ("@modals at the end of the file, with no newline", "@modals")
+  , ("@modals and nothing but spaces", "@modals   \n")
+  , ("@modals then a tab, where a space goes", "@modals\tmust=shall\n")
+  , ("@modals with a slot it does not know", "@modals will=shall\n")
+  , ("@modals with a slot a later version might add", "@modals must=shall dialect=plain\n")
+  , ("@modals with a slot written twice", "@modals must=shall must=will\n")
+  , ("@modals with a slot and no word", "@modals must=\n")
+  , ("@modals with a word that has a digit in it", "@modals must=sh4ll\n")
+  , ("@modals with a word that has markup in it", "@modals must=<b>shall</b>\n")
+  , ("@modals with a quoted word with two spaces in it", "@modals must-not=\"shall  not\"\n")
+  , ("@modals with a quoted word that is empty", "@modals must=\"\"\n")
+  , ("@modals with a quote that never closes", "@modals must=\"shall\n")
+  , ("@modals with a hyphen that ends a word", "@modals must=shall-\n")
+  , ("@modals with two pairs and no space between them", "@modals must=\"shall\"may=may\n")
+  , ("@modals with text after the pairs", "@modals must=shall and more\n")
+  ]
+
+-- | The herald a malformed line is of.
+malformedHerald :: Text -> Text
+malformedHerald line = if "@modals" `Text.isPrefixOf` line then "modals" else "lang"
 
 spec :: Spec
 spec = do
@@ -140,7 +166,7 @@ spec = do
         exactprintRoundTrips src
 
   describe "a known annotation that is malformed" $
-    forM_ malformedLangs $ \(what, line) ->
+    forM_ (malformedLangs <> malformedModals) $ \(what, line) ->
       forM_ [("on the first line", line <> Text.unlines (""  : rule)), ("between two rules", Text.unlines rule <> line <> Text.unlines ("" : rule))] $ \(where_, src) ->
         describe (what <> ", " <> where_) $ do
           it "lexes (it is not a lexer error)" $
@@ -207,13 +233,13 @@ spec = do
 
   describe "a known annotation that is malformed" $ do
     it "makes the same token an unknown one does, named for the annotation" $
-      forM_ malformedLangs $ \(what, line) -> do
+      forM_ (malformedLangs <> malformedModals) $ \(what, line) -> do
         toks <- lexed (line <> "\n")
         (what, [ n | t <- toks, TSpaces (TIgnoredAnnotation n _) <- [computedPayload t] ])
-          `shouldBe` (what, ["lang"])
+          `shouldBe` (what, [malformedHerald line])
 
-    -- The claim in the lexer and in the warning is that @lang is the only known
-    -- annotation that can be refused. This is that claim, measured: write each
+    -- The claim in the lexer and in the warning is that @lang and @modals are the
+    -- only known annotations that can be refused. This is that claim, measured: write each
     -- known annotation bare and in three odd forms, and see which come back as
     -- ignored. A new annotation with structured arguments joins the list or
     -- changes the message, and this is what tells whoever adds it.
@@ -221,12 +247,12 @@ spec = do
     -- The form with a tab is left out for @nonassertable, which takes nothing:
     -- what follows its herald is source, so the tab is whitespace, and the lexer
     -- refuses it ("TabCharacterSpec").
-    it "can only be @lang" $ do
+    it "can only be @lang or @modals" $ do
       refused <- fmap concat $ forM knownAnnotationHeralds $ \h ->
         fmap concat $ forM (["@" <> h <> "\n", "@" <> h <> " \n"] <> ["@" <> h <> "\tx\n" | h /= "nonassertable"] <> ["@" <> h <> " \233\n"]) $ \src -> do
           toks <- lexed src
           pure [ h | t <- toks, TSpaces (TIgnoredAnnotation _ _) <- [computedPayload t] ]
-      Set.toList (Set.fromList refused) `shouldBe` ["lang"]
+      Set.toList (Set.fromList refused) `shouldBe` ["lang", "modals"]
 
   describe "ignoredAnnotations" $ do
     it "reports each one with its range and its problem, and nothing for a known annotation" $ do
@@ -281,6 +307,10 @@ spec = do
     it "lists the annotations it knows when it has no suggestion" $
       ignoredAnnotationMessage (unrecognised "future-annotation") `shouldSatisfy`
         \m -> all (\k -> ("@" <> k) `Text.isInfixOf` m) knownAnnotationHeralds
+    it "says what a malformed @modals needs, with an example" $
+      ignoredAnnotationMessage (anAnnotation "modals" Malformed) `shouldSatisfy`
+        \m -> all (`Text.isInfixOf` m)
+          [ "Malformed annotation `@modals`", "slot=word", "`@modals must=shall must-not=\"shall not\"`", "so this line is ignored." ]
     it "says what a malformed @lang needs, with an example" $
       ignoredAnnotationMessage (anAnnotation "lang" Malformed) `shouldBe`
         "Malformed annotation `@lang`: it needs a language code after a space, such as `@lang en` (letters, digits and hyphens), so this line is ignored."
@@ -300,7 +330,7 @@ spec = do
           toks <- lexed src
           pure [ n | t <- toks, TSpaces (TIgnoredAnnotation n _) <- [computedPayload t] ]
         suffixes = ["x", "2", "_x", "-x", "\233"]
-    forM_ (filter (`notElem` ["lang", "nonassertable"]) knownAnnotationHeralds) $ \herald ->
+    forM_ (filter (`notElem` ["lang", "modals", "nonassertable"]) knownAnnotationHeralds) $ \herald ->
       forM_ suffixes $ \suffix ->
         it ("@" <> Text.unpack (herald <> suffix) <> " is @" <> Text.unpack herald <> " with stray text, as before") $ do
           let src = "@" <> herald <> suffix <> " some text\n"
@@ -310,6 +340,9 @@ spec = do
     forM_ suffixes $ \suffix ->
       it ("@lang" <> Text.unpack suffix <> " is ignored (its lexer needs a space and a code), and so was a lexer error") $
         ignoredNames ("@lang" <> suffix <> " some text\n") >>= (`shouldBe` ["lang" <> suffix])
+    forM_ suffixes $ \suffix ->
+      it ("@modals" <> Text.unpack suffix <> " is ignored (its lexer needs a space and a pair), as @lang's is") $
+        ignoredNames ("@modals" <> suffix <> " some text\n") >>= (`shouldBe` ["modals" <> suffix])
     forM_ (filter (/= "-x") suffixes) $ \suffix ->
       it ("@nonassertable" <> Text.unpack suffix <> " is ignored (its lexer refuses a name character after it)") $
         ignoredNames ("@nonassertable" <> suffix <> " some text\n") >>= (`shouldBe` ["nonassertable" <> suffix])
@@ -338,6 +371,8 @@ spec = do
           , "@ref-map x y", "@infix 5", "@infixl 5", "@infixr 5"
           , "@nonexhaustive", "@nonexhaustive x", "@nonassertable", "@nonassertable -- x"
           , "@ends-because", "@ends-because each step is nearer the end"
+          , "@modals must=shall", "@modals must=shall   may=may -- a comment"
+          , "@modals must-not=\"shall not\" shall=will"
           ] $ \line ->
       it (Text.unpack line <> " is lexed as the annotation it names") $ do
         let src = line <> "\n"
@@ -364,6 +399,7 @@ everyKnownAnnotation =
   , "@nonassertable"
   , "@ends-because each step is nearer the end"
   , "@lang he"
+  , "@modals must=shall"
   ]
 
 -- | The name a token has in 'knownAnnotationHeralds'. Total over 'TAnnotations'
@@ -388,3 +424,4 @@ heraldOf = \case
   TNonassertable   -> Just "nonassertable"
   TEndsBecause {}  -> Just "ends-because"
   TLang {}         -> Just "lang"
+  TModals {}       -> Just "modals"

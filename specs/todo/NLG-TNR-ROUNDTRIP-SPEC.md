@@ -413,6 +413,31 @@ What follows, if pursued:
   clause — "your house style is lossy, here is where" is a product finding in
   its own right.
 
+#### The interim step: a setting in the source (2026-12-21; the design points below are decided by Claude 2026-12-21, pending Meng's review)
+
+The first dialect-shaped thing to be built is smaller than a dialect.
+Meng ruled on 2026-12-19 (legalese/l4-ide#1132, option A of the modal-word question, marked "modify") that the printed words for the four modals come first from **a setting in the L4 source, once per module**, and that this step keeps an upgrade path to the dialect described above: "If the smallest step is forward compatible with the glorious future of D then let's do the small step first and leave open an upgrade path to D as future requirements evolve."
+It is the line `@modals must=shall must-not="shall not" may=can shall=will` (`doc/reference/syntax/modals.md`; legalese/l4-ide#1132).
+
+What it is, and is not, against this section:
+
+- **It sits inside the `.l4`, where §2.8 puts a dialect outside it.** The bullet above, "Dialects live outside the `.l4`, as data selected by a render option", stays the intended destination ("D").
+  The setting is the single-dialect, four-slot case that a module can state for itself, as `@nlg` is "the degenerate single-dialect case" for a phrase.
+  Until a dialect exists, a firm that wants its words in every document puts the line in each module.
+- **Its form leaves room for D.** The line is `slot=word` pairs, keyed by the four modals and not by position, and its output names what chose each word (`"modalSetting": "@modals"` in the JSON form).
+  A dialect would be one more way to choose a word and would name itself in the same field.
+  A line with a key this version does not know is ignored whole with a warning, so a file written for a later version cannot print half its words.
+- **The machine modal stays separate from the printed word.** The JSON form's `modal` is still the modal ("must", "must not", "may", "shall"), the words that lead into `HENCE` and `LEST` are chosen by the modal and not by the printed word, and `l4 run` and traces are untouched.
+  A dialect needs the same separation, and so does its phrasebook.
+- **Only the module being rendered counts.** An imported module's line is ignored, so a dialect later has one choice per render, as §2.8 has.
+- **What it does not do.** It does not choose a synonym set, check a synonym against the §2.6 back-translation gate, or take a word from a table.
+  Those are D.
+  It does not choose the word that introduces a `PROVIDED NOT` (smucclaw/l4-ide#1166), which is not ruled.
+- **Not built yet:** the dialect table, its selection by a render option, and the per-rule override that #1145 and #1166 ask for.
+
+When D is built, the plan is that `@modals` becomes the author's override of the chosen dialect's word for a slot, so a module that has the line keeps printing what it prints.
+That is proposed, not decided.
+
 #### Drafting offices are dialect users too
 
 Not only firms. Matt Waddington (Jersey's legislative drafting office; the

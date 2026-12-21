@@ -1383,10 +1383,18 @@ or `@lang` followed by a tab, or by a language code with a non-ASCII letter.
 **What went wrong:** `@lang` names the module's language, and it needs a language code after a space.
 Without one, L4 cannot use the line, so it ignores it, as it ignores an [unknown annotation](#unknown-annotation), and the module's language is what it would be with no `@lang` at all.
 It is a warning, not an error, so the rest of the file is still checked and highlighted.
-`@lang` is the only annotation that can be malformed; every other accepts a bare herald, a trailing space, a tab and a non-ASCII letter after it.
+`@lang` and `@modals` are the only annotations that can be malformed; every other accepts a bare herald, a trailing space, a tab and a non-ASCII letter after it.
 The one exception is a tab after `@nonassertable`, which takes nothing after it: that tab is outside any annotation text, and is a [tab character](#a-tab-character) error.
 
 **How to fix it:** Write the language code after one or more spaces, in letters, digits and hyphens: `@lang en`, `@lang he`.
+
+A line `@modals` that cannot be read is ignored the same way, and every modal prints its default word:
+
+```
+Malformed annotation `@modals`: it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not="shall not"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens), so this line is ignored.
+```
+
+It is ignored whole, never half read: a slot this version does not know, a slot written twice, a word with a digit or a symbol in it, a quote that never closes and text after the pairs that is not a `--` comment each make the line malformed. See [Modal words](../syntax/modals.md).
 
 ---
 

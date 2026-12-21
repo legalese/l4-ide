@@ -1,0 +1,23 @@
+-- A Hebrew module that chooses words for two modals. The words it does not
+-- choose, and the words around them, come from the Hebrew phrasebook as before;
+-- a word it chooses prints as written.
+@lang he
+@modals must=shall may=can
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF `pay the rent`, `enter the flat`
+
+GIVETH A DEONTIC Party Act
+`the rent duty` MEANS
+  PARTY Tenant MUST `pay the rent` WITHIN 7
+  HENCE FULFILLED
+  LEST BREACH BY Tenant
+
+GIVETH A DEONTIC Party Act
+`the entry rule` MEANS
+  PARTY Landlord MAY `enter the flat` WITHIN 7
+
+GIVETH A DEONTIC Party Act
+`the ban` MEANS
+  PARTY Tenant SHANT `enter the flat`

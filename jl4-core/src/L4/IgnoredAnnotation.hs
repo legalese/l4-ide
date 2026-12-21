@@ -15,9 +15,10 @@
 --     a misspelling of one (then the warning suggests it) or an annotation from
 --     a newer version.
 --   * 'Malformed': the name is known, but the line does not have the form it
---     needs. Only @\@lang@ can be, today (a bare @\@lang@, a tab where the space
---     goes, a language code that is not ASCII); the others accept every one of
---     those forms.
+--     needs. Only @\@lang@ and @\@modals@ can be, today (a bare @\@lang@, a tab where
+--     the space goes, a language code that is not ASCII; a @\@modals@ with no
+--     pair, a slot it does not know, a word it cannot print); the others accept
+--     every one of the first three forms.
 --
 -- Saying so is this module. The lexer stays pure and keeps no list of
 -- complaints; the warning is read off the finished token stream, as the
@@ -108,10 +109,11 @@ renderIgnoredAnnotation a =
     <> ": " <> ignoredAnnotationMessage a
 
 -- | What a known annotation needs, for the warning about a line that lacks it.
--- Only @\@lang@ can lack anything today ("UnknownAnnotationSpec" checks that no
--- other known annotation is refused when written bare), so the fallback is a
+-- Only @\@lang@ and @\@modals@ can lack anything today ("UnknownAnnotationSpec"
+-- checks that no other known annotation is refused when written bare), so the fallback is a
 -- safety net and not a message anyone should see.
 expectedForm :: Text -> Text
 expectedForm = \case
   "lang" -> "it needs a language code after a space, such as `@lang en` (letters, digits and hyphens)"
+  "modals" -> "it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not=\"shall not\"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens)"
   _      -> "it is not in a form this version of L4 reads"

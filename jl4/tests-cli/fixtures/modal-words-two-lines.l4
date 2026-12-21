@@ -1,0 +1,14 @@
+-- Two lines in one module are read in order, and the later one wins a slot
+-- both name: must is shall, may is can.
+@modals must=will may=can
+@modals must=shall
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF `pay the rent`, `enter the flat`
+
+GIVETH A DEONTIC Party Act
+`the rent duty` MEANS
+  PARTY Tenant MUST `pay the rent` WITHIN 7
+  HENCE PARTY Landlord MAY `enter the flat` WITHIN 3
+  LEST BREACH BY Tenant
