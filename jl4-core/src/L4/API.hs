@@ -697,9 +697,9 @@ l4VisualizeByName source uriText version functionName simplify =
 --
 -- After it, on a rule exported with @\@export@ that could be deployed (the
 -- file has no type error and the export check does not refuse the rule), an
--- "Wizard" lens, command @l4.askMe@, with the same arguments. A rule that
+-- "Interview" lens, command @l4.askMe@, with the same arguments. A rule that
 -- works out a value, not yes or no, has no decision graph: such a rule that
--- could be deployed has the "Wizard" lens alone.
+-- could be deployed has the "Interview" lens alone.
 l4CodeLenses :: Text -> Text -> Int -> Text
 l4CodeLenses source uriText version =
   case checkWithImports emptyVFS source of
@@ -724,11 +724,11 @@ l4CodeLenses source uriText version =
           vizLenses = concat
             [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
                 -- the visualize lens's arguments, and the rule's name
-                : [ mkVizLens "l4.askMe" "Wizard" [Aeson.String vd.vdName] uriText version vd | askable vd ]
+                : [ mkVizLens "l4.askMe" "Interview" [Aeson.String vd.vdName] uriText version vd | askable vd ]
             | vd <- decides
             ]
           valueLenses =
-            [ mkVizLens "l4.askMe" "Wizard" [Aeson.String name] uriText version
+            [ mkVizLens "l4.askMe" "Interview" [Aeson.String name] uriText version
                 Ladder.MkVisualizableDecide {vdName = name, vdStartLine = p.line, vdStartCol = p.column}
             | (d@(MkDecide _ _ (MkAppForm _ n _ _) _), p) <- exported
             , Ladder.returnsValue result.tcdUri result.tcdModule result.tcdSubstitution d

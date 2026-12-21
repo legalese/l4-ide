@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot #-}
--- | The Wizard ('Ask.askRule'): a rule's inputs, and the fields of the records it
+-- | The Interview ('Ask.askRule'): a rule's inputs, and the fields of the records it
 -- reads, asked one at a time by their types, in the order the query planner
 -- says settles the rule soonest, until it is settled. Each answer is checked
 -- by working the rule's conditions out with the values given.
@@ -32,7 +32,7 @@ import CheckSource (checkSourceEvaluated)
 import Test.Hspec
 
 spec :: Spec
-spec = describe "Wizard" $ do
+spec = describe "Interview" $ do
   (src, askJSON, editor) <- runIO do
     (ver, tc, cfg, env) <- checkSourceEvaluated [] "ask-loans" loans
     let source = askSourceOf cfg env tc
@@ -163,10 +163,10 @@ spec = describe "Wizard" $ do
       ]))
 
   -- A file whose import has errors still has an evaluation environment, built
-  -- without that import, and the Wizard used to work the rule out in it: it
+  -- without that import, and the Interview used to work the rule out in it: it
   -- asked about a function of the broken module as a yes-or-no question, and
   -- settled the rule from the answer (the QA run of 2026-12-17). Such a file
-  -- is not evaluated, so the Wizard asks nothing and says why, with the
+  -- is not evaluated, so the Interview asks nothing and says why, with the
   -- sentence the decision graph gives ('importsHaveErrors'). The same rule
   -- over a module that checks is worked out.
   it "asks nothing about a rule in a file whose import has errors, and says why, as the decision graph does" $ do

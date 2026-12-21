@@ -410,7 +410,7 @@ visualizeDecideWithState open cases uri uriText version mod' subst simplify deci
   in fmap (, finalState) result
 
 -- | A rule that works out a value, not yes or no, drawn as whether it is
--- worked out, for the Wizard's query plan ("L4.Decision.Ask"). Its IFs,
+-- worked out, for the Interview's query plan ("L4.Decision.Ask"). Its IFs,
 -- CONSIDERs and BRANCHes are drawn as a ladder's lanes, their conditions as
 -- the ladder draws them; each part of the value that has no such choice in it
 -- is drawn as its outcome ('getValueOutcomes'), and of each input or field of
@@ -482,7 +482,7 @@ findAllVisualizableDecides uri mod' subst =
           []
 
 -- | Does the rule work out something other than yes or no? Such a rule is no
--- ladder ('InvalidDecideMustHaveBoolRetType'), and the Wizard asks it by
+-- ladder ('InvalidDecideMustHaveBoolRetType'), and the Interview asks it by
 -- working it out ("L4.Decision.Ask").
 returnsValue :: NormalizedUri -> Module Resolved -> TC.Substitution -> Decide Resolved -> Bool
 returnsValue uri mod' subst (MkDecide _ _ _ body) =
@@ -1460,7 +1460,7 @@ freeInputRefs expr =
 
 -- | What an expression reads, in the order it is written: each name, and
 -- each chain of projections of one to the field it ends at, once. A name
--- read only as the start of a chain is not read whole. The Wizard reads a
+-- read only as the start of a chain is not read whole. The Interview reads a
 -- rule that has no ladder with it ("L4.Decision.Ask").
 inputReads :: Expr Resolved -> [InputRef]
 inputReads = nubOrd . go

@@ -138,7 +138,7 @@ export interface L4WasmExports {
   ): Promise<string>
 
   /**
-   * The Wizard: the next question for a rule, given the values of its inputs (a JSON object by
+   * The Interview: the next question for a rule, given the values of its inputs (a JSON object by
    * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, the
    * decline for a rule that may refuse to answer, or an error object. Absent from older
    * builds.
@@ -569,7 +569,7 @@ export class L4WasmBridge {
   }
 
   /**
-   * The Wizard's next question for a rule (`l4_ask`).
+   * The Interview's next question for a rule (`l4_ask`).
    * @returns parsed AskReply, the decline for a rule that may refuse to answer
    *   (QueryPlanDecline), or an error object
    */

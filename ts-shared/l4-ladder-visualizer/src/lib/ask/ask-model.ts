@@ -1,5 +1,5 @@
 /**
- * The Wizard: the rule's inputs, one at a time, in the order that settles the rule soonest.
+ * The Interview: the rule's inputs, one at a time, in the order that settles the rule soonest.
  *
  * The backend (`l4/ask`) takes the values given so far, works out every condition they settle,
  * and says which question its query plan asks next, and which still matter. A question is an
@@ -103,7 +103,7 @@ function isDecline(r: AskReply | QueryPlanDecline): r is QueryPlanDecline {
   return (r as QueryPlanDecline).kind === 'declined'
 }
 
-/** What a failed `ask` says. In VS Code the language server's error reaches the Wizard tab through
+/** What a failed `ask` says. In VS Code the language server's error reaches the Interview tab through
  *  the extension's relay, which passes it on as a plain `{ message }`, not an `Error`. */
 function errorMessage(e: unknown): string {
   if (e instanceof Error) return e.message

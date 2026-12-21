@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
--- | The Wizard: a rule's inputs, asked one at a time, in the order the query
+-- | The Interview: a rule's inputs, asked one at a time, in the order the query
 -- planner says settles the rule soonest.
 --
 -- The questions are the rule's inputs, and the fields of a record input the
@@ -269,7 +269,7 @@ askRule src fnName values answers =
       EL.Reduced (MkNF v) -> Machine.boolView v
       _ -> Nothing
 
--- | The Wizard of a rule that works out a value, not yes or no. Such a rule
+-- | The Interview of a rule that works out a value, not yes or no. Such a rule
 -- has no decision graph: its plan reads it as whether it is worked out
 -- ('Ladder.valueLadderByName'). It is worked out with the values given, each
 -- input not given, and each field of a record not given, standing for itself

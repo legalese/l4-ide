@@ -810,7 +810,7 @@ handlers evalConfig slots proofs recorder =
                     , Ladder.prettyPrintVizError vizError
                     ]
 
-    -- The Wizard: the next questions for a rule, from the inputs given so far.
+    -- The Interview: the next questions for a rule, from the inputs given so far.
     -- Planned from the current type check; nothing drawn is read or kept. A
     -- module that is not evaluated gets no question ('askReply'): one with
     -- errors of its own has no evaluation environment, and is refused here.

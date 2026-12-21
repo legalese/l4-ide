@@ -24,7 +24,7 @@ Attach a legal draft, a contract or a regulation, and Legalese AI formalizes it 
 
 Click _Show decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
 
-Click _Wizard_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided — yes or no, or the amount, date or record the rule works out.
+Click _Interview_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided — yes or no, or the amount, date or record the rule works out.
 
 ### Live result inspector and solving
 
@@ -106,9 +106,9 @@ Open an L4 file with boolean rules, look for the _Show decision graph_ codelens 
 Above an `@export` rule that can be deployed, two more codelenses come first and last:
 
 - _Show deploy preview_ opens the rule in the sidebar's Deploy tab.
-- _Wizard_ opens a Wizard tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show decision graph_ carries the answers over to the decision graph, for a rule that answers yes or no.
+- _Interview_ opens an Interview tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show decision graph_ carries the answers over to the decision graph, for a rule that answers yes or no.
 
-A rule that works out something other than yes or no (a number, a date, a record) has no decision graph, so only _Show deploy preview_ and _Wizard_ appear above it. Its Wizard asks first the inputs that settle the value soonest, and ends with the value the rule works out.
+A rule that works out something other than yes or no (a number, a date, a record) has no decision graph, so only _Show deploy preview_ and _Interview_ appear above it. Its Interview asks first the inputs that settle the value soonest, and ends with the value the rule works out.
 
 ### MCP — AI agent integration
 

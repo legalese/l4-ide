@@ -118,7 +118,7 @@
     text.length <= 60 && !text.includes('\n')
 </script>
 
-<!-- The end of a Wizard: what decided it, and beside it what to do next. The decision graph
+<!-- The end of an Interview: what decided it, and beside it what to do next. The decision graph
      only for a rule that has one: one that answers yes or no. -->
 {#snippet ending(why: string, graph: boolean, restart = true)}
   <div class="ending">
@@ -470,7 +470,7 @@
     gap: 6px;
     align-items: center;
   }
-  /* the end of a Wizard: the buttons on the right, beside the text, under it when the card
+  /* the end of an Interview: the buttons on the right, beside the text, under it when the card
      is too narrow for both */
   .ending {
     display: flex;
