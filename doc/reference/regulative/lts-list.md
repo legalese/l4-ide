@@ -210,12 +210,12 @@ Numbers on the contract clock are JSON numbers.
 `"format"` is the version of the shape; it changes only when a key or a token changes meaning.
 The step log appears under `"steps"` only with `--steps`.
 
-Every breach, wherever it appears, says what it names under `"names"` (a list of the failures) and which of them the other keys describe under `"anchor"` (its position in that list).
-A breach in this version of L4 names exactly one failure, so `"names"` has one entry and `"anchor"` is 0.
-Keys that belong to constructs this version of L4 does not have, such as a group of obligations that must all be met, are absent.
+Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
+A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.
+A program should still read the entry at `"anchor"` and not assume the list has one entry.
 `"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
 A position every alternative of which is breached has `"status": "allBreached"` under `"standing"`, with the breaches under `"alternatives"`, and a tick that leaves a position there is listed under `"breachingUnreduced"`.
-Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force; `lapsed` for an alternative of an `ROR` that is lost while the contract stands; `inBreach` for a breach; `unreduced` for a compound that cannot be met and that the evaluator left unreduced, with its breaches under `"alternatives"`; and `notStarted` for an alternative no event has reached, which a `#TRACE` of this L4 never holds.
+Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force; `lapsed` for an alternative of an `ROR` that is lost while the contract stands; `inBreach` for a breach; and `unreduced` for a compound that cannot be met and that the evaluator left unreduced, with its breaches under `"alternatives"`.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.
 
@@ -255,14 +255,11 @@ In that case it lists each rule with the line it is defined on, because two sect
   It never calls such a position in progress, and never says the contract stands.
   This is read of the whole contract, and only of it: a pair of lost alternatives beside a live one, in a larger `ROR`, is two alternatives that are no longer available, and the contract stands by the live one.
   An `RAND` with a lost pair as one of its parts cannot be met either, and is read the same way, listing the pair; nothing is offered for it, because no act or tick changes it.
-  Decided by Claude 2026-12-19, pending Meng's review: that wording.
 - **Each candidate is a full run.**
   A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.
   Nothing is cached between them.
 - **Contract time is a number.**
   A `#TRACE` starts at a number, and so does every instant the list prints.
-- **Only the rules this page describes are listed.**
-  `l4 lts` does not cover rules written with `EVERY` or `EACH`, a `BEFORE` window, an `AFTER` opening, a deadline anchored with `OF`, or a `GIVEN` written under a `§` heading; those are not part of the L4 this page describes.
 
 ## Related pages
 
