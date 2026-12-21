@@ -1,5 +1,6 @@
 {
   "encoder": "blind-guarded-2026-08",
+  "target": "l4-ide-build-119",
   "status": "experimental",
   "version": "0.1.0",
   "modules": ["chubb-denovo.l4"],

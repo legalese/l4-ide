@@ -1,6 +1,7 @@
 {
   "encoder": "legalese",
   "display_name": "What happens after a death in Singapore \u2014 intestate distribution, wills, and the grant timetable",
+  "target": "l4-ide-build-119",
   "status": "draft",
   "version": "0.1.0",
   "license": "Apache-2.0",

@@ -209,12 +209,20 @@
     "re-blessed in commons on branch rebless/number-trace-clock-1135 (577ce3437), off the",
     "previous pin 1beb4111b, so this bump moved those two files and nothing else. To end the",
     "branch pin, put the re-bless on commons main as one commit and bump to it with --ref",
-    "main; owed once the l4-ide PR has merged."
+    "main; owed once the l4-ide PR has merged.",
+    "",
+    "BACK ON COMMONS MAIN, 2026-12-21 UTC. The same two lines went onto commons main as",
+    "one commit, ba08bd246, over 92846d3b8, and the pin is that commit (--ref main). Its",
+    "two goldens are byte-identical to the branch's (577ce3437). The mirror moved in twelve",
+    "other files, which commons main had changed between 1beb4111b and 92846d3b8, none of",
+    "them a result golden: cleanroom-2026-08/regcf-denovo.l4 and tests/regcf-denovo.ep.golden",
+    "(aae615a8d and ab0c729e8, the bracketed NOT labels), and one \"target\" line in each of",
+    "ten encoding.json files."
   ],
   "repo": "legalese/commons",
-  "sha": "577ce34377a635fd14fa93ae8efa53a5c8faacc5",
-  "ref": "rebless/number-trace-clock-1135",
-  "pinned": "2026-12-20",
+  "sha": "ba08bd24679635aa3a255646d350ba70c2f5006b",
+  "ref": "main",
+  "pinned": "2026-12-21",
   "blessed": [
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",
