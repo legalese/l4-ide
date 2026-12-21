@@ -1,0 +1,219 @@
+-- A WAITUNTIL is an event by nobody, whatever type the rule's party has.
+--
+-- While a duty is still open, the evaluator compares the party of each event
+-- with the duty's party. The party of a WAITUNTIL is nobody, and nobody is
+-- not equal to any party, so the clock moves on and the duty is still open.
+-- This file runs that for a party of each type (legalese/l4-ide#1103), and
+-- then compares the same two parties in a rule that reads events.
+--
+-- Each rule from `string party` to `enumeration party` has one duty, due by
+-- 10. Its first trace lets the clock run to 5 and leaves the duty open; the
+-- second does that, then has the party act at 6, which fulfils it.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF sign, pay
+
+DECLARE Person HAS name IS A STRING
+                   age  IS A NUMBER
+
+DECLARE Colour IS ONE OF Red, Green
+
+GIVETH A DEONTIC STRING Act
+`string party` MEANS PARTY "alice" MUST sign WITHIN 10
+
+#TRACE `string party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `string party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY "alice" DOES sign AT 6
+
+GIVETH A DEONTIC NUMBER Act
+`number party` MEANS PARTY 7 MUST sign WITHIN 10
+
+#TRACE `number party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `number party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY 7 DOES sign AT 6
+
+GIVETH A DEONTIC (LIST OF NUMBER) Act
+`list party` MEANS PARTY (LIST 1, 2) MUST sign WITHIN 10
+
+#TRACE `list party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `list party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (LIST 1, 2) DOES sign AT 6
+
+GIVETH A DEONTIC DATE Act
+`date party` MEANS PARTY (DATE_FROM_DMY 1 2 2000) MUST sign WITHIN 10
+
+#TRACE `date party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `date party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (DATE_FROM_DMY 1 2 2000) DOES sign AT 6
+
+GIVETH A DEONTIC TIME Act
+`time party` MEANS PARTY (TIME_FROM_HMS 9 30 0) MUST sign WITHIN 10
+
+#TRACE `time party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `time party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (TIME_FROM_HMS 9 30 0) DOES sign AT 6
+
+GIVETH A DEONTIC DATETIME Act
+`date and time party` MEANS PARTY (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 2 2000) (TIME_FROM_HMS 9 30 0) "Asia/Singapore") MUST sign WITHIN 10
+
+#TRACE `date and time party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `date and time party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 2 2000) (TIME_FROM_HMS 9 30 0) "Asia/Singapore") DOES sign AT 6
+
+GIVETH A DEONTIC Person Act
+`record party` MEANS PARTY (Person "alice" 30) MUST sign WITHIN 10
+
+#TRACE `record party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `record party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (Person "alice" 30) DOES sign AT 6
+
+GIVETH A DEONTIC (MAYBE NUMBER) Act
+`maybe party` MEANS PARTY (JUST 3) MUST sign WITHIN 10
+
+#TRACE `maybe party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `maybe party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY (JUST 3) DOES sign AT 6
+
+GIVETH A DEONTIC BOOLEAN Act
+`boolean party` MEANS PARTY TRUE MUST sign WITHIN 10
+
+#TRACE `boolean party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `boolean party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY TRUE DOES sign AT 6
+
+GIVETH A DEONTIC Colour Act
+`enumeration party` MEANS PARTY Red MUST sign WITHIN 10
+
+#TRACE `enumeration party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `enumeration party` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Red DOES sign AT 6
+
+-- Two duties by string parties, due at 5 and at 20. A clock that runs to 10
+-- lies between the two deadlines: the first party has missed its deadline and
+-- the second has not, so the WAITUNTIL is still compared with the second
+-- party. The duties are written as a ROR and as a RAND.
+
+GIVETH A DEONTIC STRING Act
+`either duty` MEANS
+  (PARTY "alice" MUST sign WITHIN 5)
+  ROR (PARTY "bob" MUST pay WITHIN 20)
+
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 3
+
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 10
+
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 10
+  PARTY "bob" DOES pay AT 12
+
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 10
+  WAITUNTIL 25
+
+GIVETH A DEONTIC STRING Act
+`both duties` MEANS
+  (PARTY "alice" MUST sign WITHIN 5)
+  RAND (PARTY "bob" MUST pay WITHIN 20)
+
+#TRACE `both duties` AT 0 WITH
+  WAITUNTIL 3
+
+#TRACE `both duties` AT 0 WITH
+  PARTY "alice" DOES sign AT 1
+  WAITUNTIL 10
+  PARTY "bob" DOES pay AT 12
+
+#TRACE `both duties` AT 0 WITH
+  WAITUNTIL 10
+
+-- A rule that reads events compares the same values: the party and the act
+-- of each event with one of its own, with EQUALS or as a literal in a
+-- pattern. The party and the act of the WAITUNTIL are equal to neither, so
+-- only the first event of the list is one by "alice", and only the third is
+-- one of paying.
+
+GIVEN e IS AN EVENT STRING STRING
+GIVETH A BOOLEAN
+`by alice` e MEANS
+  CONSIDER e
+  WHEN EVENT p a t THEN p EQUALS "alice"
+
+GIVEN e IS AN EVENT STRING STRING
+GIVETH A BOOLEAN
+`not by alice` e MEANS
+  CONSIDER e
+  WHEN EVENT p a t THEN NOT ("alice" EQUALS p)
+
+GIVEN e IS AN EVENT STRING STRING
+GIVETH A BOOLEAN
+`by alice, as a pattern` e MEANS
+  CONSIDER e
+  WHEN EVENT "alice" a t THEN TRUE
+  OTHERWISE FALSE
+
+GIVEN e IS AN EVENT STRING STRING
+GIVETH A BOOLEAN
+`a payment` e MEANS
+  CONSIDER e
+  WHEN EVENT p a t THEN a EQUALS "pay"
+
+`what happened` MEANS
+  LIST (EVENT "alice" "sign" 1), (WAITUNTIL 2), (EVENT "bob" "pay" 3)
+
+#EVAL `by alice` (WAITUNTIL 2)
+#EVAL `by alice, as a pattern` (WAITUNTIL 2)
+#EVAL `a payment` (WAITUNTIL 2)
+#EVAL count (filter `by alice` `what happened`)
+#EVAL count (filter `not by alice` `what happened`)
+#EVAL count (filter `by alice, as a pattern` `what happened`)
+#EVAL count (filter `a payment` `what happened`)
+#EVAL (EVENT "alice" "sign" 1) EQUALS (WAITUNTIL 1)
+
+-- A party that is not known is a different case: an ASSUME that nothing
+-- supplies has no value to compare with the party of the WAITUNTIL, so a
+-- trace that has to compare them stops and names it. A WAITUNTIL past the
+-- deadline is a breach before any party is compared.
+
+ASSUME `the payer` IS A STRING
+
+GIVETH A DEONTIC STRING Act
+`unnamed party` MEANS PARTY `the payer` MUST sign WITHIN 10
+
+#TRACE `unnamed party` AT 0 WITH
+  WAITUNTIL 5
+
+#TRACE `unnamed party` AT 0 WITH
+  WAITUNTIL 12
