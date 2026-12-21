@@ -4,7 +4,8 @@
   are listed, each with Change. A box is answered Yes or No (Y and N), and a CONSIDER no
   input decides by its cases (1 to 9). An input that is a yes or no is answered the same way,
   with Unsure (U) too for a MAYBE of one. A rule that works out a value, not yes or no, ends
-  with the value; it has no decision graph to show the answers on.
+  with the value; it has no decision graph to show the answers on. A question about an input
+  says what the input is, as its `@desc` does.
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte'
@@ -25,12 +26,22 @@
     model: AskModel
     /** The rule, as its `@export` text describes it, or its name. */
     title: string
-    /** The parameters' `@desc`, saying who or what the questions are about. */
+    /** The parameters' `@desc`, saying who or what the questions are about: each shown with
+     *  the questions about its input. */
     params?: { name: string; desc: string }[]
     /** Open the ladder with these answers. */
     onshowladder?: (answers: Map<string, UBoolValue>) => void
   }
   let { model, title, params = [], onshowladder }: Props = $props()
+
+  /** The `@desc` of the input a question is about: of the input itself, or, for one of its
+   *  fields, of the input it is read from. */
+  function about(q: AskQuestion) {
+    if (q.kind !== 'input') return undefined
+    const bare = (n: string) => n.replaceAll('`', '').trim()
+    const p = params.find((x) => bare(x.name) === bare(q.path[0] ?? ''))
+    return p && { name: bare(p.name), desc: p.desc, field: q.path.length > 1 }
+  }
 
   let card: HTMLElement | undefined = $state()
 
@@ -154,9 +165,6 @@
     <header>
       <div class="heading">
         <h1>{title}</h1>
-        {#each params as p (p.name)}
-          <p class="param"><i>{p.name}</i>: {p.desc}</p>
-        {/each}
       </div>
       <span
         class="pill"
@@ -182,9 +190,16 @@
     {:else if s.kind === 'asking'}
       {@const q = s.question}
       {@const bs = buttons(q)}
+      {@const d = about(q)}
       <section class="card" bind:this={card} aria-label="Question {s.number}">
         <p class="number">Question {s.number}</p>
         <p class="question">{q.label}</p>
+        {#if d}
+          <!-- a field's question: the input it is a field of -->
+          <p class="desc">
+            {#if d.field}<i>{d.name}</i>:{' '}{/if}{d.desc}
+          </p>
+        {/if}
         {#key q.key}
           {#if bs}
             <div class="row">
@@ -391,8 +406,8 @@
     font-size: 16px;
     font-weight: 600;
   }
-  .param {
-    margin: 2px 0 0;
+  .desc {
+    margin: -8px 0 12px !important;
     color: var(--ask-muted);
   }
   h2 {

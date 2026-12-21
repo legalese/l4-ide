@@ -297,10 +297,18 @@
         />
         <button
           type="button"
-          class="link"
+          class="remove"
+          title="Remove"
           aria-label="Remove {label} {i + 1}"
-          onclick={() => removeItem(id)}>Remove</button
+          onclick={() => removeItem(id)}
         >
+          <!-- a bin -->
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path
+              d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.5 6.5v4.5M9.5 6.5v4.5"
+            />
+          </svg>
+        </button>
       </div>
     {:else}
       <p class="empty">No items. Answer gives an empty list.</p>
@@ -414,7 +422,8 @@
     display: grid;
     gap: 3px;
   }
-  /* a list: its items numbered, each with Remove on its right, Add another under them */
+  /* a list: its items numbered, each with a bin on its right to remove it, Add another under
+     them */
   .list {
     display: grid;
     gap: 8px;
@@ -427,25 +436,40 @@
     align-items: start;
   }
   /* level with a field's text */
-  .item > .number,
-  .item > .link {
+  .item > .number {
     line-height: 26px;
   }
   .item > .number {
     min-width: 1.4em;
     color: var(--vscode-descriptionForeground, inherit);
   }
-  /* as Skip for now (ask-view.svelte) */
-  .link {
-    font: inherit;
-    color: var(--ask-primary, #c8376a);
+  /* quiet, in the colour of a field's name, as an icon button of the sidebar's */
+  .remove {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--vscode-icon-foreground, var(--ask-muted, currentColor));
     background: none;
     border: none;
-    padding: 0 6px;
+    border-radius: 4px;
     cursor: pointer;
+    opacity: 0.75;
   }
-  .link:hover {
-    color: var(--ask-primary-hover, #d94d7e);
+  .remove:hover {
+    opacity: 1;
+    background: var(
+      --vscode-toolbar-hoverBackground,
+      color-mix(in srgb, currentColor 12%, transparent)
+    );
+  }
+  .remove svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .empty {
     margin: 0;
