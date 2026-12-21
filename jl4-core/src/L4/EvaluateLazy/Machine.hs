@@ -2372,6 +2372,30 @@ runBinOpEquals (ValConstructor n1 rs1) (ValConstructor n2 rs2)
 runBinOpEquals (ValAssumed r)          _                = stuckOnAssumed r
 -- on either side: a literal pattern compares its literal with the value
 runBinOpEquals _                       (ValAssumed r)   = stuckOnAssumed r
+-- The party and the act of a WAITUNTIL are two constructors that belong to no
+-- declared type, and stand in an event whatever its party and action types
+-- are. The constructor clause above compares them with a constructor. Neither
+-- is equal to a STRING, a NUMBER, a LIST or any other value that has an
+-- equality.
+runBinOpEquals v1 v2
+  | clockEvent v1 && hasEquality v2 || clockEvent v2 && hasEquality v1
+  = continueBackward $ ValBool False
+  where
+    clockEvent = \ case
+      ValNeverMatchesParty -> True
+      ValNeverMatchesAct   -> True
+      _                    -> False
+    -- the value forms that the clauses above compare
+    hasEquality = \ case
+      ValNumber {}      -> True
+      ValString {}      -> True
+      ValDate {}        -> True
+      ValTime {}        -> True
+      ValDateTime {}    -> True
+      ValNil            -> True
+      ValCons {}        -> True
+      ValConstructor {} -> True
+      _                 -> False
 runBinOpEquals v1                       v2              = userException (EqualityOnUnsupportedType v1 v2)
 
 pattern ValFulfilled :: Value a
