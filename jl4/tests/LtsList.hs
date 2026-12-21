@@ -104,6 +104,11 @@ partyInputCase = MkCase "party-input" (\ d -> d </> "examples" </> "lts" </> "pa
 sharedRuleCase :: Case
 sharedRuleCase = MkCase "shared-rule" (\ d -> d </> "examples" </> "lts" </> "shared-rule.l4")
 
+-- | A breach the rule declares, inside an @ROR@ that stands, beside obligations
+-- of another rule whose conditions do not hold.
+declaredBreachCase :: Case
+declaredBreachCase = MkCase "declared-breach" (\ d -> d </> "examples" </> "lts" </> "declared-breach.l4")
+
 -- | Every @.l4@ file under a directory, in a stable order.
 l4FilesUnder :: FilePath -> IO [FilePath]
 l4FilesUnder dir = do
@@ -351,3 +356,18 @@ spec = do
       at 13 `shouldSatisfy` has passedOver
       at 13 `shouldSatisfy` has condition
       at 13 `shouldNotSatisfy` has "What would move things along"
+
+  describe "declared-breach: a breach the rule declares, in an ROR that stands" do
+    it "passes over each act whose condition does not hold, whoever the declared breach names" do
+      reports <- reportsOf declaredBreachCase
+      let txts = map (renderReport False) reports
+          has needle = Text.isInfixOf needle
+          condition = " — its condition (PROVIDED) does not hold"
+      length txts `shouldBe` 5
+      forM_ (zip [0 :: Int ..] txts) \ (i, txt) -> do
+        -- the party who breached is bob; alice and carol still owe, and neither condition holds
+        (i, txt) `shouldSatisfy` \ _ -> has "What the contract would pass over" txt
+        (i, txt) `shouldSatisfy` \ _ -> has ("Person OF \"alice\", 1 does pay OF 7 now (at 2)" <> condition) txt
+        (i, txt) `shouldSatisfy` \ _ -> has ("Person OF \"carol\", 3 does pay OF 7 now (at 2)" <> condition) txt
+        (i, txt) `shouldSatisfy` \ _ -> not (has "What would move things along" txt)
+        (i, txt) `shouldSatisfy` \ _ -> not (has "What could not be tried" txt)

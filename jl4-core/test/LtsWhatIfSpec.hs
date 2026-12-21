@@ -435,6 +435,20 @@ spec = describe "the what-if" do
           -- and when the steps at the place agree, the reason they agree on is the act's own
           confirmAct o.ocCandidate.cdKind Nothing (filter own o.ocSteps) (Advancing []) `shouldBe` PassedOver GuardFalse
         _ -> expectationFailure "no candidate for the second obligation"
+    it "is Untried, as with a key, when every step it chooses among says the party did not match" do
+      es <- enabledAt 0 twoParties
+      case [ o | o <- es.esOutcomes, Just ref <- [o.ocCandidate.cdNorm], ref.nrActivation == 2 ] of
+        (o : _) | Just ref <- o.ocCandidate.cdNorm -> do
+          let ownStep :: DeonticStep -> Bool
+              ownStep s = case s.dsNorm of
+                Just k -> k.nkSite == ref.nrSite && k.nkActivation == ref.nrActivation && s.dsOutcome == GuardFailed
+                Nothing -> False
+              onlyMismatch = [ s {dsOutcome = PartyMismatch} | s <- o.ocSteps, ownStep s ]
+          length onlyMismatch `shouldBe` 1
+          confirmAct o.ocCandidate.cdKind Nothing onlyMismatch (Advancing []) `shouldSatisfy` \ case
+            Untried why -> "did not take it as that party's" `Text.isInfixOf` why
+            _ -> False
+        _ -> expectationFailure "no candidate for the second obligation"
 
 -- A step that only says when it was logged, for the prefix cases.
 stepAt :: Rational -> DeonticStep

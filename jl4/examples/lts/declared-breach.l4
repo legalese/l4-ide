@@ -1,0 +1,54 @@
+-- A breach that the rule declares, in a contract with obligations on either side of it.
+-- An ROR stands because one alternative of it missed its deadline, and the rule of that alternative declares a breach (LEST BREACH),
+-- and the other alternative is still open. An obligation of another rule, with a condition that does not hold, is owed beside it.
+-- The act that the list tries for each obligation still owed is passed over for its condition,
+-- whether the declared breach names the party, names none, or gives a reason, and wherever it sits in the contract.
+
+DECLARE Person HAS
+  name IS A STRING
+  id IS A NUMBER
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS A Person
+      least IS A NUMBER
+GIVETH A DEONTIC Person Act
+`guarded` who least MEANS PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+GIVEN who IS A Person
+GIVETH A DEONTIC Person Act
+`late` who MEANS PARTY who MUST sign WITHIN 1 LEST BREACH BY who
+
+GIVEN who IS A Person
+GIVETH A DEONTIC Person Act
+`late bare` who MEANS PARTY who MUST sign WITHIN 1 LEST BREACH
+
+GIVEN who IS A Person
+GIVETH A DEONTIC Person Act
+`late because` who MEANS PARTY who MUST sign WITHIN 1 LEST BREACH BECAUSE "late"
+
+-- the breach names bob, a party the comparison with erin never forced the id of, and is on the right of alice's obligation
+#TRACE (`guarded` (Person "alice" 1) 3 RAND (`late` (Person "bob" 2) ROR `guarded` (Person "carol" 3) 5)) AT 0 WITH
+  PARTY (Person "erin" 4) DOES sign AT 0
+  PARTY (Person "erin" 4) DOES sign AT 2
+
+-- the same, with the breach on the left, where nothing reads an extra event before it
+#TRACE ((`late` (Person "bob" 2) ROR `guarded` (Person "carol" 3) 5) RAND `guarded` (Person "alice" 1) 3) AT 0 WITH
+  PARTY (Person "erin" 4) DOES sign AT 0
+  PARTY (Person "erin" 4) DOES sign AT 2
+
+-- a breach that names nobody
+#TRACE (`guarded` (Person "alice" 1) 3 RAND (`late bare` (Person "bob" 2) ROR `guarded` (Person "carol" 3) 5)) AT 0 WITH
+  PARTY (Person "erin" 4) DOES sign AT 0
+  PARTY (Person "erin" 4) DOES sign AT 2
+
+-- a breach that gives a reason and names nobody
+#TRACE (`guarded` (Person "alice" 1) 3 RAND (`late because` (Person "bob" 2) ROR `guarded` (Person "carol" 3) 5)) AT 0 WITH
+  PARTY (Person "erin" 4) DOES sign AT 0
+  PARTY (Person "erin" 4) DOES sign AT 2
+
+-- the party who signs has bob's name, so the comparison forces both of bob's fields
+#TRACE (`guarded` (Person "alice" 1) 3 RAND (`late` (Person "bob" 2) ROR `guarded` (Person "carol" 3) 5)) AT 0 WITH
+  PARTY (Person "bob" 4) DOES sign AT 0
+  PARTY (Person "bob" 4) DOES sign AT 2
