@@ -435,6 +435,64 @@ spec = describe "integration" do
                 (Aeson.object [ "arguments" Aeson..= Aeson.object (args <> ["pad" Aeson..= pad]) ])
               resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
 
+  -- A TIME and a DATETIME are read from a string and converted on the wrapper
+  -- path, as a DATE is (TOTIME, TODATETIME): the wrapper's input record declares
+  -- the input as a MAYBE STRING. Declared as the MAYBE TIME or MAYBE DATETIME
+  -- it printed as, the wrapper applied TOTIME to a time and TODATETIME to a
+  -- datetime and did not check, so a request that took the wrapper was answered
+  -- "check/type-mismatch". Each rule is called with a pad of 1, which keeps the
+  -- request on the direct path, and with a pad of {}, which sends it through the
+  -- wrapper.
+  describe "a TIME and a DATETIME input, and a MAYBE of each, on the wrapper path" do
+    let temporalInputs = Text.unlines
+          [ "@export one for a time"
+          , "GIVEN t IS A TIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has time` t pad MEANS 1"
+          , ""
+          , "@export one for a time, if there is one"
+          , "GIVEN t IS A MAYBE TIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has maybe time` t pad MEANS"
+          , "  CONSIDER t"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST x THEN 1"
+          , ""
+          , "@export one for a datetime"
+          , "GIVEN t IS A DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has datetime` t pad MEANS 1"
+          , ""
+          , "@export one for a datetime, if there is one"
+          , "GIVEN t IS A MAYBE DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has maybe datetime` t pad MEANS"
+          , "  CONSIDER t"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST x THEN 1"
+          ]
+        calls :: [(Text, Text, Aeson.Value, Int)]
+        calls =
+          [ ("has time", "\"14:30:00\"", "14:30:00", 1)
+          , ("has time", "\"14:30\"", "14:30", 1)
+          , ("has maybe time", "\"14:30:00\"", "14:30:00", 1)
+          , ("has maybe time", "null", Aeson.Null, 0)
+          , ("has datetime", "\"2026-01-31T14:30:00Z\"", "2026-01-31T14:30:00Z", 1)
+          , ("has maybe datetime", "\"2026-01-31T14:30:00Z\"", "2026-01-31T14:30:00Z", 1)
+          , ("has maybe datetime", "null", Aeson.Null, 0)
+          ]
+    aroundAll (\k -> withServiceFromSources "temporal-inputs" [("temporal.l4", temporalInputs)] (curry k)) do
+      forM_ calls \(fn, shown, value, answer) ->
+        forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) ->
+          it (Text.unpack fn <> " " <> Text.unpack shown <> ", " <> padName <> ": answers " <> show answer) \(baseUrl, mgr) -> do
+            resp <- evalFunction baseUrl mgr "temporal-inputs" fn
+              (Aeson.object [ "arguments" Aeson..= Aeson.object ["t" Aeson..= value, "pad" Aeson..= pad] ])
+            resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
+
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
       withServiceFromSources "maybe-null" [("maybe.l4", maybeParamJL4)] \baseUrl mgr -> do

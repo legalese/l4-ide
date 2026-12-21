@@ -18,7 +18,7 @@ import Base
 import L4.Print (prettyLayout)
 import L4.Syntax (Type'(..), Resolved, getUnique)
 import L4.TypeCheck.Environment
-  ( booleanUnique, dateUnique, listUnique, maybeUnique, numberUnique, stringUnique )
+  ( booleanUnique, dateUnique, datetimeUnique, listUnique, maybeUnique, numberUnique, stringUnique, timeUnique )
 
 -- | Lift a type to MAYBE, handling primitives and complex types
 --
@@ -29,8 +29,11 @@ import L4.TypeCheck.Environment
 -- The built-in types are told apart by their uniques, as
 -- "Backend.CodeGen" tells them apart.
 --
--- For primitives (BOOLEAN, NUMBER, STRING, DATE):
+-- For primitives (BOOLEAN, NUMBER, STRING):
 --   lift BOOLEAN = MAYBE BOOLEAN
+--
+-- For DATE, TIME and DATETIME:
+--   MAYBE STRING, which CodeGen converts (TODATE, TOTIME, TODATETIME)
 --
 -- For records, enumerations and any other type:
 --   MAYBE the type, bracketed when it has arguments of its own; the JSON
@@ -41,14 +44,16 @@ import L4.TypeCheck.Environment
 --
 -- For already-MAYBE types:
 --   Don't double-wrap. The value is passed to the rule as it is, so the type
---   stays what the rule takes, except that MAYBE DATE is read as MAYBE STRING.
+--   stays what the rule takes, except that MAYBE DATE, MAYBE TIME and MAYBE
+--   DATETIME are read as MAYBE STRING.
 --   MAYBE BOOLEAN stays as MAYBE BOOLEAN
 --   MAYBE (LIST OF BOOLEAN) stays as it is
 liftTypeToMaybe :: Type' Resolved -> Text
 liftTypeToMaybe ty = case ty of
-  -- DATE is read as a STRING: JSON has no date type, and CodeGen adds the
-  -- conversion (TODATE) when it unwraps the value.
-  TyApp _ n [] | getUnique n == dateUnique -> "MAYBE STRING"
+  -- DATE, TIME and DATETIME are read as a STRING: JSON has none of them, and
+  -- CodeGen adds the conversion (TODATE, TOTIME, TODATETIME) when it unwraps the
+  -- value.
+  TyApp _ n [] | isTemporal n -> "MAYBE STRING"
   -- Primitive types - wrap in MAYBE
   TyApp _ n [] | isPrimitive n -> "MAYBE " <> prettyLayout ty
   -- LIST OF - wrap list and lift element type
@@ -56,7 +61,7 @@ liftTypeToMaybe ty = case ty of
     "MAYBE (LIST OF (" <> liftTypeToMaybe element <> "))"
   -- Already wrapped in MAYBE
   TyApp _ n [inner] | getUnique n == maybeUnique -> case inner of
-    TyApp _ m [] | getUnique m == dateUnique -> "MAYBE STRING"
+    TyApp _ m [] | isTemporal m -> "MAYBE STRING"
     _ -> prettyLayout ty
   -- Other types (records, enums, custom types) - just wrap in MAYBE
   -- The JSON decoder will handle field-level nulls. A type of more than one
@@ -65,6 +70,7 @@ liftTypeToMaybe ty = case ty of
   _ -> "MAYBE " <> bracketed ty
   where
     isPrimitive n = getUnique n `elem` [booleanUnique, numberUnique, stringUnique]
+    isTemporal n = getUnique n `elem` [dateUnique, timeUnique, datetimeUnique]
 
 -- | A type as one argument of MAYBE: bracketed, unless it is a name.
 bracketed :: Type' Resolved -> Text

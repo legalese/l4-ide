@@ -16,7 +16,7 @@ import L4.Syntax
   , Type' (TyApp)
   , Unique (MkUnique)
   )
-import L4.TypeCheck.Environment (boolean, date, eitherType, list, maybeType, number, string)
+import L4.TypeCheck.Environment (boolean, date, datetime, eitherType, list, maybeType, number, string, time)
 
 -- | A type a module declares, applied to arguments: @named "Box" [number]@ is
 -- @Box OF NUMBER@.
@@ -46,6 +46,15 @@ spec = describe "MaybeLift" $ do
     -- DATE gets converted to STRING (JSON has no date type)
     it "lifts DATE to MAYBE STRING" $ do
       liftTypeToMaybe date `shouldBe` "MAYBE STRING"
+
+    -- TIME and DATETIME are converted from a STRING as a DATE is
+    it "lifts TIME and DATETIME to MAYBE STRING" $ do
+      liftTypeToMaybe time `shouldBe` "MAYBE STRING"
+      liftTypeToMaybe datetime `shouldBe` "MAYBE STRING"
+
+    it "converts MAYBE TIME and MAYBE DATETIME to MAYBE STRING" $ do
+      liftTypeToMaybe (maybeType time) `shouldBe` "MAYBE STRING"
+      liftTypeToMaybe (maybeType datetime) `shouldBe` "MAYBE STRING"
 
     -- Already-MAYBE types stay what the rule takes (no double-wrap). The
     -- printer writes a MAYBE with its OF.
