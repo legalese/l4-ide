@@ -126,15 +126,22 @@ spec bin = describe "where a number trace's clock stands (legalese/l4-ide#1135)"
     flat sout `shouldSatisfy`
       ("Result: PARTY P MUST x WITHIN 5 HENCE FULFILLED Trace:" `isInfixOf`)
 
-  it "says it six times, and not for a contract that was fulfilled or one that was breached" $ do
+  it "says it seven times, and not for a contract that was fulfilled or one that was breached" $ do
     Output _ sout _ <- runL4 bin ["run", clock]
-    occurrences "NOTE: the clock stands at" (flat sout) `shouldBe` 6
+    occurrences "NOTE: the clock stands at" (flat sout) `shouldBe` 7
     flat sout `shouldSatisfy` ("Result: FULFILLED Trace:" `isInfixOf`)
     flat sout `shouldSatisfy` ("DEONTIC BREACHED:" `isInfixOf`)
 
-  it "says the same under a full trace" $ do
-    Output _ sout _ <- runL4 bin ["run", "--trace", "full", clock]
-    occurrences "NOTE: the clock stands at" (flat sout) `shouldBe` 6
+  -- --trace full is the default, which every other run here is; this is the
+  -- other mode
+  it "says the same with the trace left out" $ do
+    Output _ sout _ <- runL4 bin ["run", "--trace", "none", clock]
+    occurrences "NOTE: the clock stands at" (flat sout) `shouldBe` 7
+
+  it "says it for an #EVAL of an EVALTRACE written out, which is a number trace's residual too" $ do
+    Output _ sout _ <- runL4 bin ["run", clock]
+    flat sout `shouldSatisfy`
+      ("Result: FULFILLED RAND PARTY Q MUST y WITHIN 8 HENCE FULFILLED NOTE: the clock stands at 2" `isInfixOf`)
 
   it "says a clock that, with the WITHIN beside each obligation, gives the instant l4 lts says it is due by" $ do
     Output c1 run _ <- runL4 bin ["run", parts]
@@ -160,7 +167,7 @@ spec bin = describe "where a number trace's clock stands (legalese/l4-ide#1135)"
     case objField env "results" of
       Just (Array rs) -> do
         let values = [ T.unpack v | r <- toList rs, Just (String v) <- [objField r "value"] ]
-        length values `shouldBe` 9
+        length values `shouldBe` 10
         any (isInfixOf "the clock stands") values `shouldBe` False
         let noted = [ T.unpack n | r <- toList rs, Just (Array ns) <- [objField r "notes"], String n <- toList ns ]
         any (isInfixOf "the clock stands") noted `shouldBe` False

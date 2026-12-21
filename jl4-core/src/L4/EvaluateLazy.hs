@@ -986,7 +986,10 @@ data EvalDirectiveResult =
       -- a date, for a number trace's residual whose clock the printers say
       -- beside it (legalese/l4-ide#1135): ask 'isDatedResult' whether a
       -- result is a dated trace's, and not whether this is a 'Just'.
-      -- 'Nothing' for every other directive, whose output is as it was.
+      -- 'Nothing' for every other directive, whose output is as it was: a
+      -- result that is not a residual of a number trace. An @#EVAL@ of an
+      -- @EVALTRACE@ written out is a number trace's residual too, and says its
+      -- clock the same way.
       -- 'result' is the machine's value either way, so @l4 lts@ and every
       -- JSON encoder read the same numbers as before.
     }
@@ -1376,10 +1379,12 @@ isDatedResult = maybe False (not . (.displayNumberTrace))
 -- | A number trace's residual counts its deadlines from the clock and the
 -- text does not say where it stands, so a line follows the value, as @l4 lts@
 -- says it ("the clock stands at 1"; legalese/l4-ide#1135, item 3 of Meng's
--- ruling of 2026-12-15). The line is a NOTE, the form the run already uses
--- for what is true of the value and not part of it (decided by Claude
--- 2026-12-20, pending Meng's review). Every text surface that prints a value
--- itself, as the REPL does, adds it with this.
+-- ruling of 2026-12-15). The line is a @NOTE:@ line inside the value's own
+-- block, as the goldens and the editor print a run's notes; @l4 run@'s own
+-- text puts a run's notes in a @Notes:@ block of their own, without the
+-- prefix, and that block is the other place the line could have gone (decided
+-- by Claude 2026-12-21, pending Meng's review). Every text surface that prints
+-- a value itself, as the REPL does, adds it with this.
 withNumberClock :: Maybe DatedDisplay -> Text -> Text
 withNumberClock dated t = case dated of
   Just MkDatedDisplay {displayNumberTrace = True, displayClock = Just c} ->

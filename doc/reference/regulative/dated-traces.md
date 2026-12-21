@@ -68,7 +68,7 @@ FULFILLED RAND PARTY Q MUST y WITHIN 9 HENCE FULFILLED
 NOTE: the clock stands at 1
 ```
 
-`l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`).
+`l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`) when the events are written in time order; it reads the latest time written, and the run reads the last event it looked at.
 The clock is the time of the last event, and a `WAITUNTIL` counts as one.
 It can be a decimal: `NOTE: the clock stands at 1.5`.
 A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out.

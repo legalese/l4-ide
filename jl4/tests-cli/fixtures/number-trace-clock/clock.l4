@@ -2,7 +2,7 @@
 -- says where the clock stands beside it (legalese/l4-ide#1135, item 3 of
 -- Meng's ruling of 2026-12-15). One trace each for: after one event, after a
 -- wait, after two events (the later one is the clock), a fractional time, a
--- continuation, a trace with no event (it stands at its start, which is not
+-- continuation, an #EVAL of an EVALTRACE written out, a trace with no event (it stands at its start, which is not
 -- 0 so that the line cannot be read as a default; and the same with a start
 -- that is a name, which is not worked out and says no clock), a contract that
 -- was fulfilled and a breach. The last two have no residual, so they print no
@@ -46,6 +46,9 @@ GIVETH A DEONTIC Party Act
 -- no event, and a start that is a name: it is not worked out, so no line
 three MEANS 3
 #TRACE px AT three WITH
+
+-- the same kind of residual from an #EVAL of an EVALTRACE written out
+#EVAL EVALTRACE (px RAND qy10) 0 (LIST EVENT P x 2)
 
 -- fulfilled: nothing is left to count
 #TRACE px AT 0 WITH
