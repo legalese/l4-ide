@@ -1,0 +1,17 @@
+-- Two duties of string parties, due at 5 and at 20: the clock can pass the
+-- first deadline while the second duty is still open, as `l4 lts` and
+-- `l4 explore` try (legalese/l4-ide#1103).
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF sign, pay
+
+GIVETH A DEONTIC STRING Act
+`either duty` MEANS
+  (PARTY "alice" MUST sign WITHIN 5)
+  ROR (PARTY "bob" MUST pay WITHIN 20)
+
+GIVETH A DEONTIC STRING Act
+`both duties` MEANS
+  (PARTY "alice" MUST sign WITHIN 5)
+  RAND (PARTY "bob" MUST pay WITHIN 20)
