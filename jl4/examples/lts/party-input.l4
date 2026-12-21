@@ -1,0 +1,94 @@
+-- A rule can take its party as an input, and the #TRACE hands the party over.
+-- `l4 lts` reads that party back to try an act by it, whichever way the #TRACE
+-- wrote it: a constructor, a name for one, a record, a record written out, or
+-- a party that only appears when an obligation follows another.
+--
+-- The last two traces are the ones the list cannot read. It says so with its
+-- own sentence under "What could not be tried".
+
+DECLARE Side IS ONE OF alice, bank
+DECLARE Person HAS name IS A STRING
+DECLARE Action IS ONE OF
+  repay HAS amount IS A NUMBER
+  deliver
+  pay HAS amount IS A NUMBER
+
+`our borrower` MEANS alice
+ada MEANS Person "Ada"
+bea MEANS Person "Bea"
+sam MEANS Person "Sam"
+
+GIVEN s IS A Side
+GIVETH A Side
+`agent of` s MEANS IF s EQUALS alice THEN bank ELSE alice
+
+GIVEN borrower IS A Side
+      lender IS A Side
+GIVETH DEONTIC Side Action
+`loan repayment` MEANS
+  PARTY borrower
+  MUST repay 1000
+  WITHIN 30
+
+GIVEN borrower IS A Person
+      lender IS A Person
+GIVETH DEONTIC Person Action
+`person repayment` MEANS
+  PARTY borrower
+  MUST repay 1000
+  WITHIN 30
+
+GIVEN seller IS A Person
+      buyer IS A Person
+GIVETH DEONTIC Person Action
+`sale` MEANS
+  PARTY seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY buyer
+    MUST pay 100
+    WITHIN 7
+
+-- the party is a function of an input, and the function is the module's
+GIVEN borrower IS A Side
+GIVETH DEONTIC Side Action
+`agent repayment` MEANS
+  PARTY `agent of` borrower
+  MUST repay 1000
+  WITHIN 30
+
+-- the party is a function of an input, and the function is the rule's own
+GIVEN borrower IS A Side
+GIVETH DEONTIC Side Action
+`own agent repayment` MEANS
+  PARTY `agent for` borrower
+  MUST repay 1000
+  WITHIN 30
+  WHERE
+    `agent for` s MEANS IF s EQUALS alice THEN bank ELSE alice
+
+-- a party that is a constructor
+#TRACE (`loan repayment` alice bank) AT 0 WITH
+
+-- a party that is a name for a constructor
+#TRACE (`loan repayment` `our borrower` bank) AT 0 WITH
+
+-- a party that is a record, passed by name
+#TRACE (`person repayment` ada bea) AT 0 WITH
+
+-- a party that is a record, written out in the #TRACE
+#TRACE (`person repayment` (Person "Alice") (Person "Bank")) AT 0 WITH
+
+-- a party that is an input of an obligation which follows another
+#TRACE (`sale` sam bea) AT 0 WITH
+  PARTY sam DOES deliver AT 2
+
+-- a party that is a function of an input, of the module
+#TRACE (`agent repayment` alice) AT 0 WITH
+
+-- a party that nothing has computed yet: the input is a function applied
+#TRACE (`loan repayment` (`agent of` alice) bank) AT 0 WITH
+
+-- a party that is a function of an input, of the rule's own
+#TRACE (`own agent repayment` alice) AT 0 WITH

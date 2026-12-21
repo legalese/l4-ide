@@ -20,6 +20,12 @@
 --   are stamped by a name, which the list asks the evaluator to work out.
 -- * @named-deadline@ is the limit: a deadline written as a name is not known
 --   before an event makes the machine work it out, and the list says so.
+-- * @party-input@ is a party the rule is handed as an input, in each shape a
+--   @#TRACE@ gives one: a constructor, a name for one, a record by name and
+--   written out, an input of an obligation that follows another, and a
+--   function of an input. The list reads the party back and tries its act;
+--   where it cannot read it, it says so in its own words and never in the
+--   evaluator's.
 --
 -- Two properties over all of them. The step log changes no result: the machine
 -- is run over every file of the corpus and of the documentation that holds a
@@ -81,7 +87,12 @@ cases =
   , MkCase "named-deadline" (\ d -> d </> "examples" </> "lts" </> "named-deadline.l4")
   , MkCase "out-of-order" (\ d -> d </> "examples" </> "lts" </> "out-of-order.l4")
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4")
+  , partyInputCase
   ]
+
+-- | Rules whose party is an input of the rule, handed over by each @#TRACE@.
+partyInputCase :: Case
+partyInputCase = MkCase "party-input" (\ d -> d </> "examples" </> "lts" </> "party-input.l4")
 
 -- | Every @.l4@ file under a directory, in a stable order.
 l4FilesUnder :: FilePath -> IO [FilePath]
@@ -190,3 +201,23 @@ spec = do
           txt `shouldSatisfy` Text.isInfixOf "the verdict above is one act's, not the set's: `return` = delivery was replayed, and another member may end elsewhere"
           txt `shouldNotSatisfy` Text.isInfixOf "What could not be tried:"
         [] -> expectationFailure "no reports"
+
+  describe "party-input: a party the #TRACE handed the rule" do
+    it "lists the act of each party it can read as discharging, and says in its own words why it cannot for the two it cannot" do
+      reports <- reportsOf partyInputCase
+      let txts = map (renderReport False) reports
+          has needle = Text.isInfixOf needle
+      length txts `shouldBe` 8
+      -- six shapes read: each lists the act of the party as what discharges the contract
+      forM_ (take 6 txts) \ txt -> do
+        txt `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
+        txt `shouldNotSatisfy` has "What could not be tried:"
+      -- the two it cannot read: the list's sentence, not the evaluator's
+      forM_ (drop 6 txts) \ txt -> do
+        txt `shouldSatisfy` has "What could not be tried:"
+        txt `shouldNotSatisfy` has "What would discharge it"
+      txts !! 6 `shouldSatisfy` has "the party names `borrower`, which the what-if cannot read back as a value"
+      txts !! 7 `shouldSatisfy` has "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
+      forM_ txts \ txt -> do
+        txt `shouldNotSatisfy` has "Internal error"
+        txt `shouldNotSatisfy` has "is not in scope"

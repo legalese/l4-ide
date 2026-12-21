@@ -16,7 +16,8 @@
 --
 -- * for every obligation in force, the act that is its own @(party, action)@
 --   shape, stamped at the position's clock — the party as the machine forced
---   it, the action pattern instantiated ('patternExpr'); and
+--   it, or else read back from what the @#TRACE@ handed the rule ('partyOf'),
+--   and the action pattern instantiated ('patternExpr'); and
 -- * for every distinct live deadline, a clock tick to just past it — a
 --   @WAITUNTIL@, the machine's own no-party event, stamped by 'tickPast' so
 --   that no other live deadline lies between.
@@ -30,7 +31,8 @@
 -- A shape the what-if cannot instantiate — one that NAMES a local the residual
 -- holds unforced and the replay cannot resolve (a @GIVEN@ nothing has read
 -- yet), a party the machine never forced and whose expression mentions a local
--- it cannot read, a binder of a type this module can build no value of — is
+-- that cannot be read back from what the @#TRACE@ handed the rule
+-- ('reifyParty'), a binder of a type this module can build no value of — is
 -- still listed, as 'Left' with the reason. It is not silently dropped: an
 -- enabled set that omitted it would say "nothing else can happen". The
 -- unforced-local one is told from a module-level name STATICALLY
@@ -102,6 +104,7 @@ module L4.Lts.WhatIf
   , binderTypes
   , fillBinders
   , closedAction
+  , closedParty
   , openLocals
   , unqualifiedName
   , reifyExpr
@@ -473,7 +476,14 @@ data BoundScope
   deriving stock (Eq, Show)
 
 -- | Read the candidates off the position. In 'IO' because instantiating an
--- act reads the residual's heap ('reifyExpr').
+-- act reads the residual's heap: the action through 'reifyExpr', and the
+-- party through 'partyOf', which also reads a party the rule was given as an
+-- input and nothing has forced yet.
+--
+-- Both are checked before any replay for a name the replay cannot resolve, the
+-- action by 'closedAction' and the party by 'closedParty', so a candidate that
+-- cannot be built is listed with the what-if's own sentence and never with the
+-- evaluator's.
 --
 -- Each candidate's 'LiveNorm' is rendered ('renderLive') from the very
 -- 'RawObligation' its act is built from, so the label and the act cannot come
@@ -487,11 +497,11 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
   (Just residual, Just clock) | isNothing (unreducedBreaches residual) -> do
     let paired = [ (raw, renderLive raw) | raw <- liveObligations residual ]
     acts <- for paired \ (raw, live) -> do
-      party <- either (fmap Just . reifyExpr raw.roEnv) (reifyValue reifyNF) raw.roParty
+      party <- partyOf rig pos.posReplayScope raw
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
       let hyp = do
-            p <- maybe (Left "the party was never forced and could not be read back") Right party
+            p <- party
             s <- shape
             filled <- case bound of
               Nothing -> Right s
@@ -525,6 +535,86 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
           | (live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
   _ -> pure []
+
+-- | The party of an obligation in force, as an expression the replay can
+-- evaluate, or the reason it cannot be built.
+--
+-- A party the machine has forced is read from its normal form
+-- ('reifyValue'). One it has not is still the expression the rule wrote
+-- (@borrower@, or @`agent of` borrower@), and what such a name stands for is
+-- whatever the @#TRACE@ handed the rule: a constructor, a record, a name, or a
+-- computed value. 'reifyParty' reads each name back, following an input the
+-- machine has not evaluated to the expression it was given in. What is left
+-- is then held to 'closedParty': a name the replay still cannot resolve gives
+-- the what-if's sentence about the party.
+partyOf :: Rig -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
+partyOf rig scope raw = case raw.roParty of
+  Right v -> do
+    p <- reifyValue reifyNF v
+    pure (maybe (Left "the party was never forced and could not be read back") (closedParty scope raw.roEnv) p)
+  Left e -> closedParty scope raw.roEnv <$> reifyParty rig.rigEntityInfo scope raw.roEnv e
+
+-- | How many references 'reifyParty' follows, one inside another, before it
+-- stops reading and leaves the name standing. A party handed to a rule is a
+-- name, or a constructor over a few fields, or an input passed down from the
+-- rule that called this one; the bound is there for a value that refers back
+-- to itself, and no party needs more.
+partyDepth :: Int
+partyDepth = 8
+
+-- | 'reifyExpr' for a party. A name of the module or of an import, which the
+-- replay resolves itself, is read as 'reifyExpr' reads it. A name of the rule
+-- is read from what it stands for ('followRef'): its value when the machine
+-- has forced it, else the expression it was given, in the environment that
+-- expression was written in. A name is replaced only when that comes to a
+-- value spelling ('spellThunk'); anything else is left as written, for
+-- 'closedParty' to find.
+reifyParty :: EntityInfo -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved)
+reifyParty info scope env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
+  Var a r | Just rf <- Map.lookup (getUnique r) env ->
+    fromMaybe (Var a r) <$> (if resolvedByReplay scope r then reifyRef rf else followRef info scope partyDepth rf)
+  other -> pure other
+
+-- | A name the replay resolves without help: a module-level or imported one
+-- ('posReplayScope'), or a builtin (sort @\'b\'@, minted by
+-- "L4.TypeCheck.Environment.TH").
+resolvedByReplay :: Set Unique -> Resolved -> Bool
+resolvedByReplay scope r = Set.member (getUnique r) scope || (getUnique r).sort == 'b'
+
+-- | A reference, spelled as an expression, going through a thunk the machine
+-- has not evaluated and through the thunks inside a value it has. 'reifyRef'
+-- stops at the first of these. This stops after @d@ references, and gives
+-- 'Nothing' when what it reaches is not a value spelling.
+followRef :: EntityInfo -> Set Unique -> Int -> Reference -> IO (Maybe (Expr Resolved))
+followRef info scope d rf
+  | d <= 0 = pure Nothing
+  | otherwise = readIORef rf.pointer >>= \ case
+      WHNF v -> reifyValue (followRef info scope (d - 1)) v
+      Unevaluated _ e env -> spellThunk info scope (d - 1) env e
+
+-- | The expression of an unevaluated thunk, in the thunk's own environment,
+-- if it is a value spelling and nothing else: a literal, a list of value
+-- spellings, a constructor applied to value spellings (positionally or by
+-- name), or a name. A name the replay resolves stands as it is; a name of the
+-- thunk's environment is followed ('followRef'), so a rule's input that was
+-- handed another input is read through to what it was handed. A function or a
+-- builtin applied, a lambda and a conditional are not value spellings: they
+-- would be evaluated again by the replay in the module's environment, which
+-- is not the one the thunk was written in.
+spellThunk :: EntityInfo -> Set Unique -> Int -> Environment -> Expr Resolved -> IO (Maybe (Expr Resolved))
+spellThunk info scope d env = go
+  where
+    go e = case e of
+      Lit {} -> pure (Just e)
+      List a es -> fmap (List a) . sequence <$> traverse go es
+      App a r es | isConstructor info r -> fmap (App a r) . sequence <$> traverse go es
+      AppNamed a r nes order | isConstructor info r ->
+        fmap (\ nes' -> AppNamed a r nes' order) . sequence <$> for nes \ (MkNamedExpr na n x) ->
+          fmap (MkNamedExpr na n) <$> go x
+      Var _ r
+        | resolvedByReplay scope r -> pure (Just e)
+        | Just rf <- Map.lookup (getUnique r) env -> followRef info scope d rf
+      _ -> pure Nothing
 
 -- | The absolute deadline of an obligation in force, on the contract clock.
 --
@@ -1178,19 +1268,46 @@ cannotChoose v = "the action binds `" <> unqualifiedName v <> "`, which the what
 appliesLocal :: Name -> Text
 appliesLocal f = "the action applies `" <> unqualifiedName f <> "`, a function local to the rule, which the what-if cannot supply"
 
+-- | The refusal wording for a party that names a local the replay cannot
+-- resolve, and that 'reifyParty' could not read back: an input of the rule
+-- that the @#TRACE@ gave as a computation nothing has evaluated, or a name
+-- the rule defines for itself. It is the party's counterpart of
+-- 'cannotChoose'; a party is never chosen, only read, so it says that the
+-- what-if could not read it.
+partyNames :: Name -> Text
+partyNames v = "the party names `" <> unqualifiedName v <> "`, which the what-if cannot read back as a value"
+
+-- | The party's counterpart of 'appliesLocal'.
+partyApplies :: Name -> Text
+partyApplies f = "the party applies `" <> unqualifiedName f <> "`, a function local to the rule, which the what-if cannot supply"
+
 -- | An instantiated action the replay can evaluate, or the reason it cannot:
 -- the first local it still names that the residual holds unforced and the
 -- replay's scope does not resolve. Asked BEFORE the replay, so the refusal is
 -- the what-if's own sentence and never the evaluator's "Internal error:
 -- amount is not in scope".
+--
+-- The action is read by 'reifyExpr', which leaves an unforced local standing
+-- as its own name; the party's counterpart is 'closedParty'.
 closedAction :: Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
-closedAction scope env e = case openLocals scope env e of
-  (v : _) -> Left (cannotChoose v)
+closedAction = closedWith cannotChoose appliesLocal
+
+-- | The same question of the party an act is by: 'reifyParty' has read back
+-- every name it could, and a name of the rule that is still standing is one
+-- the replay would fail on. The party is no pattern, so nothing in it is
+-- chosen; the sentences are 'partyNames' and 'partyApplies'.
+closedParty :: Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
+closedParty = closedWith partyNames partyApplies
+
+-- | 'closedAction' and 'closedParty', with the sentences each says.
+closedWith :: (Name -> Text) -> (Name -> Text) -> Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
+closedWith names applies scope env e = case openLocals scope env e of
+  (v : _) -> Left (names v)
   []
     -- a local named where 'openLocals' does not look, the head of an
-    -- application (@f 3@, @`twice` WITH y IS 3@): 'cannotChoose' would say the
-    -- act binds it, which it does not
-    | (f : _) <- openRefs scope env e -> Left (appliesLocal (getOriginal f))
+    -- application (@f 3@, @`twice` WITH y IS 3@): the sentence for a name would
+    -- say the act binds it, or the party names it, which it does not
+    | (f : _) <- openRefs scope env e -> Left (applies (getOriginal f))
     | otherwise -> Right e
 
 -- | Every name an expression mentions, at every node: a variable, the head of
@@ -1245,6 +1362,11 @@ openLocals scope env e =
 -- evaluates it in the module's environment ('closedAction' catches the
 -- unforced-local case first). Every @Var@ in the expression is visited, under
 -- any operator.
+--
+-- This is how the action, the guard and the deadline are read. It does not
+-- look inside a reference that has not been evaluated, so an input of the rule
+-- that the machine never forced stands as its own name. The party is read by
+-- 'reifyParty', which does.
 reifyExpr :: Environment -> Expr Resolved -> IO (Expr Resolved)
 reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
   Var a r -> case Map.lookup (getUnique r) env of
@@ -1253,7 +1375,9 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
   other -> pure other
 
 -- | A forced reference, spelled as an expression; 'Nothing' if it is not
--- forced, or not spellable.
+-- forced, or not spellable. A reference that has not been evaluated is not
+-- read, and neither is a field of a forced value that has not been: that is
+-- the difference from 'followRef', which the party goes through.
 reifyRef :: Reference -> IO (Maybe (Expr Resolved))
 reifyRef rf = readIORef rf.pointer >>= \ case
   WHNF v         -> reifyValue reifyRef v

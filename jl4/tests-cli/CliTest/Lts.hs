@@ -14,10 +14,12 @@ import System.FilePath ((</>))
 import Test.Hspec
 
 import CliTest.Common
-import CliTest.Report (field, jsonRun, runner, stringAt, typeErrorFixture)
+import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
+-- rules whose party is an input of the rule, handed over in eight shapes by the #TRACEs
+partyInputFixture = "examples" </> "lts" </> "party-input.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
 promissoryFixture = "examples" </> "legal" </> "promissory-note.l4"
@@ -107,6 +109,32 @@ spec bin = describe "l4 lts" do
         (field "standing" r >>= stringAt "status") `shouldBe` Just "notEvaluated"
         (field "standing" r >>= stringAt "why") `shouldSatisfy` maybe False ("the lease does not say what follows payment" `isInfixOf`)
       other -> expectationFailure ("expected an array of reports, got " <> show other)
+
+  -- A party the rule was handed as an input is read back to try an act by it.
+  -- The six shapes it can read list the act as discharging; the two it cannot
+  -- say so in the list's own words, as text and as JSON, and never in the
+  -- evaluator's.
+  it "reads a party that is an input of the rule, and says in its own words when it cannot" do
+    (code, sout, _) <- l4 ["lts", partyInputFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    sout `shouldNotSatisfy` ("is not in scope" `isInfixOf`)
+    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 6
+    sout `shouldSatisfy` ("the party names `borrower`, which the what-if cannot read back as a value" `isInfixOf`)
+    sout `shouldSatisfy` ("the party applies `agent for`, a function local to the rule, which the what-if cannot supply" `isInfixOf`)
+    (jcode, json) <- jsonRun run ["lts", "--json", partyInputFixture]
+    jcode `shouldBe` ExitSuccess
+    case json of
+      Array reports -> do
+        let rs = toList reports
+        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 0, 0]
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 1, 1]
+        [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u] ]
+          `shouldBe`
+            [ "the party names `borrower`, which the what-if cannot read back as a value"
+            , "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
+            ]
+      other -> expectationFailure ("expected an array, got " <> show other)
 
   it "--contract exits 1, and says so, for a name that is no rule" do
     (code, _, serr) <- l4 ["lts", "--contract", "nothing", obligationFixture]

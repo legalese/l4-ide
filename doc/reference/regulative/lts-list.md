@@ -239,6 +239,11 @@ In that case it lists each rule with the line it is defined on, because two sect
   `` WITHIN `the grace period` `` is worked out by the machine at the first event the obligation looks at.
   Before that the obligation is listed under **What could not be tried** with the reason, and **Next deadline** names it as one whose deadline is not known here.
   `jl4/examples/lts/named-deadline.l4` shows both positions.
+- **A party that the trace handed over as a computation is not tried.**
+  A rule can take its party as an input (`PARTY borrower`).
+  When the trace hands it over as a constructor, a name, a record or a record written out, the list reads it back and tries the act.
+  When the trace hands over a computation instead, such as ``(`agent of` alice)``, or the rule works the party out for itself in a `WHERE`, the list cannot say who would act.
+  It lists the act under **What could not be tried**, with a sentence that names what it could not read.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
