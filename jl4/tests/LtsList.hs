@@ -94,6 +94,11 @@ cases =
 partyInputCase :: Case
 partyInputCase = MkCase "party-input" (\ d -> d </> "examples" </> "lts" </> "party-input.l4")
 
+-- | One rule used for two obligations, or for three: each obligation is written
+-- at the same place, and two of the parties print alike.
+sharedRuleCase :: Case
+sharedRuleCase = MkCase "shared-rule" (\ d -> d </> "examples" </> "lts" </> "shared-rule.l4")
+
 -- | Every @.l4@ file under a directory, in a stable order.
 l4FilesUnder :: FilePath -> IO [FilePath]
 l4FilesUnder dir = do
@@ -268,3 +273,42 @@ spec = do
         txt `shouldNotSatisfy` has "Internal error"
         txt `shouldNotSatisfy` has "is not in scope"
         txt `shouldNotSatisfy` has "what-if"
+
+  describe "shared-rule: one rule, several obligations" do
+    it "gives an act the reason of the obligation it was built for" do
+      reports <- reportsOf sharedRuleCase
+      let txts = map (renderReport False) reports
+          -- the lines under "What the contract would pass over", without their bullets
+          passedOver txt =
+            map (Text.strip . Text.drop 1 . Text.strip)
+              (takeWhile (not . Text.null . Text.strip)
+                (drop 1 (dropWhile (not . Text.isInfixOf "What the contract would pass over") (Text.lines txt))))
+          condition = " — its condition (PROVIDED) does not hold"
+      length txts `shouldBe` 8
+      -- two parties, and the condition of neither holds: each act is passed over for its own condition
+      map passedOver txts `shouldBe`
+        [ [ "alice does pay OF 7 now (at 0)" <> condition
+          , "bob does pay OF 7 now (at 0)" <> condition ]
+        -- the condition of bob's holds, and his act moves things along
+        , [ "alice does pay OF 7 now (at 0)" <> condition ]
+        -- one party twice, and the second obligation takes the act: nothing is passed over
+        , []
+        -- one party twice, and the condition of neither holds
+        , [ "alice does pay OF 7 now (at 0)" <> condition
+          , "alice does pay OF 7 now (at 0)" <> condition ]
+        -- three parties
+        , [ "alice does pay OF 7 now (at 0)" <> condition
+          , "bob does pay OF 7 now (at 0)" <> condition
+          , "carol does pay OF 7 now (at 0)" <> condition ]
+        -- one party, two amounts: the act of the second is not passed over for the first's amount
+        , [ "alice does pay OF 7 now (at 1)" <> condition
+          , "alice does pay OF 9 now (at 1)" <> condition ]
+        -- a third and 0.3333333333333333 print alike, before and after the machine works them out
+        , [ "0.3333333333333333 does pay OF 7 now (at 0)" <> condition
+          , "0.3333333333333333 does pay OF 7 now (at 0)" <> condition ]
+        , [ "0.3333333333333333 does pay OF 7 now (at 1)" <> condition
+          , "0.3333333333333333 does pay OF 7 now (at 1)" <> condition ]
+        ]
+      forM_ txts \ txt -> do
+        txt `shouldNotSatisfy` Text.isInfixOf "it is not this party's to do"
+        txt `shouldNotSatisfy` Text.isInfixOf "it is not the act awaited"

@@ -1,0 +1,51 @@
+-- One rule used for two obligations, or for three.
+-- The obligations are written at one place in the rule, so where they are written does not say which is which, and two parties can print alike and differ.
+-- An act that the contract passes over is passed over for the reason of the obligation the act was built for, and not for the reason of another that the same rule holds.
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+-- the amount is an input, which an event makes the machine work out
+GIVEN who IS AN Actor
+      sum IS A NUMBER
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`sized` who sum least MEANS PARTY who MUST pay (EXACTLY sum) PROVIDED least > 9 WITHIN 10
+
+-- the party is a share, a number that is not always written out in full
+GIVEN share IS A NUMBER
+      least IS A NUMBER
+GIVETH A DEONTIC NUMBER Act
+`held` share least MEANS PARTY share MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+-- two parties, and the condition of neither holds
+#TRACE (`guarded` alice 3 RAND `guarded` bob 5) AT 0 WITH
+
+-- two parties, and the condition of bob's holds
+#TRACE (`guarded` alice 3 RAND `guarded` bob 12) AT 0 WITH
+
+-- one party twice, and the condition of the second holds
+#TRACE (`guarded` alice 3 RAND `guarded` alice 12) AT 0 WITH
+
+-- one party twice, and the condition of neither holds
+#TRACE (`guarded` alice 3 RAND `guarded` alice 4) AT 0 WITH
+
+-- three parties
+#TRACE ((`guarded` alice 3 RAND `guarded` bob 5) RAND `guarded` carol 8) AT 0 WITH
+
+-- one party twice, each owing a different amount, and alice has paid neither
+#TRACE (`sized` alice 7 3 RAND `sized` alice 9 4) AT 0 WITH
+  PARTY alice DOES pay 1 AT 1
+
+-- two parties that print alike: a third and 0.3333333333333333
+#TRACE (`held` (1 / 3) 3 RAND `held` 0.3333333333333333 5) AT 0 WITH
+
+-- the same, after an event that makes the machine work the parties out
+#TRACE (`held` (1 / 3) 3 RAND `held` 0.3333333333333333 5) AT 0 WITH
+  PARTY 5 DOES pay 1 AT 1
