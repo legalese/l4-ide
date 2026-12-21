@@ -10,6 +10,7 @@
  * ordinary `AiChat*` path (see `createCloudSessions`).
  */
 import * as vscode from 'vscode'
+import { cloneIntoPickedFolder } from '../clone-into-picked-folder.js'
 import type { Messenger } from 'vscode-messenger'
 import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import {
@@ -504,37 +505,12 @@ export function registerCloudHandlers(deps: {
   })
 
   /** Ask for a folder and clone into it; false if the user cancelled. */
-  async function cloneToPickedFolder(sessionId: string): Promise<boolean> {
-    const picked = await vscode.window.showOpenDialog({
-      canSelectFolders: true,
-      canSelectFiles: false,
-      canSelectMany: false,
-      openLabel: 'Clone here',
-      title: 'Choose where to put the cloud session’s files',
-    })
-    if (!picked?.[0]) return false
-    const folder = await cloud.git.clone(sessionId, picked[0])
-    void (async () => {
-      const open = 'Open Folder'
-      const add = 'Add to Workspace'
-      const choice = await vscode.window.showInformationMessage(
-        `Cloned the cloud session to ${folder.fsPath}.`,
-        open,
-        add
-      )
-      if (choice === open) {
-        await vscode.commands.executeCommand('vscode.openFolder', folder, {
-          forceNewWindow: true,
-        })
-      } else if (choice === add) {
-        vscode.workspace.updateWorkspaceFolders(
-          vscode.workspace.workspaceFolders?.length ?? 0,
-          0,
-          { uri: folder }
-        )
-      }
-    })()
-    return true
+  function cloneToPickedFolder(sessionId: string): Promise<boolean> {
+    return cloneIntoPickedFolder(
+      'Choose where to put the cloud session’s files',
+      (parent) => cloud.git.clone(sessionId, parent),
+      (folder) => `Cloned the cloud session to ${folder.fsPath}.`
+    )
   }
 
   async function openLink(uri: vscode.Uri): Promise<void> {

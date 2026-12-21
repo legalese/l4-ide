@@ -83,6 +83,11 @@ The service logs three `WARN` lines about this:
 - `JL4_LIBRARY_PATH is set and ignored`, at start-up, with the path, when the variable is set.
 - `Bundle file stands in for a standard library module`, each time a bundle is compiled that ships a file named like a standard library module with different text. It names the deployment, the file and the module.
 - `Bundle IMPORT resolves to nothing: no bundle file and no built-in standard library module has this name`, for each `IMPORT` that resolves to neither. It names the deployment, the importing file and the module, and is logged when the bundle is compiled, which a restart does again from the stored sources. The deployment is still accepted, and a call that needs the missing definition answers 422.
+  When the module's name differs only in capital letters from a built-in standard library module, or from a bundle `.l4` file the importing file could have reached (other than itself), the line also has a `hint` field: ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``.
+  When the only near match is the importing file itself (`Foo.l4` that writes `IMPORT foo`), the `hint` is `` `foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. ``
+  For a name that differs by more than capitals in a way some disks ignore, such as `ß` for `ss`, the field begins `Module names must match exactly, letter for letter:` instead.
+  When a bundle file of the module's name ends in `.L4` rather than `.l4` (`rates.L4` for `IMPORT rates`), in a folder the importing file could have reached, the `hint` also says to rename it, on a line of its own: `` `IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`. ``
+  A restart compiles the `.l4` files of the store only, so the `hint` for such a file is on the deploy's line and not on the restart's.
 
 [Library Resolution](../doc/reference/libraries/resolution.md) has the whole order for the `l4` command and the editor.
 
@@ -127,7 +132,7 @@ Poll the returned job at `GET /deployments/{id}/updates/{job}`:
 
 #### An `@export` that cannot be sent
 
-An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)) is left out of the deployment, and the file's other exports are deployed.
+An `@export` whose input or result has no JSON form (an `EVENT`, a function, a `DEONTIC`, and the other types in [the error's reference entry](../doc/reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)), that reaches an `ASSUME` through another rule or an imported file ([the reference entry](../doc/reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)), or that reads an `ASSUME` with no written type ([its entry](../doc/reference/errors/README.md#an-export-that-reads-an-assume-with-no-written-type)), is left out of the deployment, and the file's other exports are deployed.
 The deployment names each one it left out, with the reasons the editor and `l4 check` give, in a `refusedExports` field: in the applied job, and in the `metadata` of `GET /deployments/{id}` and of the list.
 
 ```json

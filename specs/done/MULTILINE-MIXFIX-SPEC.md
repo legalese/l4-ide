@@ -1,5 +1,9 @@
 # Multiline Mixfix Spec
 
+> **Superseded, not built.** A call now goes on to a later line when that line
+> starts right of where the call starts, or anywhere in brackets, with no hint
+> registry: see [MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md](MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md).
+
 ## Context
 
 - Mixfix and postfix operators are declared via `MEANS`/`IS-DEFINED-AS` clauses and recorded in the mixfix hint registry during the first parse.

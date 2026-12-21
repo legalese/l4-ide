@@ -173,7 +173,7 @@ When you redeploy to an existing deployment name, the interface of the new bundl
 - narrowing the accepted values of an input enum
 - changing a rule's return type, removing a result field, or widening an output enum with values consumers may not handle
 
-Both surfaces enforce this. The VS Code Deploy tab runs the check client-side and warns you before you confirm ([Update a deployment](../deploying-rules/exporting-rules-for-deployment.md#update-a-deployment)); the service runs the same diff server-side on a guarded update and rejects it outright with a message listing every incompatibility:
+Both surfaces enforce this. The VS Code Exports tab runs the check client-side and warns you before you confirm ([Update a deployment](../deploying-rules/exporting-rules-for-deployment.md#update-a-deployment)); the service runs the same diff server-side on a guarded update and rejects it outright with a message listing every incompatibility:
 
 ```
 Update rejected — it would break existing integrations:

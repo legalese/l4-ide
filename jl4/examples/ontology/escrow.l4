@@ -1,0 +1,37 @@
+-- The escrow arrangement of doc/courses/advanced/module-a3-contracts-examples.l4,
+-- with Money imported: the Ontology view's test of imports and of an actor
+-- type whose every case has a clause.
+
+IMPORT money
+
+DECLARE `Escrow Party` IS ONE OF `the buyer`, `the seller`, `the escrow agent`
+
+DECLARE `Escrow Action` IS ONE OF
+    `deposit funds` HAS `the amount` IS A Money
+    `deliver goods`
+    `release funds to seller`
+    `return funds to buyer`
+
+GIVEN amount IS A Money
+GIVETH A DEONTIC `Escrow Party` `Escrow Action`
+`escrow arrangement` MEANS
+    PARTY `the buyer`
+    MUST `deposit funds` amount
+    WITHIN 7
+    HENCE
+        PARTY `the seller`
+        MUST `deliver goods`
+        WITHIN 14
+        HENCE
+            PARTY `the escrow agent`
+            MUST `release funds to seller`
+            WITHIN 3
+            HENCE FULFILLED
+            LEST BREACH BY `the escrow agent` BECAUSE "escrow agent failed to release funds"
+        LEST
+            PARTY `the escrow agent`
+            MUST `return funds to buyer`
+            WITHIN 3
+            HENCE BREACH BY `the seller` BECAUSE "seller failed to deliver goods"
+            LEST BREACH BY `the escrow agent` BECAUSE "escrow agent failed to return funds"
+    LEST BREACH BY `the buyer` BECAUSE "buyer failed to deposit funds"

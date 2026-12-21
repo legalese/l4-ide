@@ -138,7 +138,7 @@ export interface L4WasmExports {
   ): Promise<string>
 
   /**
-   * The Wizard: the next question for a rule, given the values of its inputs (a JSON object by
+   * The Interview: the next question for a rule, given the values of its inputs (a JSON object by
    * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, the
    * decline for a rule that may refuse to answer, or an error object. Absent from older
    * builds.
@@ -150,6 +150,12 @@ export interface L4WasmExports {
     valuesJson: string,
     answersJson: string
   ): Promise<string>
+
+  /**
+   * The ontology of a file: its types and actors, and those of the libraries it imports.
+   * Returns the JSON OntologyResult. Absent from older builds.
+   */
+  l4_ontology?(source: string): Promise<string>
 
   /**
    * Initialize the WASI reactor (and Haskell RTS).
@@ -569,7 +575,7 @@ export class L4WasmBridge {
   }
 
   /**
-   * The Wizard's next question for a rule (`l4_ask`).
+   * The Interview's next question for a rule (`l4_ask`).
    * @returns parsed AskReply, the decline for a rule that may refuse to answer
    *   (QueryPlanDecline), or an error object
    */
@@ -594,6 +600,19 @@ export class L4WasmBridge {
       JSON.stringify(answers)
     )
     return JSON.parse(json)
+  }
+
+  /**
+   * The ontology of a file (`l4_ontology`): the JSON OntologyResult, parsed.
+   */
+  async ontology(source: string): Promise<unknown> {
+    if (!this.exports) {
+      throw new Error('WASM module not initialized')
+    }
+    if (!this.exports.l4_ontology) {
+      return { ok: false, error: 'This build cannot show the model.' }
+    }
+    return JSON.parse(await this.exports.l4_ontology(source))
   }
 
   /**

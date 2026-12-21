@@ -355,7 +355,7 @@ decideNodeStartsAtPos pos d = Just pos == do
   node <- rangeOfNode d
   pure node.start
 
--- | The rule the Wizard asks about, in this type check: the top-level DECIDE
+-- | The rule the Interview asks about, in this type check: the top-level DECIDE
 -- that starts at the position, or, when an edit has moved it, the only one of
 -- that name (as the lens gives it, with or without backticks).
 askedDecide :: SrcPos -> Text -> TypeCheckResult -> Maybe (Decide Resolved)
@@ -370,7 +370,7 @@ askedDecide srcPos fnName tc =
     stripTicks fnName == rawNameToText (rawName (getActual n))
   stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
 
--- | The Wizard, by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
+-- | The Interview, by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
 -- finds, or its decline if it may refuse to answer. The boxes are worked out
 -- with the inputs given in the module's own evaluation environment.
 askedInputs
@@ -389,12 +389,38 @@ askedInputs evalConfig evalEnv srcPos fnName values answers tc =
       Just declined -> pure (Right (Aeson.toJSON declined))
       Nothing -> fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
 
+-- | The Interview's reply to @l4/ask@: 'askedInputs', for a module that is
+-- evaluated. The Interview works the rule's boxes out in the module's evaluation
+-- environment, so a module that is not evaluated ('evaluable') gets no question
+-- and no answer. One with errors of its own has no environment, and the
+-- handler refuses it before this; one whose import has errors still has one,
+-- built without that import ('GetLazyEvaluationDependenciesFile'), and is
+-- refused here, with the sentence the ladder's @l4/evalApp@ gives.
+askReply
+  :: EL.EvalConfig
+  -> EL.Environment
+  -> SrcPos
+  -> Text
+  -> Aeson.Object
+  -> Map Text Bool
+  -> TypeCheckResult
+  -> IO (Either Text Aeson.Value)
+askReply evalConfig evalEnv srcPos fnName values answers tc
+  | not (evaluable tc) = pure (Left importsHaveErrors)
+  | otherwise = first ("Could not ask: " <>) <$> askedInputs evalConfig evalEnv srcPos fnName values answers tc
+
+-- | Why a request that evaluates in a module (the ladder's @l4/evalApp@, the
+-- Interview's @l4/ask@) is refused for a module that type-checks but imports a
+-- module with errors: such a module is not evaluated ('evaluable').
+importsHaveErrors :: Text
+importsHaveErrors = "A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it."
+
 -- | How long Ask works out the boxes of one question for: past it, none is
 -- worked out, and each is asked as it is drawn.
 askEvaluationMicroseconds :: Int
 askEvaluationMicroseconds = 3000000
 
--- | What the Wizard reads a rule of this type check with ('Ask.AskSource').
+-- | What the Interview reads a rule of this type check with ('Ask.AskSource').
 askSourceOf :: EL.EvalConfig -> EL.Environment -> TypeCheckResult -> Ask.AskSource
 askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   { module' = tc.module'
@@ -404,7 +430,7 @@ askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   , imports = CoreLadder.importedCallees (importsOf tc)
   , declares = concatMap moduleDeclaresOnly (tc.module' : map (.module') (transitiveDependencies tc))
   , evaluate = \ exprs -> fromMaybe (map (const Nothing) exprs) <$>
-      timeout askEvaluationMicroseconds (Ask.evaluateBooleans quiet tc.entityInfo evalEnv tc.module' exprs)
+      timeout askEvaluationMicroseconds (Ask.evaluateExprs quiet tc.entityInfo evalEnv tc.module' exprs)
     -- as 'visualise' names them in the decision graph it sends
   , atomIds = Ask.PlannedAtomIds
   }
@@ -664,7 +690,7 @@ deployableExports blocked tc
   | otherwise =
       Map.fromList
         [ (getUnique name, ef.exportName)
-        | ef <- Export.withoutRefused (Export.checkExports env tc.module') (Export.getExportedFunctions tc.module')
+        | ef <- Export.withoutRefused (Export.checkExports env (map (.module') (transitiveDependencies tc)) tc.module') (Export.getExportedFunctions tc.module')
         , let MkDecide _ _ (MkAppForm _ name _ _) _ = ef.exportDecide
         ]
  where
@@ -676,9 +702,11 @@ deployableExports blocked tc
 --    ('deployableExports'): command @l4.showDeployPreview@, arguments the
 --    document and the name the deploy lists it under.
 -- 2. The decision-graph lens ('decisionGraphCodeLenses').
--- 3. "Wizard", on a rule its Deploy would publish whose decision graph is
---    drawn: command @l4.askMe@, arguments the document, the rule's position
---    (as @l4.visualize@ has it) and the rule's name as its ladder has it.
+-- 3. "Interview", on a rule its Deploy would publish whose decision graph is
+--    drawn, or that works out a value and so has none ("L4.Decision.Ask"):
+--    command @l4.askMe@, arguments the document, the rule's position (as
+--    @l4.visualize@ has it) and the rule's name as L4 prints it (as its
+--    ladder names it).
 decideCodeLenses :: VersionedTextDocumentIdentifier -> Map Unique Text -> TypeCheckResult -> [CodeLens]
 decideCodeLenses verTextDocId deployable typeCheck =
   foldTopLevelDecides lensesOf typeCheck.module'
@@ -688,12 +716,17 @@ decideCodeLenses verTextDocId deployable typeCheck =
       Just node ->
         let exported = Map.lookup (getUnique name) deployable
             srcPos = node.start
-            -- drawn once, for the graph lens and for the Wizard
+            -- drawn once, for the graph lens and for the Interview
             drawn = lensDraw verTextDocId typeCheck decide
         in [ mkLens srcPos "Show deploy preview" "l4.showDeployPreview" [Aeson.toJSON verTextDocId, Aeson.toJSON n] | Just n <- [exported] ]
            <> graphLensOf verTextDocId decide drawn
-           <> [ mkLens srcPos "Wizard" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON info.funDecl.fnName.label]
-              | Just _ <- [exported], Right (info, _) <- [drawn] ]
+           <> [ mkLens srcPos "Interview" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON (prettyLayout (getActual name))]
+              | Just _ <- [exported], askable drawn ]
+
+    askable = \case
+      Right _ -> True
+      Left Ladder.InvalidDecideMustHaveBoolRetType -> True
+      Left _ -> False
 
     mkLens srcPos title command args = CodeLens
       { _command = Just Command { _title = title, _command = command, _arguments = Just args }

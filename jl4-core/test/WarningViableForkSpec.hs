@@ -140,8 +140,8 @@ spec = describe "A name with two meanings" $ do
       -- One success keeps no fallback; a plural one is two
       -- ('forkWithLazyFallback', which main has from the port of #169).
       let fallback = addError InternalAmbiguityError >> pure (0 :: Int)
-      length (outcomesOf (forkWithLazyFallback False [pure (1 :: Int)] fallback pure)) `shouldBe` 1
-      length (outcomesOf (forkWithLazyFallback False [softpruneAlike valueKey (choose [pure 1, warned >> pure 1, failed])] fallback pure)) `shouldBe` 3
+      length (outcomesOf (forkWithLazyFallback [pure (1 :: Int)] fallback pure)) `shouldBe` 1
+      length (outcomesOf (forkWithLazyFallback [softpruneAlike valueKey (choose [pure 1, warned >> pure 1, failed])] fallback pure)) `shouldBe` 3
 
     it "is made of outcomes that bound the same variable the same way" $ do
       let bound a b = do

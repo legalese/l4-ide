@@ -1,7 +1,7 @@
 {-# LANGUAGE LambdaCase, OverloadedRecordDot, PatternSynonyms, TupleSections #-}
 -- | A BOOLEAN CONSIDER, IF … ELSE and BRANCH drawn as lanes, the first that
 -- matches taken: the same in the editor's ladder and the core one, planned as
--- one question per CONSIDER, with a route to the answer; the Wizard, which
+-- one question per CONSIDER, with a route to the answer; the Interview, which
 -- follows the route, alike in the editor and the browser; and the lenses that
 -- open them.
 module ConsiderLadderSpec (spec) where
@@ -299,10 +299,10 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       lenses <- lensesIn "lens-not-exported" (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])
       map fst3 lenses `shouldBe` ["Show decision graph"]
 
-    it "gives an exported BOOLEAN rule the deploy preview, the decision graph and the Wizard, in order" $ do
+    it "gives an exported BOOLEAN rule the deploy preview, the decision graph and the Interview, in order" $ do
       lenses <- lensesIn "lens-exported" sample
       let atRule = take 3 lenses
-      map fst3 atRule `shouldBe` ["Show deploy preview", "Show decision graph", "Wizard"]
+      map fst3 atRule `shouldBe` ["Show deploy preview", "Show decision graph", "Interview"]
       map snd3 atRule `shouldBe` ["l4.showDeployPreview", "l4.visualize", "l4.askMe"]
       case map thd3 atRule of
         [[_, preview], [_, graphPos, _], [_, askPos, askName]] -> do
@@ -314,27 +314,88 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       -- the rules that are not exported have the graph lens only
       drop 3 (map fst3 lenses) `shouldBe` replicate 4 "Show decision graph"
 
-    it "gives an exported rule that does not return a BOOLEAN the deploy preview only" $ do
+    -- It has no decision graph; the Interview works it out.
+    it "gives an exported rule that does not return a BOOLEAN the deploy preview and the Interview" $ do
       lenses <- lensesIn "lens-number" (T.unlines ["@export Twice", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"])
-      map fst3 lenses `shouldBe` ["Show deploy preview"]
+      map fst3 lenses `shouldBe` ["Show deploy preview", "Interview"]
+      case map thd3 lenses of
+        [_, [_, askPos, askName]] -> do
+          askPos `shouldBe` Aeson.object ["line" Aeson..= (2 :: Int), "column" Aeson..= (1 :: Int)]
+          askName `shouldBe` Aeson.String "twice"
+        args -> expectationFailure ("arguments: " <> show args)
 
-    it "gives a file with a type error neither the deploy preview nor the Wizard" $ do
+    it "gives a file with a type error neither the deploy preview nor the Interview" $ do
       lenses <- lensesIn "lens-type-error"
         (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"])
-      map fst3 lenses `shouldSatisfy` all (`notElem` ["Show deploy preview", "Wizard"])
+      map fst3 lenses `shouldSatisfy` all (`notElem` ["Show deploy preview", "Interview"])
 
-    it "gives the Wizard in the browser to an exported BOOLEAN rule, after its decision-graph lens" $ do
+    -- The deploy leaves out an @export that reaches an ASSUME it cannot be
+    -- given, so no preview of it is offered: not one that reaches the ASSUME
+    -- through a rule of an imported file, which only the modules that the file
+    -- imports tell the check about, and not one that reaches it through a rule
+    -- of its own file. An @export that reads an ASSUME of its own file itself
+    -- is published, and keeps its preview.
+    it "gives an exported rule that reaches an ASSUME through another rule no deploy preview, as the deploy leaves it out" $ do
+      lenses <- lensesInWith "lens-assume-reached"
+        [ ( "lensassumelib.l4"
+          , T.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "DECIDE scaled IS n * rate"
+              ]
+          )
+        ]
+        ( T.unlines
+            [ "IMPORT lensassumelib"
+            , ""
+            , "ASSUME base IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE shifted IS n + base"
+            , ""
+            , "@export Through an imported rule"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `through import` IS scaled n"
+            , ""
+            , "@export Through a rule of its own file"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `through own` IS shifted n"
+            , ""
+            , "@export Reading its own ASSUME"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "DECIDE `reads own` IS n + base"
+            ]
+        )
+      [ name | ("Show deploy preview", _, [_, Aeson.String name]) <- lenses ] `shouldBe` ["reads own"]
+
+    it "gives the Interview in the browser to an exported BOOLEAN rule, after its decision-graph lens" $ do
       let titles src = case Aeson.decodeStrict (T.encodeUtf8 (l4CodeLenses src "file:///lens.l4" 1)) of
             Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], let args = KeyMap.lookup "arguments" c ]
             _ -> []
           sampleLenses = titles sample
-      take 2 (map fst sampleLenses) `shouldBe` ["Show decision graph", "Wizard"]
+      take 2 (map fst sampleLenses) `shouldBe` ["Show decision graph", "Interview"]
       case map snd (take 2 sampleLenses) of
         [Just (Aeson.Array g), Just (Aeson.Array a)] -> Vector.toList a `shouldBe` Vector.toList g <> [Aeson.String sickLeave]
         other -> expectationFailure ("arguments: " <> show other)
       map fst (titles (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])) `shouldBe` ["Show decision graph"]
       map fst (titles (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"]))
-        `shouldSatisfy` notElem "Wizard"
+        `shouldSatisfy` notElem "Interview"
+
+    it "gives the Interview in the browser, alone, to an exported rule that does not return a BOOLEAN" $ do
+      let lenses src = case Aeson.decodeStrict (T.encodeUtf8 (l4CodeLenses src "file:///lens.l4" 1)) of
+            Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], Just (Aeson.Array args) <- [KeyMap.lookup "arguments" c] ]
+            _ -> []
+      case lenses (T.unlines ["@export Twice", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"]) of
+        [("Interview", args)] -> drop 1 (Vector.toList args) `shouldBe` [Aeson.String "twice", Aeson.Bool False, Aeson.String "twice"]
+        other -> expectationFailure ("lenses: " <> show other)
+      -- not exported: neither lens
+      map fst (lenses (T.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE twice IS n * 2"])) `shouldBe` []
 
 -- ----------------------------------------------------------------------------
 -- The sample
@@ -532,7 +593,7 @@ atomsOf = \ case
 -- ----------------------------------------------------------------------------
 
 -- | The query plan for a rule as the editor draws it, with the route the
--- Wizard follows when asked for.
+-- Interview follows when asked for.
 askPlan :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> Bool -> Map.Map T.Text Bool -> IO QP.QueryPlanResponse
 askPlan ver tc rule route bindings = do
   d <- maybe (fail ("no rule " <> T.unpack rule)) pure (ruleNamed tc rule)
@@ -574,10 +635,16 @@ walk plan bindings asked = do
 -- | The lenses above the DECIDEs of a source, as the editor gives them: the
 -- title, the command, and its arguments.
 lensesIn :: String -> T.Text -> IO [(T.Text, T.Text, [Aeson.Value])]
-lensesIn stem source = do
+lensesIn stem = lensesInWith stem []
+
+-- | 'lensesIn' for a source that imports other files, which are written beside
+-- it first, under the file names given.
+lensesInWith :: String -> [(FilePath, T.Text)] -> T.Text -> IO [(T.Text, T.Text, [Aeson.Value])]
+lensesInWith stem others source = do
   tmp <- getTemporaryDirectory
   let path = tmp </> "jl4-lsp-consider-ladder-spec" </> (stem <> ".l4")
   createDirectoryIfMissing True (takeDirectory path)
+  for_ others \ (name, text) -> T.writeFile (takeDirectory path </> name) text
   T.writeFile path source
   evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
   (_, diags, (mTc, closure)) <- oneshotL4ActionAndDiagnostics evalConfig path \ nfp -> do

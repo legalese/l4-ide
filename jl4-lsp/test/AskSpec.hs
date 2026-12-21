@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot #-}
--- | The Wizard ('Ask.askRule'): a rule's inputs, and the fields of the records it
+-- | The Interview ('Ask.askRule'): a rule's inputs, and the fields of the records it
 -- reads, asked one at a time by their types, in the order the query planner
 -- says settles the rule soonest, until it is settled. Each answer is checked
 -- by working the rule's conditions out with the values given.
@@ -12,7 +12,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Foldable (for_, toList)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 
@@ -23,7 +23,7 @@ import L4.Decision.EditorQueryPlan (l4Ask)
 import L4.Parser.SrcSpan (SrcPos (..))
 import qualified L4.Viz.Ladder as CoreLadder
 import qualified L4.Viz.VizExpr as V
-import LSP.L4.Actions (askSourceOf, askedInputs, vizConfigOf)
+import LSP.L4.Actions (askReply, askSourceOf, askedInputs, importsHaveErrors, vizConfigOf)
 import qualified LSP.L4.Viz.Ladder as Ladder
 import qualified LSP.L4.Viz.QueryPlan as VizQueryPlan
 
@@ -32,7 +32,7 @@ import CheckSource (checkSourceEvaluated)
 import Test.Hspec
 
 spec :: Spec
-spec = describe "Wizard" $ do
+spec = describe "Interview" $ do
   (src, askJSON, editor) <- runIO do
     (ver, tc, cfg, env) <- checkSourceEvaluated [] "ask-loans" loans
     let source = askSourceOf cfg env tc
@@ -43,7 +43,7 @@ spec = describe "Wizard" $ do
             (Ladder.doVisualize d (vizConfigOf ver tc False))
     pure (source, \ rule values -> askedInputs cfg env (MkSrcPos 0 0) rule values Map.empty tc, drawn)
   let ask rule values answers = either (fail . T.unpack) pure =<< Ask.askRule src rule (obj values) answers
-      walk rule full = walkWith src rule (obj full)
+      walk rule full = walkWith (.determined) src rule (obj full)
 
   it "asks the fields the rule reads, each by its type, and no record whole" $ do
     r <- ask allowed "{}" Map.empty
@@ -161,13 +161,145 @@ spec = describe "Wizard" $ do
       , "label" Aeson..= ("loan's `the book is rare`" :: T.Text)
       , "type" Aeson..= Aeson.object ["kind" Aeson..= ("boolean" :: T.Text)]
       ]))
+
+  -- A file whose import has errors still has an evaluation environment, built
+  -- without that import, and the Interview used to work the rule out in it: it
+  -- asked about a function of the broken module as a yes-or-no question, and
+  -- settled the rule from the answer (the QA run of 2026-12-17). Such a file
+  -- is not evaluated, so the Interview asks nothing and says why, with the
+  -- sentence the decision graph gives ('importsHaveErrors'). The same rule
+  -- over a module that checks is worked out.
+  it "asks nothing about a rule in a file whose import has errors, and says why, as the decision graph does" $ do
+    let claim lib = T.unlines
+          [ "IMPORT " <> lib
+          , ""
+          , "GIVEN `years of residence` IS A NUMBER"
+          , "      age IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `may claim` IF `years of residence` AT LEAST 10 AND `is pensioner` age"
+          ]
+        benefits pensionAge = T.unlines
+          [ "GIVEN age IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `is pensioner` age IF age AT LEAST " <> pensionAge
+          ]
+        reply lib pensionAge = do
+          (_, tc, cfg, env) <- checkSourceEvaluated [(T.unpack lib, benefits pensionAge)] ("ask-claim-" <> T.unpack lib) (claim lib)
+          fmap (lookupKey "determined") <$>
+            askReply cfg env (MkSrcPos 0 0) "`may claim`" (obj "{\"years of residence\": 12, \"age\": 70}") Map.empty tc
+    reply "askbrokenbenefits" "\"sixty-five\"" `shouldReturn` Left importsHaveErrors
+    reply "asksoundbenefits" "65" `shouldReturn` Right (Just (Aeson.Bool True))
+
+  -- A rule that works out a value has no decision graph. It is worked out
+  -- with what is given; while evaluation stops at an input not given, the
+  -- query plan of the rule drawn as "is the value worked out" says which
+  -- input to ask next, until evaluation stops at none.
+  describe "a rule that works out a value, not yes or no" $ do
+    fineSrc <- runIO do
+      (_, tc, cfg, env) <- checkSourceEvaluated [] "ask-fines" fines
+      pure (askSourceOf cfg env tc)
+    let askFine rule values = either (fail . T.unpack) pure =<< Ask.askRule fineSrc rule (obj values) Map.empty
+        walkFine rule full = walkWith (.result) fineSrc rule (obj full)
+        member kind = "{\"loan\": {\"the borrower\": {\"membership\": \"" <> kind <> "\"}, \"days late\": 3, \"the day it was due\": \"2026-01-10\"}}"
+
+    it "asks what the rule reads, in the order it reads it, for the case given, and ends with the value" $ do
+      walkFine fine (member "staff")
+        `shouldReturn` (["loan / the borrower / membership"], Just (Aeson.Number 0))
+      walkFine fine (member "student")
+        `shouldReturn` (["loan / the borrower / membership", "loan / days late"], Just (Aeson.Number 3))
+      walkFine fine (member "visitor")
+        `shouldReturn` (["loan / the borrower / membership", "loan / days late"], Just (Aeson.Number 15))
+
+    it "has no decision graph, and counts the inputs that still matter, not given yet" $ do
+      r <- askFine fine "{}"
+      (r.graph, r.determined, r.result, r.estimate) `shouldBe` (False, Nothing, Nothing, False)
+      fmap shown r.next `shouldBe` Just "loan / the borrower / membership"
+      map shown r.open `shouldBe` ["loan / the borrower / membership", "loan / days late"]
+      map typeOf r.open `shouldBe` [Just (Ask.AskEnum ["student", "staff", "visitor"]), Just Ask.AskNumber]
+
+    it "asks first the input that settles the value soonest, not the one the rule reads first" $ do
+      let fees rare staff = "{\"the book is rare\": " <> rare <> ", \"the borrower is staff\": " <> staff <> ", \"the rare book fee\": 50, \"the staff fee\": 20}"
+      r <- askFine fee "{}"
+      (fmap shown r.next, map shown r.open, r.estimate)
+        `shouldBe` (Just "the borrower is staff", ["the borrower is staff", "the book is rare", "the rare book fee", "the staff fee"], False)
+      -- the rule reads whether the book is rare first, but once the borrower
+      -- is not staff, it does not matter
+      walkFine fee (fees "true" "false") `shouldReturn` (["the borrower is staff"], Just (Aeson.Number 0))
+      walkFine fee (fees "true" "true")
+        `shouldReturn` (["the borrower is staff", "the book is rare", "the rare book fee"], Just (Aeson.Number 50))
+      walkFine fee (fees "false" "true")
+        `shouldReturn` (["the borrower is staff", "the book is rare", "the staff fee"], Just (Aeson.Number 20))
+
+    it "reads through a call of another rule to the fields it reads, and no others" $ do
+      r <- askFine fineForTheLoan "{}"
+      (map shown r.open, r.estimate) `shouldBe` (["loan / the borrower / membership", "loan / days late"], False)
+      walkFine fineForTheLoan (member "visitor")
+        `shouldReturn` (["loan / the borrower / membership", "loan / days late"], Just (Aeson.Number 6))
+
+    -- A computed field is no input: what it reads is.
+    it "asks the fields a computed field reads, never the computed field, in a yes or no rule too" $ do
+      r <- askFine balance "{}"
+      map shown r.open `shouldBe` ["deposit / the amount", "deposit / the rate"]
+      walkFine balance "{\"deposit\": {\"the amount\": 200, \"the rate\": 5}}"
+        `shouldReturn` (["deposit / the amount", "deposit / the rate"], Just (Aeson.Number 210))
+      walkWith (.determined) fineSrc large (obj "{\"deposit\": {\"the amount\": 990, \"the rate\": 2}}")
+        `shouldReturn` (["deposit / the amount", "deposit / the rate"], Just True)
+
+    -- The only clause of a rule may not match: the input it matches is asked
+    -- like any other, and a value it does not match is why there is none.
+    it "asks what the only clause matches, and says when it does not match" $ do
+      (asked, value) <- walkFine redShelf "{\"shelf\": \"red\", \"books\": 4}"
+      (List.sort asked, value) `shouldBe` (["books", "shelf"], Just (Aeson.Number 8))
+      r <- askFine redShelf "{\"shelf\": \"green\"}"
+      (r.result, fmap shown r.next) `shouldBe` (Nothing, Nothing)
+      r.fails `shouldSatisfy` isJust
+
+    it "gives a record as an object of its fields, asking each field it holds" $ do
+      walkFine charge (member "student")
+        `shouldReturn`
+          ( ["loan / days late", "loan / the day it was due"]
+          , Just (Aeson.object ["amount" Aeson..= (3 :: Int), "the day it was due" Aeson..= ("2026-01-10" :: T.Text)])
+          )
+
+    it "gives none, of a MAYBE, as an answer" $ do
+      (.result) <$> askFine discount "{\"member\": {\"years of membership\": 2}}" `shouldReturn` Just Aeson.Null
+      (.result) <$> askFine discount "{\"member\": {\"years of membership\": 7}}" `shouldReturn` Just (Aeson.Number 10)
+
+    it "says why it cannot be worked out with the values given" $ do
+      r <- askFine perBook "{\"days late\": 3, \"books\": 0}"
+      (r.result, fmap shown r.next) `shouldBe` (Nothing, Nothing)
+      r.fails `shouldSatisfy` maybe False ("Division by zero" `T.isPrefixOf`)
+
+    it "asks nothing about an ASSUME of the file, which no input gives" $ do
+      r <- askFine atRate "{\"days late\": 3}"
+      (fmap shown r.next, map shown r.open, r.result, r.fails) `shouldBe` (Nothing, [], Nothing, Nothing)
+
+    it "says which value it cannot read" $ do
+      r <- Ask.askRule fineSrc fine (obj "{\"loan\": {\"the borrower\": {\"membership\": \"teacher\"}}}") Map.empty
+      either Just (const Nothing) r `shouldBe` Just "loan: the borrower: membership: cannot read \"teacher\" as Membership"
+
+    it "is written in JSON as the editors read it, in the browser as in the editor" $ do
+      reply <- l4Ask fines "file:///ask-fines.l4" fine (T.pack (member "staff")) "{}"
+      r <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 reply)) :: IO Aeson.Value
+      (lookupKey "result" r, lookupKey "graph" r, lookupKey "determined" r, lookupKey "fails" r)
+        `shouldBe` (Just (Aeson.object ["value" Aeson..= (0 :: Int)]), Just (Aeson.Bool False), Just Aeson.Null, Just Aeson.Null)
   where
     allowed = "`the loan is allowed`"
     late = "`the book came back late`"
     deposit = "`the deposit is enough`"
     readingRoom = "`may use the reading room`"
     overnight = "`may borrow overnight`"
-    borrower fields = "{\"loan\": {\"the book is rare\": true, \"the borrower\": {" <> fields <> "}}}"
+    fine = "`the fine`"
+    charge = "`the charge`"
+    discount = "`the discount`"
+    perBook = "`the fine per book`"
+    atRate = "`the fine at the daily rate`"
+    fee = "`the fee`"
+    fineForTheLoan = "`the fine for the loan`"
+    balance = "`the balance of the deposit`"
+    large = "`the deposit is large`"
+    redShelf = "`the red shelf fee`"
+    borrower fields ="{\"loan\": {\"the book is rare\": true, \"the borrower\": {" <> fields <> "}}}"
     lookupKey k = \case
       Aeson.Object o -> KeyMap.lookup (Key.fromText k) o
       _ -> Nothing
@@ -226,13 +358,14 @@ typeOf = \case
   _ -> Nothing
 
 -- | Ask until the rule is settled, answering each input asked from these
--- values: the inputs asked, in order, and the answer.
-walkWith :: Ask.AskSource -> T.Text -> Aeson.Object -> IO ([T.Text], Maybe Bool)
-walkWith src rule full = go KeyMap.empty []
+-- values: the inputs asked, in order, and the answer (as this reads it off
+-- the reply: yes or no, or the value a rule works out).
+walkWith :: (Ask.AskReply -> Maybe a) -> Ask.AskSource -> T.Text -> Aeson.Object -> IO ([T.Text], Maybe a)
+walkWith answerOf src rule full = go KeyMap.empty []
   where
     go given asked = do
       r <- either (fail . T.unpack) pure =<< Ask.askRule src rule given Map.empty
-      case (r.determined, r.next) of
+      case (answerOf r, r.next) of
         (Just b, _) -> pure (reverse asked, Just b)
         (Nothing, Just q@(Ask.AskInput path _ _)) | length asked < 20 ->
           go (copyPath full given path) (shown q : asked)
@@ -320,4 +453,104 @@ loans = T.unlines
   , "    CONSIDER member's membership"
   , "        WHEN staff THEN TRUE"
   , "        WHEN student THEN member's `years of membership` AT LEAST 2"
+  ]
+
+-- | Fines for books returned late: rules that work out a value, not yes or no.
+fines :: T.Text
+fines = T.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "DECLARE Membership IS ONE OF"
+  , "    student"
+  , "    staff"
+  , "    visitor"
+  , ""
+  , "DECLARE Member HAS"
+  , "    membership IS A Membership"
+  , "    `years of membership` IS A NUMBER"
+  , ""
+  , "DECLARE Loan HAS"
+  , "    `the borrower` IS A Member"
+  , "    `days late` IS A NUMBER"
+  , "    `the day it was due` IS A DATE"
+  , ""
+  , "DECLARE Charge HAS"
+  , "    amount IS A NUMBER"
+  , "    `the day it was due` IS A DATE"
+  , ""
+  , "ASSUME `the daily rate` IS A NUMBER"
+  , ""
+  , "GIVEN loan IS A Loan"
+  , "GIVETH A NUMBER"
+  , "`the fine` loan MEANS"
+  , "    CONSIDER loan's `the borrower`'s membership"
+  , "        WHEN staff THEN 0"
+  , "        WHEN student THEN loan's `days late`"
+  , "        WHEN visitor THEN loan's `days late` TIMES 5"
+  , ""
+  , "GIVEN loan IS A Loan"
+  , "GIVETH A Charge"
+  , "`the charge` loan MEANS"
+  , "    Charge WITH"
+  , "        amount IS loan's `days late`"
+  , "        `the day it was due` IS loan's `the day it was due`"
+  , ""
+  , "GIVEN member IS A Member"
+  , "GIVETH A MAYBE NUMBER"
+  , "`the discount` member MEANS"
+  , "    IF member's `years of membership` AT LEAST 5 THEN JUST 10 ELSE NOTHING"
+  , ""
+  , "GIVEN `days late` IS A NUMBER"
+  , "      books IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the fine per book` `days late` books MEANS `days late` DIVIDED BY books"
+  , ""
+  , "GIVEN `days late` IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the fine at the daily rate` `days late` MEANS `days late` TIMES `the daily rate`"
+  , ""
+  , "GIVEN `the book is rare` IS A BOOLEAN"
+  , "      `the borrower is staff` IS A BOOLEAN"
+  , "      `the rare book fee` IS A NUMBER"
+  , "      `the staff fee` IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the fee` `the book is rare` `the borrower is staff` `the rare book fee` `the staff fee` MEANS"
+  , "    IF `the book is rare` AND `the borrower is staff`"
+  , "    THEN `the rare book fee`"
+  , "    ELSE IF `the borrower is staff`"
+  , "          THEN `the staff fee`"
+  , "          ELSE 0"
+  , ""
+  , "GIVEN member IS A Member"
+  , "GIVETH A NUMBER"
+  , "`the fine per day` member MEANS"
+  , "    IF member's membership EQUALS staff THEN 0 ELSE 2"
+  , ""
+  , "GIVEN loan IS A Loan"
+  , "GIVETH A NUMBER"
+  , "`the fine for the loan` loan MEANS"
+  , "    `the fine per day` (loan's `the borrower`) TIMES loan's `days late`"
+  , ""
+  , "DECLARE Deposit HAS"
+  , "    `the amount` IS A NUMBER"
+  , "    `the rate` IS A NUMBER"
+  , "    `the interest` IS A NUMBER"
+  , "        MEANS `the amount` TIMES `the rate` DIVIDED BY 100"
+  , "    `the balance` IS A NUMBER"
+  , "        MEANS `the amount` PLUS `the interest`"
+  , ""
+  , "GIVEN deposit IS A Deposit"
+  , "GIVETH A NUMBER"
+  , "`the balance of the deposit` deposit MEANS deposit's `the balance`"
+  , ""
+  , "GIVEN deposit IS A Deposit"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `the deposit is large` deposit IF deposit's `the balance` AT LEAST 1000"
+  , ""
+  , "DECLARE Shelf IS ONE OF red, green, blue"
+  , ""
+  , "GIVEN shelf IS A Shelf"
+  , "      books IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `the red shelf fee` red (JUST n) IS n TIMES 2"
   ]

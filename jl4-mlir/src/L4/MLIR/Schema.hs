@@ -412,7 +412,7 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
       -- A rule the export check refuses is left out, as jl4-service leaves it
       -- out of a deployment ('withoutRefused').
       shapeEnv = shapeEnvFromDeclares (foldMap moduleDeclares (resolvedModule : depModules)) entInfo
-      exports  = withoutRefused (checkExports shapeEnv resolvedModule)
+      exports  = withoutRefused (checkExports shapeEnv depModules resolvedModule)
                    (enrichReturnTypes entInfo (getExportedFunctions resolvedModule))
       -- Whether evaluating a definition may reach a REFUSE, following the
       -- names it calls through this module and every module it imports.
@@ -1507,6 +1507,8 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
       Lam        _ _ body -> k False n a r body
       App        _ _ xs   -> chainList k n a r xs
       AppNamed   _ _ ns _ -> chainList k n a r [e' | MkNamedExpr _ _ e' <- ns]
+      -- A checked tree has no phrase: the checker read each into its calls.
+      Phrase     _ xs     -> chainList k n a r xs
       -- M5 slice 4A: IF branches are *force*-traceable — jl4-core's
       -- `simplifyEvalTrace` doesn't drop the taken-branch leaf even
       -- when it's a Lit (e.g. the `ELSE 0` in calculate-bonus's body).

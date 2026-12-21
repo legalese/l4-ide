@@ -1,10 +1,14 @@
 /**
- * The Wizard: the rule's inputs, one at a time, in the order that settles the rule soonest.
+ * The Interview: the rule's inputs, one at a time, in the order that settles the rule soonest.
  *
  * The backend (`l4/ask`) takes the values given so far, works out every condition they settle,
  * and says which question its query plan asks next, and which still matter. A question is an
  * input of the rule or a field of one, asked by its type; or, where a condition reads
  * something no input gives, the condition itself, yes or no, or a CONSIDER by its cases.
+ *
+ * A rule that works out a value, not yes or no, has no decision graph: the backend works it
+ * out with what is given, asks next the input its query plan says settles the value soonest,
+ * and gives the value once evaluation stops at no input.
  *
  * A skipped question comes back once nothing else is left. "Change" takes an answer back and
  * asks that question next. Framework-free: the view holds one of these and redraws when
@@ -77,19 +81,39 @@ export type AskState =
       question: AskQuestion
       /** Counted from 1. */
       number: number
-      /** The other questions whose answers still matter. */
+      /** The other questions whose answers still matter; for an estimate, that may still
+       *  matter. */
       others: number
       /** Asked again although skipped: nothing else is left. */
       wasSkipped: boolean
+      /** The questions are the inputs the rule reads, not the ones its plan says matter. */
+      estimate: boolean
     }
   | { kind: 'decided'; holds: boolean }
+  /** A rule that works out a value: the value, as an input of its type is written. */
+  | { kind: 'result'; value: unknown }
+  /** A rule that works out a value cannot be worked out with what is given. */
+  | { kind: 'fails'; message: string }
   /** Evaluation stops at a CONSIDER with no WHEN for the case given. */
   | { kind: 'stops'; label: string; missing: string[] }
   /** Not decided, and nothing left that can be asked here. */
-  | { kind: 'stuck' }
+  | { kind: 'stuck'; graph: boolean }
 
 function isDecline(r: AskReply | QueryPlanDecline): r is QueryPlanDecline {
   return (r as QueryPlanDecline).kind === 'declined'
+}
+
+/** What a failed `ask` says. In VS Code the language server's error reaches the Interview tab through
+ *  the extension's relay, which passes it on as a plain `{ message }`, not an `Error`. */
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    typeof (e as { message?: unknown }).message === 'string'
+  )
+    return (e as { message: string }).message
+  return String(e)
 }
 
 const pathKey = (path: string[]): string => 'input:' + path.join('\u001f')
@@ -133,9 +157,28 @@ export function choiceOptions(
   return [...q.lanes.map((l) => l.label), ...q.missing]
 }
 
+/** The answers a yes or no is picked from: Yes and No, and for a MAYBE of one, Unsure too,
+ *  which is none (`null`). Undefined for any other type. */
+export function yesNoOptions(
+  type: AskType
+): { text: string; value: boolean | null }[] | undefined {
+  const yesNo = [
+    { text: 'Yes', value: true },
+    { text: 'No', value: false },
+  ]
+  if (type.kind === 'boolean') return yesNo
+  if (type.kind === 'maybe' && type.of.kind === 'boolean')
+    return [...yesNo, { text: 'Unsure', value: null }]
+  return undefined
+}
+
 /** A value as the list of answers shows it. */
 export function valueText(v: unknown, type?: AskType): string {
-  if (v === null || v === undefined) return 'None'
+  if (v === null || v === undefined)
+    return type?.kind === 'maybe' && type.of.kind === 'boolean'
+      ? 'Unsure'
+      : 'None'
+  if (type?.kind === 'maybe') return valueText(v, type.of)
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (typeof v === 'number' || typeof v === 'string') return String(v)
   if (Array.isArray(v))
@@ -144,10 +187,15 @@ export function valueText(v: unknown, type?: AskType): string {
           .map((x) => valueText(x, type?.kind === 'list' ? type.of : undefined))
           .join(', ')
       : 'None'
-  if (typeof v === 'object')
+  if (typeof v === 'object') {
+    const fields = type?.kind === 'record' ? type.fields : []
     return Object.entries(v as Record<string, unknown>)
-      .map(([k, x]) => `${k}: ${valueText(x)}`)
+      .map(
+        ([k, x]) =>
+          `${k}: ${valueText(x, fields.find((f) => f.name === k)?.type)}`
+      )
       .join(', ')
+  }
   return String(v)
 }
 
@@ -257,10 +305,7 @@ export class AskModel {
     } catch (e) {
       if (ticket !== this.#ticket) return
       this.#reply = undefined
-      this.#state = {
-        kind: 'error',
-        message: e instanceof Error ? e.message : String(e),
-      }
+      this.#state = { kind: 'error', message: errorMessage(e) }
       this.#changed()
       return
     }
@@ -320,6 +365,8 @@ export class AskModel {
     if (!reply) return { kind: 'loading' }
     if (reply.determined !== null)
       return { kind: 'decided', holds: reply.determined }
+    if (reply.result) return { kind: 'result', value: reply.result.value }
+    if (reply.fails) return { kind: 'fails', message: reply.fails }
     if (reply.stops)
       return {
         kind: 'stops',
@@ -333,12 +380,16 @@ export class AskModel {
     const routed = reply.next ? question(reply.next) : undefined
     const route = routed && !answered.has(routed.key) ? routed : undefined
     const number = this.#steps.length + 1
+    // a server from before rules that work out a value were asked: every rule it asks has one
+    const graph = reply.graph !== false
+    const estimate = reply.estimate === true
     const asking = (q: AskQuestion, wasSkipped = false): AskState => ({
       kind: 'asking',
       question: q,
       number,
       others: open.filter((o) => o.key !== q.key).length,
       wasSkipped,
+      estimate,
     })
 
     const again = this.#again && open.find((q) => q.key === this.#again)
@@ -351,6 +402,6 @@ export class AskModel {
       .find((q) => q !== undefined)
     if (back) return asking(back, true)
     if (route) return asking(route)
-    return { kind: 'stuck' }
+    return { kind: 'stuck', graph }
   }
 }

@@ -1,5 +1,6 @@
 import type {
   L4RpcRequestType,
+  Ontology,
   L4RpcNotificationType,
   FunctionParameter,
   FunctionParameters,
@@ -51,7 +52,7 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
-/** Answers for the ladder to take over, by atomId (from the Wizard's "Show on the ladder"). */
+/** Answers for the ladder to take over, by atomId (from the Interview's "Show decision graph"). */
 export interface LadderAnswersMessage {
   answers: Record<string, boolean>
 }
@@ -86,10 +87,10 @@ export const OpenCallInTab: NotificationType<OpenCallInTabMessage> = {
 }
 
 /*************************************************************
-                     Wizard
+                     Interview
 **************************************************************/
 
-/** The rule the Wizard asks about, sent to the Wizard tab when it opens and after each edit. */
+/** The rule the Interview asks about, sent to the Interview tab when it opens and after each edit. */
 export interface AskMeInfo {
   verDocId: { uri: string; version: number }
   /** The rule's position, as `l4.visualize` takes it. */
@@ -672,6 +673,24 @@ export const RequestCopySignInLink: NotificationType<void> = {
 /** Sidebar asks extension to disconnect (clear credentials + service URL) */
 export const RequestDisconnect: NotificationType<void> = {
   method: 'requestDisconnect',
+}
+
+/** What the Ontology tab draws for the active L4 file. */
+export interface SidebarOntologyResponse {
+  success: boolean
+  /** The file it is of. */
+  uri?: string
+  fileName?: string
+  /** The file checks; when not, `ontology` is what did. */
+  ok?: boolean
+  ontology?: Ontology
+  error?: string
+}
+
+/** Ontology tab asks the extension for the active file's types and actors
+ *  (`l4/ontology`). */
+export const RequestOntology: RequestType<void, SidebarOntologyResponse> = {
+  method: 'requestOntology',
 }
 
 /** Sidebar asks extension to open a file at a specific line */
