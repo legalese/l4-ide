@@ -1,0 +1,4 @@
+-- A module with an export of its own, whose name the importing file uses too.
+
+@export The library's forum
+forum MEANS "from the library"

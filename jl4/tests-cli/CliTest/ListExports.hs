@@ -4,8 +4,11 @@
 -- The fixtures are in @tests-cli/fixtures/list-exports@, and the goldens of
 -- the lines of the ones that check cleanly are in its @expected@ directory.
 -- The checker's own wording is not written down here: a file that does not
--- check, and an export the export check refuses, are asserted by what the
--- line says about them and not by a golden of the diagnostics.
+-- check, an export the export check refuses and an export whose copy does not
+-- check are asserted by what the line says about them and not by a golden of
+-- the diagnostics. The golden of the file that comes to undetermined is of its
+-- exports alone, because its diagnostics are the deprecation notice of the
+-- module it imports, which is not what the golden is about.
 module CliTest.ListExports (spec, fixtures) where
 
 import Control.Monad (forM, forM_, unless)
@@ -37,11 +40,18 @@ fixtures = map (dir </>) $
   , "forever.l4"
   , "supplier-terms.l4"
   , "imports-terms.l4"
+  , "with-trace.l4"
+  , "undetermined.l4"
+  , "undetermined-lib.l4"
+  , "shadowed-name.l4"
+  , "shadowed-name-lib.l4"
+  , "copy-clash.l4"
+  , "copy-clash.l4.exports.l4"
   , "rows-empty.json"
   ] <> [ "expected" </> g | g <- goldens ]
 
 goldens :: [FilePath]
-goldens = [ "terms.ndjson", "fails.ndjson", "no-exports.ndjson", "imports-terms.ndjson" ]
+goldens = [ "terms.ndjson", "fails.ndjson", "no-exports.ndjson", "imports-terms.ndjson", "with-trace.ndjson", "undetermined.exports.json" ]
 
 -- | The clock every run is given, so that @TODAY@ is the same everywhere.
 clock :: [String]
@@ -118,6 +128,40 @@ spec bin = describe "l4 list-exports" $ do
   it "lists a file's own exports and not those of a module it imports" $
     expectGoldenLines bin ExitSuccess ["imports-terms.l4"] "imports-terms.ndjson"
 
+  it "gives each export its own value when the file has #TRACE directives before and between them" $
+    expectGoldenLines bin ExitSuccess ["with-trace.l4"] "with-trace.ndjson"
+
+  it "gives an export that waits on something unknown the status undetermined, and exits 1" $ do
+    Output code out _ <- listExports bin ["undetermined.l4"]
+    code `shouldBe` ExitFailure 1
+    line <- parseLine out
+    golden <- readUtf8 (dir </> "expected" </> "undetermined.exports.json")
+    want <- parseLine golden
+    field "exports" line `shouldBe` Just want
+    -- the one that does not wait is still a value
+    (statusOf =<< lookup "plain fact" (exportsOf line)) `shouldBe` Just "success"
+    (statusOf =<< lookup "rate fact" (exportsOf line)) `shouldBe` Just "undetermined"
+
+  it "lists the other exports of a file when one export's name is ambiguous, and says why for that one" $ do
+    (code, [line]) <- lines' bin ["shadowed-name.l4"]
+    code `shouldBe` ExitFailure 1
+    -- the file checks
+    field "ok" line `shouldBe` Just (Bool True)
+    let value name = field "value" =<< lookup name (exportsOf line)
+    value "first fact" `shouldBe` Just (Number 1)
+    value "last fact" `shouldBe` Just (Number 2)
+    -- the one export that cannot be done says why, in the checker's words
+    let forum = lookup "forum" (exportsOf line)
+    (statusOf =<< forum) `shouldBe` Just "error"
+    (field "error" =<< forum) `shouldSatisfy` (\ e -> fmap (any (isInfixOf "forum") . strings') e == Just True)
+
+  it "reads a listed file that has the name of the copy of another as itself, in either order" $ do
+    forM_ [["copy-clash.l4", "copy-clash.l4.exports.l4"], ["copy-clash.l4.exports.l4", "copy-clash.l4"]] \ files -> do
+      (code, ls) <- lines' bin files
+      code `shouldBe` ExitSuccess
+      [ (field "file" l, map fst (exportsOf l)) | l <- ls ]
+        `shouldBe` [ (Just (String (T.pack f)), names) | (f, names) <- zip files (map nameOf files) ]
+
   it "lists each file its own exports when a file and the module it imports are listed together" $ do
     (code, [importing, imported]) <- lines' bin ["imports-terms.l4", "supplier-terms.l4"]
     code `shouldBe` ExitSuccess
@@ -140,6 +184,10 @@ spec bin = describe "l4 list-exports" $ do
     let fee = lookup "monthly fee" (exportsOf line)
     (field "params" =<< fee) `shouldSatisfy` (\ ps -> fmap (length . toList') ps == Just 1)
     (field "value" =<< fee) `shouldBe` Nothing
+    -- a param has a description, "" when the file gives none, as an export does
+    (field "params" =<< fee) `shouldSatisfy` (\ ps -> fmap (map (field "description") . toList') ps == Just [Just (String "")])
+    -- the reason of a refusal is text, as the reason of a function that is not exportable is
+    (field "reason" =<< lookup "renewal terms" (exportsOf line)) `shouldSatisfy` isText
 
   it "gives, for each export that takes no input, the value that l4 batch gives for it" $ do
     (_, [line]) <- lines' bin ["terms.l4"]
@@ -156,6 +204,9 @@ spec bin = describe "l4 list-exports" $ do
             _ -> Nothing
       (name, batched, err == "") `shouldBe` (name, Just v, True)
 
+  -- The files here have no notice of import resolution to say. One that has
+  -- (a library visible in two copies, say) is said under the first file that
+  -- meets it, as for l4 check and l4 run with several files, and not again.
   it "gives one line a file, in the order given, and the line each gives alone" $ do
     solo <- forM ["terms.l4", "no-exports.l4", "fails.l4"] \ f -> do
       (_, [l]) <- lines' bin [f]
@@ -187,7 +238,8 @@ spec bin = describe "l4 list-exports" $ do
     code `shouldBe` ExitSuccess
     let adder = lookup "adder" (exportsOf line)
     (statusOf =<< adder) `shouldBe` Just "not exportable"
-    (field "reason" =<< adder) `shouldSatisfy` (\ r -> fmap (any (isInfixOf "cannot be deployed") . strings) r == Just True)
+    (field "reason" =<< adder) `shouldSatisfy` (\ r -> fmap (isInfixOf "cannot be deployed" . unText) r == Just True)
+    (field "reason" =<< adder) `shouldSatisfy` isText
     (field "value" =<< adder) `shouldBe` Nothing
     -- the export beside it is not dropped
     (statusOf =<< lookup "beside it" (exportsOf line)) `shouldBe` Just "success"
@@ -223,9 +275,24 @@ spec bin = describe "l4 list-exports" $ do
     err `shouldSatisfy` ("--eval-timeout" `isInfixOf`)
 
   where
+    toList' :: Value -> [Value]
     toList' = \ case
       Array xs -> toList xs
       _ -> []
-    strings = \ case
-      Array xs -> [ T.unpack s | String s <- toList xs ]
+    strings' :: Value -> [String]
+    strings' = \ case
+      String s -> [T.unpack s]
       _ -> []
+    isText :: Maybe Value -> Bool
+    isText = \ case
+      Just (String _) -> True
+      _ -> False
+    unText :: Value -> String
+    unText = \ case
+      String s -> T.unpack s
+      _ -> ""
+    -- the names a fixture exports, for the one fixture that is listed by name
+    nameOf :: FilePath -> [String]
+    nameOf = \ case
+      "copy-clash.l4" -> ["x fact"]
+      _ -> ["other fact"]

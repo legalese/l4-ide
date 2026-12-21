@@ -15,8 +15,8 @@
 -- @l4 batch FILE -i rows.json -e NAME@ prints under @"result"@ with @[{}]@ as
 -- its rows; @needs input@ has parameters and no value; @error@, @refused@ and
 -- @undetermined@ say why there is none; @not exportable@ is an export the
--- export check refuses (a result with no JSON form), which @l4 batch@ refuses
--- to run too.
+-- export check refuses (an input or a result with no JSON form), which @l4 batch@
+-- refuses to run too. A @reason@ is text in both of its uses.
 --
 -- The exit status is 0 if every file was read and checks and no export came to
 -- @error@ or @undetermined@, the two that fail @l4 batch@; a @refused@ or
@@ -26,7 +26,8 @@
 -- Only the file's own @\@export@s are listed: a module it imports has its own.
 -- The zero-input ones are evaluated together, in one evaluation of the file
 -- with a @#EVAL@ appended for each, under the limits and the clock of
--- @l4 run@ and @l4 batch@ ('evalLimitsParser', 'fixedNowParser').
+-- @l4 run@ and @l4 batch@ ('evalLimitsParser', 'fixedNowParser'), and in safe
+-- mode, as @l4 prove@, @l4 verify@ and @l4 coverage@ evaluate.
 --
 -- Decided by Claude 2026-12-21, pending Meng's review: a command of its own,
 -- named @list-exports@, one line a file, with the exit status above.
@@ -50,17 +51,33 @@ import qualified Data.Aeson.Encoding as Encoding
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy.Char8 as BSL8
+import Control.Monad.IO.Class (liftIO)
 import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NonEmpty
+import qualified Data.Set as Set
 import Data.Maybe (fromMaybe)
 import Options.Applicative
+import System.Directory (doesPathExist)
 
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (NormalizedFilePath, fromNormalizedFilePath, normalizedFilePathToUri, toNormalizedFilePath)
+import Language.LSP.Protocol.Types
+  ( Diagnostic (..)
+  , DiagnosticSeverity (..)
+  , NormalizedFilePath
+  , NormalizedUri
+  , fromNormalizedFilePath
+  , normalizedFilePathToUri
+  , toNormalizedFilePath
+  )
+import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import LSP.Core.Types.Location (normalizeFilePath)
+import qualified LSP.L4.SharedSession as SharedSession
 
 import L4.Cli.Batch (quoteIdent)
 import L4.Cli.Common
+import L4.Cli.Prove (inSafeMode)
 import L4.Cli.Run (limitField)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy
@@ -106,12 +123,17 @@ listExportsOptionsParser = ListExportsOptions
 
 listExportsCmd :: ListExportsOptions -> IO ()
 listExportsCmd opts = do
-  evalConfig <- withEvalLimits opts.leLimits =<< makeEvalConfig opts.leFixedNow
+  -- Evaluated in safe mode, as @l4 prove@, @l4 verify@ and @l4 coverage@ do:
+  -- no @FETCH@ or @POST@ request is made.
+  evalConfig <- withEvalLimits opts.leLimits . inSafeMode =<< makeEvalConfig opts.leFixedNow
+  -- The paths of the files given, which no copy of a file may be named as
+  -- ('copyPaths').
+  let given = Set.fromList [ fromNormalizedFilePath (normalizeFilePath f) | f <- NonEmpty.toList opts.leFiles ]
   -- One run stop for all the files, as for @l4 run@: a time or memory limit
   -- stops the command, says so on the error output and fails; an export the
   -- run had not reached is reported on its line as not evaluated.
   guardRunStop "l4 list-exports" evalConfig $
-    overSeveralFiles "l4 list-exports" True evalConfig opts.leFiles lookAtFile reportFile \ file why ->
+    overSeveralFiles "l4 list-exports" True evalConfig opts.leFiles (lookAtFile given) reportFile \ file why ->
       putLine file False [why] []
 
 -- | What the pipeline made of one file.
@@ -126,11 +148,11 @@ data Looked = Looked
 -- | The evaluation of the exports of a file that take no input.
 data Evaluation
   = NothingToEvaluate
-  | EvaluationFailed
-    -- ^ the copy of the file that is evaluated did not check or did not run
-  | Evaluated [EvalDirectiveResult] Rules.TypeCheckResult
-    -- ^ the results of the copy's directives, and its check, which names the
-    -- fields of the constructors the values are written with
+  | Evaluated [Either Text (EvalDirectiveResult, Rules.TypeCheckResult)]
+    -- ^ one for each export that is evaluated, in the order the file writes
+    -- them: its result and the check of the copy it was evaluated in, which
+    -- names the fields of the constructors the value is written with, or the
+    -- first diagnostic of the copy if the copy did not check
 
 -- | The exports of the file's own module, with the types the checker worked
 -- out filled in.
@@ -148,9 +170,14 @@ isEvaluated refused ex = null ex.exportParams && null (refusalsOf refused ex)
 --
 -- The evaluation is of a copy of the file, in the session of the file, so that
 -- the modules it imports are checked and evaluated once for all the files that
--- import them.
-lookAtFile :: NormalizedFilePath -> Action Looked
-lookAtFile nfp = do
+-- import them. The copy holds every export's @#EVAL@, and is evaluated once. A
+-- copy of the whole may not check where one of its exports alone would: a name
+-- that the file's own definition and an import's both give is ambiguous only
+-- where it is used, and every @#EVAL@ uses its name. So when it does not check,
+-- each export is evaluated in a copy of its own, as @l4 batch@ evaluates each,
+-- and the export that does not check says why.
+lookAtFile :: Set.Set FilePath -> NormalizedFilePath -> Action Looked
+lookAtFile given nfp = do
   let uri = normalizedFilePathToUri nfp
   _ <- Shake.addVirtualFileFromFS nfp
   refused <- fromMaybe [] <$> Shake.use Rules.ExportCheck uri
@@ -160,13 +187,59 @@ lookAtFile nfp = do
     Just tc -> case [ ex.exportName | ex <- exportsOf tc, isEvaluated refused ex ] of
       [] -> pure NothingToEvaluate
       names -> do
-        let copy    = toNormalizedFilePath (fromNormalizedFilePath nfp <> ".exports.l4")
-            copyUri = normalizedFilePathToUri copy
-        _ <- Shake.addVirtualFile copy (evaluationProgram tc names)
-        results <- Shake.use Rules.EvaluateLazy copyUri
-        checked <- Shake.use Rules.SuccessfulTypeCheck copyUri
-        pure (maybe EvaluationFailed id (Evaluated <$> results <*> checked))
+        paths <- liftIO (copyPaths given (fromNormalizedFilePath nfp) (1 + length names))
+        whole <- evaluateCopy (head' paths) tc names
+        case (whole, names) of
+          (Right answered, _) -> pure (Evaluated (map Right answered))
+          (Left why, [_]) -> pure (Evaluated [Left why])
+          (Left _, _) -> Evaluated <$> sequence
+            [ either Left (Right . head') <$> evaluateCopy path tc [name]
+            | (path, name) <- zip (drop 1 paths) names
+            ]
   pure Looked { lookedCheck = mTc, lookedRefused = refused, lookedEval = evaluation }
+  where
+    head' = \ case
+      x : _ -> x
+      [] -> error "l4 list-exports: no path for a copy"
+
+-- | Paths for the copies of a file that are evaluated, @FILE.exports.l4@ and,
+-- if that is taken, @FILE.exports.1.l4@ and so on: @n@ of them, none of them a
+-- file that was given or a path that exists. A copy is a virtual file, which a
+-- session reads before the disk, so a copy named as a real file would stand in
+-- for it.
+copyPaths :: Set.Set FilePath -> FilePath -> Int -> IO [FilePath]
+copyPaths given file = go (0 :: Int)
+  where
+    go _ 0 = pure []
+    go k left = do
+      let path = file <> ".exports" <> (if k == 0 then "" else "." <> show k) <> ".l4"
+      taken <- if path `Set.member` given then pure True else doesPathExist path
+      if taken then go (k + 1) left else (path :) <$> go (k + 1) (left - 1 :: Int)
+
+-- | Evaluate a copy of the module that has the given exports' @#EVAL@s: the
+-- result of each, with the check of the copy, or the first diagnostic of the
+-- copy if it did not check or did not give a result for each.
+evaluateCopy :: FilePath -> Rules.TypeCheckResult -> [Text] -> Action (Either Text [(EvalDirectiveResult, Rules.TypeCheckResult)])
+evaluateCopy path tc names = do
+  let copy    = toNormalizedFilePath path
+      copyUri = normalizedFilePathToUri copy
+  _ <- Shake.addVirtualFile copy (evaluationProgram tc names)
+  results <- Shake.use Rules.EvaluateLazy copyUri
+  checked <- Shake.use Rules.SuccessfulTypeCheck copyUri
+  case (results, checked) of
+    (Just rs, Just c) | length rs >= length names ->
+      pure (Right [ (r, c) | r <- drop (length rs - length names) rs ])
+    _ -> Left <$> firstDiagnostic copyUri
+
+-- | What the checker said first about a module, an error before anything else.
+firstDiagnostic :: NormalizedUri -> Action Text
+firstDiagnostic uri = do
+  byModule <- SharedSession.diagnosticsAsAlone uri
+  let own    = [ d.fdLspDiagnostic | (u, ds) <- byModule, u == uri, d <- ds ]
+      errors = [ d | d <- own, d._severity == Just DiagnosticSeverity_Error ]
+  pure $ case errors <> own of
+    d : _ -> Text.strip d._message
+    []    -> "the copy of the file that is evaluated for this command gave no result for this export, and no diagnostic"
 
 -- | The file as @l4 batch@ prints it, less its @#EVAL@, @#ASSERT@ and the like
 -- ('filterIdeDirectives'), so that a directive of the file's own neither costs
@@ -192,12 +265,12 @@ reportFile file (errs, diags, looked) = case looked.lookedCheck of
         exports = exportsOf tc
         answers = case looked.lookedEval of
           NothingToEvaluate -> []
-          EvaluationFailed -> replicate (length (filter (isEvaluated refused) exports)) evaluationFailed
-          Evaluated results checked ->
-            let wanted = length (filter (isEvaluated refused) exports)
-            in if length results >= wanted
-                 then map (answerOf (extractConstructorFieldNames checked.entityInfo)) (drop (length results - wanted) results)
-                 else replicate wanted notEvaluated
+          Evaluated outcomes ->
+            [ either (\why -> Answer "error" [("error", val why)] True)
+                     (\ (r, c) -> answerOf (extractConstructorFieldNames c.entityInfo) r)
+                     outcome
+            | outcome <- outcomes
+            ]
         entries = walk exports answers
         walk [] _ = []
         walk (ex : rest) as
@@ -228,19 +301,12 @@ needsInput :: Answer
 needsInput = Answer "needs input" [] False
 
 notExportable :: [Text] -> Answer
-notExportable why = Answer "not exportable" [("reason", val why)] False
+notExportable why = Answer "not exportable" [("reason", val (Text.intercalate "\n" why))] False
 
 -- | An export that was due an answer and has none, which means the file's
 -- evaluation gave fewer results than the exports it was asked for.
 notEvaluated :: Answer
 notEvaluated = Answer "error" [("error", val ("the evaluation of the file gave no result for this export" :: Text))] True
-
--- | The copy of the file that is evaluated did not check or did not run. That is
--- a fault of L4's printer and not of the file, which does check.
-evaluationFailed :: Answer
-evaluationFailed = Answer "error"
-  [ ("error", val ("the file checks, but the copy of it that is evaluated for this command did not; l4 batch FILE -i rows.json -e NAME runs the same copy and says why" :: Text)) ]
-  True
 
 -- | The answer a @#EVAL@ gave, in the words of the statuses of @l4 batch@: its
 -- value is what @l4 batch@ prints under @"result"@ ('evalDirectiveResultToJsonWithFields').
@@ -298,7 +364,8 @@ entry ex ans = object $
     param p = object $
       [ ("name", val p.paramName)
       , ("type", typeOrNull p.paramType)
-      ] <> [ ("description", val d) | Just d <- [p.paramDescription] ]
+      , ("description", val (fromMaybe "" p.paramDescription))
+      ]
     typeOrNull = maybe Encoding.null_ (val . prettyTypeForDisplay)
 
 object :: [(Key.Key, Encoding.Encoding)] -> Encoding.Encoding
