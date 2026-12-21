@@ -293,8 +293,8 @@ In that case it lists each rule with the line it is defined on, because two sect
 - **A rule used for two obligations can leave the list unable to tell which of them passed an act over.**
   Each act is built for one obligation, and is listed with the reason that obligation gives.
   The list finds that obligation among the contract's own steps, and cannot when another obligation of the same rule was still waiting when the events ran out but is no longer in force, because the compound it belonged to was settled without it: an alternative of an `ROR` when another alternative was met, or a part of an `RAND` whose other part was breached, inside an `ROR` that still stands.
-  It then reads the reason from the steps at that rule.
-  When they all give the same reason, that is the one it lists.
+  It then reads the reason from the steps at that rule that name the act's party, or from all the steps at that rule when the party is not worked out yet.
+  When those steps all give the same reason, that is the one it lists.
   When they give more than one, it lists the act under **What could not be tried**, and says that no obligation took it and that it cannot tell this act's obligation from another of the same rule.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
