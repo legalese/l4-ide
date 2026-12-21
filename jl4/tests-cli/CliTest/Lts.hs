@@ -151,7 +151,7 @@ spec bin = describe "l4 lts" do
         map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 1, 1]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
-          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "`agent of` OF alice"]
+          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank"]
         [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u] ]
           `shouldBe`
             [ "the party names `borrower`, which the what-if cannot read back as a value"

@@ -221,7 +221,7 @@ spec = do
             , "Person OF \"Ada\" does repay OF 1000 now (at 0) → fulfilled"
             , "Person OF \"Alice\" does repay OF 1000 now (at 0) → fulfilled"
             , "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled"
-            , "`agent of` OF alice does repay OF 1000 now (at 0) → fulfilled"
+            , "bank does repay OF 1000 now (at 0) → fulfilled"
             ]
       forM_ (zip (take 6 txts) actors) \ (txt, actor) -> do
         txt `shouldSatisfy` has actor

@@ -347,17 +347,34 @@ positionFrom rig tr extra (topLevel, mres) = for mres \ (res, steps) -> do
 -- directive. 'Nothing' when it does not come to a number.
 evalNumber :: Rig -> Expr Resolved -> IO (Maybe Rational)
 evalNumber rig e = do
-  let MkModule a uri (MkSection sa sn saka decls) = rig.rigModule
-      m' = MkModule a uri (MkSection sa sn saka (mapMaybe strip decls <> [Directive emptyAnno (LazyEval emptyAnno e)]))
-  (_, results) <- execEvalModuleWithEnv rig.rigConfig rig.rigEntityInfo rig.rigEnv m'
+  results <- evalIn rig e
   pure case results of
     [res] | Reduction (Reduced (MkNF (ValNumber r))) <- res.result -> Just r
     _ -> Nothing
+
+-- | The results of running an expression as an @#EVAL@ in the module, beside
+-- no other directive.
+evalIn :: Rig -> Expr Resolved -> IO [EvalDirectiveResult]
+evalIn rig e = do
+  let MkModule a uri (MkSection sa sn saka decls) = rig.rigModule
+      m' = MkModule a uri (MkSection sa sn saka (mapMaybe strip decls <> [Directive emptyAnno (LazyEval emptyAnno e)]))
+  (_, results) <- execEvalModuleWithEnv rig.rigConfig rig.rigEntityInfo rig.rigEnv m'
+  pure results
   where
     strip = \ case
       Directive _ _ -> Nothing
       Section a (MkSection sa sn saka ds) -> Just (Section a (MkSection sa sn saka (mapMaybe strip ds)))
       other -> Just other
+
+-- | What the evaluator says a party is, spelled as an expression: the party
+-- expression run as an @#EVAL@ in the module, as 'evalNumber' runs a stamp.
+-- 'Nothing' when it does not come to a value this can spell.
+evalParty :: Rig -> Expr Resolved -> IO (Maybe (Expr Resolved))
+evalParty rig e = do
+  results <- evalIn rig e
+  case results of
+    [res] | Reduction (Reduced nf) <- res.result -> reifyNF nf
+    _ -> pure Nothing
 
 -- | The stamp an authored event carries, when it is a literal: the @AT@ of a
 -- @PARTY … DOES … AT n@, the argument of a @WAITUNTIL n@, or a bare number
@@ -547,12 +564,21 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- machine has not evaluated to the expression it was given in. What is left
 -- is then held to 'closedParty': a name the replay still cannot resolve gives
 -- the what-if's sentence about the party.
+--
+-- A party that is still a computation once its names are read (@`agent of`
+-- alice@) is run ('evalParty'), so that the act is listed under the party the
+-- machine will name for it, as the breach beside it does, and not under the
+-- expression. If it cannot be run to a value, the expression stands.
 partyOf :: Rig -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
 partyOf rig scope raw = case raw.roParty of
   Right v -> do
     p <- reifyValue reifyNF v
     pure (maybe (Left "the party was never forced and could not be read back") (closedParty scope raw.roEnv) p)
-  Left e -> closedParty scope raw.roEnv <$> reifyParty rig.rigEntityInfo scope raw.roEnv e
+  Left e -> do
+    p <- closedParty scope raw.roEnv <$> reifyParty rig.rigEntityInfo scope raw.roEnv e
+    case p of
+      Right expr | not (closedValue rig.rigEntityInfo expr) -> Right . fromMaybe expr <$> evalParty rig expr
+      _ -> pure p
 
 -- | How many references 'reifyParty' follows, one inside another, before it
 -- stops reading and leaves the name standing. A party handed to a rule is a

@@ -507,7 +507,7 @@
         "action": "repay OF 1000",
         "at": 0,
         "kind": "act",
-        "party": "`agent of` OF alice"
+        "party": "bank"
       }
     ],
     "events": [],
