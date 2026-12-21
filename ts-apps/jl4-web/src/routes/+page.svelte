@@ -43,7 +43,7 @@
     type Ontology,
     type SrcPos,
   } from 'jl4-client-rpc'
-  // The Model pane's view is loaded when it is first shown (Svelte Flow and all).
+  // The Data Model pane's view is loaded when it is first shown (Svelte Flow and all).
   import type { OntologyView as OntologyViewComponent } from 'l4-ladder-visualizer/ontology'
 
   import {
@@ -1027,7 +1027,7 @@
     }, 0)
   }
 
-  /** The Model button: shows the file's types and actors in the right pane, or closes it. */
+  /** The Data Model button: shows the file's types and actors in the right pane, or closes it. */
   function handleOntology() {
     if (showVisualizer && rightPaneView === 'ontology') {
       showVisualizer = false
@@ -1552,7 +1552,7 @@
           <rect x="8.5" y="15" width="7" height="6" rx="1.2" />
           <path d="M6.5 10v2.5h11V10M12 12.5V15" />
         </svg>
-        Model
+        Data Model
       </button>
     {/if}
     {#if sessionUrl}
