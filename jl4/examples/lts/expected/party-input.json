@@ -46,7 +46,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 72,
+    "line": 73,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -135,7 +135,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 75,
+    "line": 76,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -224,7 +224,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 78,
+    "line": 79,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -313,7 +313,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 81,
+    "line": 82,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -404,7 +404,7 @@
       "PARTY sam DOES deliver AT 2"
     ],
     "format": 1,
-    "line": 84,
+    "line": 85,
     "nextDeadline": {
       "at": 9,
       "whose": [
@@ -512,7 +512,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 88,
+    "line": 89,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -601,7 +601,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 91,
+    "line": 92,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -680,10 +680,17 @@
     "clock": 0,
     "contract": "`own agent repayment` OF alice",
     "deadlineNotKnown": [],
-    "discharging": [],
+    "discharging": [
+      {
+        "action": "repay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "bank"
+      }
+    ],
     "events": [],
     "format": 1,
-    "line": 94,
+    "line": 95,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -723,16 +730,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "repay OF 1000",
-          "kind": "act",
-          "party": "`agent for` OF borrower"
-        },
-        "why": "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -771,10 +769,438 @@
     "clock": 0,
     "contract": "`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank",
     "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "alice"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 98,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 1000",
+          "modal": "MUST",
+          "party": "borrower"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "borrower"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "borrower"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 1000",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 1000",
+              "party": "bank"
+            }
+          ],
+          "party": "bank",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 1000",
+              "modal": "MUST",
+              "party": "borrower"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`loan repayment` OF `the lender`, bank",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "bank"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 124,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 1000",
+          "modal": "MUST",
+          "party": "borrower"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "borrower"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "borrower"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 5",
+              "party": "Acct OF 2"
+            }
+          ],
+          "party": "Acct OF 2",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`account repayment` OF (Acct OF (1 PLUS 1))",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 5",
+        "at": 0,
+        "kind": "act",
+        "party": "Acct OF 2"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 127,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "repay OF 1",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "then": [
+          {
+            "action": "deliver",
+            "dueBy": 5,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "bank",
+            "remaining": 5
+          }
+        ]
+      },
+      {
+        "event": {
+          "action": "deliver",
+          "at": 0,
+          "kind": "act",
+          "party": "bank"
+        },
+        "then": [
+          {
+            "action": "repay 1",
+            "dueBy": 5,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "alice",
+            "remaining": 5
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 5,
+          "missed": "MUST repay 1",
+          "names": [
+            {
+              "due": 5,
+              "missed": "MUST repay 1",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 6
+        },
+        "event": {
+          "at": 6,
+          "deadline": 5,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 1",
+              "modal": "MUST",
+              "party": "a"
+            },
+            {
+              "action": "deliver",
+              "modal": "MUST",
+              "party": "b"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`both duties` OF alice, ((Deal OF alice, bank)'s buyer)",
+    "deadlineNotKnown": [],
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 97,
+    "line": 130,
+    "nextDeadline": {
+      "at": 5,
+      "whose": [
+        {
+          "action": "repay OF 1",
+          "modal": "MUST",
+          "party": "a"
+        },
+        {
+          "action": "deliver",
+          "modal": "MUST",
+          "party": "b"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 1",
+        "dueBy": 5,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "a"
+      },
+      {
+        "action": "deliver",
+        "dueBy": 5,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "b"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "a"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "b"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST repay 1000",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST repay 1000",
+              "party": "`mystery party`"
+            }
+          ],
+          "party": "`mystery party`",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 1000",
+              "modal": "MUST",
+              "party": "borrower"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`loan repayment` OF `mystery party`, bank",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 133,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -821,7 +1247,79 @@
           "kind": "act",
           "party": "borrower"
         },
-        "why": "the party names `borrower`, which the what-if cannot read back as a value"
+        "why": "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`account repayment` OF (Acct OF (1 DIVIDED BY 0))",
+    "deadlineNotKnown": [
+      {
+        "action": "repay OF 5",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 136,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "repay OF 5",
+          "kind": "act",
+          "party": "who"
+        },
+        "why": "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+      },
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        },
+        "why": "Division by zero in the operation:\nDIVIDED BY"
       }
     ]
   }

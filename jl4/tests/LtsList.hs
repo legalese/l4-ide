@@ -203,18 +203,17 @@ spec = do
         [] -> expectationFailure "no reports"
 
   describe "party-input: a party the #TRACE handed the rule" do
-    it "lists the act of each party it can read as discharging, and says in its own words why it cannot for the two it cannot" do
+    it "works the party out, lists the act under it, and says in its own words why it cannot for the two it cannot" do
       reports <- reportsOf partyInputCase
       let txts = map (renderReport False) reports
           has needle = Text.isInfixOf needle
-      length txts `shouldBe` 9
-      -- seven shapes read: each lists the act of the party as what discharges the contract
-      forM_ (take 7 txts) \ txt -> do
+      length txts `shouldBe` 14
+      -- eleven shapes: each lists the act of the party as what discharges the contract
+      forM_ (take 11 txts) \ txt -> do
         txt `shouldSatisfy` has "What would discharge it (the contract ends fulfilled):"
         txt `shouldNotSatisfy` has "What could not be tried:"
-      -- the act is by the value the input stands for, as the breach beside it
-      -- says, and not by the name of the input; the obligation keeps the
-      -- rule's own wording
+      -- the act is by the value the party is, as the breach beside it says, and
+      -- not by the name of the input; the obligation keeps the rule's own wording
       let actors =
             [ "alice does repay OF 1000 now (at 0) → fulfilled"
             , "alice does repay OF 1000 now (at 0) → fulfilled"
@@ -223,19 +222,30 @@ spec = do
             , "Person OF \"Bea\" does pay OF 100 now (at 2) → fulfilled"
             , "bank does repay OF 1000 now (at 0) → fulfilled"
             , "bank does repay OF 1000 now (at 0) → fulfilled"
+            , "bank does repay OF 1000 now (at 0) → fulfilled"
+            , "alice does repay OF 1000 now (at 0) → fulfilled"
+            , "bank does repay OF 1000 now (at 0) → fulfilled"
+            , "Acct OF 2 does repay OF 5 now (at 0) → fulfilled"
             ]
-      forM_ (zip (take 7 txts) actors) \ (txt, actor) -> do
+      forM_ (zip (take 11 txts) actors) \ (txt, actor) -> do
         txt `shouldSatisfy` has actor
         txt `shouldNotSatisfy` has "borrower does"
         txt `shouldNotSatisfy` has "buyer does"
+        txt `shouldNotSatisfy` has "who does"
       txts !! 0 `shouldSatisfy` has "borrower MUST repay OF 1000 — due by 30 (30 from now)"
       txts !! 4 `shouldSatisfy` has "buyer MUST pay OF 100 — due by 9 (7 from now)"
-      -- the two it cannot read: the list's sentence, not the evaluator's
-      forM_ (drop 7 txts) \ txt -> do
+      -- under RAND neither act discharges the contract; each moves it on, and
+      -- each is by the party the breach names
+      txts !! 11 `shouldSatisfy` has "alice does repay OF 1 now (at 0) → then:"
+      txts !! 11 `shouldSatisfy` has "bank does deliver now (at 0) → then:"
+      txts !! 11 `shouldNotSatisfy` has "What could not be tried:"
+      -- the two it cannot work out: the list's sentence, and the evaluator's message said to be the evaluator's
+      forM_ (drop 12 txts) \ txt -> do
         txt `shouldSatisfy` has "What could not be tried:"
         txt `shouldNotSatisfy` has "What would discharge it"
-      txts !! 7 `shouldSatisfy` has "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
-      txts !! 8 `shouldSatisfy` has "the party names `borrower`, which the what-if cannot read back as a value"
+      txts !! 12 `shouldSatisfy` has "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
+      txts !! 13 `shouldSatisfy` has "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
       forM_ txts \ txt -> do
         txt `shouldNotSatisfy` has "Internal error"
         txt `shouldNotSatisfy` has "is not in scope"
+        txt `shouldNotSatisfy` has "what-if"

@@ -1,10 +1,11 @@
 -- A rule can take its party as an input, and the #TRACE hands the party over.
--- `l4 lts` reads that party back to try an act by it, whichever way the #TRACE
--- wrote it: a constructor, a name for one, a record (by name or written out),
--- a function of the module applied, or the party of an obligation that follows another.
+-- `l4 lts` works the party out, as the machine does when an event arrives, to
+-- try an act by it, and lists the act under that party: whether the #TRACE
+-- wrote a constructor, a name, a record or a function applied, and whatever the
+-- rule goes on to compute from it, a conditional, a field, a function of its own.
 --
--- The last two traces are the ones the list cannot read: a function local to
--- the rule, and a conditional. It says so under "What could not be tried".
+-- The last two traces are the ones where it cannot: a party that has no written
+-- form, and a party whose evaluation fails. It says so under "What could not be tried".
 
 DECLARE Side IS ONE OF alice, bank
 DECLARE Person HAS name IS A STRING
@@ -93,5 +94,43 @@ GIVETH DEONTIC Side Action
 -- a party that is a function of an input, of the rule's own
 #TRACE (`own agent repayment` alice) AT 0 WITH
 
--- a party that is a conditional, which the list does not run
+-- a party that is a conditional, handed over as the input
 #TRACE (`loan repayment` (IF 1 EQUALS 1 THEN alice ELSE bank) bank) AT 0 WITH
+
+-- more parties, computed by the #TRACE and by the rule
+
+DECLARE Acct HAS id IS A NUMBER
+DECLARE Deal HAS seller IS A Side
+                 buyer IS A Side
+
+`the lender` MEANS IF 1 EQUALS 1 THEN bank ELSE alice
+
+ASSUME `mystery party` IS A Side
+
+GIVEN who IS A Acct
+GIVETH DEONTIC Acct Action
+`account repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN a IS A Side
+      b IS A Side
+GIVETH DEONTIC Side Action
+`both duties` MEANS
+  (PARTY a MUST repay 1 WITHIN 5) RAND (PARTY b MUST deliver WITHIN 5)
+
+-- a party that is a name for a conditional
+#TRACE (`loan repayment` `the lender` bank) AT 0 WITH
+
+-- a party that is a constructor with a computed field
+#TRACE (`account repayment` (Acct (1 PLUS 1))) AT 0 WITH
+
+-- a party that is a field read, under RAND
+#TRACE (`both duties` alice (Deal alice bank)'s buyer) AT 0 WITH
+
+-- a party that is an assumed term
+#TRACE (`loan repayment` `mystery party` bank) AT 0 WITH
+
+-- a party whose evaluation fails
+#TRACE (`account repayment` (Acct (1 DIVIDED BY 0))) AT 0 WITH

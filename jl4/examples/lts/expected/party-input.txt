@@ -1,4 +1,4 @@
-`loan repayment` OF alice, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 72)
+`loan repayment` OF alice, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 73)
   Standing: in progress.
 
   Owed now:
@@ -15,7 +15,7 @@
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`loan repayment` OF `our borrower`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 75)
+`loan repayment` OF `our borrower`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 76)
   Standing: in progress.
 
   Owed now:
@@ -32,7 +32,7 @@
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`person repayment` OF ada, bea — before anything has happened, the clock stands at 0 (the #TRACE on line 78)
+`person repayment` OF ada, bea — before anything has happened, the clock stands at 0 (the #TRACE on line 79)
   Standing: in progress.
 
   Owed now:
@@ -49,7 +49,7 @@
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`person repayment` OF (Person OF "Alice"), (Person OF "Bank") — before anything has happened, the clock stands at 0 (the #TRACE on line 81)
+`person repayment` OF (Person OF "Alice"), (Person OF "Bank") — before anything has happened, the clock stands at 0 (the #TRACE on line 82)
   Standing: in progress.
 
   Owed now:
@@ -66,7 +66,7 @@
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84)
+sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85)
     PARTY sam DOES deliver AT 2
   Standing: in progress.
 
@@ -85,7 +85,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
     at 2: Person OF "Sam" does deliver at 2; Person OF "Sam" MUST — done; on to what follows
     at 2: buyer (as written; not yet resolved) MUST — no more events; still waiting
 
-`agent repayment` OF alice — before anything has happened, the clock stands at 0 (the #TRACE on line 88)
+`agent repayment` OF alice — before anything has happened, the clock stands at 0 (the #TRACE on line 89)
   Standing: in progress.
 
   Owed now:
@@ -102,7 +102,7 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
   Steps, in order:
     at —: `agent of` OF borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`loan repayment` OF (`agent of` OF alice), bank — before anything has happened, the clock stands at 0 (the #TRACE on line 91)
+`loan repayment` OF (`agent of` OF alice), bank — before anything has happened, the clock stands at 0 (the #TRACE on line 92)
   Standing: in progress.
 
   Owed now:
@@ -119,36 +119,126 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 84
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`own agent repayment` OF alice — before anything has happened, the clock stands at 0 (the #TRACE on line 94)
+`own agent repayment` OF alice — before anything has happened, the clock stands at 0 (the #TRACE on line 95)
   Standing: in progress.
 
   Owed now:
     - `agent for` OF borrower MUST repay OF 1000 — due by 30 (30 from now)
 
+  What would discharge it (the contract ends fulfilled):
+    - bank does repay OF 1000 now (at 0) → fulfilled
+
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → bank is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
-
-  What could not be tried:
-    - `agent for` OF borrower does repay OF 1000 — the party applies `agent for`, a function local to the rule, which the what-if cannot supply
 
   Next deadline: 30 (`agent for` OF borrower: repay OF 1000)
 
   Steps, in order:
     at —: `agent for` OF borrower (as written; not yet resolved) MUST — no more events; still waiting
 
-`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank — before anything has happened, the clock stands at 0 (the #TRACE on line 97)
+`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank — before anything has happened, the clock stands at 0 (the #TRACE on line 98)
+  Standing: in progress.
+
+  Owed now:
+    - borrower MUST repay OF 1000 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - alice does repay OF 1000 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → alice is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (borrower: repay OF 1000)
+
+  Steps, in order:
+    at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`loan repayment` OF `the lender`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 124)
+  Standing: in progress.
+
+  Owed now:
+    - borrower MUST repay OF 1000 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - bank does repay OF 1000 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → bank is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (borrower: repay OF 1000)
+
+  Steps, in order:
+    at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`account repayment` OF (Acct OF (1 PLUS 1)) — before anything has happened, the clock stands at 0 (the #TRACE on line 127)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Acct OF 2 does repay OF 5 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → Acct OF 2 is in breach: MUST repay 5 was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (who: repay OF 5)
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting
+
+`both duties` OF alice, ((Deal OF alice, bank)'s buyer) — before anything has happened, the clock stands at 0 (the #TRACE on line 130)
+  Standing: in progress.
+
+  Owed now:
+    - a MUST repay OF 1 — due by 5 (5 from now)
+    - b MUST deliver — due by 5 (5 from now)
+
+  What would put someone in breach:
+    - nothing happens by 5 (the clock reaches 6) → alice is in breach: MUST repay 1 was due by 5; the clock reached 6 without it
+
+  What would move things along (neither ends nor breaches it):
+    - alice does repay OF 1 now (at 0) → then:
+          · bank MUST deliver — due by 5 (5 from now)
+    - bank does deliver now (at 0) → then:
+          · alice MUST repay 1 — due by 5 (5 from now)
+
+  Next deadline: 5 (a: repay OF 1; b: deliver)
+
+  Steps, in order:
+    at —: a (as written; not yet resolved) MUST — no more events; still waiting
+    at —: b (as written; not yet resolved) MUST — no more events; still waiting
+    at —: both parts together: not decided; both parts stay as they are
+
+`loan repayment` OF `mystery party`, bank — before anything has happened, the clock stands at 0 (the #TRACE on line 133)
   Standing: in progress.
 
   Owed now:
     - borrower MUST repay OF 1000 — due by 30 (30 from now)
 
   What would put someone in breach:
-    - nothing happens by 30 (the clock reaches 31) → alice is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
+    - nothing happens by 30 (the clock reaches 31) → `mystery party` is in breach: MUST repay 1000 was due by 30; the clock reached 31 without it
 
   What could not be tried:
-    - borrower does repay OF 1000 — the party names `borrower`, which the what-if cannot read back as a value
+    - borrower does repay OF 1000 — the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it
 
   Next deadline: 30 (borrower: repay OF 1000)
 
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`account repayment` OF (Acct OF (1 DIVIDED BY 0)) — before anything has happened, the clock stands at 0 (the #TRACE on line 136)
+  Standing: in progress.
+
+  Owed now:
+    - who MUST repay OF 5 — due within 30 from now
+
+  What could not be tried:
+    - who does repay OF 5 — the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY
+    - nothing happens by 30 (the clock reaches 31) — Division by zero in the operation:
+DIVIDED BY
+
+  Next deadline: not known here — who: repay OF 5 has a deadline this list could not work out
+
+  Steps, in order:
+    at —: who (as written; not yet resolved) MUST — no more events; still waiting

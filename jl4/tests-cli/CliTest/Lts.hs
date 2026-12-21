@@ -8,7 +8,7 @@ module CliTest.Lts (spec) where
 
 import Data.Aeson (Value (..))
 import Data.Foldable (toList)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
@@ -18,7 +18,7 @@ import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixtu
 
 obligationFixture, prohibitionFixture, partyInputFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
--- rules whose party is an input of the rule, handed over in nine shapes by the #TRACEs
+-- rules whose party is an input of the rule, handed over or worked out in fourteen shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
 prohibitionFixture = "examples" </> "lts" </> "prohibition.l4"
 -- a #TRACE whose events are all stamped by a computed date
@@ -130,32 +130,37 @@ spec bin = describe "l4 lts" do
         (field "standing" r >>= stringAt "why") `shouldSatisfy` maybe False ("the lease does not say what follows payment" `isInfixOf`)
       other -> expectationFailure ("expected an array of reports, got " <> show other)
 
-  -- A party the rule was handed as an input is read back to try an act by it.
-  -- The seven shapes it can read list the act as discharging; the two it cannot
-  -- say so in the list's own words, as text and as JSON, and never in the
-  -- evaluator's.
-  it "reads a party that is an input of the rule, and says in its own words when it cannot" do
+  -- A party the rule was handed as an input is worked out to try an act by it.
+  -- Twelve of the fourteen traces list the act under the party; the two that
+  -- cannot say so in the list's own words, as text and as JSON, and never in the
+  -- evaluator's internal error.
+  it "works out a party that is an input of the rule, and says in its own words when it cannot" do
     (code, sout, _) <- l4 ["lts", partyInputFixture]
     code `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
     sout `shouldNotSatisfy` ("is not in scope" `isInfixOf`)
-    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 7
-    sout `shouldSatisfy` ("the party names `borrower`, which the what-if cannot read back as a value" `isInfixOf`)
-    sout `shouldSatisfy` ("the party applies `agent for`, a function local to the rule, which the what-if cannot supply" `isInfixOf`)
+    sout `shouldNotSatisfy` ("what-if" `isInfixOf`)
+    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 11
+    sout `shouldSatisfy` ("the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it" `isInfixOf`)
+    sout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY" `isInfixOf`)
     (jcode, json) <- jsonRun run ["lts", "--json", partyInputFixture]
     jcode `shouldBe` ExitSuccess
     case json of
       Array reports -> do
         let rs = toList reports
-        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 0, 0]
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 1, 1]
+        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0]
+        map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0]
+        -- the trace whose party fails also has a tick that fails the same way
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
-          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank"]
-        [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u] ]
+          `shouldBe` ["alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank", "bank", "alice", "bank", "Acct OF 2"]
+        [ party | r <- rs, d <- arrayAt "advancing" r, Just ev <- [field "event" d], Just party <- [stringAt "party" ev] ]
+          `shouldBe` ["alice", "bank"]
+        [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u], "the party" `isPrefixOf` why ]
           `shouldBe`
-            [ "the party applies `agent for`, a function local to the rule, which the what-if cannot supply"
-            , "the party names `borrower`, which the what-if cannot read back as a value"
+            [ "the party is a value that cannot be written down (a function, an assumed term or an endless value), so the list cannot build an act by it"
+            , "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
             ]
       other -> expectationFailure ("expected an array, got " <> show other)
 

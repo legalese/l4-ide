@@ -364,16 +364,18 @@ bearerText = \ case
   KnownParty t    -> t
   UnforcedParty t -> t
 
--- | Who does an act the what-if tried. The obligation is listed by its bearer
--- as the rule wrote it (@borrower MUST repay@), which is the input's name when
--- the machine has not forced the party. The act is by the VALUE that input
--- stands for, which the what-if has read back to build the act ('partyOf'):
--- @alice does repay@, as the breach beside it says @alice@. When no act could
--- be built there is no value to name, and the line keeps the rule's wording.
+-- | Who does an act the list tried. The obligation is listed by its bearer as
+-- the rule wrote it (@borrower MUST repay@), which is the input's name when the
+-- machine has not forced the party. The act is by the VALUE that party is,
+-- which the list worked out to build the act ('partyOf'): @alice does repay@,
+-- as the breach beside it says @alice@. That holds whether or not the act could
+-- then be built, for the party is kept on the candidate ('cdParty'). When the
+-- party could not be worked out there is no value to name, and the line keeps
+-- the rule's wording.
 actorText :: Outcome -> LiveNorm -> Text
-actorText o n = case (n.lnBearer, o.ocCandidate.cdHypothetical) of
-  (UnforcedParty _, Right Act {hyParty = p}) -> prettyLayout p
-  _                                          -> bearerText n.lnBearer
+actorText o n = case (n.lnBearer, o.ocCandidate.cdParty) of
+  (UnforcedParty _, Just p) -> prettyLayout p
+  _                         -> bearerText n.lnBearer
 
 -- | The hypothetical, in words: who does what, or time passing. An act the
 -- what-if refused is still named as far as the residual could instantiate it
