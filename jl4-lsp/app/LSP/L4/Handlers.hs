@@ -605,7 +605,7 @@ handlers evalConfig slots proofs recorder =
                           Nothing -> (Nothing, SymbolKind_Variable)
                           Just ty ->
                             let tyText = prettyLayout ty
-                            in (Just tyText, typeToSymbolKind tyText)
+                            in (Just tyText, typeToSymbolKind ty)
                     in [ mkSymbol (nameToText (getOriginal n)) detail kind lspRange selRange ]
                   Nothing -> []
 
@@ -679,19 +679,24 @@ handlers evalConfig slots proofs recorder =
                     Nothing -> (Nothing, SymbolKind_Variable)
                     Just ty ->
                       let tyText = prettyLayout ty
-                      in (Just tyText, typeToSymbolKind tyText)
+                      in (Just tyText, typeToSymbolKind ty)
               in mkSymbol paramName detail kind parentRange selRange
 
-            typeToSymbolKind :: Text -> SymbolKind
-            typeToSymbolKind tyText
-              | tyText == "BOOLEAN"                       = SymbolKind_Boolean
-              | tyText `elem` ["NUMBER", "INTEGER"]       = SymbolKind_Number
-              | tyText `elem` ["STRING", "TEXT"]           = SymbolKind_String
-              | "LIST" `Text.isPrefixOf` tyText           = SymbolKind_Array
-              | Just inner <- Text.stripPrefix "MAYBE OF " tyText = typeToSymbolKind inner
-              | Just inner <- Text.stripPrefix "MAYBE " tyText = typeToSymbolKind inner
-              | "FUNCTION" `Text.isPrefixOf` tyText        = SymbolKind_Field
-              | otherwise                                 = SymbolKind_TypeParameter
+            -- | The outline's icon for an input or an assumed term, from its type:
+            -- a MAYBE has the icon of what it may hold, as the type is written
+            -- either way, @MAYBE (LIST OF NUMBER)@ and @MAYBE LIST OF NUMBER@.
+            typeToSymbolKind :: Type' Resolved -> SymbolKind
+            typeToSymbolKind = \case
+              TyApp _ n []
+                | getUnique n == booleanUnique -> SymbolKind_Boolean
+                | getUnique n == numberUnique  -> SymbolKind_Number
+                | getUnique n == stringUnique  -> SymbolKind_String
+              TyApp _ n _
+                | getUnique n == listUnique    -> SymbolKind_Array
+              TyApp _ n [inner]
+                | getUnique n == maybeUnique   -> typeToSymbolKind inner
+              Fun {}                           -> SymbolKind_Field
+              _                                -> SymbolKind_TypeParameter
 
             localDeclToSymbol :: NormalizedUri -> Substitution -> EntityInfo -> LSP.Range -> LocalDecl Resolved -> [DocumentSymbol]
             localDeclToSymbol moduleNuri subst entInfo parentRange = \case
