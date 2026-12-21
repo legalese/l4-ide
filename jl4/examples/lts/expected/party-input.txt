@@ -323,3 +323,37 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
 
   Steps, in order:
     at —: IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank (as written; not yet resolved) MUST — no more events; still waiting
+
+`deadline in the party` OF alice, 7 — before anything has happened, the clock stands at 0 (the #TRACE on line 228)
+  Standing: in progress.
+
+  Owed now:
+    - IF (grace GREATER THAN 5) THEN bank ELSE borrower MUST repay OF 5 — due by 7 (7 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - bank does repay OF 5 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → bank is in breach: MUST repay 5 was due by 7; the clock reached 8 without it
+
+  Next deadline: 7 (IF (grace GREATER THAN 5) THEN bank ELSE borrower: repay OF 5)
+
+  Steps, in order:
+    at —: IF (grace GREATER THAN 5) THEN bank ELSE borrower (as written; not yet resolved) MUST — no more events; still waiting
+
+`deadline only` OF alice, 7 — before anything has happened, the clock stands at 0 (the #TRACE on line 231)
+  Standing: in progress.
+
+  Owed now:
+    - borrower MUST repay OF 5 — due within grace from now
+
+  What would discharge it (the contract ends fulfilled):
+    - alice does repay OF 5 now (at 0) → fulfilled
+
+  What could not be tried:
+    - time runs out on borrower MUST repay 5 — the WITHIN was never evaluated and is not a literal, so its deadline is not known here
+
+  Next deadline: not known here — borrower: repay OF 5 has a deadline this list could not work out
+
+  Steps, in order:
+    at —: borrower (as written; not yet resolved) MUST — no more events; still waiting

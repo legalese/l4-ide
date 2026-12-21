@@ -206,3 +206,26 @@ GIVETH DEONTIC Side Action
   WITHIN 30
 
 #TRACE `dated repayment` AT 0 WITH
+
+-- a party that reads the input that also sets the deadline, which the list then knows
+
+GIVEN borrower IS A Side
+      grace IS A NUMBER
+GIVETH DEONTIC Side Action
+`deadline in the party` MEANS
+  PARTY (IF grace > 5 THEN bank ELSE borrower)
+  MUST repay 5
+  WITHIN grace
+
+GIVEN borrower IS A Side
+      grace IS A NUMBER
+GIVETH DEONTIC Side Action
+`deadline only` MEANS
+  PARTY borrower
+  MUST repay 5
+  WITHIN grace
+
+#TRACE (`deadline in the party` alice 7) AT 0 WITH
+
+-- and the same rule without the party reading it, where the deadline is not known yet
+#TRACE (`deadline only` alice 7) AT 0 WITH

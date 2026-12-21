@@ -141,7 +141,7 @@ spec bin = describe "l4 lts" do
     sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
     sout `shouldNotSatisfy` ("is not in scope" `isInfixOf`)
     sout `shouldNotSatisfy` ("what-if" `isInfixOf`)
-    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 13
+    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 15
     sout `shouldSatisfy` ("the party is an assumed term, which stands for no value, so the list cannot build an act by it" `isInfixOf`)
     sout `shouldSatisfy` ("the party is a function, so the list cannot build an act by it" `isInfixOf`)
     sout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY" `isInfixOf`)
@@ -150,15 +150,15 @@ spec bin = describe "l4 lts" do
     case json of
       Array reports -> do
         let rs = toList reports
-        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1]
-        map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
+        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1]
+        map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         -- an untried tick is counted as well as an untried act
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0]
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
           `shouldBe`
             [ "alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank", "bank", "alice", "bank", "Acct OF 2"
-            , "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)", "alice" ]
+            , "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)", "alice", "bank", "alice" ]
         [ party | r <- rs, d <- arrayAt "advancing" r, Just ev <- [field "event" d], Just party <- [stringAt "party" ev] ]
           `shouldBe` ["alice", "bank"]
         [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u], "the party" `isPrefixOf` why ]

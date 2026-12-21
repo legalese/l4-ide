@@ -320,8 +320,11 @@ placementLine confirmed actions clock = \ case
   where
     dueWords n known = case (n.lnDue, known) of
       (NoDeadline, _)                 -> ["— no deadline"]
-      -- an unevaluated WITHIN counts from now
-      (UnforcedDeadline t, Just d)    -> ["— " <> untilWord n.lnModal <> " " <> prettyRatio d <> " (" <> t <> " from now)"]
+      -- a WITHIN that is still the expression the rule wrote, but whose value
+      -- is known, is said as a number of units from now, as a countdown is:
+      -- whether the machine worked it out or the list did, and not as the
+      -- expression, which would put a name beside a number
+      (UnforcedDeadline _, Just d)    -> ["— " <> untilWord n.lnModal <> " " <> prettyRatio d <> maybe "" (\ c -> " (" <> prettyRatio (d - c) <> " from now)") clock]
       (UnforcedDeadline t, Nothing)   -> ["— " <> forWord n.lnModal <> " " <> t <> " from now"]
       (Remaining r, _)
         | Just c <- clock             -> ["— " <> untilWord n.lnModal <> " " <> prettyRatio (c + r) <> " (" <> prettyRatio r <> " from now)"]

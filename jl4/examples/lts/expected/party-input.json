@@ -1751,5 +1751,163 @@
       }
     ],
     "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST repay 5",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST repay 5",
+              "party": "bank"
+            }
+          ],
+          "party": "bank",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "IF (grace GREATER THAN 5) THEN bank ELSE borrower"
+            }
+          ]
+        }
+      }
+    ],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`deadline in the party` OF alice, 7",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repay OF 5",
+        "at": 0,
+        "kind": "act",
+        "party": "bank"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 228,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "repay OF 5",
+          "modal": "MUST",
+          "party": "IF (grace GREATER THAN 5) THEN bank ELSE borrower"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueBy": 7,
+        "dueWithin": "grace",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "IF (grace GREATER THAN 5) THEN bank ELSE borrower"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "IF (grace GREATER THAN 5) THEN bank ELSE borrower"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "breachingUnreduced": [],
+    "clock": 0,
+    "contract": "`deadline only` OF alice, 7",
+    "deadlineNotKnown": [
+      {
+        "action": "repay OF 5",
+        "modal": "MUST",
+        "party": "borrower"
+      }
+    ],
+    "discharging": [
+      {
+        "action": "repay OF 5",
+        "at": 0,
+        "kind": "act",
+        "party": "alice"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 231,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "repay OF 5",
+        "dueWithin": "grace",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "borrower"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "borrower"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "kind": "noTick",
+          "whose": [
+            {
+              "action": "repay 5",
+              "modal": "MUST",
+              "party": "borrower"
+            }
+          ]
+        },
+        "why": "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
+      }
+    ]
   }
 ]
