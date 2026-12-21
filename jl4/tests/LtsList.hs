@@ -30,6 +30,10 @@
 --   are written at one place, and two of the parties print alike. An act that
 --   the contract passes over is listed with the reason of the obligation it was
 --   built for.
+-- * @declared-breach@ is a breach the rule declares (@LEST BREACH@), naming a
+--   party, or none, or giving a reason, inside an @ROR@ that stands, beside
+--   obligations of another rule whose conditions do not hold. The act of each
+--   is passed over for its condition.
 --
 -- Two properties over all of them. The step log changes no result: the machine
 -- is run over every file of the corpus and of the documentation that holds a
@@ -93,6 +97,7 @@ cases =
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4")
   , partyInputCase
   , sharedRuleCase
+  , declaredBreachCase
   ]
 
 -- | Rules whose party is an input of the rule, handed over by each @#TRACE@.

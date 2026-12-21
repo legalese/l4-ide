@@ -136,7 +136,9 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep
+  ( BreachSummary (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..)
+  , NamedParty (..), NormKey (..), StepOutcome (..) )
 import L4.EvaluateLazy.Exceptions (maximumStackSize)
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
 import L4.Lts.Marking
@@ -762,9 +764,8 @@ data PassOver
   | WrongAct       -- ^ not the act awaited
   | WrongParty
     -- ^ not this party's to do. An act is built with its own obligation's
-    -- party, so this is only reached by a candidate whose own step the steps do
-    -- not single out, when the steps it chooses among all say so
-    -- ('confirmAct')
+    -- party, so 'confirmAct' gives no 'PassedOver' this reason: a step that says
+    -- so makes the act 'Untried'
   | NoTaker
     -- ^ no step carried a pass-over reason at all: the log records no
     -- obligation matching, expiring or passing over this act. Listed, so that
@@ -882,8 +883,9 @@ confirmAct kind norm steps verdict = case (kind, verdict) of
           reasonsOf = nub . mapMaybe passOverReason
       in case filter (not . null) [reasonsOf own, reasonsOf (map snd atSite), reasonsOf steps] of
            []          -> PassedOver NoTaker
-           ([why] : _) -> PassedOver why
-           _           -> Untried cannotTell
+           ([WrongParty] : _) -> Untried partyNotTaken
+           ([why] : _)        -> PassedOver why
+           _                  -> Untried cannotTell
 
 -- | What is known of an act that was not taken, when the steps at its rule give
 -- more than one reason and do not say which is its own obligation's.
@@ -1037,15 +1039,29 @@ newSteps before = go (Map.fromListWith (+) [ (sameStep s, 1 :: Int) | s <- befor
       _              -> s : go had ss
 
 -- | A step without the texts the log peeks at: the event's action and party,
--- and the norm's bearer. The log never forces what it prints, so each says how
--- much had been evaluated when the step was logged, which differs between a
--- run and a longer run of the same trace. The place of the obligation, its
--- activation, its modal, the stamp, the clock and the outcome stay.
+-- the norm's bearer, and the party that a breach in the outcome names (blamed,
+-- missed by, or declared). The log never forces what it prints, so each says
+-- how much had been evaluated when the step was logged, which differs between
+-- a run and a longer run of the same trace; a party that is a record prints its
+-- fields as references into the heap even when they are forced. The place of
+-- the obligation, its activation, its modal, the stamp, the clock and the rest
+-- of the outcome stay: that a declared breach named a party stays too, as
+-- 'PartyNamed' against 'NobodyNamed'.
 sameStep :: DeonticStep -> DeonticStep
 sameStep s = s
   { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing}) <$> s.dsEvent
   , dsNorm = (\ k -> k {nkBearer = Nothing, nkBearerName = Nothing}) <$> s.dsNorm
+  , dsOutcome = case s.dsOutcome of
+      Breached b -> Breached (unnamed b)
+      Joined c n -> Joined c (n {jnResult = case n.jnResult of { JoinBreached b -> JoinBreached (unnamed b); r -> r }})
+      o          -> o
   }
+  where
+    unnamed b = b {bsBlame = Nothing, bsBlameName = Nothing, bsFailures = map failure b.bsFailures}
+    failure = \ case
+      MissedSummary _ what deadline -> MissedSummary Nothing what deadline
+      DeclaredSummary (PartyNamed _) why -> DeclaredSummary (PartyNamed Nothing) why
+      declared@(DeclaredSummary NobodyNamed _) -> declared
 
 classify :: EvalDirectiveResult -> Verdict
 classify res = case res.result of

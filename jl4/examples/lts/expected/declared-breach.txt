@@ -1,0 +1,159 @@
+(guarded OF (Person OF "alice", 1), 3) RAND ((late OF (Person OF "bob", 2)) ROR (guarded OF (Person OF "carol", 3), 5)) — after 2 events, the clock stands at 2 (the #TRACE on line 32)
+    PARTY Person OF "erin", 4 DOES sign AT 0
+    PARTY Person OF "erin", 4 DOES sign AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
+    - no longer available (this alternative was lost; the contract stands): Person OF "bob", 2 is in breach
+    - Person OF "carol", 3 MUST pay OF 7 — due by 10 (8 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - Person OF "alice", 1 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+    - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (Person OF "alice", 1: pay OF 7; Person OF "carol", 3: pay OF 7)
+
+  Steps, in order:
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 0: Person OF …, … does sign at 2; Person OF …, … MUST — deadline 1 passed without the act; on to the fallback
+    at —: BREACH declared by Person OF …, …
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: both parts together: kept as two parts, not combined into one
+
+((late OF (Person OF "bob", 2)) ROR (guarded OF (Person OF "carol", 3), 5)) RAND (guarded OF (Person OF "alice", 1), 3) — after 2 events, the clock stands at 2 (the #TRACE on line 37)
+    PARTY Person OF "erin", 4 DOES sign AT 0
+    PARTY Person OF "erin", 4 DOES sign AT 2
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Person OF "bob", 2 is in breach
+    - Person OF "carol", 3 MUST pay OF 7 — due by 10 (8 from now)
+    - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+    - Person OF "alice", 1 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (Person OF "carol", 3: pay OF 7; Person OF "alice", 1: pay OF 7)
+
+  Steps, in order:
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 0: someone does sign at 2; Person OF …, … MUST — deadline 1 passed without the act; on to the fallback
+    at —: BREACH declared by Person OF …, …
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+(guarded OF (Person OF "alice", 1), 3) RAND ((`late bare` OF (Person OF "bob", 2)) ROR (guarded OF (Person OF "carol", 3), 5)) — after 2 events, the clock stands at 2 (the #TRACE on line 42)
+    PARTY Person OF "erin", 4 DOES sign AT 0
+    PARTY Person OF "erin", 4 DOES sign AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
+    - no longer available (this alternative was lost; the contract stands): the contract is in breach (no party is named)
+    - Person OF "carol", 3 MUST pay OF 7 — due by 10 (8 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - Person OF "alice", 1 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+    - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (Person OF "alice", 1: pay OF 7; Person OF "carol", 3: pay OF 7)
+
+  Steps, in order:
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 0: Person OF …, … does sign at 2; Person OF …, … MUST — deadline 1 passed without the act; on to the fallback
+    at —: BREACH declared
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: both parts together: kept as two parts, not combined into one
+
+(guarded OF (Person OF "alice", 1), 3) RAND ((`late because` OF (Person OF "bob", 2)) ROR (guarded OF (Person OF "carol", 3), 5)) — after 2 events, the clock stands at 2 (the #TRACE on line 47)
+    PARTY Person OF "erin", 4 DOES sign AT 0
+    PARTY Person OF "erin", 4 DOES sign AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
+    - no longer available (this alternative was lost; the contract stands): the contract is in breach (no party is named) — "late"
+    - Person OF "carol", 3 MUST pay OF 7 — due by 10 (8 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - Person OF "alice", 1 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+    - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (Person OF "alice", 1: pay OF 7; Person OF "carol", 3: pay OF 7)
+
+  Steps, in order:
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 0: Person OF …, … does sign at 2; Person OF …, … MUST — deadline 1 passed without the act; on to the fallback
+    at —: BREACH declared
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: both parts together: kept as two parts, not combined into one
+
+(guarded OF (Person OF "alice", 1), 3) RAND ((late OF (Person OF "bob", 2)) ROR (guarded OF (Person OF "carol", 3), 5)) — after 2 events, the clock stands at 2 (the #TRACE on line 52)
+    PARTY Person OF "bob", 4 DOES sign AT 0
+    PARTY Person OF "bob", 4 DOES sign AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
+    - no longer available (this alternative was lost; the contract stands): Person OF "bob", 2 is in breach
+    - Person OF "carol", 3 MUST pay OF 7 — due by 10 (8 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+
+  What the contract would pass over (nothing changes):
+    - Person OF "alice", 1 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+    - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (Person OF "alice", 1: pay OF 7; Person OF "carol", 3: pay OF 7)
+
+  Steps, in order:
+    at 0: Person OF …, … does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at 0: Person OF "bob", 4 does sign at 0; Person OF "bob", 2 MUST — not this party's event; passed over
+    at 0: Person OF …, … does sign at 2; Person OF "bob", 2 MUST — deadline 1 passed without the act; on to the fallback
+    at —: BREACH declared by Person OF "bob", 2
+    at 0: Person OF "bob", 4 does sign at 0; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … does sign at 2; Person OF …, … MUST — not this party's event; passed over
+    at 2: Person OF …, … MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: both parts together: kept as two parts, not combined into one
