@@ -14,8 +14,9 @@ import qualified Data.Text as Text
 import qualified Data.Map.Strict as Map
 
 import L4.FunctionSchema (Parameter (..), Parameters (..))
-import Compatibility (FnIface (..), detectBreakingChanges)
+import Compatibility (FnIface (..), detectBreakingChanges, ifaceFromSummary)
 import ControlPlane (nextDeploymentVersion, parseVersionCounts)
+import Types (FunctionSummary (..))
 
 ------------------------------------------------------------------------
 -- Builders
@@ -323,6 +324,50 @@ spec = describe "Compatibility.detectBreakingChanges" do
       let old = fn "f" (ps [] []) "A" (Just (objP [("x", prim "number")] ["x"]))
           new = fn "f" (ps [] []) "B" (Just (objP [] []))
       changes [old] [new] `shouldBe` ["f return type changed from A to B"]
+
+  -- A function's return type is compared as the text 'prettyTypeForDisplay'
+  -- wrote. A deployment recorded by an earlier version holds the text as that
+  -- version wrote it, which left a type argument that has arguments of its own
+  -- without brackets, and the incoming bundle's text has them. The same type is
+  -- not a change.
+  describe "a return type recorded before its type arguments were bracketed" do
+    let recorded text = ifaceFromSummary (FunctionSummary "total" "" (ps [] []) text Nothing Nothing Nothing)
+        incoming text = fn "total" (ps [] []) text Nothing
+        same old new = shouldBeCompatible [recorded old] [incoming new]
+    it "is the type it was, written with brackets" do
+      same "LIST OF LIST OF NUMBER" "LIST OF (LIST OF NUMBER)"
+      same "MAYBE OF LIST OF NUMBER" "MAYBE OF (LIST OF NUMBER)"
+      same "MAYBE OF MAYBE OF LIST OF NUMBER" "MAYBE OF (MAYBE OF (LIST OF NUMBER))"
+      same "EITHER OF LIST OF STRING, MAYBE OF NUMBER" "EITHER OF (LIST OF STRING), (MAYBE OF NUMBER)"
+      same "FUNCTION FROM LIST OF LIST OF NUMBER TO NUMBER" "FUNCTION FROM LIST OF (LIST OF NUMBER) TO NUMBER"
+    it "is the type it was, with no brackets to write" do
+      same "LIST OF NUMBER" "LIST OF NUMBER"
+      same "MAYBE OF NUMBER" "MAYBE OF NUMBER"
+    it "is the type it was, recorded with the brackets" do
+      shouldBeCompatible
+        [fn "total" (ps [] []) "LIST OF (LIST OF NUMBER)" Nothing]
+        [incoming "LIST OF (LIST OF NUMBER)"]
+    it "is a change when the type is another type" do
+      changes [recorded "LIST OF LIST OF NUMBER"] [incoming "LIST OF (LIST OF STRING)"]
+        `shouldBe` ["total return type changed from LIST OF LIST OF NUMBER to LIST OF (LIST OF STRING)"]
+      changes [recorded "LIST OF LIST OF NUMBER"] [incoming "LIST OF NUMBER"]
+        `shouldBe` ["total return type changed from LIST OF LIST OF NUMBER to LIST OF NUMBER"]
+      changes [recorded "MAYBE OF LIST OF NUMBER"] [incoming "LIST OF (MAYBE OF NUMBER)"]
+        `shouldBe` ["total return type changed from MAYBE OF LIST OF NUMBER to LIST OF (MAYBE OF NUMBER)"]
+      changes [recorded "LIST OF (LIST OF NUMBER)"] [incoming "LIST OF NUMBER"]
+        `shouldBe` ["total return type changed from LIST OF (LIST OF NUMBER) to LIST OF NUMBER"]
+    it "keeps a bracket that is part of a quoted name" do
+      shouldBeCompatible
+        [recorded "LIST OF `Person (adult)`"]
+        [incoming "LIST OF `Person (adult)`"]
+      changes [recorded "LIST OF `Person (adult)`"] [incoming "LIST OF `Person (child)`"]
+        `shouldBe` ["total return type changed from LIST OF `Person (adult)` to LIST OF `Person (child)`"]
+    it "still compares the structured return value of a type that is the same" do
+      let schema fields = Just (objP [(f, prim "number") | f <- fields] fields)
+      changes
+        [FnIface "total" (ps [] []) "LIST OF LIST OF NUMBER" (schema ["a", "b"])]
+        [FnIface "total" (ps [] []) "LIST OF (LIST OF NUMBER)" (schema ["a"])]
+        `shouldBe` ["total return value b no longer returned"]
 
   -- The deployment version is stored as a single MAJOR.BREAKING.RUNNING
   -- string and bumped by string-editing it on each deploy (no separate
