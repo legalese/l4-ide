@@ -361,10 +361,41 @@ data ReadSites = MkReadSites
   , rsDatedOpen  :: !(Set SrcRange)
     -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
     -- operand is not a literal number, which may be a date
+  , rsAmbiguous  :: !(Set Unique)
+    -- ^ the top-level terms (rules, constants, constructors, fields: not
+    -- types, not inputs or locals) of the module and of the modules it imports
+    -- that another is spelled like (two sections each with a rule of one
+    -- name): the printed residual cannot tell them apart, so the state key says
+    -- which (legalese/l4-ide#1167)
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
   }
+
+-- | What a module defines at its top level that a residual can print in place
+-- of another: rules with their @AKA@ names, constants, constructors and fields,
+-- in every section. The inputs and locals of a rule are not among them (a local
+-- in a residual is bound by the run and the key holds what it is bound to), and
+-- neither are the names of types, which a residual does not print as a term: a
+-- record type and its constructor are spelled alike without being confused
+-- (legalese/l4-ide#1167).
+topTermNames :: Module Resolved -> [Resolved]
+topTermNames (MkModule _ _ section) = inSection section
+  where
+    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
+    inDecl = \ case
+      Decide _ (MkDecide _ _ (MkAppForm _ name _ aka) _) -> name : aliases aka
+      Assume _ (MkAssume _ _ (MkAppForm _ name _ aka) _ _) -> name : aliases aka
+      Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
+      Section _ s -> inSection s
+      _ -> []
+    -- a rule's @AKA@ names are names of it too, and a residual prints the one
+    -- the call was written with
+    aliases = maybe [] \ (MkAka _ names) -> names
+    inType = \ case
+      RecordDecl _ con fields -> maybeToList con <> [ n | MkTypedName _ n _ _ _ <- fields ]
+      EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
+      _ -> []
 
 -- | The read sites of the module explored and of the modules it imports.
 -- A ledger-reading constant is keyed by its kept answer wherever it is
@@ -389,9 +420,12 @@ readSitesOf main imported = MkReadSites
       [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
+  , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
+    spelt = Map.fromListWith Set.union
+      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor
@@ -986,8 +1020,18 @@ stateKey ex pos = do
   -- a breached position still holds what it waits on, and what those obligations
   -- go on to do
   pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
-    raw -> snd <$> reifyResidual pos.posReplayScope
-      (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+    raw -> do
+      (_, parts') <- reifyResidual pos.posReplayScope
+        (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+      -- the waiting line prints who, the action's pattern and when, and nothing
+      -- of what the obligation goes on to do, nor of the guard its action is
+      -- provided on (legalese/l4-ide#1168). They are printed as written: what
+      -- the names in them stand for is in 'parts'', and a local the replay
+      -- worked out in one position and not in the other would otherwise make
+      -- two states of two positions that mean the same
+      let continuation =
+            [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
+      pure (parts' <> continuation)
   (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
@@ -1017,7 +1061,7 @@ stateKey ex pos = do
       ValQuantified{} -> contract
       _               -> do
         (t, literal) <- valueText v
-        pure (t, literal, [ RootValue v | not literal ])
+        pure (t, literal, [ RootValue v ])
       where
         contract = pure (prettyLayout v, True, [RootValue v])
 
@@ -1028,6 +1072,7 @@ keyMeanings ex pos = meanings scope
   where
     scope = MkScope
       { scTopLevel = pos.posReplayScope
+      , scAmbiguous = ex.exSites.rsAmbiguous
       , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
 
 -- | The state key as text: two positions with the same text are one state.
@@ -1179,13 +1224,15 @@ reifyResidual scope = \ case
   ValQuantified env d -> first (ValQuantified env) <$> inside env d
   other -> pure (other, [])
   where
+    -- the names of the expression as written, not as read back: a number a
+    -- name stands for is read back through a Double (legalese/l4-ide#1169)
     expr env e = do
       e' <- reifyLocals scope env e
-      pure (e', [RootExpr env e'])
+      pure (e', [RootExpr env e])
     inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
-      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
+      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x))
     side env = \ case
       Left e  -> first Left <$> expr env e
       Right x -> first Right <$> reifyResidual scope x
@@ -1231,13 +1278,15 @@ projectLedger sites store = do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
             marked = if skipped store prov then stamped <> " (dropped)" else stamped
-        pure (marked, ok, [ RootValue v | not ok ])
+        -- every value is held as the evaluator holds it, and not only as it
+        -- prints: a number with no finite decimal prints through a Double
+        pure (marked, ok, [ RootValue v ])
       pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = [ t | (t, _, _) <- texts ]}
-                  , [ ps | (_, False, ps) <- texts ] ))
+                  , (length [ () | (_, False, _) <- texts ], concat [ ps | (_, _, ps) <- texts ]) ))
   pure ( [ c | Right (c, _) <- kept ]
        , [ d | Left d <- kept ]
-       , sum [ length ps | Right (_, ps) <- kept ]
-       , concat [ concat ps | Right (_, ps) <- kept ] )
+       , sum [ n | Right (_, (n, _)) <- kept ]
+       , concat [ ps | Right (_, (_, ps)) <- kept ] )
   where
     lastOf xs = case reverse xs of
       (x : _) -> [x]
@@ -1601,6 +1650,10 @@ tiesOf inRange fixeds sums = nubOrd [ x | f <- fixeds, y <- sums, let x = f - y,
 -- and which of several such it is), with an instant it holds.
 data Held = MkHeld
   { heldNorm :: !LiveNorm
+  , heldIx   :: !Int
+    -- ^ the obligation's place among the position's live obligations
+    -- ('obligationsOf'): what tells the act's own obligation from a second
+    -- use of its rule, which 'sameNorm' does not
   , heldNth  :: !Int
   , heldKind :: !HeldKind
   , heldAt   :: !Rational
@@ -1608,6 +1661,19 @@ data Held = MkHeld
 
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
+
+-- | The thresholds a position holds without one obligation's (its place @ix@,
+-- its rendering @own@), numbered as its successors number theirs: 'heldNth'
+-- counts every live obligation before it that renders alike, and the one left
+-- out is no longer among them, so a later one that renders as it does is one
+-- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
+-- and @heldNth 0@ in every successor, so it is never found to be "left where it
+-- was". It is taken from the number 'thresholdsOf' gave and not counted again
+-- here, because that counts obligations that hold no threshold too.
+withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
+withoutObligation ix own held =
+  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
+  | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1634,12 +1700,23 @@ thresholdsOf ex pos = do
   let norms = [ renderLive pos.posContext raw | (raw, _) <- deadlines ]
       nth i n = length [ () | n' <- take i norms, sameNorm n' n ]
   pure
-    [ MkHeld {heldNorm = n, heldNth = nth i n, heldKind = kind, heldAt = at}
+    [ MkHeld {heldNorm = n, heldIx = i, heldNth = nth i n, heldKind = kind, heldAt = at}
     | (i, n, (_, due), open) <- zip4' [0 :: Int ..] norms deadlines (openings <> repeat Nothing)
     , (kind, Just (Right at)) <- [(HeldDeadline, due), (HeldOpening, open)] ]
   where
     zip4' (a : as) (b : bs) (c' : cs) (d : ds) = (a, b, c', d) : zip4' as bs cs ds
     zip4' _ _ _ _ = []
+
+-- | The thresholds of the second list that none of the first accounts for: each
+-- of the first matches at most one, by place, bearer, kind and instant.
+unaccountedFor :: [Held] -> [Held] -> [Held]
+unaccountedFor = go
+  where
+    go _ [] = []
+    go bs (h : hs) = case break (matches h) bs of
+      (pre, _ : post) -> go (pre <> post) hs
+      (_, []) -> h : go bs hs
+    matches h b = b.heldKind == h.heldKind && b.heldAt == h.heldAt && sameNorm b.heldNorm h.heldNorm
 
 -- | From the instants an act was tried at and what each position it led to
 -- holds: the offsets by which it starts deadlines (they moved with the
@@ -2337,20 +2414,24 @@ expand ex node = do
       pos = node.ndPos
   cands <- candidatesWith ex.exClosed rig tr pos
   deadlines <- liveDeadlines ex pos
-  -- each candidate's obligation, found again by the 'LiveNorm' the what-if
-  -- rendered it to from the very same residual ('candidatesWith')
+  -- every live obligation, in the order the what-if made its candidates from
+  -- them ('candidatesWith'): an act's candidate carries its obligation's place
+  -- in this list, and the 'LiveNorm' is only a check on it
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
       -- Two uses of one rule render to one LiveNorm (one place in the source, one
-      -- bearer as written), so the obligation of the n-th candidate that renders to
-      -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
-      -- the second party the first party's acts (legalese/l4-ide#1170). It is
-      -- returned with its place in 'lives': what is left out of the act's own
-      -- "others" is that obligation, and not every one that renders as it does
-      rawFor i live =
-        let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
-        in listToMaybe (drop before [ (ix, r) | (ix, (l, r)) <- zip [0 :: Int ..] lives, l == live ])
+      -- bearer as written), so an obligation is not found again by its LiveNorm:
+      -- a lookup by it gave the second party the first party's acts
+      -- (legalese/l4-ide#1170). The candidate carries the place of its obligation
+      -- among the live ones, which is the place in 'lives'; the rendering is only
+      -- checked, so that a mismatch is named, and never pairs the wrong
+      -- obligation. The place is returned with the obligation: what is left out
+      -- of the act's own "others" is that obligation, and not every one that
+      -- renders as it does
+      rawFor cand live = case cand.cdObligation of
+        Just ix | ((l, r) : _) <- drop ix lives, l == live -> Just (ix, r)
+        _ -> Nothing
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2401,7 +2482,14 @@ expand ex node = do
       tickRecord label d t pos' = do
         before <- thresholdsOf ex pos
         after <- thresholdsOf ex pos'
-        let new = [ h | h <- after, h.heldKind == HeldDeadline, not (any (sameHeld h) before) ]
+        -- a deadline that was running before the tick keeps its instant across it, so
+        -- one at the same place at ANOTHER instant is a use armed by the lapse (a rule
+        -- that comes back on a miss, or a second use of a rule), not the one that
+        -- lapsed. Each deadline before the tick accounts for at most one after it, by
+        -- place, bearer, kind and instant; 'heldNth' is not looked at, because a later
+        -- use that ran across the tick is numbered from 0 once an earlier use lapses
+        -- (legalese/l4-ide#1194)
+        let new = unaccountedFor before [ h | h <- after, h.heldKind == HeldDeadline ]
             anchoredH h = case h.heldNorm.lnDue of
               UnforcedDeadline _ (Just _) -> True
               _                           -> False
@@ -2435,7 +2523,7 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case rawFor i live of
+    ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
       Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw
@@ -2522,7 +2610,13 @@ windowOf ex node pos label ownIx lives own = do
         _              -> Nothing
     , wnFixed = [ d | (_, Just (Right d)) <- others ] <> opens
     , wnOtherOpens = filter (> c) opens
-    , wnHeld = held
+    -- what the position holds, without the act's own obligation: the act
+    -- discharges it, and a second use of its rule that the act arms at the same
+    -- place and instant is not the same deadline left where it was
+    -- (legalese/l4-ide#1194)
+    , wnHeld = case drop ownIx lives of
+        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
+        [] -> [ h | h <- held, h.heldIx /= ownIx ]
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a

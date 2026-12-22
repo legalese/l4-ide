@@ -134,6 +134,7 @@ module L4.Lts.WhatIf
   ) where
 
 import Base
+import Data.Char (isAlpha, isAlphaNum)
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
@@ -533,7 +534,8 @@ obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos
 carryBreach :: Closed -> Position -> Position -> IO Position
 carryBreach closed parent child = case child.posResidual of
   Just (ValBreached _) -> do
-    carried <- for (known parent) \ (raw, key) -> do
+    knownHere <- known parent
+    carried <- for knownHere \ (raw, key) -> do
       moved <- retime closed parent child.posClock raw
       pure (MkPending {pdRaw = moved, pdKey = key})
     let waiting = [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
@@ -543,12 +545,9 @@ carryBreach closed parent child = case child.posResidual of
   _ -> pure child
   where
     known pos = case pos.posResidual of
-      Just (ValBreached _) -> [ (p.pdRaw, p.pdKey) | p <- pos.posPending ]
-      Just residual ->
-        [ (raw, key)
-        | raw <- liveObligations residual
-        , [key] <- [keysFor pos raw] ]
-      Nothing -> []
+      Just (ValBreached _) -> pure [ (p.pdRaw, p.pdKey) | p <- pos.posPending ]
+      Just residual -> matchKeys [ (raw, keysFor pos raw) | raw <- liveObligations residual ]
+      Nothing -> pure []
     -- the 'Waiting' steps a raw obligation is the subject of: its site, and its
     -- bearer when the position has forced it
     keysFor pos raw =
@@ -561,6 +560,66 @@ carryBreach closed parent child = case child.posResidual of
     bearerAgrees a b = case (a.nkBearerName, b.nkBearerName) of
       (Just x, Just y) -> x == y
       _                -> True
+    -- Each obligation is given the waiting step that is its own, when that can be
+    -- told. 'keysFor' lists the steps an obligation could be the subject of: its
+    -- site, and its bearer when the position has forced it, so a bearer that was
+    -- not yet forced agrees with any, and so does a step with no name yet (one
+    -- armed after an event, which no event has been compared against). Two uses of
+    -- one rule share their site, so each has both uses' steps among its candidates.
+    --
+    -- A step whose name is KNOWN and is another party's than the obligation's
+    -- bearer is not a candidate: this is what tells apart two uses with different
+    -- bearers when one of them is not forced yet. It holds because the machine
+    -- names a step only once it has forced the party, and a name is then the
+    -- party's value; an unforced party reads back as the variable that holds it
+    -- (@who@), which is not the name of a step unless a rule input is named like
+    -- a constructor, and then the step is merely not ruled out and the result is
+    -- loud, not wrong. A name that is missing is no evidence and a name that is
+    -- there is. It is applied only to names that
+    -- are plain words on both sides (an enumeration's constructor), where the
+    -- machine and the explorer print a party alike; a party printed otherwise is
+    -- not told apart this way, and keeps its candidates.
+    --
+    -- An obligation whose only remaining candidate is a step takes it, and the
+    -- step is no longer a candidate of the others, which may leave one of them with
+    -- a single candidate in turn. A step that two obligations are both left with,
+    -- and nothing else, goes to neither, and neither is carried; and an obligation
+    -- with several candidates is not carried either: a step with no name yet could
+    -- be the bearer's, and a guess pairs two uses of the same party the wrong way
+    -- round, which gives an act the run does not accept (legalese/l4-ide#1191, the
+    -- review of 2026-12-22). An obligation that is not carried is named unread,
+    -- where its act or tick would have been drawn.
+    matchKeys :: [(RawObligation NF, [NormKey])] -> IO [(RawObligation NF, NormKey)]
+    matchKeys pending0 = do
+      withBearer <- for pending0 \ (raw, ks) -> (\ t -> (raw, ks, t)) <$> bearerText raw
+      let candidates =
+            [ (i, raw, [ k | k <- ks, not (differs t k) ])
+            | (i, (raw, ks, t)) <- zip [0 :: Int ..] withBearer ]
+      pure (map (\ (_, raw, k) -> (raw, k)) (sortOn (\ (i, _, _) -> i) (go [] candidates)))
+      where
+        sameExact a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation
+        differs t k = case (t, k.nkBearerName) of
+          (Just a, Just b) -> isWord a && isWord b && a /= b
+          _ -> False
+        isWord x = case Text.uncons x of
+          Just (c, rest) -> isAlpha c && Text.all (\ ch -> isAlphaNum ch || ch == '_') rest
+          Nothing -> False
+        go _ [] = []
+        go taken pending =
+          let avail ks = [ k | k <- ks, not (any (sameExact k) taken) ]
+              soles = [ (i, raw, k) | (i, raw, ks) <- pending, [k] <- [avail ks] ]
+              claims k = length [ () | (_, _, k') <- soles, sameExact k k' ]
+              firm = [ f | f@(_, _, k) <- soles, claims k == 1 ]
+              clashing = [ c | c@(_, _, k) <- soles, claims k > 1 ]
+          in if null firm
+               then []
+               else firm
+                 <> go ([ k | (_, _, k) <- firm <> clashing ] <> taken)
+                       [ p | p@(i, _, _) <- pending, i `notElem` [ j | (j, _, _) <- firm <> clashing ] ]
+        -- the party as the machine renders a bearer, when the obligation's environment gives it
+        bearerText raw = do
+          party <- either (fmap Just . reifyExpr raw.roEnv) (reifyNF . MkNF) raw.roParty
+          pure (prettyLayout <$> party)
 
 -- | An obligation, with the countdowns it counted from one clock moved to
 -- count from another: the deadline and the opening are read as instants at the
@@ -696,6 +755,11 @@ data Candidate = MkCandidate
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
+  , cdObligation   :: !(Maybe Int)
+    -- ^ for an act, the place of its obligation among the position's live
+    -- obligations ('obligationsOf'), which is how the explorer finds the
+    -- obligation again: not by its 'LiveNorm', which two uses of one rule
+    -- share (legalese/l4-ide#1170). 'Nothing' for a tick.
   }
   deriving stock (Eq, Show)
 
@@ -790,7 +854,7 @@ candidatesWith closed rig tr pos = case pos.posResidual of
     let raws   = obligationsOf pos
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
         known  = actionReads closed rig
-    acts <- for paired \ (raw, live) -> do
+    acts <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> do
       party <- either (fmap Just . reifyExpr raw.roEnv) (reifyValue reifyNF) raw.roParty
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
@@ -808,7 +872,8 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         { cdKind = ActBy live
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
-        , cdBound = bound }
+        , cdBound = bound
+        , cdObligation = Just ix }
     dues <- for paired \ (raw, live) -> (live,) <$> deadlineOf closed pos raw
     let deadlines =
           Map.fromListWith (<>) [ (d, [live]) | (live, Right d) <- dues ]
@@ -817,10 +882,11 @@ candidatesWith closed rig tr pos = case pos.posResidual of
               { cdKind = TickPast d (reverse ns)
               , cdHypothetical = Right (Tick (tickPast (Map.keys deadlines) d))
               , cdShape = Nothing
-              , cdBound = Nothing }
+              , cdBound = Nothing
+              , cdObligation = Nothing }
           | (d, ns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing}
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdObligation = Nothing}
           | (live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
 

@@ -1,0 +1,32 @@
+-- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1191): `X used` and `X written` state
+-- the same obligations, and their graphs differ today. jl4-core/test/RuleUseSpec.hs lists this case as pending
+-- and fails the day the graphs are bisimilar, so that the file is moved up one directory.
+-- PENDING: loud
+-- One rule used twice for the SAME party (carol), beside a breach (dave's), with carol's refund armed by alice's
+-- payment WITHIN 0 so that it is armed before the breach: which waiting step is which use cannot be told, so neither
+-- is carried and the explorer names them unread. A pairing by position, or by a bearer's name when one of the two
+-- steps has none yet, pairs them the wrong way round and gives an act the run does not accept, with exit 0 (46 states
+-- and nothing untried): the review of 2026-12-22 found that, and this case is loud only because it is not paired.
+-- From the outset this is the contract that tells the two apart; with the payment WITHIN 10 the case is loud either way.
+
+DECLARE Actor IS ONE OF alice, carol, dave
+DECLARE Act IS ONE OF deliver, pay, refund, sign
+
+-- one rule, used twice for the same party (carol), for two different acts
+GIVEN a IS AN Act
+GIVETH A DEONTIC Actor Act
+`carol owes` a MEANS PARTY carol MUST a WITHIN 5
+
+-- carol's refund is armed by alice's payment, and is written first;
+-- carol's delivery is armed at the outset; dave's breach at 1 sits beside both
+GIVETH A DEONTIC Actor Act
+`swap0 used` MEANS
+       (PARTY alice MUST pay WITHIN 0 HENCE `carol owes` refund)
+  RAND `carol owes` deliver
+  RAND (PARTY dave MUST sign WITHIN 1)
+
+GIVETH A DEONTIC Actor Act
+`swap0 written` MEANS
+       (PARTY alice MUST pay WITHIN 0 HENCE (PARTY carol MUST refund WITHIN 5))
+  RAND (PARTY carol MUST deliver WITHIN 5)
+  RAND (PARTY dave MUST sign WITHIN 1)

@@ -1523,6 +1523,360 @@ rollSrc = Text.unlines
   , "`the tender` MEANS `watch` (LIST p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, buyer)"
   ]
 
+-- | Two rules of one name in different sections, reached by different acts (#1167).
+sameNameSrc :: Text.Text
+sameNameSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"first\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `pay up`"
+  , ""
+  , "§ `second`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"second\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `pay up`"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  , ""
+  , "GIVEN `x` IS A MAYBE STRING"
+  , "GIVETH A BOOLEAN"
+  , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
+  ]
+
+-- | A breached position that still waits on an obligation whose continuation differs from its sibling's only in a literal (#1168).
+pendingLiteralSrc :: Text.Text
+pendingLiteralSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller, `the wholesaler`, `the importer`"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm"
+  , "  deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE IF b EQUALS `the first bid`"
+  , "        THEN ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm AFTER 2 WITHIN 10 HENCE COMMIT `appointed` IS `the wholesaler` HENCE FULFILLED))"
+  , "        ELSE ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm AFTER 2 WITHIN 10 HENCE COMMIT `appointed` IS `the importer` HENCE FULFILLED))"
+  , ""
+  , "GIVEN `appointed` IS A MAYBE Person"
+  , "      `delivered` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the importer is appointed only after delivery` MEANS"
+  , "  (`appointed` EQUALS JUST `the importer`) IMPLIES (`delivered` EQUALS JUST TRUE)"
+  ]
+
+-- | Two numbers a double cannot tell apart (#1169), as a value a rule's deadline-free obligation holds.
+ratioSrc :: Text.Text
+ratioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  IF share GREATER THAN 0"
+  , "  THEN (PARTY buyer MUST confirm WITHIN 10"
+  , "        HENCE COMMIT `exact third` IS (share EQUALS (1 / 3))"
+  , "              HENCE FULFILLED)"
+  , "  ELSE BREACH"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `exact third` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`always an exact third` MEANS NOT (`exact third` EQUALS JUST FALSE)"
+  ]
+
+-- | The same two numbers, committed to a ledger cell itself (#1169).
+ratioLedgerSrc :: Text.Text
+ratioLedgerSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `share recorded` IS share"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `share recorded` IS A MAYBE NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`not the shifted third` MEANS NOT (`share recorded` EQUALS JUST ((1 / 3) PLUS 0.000000000000000000000000000001))"
+  ]
+
+-- | A party written as a record, handed a join: the type and its constructor are spelled alike, and that is no reason to tell two positions apart (#1167).
+recordHandoverSrc :: Text.Text
+recordHandoverSrc = Text.unlines
+  [ "DECLARE Person HAS name IS A STRING"
+  , "DECLARE Action IS ONE OF sign, `hand over the keys`"
+  , ""
+  , "alice MEANS Person OF \"Alice\""
+  , "bob MEANS Person OF \"Bob\""
+  , "tenants MEANS LIST alice, bob"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`the tenancy` MEANS"
+  , "  EVERY t IN tenants"
+  , "    MUST sign"
+  , "    WITHIN 14"
+  , "    ONCE ALL HAVE"
+  , "    HENCE PARTY (Person OF \"Ms Ng\") MUST `hand over the keys` WITHIN 5"
+  , "    LEST BREACH"
+  ]
+
+-- | A breached position that still waits on obligations that differ from its sibling's only in a @PROVIDED@ guard (#1168): the waiting line prints the action and not the guard.
+pendingGuardSrc :: Text.Text
+pendingGuardSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Level IS ONE OF cheap, dear"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm HAS level IS A Level"
+  , "  deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE IF b EQUALS `the first bid`"
+  , "        THEN ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm l PROVIDED l EQUALS cheap AFTER 2 WITHIN 10 HENCE COMMIT `confirmed` IS l HENCE FULFILLED))"
+  , "        ELSE ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm l PROVIDED l EQUALS dear AFTER 2 WITHIN 10 HENCE COMMIT `confirmed` IS l HENCE FULFILLED))"
+  , ""
+  , "GIVEN `confirmed` IS A MAYBE Level"
+  , "      `delivered` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`dear only after delivery` MEANS (`confirmed` EQUALS JUST dear) IMPLIES (`delivered` EQUALS JUST TRUE)"
+  ]
+
+-- | Two constructors spelled alike, of two types, committed to one cell by two paths (#1167, in the checker's answer table).
+callKeySpellingSrc :: Text.Text
+callKeySpellingSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "DECLARE Colour IS ONE OF red, blue"
+  , ""
+  , "GIVETH A Colour"
+  , "`the colour` MEANS red"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE COMMIT `tone` IS `the colour` HENCE FULFILLED"
+  , ""
+  , "§ `second`"
+  , ""
+  , "DECLARE Shade IS ONE OF red, green"
+  , ""
+  , "GIVETH A Shade"
+  , "`the shade` MEANS red"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE COMMIT `tone` IS `the shade` HENCE FULFILLED"
+  , ""
+  , "GIVEN `tone` IS A MAYBE Shade"
+  , "GIVETH A BOOLEAN"
+  , "`never shade red` MEANS NOT (`tone` EQUALS JUST red)"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  ]
+
+-- | A ledger-reading rule with no inputs, its kept answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169).
+keptRatioSrc :: Text.Text
+keptRatioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  look"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`the share` MEANS"
+  , "  CONSIDER (RECALL OFFICIAL's `share`)"
+  , "  WHEN NOTHING THEN 0"
+  , "  WHEN JUST x THEN x"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (COMMIT `share` IS (`share of` k)"
+  , "         HENCE (PARTY buyer MUST look PROVIDED (`the share` GREATER THAN 0) WITHIN 5"
+  , "                HENCE (COMMIT `share` IS 0"
+  , "                       HENCE (PARTY buyer MUST confirm WITHIN 10"
+  , "                              HENCE (COMMIT `exact third` IS (`the share` EQUALS (1 / 3))"
+  , "                                     HENCE FULFILLED)))))"
+  , ""
+  , "GIVEN `exact third` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`always an exact third` MEANS NOT (`exact third` EQUALS JUST FALSE)"
+  ]
+
+-- | A number a double cannot tell apart from another, read only in the guard of a live obligation (#1169).
+guardRatioSrc :: Text.Text
+guardRatioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  IF share GREATER THAN 0"
+  , "  THEN (PARTY buyer MAY confirm PROVIDED share GREATER THAN (1 / 3) WITHIN 10"
+  , "        HENCE COMMIT `confirmed` IS TRUE HENCE FULFILLED)"
+  , "  ELSE BREACH"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `confirmed` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`never confirmed` MEANS NOT (`confirmed` EQUALS JUST TRUE)"
+  ]
+
+-- | A rule with an alias spelled like a rule of another section (#1167): the alias is a name of the rule too.
+akaSrc :: Text.Text
+akaSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` AKA `settle` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"first\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `settle`"
+  , ""
+  , "§ `second`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"second\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `settle`"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  , ""
+  , "GIVEN `x` IS A MAYBE STRING"
+  , "GIVETH A BOOLEAN"
+  , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
+  ]
+
+-- | A pending obligation whose local the replay forced in one position and not in the other, which mean the same (#1168).
+forcedLocalSrc :: Text.Text
+forcedLocalSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Answer IS ONE OF yes, no"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS answer IS A Answer"
+  , "  confirm"
+  , "  deliver"
+  , ""
+  , "GIVEN chosen IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`rest` chosen MEANS"
+  , "  (PARTY seller MUST deliver WITHIN 1 HENCE FULFILLED)"
+  , "  RAND (PARTY buyer MUST confirm PROVIDED chosen GREATER THAN 3 AFTER 2 WITHIN 10 HENCE FULFILLED)"
+  , ""
+  , "GIVEN chosen IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` chosen MEANS"
+  , "  PARTY buyer MUST choose a WITHIN 5"
+  , "  HENCE IF (a EQUALS yes) AND (chosen GREATER THAN 0) THEN `rest` chosen ELSE `rest` chosen"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS `settle` 5"
+  ]
+
 -- | One rule used for two parties in one RAND (#1170).
 twicePartiesSrc :: Text.Text
 twicePartiesSrc = Text.unlines
@@ -2777,6 +3131,40 @@ spec = describe "l4 explore" do
         wrong <- walksThatDisagree src g 3
         wrong `shouldBe` []
   describe "13. wrong answers of the same kind that #1165 did not reach (#1167 to #1170)" do
+    it "two rules of one name in different sections are two states (#1167)" do
+      (_, rs) <- checkSrc sameNameSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a breached position's pending obligations that differ only in a literal are two states (#1168)" do
+      (_, rs) <- checkSrc pendingLiteralSrc "the tender" defaultExploreOptions Nothing [ask Always "the importer is appointed only after delivery"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held by an obligation (#1169)" do
+      (_, rs) <- checkSrc ratioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
+      (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a pending obligation whose local the replay forced in one position and not in the other is one state (#1168)" do
+      g <- exploreSrc forcedLocalSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvStates `shouldBe` 14
+    it "a rule's alias spelled like a rule of another section is told apart from it (#1167)" do
+      (_, rs) <- checkSrc akaSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169)" do
+      (_, rs) <- checkSrc keptRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, read only in the guard of a live obligation (#1169)" do
+      (_, rs) <- checkSrc guardRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "never confirmed"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two constructors spelled alike, of two types, written to one cell, do not share an answer (#1188)" do
+      (_, rs) <- checkSrc callKeySpellingSrc "the tender" defaultExploreOptions Nothing [ask Always "never shade red"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a breached position's pending obligations that differ only in a guard are two states (#1168)" do
+      (_, rs) <- checkSrc pendingGuardSrc "the tender" defaultExploreOptions Nothing [ask Always "dear only after delivery"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a party written as a record is no reason to tell two positions apart (#1167)" do
+      g <- exploreSrc recordHandoverSrc "the tenancy" defaultExploreOptions []
+      [ s.snResidual | s <- g.gStates, "hand over" `Text.isInfixOf` s.snResidual, "MUST" `Text.isInfixOf` s.snResidual, not ("the join" `Text.isInfixOf` s.snResidual), not ("BREACHED" `Text.isInfixOf` s.snResidual) ]
+        `shouldBe` ["PARTY Person OF \"Ms Ng\" MUST `hand over the keys` WITHIN 5 HENCE FULFILLED"]
     it "a rule used for two parties draws both parties' acts from the outset (#1170)" do
       g <- exploreSrc twicePartiesSrc "both deliver" defaultExploreOptions []
       let fromOutset = [ t.tnLabel | t <- g.gTransitions, t.tnFrom == 0 ]
