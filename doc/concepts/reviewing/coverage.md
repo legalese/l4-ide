@@ -144,13 +144,13 @@ A run that covered nothing exits 3, not 0, so that a file with no conditions is 
 
 ## Options
 
-| option              | effect                                                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `--decision NAME`   | cover only this rule; repeat for several. Without it, every rule of the file that branches on a condition       |
-| `--all`             | list every input of every bucket, and every bucket proved impossible                                            |
-| `--json`            | write the report as JSON on standard output; the closing coverage line goes to standard error                   |
-| `--timeout SECONDS` | give the solver this long per bucket; past it the bucket is undecided (default 10)                              |
-| `--max-steps N`     | stop any one evaluation of a candidate at N steps, and do not try it (default 100000; `none` removes the limit) |
+| option              | effect                                                                                                                                             |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--decision NAME`   | cover only this rule; repeat for several. Without it, every rule of the file that branches on a condition                                          |
+| `--all`             | list every input of every bucket, and every bucket proved impossible                                                                               |
+| `--json`            | write the report as JSON on standard output; the closing coverage line goes to standard error                                                      |
+| `--timeout SECONDS` | give the solver this long per bucket; past it the bucket is undecided (default 10)                                                                 |
+| `--max-steps N`     | do not try a candidate that goes over N steps on its own; k candidates evaluated together get k times N (default 100000; `none` removes the limit) |
 
 The solver is [z3](https://github.com/Z3Prover/z3), found through `Z3_EXE` if you set it, then in the folder that holds `l4` (following a link to `l4`), and otherwise on your `PATH`.
 Without it, a bucket that none of the tried inputs produces is `UNDECIDED`, and the run exits 2; every other bucket is reported as usual.
@@ -192,11 +192,11 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   At the default `--max-steps` a witness that far goes over the step bound first, and the combination is reported undecided, with the step limit and `--max-steps` named.
   With `--max-steps none` it is the depth stop, which the report calls "an encoding defect", and which here names the evaluator's limit.
   `--timeout` bounds the solver and not the evaluator, which replays the candidates, and the evaluator has its own bound, the number of steps that one evaluation may take.
-  The library's `Date` counts the months by a rule that calls itself, about 2.5 steps for each month (measured: `Date 1 1000 2020` takes between 2000 and 3000 steps, and `Date 1 10000 2020` between 20000 and 30000), so a candidate whose month is a large number takes steps in proportion, and every number that the decision mentions is a candidate for that month.
-  `l4 coverage` stops any one evaluation at `--max-steps` steps, 100000 unless the flag says otherwise (a month of a few tens of thousands in the library's `Date`; `none` removes the limit), and does not try the candidate that went over (decided by Claude 2026-12-22, pending Meng's review).
+  The library's `Date` counts the months by a rule that calls itself, about 2 steps for each month (measured: `Date 1 1000 2020` takes 2084 steps, and `Date 1 10000 2020` takes 20834), so a candidate whose month is a large number takes steps in proportion, and every number that the decision mentions is a candidate for that month.
+  `l4 coverage` does not try a candidate that goes over `--max-steps` steps on its own, 100000 unless the flag says otherwise (a month of about 48,000 in the library's `Date`; `none` removes the limit), and k candidates evaluated together in a batch get k times the bound, so a candidate that goes over on its own but fits its batch is tried (decided by Claude 2026-12-22, pending Meng's review).
   Before it evaluates the candidates, it tries each value of each input once, with every other input at its first value, where a decision has more than one input; a value that goes over the bound is not tried with any value of the other inputs, so a month that is too large costs one evaluation and not one for every year and amount beside it.
   A candidate that is not tried is no witness, and the report counts it: a line in the decision, a clause in the coverage line, and `candidatesNotTried` in the JSON, only where the count is above 0.
-  The check that no condition raises where an earlier condition already decides it is made at the candidates that are tried, so it is not made at those, and the line says so.
+  At the leaf level, the check that no condition raises where an earlier condition already decides it is made at the candidates that are tried, so it is not made at those, and the line says so; at rung level there is no such check, and the line does not say it.
   A combination that no tried candidate realises goes to the solver, and is never reported impossible because a candidate was not tried: only the solver's own `unsat` does that.
   A solver's witness that goes over the bound, or the answer at a witness that does, leaves the combination undecided, with the step limit and `--max-steps` named.
   The reproducer of legalese/l4-ide#1173, a decision with a month, a year and a salary as inputs and 1000000 in the condition on the salary, ran past 120 s and over 2 GB before, and took 13 s with no flag (12.4 s of CPU, measured 2026-12-22 on a host at a load of about 8), with 243 of its 729 candidates not tried.

@@ -132,7 +132,7 @@ An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is decided by the eva
 | 3    |                                                                           | a rule covered only roughly, or not at all                                                           | a claim unknown                                                                                                 |
 | 4    |                                                                           |                                                                                                      | an `ENCODING DEFECT`                                                                                            |
 
-A step limit (`--max-steps`) stops only the evaluation it is reached in: `l4 coverage` and `l4 prove` then report that case or claim as not covered or unknown, which on its own gives exit 3.
+A step limit (`--max-steps`) stops only the evaluation it is reached in: `l4 prove` then reports that claim as unknown, which on its own gives exit 3, and `l4 coverage` leaves that candidate untried and counts it.
 `l4 COMMAND --help` says exactly what each check does and does not establish.
 
 ## Next steps
