@@ -37,7 +37,10 @@ GIVETH A BOOLEAN
 DECIDE applicant `has overdue books` IF
     applicant's `number of overdue books` GREATER THAN 0
 
-GIVEN applicant IS AN Applicant
+--    @export marks a rule for apps and AI agents to use, and says what it
+--    is for. Click "Interview" above the rule to answer its questions.
+@export Check whether a person may get a library card
+GIVEN applicant IS AN Applicant @desc The person who wants a library card
 GIVETH A BOOLEAN
 DECIDE applicant `may get a library card` IF
         applicant's `residence` EQUALS `in the city`
