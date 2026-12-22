@@ -80,14 +80,18 @@
 --   the buckets that would hold it impossible (see 'lostAnswer'; where the
 --   rungs fail the same way, the decision is not covered, and
 --   'ucLostAnswer' says so). Only the candidates that were tried are checked
---   this way: an input that is not a candidate, a candidate left out because
---   it goes over the step bound, and an input at which L4's answer goes over
---   the bound are not, so a bucket reported 'Impossible' may be one that the
---   decision answers at such an input where a condition raises (found by an
---   adversarial pass, 2026-12-19; not fixed: it would need an input where a
---   condition is undefined and the decision still answers, which is a solver
---   question over the definedness of the leaves, and the arms of a BRANCH
---   evaluated lazily);
+--   this way: an input that is not a candidate and a candidate left out
+--   because it goes over the step bound are not, so a bucket reported
+--   'Impossible' may be one that the decision answers at such an input where a
+--   condition raises (found by an adversarial pass, 2026-12-19; not fixed: it
+--   would need an input where a condition is undefined and the decision still
+--   answers, which is a solver question over the definedness of the leaves, and
+--   the arms of a BRANCH evaluated lazily). Where a candidate is checked and
+--   L4's answer there, a rung or a condition compared goes over the step
+--   bound, the decision is not covered, since it is not known whether an answer
+--   is lost ('couldNotCheck'); and after 'lostBudget' answers that are none and
+--   take more than 'cheapSteps' steps to be none, the check stops and the
+--   decision is not covered ('stoppedWhy');
 -- * the caller asked to fall back when some bucket is undecided
 --   ('ceFallbackOnUndecided'), and one is.
 module L4.Cli.Coverage
@@ -107,6 +111,8 @@ module L4.Cli.Coverage
   , stopBudget
   , probeBudget
   , answerBudget
+  , lostBudget
+  , cheapSteps
   ) where
 
 import Base
@@ -176,6 +182,21 @@ probeBudget = 2 * stopBudget
 -- VERIFICATION-BACKEND-LOWERING-SPEC).
 answerBudget :: Int
 answerBudget = 5 * stopBudget
+
+-- | After this many answers worked out at inputs at which a condition raises and L4 gives no answer ('lostAnswer': an
+-- input no candidate agrees with, so that its answer decides whether one is lost), and that took more than 'cheapSteps' steps
+-- to work out, in one search, no more are worked out, and the decision is not covered. Each takes at most the bound, so this
+-- limits what that check costs, which no other count does: they count evaluations that went over the bound, and these give
+-- no value (decided by Claude 2026-12-23, pending Meng's review, after a reproducer, a decision with 2058 such inputs whose
+-- answer raises after about 85,000 steps, ran past 120 s). 8 is the search's count. Without a bound there is no count.
+lostBudget :: Int
+lostBudget = stopBudget
+
+-- | An answer that L4 gives under this many steps, or that is none under them, is not counted in 'lostBudget'. 1,000 steps
+-- take about 5 ms, so 4096 candidates at most under it cost about 20 s, where the bound itself, 100,000, takes about 0.5 s
+-- (measured 2026-12-23: 4 nested calls of a rule of 16,384 steps took 0.4 s).
+cheapSteps :: Int
+cheapSteps = 1000
 
 -- | With a step bound, a batch of k candidates has min k 'batchAllowance' times the bound for all of them together, and a
 -- batch is at most 'batchChunk' candidates (decided by Claude 2026-12-22, pending Meng's review). With 1, a candidate that
@@ -455,6 +476,7 @@ coverTargetWith ce t
     sb <- newStops stopBudget
     pb <- newStops probeBudget
     ab <- newStops answerBudget
+    lb <- newStops lostBudget
     let free = space.asSpace.obFree
         perInput = [ (fv, sampleValues space.asSpace fv.fvSort) | fv <- free ]
         cands = samplePointsUpTo candidateLimit perInput
@@ -493,7 +515,7 @@ coverTargetWith ce t
     -- the candidates at which a condition raised, and that were not left out for the step bound (which are not evaluated here:
     -- see 'lostAnswer')
     lost <- if guarded || hidden then pure Nothing
-              else lostAnswer params pts pointRungs (Map.keys witnessesOf) [ map snd c | (c, NoVec, Nothing) <- zip3 cands leafVecs whyOut ]
+              else lostAnswer lb params pts pointRungs (Map.keys witnessesOf) [ map snd c | (c, NoVec, Nothing) <- zip3 cands leafVecs whyOut ]
     if guarded || hidden
       then pure (Left (plainly (if guarded then guardReason else hiddenReason)), tally spent)
       else case lost of
@@ -541,50 +563,105 @@ coverTargetWith ce t
   --
   -- With the step bound of legalese/l4-ide#1173 (decided by Claude 2026-12-23, pending Meng's review): a candidate left out
   -- because it goes over the bound, or because a count was spent, is not evaluated here, as it is not anywhere (that is the
-  -- guard's work, and it does not see a condition behind an earlier arm); an input at which the answer goes over the bound is passed over
-  -- as one at which L4 gives no answer, since it is not known to give one; a condition or a rung that goes over the bound at
-  -- the input has no truth value there, and is not compared (a rung that does is taken to be reached, and so are the rungs after
-  -- it). A stop at a limit other than the step bound is thrown, as anywhere in the search (see 'coverTarget'), except while
-  -- finding the condition to name, which L4 does not reach.
-  lostAnswer params pts pointRungs placed = \case
+  -- guard's work, and it does not see a condition behind an earlier arm). Where the check is made at a candidate, a rung, a
+  -- condition it compares or L4's answer that goes over the bound is not known, so what it would have decided is not: the
+  -- decision is not covered, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out last, and
+  -- only where no candidate agrees, since an input that another candidate agrees with loses nothing whatever L4 answers there;
+  -- an input at which L4 raises, or gives no value, has no answer to lose, and is passed over, and a rung or a condition that goes over
+  -- the bound at one is not what decides that, so it is not the reason. A stop at a limit other than the step bound is thrown, as
+  -- anywhere in the search (see 'coverTarget'), except while finding the condition to name, which L4 does not reach.
+  lostAnswer lb params pts pointRungs placed = \case
     [] -> pure Nothing
     vals : rest -> do
-      r <- evalExprFor 1 (App emptyAnno t.ctName vals)
-      case r of
-        Value _ -> do
-          reached <- rungsReached params vals
-          let compared = [ (j, p) | (j, p, mr) <- zip3 [0 ..] pts pointRungs, maybe True (`elem` reached) mr ]
+      let next = lostAnswer lb params pts pointRungs placed rest
+      reached <- rungsReached params vals
+      case reached of
+        Left what -> unlessNoAnswer vals (couldNotCheck vals what "to evaluate") next
+        Right rungs -> do
+          let compared = [ (j, p) | (j, p, mr) <- zip3 [0 ..] pts pointRungs, maybe True (`elem` rungs) mr ]
           rs <- for compared \(j, p) -> (\x -> (j, x)) <$> evalExprFor 1 (bindAt params vals p.cpExpr)
-          let agrees bs = and [ b == (bs !! j) | (j, x) <- rs, Just b <- [truthOf x] ]
-          if any agrees placed
-            then lostAnswer params pts pointRungs placed rest
-            else do
-              culprit <- firstUntrue params vals pts (Map.fromList rs)
-              pure (Just (lostWhy vals culprit))
-        _ -> lostAnswer params pts pointRungs placed rest
+          case [ "the condition " <> quoted p.cpText | ((_, p), (_, OverSteps)) <- zip compared rs ] of
+            what : _ -> unlessNoAnswer vals (couldNotCheck vals what "to evaluate") next
+            [] -> do
+              let agrees bs = and [ b == (bs !! j) | (j, x) <- rs, Just b <- [truthOf x] ]
+              if any agrees placed
+                then next
+                else do
+                  answer <- answerHere vals
+                  case answer of
+                    Left stopped -> pure (Just stopped)
+                    Right (Value _) -> do
+                      culprit <- firstUntrue params vals pts (Map.fromList rs)
+                      pure (Just (lostWhy vals culprit))
+                    Right OverSteps -> pure (Just (couldNotCheck vals "L4's answer there" "to work out"))
+                    Right _ -> next
+   where
+    -- where a rung or a condition goes over the bound and so is not known, what it would have decided matters only where L4 answers
+    unlessNoAnswer vals why next = do
+      answer <- answerHere vals
+      case answer of
+        Left stopped -> pure (Just stopped)
+        Right (Value _) -> pure (Just why)
+        Right OverSteps -> pure (Just why)
+        Right _ -> next
+
+    -- L4's answer at an input. One that gives no answer, and takes more than 'cheapSteps' steps to do so, is counted (see
+    -- 'lostBudget'), and once the count is spent no more are worked out: an answer is first worked out under 'cheapSteps' steps,
+    -- which most are, and only then at the bound. Where the bound is no more than 'cheapSteps', there is no first try and no count.
+    answerHere vals = do
+      spent <- isSpent lb
+      if spent
+        then pure (Left (stoppedWhy vals))
+        else do
+          let call = App emptyAnno t.ctName vals
+          cheap <- case ce.ceStepBound of
+            Just b | b > cheapSteps -> Just <$> evalExprUnder (Just cheapSteps) call
+            _ -> pure Nothing
+          case cheap of
+            Just r | not (isOverSteps r) -> pure (Right r)
+            _ -> do
+              r <- evalExprFor 1 call
+              case r of
+                Value _ -> pure ()
+                OverSteps -> pure ()
+                _ -> when (isJust cheap) (noteStop lb)
+              pure (Right r)
+
+  -- Why the check stopped before this input: its count was spent.
+  stoppedWhy vals =
+    "the check that a combination of the conditions holds L4's answer was stopped after " <> tshow lostBudget
+      <> " inputs at which a condition raises, L4 gives no answer and working that out takes more than " <> tshow cheapSteps
+      <> " steps (up to " <> stepsText <> ", --max-steps); it was not made" <> maybe "" (" at " <>) (inputsText vals)
+
+  -- Why the check could not be made at an input: what went over the step bound there.
+  couldNotCheck vals what verb =
+    "the check that a combination of the conditions holds L4's answer could not be made" <> maybe "" (" at " <>) (inputsText vals)
+      <> ", because " <> what <> " takes more than " <> stepsText <> " " <> verb <> " (--max-steps)"
 
   -- The rungs L4 evaluates at an input, by index: each up to the first that
   -- settles the answer, which in a cascade is the first that holds, and in a
   -- proviso chain (@c AND NOT d1 AND NOT d2@, whose rungs are @c@, @d1@, @d2@)
   -- is @c@ when it fails, else the first @d@ that holds. One without a truth
-  -- value ends the list too, since L4 goes no further; one that goes over the
-  -- step bound is not known to, so the rungs after it are taken to be reached.
+  -- value ends the list too, since L4 goes no further. 'Left' says which rung
+  -- goes over the step bound: it is not known whether L4 goes further.
   rungsReached params vals = go (0 :: Int) t.ctRungs
    where
-    go _ [] = pure []
+    go _ [] = pure (Right [])
     go i (rung : more) = do
       x <- evalExprFor 1 (bindAt params vals rung)
       case (x, truthOf x) of
-        (OverSteps, _) -> (i :) <$> go (i + 1) more
-        (_, Just b) | b == (provisoChain && i == 0) -> (i :) <$> go (i + 1) more
-        _ -> pure [i]
+        (OverSteps, _) -> pure (Left ("the rung `" <> oneLine (prettyLayout rung) <> "`"))
+        (_, Just b) | b == (provisoChain && i == 0) -> fmap (i :) <$> go (i + 1) more
+        _ -> pure (Right [i])
 
   provisoChain = case t.ctDecide of
     MkDecide _ _ _ body -> fmap (uncurry (:)) (peelProvisos body) == Just t.ctRungs
 
   -- The first cover point that gives no truth value at the input, with what
   -- it gives, from the values already found or evaluated now; one stopped at
-  -- a limit, or over the step bound, is passed over, since L4 does not evaluate it there.
+  -- a limit, or over the step bound, is passed over, since L4 does not evaluate it there. This only chooses
+  -- which condition the reason names, after 'lostAnswer' has found the decision not covered: no cover point that is
+  -- compared goes over the bound here (that is 'couldNotCheck'), so one that does is not reached by L4 at this input.
   firstUntrue params vals pts known = go (zip [0 :: Int ..] pts)
    where
     go [] = pure Nothing
@@ -898,16 +975,20 @@ coverTargetWith ce t
   -- stop at a limit ('isLimitStop': time and memory, which stop the run, and the obligations
   -- open) is 'LimitStopped' as it always has been, and stops the decision.
   evalExprFor :: Int -> Expr Resolved -> IO Eval
-  evalExprFor k e = do
+  evalExprFor k = evalExprUnder (fmap (\ b -> let m = min k batchAllowance in if b > maxBound `div` m then maxBound else m * b) ce.ceStepBound)
+
+  -- The same at a given bound, where there is one (the cheap tier of 'answerHere' runs under a smaller one than the step bound).
+  evalExprUnder :: Maybe Int -> Expr Resolved -> IO Eval
+  evalExprUnder bound e = do
     let base = ce.ceEval
-        cfg = case ce.ceStepBound of
-          Just b -> base { maxClosureApplications = Just (let m = min k batchAllowance in if b > maxBound `div` m then maxBound else m * b) }
+        cfg = case bound of
+          Just n -> base { maxClosureApplications = Just n }
           Nothing -> base
     res <- execEvalExprInContextOfModule cfg tc.entityInfo e (ce.ceImportEnv, tc.module')
     case res of
       Just d
         | Reduction (Reduced nf) <- d.result -> pure (Value nf)
-        | Reduction (ReducedErrored exc) <- d.result, isJust ce.ceStepBound, isStepStop exc -> pure OverSteps
+        | Reduction (ReducedErrored exc) <- d.result, isJust bound, isStepStop exc -> pure OverSteps
         | Reduction (ReducedErrored exc) <- d.result, isLimitStop exc ->
             throwIO (LimitStopped (Text.unwords (prettyEvalException exc)))
         -- any other error is a raise: a stop at a limit has been thrown above, and is not "raises". A stack overflow is a raise

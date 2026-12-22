@@ -20,6 +20,7 @@ import CliTest.Common
 fixtures :: [FilePath]
 fixtures =
   [ "examples/coverage-report/later-arm.l4"
+  , "examples/coverage-report/later-arm-over-bound.l4"
   , "examples/coverage-report/later-arm-covered.l4"
   , "examples/catala/bands.l4"
   , "examples/catala/many-bands.l4"
@@ -291,6 +292,56 @@ spec bin = describe "l4 coverage" $ do
     sout `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
     Output _ cout _ <- runL4 bin ["coverage", "--max-steps", "300", "--decision", "heavy at zero", file]
     cout `shouldSatisfy` ("UNDECIDED: L4's answer at its only witness takes more than 300 steps to work out (--max-steps)" `isInfixOf`)
+
+  -- Where L4's answer at a left-out input goes over the step bound, it is not
+  -- known whether L4 answers there, so it is not known whether the buckets in
+  -- which the earlier arm holds are answered by the rule. The decision is not
+  -- covered, whatever the bound, the reason names the input and the bound, and
+  -- no bucket is called impossible. Before, the input was passed over as one
+  -- at which L4 gives no answer, and the two buckets in which the first
+  -- condition holds were "proved impossible" at a bound of 300 and at the
+  -- default (decided by Claude 2026-12-23, pending Meng's review, after
+  -- the step bound of legalese/l4-ide#1173).
+  it "does not cover a rule whose left-out input's answer goes over the step bound, and names the input and the bound" $ do
+    let file = "examples/coverage-report/later-arm-over-bound.l4"
+        reason bound = "  NOT COVERED: the check that a combination of the conditions holds L4's answer could not be made at n = 0, because L4's answer there takes more than "
+                       <> bound <> " steps to work out (--max-steps)"
+    Output code sout _ <- runL4 bin ["coverage", "--max-steps", "300", "--decision", "heavy first arm", file]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` (reason "300" `isInfixOf`)
+    sout `shouldNotSatisfy` ("proved impossible" `isInfixOf`)
+    Output code' sout' _ <- runL4 bin ["coverage", "--decision", "very heavy first arm", file]
+    code' `shouldBe` ExitFailure 3
+    sout' `shouldSatisfy` (reason "100000" `isInfixOf`)
+    sout' `shouldNotSatisfy` ("proved impossible" `isInfixOf`)
+
+  -- Where no input agrees with the inputs at which a condition raises, L4's
+  -- answer at each is worked out, and each can take up to the bound. An
+  -- answer that is none, and takes more than 1,000 steps to be none, is
+  -- counted, and after 8 the report stops and does not cover the decision
+  -- (decided by Claude 2026-12-23, pending Meng's review): the reproducer, 2058
+  -- of 2401 candidates with an answer that raises after about 85,000 steps,
+  -- ran past 120 s before, and 8.7 s after. An answer that is none at once is
+  -- not counted, so the control is covered, as before.
+  it "stops working out L4's answers at the inputs where a condition raises and none agrees, after 8 that take more than 1000 steps" $ do
+    let file = "examples/coverage-report/later-arm-over-bound.l4"
+    Output code sout _ <- runL4 bin ["coverage", "--decision", "answers that raise slowly", file]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("  NOT COVERED: the check that a combination of the conditions holds L4's answer was stopped after 8 inputs at which a condition raises, L4 gives no answer and working that out takes more than 1000 steps (up to 100000 steps, --max-steps); it was not made at a = " `isInfixOf`)
+    sout `shouldNotSatisfy` ("proved impossible" `isInfixOf`)
+    Output code' sout' _ <- runL4 bin ["coverage", "--decision", "answers that raise at once", file]
+    code' `shouldNotBe` ExitFailure 3
+    sout' `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
+    sout' `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+
+  -- The control: another input agrees with the left-out one on the
+  -- conditions L4 reaches, so the answer at the left-out input is not needed,
+  -- and the rule stays covered at leaf level under the same bound.
+  it "covers a rule whose left-out input's answer goes over the step bound where another input agrees" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["coverage", "--max-steps", "300", "--decision", "heavy at zero, another input agrees", "examples/coverage-report/later-arm-over-bound.l4"]
+    code `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
+    sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
 
   -- With a solver, every other combination of the controls is witnessed or
   -- proved impossible, and the run exits 0.
