@@ -17,7 +17,7 @@ import L4.Syntax
 import L4.TypeCheck.With
 import qualified L4.Utils.IntervalMap as IV
 import L4.Mixfix (MixfixInfo(..))
-import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), SectionBinderDecl)
+import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), PhraseOpening (..), SectionBinderDecl)
 import qualified Base.Set as Set
 
 import Control.Applicative
@@ -134,6 +134,12 @@ data CheckState =
     -- field selector takes no named inputs and a bare definition takes only
     -- section binders (review silent N2), and whether a rival COULD TAKE the
     -- site depends on the types of the inputs it names.
+    , openedPhraseReads :: !(Set SrcRange)
+    -- ^ Where the names in phrases are that the checker read as an opened
+    -- field ('CheckEnv.openedPhraseItems'), so that the collision or the
+    -- shadowed definition each one means is reported, once the module is
+    -- checked. Every outcome of a search reads a phrase the same way, so
+    -- this is not part of what tells outcomes apart ('stateKey').
     }
   deriving stock (Generic)
 
@@ -1705,6 +1711,11 @@ data CheckEnv =
     , bindingDepths        :: !(Map Unique Int)
     -- ^ The 'scopeDepth' each local binding was made at. A binding not here
     -- is a definition of the module or of an import: depth 0.
+    , openedPhraseItems    :: !(Map SrcRange PhraseOpening)
+    -- ^ The names in phrases that an opened field has, by where they are
+    -- written ('L4.Desugar.openFields'): each is the field where its phrase
+    -- reads it as a value, and the name in scope where it reads it as a
+    -- function applied or as a word ('L4.TypeCheck.phraseOutcome').
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -1788,6 +1799,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , unlessOperand = Nothing
     , scopeDepth = 0
     , bindingDepths = Map.empty
+    , openedPhraseItems = Map.empty
     }
 
 newtype SectionNames =
@@ -3352,6 +3364,7 @@ extendEnv cis env0 =
     , scopeDepth = e.scopeDepth
     , bindingDepths =
         if e.scopeDepth > 0 then Map.insert u e.scopeDepth e.bindingDepths else e.bindingDepths
+    , openedPhraseItems = e.openedPhraseItems
     }
     where
       u :: Unique

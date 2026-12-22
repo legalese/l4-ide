@@ -477,6 +477,7 @@ combineResolvedImports uri imports =
         , TypeCheck.bindLog = []
         , TypeCheck.bindLogLen = 0
         , TypeCheck.overloadedCallees = Map.empty
+        , TypeCheck.openedPhraseReads = Set.empty
         }
     , finalEnv
     )
@@ -515,6 +516,7 @@ combineResolvedImports uri imports =
              , TypeCheck.bindLog = []
              , TypeCheck.bindLogLen = 0
              , TypeCheck.overloadedCallees = Map.empty
+             , TypeCheck.openedPhraseReads = Set.empty
              }
          , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults r.untypedAssumeReaders
          )

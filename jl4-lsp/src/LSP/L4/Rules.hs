@@ -1927,6 +1927,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           , bindLog = []
           , bindLogLen = 0
           , overloadedCallees = Map.empty
+          , openedPhraseReads = Set.empty
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as

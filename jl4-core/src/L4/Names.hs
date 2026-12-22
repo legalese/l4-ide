@@ -142,6 +142,24 @@ data OpenedFieldShadow =
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | A name written as an item of a phrase that an opened field has
+-- ('L4.Desugar.openFields'). Whether it is the field depends on how the
+-- phrase reads, which only the checker knows ('L4.TypeCheck.phraseOutcome').
+-- Read as a value, an input of a call or the whole phrase, it is the field,
+-- and the collision or the shadowed definition, if there is one, is reported
+-- then. Read as the function applied to the items after it, or as a word of
+-- a mixfix rule, it is the name in scope, as if no field were opened: an
+-- applied head is not a bare read, and nothing is reported.
+data PhraseOpening =
+  MkPhraseOpening
+    { openedFrom :: !OpenedBinderDecl
+      -- ^ The binder the field is read from: the first, when they collide.
+    , collision  :: !(Maybe OpenedFieldCollision)
+    , shadow     :: !(Maybe OpenedFieldShadow)
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
 -- | Is this top-level declaration the /elaboration/ of one of the section-binder
 -- parameters named in @ns@ — the 0-ary @ASSUME@ that
 -- 'L4.Desugar.elaborateSectionBinder' prepends for it?

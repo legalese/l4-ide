@@ -142,7 +142,7 @@ import Data.Function (on)
 import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
-import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
+import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
@@ -163,6 +163,7 @@ mkInitialCheckState substitution =
     , bindLog      = []
     , bindLogLen   = 0
     , overloadedCallees = Map.empty
+    , openedPhraseReads = Set.empty
     }
 
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
@@ -196,6 +197,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , unlessOperand = Nothing
     , scopeDepth = 0
     , bindingDepths = Map.empty
+    , openedPhraseItems = Map.empty
     }
 
 -- | Main entry point for scope- and type-checking.
@@ -261,34 +263,45 @@ doCheckProgramWithDependencies checkState checkEnv program =
         [ MkCheckErrorWithContext (UpdateNeedsBrackets place site) None
         | (place, site) <- detectUnbracketedUpdates program
         ]
-        ++
-        -- R5 (IMPLICIT-PROPS-DESIGN §11.7): a field name two binders of one
-        -- signature both open, read bare. Once at the read, naming every
-        -- binder; and once at each binder after the first, so that the
-        -- declaration that made the name ambiguous is marked too. The
-        -- opening-site errors are deduplicated per (field, binders): a body
-        -- that reads the name three times gets three read errors and one
-        -- per later binder.
+      -- R5 (IMPLICIT-PROPS-DESIGN §11.7), reported once the module is
+      -- checked, because a name in a phrase is a read of the field only if
+      -- the phrase reads it as a value ('phraseOutcome'), which the checker
+      -- records ('CheckState.openedPhraseReads').
+      --
+      -- A field name two binders of one signature both open, read bare. Once
+      -- at the read, naming every binder; and once at each binder after the
+      -- first, so that the declaration that made the name ambiguous is marked
+      -- too. The opening-site errors are deduplicated per (field, binders): a
+      -- body that reads the name three times gets three read errors and one
+      -- per later binder.
+      --
+      -- And the one silent rung of the rank: an opened field that outranks a
+      -- 0-ary constructor or top-level definition of the same name. A
+      -- warning, so nothing that checked before stops checking.
+      openingErrors :: CheckState -> [CheckErrorWithContext]
+      openingErrors st =
         [ MkCheckErrorWithContext (OpenedFieldCollisionAtRead c) None
-        | c <- fieldCollisions
+        | c <- collisions
         ]
         ++
         [ MkCheckErrorWithContext (OpenedFieldCollisionAtOpening c b (fieldsOf c)) None
-        | c <- nubBy (\ x y -> x.binders == y.binders) fieldCollisions
+        | c <- nubBy (\ x y -> x.binders == y.binders) collisions
         , b <- drop 1 c.binders
         ]
         ++
-        -- R5, the one silent rung of the rank: an opened field that outranks
-        -- a 0-ary constructor or top-level definition of the same name. A
-        -- warning, so nothing that checked before stops checking.
         [ MkCheckErrorWithContext (CheckWarning (OpenedFieldShadowsDefinition s)) None
-        | s <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) fieldShadows
+        | s <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) shadows
         ]
-      -- Every field name one pair of binders collides on, in the order the
-      -- reads were found, deduplicated by spelling.
-      fieldsOf c =
-        nubBy (\ a b -> rawName a == rawName b)
-          [ c'.fieldRead | c' <- fieldCollisions, c'.binders == c.binders ]
+        where
+          readInPhrases =
+            [ op | (r, op) <- Map.toList phraseOpenings, r `Set.member` st.openedPhraseReads ]
+          collisions = fieldCollisions ++ mapMaybe (.collision) readInPhrases
+          shadows = fieldShadows ++ mapMaybe (.shadow) readInPhrases
+          -- Every field name one pair of binders collides on, in the order the
+          -- reads were found, deduplicated by spelling.
+          fieldsOf c =
+            nubBy (\ a b -> rawName a == rawName b)
+              [ c'.fieldRead | c' <- collisions, c'.binders == c.binders ]
       -- Section binders are elaborated LAST, so that the ASSUME each one becomes
       -- sits at the very head of its section's declaration list. Computed-field
       -- desugaring only ever inserts DECIDEs after a DECLARE, so the two passes
@@ -298,7 +311,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
       -- which the elaboration leaves in place. Its record table is read off
       -- the ORIGINAL module and the import environment, so computed fields —
       -- which the first pass strips from their DECLARE — are still in it.
-      (desugaredProgram, fieldCollisions, fieldShadows) =
+      (desugaredProgram, fieldCollisions, fieldShadows, phraseOpenings) =
         openFields (recordFieldTable checkEnv.entityInfo program)
           (shadowCandidates checkEnv.entityInfo program)
           (desugarSectionGivens (desugarComputedFields program))
@@ -306,6 +319,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         { computedFields = extractComputedFieldNames program
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
+        , openedPhraseItems = phraseOpenings
         }
   in case runCheckUnique (checkProgram desugaredProgram) checkEnv' checkState of
     (w, s) ->
@@ -313,7 +327,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         (errs, (rprog, topEnv, localMixfixRegistry)) = runWith w
       in
         -- might be nicer to be able to do this within the inferProgram call / at the end of it
-        case runCheckUnique (traverse applySubst (cycleErrors ++ errs)) checkEnv s of
+        case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs)) checkEnv s of
           (w', s') ->
             let (moreErrs, substErrs) = runWith w'
                 env = extendEnv topEnv checkEnv
@@ -5319,8 +5333,9 @@ inferApp argContext ann n es = asValue do
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome
-  = PhraseReads (Expr Name)
-    -- ^ The expression that makes the phrase's calls.
+  = PhraseReads (Expr Name) [SrcRange]
+    -- ^ The expression that makes the phrase's calls, and where the names
+    -- are in it that it reads as opened fields ('CheckEnv.openedPhraseItems').
   | PhraseUnreadable CheckError
     -- ^ The phrase reads no way, or more than one: the error that says so.
     -- Nothing inside it is checked, as none of its readings is the one
@@ -5371,7 +5386,7 @@ phraseOutcome env ann items =
   case readPhrase phraseRules (map itemOf items) of
     OneReading r
       | clash : _ <- readingClashes phraseRules r -> PhraseUnreadable (clashError clash)
-      | otherwise -> PhraseReads (top (build r))
+      | otherwise -> PhraseReads (top (build r)) (fieldsReadIn r)
     Ambiguous r1 r2
       | conflict : _ <- conflictsIn [r1, r2] -> PhraseUnreadable conflict
       | clash : _ <- readingClashes phraseRules r1
@@ -5379,7 +5394,8 @@ phraseOutcome env ann items =
       | otherwise -> PhraseUnreadable (AmbiguousPhrase (render r1) (render r2))
     NoReading
       | null wordedRules, Just _ <- phraseName =<< listToMaybe items ->
-          PhraseReads (top (build (Applied 0 [1 .. length items - 1])))
+          let applied0 = Applied 0 [1 .. length items - 1]
+          in PhraseReads (top (build applied0)) (fieldsReadIn applied0)
       | otherwise -> PhraseUnreadable (UnreadablePhrase wordedRules hiddenWords)
   where
     itemAt :: Int -> Expr Name
@@ -5468,10 +5484,43 @@ phraseOutcome env ann items =
         { spelling = Nothing, standsAlone = True, wordOf = Set.empty, applies = False }
       Just m -> let sp = rawName m in MkPhraseItem
         { spelling = Just sp
-        , standsAlone = not (onlyAWord sp)
+        , standsAlone = isJust (openingOf e) || not (onlyAWord sp)
         , wordOf = wordOf sp
         , applies = applies sp && not (onlyAWord sp)
         }
+
+    -- The opened field a name in the phrase is, where it is read as a value
+    -- ('L4.Desugar.openFields'). As a function applied to the items after
+    -- it, or as a word of a rule, the same name is the name in scope, as if
+    -- no field were opened: whether it can be either is decided as for any
+    -- other name ('applies', 'wordOf').
+    openingOf :: Expr Name -> Maybe PhraseOpening
+    openingOf e = case e of
+      App _ _ [] -> (`Map.lookup` env.openedPhraseItems) =<< rangeOf e
+      _ -> Nothing
+
+    -- An item read as a value: the opened field, or the item itself.
+    valueAt :: Int -> Expr Name
+    valueAt k = case itemAt k of
+      e@(App a m []) | Just op <- openingOf e -> openedFieldProjection a op.openedFrom m
+      e -> e
+
+    -- Where the names are that a reading takes as opened fields: the items
+    -- it reads as values.
+    fieldsReadIn :: Reading -> [SrcRange]
+    fieldsReadIn r =
+      [ range
+      | k <- valuesIn r
+      , let e = itemAt k
+      , isJust (openingOf e)
+      , Just range <- [rangeOf e]
+      ]
+      where
+        valuesIn = \ case
+          AsItem k -> [k]
+          Applied _ as -> as
+          InfixName _ x as -> x : as
+          Called _ _ ins -> concatMap valuesIn ins
 
     -- A name that nothing in scope has, but rules have as a word, is that
     -- word and nothing else: in @`myif` TRUE `myelse` 1 `mythen` 2@, with
@@ -5541,9 +5590,9 @@ phraseOutcome env ann items =
 
     build :: Reading -> Expr Name
     build = \ case
-      AsItem k -> itemAt k
-      Applied h as -> applied h (map itemAt as)
-      InfixName f x as -> applied f (itemAt x : map itemAt as)
+      AsItem k -> valueAt k
+      Applied h as -> applied h (map valueAt as)
+      InfixName f x as -> applied f (valueAt x : map valueAt as)
       Called r ws ins -> case drop r rules of
         (canon, _, _) : _ -> call (calledName canon ws) (map build ins)
         [] -> Phrase ann []
@@ -5885,7 +5934,7 @@ approxArgHeads env subst = goE
       App _ f []            -> finalize (headsOfName valueHead (rawName f))
       App _ f fargs         -> appHeads (rawName f) fargs
       Phrase ann es         -> case phraseOutcome env ann es of
-        PhraseReads e        -> goE e
+        PhraseReads e _      -> goE e
         PhraseUnreadable _   -> AHUnknown
       Proj _ base l         -> projHeads base l
       -- Surface binary\/unary operators desugar to applications of builtin
@@ -6589,7 +6638,10 @@ inferExpr' g =
     Phrase ann es -> do
       env <- ask
       case phraseOutcome env ann es of
-        PhraseReads e -> inferExpr' e
+        PhraseReads e opened -> do
+          unless (null opened) $
+            modifying' #openedPhraseReads (Set.union (Set.fromList opened))
+          inferExpr' e
         PhraseUnreadable err -> do
           addError err
           t <- fresh (NormalName "phrase")
