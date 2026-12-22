@@ -8,7 +8,7 @@ module L4.Syntax where
 
 import Base
 import L4.Annotation
-import L4.Lexer (LangTag (..), PosToken, langMatchRank)
+import L4.Lexer (LangTag (..), PosToken (..), TokenType (TKeywords), TKeywords (TKExact, TKOf), langMatchRank)
 import L4.Parser.SrcSpan (SrcRange)
 
 #if defined(SERIALISE_ENABLED)
@@ -21,6 +21,7 @@ import Data.TreeDiff.Class (ToExpr (..))
 import qualified GHC.Generics as GHC
 import qualified Generics.SOP as SOP
 import Optics
+import Optics.Internal.Generic (GPlateInner (..))
 import qualified Base.Text as Text
 import qualified Data.List.NonEmpty as NE
 import Control.Applicative
@@ -363,7 +364,7 @@ data Deonton n
 -- | Deontic modal operators for regulative rules
 data DeonticModal
   = DMust    -- ^ MUST: Action required (breach if not done)
-  | DMay     -- ^ MAY: Action permitted (no breach either way)
+  | DMay     -- ^ MAY: Action permitted (no breach unless a LEST says so)
   | DMustNot -- ^ MUST NOT / SHANT: Action prohibited (breach if done)
   | DDo      -- ^ DO: Bare action (explicit HENCE/LEST required)
   deriving stock (GHC.Generic, Eq, Ord, Show)
@@ -441,6 +442,22 @@ data LocalDecl n =
   | LocalAssume Anno (Assume n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
   deriving anyclass (SOP.Generic, ToExpr, NFData)
+
+-- 'Optics.gplate' goes into every field that has a 'GHC.Generic' instance, so on
+-- its way to the expressions in an expression it also went through all the
+-- annotations: the type of each node, its names, its tokens. No annotation
+-- holds an expression, a rule, a declaration, a directive or an import (see
+-- 'Extension'), so a walk that looks for one of those stops at an annotation.
+-- It finds the same nodes in the same order, and going over the expressions of a
+-- file takes a thirtieth of the time.
+--
+-- A walk that looks for what annotations do hold ('Name', 'Resolved', 'Type'',
+-- 'Anno') has no instance here, and goes through them.
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Expr n)      where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Decide n)    where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (TopDecl n)   where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Directive n) where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Import n)    where gplateInner _ = pure
 
 -- | Given a @'Module' n@, runs a 'foldMap' over all of
 -- nodes of the specified type
@@ -629,6 +646,10 @@ data PmSynthetic
 -- and is recompiled from source, which is the cache's normal versioning
 -- behaviour. 'Extension' still derives 'Serialise', so every field's type
 -- needs an instance (see the CPP block at the bottom of this module).
+--
+-- NOTE on walks: 'Optics.gplate' does not look in an annotation for an 'Expr', a
+-- 'Decide', a 'TopDecl', a 'Directive' or an 'Import' (the 'GPlateInner'
+-- instances above). A field that holds one of those needs its instance removed.
 data Extension = Extension
   { resolvedInfo :: Maybe Info
   , nlg          :: Maybe Nlg
@@ -794,6 +815,42 @@ data TermKind =
 type Anno = Anno_ PosToken Extension
 type AnnoElement = AnnoElement_ PosToken
 type CsnCluster = CsnCluster_ PosToken
+
+-- | The range of the @EXACTLY@ keyword in a pattern's own annotation, if the
+-- pattern was written with one.
+--
+-- A 'PatExpr' does not record whether it came from @EXACTLY e@ or from R2's
+-- bare parenthesised @(e)@ — both produce the same node — so the keyword is
+-- read back off the concrete syntax. 'L4.Parser.patExpr' is the only production
+-- that puts a 'TKExact' into a pattern's own annotation.
+--
+-- Two callers, for two different jobs: 'L4.TypeCheck.warnDeprecatedExactly'
+-- anchors its deprecation warning here, and 'L4.Print.printActionPattern' uses
+-- it to decide whether it may print a pinned value WITHOUT the keyword.
+exactlyKeywordRange :: Anno -> Maybe SrcRange
+exactlyKeywordRange ann =
+  listToMaybe
+    [ t.range
+    | AnnoCsn _ cluster <- ann.payload
+    , t <- allClusterTokens cluster
+    , t.payload == TKeywords TKExact
+    ]
+
+-- | Was the node written with the keyword @OF@ among its own tokens, as in
+-- @f OF x@ and not @f x@?
+--
+-- A pattern is applied to its arguments written either way, and the parser
+-- makes the same 'PatApp' of both, with the keyword in its annotation between
+-- the holes of the name and of the arguments ('L4.Parser.patApp').
+-- 'L4.TypeCheck.patternAsExpr' reads it back off the concrete syntax, to make
+-- the application the expression parser makes of each spelling.
+ofKeywordWritten :: Anno -> Bool
+ofKeywordWritten ann =
+  or
+    [ t.payload == TKeywords TKOf
+    | AnnoCsn _ cluster <- ann.payload
+    , t <- allClusterTokens cluster
+    ]
 
 newtype L4Syntax a = MkL4Syntax a
 

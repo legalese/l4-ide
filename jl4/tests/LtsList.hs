@@ -14,7 +14,7 @@
 -- * @compound@ also holds the two shapes that tried the what-if hardest: a
 --   condition the tenant's act fails beside an old match on the other side, and
 --   an @ROR@ whose alternatives each declare a breach, which the evaluator
---   leaves unreduced.
+--   reduces to one breach.
 -- * @out-of-order@ is a trace whose events are not in time order, which the
 --   machine reads as written; @named-clock@ is one whose start and last event
 --   are stamped by a name, which the list asks the evaluator to work out.
@@ -49,11 +49,11 @@ import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text.Encoding as Text
 import System.Directory (doesDirectoryExist, listDirectory)
-import System.FilePath ((</>), takeExtension)
+import System.FilePath ((</>), takeBaseName, takeDirectory, takeExtension)
 import Test.Hspec
 import Test.Hspec.Golden
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS, TypeCheckWithDepsResult (..))
+import L4.API.VirtualFS (checkWithImports, emptyVFS, vfsFromList, TypeCheckWithDepsResult (..))
 import L4.EvaluateLazy
   ( execEvalModuleWithDeonticLog
   , execEvalModuleWithEnv
@@ -190,7 +190,15 @@ spec = do
       -- the harness must have found the corpus, or the property says nothing
       length files `shouldSatisfy` (>= 25)
       forM_ files \ (f, src) -> do
-        r <- case checkWithImports emptyVFS src of
+        -- a file that imports a sibling finds it by its name, as the command line finds it
+        vfs <- if "IMPORT" `Text.isInfixOf` src
+          then do
+            siblings <- listDirectory (takeDirectory f)
+            vfsFromList <$> for [ s' | s' <- sort siblings, takeExtension s' == ".l4" ] \ s' -> do
+              contents <- Text.readFile (takeDirectory f </> s')
+              pure (Text.pack (takeBaseName s'), contents)
+          else pure emptyVFS
+        r <- case checkWithImports vfs src of
           Left errs -> fail (f <> ": typecheck failed: " <> show errs)
           Right r -> pure r
         (_, plain) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule

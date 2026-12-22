@@ -1,2 +1,2 @@
-`tax on _ item costing _ as GST in _` with grocery, 100 and SG
-`tax on _ item costing _ as VAT in _` with grocery, 100 and SG
+tax on grocery item costing 100 as GST in SG
+tax on grocery item costing 100 as VAT in SG

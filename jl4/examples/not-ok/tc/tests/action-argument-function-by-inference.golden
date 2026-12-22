@@ -1,0 +1,68 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-argument-function-by-inference.l4
+  Hidden: no
+  Range: 25:28-25:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      p (defined at action-argument-function-by-inference.l4:24:34-35)
+
+    is of type
+
+      Pricer
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-function-by-inference.l4
+  Hidden: no
+  Range: 31:26-31:30
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      bump (defined at action-argument-function-by-inference.l4:27:1-5)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-function-by-inference.l4
+  Hidden: no
+  Range: 35:28-35:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      bump (defined at action-argument-function-by-inference.l4:27:1-5)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.

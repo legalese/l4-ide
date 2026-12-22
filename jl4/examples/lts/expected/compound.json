@@ -369,7 +369,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 8,
@@ -755,7 +755,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 8,
@@ -852,7 +852,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 8,
@@ -886,7 +886,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1117,33 +1117,19 @@
   },
   {
     "advancing": [],
-    "breaching": [],
-    "breachingUnreduced": [
+    "breaching": [
       {
-        "alternatives": [
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Tenant",
-                "reason": "\"no rent\""
-              }
-            ],
-            "party": "Tenant",
-            "reason": "\"no rent\""
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Landlord",
-                "reason": "\"no repair\""
-              }
-            ],
-            "party": "Landlord",
-            "reason": "\"no repair\""
-          }
-        ],
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
         "event": {
           "at": 11,
           "deadline": 10,
@@ -1158,6 +1144,7 @@
         }
       }
     ],
+    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`either, breach each`",
     "deadlineNotKnown": [],
@@ -1230,7 +1217,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1308,31 +1295,18 @@
     "owed": [],
     "passedOver": [],
     "standing": {
-      "alternatives": [
-        {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Tenant",
-              "reason": "\"no rent\""
-            }
-          ],
-          "party": "Tenant",
-          "reason": "\"no rent\""
-        },
-        {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Landlord",
-              "reason": "\"no repair\""
-            }
-          ],
-          "party": "Landlord",
-          "reason": "\"no repair\""
-        }
-      ],
-      "status": "allBreached"
+      "breach": {
+        "anchor": 0,
+        "names": [
+          {
+            "party": "Landlord",
+            "reason": "\"no repair\""
+          }
+        ],
+        "party": "Landlord",
+        "reason": "\"no repair\""
+      },
+      "status": "breached"
     },
     "steps": [
       {
@@ -1352,7 +1326,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1402,7 +1376,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1423,11 +1397,20 @@
       {
         "clock": null,
         "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
           "operator": "or",
-          "result": "pending",
-          "tieBreak": false,
+          "result": "breached",
+          "tieBreak": true,
           "what": "joined",
-          "winner": null
+          "winner": "right"
         },
         "scrutiny": "noEvent"
       }
@@ -1436,48 +1419,19 @@
   },
   {
     "advancing": [],
-    "breaching": [],
-    "breachingUnreduced": [
+    "breaching": [
       {
-        "alternatives": [
-          {
-            "anchor": 0,
-            "due": 20,
-            "missed": "MUST inspect",
-            "names": [
-              {
-                "due": 20,
-                "missed": "MUST inspect",
-                "party": "Agent"
-              }
-            ],
-            "party": "Agent",
-            "reason": "revealed when the clock ran on with nothing happening",
-            "seenAt": 21
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Tenant",
-                "reason": "\"no rent\""
-              }
-            ],
-            "party": "Tenant",
-            "reason": "\"no rent\""
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Landlord",
-                "reason": "\"no repair\""
-              }
-            ],
-            "party": "Landlord",
-            "reason": "\"no repair\""
-          }
-        ],
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
         "event": {
           "at": 21,
           "deadline": 20,
@@ -1492,6 +1446,7 @@
         }
       }
     ],
+    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either, one still live`",
     "deadlineNotKnown": [],
@@ -1526,20 +1481,6 @@
         "modal": "MUST",
         "party": "Agent",
         "remaining": 9
-      },
-      {
-        "breach": {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Tenant",
-              "reason": "\"no rent\""
-            }
-          ],
-          "party": "Tenant",
-          "reason": "\"no rent\""
-        },
-        "kind": "lapsed"
       },
       {
         "breach": {
@@ -1606,7 +1547,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1641,7 +1582,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1662,11 +1603,20 @@
       {
         "clock": null,
         "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
           "operator": "or",
-          "result": "pending",
-          "tieBreak": false,
+          "result": "breached",
+          "tieBreak": true,
           "what": "joined",
-          "winner": null
+          "winner": "right"
         },
         "scrutiny": "noEvent"
       },
@@ -1686,48 +1636,23 @@
   },
   {
     "advancing": [],
-    "breaching": [],
-    "breachingUnreduced": [
+    "breaching": [
       {
-        "alternatives": [
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Tenant",
-                "reason": "\"no rent\""
-              }
-            ],
-            "party": "Tenant",
-            "reason": "\"no rent\""
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Landlord",
-                "reason": "\"no repair\""
-              }
-            ],
-            "party": "Landlord",
-            "reason": "\"no repair\""
-          },
-          {
-            "anchor": 0,
-            "due": 20,
-            "missed": "MUST inspect",
-            "names": [
-              {
-                "due": 20,
-                "missed": "MUST inspect",
-                "party": "Agent"
-              }
-            ],
-            "party": "Agent",
-            "reason": "revealed when the clock ran on with nothing happening",
-            "seenAt": 21
-          }
-        ],
+        "breach": {
+          "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
+          "names": [
+            {
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
+            }
+          ],
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
+        },
         "event": {
           "at": 21,
           "deadline": 20,
@@ -1742,6 +1667,7 @@
         }
       }
     ],
+    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either, pair first`",
     "deadlineNotKnown": [],
@@ -1769,20 +1695,6 @@
       ]
     },
     "owed": [
-      {
-        "breach": {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Tenant",
-              "reason": "\"no rent\""
-            }
-          ],
-          "party": "Tenant",
-          "reason": "\"no rent\""
-        },
-        "kind": "lapsed"
-      },
       {
         "breach": {
           "anchor": 0,
@@ -1828,7 +1740,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1863,7 +1775,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1884,11 +1796,20 @@
       {
         "clock": null,
         "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
           "operator": "or",
-          "result": "pending",
-          "tieBreak": false,
+          "result": "breached",
+          "tieBreak": true,
           "what": "joined",
-          "winner": null
+          "winner": "right"
         },
         "scrutiny": "noEvent"
       },
@@ -1963,20 +1884,6 @@
               "anchor": 0,
               "names": [
                 {
-                  "party": "Tenant",
-                  "reason": "\"no rent\""
-                }
-              ],
-              "party": "Tenant",
-              "reason": "\"no rent\""
-            },
-            "kind": "lapsed"
-          },
-          {
-            "breach": {
-              "anchor": 0,
-              "names": [
-                {
                   "party": "Landlord",
                   "reason": "\"no repair\""
                 }
@@ -1989,48 +1896,19 @@
         ]
       }
     ],
-    "breaching": [],
-    "breachingUnreduced": [
+    "breaching": [
       {
-        "alternatives": [
-          {
-            "anchor": 0,
-            "due": 20,
-            "missed": "MUST inspect",
-            "names": [
-              {
-                "due": 20,
-                "missed": "MUST inspect",
-                "party": "Agent"
-              }
-            ],
-            "party": "Agent",
-            "reason": "revealed when the clock ran on with nothing happening",
-            "seenAt": 21
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Tenant",
-                "reason": "\"no rent\""
-              }
-            ],
-            "party": "Tenant",
-            "reason": "\"no rent\""
-          },
-          {
-            "anchor": 0,
-            "names": [
-              {
-                "party": "Landlord",
-                "reason": "\"no repair\""
-              }
-            ],
-            "party": "Landlord",
-            "reason": "\"no repair\""
-          }
-        ],
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
         "event": {
           "at": 21,
           "deadline": 20,
@@ -2045,6 +1923,7 @@
         }
       }
     ],
+    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`either, one still live`",
     "deadlineNotKnown": [],
@@ -2159,7 +2038,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -2247,31 +2126,18 @@
     "owed": [],
     "passedOver": [],
     "standing": {
-      "alternatives": [
-        {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Tenant",
-              "reason": "\"no rent\""
-            }
-          ],
-          "party": "Tenant",
-          "reason": "\"no rent\""
-        },
-        {
-          "anchor": 0,
-          "names": [
-            {
-              "party": "Landlord",
-              "reason": "\"no repair\""
-            }
-          ],
-          "party": "Landlord",
-          "reason": "\"no repair\""
-        }
-      ],
-      "status": "allBreached"
+      "breach": {
+        "anchor": 0,
+        "names": [
+          {
+            "party": "Landlord",
+            "reason": "\"no repair\""
+          }
+        ],
+        "party": "Landlord",
+        "reason": "\"no repair\""
+      },
+      "status": "breached"
     },
     "steps": [
       {
@@ -2291,7 +2157,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -2326,7 +2192,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -2347,11 +2213,20 @@
       {
         "clock": null,
         "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
           "operator": "or",
-          "result": "pending",
-          "tieBreak": false,
+          "result": "breached",
+          "tieBreak": true,
           "what": "joined",
-          "winner": null
+          "winner": "right"
         },
         "scrutiny": "noEvent"
       },
@@ -2386,11 +2261,20 @@
       {
         "clock": null,
         "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
           "operator": "and",
-          "result": "pending",
+          "result": "breached",
           "tieBreak": false,
           "what": "joined",
-          "winner": null
+          "winner": "left"
         },
         "scrutiny": "noEvent"
       }

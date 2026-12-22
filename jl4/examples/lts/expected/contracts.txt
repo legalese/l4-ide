@@ -36,12 +36,13 @@ aContract — after 3 events, the clock stands at 9 (the #TRACE on line 33)
     PARTY S DOES delivery AT 2
     PARTY B DOES payment OF 30 AT 6
     PARTY B DOES payment OF 10 AT 9
-  Standing: FULFILLED — nothing more is owed.
+  Standing: BREACHED — B is in breach: MUST payment fine was due by 8; seen at 9, when payment OF 10 happened instead.
 
   Steps, in order:
     at 2: S does delivery at 2; S MUST — done; on to what follows
     at 2: B does something at 6; B (as written; not yet resolved) MUST — deadline 5 passed without the act; on to the fallback
-    at 9: B does payment OF … at 9; B MUST — done; on to what follows
+    at 6: B does payment OF … at 6; B MUST — not the act awaited; passed over
+    at 6: B does something at 9; B MUST — deadline 8 passed without the act; that is a breach
 
 y — after 2 events, the clock stands at 20 (the #TRACE on line 58)
     PARTY B DOES payment OF 2 AT 5
@@ -87,7 +88,7 @@ y — after 1 event, the clock stands at 4 (the #TRACE on line 86)
     - B does payment OF 2 now (at 4) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 9 (the clock reaches 10) → B is in breach: MUST payment EXACTLY n was due by 9; the clock reached 10 without it
+    - nothing happens by 9 (the clock reaches 10) → B is in breach: MUST payment n was due by 9; the clock reached 10 without it
 
   Next deadline: 9 (B: payment OF 2)
 

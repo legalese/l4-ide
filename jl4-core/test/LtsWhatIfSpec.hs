@@ -319,7 +319,7 @@ spec = describe "the what-if" do
       map fst (outcomes es) `shouldBe` ["act deliver"]
 
   describe "13. an ROR whose alternatives are both breached" do
-    it "is a tick that leaves every alternative breached, which the evaluator did not reduce" do
+    it "is a tick that breaches, by the right-hand alternative, which is the one the evaluator reduces a pair of declared breaches to" do
       es <- enabledAt 0 (module'
         [ "c MEANS"
         , "  (PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
@@ -327,7 +327,7 @@ spec = describe "the what-if" do
         , "  (PARTY Bob MUST pay 5 WITHIN 10 LEST BREACH BY Bob BECAUSE \"no payment\")"
         ]
         [ "#TRACE c AT 0 WITH", "  WAITUNTIL 8" ])
-      lookup "tick past 10.0" (outcomes es) `shouldBe` Just (BU [Just "Alice", Just "Bob"])
+      lookup "tick past 10.0" (outcomes es) `shouldBe` Just (B (Just "Bob"))
 
   describe "13b. an RAND with a lost pair as one of its parts" do
     it "has nothing to try: no act or tick changes it" do
@@ -379,7 +379,8 @@ spec = describe "the what-if" do
             , "#TRACE c AT 0 WITH"
             ]
         -- the right side of the ROR is met by Bob, and the left, Alice's, leaves a step of its own beside
-        -- the one obligation still in force at the same place
+        -- the one obligation still in force at the same place. The last is written with another argument
+        -- (`1 > 2` for `FALSE`), so that the evaluator's memo does not take the two Alices for one application.
         oneDropped =
           Text.unlines $ prologue <>
             [ "GIVEN who IS A Person"
@@ -388,7 +389,7 @@ spec = describe "the what-if" do
             , "guarded who ok MEANS PARTY who MUST pay 5 PROVIDED ok WITHIN 7"
             , ""
             , "GIVETH DEONTIC Person Action"
-            , "c MEANS ((guarded Alice FALSE) ROR (guarded Bob TRUE)) RAND (guarded Alice FALSE)"
+            , "c MEANS ((guarded Alice FALSE) ROR (guarded Bob TRUE)) RAND (guarded Alice (1 > 2))"
             , ""
             , "#TRACE c AT 0 WITH"
             , "  PARTY Bob DOES pay 5 AT 1"

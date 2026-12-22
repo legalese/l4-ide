@@ -215,7 +215,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []

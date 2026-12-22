@@ -3,11 +3,15 @@
 module ImportResolutionSpec (spec) where
 
 import Control.Monad (forM_)
+import Data.Functor.Identity (Identity (..))
 import Test.Hspec
 import Data.Text (Text)
 import qualified Data.Text as Text
+import L4.API.CheckedSource (CheckedSource(check), checkedOnce, newLastChecked)
 import L4.API.VirtualFS
-import L4.TypeCheck.Types (CheckResult(errors))
+import L4.Import.Resolution (typecheckWithDependencies)
+import L4.TypeCheck (prettyCheckErrorWithContext)
+import L4.TypeCheck.Types (CheckResult(errors, environment, program))
 import qualified Data.Map.Strict as Map
 import qualified Data.ByteString as BS
 import Data.Text.Encoding (decodeUtf8)
@@ -148,6 +152,44 @@ spec = describe "Import Resolution" $ do
           degraded `shouldBe` []
           -- bottom is shared, so it appears exactly once: left, right, bottom.
           length r.tcdResolvedImports `shouldBe` 3
+
+  -- "L4.API.VirtualFS" checks each embedded library once and shares it, and
+  -- "L4.API.CheckedSource" can keep the last check. Neither may show in an
+  -- answer.
+  describe "Shared checks" $ do
+    let lookupLibrary = Identity . lookupEmbeddedLibrary
+        afresh source = runIdentity (typecheckWithDependencies lookupLibrary (moduleNameToProjectUri "main") source)
+        importing = Text.unlines . map (\n -> "IMPORT `" <> n <> "`")
+        -- what a file sees of its imports, and what the editor shows of them
+        seen = fmap \r ->
+          ( r.tcdEnvironment
+          , r.tcdEntityInfo
+          , map prettyCheckErrorWithContext r.tcdErrors
+          , [ (ri.riModuleName, ri.riTypeChecked.environment, ri.riZonkedEntityInfo, ri.riTypeChecked.program)
+            | ri <- r.tcdResolvedImports ]
+          )
+        sameAsAfresh source = (seen (checkWithImports emptyVFS source) == seen (afresh source)) `shouldBe` True
+
+    forM_ embeddedLibraryNames \name ->
+      it ("a file importing " <> Text.unpack name <> " sees what it would see were the library checked for it alone") $
+        sameAsAfresh (importing [name])
+
+    it "the libraries a file imports before one do not change it" $ do
+      sameAsAfresh (importing ["daydate", "datetime", "prelude"])
+      sameAsAfresh (importing ["legal-persons", "currency", "jurisdiction", "holdings"])
+      sameAsAfresh (importing ["actus-schedule", "actus-core", "actus"])
+
+    it "a project file that has a library's name does not replace the library" $ do
+      let vfs = vfsFromList [("math", "DECIDE `not a library` IS 1")]
+          source = importing ["math"] <> "DECIDE x IS exp 1\n"
+      fmap (.tcdSuccess) (checkWithImports vfs source) `shouldBe` Right True
+
+    it "the last check kept gives each text its own answer, whatever was asked before" $ do
+      memo <- newLastChecked
+      let good = "DECIDE x IS 42\n"
+          bad = "DECIDE x IS `no such thing`\n"
+          succeeds source = either (const False) (.tcdSuccess) . (.check) <$> checkedOnce memo source
+      traverse succeeds [good, bad, good, good, bad] `shouldReturn` [True, False, True, True, False]
 
   describe "VFS lookup" $ do
     it "finds files in VFS" $ do

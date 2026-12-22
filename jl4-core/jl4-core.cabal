@@ -121,6 +121,7 @@ library
     L4.DirectiveFilter
     L4.Evaluate.Operators
     L4.Evaluate.ValueLazy
+    L4.Evaluate.ValueLazyJSON
     L4.EvaluateLazy
     L4.EvaluateLazy.Machine
     L4.EvaluateLazy.ContractFrame
@@ -189,6 +190,7 @@ library
     L4.Import.ModuleNameCase
     L4.Instances.Serialise
     L4.API
+    L4.API.CheckedSource
     L4.API.VirtualFS
     L4.API.EmbeddedLibraries
     L4.API.EmbeddedLibraries.TH
@@ -221,9 +223,14 @@ test-suite jl4-core-test
     DirectiveRenameSpec
     MultiClausePrintSpec
     ConsiderScaleSpec
+    LateEventScaleSpec
+    OperandMemoSpec
+    OperandKeySpec
+    StateGraphLapseSpec
     OverloadScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
+    BreachJsonSpec
     PrintRoundtripSpec
     ResidualPrintScaleSpec
     RefAnnotationSpec

@@ -15,7 +15,7 @@
 --   6. the step log, in words;
 --   7. the JSON: its keys, and that the steps come only when asked for;
 --   8. nothing the list prints names a Haskell constructor;
---   9. a compound the evaluator leaves unreduced is said to be what it is;
+--   9. a compound of breaches is the one breach the evaluator reduces it to;
 --  10. the clock is the machine's, not the largest stamp;
 --  11. each modal in its own words: a permission is open, a prohibition is
 --      in force, and a violated prohibition is a violation;
@@ -226,9 +226,9 @@ spec = describe "the list" do
         other -> expectationFailure ("expected one report, got " <> show (length other))
 
   describe "9. every alternative of an ROR breached" do
-    -- The evaluator reduces two missed deadlines to one breach, and leaves a
-    -- pair that includes an explicit BREACH as it is. The list does not
-    -- reduce it, and does not say the contract stands.
+    -- The evaluator reduces a pair of breaches of any kind to one: for an ROR
+    -- the later, and the right one when both are declared or they tie. The list
+    -- shows that breach and does not say the contract stands.
     let eitherLest =
           [ "c MEANS"
           , "  (PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
@@ -243,18 +243,17 @@ spec = describe "the list" do
         ])
       txt `shouldNotSatisfy` has "Standing: in progress."
       txt `shouldNotSatisfy` has "the contract stands"
-      txt `shouldSatisfy` has "every alternative is breached"
-      txt `shouldSatisfy` has "not combined into one"
-    it "names each alternative's breach" do
+      txt `shouldSatisfy` has "Standing: BREACHED"
+      txt `shouldNotSatisfy` has "every alternative is breached"
+    it "names the breach the evaluator reduced the pair to: the right-hand one, when both are declared" do
       txt <- textAt False 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 8"
         , "  WAITUNTIL 11"
         ])
-      txt `shouldSatisfy` has "Alice"
-      txt `shouldSatisfy` has "no delivery"
-      txt `shouldSatisfy` has "Bob"
+      txt `shouldSatisfy` has "Bob is in breach"
       txt `shouldSatisfy` has "no payment"
+      txt `shouldNotSatisfy` has "no delivery"
     it "puts the tick that leaves every alternative breached with the breaches, not with what moves things along" do
       txt <- textAt False 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
@@ -270,15 +269,15 @@ spec = describe "the list" do
       txt `shouldSatisfy` has "Standing: in progress."
       txt `shouldSatisfy` has "this alternative was lost; the contract stands"
 
-    -- the pair is read where it is the whole of the contract, or of a part
-    -- that must be met; beside a live alternative it is two lost alternatives
+    -- a pair that is reduced to one breach is one lost alternative beside a
+    -- live one, and the whole of an RAND's answer when it is one of its parts
     let lostPair =
           [ "  ((PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
           , "   ROR"
           , "   (PARTY Bob MUST pay 5 WITHIN 10 LEST BREACH BY Bob BECAUSE \"no payment\"))"
           ]
         live = [ "  (PARTY Alice MUST pay 9 WITHIN 20)" ]
-    it "is two lost alternatives, not every alternative breached, beside a live one" do
+    it "is one lost alternative, not every alternative breached, beside a live one" do
       forM_ [ [ "c MEANS" ] <> live <> [ "  ROR" ] <> lostPair
             , [ "c MEANS" ] <> lostPair <> [ "  ROR" ] <> live ] \ contract -> do
         txt <- textAt False 0 (module' contract
@@ -286,12 +285,12 @@ spec = describe "the list" do
           , "  WAITUNTIL 11"
           ])
         -- what stands now: the standing and what is owed. (A tick past the live
-        -- alternative's deadline would leave all three lost, and is listed so.)
+        -- alternative's deadline would leave both lost, and is listed so.)
         let now = fst (Text.breakOn "What would" txt)
         now `shouldSatisfy` has "Standing: in progress."
         now `shouldNotSatisfy` has "every alternative is breached"
         now `shouldSatisfy` has "Alice MUST pay OF 9 — due by 20 (9 from now)"
-        length (Text.splitOn "no longer available (this alternative was lost; the contract stands)" now) `shouldBe` 3
+        length (Text.splitOn "no longer available (this alternative was lost; the contract stands)" now) `shouldBe` 2
     it "is not offered as a breach when a tick leaves it beside a live alternative" do
       txt <- textAt False 0 (module' ([ "c MEANS" ] <> live <> [ "  ROR" ] <> lostPair)
         [ "#TRACE c AT 0 WITH"
@@ -309,14 +308,26 @@ spec = describe "the list" do
         , "  WAITUNTIL 11"
         ])
       txt `shouldNotSatisfy` has "Standing: in progress."
-      txt `shouldSatisfy` has "Standing: every alternative is breached, and the breaches are listed separately, not combined into one"
+      txt `shouldSatisfy` has "Standing: BREACHED — Bob is in breach"
       -- nothing is offered: no act or tick changes it
       txt `shouldNotSatisfy` has "What would"
-    it "is worded in the step log as kept as two parts, not as still open" do
+    it "is worded in the step log as the breach it reduced to, and by the tie-break rule when both are declared" do
       txt <- textAt True 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 8"
         , "  WAITUNTIL 11"
+        ])
+      txt `shouldNotSatisfy` has "still open"
+      txt `shouldSatisfy` has "either part: breached by Bob (decided by the second part, by the tie-break rule)"
+    it "is worded in the step log as kept as two parts, not as still open, while neither part can be reduced" do
+      txt <- textAt True 0 (module'
+        [ "c MEANS"
+        , "  (PARTY Alice MUST deliver WITHIN 7)"
+        , "  ROR"
+        , "  (PARTY Bob MUST pay 5 WITHIN 10)"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 3"
         ])
       txt `shouldNotSatisfy` has "still open"
       txt `shouldSatisfy` has "kept as two parts, not combined into one"

@@ -1,0 +1,44 @@
+-- A pinned value whose type is partly unknown, in an action argument.
+--
+-- The messages for the rules in this file print a type with an inference
+-- variable in it, such as `MAYBE OF A` and a number. The checker numbers its
+-- inference variables, and the numbers change when a declaration, a definition or
+-- a rule is added to or removed from the file, anywhere in it, the end included,
+-- because the checker reads every declaration and signature of a file before it
+-- checks any rule. A `#EVAL` line does not change them. So these rules are in a
+-- file of their own, where the numbers depend only on this file, and the rules
+-- of `action-argument-lambda-defined-below.l4`, whose messages do not print one,
+-- stay apart and are not disturbed by an edit here.
+--
+-- A value is judged by the slot where its known part fits the slot. `NOTHING` is
+-- a MAYBE and `EMPTY` is a LIST, so in the function slot of `scale` neither fits
+-- at all, and each draws `check/type-mismatch`: the author needs the mismatch, not
+-- advice to pin something that can be compared.
+--
+-- `same` is a polymorphic function. In a list in a slot that is a LIST OF
+-- functions it is refused as a value that holds a function, once, and the type the
+-- message shows has an unsolved variable in it.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    scale  HAS g IS A FUNCTION FROM NUMBER TO NUMBER
+    follow HAS fs IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
+
+GIVETH A DEONTIC Actor Action
+`nothing in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`an empty list in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY EMPTY) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list of a polymorphic function` MEANS
+    PARTY Buyer MUST follow (LIST same) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`same` x MEANS x

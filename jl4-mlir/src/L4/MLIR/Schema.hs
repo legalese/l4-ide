@@ -24,6 +24,8 @@ module L4.MLIR.Schema
   , TraceMeta (..)
   , TraceNode (..)
   , bundleExports
+  , DeonticExpr (..)
+  , patternToDeonticExpr
   , applyDiagnostics
   , collectTraceNodes
   , lookupTypeAt
@@ -771,7 +773,7 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
       -- the @events@ stream. Non-deontic / non-Regulative bodies
       -- get 'Nothing' and the WASM path stays authoritative.
       deonticContract_ = if isDeonticFn
-        then extractDeonticContract ef.exportDecide
+        then extractDeonticContract (`Set.member` Set.fromList (map (.paramName) ef.exportParams)) ef.exportDecide
         else Nothing
       -- Structured return-type schema (records / enums / scalars / lists),
       -- used by the JS runtime to unmarshal record-typed returns. Falls back
@@ -910,12 +912,15 @@ signatureHasType builtin declared declares ef =
 -- are either further 'Regulative's, a bare @FULFILLED@ (parses to
 -- @App _ "FULFILLED" []@), or a 'Breach'. Anything else returns
 -- 'Nothing' so the runtime falls back to a generic error.
-extractDeonticContract :: Decide Resolved -> Maybe DeonticContract
-extractDeonticContract (MkDecide _ _ _ body) = exprToContract body
+--
+-- The first argument says whether a name is one of the export's parameters,
+-- which tells an action that names an input from one that names something else.
+extractDeonticContract :: (Text -> Bool) -> Decide Resolved -> Maybe DeonticContract
+extractDeonticContract inputs (MkDecide _ _ _ body) = exprToContract inputs body
 
-exprToContract :: Expr Resolved -> Maybe DeonticContract
-exprToContract = \case
-  Regulative _ deonton -> Just (deontonToContract deonton)
+exprToContract :: (Text -> Bool) -> Expr Resolved -> Maybe DeonticContract
+exprToContract inputs = \case
+  Regulative _ deonton -> Just (deontonToContract inputs deonton)
   Breach _ mBy mBec ->
     Just (DCBreach (partyDeonticExpr <$> mBy) (Print.prettyLayout <$> mBec))
   App _ headRes []
@@ -925,20 +930,20 @@ exprToContract = \case
   -- against the request's @arguments@ and walks the chosen branch.
   IfThenElse _ cond thenE elseE -> do
     cond' <- exprToGuard cond
-    then' <- exprToContract thenE
-    else' <- exprToContract elseE
+    then' <- exprToContract inputs thenE
+    else' <- exprToContract inputs elseE
     Just (DCIfThenElse cond' then' else')
   _ -> Nothing
 
-deontonToContract :: Deonton Resolved -> DeonticContract
-deontonToContract deonton =
+deontonToContract :: (Text -> Bool) -> Deonton Resolved -> DeonticContract
+deontonToContract inputs deonton =
   DCObligation
     { dcParty    = exprToDeonticExpr (deonton.party)
-    , dcAction   = patternToDeonticExpr (deonton.action.action)
+    , dcAction   = patternToDeonticExpr inputs (deonton.action.action)
     , dcModal    = modalToText deonton.action.modal
     , dcDeadline = Print.prettyLayout <$> deonton.due
-    , dcHence    = deonton.hence >>= exprToContract
-    , dcLest     = deonton.lest >>= exprToContract
+    , dcHence    = deonton.hence >>= exprToContract inputs
+    , dcLest     = deonton.lest >>= exprToContract inputs
     }
 
 -- | Classify the party/action expression as a parameter reference (so
@@ -971,15 +976,29 @@ partyDeonticExpr e = case e of
 
 -- | Pattern variant: 'PatVar' is the param-ref shape; a bare action name is
 -- its PLAIN name, as @Backend.Jl4.actionText@ spells it; everything else (an
--- action that carries a value, @say "pay"@) collapses to its pretty-printed
--- rule source.
-patternToDeonticExpr :: Pattern Resolved -> DeonticExpr
-patternToDeonticExpr p = case p of
+-- action that carries a value, @say "pay"@) collapses to its rule source, as
+-- the command line prints an action ('Print.printActionPattern'), so that a
+-- pinned name or expression in an argument reads @pay price@ and
+-- @pay (price PLUS 50)@, as @Backend.Jl4.actionText@ spells them.
+--
+-- A pinned name, a 'PatExpr' whose expression is a bare name, is what the
+-- checker makes of an action head that names something in scope (a name in an
+-- action refers to what it names). When that is an input of the export, it is a
+-- parameter reference, which the runtime resolves against the request's
+-- @arguments@, as it does a 'PatVar'; an author-written @EXACTLY name@ is the
+-- same pinned name. When it is anything else, a value defined in the file, say,
+-- it is rule source: the runtime looks a parameter reference up in the arguments
+-- and would never find it there. The first argument is the names of the
+-- export's parameters, as a test of a name.
+patternToDeonticExpr :: (Text -> Bool) -> Pattern Resolved -> DeonticExpr
+patternToDeonticExpr inputs p = case p of
   PatVar _ n ->
     let nm = rawNameToText (rawName (getActual n))
     in if isLikelyParam nm then DEParam nm else DEName nm
   PatApp _ n [] -> DEName (rawNameToText (rawName (getActual n)))
-  _ -> DELiteral (Print.prettyLayout p)
+  PatExpr _ (App _ n []) | inputs (rawNameToText (rawName (getActual n))) ->
+    DEParam (rawNameToText (rawName (getActual n)))
+  _ -> DELiteral (Print.docText (Print.printActionPattern p))
 
 -- | Heuristic: a bare lowercase identifier without surrounding
 -- backticks is likely a GIVEN-param ref ("driver", "car"); anything

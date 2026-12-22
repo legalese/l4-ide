@@ -17,29 +17,6 @@
             "party": "Landlord"
           }
         ]
-      },
-      {
-        "event": {
-          "at": 31,
-          "deadline": 30,
-          "kind": "tick",
-          "whose": [
-            {
-              "action": "renew",
-              "modal": "MAY",
-              "party": "Tenant"
-            }
-          ]
-        },
-        "then": [
-          {
-            "action": "`confirm renewal`",
-            "dueWithin": "5",
-            "kind": "owed",
-            "modal": "MUST",
-            "party": "Landlord"
-          }
-        ]
       }
     ],
     "breaching": [],
@@ -47,7 +24,20 @@
     "clock": 0,
     "contract": "`renewal option`",
     "deadlineNotKnown": [],
-    "discharging": [],
+    "discharging": [
+      {
+        "at": 31,
+        "deadline": 30,
+        "kind": "tick",
+        "whose": [
+          {
+            "action": "renew",
+            "modal": "MAY",
+            "party": "Tenant"
+          }
+        ]
+      }
+    ],
     "events": [],
     "format": 1,
     "line": 21,
@@ -204,77 +194,22 @@
   },
   {
     "advancing": [],
-    "breaching": [
-      {
-        "breach": {
-          "anchor": 0,
-          "due": 36,
-          "missed": "MUST `confirm renewal`",
-          "names": [
-            {
-              "due": 36,
-              "missed": "MUST `confirm renewal`",
-              "party": "Landlord"
-            }
-          ],
-          "party": "Landlord",
-          "reason": "revealed when the clock ran on with nothing happening",
-          "seenAt": 37
-        },
-        "event": {
-          "at": 37,
-          "deadline": 36,
-          "kind": "tick",
-          "whose": [
-            {
-              "action": "`confirm renewal`",
-              "modal": "MUST",
-              "party": "Landlord"
-            }
-          ]
-        }
-      }
-    ],
+    "breaching": [],
     "breachingUnreduced": [],
     "clock": 31,
     "contract": "`renewal option`",
     "deadlineNotKnown": [],
-    "discharging": [
-      {
-        "action": "`confirm renewal`",
-        "at": 31,
-        "kind": "act",
-        "party": "Landlord"
-      }
-    ],
+    "discharging": [],
     "events": [
       "WAITUNTIL OF 31"
     ],
     "format": 1,
     "line": 28,
-    "nextDeadline": {
-      "at": 36,
-      "whose": [
-        {
-          "action": "`confirm renewal`",
-          "modal": "MUST",
-          "party": "Landlord"
-        }
-      ]
-    },
-    "owed": [
-      {
-        "action": "`confirm renewal`",
-        "dueBy": 36,
-        "dueWithin": "5",
-        "kind": "owed",
-        "modal": "MUST",
-        "party": "Landlord"
-      }
-    ],
+    "nextDeadline": null,
+    "owed": [],
     "passedOver": [],
     "standing": {
-      "status": "inProgress"
+      "status": "fulfilled"
     },
     "steps": [
       {
@@ -291,23 +226,10 @@
         },
         "outcome": {
           "deadline": 30,
-          "then": "hence",
+          "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
-      },
-      {
-        "clock": 31,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Landlord"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []

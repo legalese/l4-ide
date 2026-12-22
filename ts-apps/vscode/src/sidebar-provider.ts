@@ -7,6 +7,7 @@ import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import type { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 import { type AuthManager, LEGALESE_CLOUD_DOMAIN } from './auth.js'
 import type { ServiceClient } from './service-client.js'
+import { CodeLensRequestType, cardLenses, isCardLens } from './card-lenses.js'
 import { installDeploymentSkill } from './deployment-install.js'
 import { isEmbeddedLibraryUri } from './embedded-library.js'
 import { installMarketplaceToHarness } from './harness-config.js'
@@ -49,6 +50,7 @@ import {
   RequestCopySignInLink,
   RequestDisconnect,
   RequestRevealLocation,
+  RequestRunRuleLens,
   RequestRefreshDeployments,
   ShowNotification,
   RemoveInspectorResult,
@@ -86,6 +88,10 @@ let renderPanel: vscode.WebviewPanel | undefined
  *  when the focused tab is the rendered output (e.g. the HTML webview) and so
  *  has no sibling .l4 to derive the source from. */
 let lastRenderedL4: vscode.Uri | undefined
+
+/** The L4 file the sidebar shows. While the Interview's tab is the active editor it is that
+ *  of the Interview's rule, though no editor has it. */
+let shownL4: vscode.Uri | undefined
 
 const isL4Doc = (d: vscode.TextDocument): boolean =>
   d.languageId === 'l4' || d.languageId === 'jl4'
@@ -131,6 +137,10 @@ async function resolveL4Document(): Promise<vscode.TextDocument | undefined> {
       lastRenderedL4 = sib
       return vscode.workspace.openTextDocument(sib)
     }
+  }
+  if (!active && shownL4) {
+    lastRenderedL4 = shownL4
+    return vscode.workspace.openTextDocument(shownL4)
   }
   if (lastRenderedL4 && (await uriExists(lastRenderedL4))) {
     return vscode.workspace.openTextDocument(lastRenderedL4)
@@ -358,6 +368,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   notifyActiveFile(uri: string, version: number) {
+    shownL4 = vscode.Uri.parse(uri)
     if (!this.view) return
     this.view.webview.postMessage({
       type: 'l4-sidebar-active-file',
@@ -376,6 +387,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   clearActiveFile() {
+    shownL4 = undefined
     if (!this.view) return
     this.view.webview.postMessage({
       type: 'l4-sidebar-clear-file',
@@ -456,11 +468,20 @@ export function initializeSidebarMessenger(
       `[sidebar] Requesting exported functions for ${params.verDocId.uri}`
     )
     try {
-      const response = await client.sendRequest(
-        GetExportedFunctionsRequestType,
-        params
-      )
-      return response
+      const [response, lenses] = await Promise.all([
+        client.sendRequest(GetExportedFunctionsRequestType, params),
+        // Without its lenses a card still lists the rule.
+        client
+          .sendRequest(CodeLensRequestType, {
+            textDocument: { uri: params.verDocId.uri },
+          })
+          .catch(() => null),
+      ])
+      if (!response) return { functions: [], importedFiles: [] }
+      return {
+        ...response,
+        lenses: response.functions.map((fn) => cardLenses(fn, lenses ?? [])),
+      }
     } catch (err) {
       outputChannel.appendLine(
         `[sidebar] Error getting exported functions: ${err instanceof Error ? err.message : String(err)}`
@@ -1158,6 +1179,14 @@ export function initializeSidebarMessenger(
   messenger.onNotification(RequestRevealLocation, (params) =>
     revealLocation(params.uri, params.line)
   )
+
+  // A lens on an export's card. The rule's editor is focused first, so that
+  // what the lens opens lands beside it, as from the lens above the rule.
+  messenger.onNotification(RequestRunRuleLens, async ({ uri, line, lens }) => {
+    if (!isCardLens(lens)) return
+    await revealLocation(uri, line)
+    await vscode.commands.executeCommand(lens.command, ...lens.arguments)
+  })
 
   // Open an arbitrary URL in the browser
   messenger.onNotification(RequestOpenUrl, (params) => {

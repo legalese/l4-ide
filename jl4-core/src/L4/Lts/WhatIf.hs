@@ -743,8 +743,8 @@ data Verdict
   | Breaching !Blame
   | BreachingUnreduced ![Blame]
     -- ^ the replay returned an @ROR@ every alternative of which is breached, in
-    -- a shape the evaluator did not reduce to one breach (it reduces two missed
-    -- deadlines, and leaves a pair with an explicit @BREACH@ in it). Each
+    -- a shape the evaluator did not reduce to one breach (this evaluator
+    -- reduces every pair of breaches, so a run does not give it). Each
     -- alternative is the evaluator's own breach; that they add up to a breach
     -- of the compound is the evaluator's to say, and it did not
   | Advancing ![NormPlacement]

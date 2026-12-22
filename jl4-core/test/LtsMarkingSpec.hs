@@ -19,11 +19,11 @@
 --   F1. an RAND never holds a breach: it reduces to the breach;
 --   F2. an ROR never holds a fulfilled operand: it reduces to FULFILLED;
 --   F3. an ROR of two missed deadlines does not survive: it reduces to a breach;
---   F4. an ROR of two breaches, one of them declared, does survive, and is read
---       as what it is: every alternative breached, unreduced;
---   F5. that reading is of the whole contract: a lost pair of alternatives
---       beside a live one is two lost alternatives, and an RAND with a lost
---       pair as one of its parts is read the same way as the pair;
+--   F4. an ROR of two breaches, one of them declared, does not survive either:
+--       it reduces to the right-hand breach;
+--   F5. a lost pair of alternatives beside a live one is one lost alternative,
+--       and an RAND with a lost pair as one of its parts is read as the breach
+--       the pair reduced to;
 --
 -- and the two readings of a party and a deadline the machine has not worked
 -- out yet.
@@ -239,7 +239,7 @@ spec = describe "the marking" do
         [Violated _] -> pure ()
         other -> expectationFailure ("expected one Violated, got " <> show other)
 
-    it "F4: an ROR of two breaches, one of them declared, survives, and is read as every alternative breached" do
+    it "F4: an ROR of two breaches, one of them declared, does not survive: it reduces to the right-hand breach" do
       rs <- runMarked (module'
         [ "c MEANS"
         , "  (PARTY Alice MUST deliver WITHIN 3 LEST BREACH BY Alice BECAUSE \"late\")"
@@ -249,7 +249,7 @@ spec = describe "the marking" do
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 9"
         ])
-      map view (markingAt 0 rs) `shouldBe` [PUnreduced [Just "Alice", Just "Bob"]]
+      map view (markingAt 0 rs) `shouldBe` [PViolated (Just "Bob") (Just 8)]
       -- one live alternative is not that: it is Lapsed beside the one in force
       rs' <- runMarked (module'
         [ "c MEANS"
@@ -265,7 +265,7 @@ spec = describe "the marking" do
         , PInEffect "Bob" DMust "pay 5" (Remaining 4)
         ]
 
-    it "F5: a lost pair beside a live alternative is two lost alternatives, in either order" do
+    it "F5: a lost pair beside a live alternative is one lost alternative, in either order" do
       let alt = [ "  (PARTY Alice MUST pay 9 WITHIN 20)" ]
           lostPair =
             [ "  ((PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
@@ -277,16 +277,14 @@ spec = describe "the marking" do
       rsR <- runMarked (module' rightNested [ "#TRACE c AT 0 WITH", "  WAITUNTIL 11" ])
       map view (markingAt 0 rsR) `shouldBe`
         [ PInEffect "Alice" DMust "pay 9" (Remaining 9)
-        , PLapsed (Just "Alice") Nothing
         , PLapsed (Just "Bob") Nothing
         ]
       rsL <- runMarked (module' leftNested [ "#TRACE c AT 0 WITH", "  WAITUNTIL 11" ])
       map view (markingAt 0 rsL) `shouldBe`
-        [ PLapsed (Just "Alice") Nothing
-        , PLapsed (Just "Bob") Nothing
+        [ PLapsed (Just "Bob") Nothing
         , PInEffect "Alice" DMust "pay 9" (Remaining 9)
         ]
-    it "F5: an RAND with a lost pair as one of its parts cannot be met, and is read as the pair" do
+    it "F5: an RAND with a lost pair as one of its parts cannot be met, and is read as the breach the pair reduced to" do
       rs <- runMarked (module'
         [ "c MEANS"
         , "  ((PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
@@ -296,7 +294,7 @@ spec = describe "the marking" do
         , "  (PARTY Alice MUST pay 9 WITHIN 20)"
         ]
         [ "#TRACE c AT 0 WITH", "  WAITUNTIL 11" ])
-      map view (markingAt 0 rs) `shouldBe` [PUnreduced [Just "Alice", Just "Bob"]]
+      map view (markingAt 0 rs) `shouldBe` [PViolated (Just "Bob") Nothing]
 
   describe "the text of a place" do
     it "says in words what each place is" do

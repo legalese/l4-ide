@@ -121,8 +121,8 @@
     - alice MUST pay OF 9 — due by 12 (11 from now)
 
   What would put someone in breach:
-    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
-    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
 
   What the contract would pass over (nothing changes):
     - alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
@@ -243,8 +243,8 @@
     - alice MUST pay OF 13 — due by 12 (11 from now)
 
   What would put someone in breach:
-    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
-    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
 
   What could not be tried:
     - alice does pay OF 11 now (at 1) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
@@ -277,8 +277,8 @@
     - alice MUST pay OF 13 — due by 12 (10 from now)
 
   What would put someone in breach:
-    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
-    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay EXACTLY sum PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 12 (the clock reaches 13) → alice is in breach: MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9 was due by 10; the clock reached 13 without it
 
   What could not be tried:
     - alice does pay OF 11 now (at 2) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons

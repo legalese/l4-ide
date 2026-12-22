@@ -15,7 +15,7 @@
           · Tenant MUST `pay rent` — due by 12 (7 from now)
     - nothing happens by 6 (the clock reaches 7) → then:
           · Tenant MUST `pay rent` — due by 12 (5 from now)
-          · Landlord MUST report — due within 100 from now
+          · Landlord MUST report — due by 106 (99 from now)
 
   Next deadline: 6 (Landlord: repair)
 

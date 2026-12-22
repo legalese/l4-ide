@@ -78,13 +78,19 @@ fs.writeFileSync(
 )
 console.log(`Bundled PvRecorder from ${pvrecorderSrc}`)
 
+// Minified, but with the code's own names kept. vsce's secret scan takes any
+// `SG.<word>.<word>` for a SendGrid key, and a renamed variable can be called
+// `SG`: kept names make the scripts larger (extension.js by about 650 KiB) but
+// never look like a key, so packaging needs no --allow-package-secrets.
+const minify = { minifyWhitespace: true, minifySyntax: true }
+
 // The dictation capture loop runs in a worker thread, so it needs to be
 // a script of its own next to extension.js.
 esbuild
   .build({
     entryPoints: ['./src/ai/dictation-worker.ts'],
     bundle: true,
-    minify: true,
+    ...minify,
     sourcemap: true,
     platform: 'node',
     target: 'es2020',
@@ -99,7 +105,7 @@ esbuild
   .build({
     entryPoints: ['./src/ai/docx-worker.ts'],
     bundle: true,
-    minify: true,
+    ...minify,
     sourcemap: true,
     platform: 'node',
     target: 'es2020',
@@ -112,7 +118,7 @@ esbuild
   .build({
     entryPoints: ['./src/extension.mts'],
     bundle: true,
-    minify: true,
+    ...minify,
     sourcemap: true,
     platform: 'node',
     target: 'es2020', // to match the target in tsconfig.json

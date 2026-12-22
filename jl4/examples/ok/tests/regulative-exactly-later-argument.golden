@@ -1,0 +1,119 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-exactly-later-argument.l4:47:38-45:
+  I found a problem while checking the definition of `waves`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      alice
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:49:1-50:35:
+  FULFILLED
+regulative-exactly-later-argument.l4:54:44-51:
+  I found a problem while checking the definition of `pays someone`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      alice
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:56:1-57:46:
+  FULFILLED
+regulative-exactly-later-argument.l4:61:55-62:
+  I found a problem while checking the definition of `pays the landlord`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      theLandlord
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:63:1-64:46:
+  FULFILLED
+regulative-exactly-later-argument.l4:69:27-34:
+  I found a problem while checking the definition of `alice pays the landlord`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      alice
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:69:43-50:
+  I found a problem while checking the definition of `alice pays the landlord`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      theLandlord
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:71:1-72:46:
+  FULFILLED
+regulative-exactly-later-argument.l4:78:28-35:
+  I found a problem while checking the definition of `notes the landlord`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      alice
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:78:44-51:
+  I found a problem while checking the definition of `notes the landlord`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      theLandlord
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-later-argument.l4:80:1-81:55:
+  FULFILLED
+regulative-exactly-later-argument.l4:85:1-86:40:
+  PARTY Tenant OF "Alice" MUST Pay (EXACTLY alice) (EXACTLY theLandlord) WITHIN 6 HENCE FULFILLED
+regulative-exactly-later-argument.l4:92:60-71:
+  I found a problem while checking the definition of `pays the landlord, bare`:
+    In this action, `theLandlord` refers to
+    
+      theLandlord (defined at regulative-exactly-later-argument.l4:42:1-12)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-exactly-later-argument.l4:94:1-95:46:
+  FULFILLED
+regulative-exactly-later-argument.l4:99:27-32:
+  I found a problem while checking the definition of `notes the landlord, bare`:
+    In this action, `alice` refers to
+    
+      alice (defined at regulative-exactly-later-argument.l4:43:1-6)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-exactly-later-argument.l4:99:33-44:
+  I found a problem while checking the definition of `notes the landlord, bare`:
+    In this action, `theLandlord` refers to
+    
+      theLandlord (defined at regulative-exactly-later-argument.l4:42:1-12)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-exactly-later-argument.l4:101:1-102:55:
+  FULFILLED
+regulative-exactly-later-argument.l4:106:1-107:49:
+  PARTY Tenant OF "Alice" MUST Note alice theLandlord what WITHIN 6 HENCE FULFILLED

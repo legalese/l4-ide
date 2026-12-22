@@ -12,9 +12,9 @@
 -- The shapes, in order:
 --
 --   1. a match routed to HENCE;
---   2. an expiry routed to LEST, the revealing event taken by the expiring
---      obligation and not handed on;
---   3. a MAY that expires, routed to HENCE;
+--   2. an expiry routed to LEST, the revealing event not taken by the
+--      expiring obligation but offered on to the LEST;
+--   3. a MAY that expires, routed to LEST (or to FULFILLED when it has none);
 --   4. a party mismatch and then a match;
 --   5. an ROR where both sides breach at the same instant, and an RAND where
 --      both do: the tie is broken by position, and the step says so;
@@ -144,7 +144,7 @@ spec = describe "the deontic step log" do
         ]
 
   describe "2. an expiry routed to LEST" do
-    it "logs the expiry with the deadline, and the revealing event is consumed there" do
+    it "logs the expiry with the deadline, and the revealing event is offered on to the LEST" do
       steps <- stepsOf 0 <$> runLogged (module'
         [ "c MEANS"
         , "  PARTY Alice MUST deliver WITHIN 3"
@@ -155,12 +155,27 @@ spec = describe "the deontic step log" do
         , "  PARTY Bob DOES pay 50 AT 7"
         ])
       map row steps `shouldBe`
-        [ Row Nothing 1 (Just DMust) (Expired ToLest 3) Consumed (Just 5) (Just 0)
+        [ Row Nothing 1 (Just DMust) (Expired ToLest 3) WitnessedOnly (Just 5) (Just 0)
+        , Row (Just "Bob") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 5) (Just 5)
         , Row (Just "Bob") 1 (Just DMust) (Matched ToHence) Consumed (Just 7) (Just 7)
         ]
 
   describe "3. a MAY that expires" do
-    it "routes to HENCE, as the machine does" do
+    it "routes to LEST, as the machine does, and the revealing event is offered on to it" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS"
+        , "  PARTY Alice MAY deliver WITHIN 3"
+        , "  LEST PARTY Bob MUST pay 50 WITHIN 4"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 5"
+        ])
+      map (\ r -> (r.modal, r.outcome)) (map row steps) `shouldBe`
+        [ (Just DMay, Expired ToLest 3)
+        , (Just DMust, PartyMismatch)
+        , (Just DMust, Waiting)
+        ]
+    it "is fulfilled when it has no LEST: its HENCE is not entered" do
       steps <- stepsOf 0 <$> runLogged (module'
         [ "c MEANS"
         , "  PARTY Alice MAY deliver WITHIN 3"
@@ -170,9 +185,7 @@ spec = describe "the deontic step log" do
         , "  WAITUNTIL 5"
         ])
       map (\ r -> (r.modal, r.outcome)) (map row steps) `shouldBe`
-        [ (Just DMay, Expired ToHence 3)
-        , (Just DMust, Waiting)
-        ]
+        [ (Just DMay, Expired ToLest 3) ]
 
   describe "4. a party mismatch and then a match" do
     it "passes the first event over, and consumes the second" do
@@ -265,7 +278,7 @@ spec = describe "the deontic step log" do
         , "  WAITUNTIL 6"
         ])
       map row steps `shouldBe`
-        [ Row Nothing 1 (Just DMustNot) (Expired ToHence 5) Consumed (Just 6) (Just 0) ]
+        [ Row Nothing 1 (Just DMustNot) (Expired ToHence 5) WitnessedOnly (Just 6) (Just 0) ]
 
   describe "8. a PROVIDED that comes out false" do
     it "logs GuardFailed and passes the event over" do

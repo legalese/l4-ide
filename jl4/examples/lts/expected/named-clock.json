@@ -61,10 +61,11 @@
           },
           {
             "action": "report",
-            "dueWithin": "100",
+            "dueBy": 106,
             "kind": "owed",
             "modal": "MUST",
-            "party": "Landlord"
+            "party": "Landlord",
+            "remaining": 99
           }
         ]
       }

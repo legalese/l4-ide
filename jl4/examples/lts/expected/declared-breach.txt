@@ -41,7 +41,7 @@
     - Person OF "alice", 1 MUST pay OF 7 — due by 10 (8 from now)
 
   What would put someone in breach:
-    - nothing happens by 10 (the clock reaches 11) → Person OF "alice", 1 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
+    - nothing happens by 10 (the clock reaches 11) → Person OF "carol", 3 is in breach: MUST pay 7 PROVIDED least GREATER THAN 9 was due by 10; the clock reached 11 without it
 
   What the contract would pass over (nothing changes):
     - Person OF "carol", 3 does pay OF 7 now (at 2) — its condition (PROVIDED) does not hold

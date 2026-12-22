@@ -76,7 +76,7 @@ What comes back, exactly:
 
   What would move things along (neither ends nor breaches it):
     - nothing happens by 9 (the clock reaches 10) → then:
-          · Buyer MUST payment 120 — due within 14 from now
+          · Buyer MUST payment 120 — due by 23 (13 from now)
 
   Next deadline: 9 (Buyer: payment OF 100)
 ```
@@ -90,9 +90,8 @@ Reading it from the top:
   The events themselves are listed under it, as written in the file.
 - **Standing** is the short answer: _in progress_, _FULFILLED_, or _BREACHED_ with who and why.
   If the contract could not be run, it says _could not be worked out_ with the reason.
-  If every alternative of an `ROR` is breached and their breaches are kept apart, or an `RAND` has such an `ROR` as one of its parts, it says _every alternative is breached_ and lists each breach.
-  An `ROR` whose alternatives only miss their deadlines shows _BREACHED_ with one breach instead.
-  Either way nothing is left that could meet the contract, so it is not in progress; see [Limits](#limits).
+  An `ROR` whose alternatives are all breached, or an `RAND` that has such an `ROR` as one of its parts, shows _BREACHED_ with the one breach the evaluator reduces them to.
+  Nothing is left that could meet the contract, so it is not in progress; see [Limits](#limits).
 - **Owed now** is the list of obligations in force.
   There is one: the buyer must pay 100, due by day 9.
   That is 7 from now, because the seven days started when the seller delivered on day 2.
@@ -102,7 +101,7 @@ Reading it from the top:
   Paying 100 does.
 - **What would move things along** lists what changes the position without ending it.
   Here, if nothing happens by day 9, the buyer is not yet in breach: the late-price clause takes over.
-  Its `WITHIN 14` counts from the event that revealed the miss, as [Deadlines and consequences](consequences.md#within) says of any rule that follows a missed deadline.
+  Its `WITHIN 14` counts from the missed deadline, day 9, so it runs to day 23, as [Deadlines and consequences](consequences.md#within) says of any rule that follows a missed deadline.
   The list prints what would be owed after that ("then:").
 - There is no **What would put someone in breach** section, because in this position nothing does: the late-price clause catches the missed deadline.
   In a position whose rule ends in `LEST BREACH`, the deadline passing does breach, and the section appears.
@@ -227,13 +226,15 @@ The steps then read:
   Steps, in order:
     at 2: Seller does delivery at 2; Seller MUST — done; on to what follows
     at 2: the clock runs to 10 with nothing happening; Buyer (as written; not yet resolved) MUST — deadline 9 passed without the act; on to the fallback
-    at 10: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+    at 10: the clock runs to 10 with nothing happening; Buyer MUST — not this party's event; passed over
+    at 10: Buyer MUST — no more events; still waiting
 ```
 
 The second line is the missed deadline.
 It is dated 2, the time before the wait, and says the clock runs to 10.
-The third line is the late-price clause that takes over, and it is dated 10.
-An event that reveals a missed deadline is taken by the obligation that missed it, and the rule that follows starts at that event's time without being offered it, as the last bullet of [Deadlines and consequences](consequences.md#within) says: "that event is not matched against it".
+The third line is the late-price clause that takes over, looking at the same wait, and it is dated 10.
+An event that reveals a missed deadline is not used up by the obligation that missed it: the rule that follows is offered it, as [Deadlines and consequences](consequences.md#within) says, and here passes it over, because it is not the buyer's act.
+The fourth line is the late-price clause waiting for what comes next.
 
 ## `--json`
 
@@ -246,7 +247,8 @@ The step log appears under `"steps"` only with `--steps`.
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
 A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.
 `"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
-A position every alternative of which is breached has `"status": "allBreached"` under `"standing"`, with the breaches under `"alternatives"`, and a tick that leaves a position there is listed under `"breachingUnreduced"`.
+The tokens `"allBreached"` (under `"standing"`, with the breaches under `"alternatives"`) and `"breachingUnreduced"` are for a position that the evaluator returns as a compound of breaches it has not reduced.
+This evaluator reduces every compound of breaches to one, so a run of `l4 lts` does not print them.
 Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.
@@ -300,24 +302,22 @@ In that case it lists each rule with the line it is defined on, because two sect
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
-- **When every alternative of an `ROR` is breached, the list shows the breaches and does not pick one.**
+- **When every alternative of an `ROR` is breached, the list shows the one breach the evaluator reduces them to.**
   Take an `ROR` whose alternatives each end in a `BREACH` that the rule declares.
-  Once both deadlines have passed, `l4 run` shows the two breaches joined by `OR`.
-  The evaluator leaves them side by side and does not combine them into one breach.
-  The list does the same.
+  Once both deadlines have passed, `l4 run` gives one breach, as [RAND and ROR](consequences.md#rand-and-ror) says: the later of the two, and the right-hand one when they are at the same time.
+  A declared breach carries no time, so two of them count as at the same time, and the `ROR` reports the right-hand one.
+  The list shows that breach and no other.
   The example file for [two rules side by side](#two-rules-side-by-side) has this rule as `either, breach each`, and its second trace passes both deadlines.
   Under **Standing** the list says:
 
   ```text
-  Standing: every alternative is breached, and the breaches are listed separately, not combined into one — Tenant is in breach — "no rent"; Landlord is in breach — "no repair".
+  Standing: BREACHED — Landlord is in breach — "no repair".
   ```
 
-  This means that nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
+  Nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
   A tick that leads to this position is listed under **What would put someone in breach**.
-  An `ROR` whose alternatives only miss their deadlines, with no `BREACH` of their own, is different: the evaluator combines them into one breach, and the list shows that one under **Standing**.
   If one alternative of the `ROR` is still open, the others are listed as `no longer available`, and the contract stands by the open one.
-  An `RAND` that has such an `ROR` as one of its parts cannot be met either.
-  The list shows its breaches the same way, and offers no act or tick, because none would change it.
+  An `RAND` that has such an `ROR` as one of its parts cannot be met either: the evaluator reduces it to a breach too, and the list offers no act or tick, because none would change it.
 
 - **Each candidate is a full run.**
   A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.

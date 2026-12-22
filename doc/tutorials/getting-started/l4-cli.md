@@ -466,6 +466,10 @@ In a `result`, a choice that carries data is written as a deployed rule answers 
 A record is written the same way, `{"Pair": {"left": 5, "right": 6}}`, while a record parameter is read from its fields alone, `{"left": 5, "right": 6}`.
 An `EITHER` is `{"RIGHT": [value]}` or `{"LEFT": [value]}`, a `MAYBE` is its value or `null`, and a choice that carries nothing is its name.
 
+`l4 batch` leaves out a `#TRACE` in the file, as it does every other directive, so `output` holds the exported function's result and nothing else, and a `#TRACE` that fails does not turn a case into an error.
+To run a `#TRACE`, use `l4 run`.
+An `@export` whose result is a `DEONTIC`, a contract rule, or any type that holds one, is refused, so no line of `l4 batch` carries a breach.
+
 Natural-language names work too: exported functions and parameters written with backticks and spaces (`` `the base rate` ``) are matched by input keys spelled the same way (`"the base rate": 100`).
 A value is read as the type its parameter declares, whichever kind of file the case comes from.
 A parameter declared as `NUMBER` or `BOOLEAN` that is given as text is read as the number or boolean the text spells: a CSV cell is always text, so a `100` or `true` cell arrives as a number or boolean, and so does `"100"` or `"true"` in a JSON or YAML file.

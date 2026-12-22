@@ -36,12 +36,13 @@
 --   tick or an act that the replay reports as advancing may be one the
 --   contract's own guards would refuse in a fuller run. The replay is the
 --   machine's word for THIS position only.
--- * A compound the evaluator has left unreduced is reported as what it is. An
---   @ROR@ whose alternatives are all breached comes back from this evaluator
---   as a pair of breaches when one of them is an explicit @BREACH@; the list
---   does not reduce it (that would be a second semantics) and does not call it
---   in progress either: it says every alternative is breached and that the
---   breaches are listed separately, not combined into one.
+-- * A compound of breaches that the evaluator has left unreduced is reported as
+--   what it is. The list does not reduce it (that would be a second semantics)
+--   and does not call it in progress either: it says every alternative is
+--   breached and that the breaches are listed separately, not combined into
+--   one. This evaluator reduces every pair of breaches ('RBinOp2' in
+--   "L4.EvaluateLazy.Machine"), so a run does not reach this reading; it is kept
+--   for a residual of that shape.
 -- * A fresh position ('freshTrace') is the contract at its @AT 0@ with no
 --   events, exactly as @#TRACE c AT 0 WITH@ would give. It is not "the
 --   contract in general".
@@ -140,7 +141,8 @@ data Standing
   | AllBreached ![Blame]
     -- ^ an @ROR@ every alternative of which is breached, which the evaluator
     -- returned unreduced ('unreducedBreaches'): not in progress, and not a
-    -- breach the evaluator concluded either
+    -- breach the evaluator concluded either. This evaluator reduces every
+    -- such compound, so a run does not give it
   | NotEvaluated !Text   -- ^ the directive errored or refused; the text says why
   deriving stock (Eq, Show)
 

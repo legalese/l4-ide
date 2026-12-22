@@ -114,7 +114,7 @@ const code2ProtocolConverter = createCodeConverter()
 
 const PANEL_CONFIG: PanelConfig = {
   viewType: 'l4Viz',
-  title: 'L4 Decision Graph',
+  title: 'Decision Graph',
   position: 'below',
 }
 
@@ -333,7 +333,7 @@ export async function activate(context: ExtensionContext) {
   )
   webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
 
-  // The Interview tab ("Interview" lens). "Show decision graph" draws the rule, then hands the ladder
+  // The Interview tab ("Interview" lens). "Decision graph" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
     context,
@@ -417,7 +417,7 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        // From a webview (the Interview's "Show decision graph") no text editor is active: the
+        // From a webview (the Interview's "Decision graph") no text editor is active: the
         // document is the one the arguments name.
         const docUri = editor?.document.uri ?? docUriOfArgs(args)
         if (docUri) {
@@ -1105,13 +1105,40 @@ export async function activate(context: ExtensionContext) {
   // sibling — this keeps the Render tab usable while the user is
   // looking at the generated document, and keeps `activeFileUri` an L4
   // uri for every other consumer (deploy, exported functions, …).
+  // The Interview's tab, which has no text, keeps the sidebar on the file of its rule.
   const RENDER_OUTPUT_EXTS = new Set(['.html', '.htm', '.xml', '.json', '.txt'])
+  // VS Code may say that no text editor is active just before it says that the Interview's
+  // tab is: the sidebar is cleared only if no file has been named a moment later, so that
+  // it does not drop the file and take it up again.
+  let clearSoon: ReturnType<typeof setTimeout> | undefined
+  function showInSidebar(uri: string, version: number) {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = undefined
+    sidebarProvider.notifyActiveFile(uri, version)
+  }
+  function clearSidebar() {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = setTimeout(() => {
+      clearSoon = undefined
+      sidebarProvider.clearActiveFile()
+    }, 100)
+  }
+  async function showFileInSidebar(file: vscode.Uri) {
+    try {
+      const doc = await vscode.workspace.openTextDocument(file)
+      showInSidebar(doc.uri.toString(), doc.version)
+    } catch {
+      clearSidebar()
+    }
+  }
+  askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+
   async function notifySidebarActiveFile(
     editor: vscode.TextEditor | undefined
   ) {
     const doc = editor?.document
     if (doc && doc.languageId === 'l4') {
-      sidebarProvider.notifyActiveFile(doc.uri.toString(), doc.version)
+      showInSidebar(doc.uri.toString(), doc.version)
       return
     }
     if (doc && doc.uri.scheme === 'file') {
@@ -1124,10 +1151,7 @@ export async function activate(context: ExtensionContext) {
         if (fs.existsSync(sibling.fsPath)) {
           try {
             const sibDoc = await vscode.workspace.openTextDocument(sibling)
-            sidebarProvider.notifyActiveFile(
-              sibDoc.uri.toString(),
-              sibDoc.version
-            )
+            showInSidebar(sibDoc.uri.toString(), sibDoc.version)
             return
           } catch {
             // Fall through to clear on any open failure.
@@ -1135,7 +1159,12 @@ export async function activate(context: ExtensionContext) {
         }
       }
     }
-    sidebarProvider.clearActiveFile()
+    const interviewed = doc ? undefined : askMePanel.activeFile()
+    if (interviewed) {
+      await showFileInSidebar(interviewed)
+      return
+    }
+    clearSidebar()
   }
 
   // When the sidebar webview first loads, send the current active file

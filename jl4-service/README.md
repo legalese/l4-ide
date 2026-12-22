@@ -257,8 +257,6 @@ Some requests go through a generated wrapper instead: any request with a `{}` in
 On that path a missing input that is neither a `BOOLEAN` nor a `MAYBE` is rejected with the direct path's message, and a missing `BOOLEAN` is not read as `FALSE` but stops evaluation only if the rule reads it (see below).
 On both paths, an input declared through a synonym for a `MAYBE` is a `MAYBE`: it may be left out, or sent as `null` or `{}`.
 An input declared through any other synonym takes the values of the type the synonym stands for: a record's fields, one of an enum's names, a list, or a date, a time or a date and time as a string. So does a synonym below the head of a type, as in `MAYBE Hue`.
-A synonym that takes no type (`DECLARE Years IS A LIST OF Year`) is answered where the type written out is not: a required `LIST`, `TIME` or `DATETIME` input fails on this path (see the limits below), and a synonym for one does not.
-A synonym that takes a type (`DECLARE Many OF a IS A LIST OF a`, used as `Many OF NUMBER`) fails with a parser error.
 One kind of synonym differs from the type written out when the input is left out; the limits below say how.
 
 A `BOOLEAN` left out on the wrapper path, or sent as `null` in a batch case or an MCP call, is not read as `FALSE`.
@@ -273,8 +271,6 @@ Sent without a `{}`, the first takes the direct path and is rejected before eval
 
 Limits:
 
-- On the wrapper path, a function with a required `LIST`, `TIME` or `DATETIME` input fails the request with a type error.
-- On the wrapper path, a function with a `MAYBE DATE`, `MAYBE TIME` or `MAYBE DATETIME` input fails the request with a type error about the generated code, whether the value is supplied or left out, and whether or not another input is required: `The first argument of function TODATE (predefined) is expected to be of type STRING but is here of type DATE`, and the same with `TOTIME` and `TIME`, or `TODATETIME` and `DATETIME`.
 - On the wrapper path, an input declared through a synonym for a `BOOLEAN` that is left out, or sent as `null` in a batch case or an MCP call, is rejected with `Parameter 'b': missing required parameter`, where a `BOOLEAN` written out is given the placeholder described above, so the request is answered when the rule does not read it.
 - On the wrapper path, a value supplied for an input declared with `ASSUME` is not used: a rule that reads the input stops on it, naming the input itself (`` `has criminal record` ``), whatever the request sends for it.
   This holds for a `NUMBER` as for a `BOOLEAN`; the direct path uses the value.
@@ -291,7 +287,7 @@ Each is read as `JSONDECODE` reads one (see [JSON](../doc/reference/builtins/htt
 An answer can be sent back as it is: a `DATETIME` is answered as `"2026-01-31 14:30:00 UTC"`, which is read as that instant.
 A `DATETIME` that names no zone by name is given `UTC` as its zone on the direct path and the document's timezone on the wrapper path: the instant is the same, and `DATETIME_TZ` and `DATETIME_TIME` of it differ in a document that declares another timezone.
 A `LIST` is an array, a record an object of its fields, an enumeration the name of one of its constructors, and an `EITHER` `{"LEFT": [value]}` or `{"RIGHT": [value]}`.
-These are checked inside a record, a list and a `MAYBE` too, and the message names the input that holds the value; a `null` inside a record is passed to the generated wrapper, which rejects it in its own words, without the input's name.
+These are checked inside a record, a list and a `MAYBE` too, and the message names the input that holds the value; a `null` inside a record or a list is passed to the generated wrapper, which reads it as `NOTHING` where the type is a `MAYBE`, and otherwise rejects it in its own words, without the input's name: `Expected JSON string for DATE field but got: null`.
 Only the first input with a value of the wrong form is named.
 A batch case rejected this way comes back in `cases` with the same message as its `@error`, and is counted in `summary.casesIgnored` (see [Batch Evaluation](#batch-evaluation)).
 

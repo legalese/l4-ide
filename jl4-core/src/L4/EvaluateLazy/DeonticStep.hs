@@ -28,11 +28,12 @@
 --
 -- == What the evaluator does with an event that reveals an expiry
 --
--- An obligation whose deadline an event is past takes that event: it is not
--- handed on to the @HENCE@ or @LEST@ that follows, which sees only the events
--- after it. The step is therefore 'Consumed', like a match. A sibling operand
--- of an @RAND@ or @ROR@ reads the same events from the start, and logs its own
--- steps for it.
+-- An event that is past an obligation's deadline only reveals that the
+-- deadline has passed: the obligation does not take it. The event is offered
+-- again to the @HENCE@ or @LEST@ that follows, which starts its clock at the
+-- missed deadline, so the step is 'WitnessedOnly', and the continuation logs
+-- its own steps for the same event. A sibling operand of an @RAND@ or @ROR@
+-- reads the same events from the start, and logs its own steps for it.
 module L4.EvaluateLazy.DeonticStep
   ( -- * The step
     DeonticStep (..)
@@ -142,12 +143,12 @@ data EventKey = MkEventKey
 -- | How a step related to its event.
 data Scrutiny
   = Consumed
-    -- ^ the event was taken off the stream by the obligation: it matched, or
-    -- it revealed that the obligation's deadline had passed
+    -- ^ the event was taken off the stream by the obligation: it matched
   | WitnessedOnly
     -- ^ the event was looked at and passed over: it advanced the clock (a
     -- mismatch, a failed guard) and stays on the stream for the obligation's
-    -- next look
+    -- next look, or, when it revealed that the obligation's deadline had
+    -- passed, for what follows the obligation
   | NoEvent
     -- ^ the step had no event: the stream ran out, or a compound reduced
   deriving stock (Eq, Ord, Show, Generic)
@@ -170,7 +171,7 @@ data StepOutcome
   | Expired !Branch !Rational
     -- ^ @Contract5@, the event's stamp is past the deadline (carried); routed
     -- per modal: @MUST@\/@DO@ to @LEST@ or a breach, @SHANT@ to @HENCE@, @MAY@
-    -- to @HENCE@
+    -- to @LEST@ (which is fulfilment when there is none)
   | Breached !BreachSummary
     -- ^ the @BREACH@ expression (@LEST BREACH@, @BREACH BY p@, a bare
     -- @BREACH@): the machine constructed an explicit breach value here. It is
@@ -205,9 +206,10 @@ data JoinNote = MkJoinNote
     -- ^ the operand whose value became the compound's; 'Nothing' when
     -- 'JoinPending'
   , jnTieBreak :: !Bool
-    -- ^ 'True' when both operands had breached at the same instant and the
-    -- winner was chosen by the convention that the left wins for @RAND@ and
-    -- the right for @ROR@
+    -- ^ 'True' when both operands had breached at the same instant, or when
+    -- either breach carries no time (a declared @BREACH@), which the evaluator
+    -- treats as the same instant, and the winner was chosen by the convention
+    -- that the left wins for @RAND@ and the right for @ROR@
   }
   deriving stock (Eq, Ord, Show, Generic)
   deriving anyclass NFData

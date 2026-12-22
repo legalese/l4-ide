@@ -1,0 +1,5 @@
+-- A rule that batch-mixfix.l4 imports, written with its words among its inputs.
+GIVEN amount IS A NUMBER
+      rate IS A NUMBER
+GIVETH A NUMBER
+amount `with surcharge of` rate `per cent` MEANS amount TIMES (100 PLUS rate) DIVIDED BY 100

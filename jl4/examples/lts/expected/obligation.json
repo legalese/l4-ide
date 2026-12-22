@@ -34,10 +34,11 @@
         "then": [
           {
             "action": "`pay late fee`",
-            "dueWithin": "5",
+            "dueBy": 12,
             "kind": "owed",
             "modal": "MUST",
-            "party": "Tenant"
+            "party": "Tenant",
+            "remaining": 4
           }
         ]
       }
@@ -270,22 +271,22 @@
       {
         "breach": {
           "anchor": 0,
-          "due": 13,
+          "due": 12,
           "missed": "MUST `pay late fee`",
           "names": [
             {
-              "due": 13,
+              "due": 12,
               "missed": "MUST `pay late fee`",
               "party": "Tenant"
             }
           ],
           "party": "Tenant",
           "reason": "revealed when the clock ran on with nothing happening",
-          "seenAt": 14
+          "seenAt": 13
         },
         "event": {
-          "at": 14,
-          "deadline": 13,
+          "at": 13,
+          "deadline": 12,
           "kind": "tick",
           "whose": [
             {
@@ -315,7 +316,7 @@
     "format": 1,
     "line": 38,
     "nextDeadline": {
-      "at": 13,
+      "at": 12,
       "whose": [
         {
           "action": "`pay late fee`",
@@ -327,11 +328,11 @@
     "owed": [
       {
         "action": "`pay late fee`",
-        "dueBy": 13,
-        "dueWithin": "5",
+        "dueBy": 12,
         "kind": "owed",
         "modal": "MUST",
-        "party": "Tenant"
+        "party": "Tenant",
+        "remaining": 4
       }
     ],
     "passedOver": [],
@@ -356,15 +357,30 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 8,
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
           "what": "waiting"
@@ -394,11 +410,11 @@
     "standing": {
       "breach": {
         "anchor": 0,
-        "due": 13,
+        "due": 12,
         "missed": "MUST `pay late fee`",
         "names": [
           {
-            "due": 13,
+            "due": 12,
             "missed": "MUST `pay late fee`",
             "party": "Tenant"
           }
@@ -427,7 +443,23 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 8,
@@ -438,15 +470,14 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
-          "deadline": 13,
+          "deadline": 12,
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []

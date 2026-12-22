@@ -238,7 +238,22 @@
     "owed": [],
     "passedOver": [],
     "standing": {
-      "status": "fulfilled"
+      "breach": {
+        "anchor": 0,
+        "due": 8,
+        "missed": "MUST payment fine",
+        "names": [
+          {
+            "due": 8,
+            "missed": "MUST payment fine",
+            "party": "B"
+          }
+        ],
+        "party": "B",
+        "reason": "revealed by B doing payment OF 10",
+        "seenAt": 9
+      },
+      "status": "breached"
     },
     "steps": [
       {
@@ -279,12 +294,30 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
-        "clock": 9,
+        "clock": 6,
         "event": {
           "action": "payment OF …",
+          "at": 6,
+          "kind": "act",
+          "party": "B"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "B"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 6,
+        "event": {
+          "action": null,
           "at": 9,
           "kind": "act",
           "party": "B"
@@ -295,10 +328,11 @@
           "party": "B"
         },
         "outcome": {
-          "then": "hence",
-          "what": "matched"
+          "deadline": 8,
+          "then": "breach",
+          "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []
@@ -520,11 +554,11 @@
         "breach": {
           "anchor": 0,
           "due": 9,
-          "missed": "MUST payment EXACTLY n",
+          "missed": "MUST payment n",
           "names": [
             {
               "due": 9,
-              "missed": "MUST payment EXACTLY n",
+              "missed": "MUST payment n",
               "party": "B"
             }
           ],
@@ -538,7 +572,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "payment EXACTLY n",
+              "action": "payment (EXACTLY n)",
               "modal": "MUST",
               "party": "B"
             }
@@ -801,7 +835,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []
@@ -878,7 +912,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       }
     ],
     "untried": []

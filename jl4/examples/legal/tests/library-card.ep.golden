@@ -2,7 +2,7 @@
 --
 -- This file turns a short rule into code that can be checked and run.
 -- Try changing it: mistakes are underlined as you type.
--- Click "Show decision graph" above a DECIDE to see the rule as a diagram,
+-- Click "Decision graph" above a DECIDE to see the rule as a diagram,
 -- and "Track result" above an #EVAL to see what it works out.
 -- To learn more, open the documentation with the button at the top left.
 

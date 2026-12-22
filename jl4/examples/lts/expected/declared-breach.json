@@ -203,7 +203,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -306,10 +306,10 @@
             {
               "due": 10,
               "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
-              "party": "Person OF \"alice\", 1"
+              "party": "Person OF \"carol\", 3"
             }
           ],
-          "party": "Person OF \"alice\", 1",
+          "party": "Person OF \"carol\", 3",
           "reason": "revealed when the clock ran on with nothing happening",
           "seenAt": 11
         },
@@ -450,7 +450,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -790,7 +790,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1085,7 +1085,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1380,7 +1380,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,
@@ -1639,7 +1639,7 @@
           "then": "lest",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,

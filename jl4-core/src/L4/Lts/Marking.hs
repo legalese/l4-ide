@@ -217,11 +217,10 @@ markingOf v
 -- any part of an @RAND@ is. A single breach is not this: it is the evaluator's
 -- own conclusion, and 'markingOf' reads it as 'Violated'.
 --
--- The evaluator reduces what its own arms reach: two missed deadlines, and an
--- @RAND@ with a breach for an operand. It does not reduce an @ROR@ of
--- breaches of other kinds, so an @RAND@ with such an @ROR@ for a part is not
--- reduced either. This reads those shapes and decides nothing the evaluator
--- did not: each breach listed is a value it returned.
+-- This evaluator reduces a pair of breaches of any kind to one ('RBinOp2' in
+-- "L4.EvaluateLazy.Machine"), so a residual that a run returns holds none of
+-- these shapes. This reads them where a residual has them, and decides nothing
+-- the evaluator did not: each breach listed is a value it returned.
 unreducedBreaches :: LayoutPrinter a => Value a -> Maybe [Blame]
 unreducedBreaches = \ case
   v@ValROp {} -> map blameOf <$> lostBreaches v

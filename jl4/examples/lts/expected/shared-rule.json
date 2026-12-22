@@ -808,11 +808,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -826,7 +826,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -837,11 +837,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -855,7 +855,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -1738,11 +1738,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -1756,7 +1756,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -1767,11 +1767,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -1785,7 +1785,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -2062,11 +2062,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -2080,7 +2080,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -2091,11 +2091,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay EXACTLY sum PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
               "party": "alice"
             }
           ],
@@ -2109,7 +2109,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay EXACTLY sum",
+              "action": "pay (EXACTLY sum)",
               "modal": "MUST",
               "party": "alice"
             }
@@ -2227,7 +2227,7 @@
           "then": "breach",
           "what": "expired"
         },
-        "scrutiny": "consumed"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": null,

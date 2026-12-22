@@ -350,6 +350,10 @@
                                 "text": " "
                             },
                             {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
                                 "kind": "type",
                                 "ref": "t5",
                                 "text": "PAIR"
@@ -377,6 +381,10 @@
                             {
                                 "kind": "type",
                                 "text": "v"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
                             }
                         ]
                     }

@@ -66,7 +66,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Optics ((^.))
 
-import L4.Print (prettyLayout)
+import L4.Print (prettyLayout, typeTextWithoutBrackets)
 import L4.Syntax
 import L4.TypeCheck.Environment (
   booleanUnique,
@@ -371,7 +371,7 @@ expand env = go Set.empty
                         ]
                 RecordDecl _ _ fields -> JRecord named (map (field inner) fields)
        where
-        named = MkShapeName typeName (map (prettyLayout . snd) sub) desc
+        named = MkShapeName typeName (map (typeTextWithoutBrackets . prettyLayout . snd) sub) desc
       HasNoShape _ -> checked
     _ -> checked
 
