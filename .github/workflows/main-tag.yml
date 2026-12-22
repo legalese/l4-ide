@@ -638,12 +638,13 @@ jobs:
       - name: Generate JS FFI glue code
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           $(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM_PATH" -o dist-newstyle/jl4-wasm.mjs
 
       - name: Optimize WASM binary
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH.opt"
           mv "$WASM_PATH.opt" "$WASM_PATH"
 
@@ -651,7 +652,8 @@ jobs:
         id: prepare-artifacts
         run: |
           mkdir -p wasm-artifacts
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           cp "$WASM_PATH" wasm-artifacts/jl4-core.wasm
           cp dist-newstyle/jl4-wasm.mjs wasm-artifacts/jl4-core.mjs
 

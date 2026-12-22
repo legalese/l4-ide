@@ -186,6 +186,7 @@ library
     L4.Import.ModuleNameCase
     L4.Instances.Serialise
     L4.API
+    L4.API.CheckedSource
     L4.API.VirtualFS
     L4.API.EmbeddedLibraries
     L4.API.EmbeddedLibraries.TH

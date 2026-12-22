@@ -42,8 +42,10 @@ module L4.API.VirtualFS
 
 import Base
 import qualified Base.Text as Text
+import qualified Data.Map.Lazy as LazyMap
 import qualified Data.Map.Strict as Map
 import Control.Applicative ((<|>))
+import qualified Data.Set as Set
 import L4.Parser.SrcSpan (SrcRange)
 
 -- Re-export embedded libraries
@@ -52,7 +54,9 @@ import L4.API.EmbeddedLibraries (embeddedLibraries, embeddedLibraryNames, lookup
 -- Use shared resolution logic
 import L4.Import.Resolution
   ( ModuleLookup
+  , SharedImports
   , extractImportNames
+  , resolveImports
   , moduleNameToProjectUri
   , typecheckWithDependenciesKnowingLocated
   , TypeCheckWithDepsResult(..)
@@ -102,6 +106,37 @@ apiModuleLookup :: VFS -> ModuleLookup Identity
 apiModuleLookup vfs modName = Identity $
   lookupEmbeddedLibrary modName `mplus` vfsLookup modName vfs
 
+-- | The embedded libraries, each resolved as an import of that library alone.
+-- A library imports only libraries, and 'apiModuleLookup' finds the embedded
+-- one before any project file of the same name, so a library's own check
+-- depends on nothing but the text embedded in this program: it is a constant,
+-- worked out when the library is first imported.
+--
+-- It does not matter which libraries a file imported before it. A module's
+-- environment holds all that its imports' environments hold ('extendEnv' only
+-- adds to them), and modules are merged with left-biased unions
+-- ('unionImportedCheckEnv'), so merging what an import itself imports, after
+-- it, changes nothing.
+sharedLibraries :: SharedImports
+sharedLibraries modName = join (Map.lookup modName resolvedLibraries)
+
+-- | A top-level value, so that it is kept, and a lazy map: a library is
+-- resolved when it is looked up, from the entries of the libraries it imports.
+-- 'Nothing' for a library that does not resolve: importing it then goes the
+-- usual way, which reports why.
+resolvedLibraries :: Map Text (Maybe (ResolvedImport, [ResolvedImport]))
+resolvedLibraries = LazyMap.mapWithKey (\name _ -> resolveLibrary name) embeddedLibraries
+ where
+  resolveLibrary name =
+    -- its own imports come from this map; the library itself is resolved here
+    case runIdentity (resolveImports (othersThan name) (Identity . lookupEmbeddedLibrary) Set.empty Map.empty [name]) of
+      Right (this : transitive) -> Just (this, transitive)
+      _ -> Nothing
+  othersThan name other
+    | other == name = Nothing
+    | otherwise = sharedLibraries other
+{-# NOINLINE resolvedLibraries #-}
+
 -- ----------------------------------------------------------------------------
 -- Type Checking with Imports
 -- ----------------------------------------------------------------------------
@@ -143,7 +178,7 @@ checkLocatedAs vfs moduleName source =
       -- imports: it would import itself. Its name is passed on its own, so
       -- that the error can say so ('selfImportHint').
       known = filter (/= moduleName) (apiKnownModuleNames vfs)
-      Identity result = typecheckWithDependenciesKnowingLocated known (Just moduleName) lookup' uri source
+      Identity result = typecheckWithDependenciesKnowingLocated sharedLibraries known (Just moduleName) lookup' uri source
   in result
 
 -- | Every module name 'apiModuleLookup' can find: the embedded stdlib's and the
