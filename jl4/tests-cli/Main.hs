@@ -504,6 +504,12 @@ batchActionArgsFixture, batchActionArgsInputs :: FilePath
 batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
 batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
 
+-- | A file that calls mixfix rules, one of them in a file it imports.
+batchMixfixFixture, batchMixfixRulesFixture, batchMixfixInputs :: FilePath
+batchMixfixFixture      = fixtureDir </> "batch-mixfix.l4"
+batchMixfixRulesFixture = fixtureDir </> "batch-mixfix-rules.l4"
+batchMixfixInputs       = fixtureDir </> "batch-mixfix.json"
+
 breachInputsFixture :: FilePath
 breachInputsFixture = fixtureDir </> "breach-inputs.json"
 
@@ -742,6 +748,7 @@ main = do
   for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
        , breachInputsFixture, batchRuleOperandsFixture
        , batchActionArgsFixture, batchActionArgsInputs
+       , batchMixfixFixture, batchMixfixRulesFixture, batchMixfixInputs
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
        , langEnHintFixture, langEnThenHeFixture, langTagCaseFixture
@@ -4774,6 +4781,17 @@ spec bin = do
             Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
             _ -> []
       (results :: [Value]) `shouldBe` [Number 4]
+
+    -- The checker names a call of a mixfix rule `_ added to _`, which nothing in
+    -- the printed module defined, so one such call failed every row.
+    it "runs a file that calls mixfix rules, its own and an imported one" $ do
+      (code, said, rows) <- do
+        Output c sout serr <- runL4 bin ["batch", batchMixfixFixture, "--inputs", batchMixfixInputs]
+        pure (c, sout ++ "\n--- stderr ---\n" ++ serr, [ v | l <- lines sout, Right v <- [eitherDecode (BSL8.pack l)] ])
+      unless (code == ExitSuccess) $ expectationFailure said
+      let results = [ r | row <- rows, Just (Array v) <- [objField row "output"], item <- toList v, Just r <- [objField item "result"] ]
+      map (`objField` "status") rows `shouldBe` [Just (String "success"), Just (String "success")]
+      (results :: [Value]) `shouldBe` [Number 310, Number 31]
 
     -- Batch prints a module and parses it again per row, so this is a round trip
     -- of every rule in that file: rules under HENCE and LEST, in brackets, and

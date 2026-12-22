@@ -542,33 +542,10 @@ So `valid` means a case has the right shape, not that the rules will accept ever
 
 #### What the rules and the file have to be
 
-`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Five things follow.
+`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Four things follow.
 
 - **The printed module has to be valid source.** If it is not, every case is an `error` line with the parser's message, and the cause is the rules file and not the cases. One shape that does this is a bare quoted string used as a condition inside a boolean expression, such as `a AND "and also" AND TRUE`.
 - **An exported function whose `MAYBE` input is followed by another input cannot be run.** The wrapper it needs is not valid, and every case is an `error` line. Put the `MAYBE` input last.
-- **A file that calls a function with its keywords among its inputs cannot be run yet.**
-  That is a mixfix function, such as ``a `plus` b`` or `` amount `percent` ``, and the call is what fails: the printed module names the function `_ plus _` or `_ percent`, which it does not define.
-  Every case is an `error` line with `"output":null`, and `diagnostics` holds the checker's report on the printed module, which says `I could not find a definition for the identifier` followed by that name.
-  Messages about names that have more than one definition may follow it; they come from the same fault.
-  It makes no difference which function you run: one such call anywhere in the file, in a function that nothing uses too, fails every case.
-  The function can stay as it is defined, and `l4 batch` runs a call that puts its first keyword in front, with all the inputs after it.
-  This file gives `3` for the inputs `{"first": 1, "second": 2}`, and every case is an `error` if its last line reads ``first `plus` second``:
-
-  ```l4
-  GIVEN a IS A NUMBER, b IS A NUMBER
-  GIVETH A NUMBER
-  a `plus` b MEANS a + b
-
-  @export Add two numbers
-  GIVEN first IS A NUMBER, second IS A NUMBER
-  GIVETH A NUMBER
-  `total` first second MEANS `plus` first second
-  ```
-
-  The same holds for a keyword of several words (`` `is eligible for` person program `` for ``person `is eligible for` program``) and for a keyword after its input (`` `percent` amount `` for `` amount `percent` ``).
-  A function with several keywords, such as ``a `added to` b `should equal` c``, is called with its first keyword in front and all its inputs after it: `` `added to` 1 2 3 `` for ``1 `added to` 2 `should equal` 3``.
-  Putting both keywords in front, `` `added to should equal` 1 2 3 ``, or the second one among the inputs, does not check.
-
 - **Every case checks the whole module again,** and the modules it imports, so a large rules file with many cases takes time.
 - **A CSV file has to be UTF-8** (in Excel, save as "CSV UTF-8"). A file in another encoding stops the command at the first bad byte, with an error message from the Haskell runtime and a backtrace, exit status 1, and no `Error:` line; in the default streaming output, the cases before the bad byte have already run and printed.
 

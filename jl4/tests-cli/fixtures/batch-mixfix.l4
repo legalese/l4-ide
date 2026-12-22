@@ -1,0 +1,18 @@
+-- Calls of rules written with their words among their inputs: one of this file,
+-- before its input and after it, and one of another file.
+IMPORT `batch-mixfix-rules`
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `added to` b MEANS a PLUS b
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n `doubled` MEANS n TIMES 2
+
+@export The price to pay
+GIVEN price IS A NUMBER
+GIVETH A NUMBER
+`the price to pay` price MEANS
+  (price `with surcharge of` 10 `per cent`) `added to` (price `doubled`)

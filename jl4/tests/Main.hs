@@ -33,8 +33,7 @@ import qualified Paths_jl4_core
 
 import qualified Base.Text as Text
 import qualified LSP.Core.Shake as Shake
-import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
-import LSP.L4.Oneshot (oneshotL4ActionAndDiagnostics, oneshotL4ActionAndErrors)
+import LSP.L4.Oneshot (oneshotL4ActionAndErrors)
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types
 import Optics (gplate, toListOf)
@@ -119,30 +118,8 @@ main = do
     -- that text does not parse, the command fails before it evaluates anything
     -- (smucclaw/l4-ide#932). Unlike exactprint this path has no golden at all,
     -- so it is asserted as a property over the whole corpus rather than on a
-    -- fixture: exactly the files the "ok files" block typechecks. The files in
-    -- 'readBackPending' are known not to read back yet, and are listed by name.
+    -- fixture: exactly the files the "ok files" block typechecks.
     describe "prettyLayout round-trip (filter -> print -> parse; #932)" $ do
-      -- An entry for a file that is not in the corpus is never consulted, so it
-      -- would never be reported either.
-      it "has an entry in readBackPending only for a file of the corpus" $
-        [ file
-        | (file, _) <- readBackPending
-        , file `notElem` map (corpusKey examplesRoot) (okFiles <> legalFiles <> librariesFiles)
-        ] `shouldBe` []
-      -- The entries are written with /, and a path made on Windows has \ in it.
-      -- The roots are the harness's own, which are absolute on the host: a path
-      -- that starts with / and has no drive letter is relative on Windows, so
-      -- "/x/examples" would test another platform's paths there.
-      it "names a file of the corpus with / whichever separators its path has" $ do
-        let exampleFile = examplesRoot </> "ok" </> "mixfix-basic.l4"
-            libraryFile = dataDirCore </> "libraries" </> "time.l4"
-            backslashes = map \ c -> if c == '/' then '\\' else c
-        corpusKey examplesRoot exampleFile `shouldBe` "ok/mixfix-basic.l4"
-        corpusKey examplesRoot (backslashes exampleFile) `shouldBe` "ok/mixfix-basic.l4"
-        corpusKey (backslashes examplesRoot) exampleFile `shouldBe` "ok/mixfix-basic.l4"
-        corpusKey examplesRoot libraryFile `shouldBe` "jl4-core/libraries/time.l4"
-        corpusKey examplesRoot (backslashes libraryFile) `shouldBe` "jl4-core/libraries/time.l4"
-        corpusKey "examples" "examples\\legal\\library-card.l4" `shouldBe` "legal/library-card.l4"
       -- The leaked-name check builds what it forbids with the printer, so a seed
       -- that needs backticks is named too.
       it "names a leaked inference variable, with the backticks its seed needs" $ do
@@ -154,11 +131,7 @@ main = do
         leakedRenderings [rendered "x"] "DECIDE s2 IS x22 PLUS x2x" `shouldBe` []
       forM_ (okFiles <> legalFiles <> librariesFiles) $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
-          case lookup (corpusKey examplesRoot inputFile) readBackPending of
-            Nothing -> jl4PrettyLayoutRoundTrip evalConfig inputFile
-            Just name ->
-              stillFails name (lookup (corpusKey examplesRoot inputFile) ambiguousBesidePending)
-                (jl4PrettyLayoutReadBack evalConfig inputFile)
+          jl4PrettyLayoutRoundTrip evalConfig inputFile
     -- Invariant: the parser's memo of bracketed groups changes nothing
     -- (MATRYOSHKA, smucclaw/l4-ide#1017). 'L4.Parser.memoGroup' replays a
     -- group's first parse wherever the group is reached again, which is exact
@@ -296,114 +269,6 @@ jl4ExactPrintIdentity evalConfig inputFile = do
             <> "\n  source:    " <> show s
             <> "\n  exactprint:" <> show o
 
--- | The files of the corpus whose printed text does not read back yet, each
--- with the canonical name of the mixfix function it calls. The checker resolves
--- such a call to the function's canonical name (@_ plus _@), the printer writes
--- that name, and nothing defines it, so the printed module fails with "I could
--- not find a definition for the identifier". A later change that prints a mixfix
--- call as it was written takes the files off this list, and 'stillFails' makes
--- it do so.
---
--- An entry holds every canonical mixfix error of its file, and not only the one
--- it names: @ok/infix-under-connective@ is listed for @_ exceeds by at least _@
--- and holds @_ SCALEDBY _@ and @_ lies from _ up to _@ with it. A fault that the
--- checker can report only against a function's own signature, an argument count
--- or two arguments in the wrong order, cannot show while the function's name is
--- unresolved.
-readBackPending :: [(FilePath, Text)]
-readBackPending =
-  [ ("ok/infix-under-connective.l4", "_ exceeds by at least _")
-  , ("ok/ladder-helper-calls.l4", "_ is in good standing")
-  , ("ok/mixfix-basic.l4", "_ plus _")
-  , ("ok/mixfix-cross-module-postfix-def.l4", "_ is even")
-  , ("ok/mixfix-cross-module-ternary-def.l4", "_ added to _ should equal _")
-  , ("ok/mixfix-input-after-a-line-break.l4", "_ years after _")
-  , ("ok/mixfix-inputs-in-a-row.l4", "_ lies within _ _")
-  , ("ok/mixfix-inputs-on-later-lines.l4", "_ limited by _ _ _")
-  , ("ok/mixfix-later-word-as-a-nearer-name.l4", "whole months from _ counted _")
-  , ("ok/mixfix-multiline.l4", "_ squared")
-  , ("ok/mixfix-over.l4", "_ over _")
-  , ("ok/mixfix-rule-ending-in-a-word.l4", "_ plus _ days")
-  , ("ok/mixfix-with-variables.l4", "_ mixadd _")
-  , ("ok/mixfix-words-lined-up.l4", "_ plus _")
-  , ("ok/nested-where-local-postfix.l4", "_ squared")
-  , ("ok/nested-where-shadowed-infix.l4", "_ income _")
-  , ("ok/nested-where-shadowed-multiword-mixfix.l4", "_ capped at _")
-  , ("ok/postfix-with-variables.l4", "_ squared")
-  , ("ok/regulative-exactly-advice-reads-back.l4", "_ plus _")
-  , ("ok/regulative-exactly-call-keeps-keyword.l4", "_ mixed with blue")
-  , ("ok/regulative-reference-mixfix-call.l4", "_ plus _")
-  , ("legal/library-card.l4", "_ has overdue books")
-  , ("jl4-core/libraries/time.l4", "_ plus hours _")
-  ]
-
--- | For a file of 'readBackPending', a name that is ambiguous in its printed text
--- because the mixfix function it is given to is unresolved. @Blue@ is a
--- constructor and the first word of a rule there, and it is the type that
--- @_ mixed with _@ takes that says which one is meant.
-ambiguousBesidePending :: [(FilePath, Text)]
-ambiguousBesidePending =
-  [ ("ok/regulative-exactly-call-keeps-keyword.l4", "Blue") ]
-
--- | The name a file of the corpus goes by in 'readBackPending': its path under
--- the examples root, or, for a library, @jl4-core/libraries/@ and its name,
--- written with @/@ on every platform. 'makeRelative' and '</>' write a @\\@ on
--- Windows and the entries are written with @/@, so the paths are read with @/@
--- and the key is written with @/@.
-corpusKey :: FilePath -> FilePath -> FilePath
-corpusKey examplesRoot inputFile =
-  slashes $
-    if isRelative rel
-      then rel
-      else "jl4-core/libraries" </> takeFileName file
-  where
-    rel = makeRelative (slashes examplesRoot) file
-    file = slashes inputFile
-    slashes = map \ c -> if c == '\\' then '/' else c
-
--- | An example for a file that is known not to read back, because it calls the
--- mixfix function with the given canonical name.
---
--- It is pending only for the one failure the entry stands for: the printed
--- module parses and fails to check, every error it has is a canonical mixfix
--- name that nothing defines, and the entry's name is one of them. The one
--- exception is the ambiguity of a name given for the file in
--- 'ambiguousBesidePending', which follows from such an error. Any other
--- failure, a second one beside the mixfix ones included, fails the example, as
--- does a file that now reads back, so that the entry has to be taken off the
--- list and a fault does not hide behind it.
-stillFails :: Text -> Maybe Text -> IO (Maybe ReadBackFault) -> IO ()
-stillFails name ambiguous check =
-  check >>= \ case
-    Nothing ->
-      expectationFailure "this file now reads back: delete it from readBackPending in jl4/tests/Main.hs"
-    Just (NoCheck _ errors)
-      | Just names <- traverse unresolvedMixfixName (filter (not . follows) errors)
-      , name `elem` names ->
-          pendingWith ("calls a mixfix function: the printed module names `" <> Text.unpack name <> "`, which nothing defines")
-    Just fault ->
-      expectationFailure $
-        "this file is in readBackPending as calling `" <> Text.unpack name
-          <> "` and failing in no other way, but it fails like this:\n" <> renderReadBackFault fault
-  where
-    follows (code, message) =
-      code == "check/ambiguous-identifier"
-        && isJust ambiguous
-        && ambiguous == listToMaybe (Text.words (snd (Text.breakOnEnd "multiple definitions for the identifier" message)))
-
--- | The canonical mixfix name that a checker error says nothing defines, if
--- that is what the error says: @_ plus _@, @_ squared@, @Blue _ tinted@,
--- @myif _ mythen _ myelse _@. An input is a word @_@ of its own.
-unresolvedMixfixName :: (Text, Text) -> Maybe Text
-unresolvedMixfixName (code, message)
-  | code == "check/unknown-identifier"
-  , (_, found) <- Text.breakOn "I could not find a definition for the identifier" message
-  , not (Text.null found)
-  , _ : name : _ <- Text.splitOn "`" found
-  , "_" `elem` Text.words name
-  = Just name
-  | otherwise = Nothing
-
 -- | Assert that the parser answers the same on a file with its memo of
 -- bracketed groups on ('execProgramParser', what the tools run) and off: the
 -- same syntax tree and warnings when the file parses, and
@@ -440,51 +305,14 @@ jl4ParserMemoChangesNothing inputFile = do
 -- printed text holds no generated name, that it re-parses, and that it
 -- re-type-checks.
 jl4PrettyLayoutRoundTrip :: JL4Lazy.EvalConfig -> FilePath -> IO ()
-jl4PrettyLayoutRoundTrip evalConfig inputFile =
-  jl4PrettyLayoutReadBack evalConfig inputFile
-    >>= traverse_ (expectationFailure . renderReadBackFault)
-
--- | Why the text printed from a file does not read back.
-data ReadBackFault
-  = NoModule [Text]
-  -- ^ the file itself did not check; the log of its check
-  | LeakedNames [Text]
-  -- ^ generated names in the printed text
-  | NoParse String Text
-  -- ^ the parser's errors, and the printed lines they point at
-  | NoCheck [Text] [(Text, Text)]
-  -- ^ the log of the check of the printed module, and the code and message of
-  -- each error it reported
-
-renderReadBackFault :: ReadBackFault -> String
-renderReadBackFault = \ case
-  NoModule errs ->
-    "typecheck produced no module:\n" <> Text.unpack (Text.unlines errs)
-  LeakedNames leaked ->
-    "prettyLayout leaked an inference variable (gensym)"
-      <> "\n--- leaked ---\n"
-      <> unlines [ "  " <> Text.unpack v | v <- leaked ]
-  NoParse perrs excerpt ->
-    "prettyLayout output did NOT re-parse"
-      <> "\n--- parser errors ---\n"
-      <> perrs
-      <> "\n--- printed (offending lines) ---\n"
-      <> Text.unpack excerpt
-  NoCheck logs _ ->
-    "prettyLayout output re-parsed but did NOT type-check"
-      <> "\n--- checker errors ---\n"
-      <> Text.unpack (Text.unlines (map sanitizeFilePaths logs))
-
--- | Print the checked module of a file as @l4 batch@ does and read it back:
--- 'Nothing' when the text holds no generated name, parses and checks.
-jl4PrettyLayoutReadBack :: JL4Lazy.EvalConfig -> FilePath -> IO (Maybe ReadBackFault)
-jl4PrettyLayoutReadBack evalConfig inputFile = do
+jl4PrettyLayoutRoundTrip evalConfig inputFile = do
   (errs, mtc) <- oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     Shake.use Rules.SuccessfulTypeCheck uri
   case mtc of
-    Nothing -> pure (Just (NoModule errs))
+    Nothing ->
+      expectationFailure $ "typecheck produced no module:\n" <> Text.unpack (Text.unlines errs)
     Just tc -> do
       let printed = prettyLayout (filterIdeDirectives tc.module')
           printUri = toNormalizedUri (Uri "file:///pretty-layout-roundtrip")
@@ -515,10 +343,18 @@ jl4PrettyLayoutReadBack evalConfig inputFile = do
       -- false-positive on `identity1`, `const1a`, `s24`.
       let leaked = leakedInfVars tc.module' printed
       if not (null leaked)
-        then pure (Just (LeakedNames leaked))
+        then expectationFailure $
+          "prettyLayout leaked an inference variable (gensym)"
+            <> "\n--- leaked ---\n"
+            <> unlines [ "  " <> Text.unpack v | v <- leaked ]
         else case execProgramParser printUri printed of
           Left perrs ->
-            pure (Just (NoParse (show perrs) (offending printed perrs)))
+            expectationFailure $
+              "prettyLayout output did NOT re-parse"
+                <> "\n--- parser errors ---\n"
+                <> show perrs
+                <> "\n--- printed (offending lines) ---\n"
+                <> Text.unpack (offending printed perrs)
           -- Parsing is necessary but not sufficient: `l4 batch` re-runs the
           -- whole front end on the printed text, and a printer that drops
           -- brackets can produce source that parses into a DIFFERENT tree.
@@ -527,24 +363,18 @@ jl4PrettyLayoutReadBack evalConfig inputFile = do
           -- exactly as batch places its `<file>.batchN.l4`.
           Right _ -> do
             let virtualPath = inputFile <> ".prettylayout.l4"
-            (errs2, diags2, mtc2) <- oneshotL4ActionAndDiagnostics evalConfig virtualPath \_nfp -> do
+            (errs2, mtc2) <- oneshotL4ActionAndErrors evalConfig virtualPath \_nfp -> do
               let uri2 = normalizedFilePathToUri (toNormalizedFilePath virtualPath)
               _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) printed
               Shake.use Rules.SuccessfulTypeCheck uri2
-            pure case mtc2 of
-              Just tc2 | tc2.success -> Nothing
-              _ -> Just (NoCheck errs2 (errorsOf diags2))
+            case mtc2 of
+              Just tc2 | tc2.success -> pure ()
+              _ ->
+                expectationFailure $
+                  "prettyLayout output re-parsed but did NOT type-check"
+                    <> "\n--- checker errors ---\n"
+                    <> Text.unpack (Text.unlines (map sanitizeFilePaths errs2))
   where
-    -- The code and message of each error among the diagnostics of a check.
-    errorsOf diags =
-      [ (code, d._message)
-      | fd <- diags
-      , let d = fd.fdLspDiagnostic
-      , d._severity == Just DiagnosticSeverity_Error
-      , let code = case d._code of
-              Just (InR c) -> c
-              _ -> ""
-      ]
     -- Show only the lines the parser complained about (plus one of context);
     -- prettyLayout output for a corpus module is thousands of columns wide.
     offending printed perrs =

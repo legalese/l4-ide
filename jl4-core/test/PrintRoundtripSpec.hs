@@ -132,6 +132,28 @@ spec = do
       -- the user's function as the keyword, which is what it printed as
       [ fragment | fragment <- ["ENV 1", "FETCH 2"], fragment `T.isInfixOf` printed ]
         `shouldBe` []
+  -- The checker names a call of a mixfix rule by the rule's canonical name,
+  -- @_ plus _@, which nothing in a source defines, so the call has to print with
+  -- its words among its inputs, as it is written.
+  describe "prettyLayout output writes a call of a mixfix rule as it is written" $ do
+    rereadsChecked "a call of each shape of rule"
+      [ "IS\n  price added 50\n"
+      , "IS\n  amount `per cent`\n"
+      , "IS\n  `the day` 3 `days before` 10\n"
+      , "IS\n  age `lies within` 18 65\n"
+      , "IS\n  (1 added 2) added (4 `per cent`)\n"
+      , "IS\n  (1 added 2) TIMES 3\n"
+      , "IS\n  1 added -5"
+      ] mixfixCallsSrc
+    keepsMeaning "calls of each shape of rule" mixfixCallsSrc
+    -- Named by their first word alone, these two are one function.
+    keepsMeaning "two rules with the same first word" mixfixSameFirstWordSrc
+    -- The brackets say that it is the name and not the rule's word.
+    rereadsChecked "an input in brackets that is spelled like a rule's word" ["IS\n  (even) added 1"] mixfixBracketedNameSrc
+    keepsMeaning "an input in brackets that is spelled like a rule's word" mixfixBracketedNameSrc
+    -- One word that has a _ in it, and no call of a mixfix rule.
+    rereadsChecked "a function of the user's with a _ in its name" ["IS\n  `a _ b` OF 1\n", "IS\n  `_ added _` OF 1, 2"] underscoreNameSrc
+    keepsMeaning "a function of the user's with a _ in its name" underscoreNameSrc
   -- The display of a type, in hover, #CHECK and a function's return type, is
   -- written as the printer of the checker's messages writes it: the arguments of
   -- a type are comma-separated, so one that has arguments of its own is
@@ -1314,3 +1336,124 @@ projectedEnvSrc = T.unlines
   , "GIVETH A NUMBER"
   , "answer x MEANS x PLUS 1"
   ]
+
+-- | A call of each shape of mixfix rule: a word between the inputs, after the
+-- input, before and between them, before two in a row; a call in a call, under
+-- an operator, and with a negative number.
+mixfixCallsSrc :: T.Text
+mixfixCallsSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `added` b MEANS a PLUS b"
+    , ""
+    , "GIVEN a IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `per cent` MEANS a DIVIDED BY 100"
+    , ""
+    , "GIVEN n IS A NUMBER, d IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`the day` n `days before` d MEANS d MINUS n"
+    , ""
+    , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "x `lies within` low high MEANS x AT LEAST low AND x AT MOST high"
+    , ""
+    , "GIVEN price IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`with fee` price MEANS price `added` 50"
+    , ""
+    , "GIVEN amount IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`as share` amount MEANS amount `per cent`"
+    , ""
+    , "GIVETH A NUMBER"
+    , "deadline MEANS `the day` 3 `days before` 10"
+    , ""
+    , "GIVEN age IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "`of working age` age MEANS age `lies within` 18 65"
+    , ""
+    , "GIVETH A NUMBER"
+    , "nested MEANS (1 `added` 2) `added` (4 `per cent`)"
+    , ""
+    , "GIVETH A NUMBER"
+    , "scaled MEANS (1 `added` 2) TIMES 3"
+    , ""
+    , "GIVETH A NUMBER"
+    , "lowered MEANS 1 `added` -5"
+    , ""
+    , "#ASSERT (`with fee` OF 100) EQUALS 150"
+    , "#ASSERT (`as share` OF 50) EQUALS 0.5"
+    , "#ASSERT deadline EQUALS 7"
+    , "#ASSERT `of working age` OF 18"
+    , "#ASSERT NOT `of working age` OF 70"
+    , "#ASSERT nested EQUALS 3.04"
+    , "#ASSERT scaled EQUALS 9"
+    , "#ASSERT lowered EQUALS -4"
+    ]
+
+-- | Two mixfix rules that start with the same word and take the same inputs.
+mixfixSameFirstWordSrc :: T.Text
+mixfixSameFirstWordSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`tax on` a `with relief` b `at` c MEANS (a MINUS b) TIMES c"
+    , ""
+    , "GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`tax on` a `with surcharge` b `at` c MEANS (a PLUS b) TIMES c"
+    , ""
+    , "GIVETH A NUMBER"
+    , "relieved MEANS `tax on` 10 `with relief` 2 `at` 3"
+    , ""
+    , "GIVETH A NUMBER"
+    , "surcharged MEANS `tax on` 10 `with surcharge` 2 `at` 3"
+    , ""
+    , "#ASSERT relieved EQUALS 24"
+    , "#ASSERT surcharged EQUALS 36"
+    ]
+
+-- | A name that is also the word of a rule, @even@, given to another rule in
+-- brackets.
+mixfixBracketedNameSrc :: T.Text
+mixfixBracketedNameSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `added` b MEANS a PLUS b"
+    , ""
+    , "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`even` a `added` b MEANS a TIMES b"
+    , ""
+    , "GIVEN even IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`one more` even MEANS (even) `added` 1"
+    , ""
+    , "#ASSERT (`one more` OF 6) EQUALS 7"
+    ]
+
+-- | Functions whose own names have a @_@ in them: one that is no mixfix rule,
+-- and one spelled as the canonical name of a mixfix rule would be.
+underscoreNameSrc :: T.Text
+underscoreNameSrc =
+  T.unlines
+    [ "GIVEN n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`a _ b` n MEANS n PLUS 10"
+    , ""
+    , "GIVEN m IS A NUMBER, n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`_ added _` m n MEANS m PLUS n"
+    , ""
+    , "GIVETH A NUMBER"
+    , "eleven MEANS `a _ b` 1"
+    , ""
+    , "GIVETH A NUMBER"
+    , "three MEANS `_ added _` 1 2"
+    , ""
+    , "#ASSERT eleven EQUALS 11"
+    , "#ASSERT three EQUALS 3"
+    ]
