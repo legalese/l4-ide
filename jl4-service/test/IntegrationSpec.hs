@@ -1286,6 +1286,28 @@ spec = describe "integration" do
         single <- batch "single" [input 1 5]
         answers single `shouldBe` Just ([Just (Aeson.toJSON [5 :: Int])], 0)
 
+      -- Case 1 has no n, so it takes the wrapper (its pad is null) and the
+      -- wrapper cannot call the function. It used to come back answered
+      -- "NOTHING", and then not at all, counted only in casesIgnored; it comes
+      -- back with its @error, and the batch still answers 200.
+      it "batch, where null takes the wrapper: a case with no n comes back with its @error" \(baseUrl, mgr) -> do
+        let batch fn cases = do
+              req <- buildJsonPost (baseUrl <> "/deployments/wire/functions/" <> fn <> "/evaluation/batch")
+                (Aeson.object ["outcomes" Aeson..= ([] :: [Text]), "cases" Aeson..= cases])
+              httpLbs req mgr
+            input :: Int -> [(Aeson.Key, Aeson.Value)] -> Aeson.Value
+            input caseId kvs = Aeson.object (("@id" Aeson..= caseId) : ("pad" Aeson..= Aeson.Null) : kvs)
+            n :: Int -> [(Aeson.Key, Aeson.Value)]
+            n v = ["n" Aeson..= v]
+            answers resp = do
+              Aeson.Array cs <- either (const Nothing) Just (wireAt resp ["cases"])
+              Aeson.Number ignored <- either (const Nothing) Just (wireAt resp ["summary", "casesIgnored"])
+              pure ([ Aeson.KeyMap.lookup "value" c | Aeson.Object c <- toList cs ], ignored)
+        twice <- batch "twice" [input 1 [], input 2 (n 4)]
+        answers twice `shouldBe` Just ([Nothing, Just (Aeson.Number 8)], 1)
+        caseKeys twice ["@id", "@error"] `shouldBe`
+          Just [ [Just (Aeson.Number 1), Just (Aeson.String "Parameter 'n': missing required parameter")]
+               , [Just (Aeson.Number 2), Nothing] ]
     describe "when the wrapper cannot call the function" do
       it "quotes a TIME it could not read, and names a missing one" do
         withServiceFromSources "decline-time" [("timed.l4", timeInputsJL4)] \baseUrl mgr -> do
@@ -1351,6 +1373,28 @@ spec = describe "integration" do
           -- and a client decoding the body reads the same outcomes
           fmap (map (.outcome) . (.cases)) (Aeson.decode (responseBody resp) :: Maybe BatchResponse)
             `shouldBe` Just [CaseErrored "Parameter 'end date': could not read \"garbage\" as a DATE, a string such as \"2026-01-31\"", CaseAnswered]
+
+      it "quotes a DATE it could not read, and names a missing one" do
+        withServiceFromSources "decline-date" [("labels.l4", declineBatchJL4)] \baseUrl mgr -> do
+          let call d = evalFunction baseUrl mgr "decline-date" "date%20first" $ Aeson.object
+                [ "arguments" Aeson..= Aeson.object (("pad" Aeson..= Aeson.object []) : d) ]
+          unread <- call ["end date" Aeson..= ("garbage" :: Text)]
+          unread `shouldCarry` Refuses "Parameter 'end date': could not read \"garbage\" as a DATE"
+          missing <- call []
+          missing `shouldCarry` Refuses "Parameter 'end date': missing required parameter"
+
+      -- An ASSUME the export reads is an input of it. Left out, it is named as
+      -- an ASSUME on the direct path. Sent as {}, which takes the wrapper, it is
+      -- named as not known, as an EITHER input sent as {} is in "reads an EITHER
+      -- input as ..." below; main called it missing.
+      it "names a missing ASSUME on the direct path, and one sent as {} as not known" do
+        withServiceFromSources "decline-assume-rate" [("labels.l4", declineBatchJL4)] \baseUrl mgr -> do
+          let call rate = evalFunction baseUrl mgr "decline-assume-rate" "plus%20rate" $
+                Aeson.object ["arguments" Aeson..= Aeson.object (("n" Aeson..= (1 :: Int)) : rate)]
+          wrapped <- call ["rate" Aeson..= Aeson.object []]
+          wrapped `shouldCarry` Refuses "Field 'rate' is {}, which means the value is not known: supply a value"
+          direct <- call []
+          direct `shouldCarry` Refuses "ASSUME 'rate': missing required parameter"
 
       it "labels a missing DATE as the direct path does" do
         withServiceFromSources "decline-labels" [("dated.l4", declineLabelsJL4)] \baseUrl mgr -> do
