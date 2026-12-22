@@ -3482,6 +3482,14 @@ spec = describe "l4 explore" do
       (end, unread, _) <- unreadAfter "twins" ["PARTY carol DOES go AT 0"]
       end `shouldSatisfy` isJust
       concat unread `shouldSatisfy` (not . null)
+    it "a side lost by its barrier's join deadline names the fork beside it unread" do
+      (end, unread, _) <- unreadAfter "lost by join" ["PARTY dave DOES stop AT 0", "PARTY fay DOES stop AT 20"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
+    it "the other side of an ROR that was fulfilled names the fork it still runs unread, with no failure in the log" do
+      (end, unread, _) <- unreadAfter "sibling fork" ["PARTY bob DOES go AT 0", "PARTY alice DOES go AT 1"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
     it "a barrier that is not on a lost side, and a lost side whose duty is carried, name nothing in a state that is not in breach" do
       forM_ ["staggered signing", "lost running", "lost side", "lost right", "lost nested", "twice"] \ name -> do
         g <- exploreSrc src name defaultExploreOptions []
