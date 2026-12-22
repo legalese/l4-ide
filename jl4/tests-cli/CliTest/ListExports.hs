@@ -41,6 +41,7 @@ fixtures = map (dir </>) $
   , "with-trace.l4"
   , "imported-assume.l4"
   , "imported-assume-lib.l4"
+  , "undetermined.l4"
   , "shadowed-name.l4"
   , "shadowed-name-lib.l4"
   , "copy-clash.l4"
@@ -143,6 +144,19 @@ spec bin = describe "l4 list-exports" $ do
     (field "value" =<< rate) `shouldBe` Nothing
     -- the one that does not read it is still a value
     (statusOf =<< lookup "plain fact" (exportsOf line)) `shouldBe` Just "success"
+
+  -- An export that takes no input and waits on an assumption that no input can
+  -- supply is undetermined, with what it needs, and fails the run; the export
+  -- beside it is still a value.
+  it "lists an export that waits on an assumption local to its definition as undetermined, with what it needs, and exits 1" $ do
+    (code, [line]) <- lines' bin ["undetermined.l4"]
+    code `shouldBe` ExitFailure 1
+    field "ok" line `shouldBe` Just (Bool True)
+    let waits = lookup "waits" (exportsOf line)
+    (statusOf =<< waits) `shouldBe` Just "undetermined"
+    (field "needs" =<< field "undetermined" =<< waits) `shouldBe` Just (Array (pure (String "rate")))
+    (field "value" =<< waits) `shouldBe` Nothing
+    (statusOf =<< lookup "plain" (exportsOf line)) `shouldBe` Just "success"
 
   it "lists the other exports of a file when one export's name is ambiguous, and says why for that one" $ do
     (code, [line]) <- lines' bin ["shadowed-name.l4"]
