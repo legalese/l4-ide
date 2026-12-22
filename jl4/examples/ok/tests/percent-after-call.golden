@@ -1,0 +1,39 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+percent-after-call.l4:40:1-14:
+  1.5
+percent-after-call.l4:41:1-15:
+  1.5
+percent-after-call.l4:42:1-18:
+  1.25
+percent-after-call.l4:43:1-27:
+  6
+percent-after-call.l4:45:1-16:
+  1.5
+percent-after-call.l4:46:1-20:
+  1.51
+percent-after-call.l4:48:1-34:
+  50
+percent-after-call.l4:50:1-23:
+  1002.5
+percent-after-call.l4:51:1-24:
+  1051.1
+percent-after-call.l4:52:1-43:
+  1051
+percent-after-call.l4:57:1-16:
+  1.5
+percent-after-call.l4:58:1-17:
+  1.5
+percent-after-call.l4:59:1-10:
+  0.5
+percent-after-call.l4:61:1-16:
+  0.51
+percent-after-call.l4:63:1-20:
+  1050.1
+percent-after-call.l4:64:1-35:
+  2
+percent-after-call.l4:65:1-21:
+  51.01
+percent-after-call.l4:67:1-27:
+  6
