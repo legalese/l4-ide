@@ -1,6 +1,6 @@
--- `l4 coverage` still refuses DATE_SERIAL, and nothing else in this file reads a day number or
--- holds a DATE input, so that removing it from the list the shared lowering refuses by name would
--- show.
+-- `l4 coverage` reads DATE_SERIAL, and nothing else in this file reads a day number or holds a
+-- DATE input, so that a decision that reads it and nothing else is covered (the Catala witness
+-- gate refuses it).
 IMPORT daydate
 
 GIVEN n IS A NUMBER

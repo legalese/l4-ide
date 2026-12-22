@@ -1,0 +1,92 @@
+l4 coverage: tests-cli/fixtures/coverage-day-numbers/plus-months.l4
+
+Decision `on or after March, a month after the 31st`  (plus-months.l4:13:1-17:63)
+  Inputs: d
+  Cover points (2):
+    c0  (DATE_DAY OF d) EQUALS 31                                              plus-months.l4:16:7-17:6
+    c1  (`the date in months` OF d, 1) AT LEAST (DATE_FROM_DMY OF 1, 3, 2023)  plus-months.l4:17:7-63
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 1900 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, -1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, -1 gives FALSE
+    F  T    witnessed by 7 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 2, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024 gives FALSE
+    T  F    witnessed by 1 input; L4 answers FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1 gives FALSE
+    T  T    witnessed by 1 input; L4 answers TRUE
+          d = DATE_FROM_DMY OF 31, 12, 2023 gives TRUE
+
+Decision `a clamped month`  (plus-months.l4:19:1-25:17)
+  Inputs: d, k
+  Cover points (3):
+    c0  (DATE_DAY OF (`add months` OF d, k)) EQUALS 28  plus-months.l4:23:7-24:6
+    c1  (DATE_DAY OF d) EQUALS 31                       plus-months.l4:24:7-25:6
+    c2  k EQUALS 1                                      plus-months.l4:25:7-17
+
+  Buckets (8 combinations: 8 witnessed, 0 proved impossible, none undecided):
+    c0 c1 c2   status
+    F  F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 1900, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000, k = 0 gives FALSE
+    F  F  T    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 1900, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000, k = 1 gives FALSE
+    F  T  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, k = -1 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, k = -1 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, k = 2 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, k = 2 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, k = 3 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, k = 3 gives FALSE
+    F  T  T    witnessed by 2 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, -1, k = 1 gives FALSE
+    T  F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, -1, k = 0 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, k = -1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, k = -1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900, k = -1 gives FALSE
+    T  F  T    witnessed by 5 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 1900, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000, k = 1 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, -1, k = 1 gives FALSE
+    T  T  F    witnessed by 1 input; L4 answers FALSE
+          <a witness the solver found>
+    T  T  T    witnessed by 1 input; L4 answers TRUE
+          <a witness the solver found>
+
+Coverage: 2 decisions covered (5 cover points, 12 buckets); 12 witnessed by 58 inputs, at most 8 per bucket; 0 proved impossible; nothing undecided; every decision at leaf level; nothing skipped; 1 decision with no condition to branch on not listed; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

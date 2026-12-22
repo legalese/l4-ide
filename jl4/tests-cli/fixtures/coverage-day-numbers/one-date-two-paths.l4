@@ -1,0 +1,13 @@
+-- One date compared two ways in a decision: as a date (the library's order of dates, which compares their day
+-- numbers) and by its day number against the day number of a date the file writes out. The fourth condition reads
+-- a day number as a number, so the comparisons above it are lowered in a script that reads one. A date at or
+-- after 1 June 2020 is at or after 1 January 2020, so the combinations that deny that are proved impossible.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`two ways to compare` d MEANS
+      d AT LEAST DATE_FROM_DMY 1 1 2020
+  AND DATE_SERIAL d AT LEAST DATE_SERIAL (DATE_FROM_DMY 1 6 2020)
+  AND DATE_YEAR d EQUALS 2020
+  AND DATE_SERIAL d MODULO 7 EQUALS 0

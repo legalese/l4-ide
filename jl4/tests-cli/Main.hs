@@ -80,6 +80,7 @@ import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Coverage as Coverage
 import qualified CliTest.CoverageDates as CoverageDates
+import qualified CliTest.CoverageDayNumbers as CoverageDayNumbers
 import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.NumberTraceClock as NumberTraceClock
@@ -1358,6 +1359,7 @@ runSuite = do
          , Catala.fixtures
          , Coverage.fixtures
          , CoverageDates.fixtures
+         , CoverageDayNumbers.fixtures
          , Explore.fixtures
          , RunImported.fixtures
          , SiblingReads.fixtures
@@ -10760,6 +10762,7 @@ spec bin = do
   Catala.spec bin
   Coverage.spec bin
   CoverageDates.spec bin
+  CoverageDayNumbers.spec bin
   Explore.spec bin
   RunImported.spec bin
   SiblingReads.spec bin
