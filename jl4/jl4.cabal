@@ -214,6 +214,7 @@ test-suite l4-cli-test
     CliTest.Common
     CliTest.Coverage
     CliTest.CoverageDates
+    CliTest.CoverageDayNumbers
     CliTest.DatedTrace
     CliTest.Deploy
     CliTest.DmnBpmn

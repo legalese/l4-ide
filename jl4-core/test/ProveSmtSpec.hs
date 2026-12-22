@@ -163,9 +163,11 @@ spec = describe "L4.Prove.Smt" $ do
     refusal [([input], ty)] `shouldBe` "out of fragment: the parametric type `Pair`"
     refusal [([input], maybeTy)] `shouldBe` "out of fragment: the parametric type `MAYBE`"
 
-  -- `l4 coverage` reads a DATE, and the Catala witness gate does not (decided by Claude 2026-12-19, pending
-  -- Meng's review: a flag, `AtomDates`, that `lowerAtoms` is asked). What a script says where dates are read is
-  -- what `l4 prove`'s says of one, and no more: no day number is read, so none of the symbols of one is in it.
+  -- `l4 coverage` reads a DATE and a day number, and the Catala witness gate neither (decided by Claude 2026-12-19
+  -- and 2026-12-20, pending Meng's review: a flag, `AtomDates`, that `lowerAtoms` is asked). What a script says where
+  -- dates are read is what `l4 prove`'s says of one, and where a day number is reached it declares what one is and
+  -- states the facts recorded at each use, as `l4 prove`'s does; a script that reaches no day number has none of the
+  -- symbols of one.
   describe "lowerAtoms" $ do
     -- the decision of this name in the program, its conditions (a conjunction, split) and the script for a
     -- combination of their truth values
@@ -231,6 +233,87 @@ spec = describe "L4.Prove.Smt" $ do
       -- the order of two dates is the order of their fields, with no day number
       t `shouldSatisfy` Text.isInfixOf "|l4.datele|"
 
+    -- The script of `l4 prove` states, at each place a day number is read or made, the fact that the real calendar satisfies there
+    -- ('recordFact'), and the goal's facts are asserted once ('dayFacts'). The script of `l4 coverage` does the same where it reads a day
+    -- number, and declares what one is: two decisions, one that reads a day number of a date and a date of a day number, and one that
+    -- compares two dates and then reads a day number (decided by Claude 2026-12-20, pending Meng's review).
+    let dayDecision = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "GIVEN d IS A DATE"
+          , "      e IS A DATE"
+          , "      n IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "`serial first` d e n MEANS"
+          , "  DATE_SERIAL d AT LEAST 5"
+          , "  AND DATE_YEAR (DATE_FROM_SERIAL n) EQUALS 2000"
+          , "  AND d AT LEAST e" ]
+        orderFirst = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "GIVEN d IS A DATE"
+          , "      e IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "`order first` d e MEANS"
+          , "  d AT LEAST e"
+          , "  AND DATE_SERIAL d AT LEAST 5" ]
+        assertedFacts t = [ l | l <- Text.lines t, "(assert (and " `Text.isPrefixOf` l, "(|l4.sdef| " `Text.isInfixOf` l || "(|l4.cdef| " `Text.isInfixOf` l ]
+
+    it "declares what a day number is and states the facts recorded at each use, where a day number is reached" $ do
+      t <- scriptOf AtomsReadDates dayDecision "serial first"
+      -- the declarations of what a day number of a date is, and the date of a day number
+      forM_ ["(declare-fun |l4.serialI| (|l4.Date|) Int)", "(declare-fun |l4.civil| (Int) |l4.Date|)", "(define-fun |l4.sdef| ", "(define-fun |l4.cdef| ", "(define-fun |l4.olemma| "] \decl ->
+        t `shouldSatisfy` Text.isInfixOf decl
+      -- the goal's facts, in one assertion: the day number of `d`, the date of the day number `n`, and the order of `d` and `e` (the companion of the call)
+      case assertedFacts t of
+        [l] -> do
+          l `shouldSatisfy` Text.isInfixOf "(|l4.sdef| |l4_d|)"
+          l `shouldSatisfy` Text.isInfixOf "(|l4.cdef| (to_int |l4_n|))"
+        ls -> expectationFailure ("expected one assertion of the facts, found " <> show (length ls))
+      -- the facts are asserted after the well-formedness of the dates and before the atoms
+      let lineOf needle = length (takeWhile (not . Text.isInfixOf needle) (Text.lines t))
+      lineOf "(assert (|l4.wfdate| |l4_d|))" `shouldSatisfy` (< lineOf "(|l4.sdef| |l4_d|)")
+      lineOf "(|l4.sdef| |l4_d|)" `shouldSatisfy` (< lineOf "(assert (|l4def_____GEQ____|")
+
+    it "states the order of two dates that comes before the first day number, because the lowering is made a second time knowing one is reached" $ do
+      -- `d AT LEAST e` is lowered before the first atom that reads a day number, so the first pass cannot know one is reached
+      t <- scriptOf AtomsReadDates orderFirst "order first"
+      t `shouldSatisfy` Text.isInfixOf "(define-fun |l4fact_____GEQ____| ((|l4p_a| |l4.Date|) (|l4p_b| |l4.Date|)) Bool (|l4.olemma| |l4p_a| |l4p_b|))"
+      case assertedFacts t of
+        [l] -> do
+          l `shouldSatisfy` Text.isInfixOf "(|l4fact_____GEQ____| |l4_d| |l4_e|)"
+          l `shouldSatisfy` Text.isInfixOf "(|l4.sdef| |l4_d|)"
+        ls -> expectationFailure ("expected one assertion of the facts, found " <> show (length ls))
+
+    -- The order of two dates that the ladder's leaf gives as the built-in's node `Geq d e` (a node the checker does not give two dates, which
+    -- it resolves to the library's overload, a call: the test makes the node of the call) states the order of the two dates as well, in a
+    -- script that reaches a day number later (decided by Claude 2026-12-20, pending Meng's review; `compareOp`'s branch for two dates).
+    it "states the order of two dates at a node of the built-in's order, where a day number is reached after it" $ do
+      (env, params, cs) <- decisionOf orderFirst "order first"
+      let atomsOf = \case
+            And _ a b -> atomsOf a <> atomsOf b
+            e -> [e]
+          toNode = \case
+            App _ r [a, b] | "__GEQ__" `Text.isInfixOf` Text.pack (show (rawName (getOriginal r))) -> Geq emptyAnno a b
+            e -> e
+          leaves = map toNode (concatMap (atomsOf . carameliseExprByUnique) cs)
+      length leaves `shouldBe` 2
+      case lowerAtoms env AtomsReadDates params leaves of
+        Left why -> expectationFailure ("refused: " <> Text.unpack why)
+        Right sp -> do
+          let t = sp.asScript [True, True]
+          t `shouldSatisfy` Text.isInfixOf "(|l4.olemma| |l4_d| |l4_e|)"
+          -- no call of the library's order is in the script: the node is lowered as the comparison of the two dates
+          t `shouldNotSatisfy` Text.isInfixOf "|l4fact_____GEQ____|"
+
+    it "states no fact and declares no day number where dates are read and no day number is reached" $ do
+      let order = Text.unlines
+            [ "IMPORT daydate", "", "GIVEN d IS A DATE", "      e IS A DATE", "GIVETH A BOOLEAN"
+            , "`order only` d e MEANS d AT LEAST e AND DATE_MONTH e EQUALS 2" ]
+      t <- scriptOf AtomsReadDates order "order only"
+      assertedFacts t `shouldBe` []
+      forM_ dayNumberSymbols \symbol -> t `shouldNotSatisfy` Text.isInfixOf symbol
+
     it "refuses a DATE and the built-ins of dates with the words it had, where dates are refused" $ do
       let refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
       refusal AtomsRefuseDates dated "dated" >>= (`shouldBe` "out of fragment: DATE")
@@ -240,14 +323,18 @@ spec = describe "L4.Prove.Smt" $ do
       -- and the same decision is read where dates are
       refusal AtomsReadDates built "built" >>= (`shouldBe` "lowered")
 
-    it "refuses a day number by name, where dates are read as where they are refused" $ do
+    it "reads a day number where dates are read, and refuses it by name where they are refused" $ do
       let serial = "GIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`serial` n MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 2000) AT LEAST n\n"
           fromSerial = "IMPORT daydate\n\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`from serial` n MEANS DATE_FROM_SERIAL n EQUALS DATE_FROM_SERIAL n\n"
+          library = "IMPORT daydate\n\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\n`library date` n MEANS DATE_MONTH (Date 1 n 2020) EQUALS 2\n"
           refusal dates src name = atoms dates src name >>= \(r, _) -> pure (either id (const "lowered") r)
-      refusal AtomsReadDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
-      refusal AtomsReadDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+      refusal AtomsReadDates serial "serial" >>= (`shouldBe` "lowered")
+      refusal AtomsReadDates fromSerial "from serial" >>= (`shouldBe` "lowered")
+      refusal AtomsReadDates library "library date" >>= (`shouldBe` "lowered")
       refusal AtomsRefuseDates serial "serial" >>= (`shouldBe` "out of fragment: a call to `DATE_SERIAL`")
       refusal AtomsRefuseDates fromSerial "from serial" >>= (`shouldBe` "out of fragment: a call to `DATE_FROM_SERIAL`")
+      -- the library's Date is read as written where day numbers are refused, and refused where it reaches a date
+      refusal AtomsRefuseDates library "library date" >>= (`shouldBe` "out of fragment: a call to `DATE_MONTH`")
 
     it "writes the same script whichever it is asked, with no date sort and no well-formedness assertion, for a decision that reaches no date" $ do
       let plain = Text.unlines

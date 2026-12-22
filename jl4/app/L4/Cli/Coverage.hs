@@ -32,8 +32,8 @@
 -- witnesses among them do not depend on which solver, or which version of it,
 -- is installed (the solver's own claims of 'Impossible', and the witnesses it
 -- finds, do).
--- Which dates are read is 'ceReadDates': the standalone report reads a DATE
--- (and no day number), the Catala witness gate does not.
+-- Which dates are read is 'ceReadDates': the standalone report reads a DATE and a day
+-- number, the Catala witness gate neither.
 --
 -- __Operators.__ The leaves come from the ladder diagram, which reads a call of an
 -- operator (@__GEQ__@, @__PLUS__@, @__AND__@ and the others of the 15 names that
@@ -145,9 +145,9 @@ data CoverEnv ans = CoverEnv
     -- ^ cover at rung level when the leaf cross leaves any bucket undecided,
     -- for a caller that needs every bucket decided (the Catala gate)
   , ceReadDates :: Bool
-    -- ^ read a DATE ('AtomsReadDates'), which the standalone report does; the Catala
-    -- gate does not, because its lowering has no counterpart for the date a
-    -- witness is written as (@DATE_FROM_DMY@). Neither reads a day number.
+    -- ^ read a DATE and a day number ('AtomsReadDates'), which the standalone report
+    -- does; the Catala gate does not, because its lowering has no counterpart for the
+    -- date a witness is written as (@DATE_FROM_DMY@), or for a day number.
   }
 
 -- | One decision to cover: its rungs, the conditions it branches on.

@@ -1,0 +1,38 @@
+-- A date some days after another, where the file defines the operator itself, at the same types as the library's
+-- overload of `daydate.l4` (a date and a number): the file does not import the library, so `d PLUS n` is a call of the
+-- file's `__PLUS__`, which here adds one day more than it is asked (the library's adds exactly `n`). The first decision calls
+-- the file's top-level definition, which is lowered by its body, so the combination that the library's reading would
+-- realise (31 December 2023, one day after, is on or before 1 January 2024) is proved impossible: two days after it is not.
+-- The second and third decisions define the same operator as a local that takes parameters and as a function that a LET
+-- binds, which are refused by name, so neither is covered.
+GIVEN a IS A DATE
+      b IS A NUMBER
+GIVETH A DATE
+`__PLUS__` MEANS DATE_FROM_SERIAL (DATE_SERIAL a PLUS b PLUS 1)
+
+GIVEN d IS A DATE
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`the file's own plus` d n MEANS
+      DATE_SERIAL (d PLUS n) AT MOST DATE_SERIAL (DATE_FROM_DMY 1 1 2024)
+  AND n EQUALS 1
+  AND DATE_SERIAL d AT LEAST DATE_SERIAL (DATE_FROM_DMY 31 12 2023)
+
+GIVEN d IS A DATE
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`a local plus` d n MEANS
+  DATE_SERIAL (d PLUS n) AT MOST DATE_SERIAL (DATE_FROM_DMY 1 1 2024)
+  AND n EQUALS 1
+  WHERE
+    GIVEN a IS A DATE
+          b IS A NUMBER
+    GIVETH A DATE
+    `__PLUS__` a b MEANS DATE_FROM_SERIAL (DATE_SERIAL a PLUS b PLUS 1)
+
+GIVEN d IS A DATE
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`a let plus` d n MEANS
+  LET `__PLUS__` BE GIVEN a, b YIELD DATE_FROM_SERIAL (DATE_SERIAL a PLUS b PLUS 1)
+  IN DATE_SERIAL (d PLUS n) AT MOST DATE_SERIAL (DATE_FROM_DMY 1 1 2024) AND n EQUALS 1
