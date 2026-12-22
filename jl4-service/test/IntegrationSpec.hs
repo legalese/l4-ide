@@ -7252,7 +7252,11 @@ spec = describe "integration" do
           answered <- call 5
           answered `shouldCarry` Answers (Aeson.Number 5)
           refused <- call 0
-          refused `shouldCarry` RefusedWith reason
+          -- a refusal reaches the caller as 'EvaluatorRefused', as in
+          -- "reports a REFUSE as a refusal, not as an interpreter error"
+          case Aeson.decode (responseBody refused) :: Maybe SimpleResponse of
+            Just (SimpleError (EvaluatorRefused r _)) -> r `shouldBe` reason
+            other -> expectationFailure ("Expected a refusal, got: " <> show other)
 
     -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
     -- deployed: the export check refuses it, and the service no longer takes a

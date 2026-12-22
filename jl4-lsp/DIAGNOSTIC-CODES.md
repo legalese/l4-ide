@@ -59,6 +59,7 @@ Match it with `^\s*Code:\s+(\S+)$`.
 ## check/
 
 The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
+Three come from the type checker instead and are errors: `check/export-assume-arity-input`, `check/export-assume-name-clash` and `check/export-assume-untyped-input`.
 
 | Code                                        | Meaning                                                                                  |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -72,7 +73,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/cyclic-type-synonyms`                | Type synonyms refer to each other in a ring.                                             |
 | `check/definition-in-mixfix-form`           | A definition is written like a mixfix rule, with a stray input.                          |
 | `check/duplicate-name`                      | A name occurs twice where names must be distinct.                                        |
-| `check/export-assume-reached`               | An `@export` reaches an ASSUME through another rule or an import.                        |
+| `check/export-assume-reached`               | An `@export` reads an ASSUME that an imported module declares.                           |
 | `check/export-clauses-without-given`        | An `@export` of clauses with no GIVEN.                                                   |
 | `check/export-deontic-type`                 | An `@export` takes a DEONTIC, or returns one inside another type.                        |
 | `check/export-event-type`                   | An `@export` takes or returns an EVENT.                                                  |

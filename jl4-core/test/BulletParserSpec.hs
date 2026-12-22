@@ -3,7 +3,7 @@ module BulletParserSpec (spec) where
 
 import Base
 import qualified Base.Text as Text
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Syntax
   ( AppForm (..)
   , Decide (..)
@@ -26,11 +26,11 @@ rawNameText = rawNameToText . rawName
 decideExprNamed :: Text -> Text -> IO (Expr Name)
 decideExprNamed target src = do
   let uri = toNormalizedUri (Uri "file:///bullet-parser-spec")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ _ decls), _, _) ->
+    Right (MkModule _ _ (MkSection _ _ _ _ decls), _) ->
       case [ body | Decide _ (MkDecide _ _ (MkAppForm _ nm _ _) body) <- decls, rawNameText nm == target ] of
         (body : _) -> pure body
         [] -> do
@@ -41,9 +41,9 @@ decideExprNamed target src = do
 shouldFailToParse :: Text -> Expectation
 shouldFailToParse src = do
   let uri = toNormalizedUri (Uri "file:///bullet-parser-spec-bad")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left _ -> pure ()
-    Right (m, _, _) -> expectationFailure $ "Expected a parse error, got: " <> show m
+    Right (m, _) -> expectationFailure $ "Expected a parse error, got: " <> show m
 
 spec :: Spec
 spec = describe "'•' bullet-list syntax" $ do

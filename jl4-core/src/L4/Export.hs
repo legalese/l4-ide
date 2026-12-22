@@ -952,8 +952,11 @@ hasAbstractType env assumedTypes (MkAssume _ (MkTypeSig _ (MkGivenSig _ given) _
     _ -> False
   inBody seen = \case
     SynonymDecl _ t -> go seen t
-    EnumDecl _ constructors -> or [go seen t | MkConDecl _ _ fields <- constructors, MkTypedName _ _ t _ <- fields]
-    RecordDecl _ _ fields -> or [go seen t | MkTypedName _ _ t _ <- fields]
+    EnumDecl _ constructors -> or [go seen t | MkConDecl _ _ fields <- constructors, MkTypedName _ _ t _ _ <- fields]
+    RecordDecl _ _ fields -> or [go seen t | MkTypedName _ _ t _ _ <- fields]
+    -- a bodiless @DECLARE T@ has no value that can be written, as an assumed
+    -- type has none
+    OpaqueDecl _ -> True
 
 -- | Does an ASSUME stand for a value of any type: is its whole type a type
 -- variable that it quantifies itself, and does it take no inputs? So it was

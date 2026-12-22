@@ -2692,6 +2692,7 @@ phrase ends = do
     continues firstItem prev tok = case (itemRange firstItem, itemRange prev) of
       (Just f, Just r) ->
         not (endsHere tok.payload) &&
+          (computedPayload tok /= bulletMarker || takesBullets firstItem) &&
           (   here.line == r.end.line
            || (   here.line > r.end.line
                && here.column >= f.start.column
@@ -2706,6 +2707,21 @@ phrase ends = do
       TKeywords TKParty -> case ends of
         EndsBeforeParty _ -> True
         _ -> False
+      _ -> False
+
+    -- A block of @•@ bullets later in a phrase is an input of a call, as it
+    -- was when only a function took inputs ('bulletBlock'): a phrase that
+    -- starts with a literal, a bracket or a field ends before it. So in
+    --
+    -- >   both
+    -- >     • 1
+    -- >     • 2
+    -- >       • 3
+    --
+    -- the deeper block is the second input of @both@, not an input of @2@.
+    takesBullets :: Expr Name -> Bool
+    takesBullets = \ case
+      App {} -> True
       _ -> False
 
     -- Where an item is. A bare name's range is its name's.
@@ -2745,10 +2761,13 @@ withPercent p = do
 -- flag says whether this is the phrase's first item.
 --
 -- @THE JOIN@ and its kin are items ('lifecycleExpr'), and so is a block of
--- @•@ bullets ('bulletBlock'): its lines end it, so an item can follow it.
--- A bullet block after a function is its argument, at the function's column
--- or right of it, which lets a child bullet line up under its parent's head
--- word, as 'phrase' lets any item that starts a later line.
+-- @•@ bullets ('bulletBlock'): its lines end it, so an item can follow it,
+-- such as a second bullet block one column further right. It is not a
+-- 'block', which would end the phrase. A bullet block after a function is
+-- its input, at the function's column or right of it, which lets a child
+-- bullet line up under its parent's head word, as 'phrase' lets any item
+-- that starts a later line; a phrase that starts with a literal, a bracket
+-- or a field takes no bullet block ('phrase').
 --
 -- Only the first item can be the base of a record update, a name
 -- ('namedUpdate') or a bracket ('parenExprOrProjection') with @BUT WITH@
@@ -4260,12 +4279,7 @@ lest current =
 implicitSeq :: Pos -> AnnoParser (Expr Name)
 implicitSeq current =
   annoHole $
-    withIndent EQ current $ \ _ -> do
-      l   <- currentLine
-      e   <- phrase (EndsByLayout current)
-      efs <- many (expressionCont (EndsByLayout current) current)
-      mw  <- optional (whereExpr current)
-      pure ((maybe id id mw) (combine End l e efs))
+    withIndent EQ current $ \ _ -> exprFrom (EndsByLayout current) current
 
 consider :: Parser (Expr Name)
 consider = do

@@ -224,15 +224,14 @@ out instead of assuming it wherever you can.
 
 ### When an ASSUME keeps a rule from deploying
 
-In these cases `l4 check` warns at the `@export`, and the deploy leaves the rule out and deploys the file's other rules:
+An `ASSUME` of the same file becomes an input of the exported function whether the function reads it itself or through another function of that file, and one with no type written is an error, as [above](#an-export-needs-the-type-written).
+An `ASSUME` that an imported file declares is different: a request cannot supply it.
+Then `l4 check` warns at the `@export`, and the deploy leaves the rule out and deploys the file's other rules:
 
-| The exported function...                          | Fix                                                                                    |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| reads an `ASSUME` that has no type written        | Write the type after `IS A`, as in ``ASSUME `the rate` IS A NUMBER``.                  |
-| reaches an `ASSUME` only through another function | Pass the value in as a `GIVEN`, to the exported function and to each function between. |
-| reads an `ASSUME` that an imported file declares  | Pass the value in as a `GIVEN`.                                                        |
+| The exported function...                         | Fix                             |
+| ------------------------------------------------ | ------------------------------- |
+| reads an `ASSUME` that an imported file declares | Pass the value in as a `GIVEN`. |
 
-A request gives its values to the body of the exported function, and not to the functions that it calls.
 For an example, see [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
 
 Some `ASSUME`s cannot be inputs at all, whether the exported function reads them itself or through another function:

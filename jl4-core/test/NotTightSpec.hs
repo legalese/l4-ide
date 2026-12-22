@@ -14,7 +14,7 @@ import Base
 
 import qualified Base.Text as Text
 import Data.Ratio (denominator, numerator)
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.ResolveAnnotation (NotReachChange (..), Warning (..), WithSpan (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import L4.Syntax
@@ -25,12 +25,12 @@ import Test.Hspec
 -- of the line above them, which is why 'changes' counts lines from the second.
 parsed :: [Text] -> IO (Expr Name, [Warning])
 parsed ls =
-  case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///not-tight-spec")) (Text.unlines ("DECIDE x IF" : fmap ("  " <>) ls)) of
+  case execProgramParser (toNormalizedUri (Uri "file:///not-tight-spec")) (Text.unlines ("DECIDE x IF" : fmap ("  " <>) ls)) of
     Left errs -> do
       expectationFailure ("fixture source failed to parse: " <> show errs)
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ _ [Decide _ (MkDecide _ _ _ e)]), _, ws) -> pure (e, ws)
-    Right (m, _, _) -> do
+    Right (MkModule _ _ (MkSection _ _ _ _ [Decide _ (MkDecide _ _ _ e)]), ws) -> pure (e, ws)
+    Right (m, _) -> do
       expectationFailure ("fixture is not one rule: " <> show m)
       error "unreachable"
 

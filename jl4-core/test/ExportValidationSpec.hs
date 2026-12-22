@@ -115,8 +115,6 @@ problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
           [] -> "an import"
           _ -> "through " <> Text.intercalate " > " [nameToText (getActual v) | v <- via]
       )
-    ExportUntypedAssume range fn assume ->
-      (line range, nameToText (getActual fn), Just (nameToText (getActual assume)), "an ASSUME with no written type")
   line = fmap (\rg -> rg.start.line)
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
@@ -866,7 +864,7 @@ spec = do
           problems defined `shouldBe` Right []
 
       -- The names of the ASSUMEs that a module publishes as inputs, in order.
-      let assumeNames m = List.sort [nameToText (getActual n) | MkAssume _ _ (MkAppForm _ n _ _) _ <- Map.elems (assumesFromModule m)]
+      let assumeNames m = List.sort [nameToText (getActual n) | MkAssume _ _ (MkAppForm _ n _ _) _ _ <- Map.elems (assumesFromModule m)]
 
       -- An ASSUME written after a GIVEN, or with an argument in its name
       -- (@GIVEN x IS A NUMBER@, @ASSUME f x IS A NUMBER@), is a function whose
@@ -1626,18 +1624,9 @@ spec = do
                 , "readsF n MEANS " <> body
                 ]
 
-        it "is refused when the exported rule reads it, and told to write its type" $ do
-          let src = readDirectly "n PLUS f"
-          problems src `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
-          wordsOf src `shouldBe` Right
-            [ [ "`readsF` cannot be deployed, because it reads the ASSUME `f`, which has no written type."
-              , "A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `f` IS A <type>."
-              ]
-            ]
-          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-assume-untyped-input"]
-
-        it "is refused when the exported rule reads it, also when the checker cannot work out its type" $ do
-          problems (readDirectly "IF f EQUALS f THEN 1 ELSE 0") `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
+        -- An ASSUME with no written type that the exported rule reads is a type
+        -- error on this branch, not a refusal of the export check: see the tests of
+        -- 'validateExportUntypedAssumes' below.
 
         it "is refused as an input of function type, and told to define it, when the exported rule applies it" $ do
           let src = readDirectly "f n"

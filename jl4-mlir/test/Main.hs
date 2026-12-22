@@ -485,7 +485,7 @@ testExportNames imports srcLines want =
           pure False
       | otherwise -> do
           let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
-              (_mlir, diags) = lowerProgramWithDiagnostics r.tcdInfoMap r.tcdModule deps
+              (_mlir, diags) = lowerProgramWithDiagnostics r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps
               bundle = applyDiagnostics diags
                 (bundleExports "test.wasm" "test" r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
               names = exportedNames (TE.decodeUtf8 (LBS.toStrict (encodeBundle bundle)))

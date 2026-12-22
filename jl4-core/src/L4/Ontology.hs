@@ -86,7 +86,7 @@ data OntType = MkOntType
   , params    :: [Text]
   , moduleUri :: Text
   , line      :: Maybe Int
-  , kind      :: Text           -- ^ record, enum or synonym
+  , kind      :: Text           -- ^ record, enum, synonym or opaque
   , fields    :: [OntField]
   , cases     :: [OntCase]
   , synonym   :: Maybe OntTypeExpr
@@ -208,8 +208,15 @@ extractOntology ms =
     | m <- ms, m.role /= LibraryModule
     , dec <- decidesOf m.checked
     , Regulative _ d <- toListOf (gplate @(Expr Resolved) % cosmosExpr) dec
-    , Just (ty, party) <- [partyOf dec d.party]
+    , Just (ty, party) <- [partyOf dec (subjectExpr d.subject)]
     ]
+
+  -- The party of a clause: @PARTY e@ is @e@, and @EVERY [Cast] v …@ is the
+  -- member @v@, whose type is then the party type of the rule's @DEONTIC@.
+  subjectExpr :: Subject Resolved -> Expr Resolved
+  subjectExpr = \ case
+    Party _ e -> e
+    Every a _ v _ _ -> App a v []
 
   actorTypeUniques = nubOrd [ ty | (ty, _, _) <- sites ]
   actorTypeDecls = [ d | d <- decls, d.unique `elem` actorTypeUniques ]
@@ -295,6 +302,7 @@ extractOntology ms =
           RecordDecl {}  -> "record"
           EnumDecl {}    -> "enum"
           SynonymDecl {} -> "synonym"
+          OpaqueDecl {}  -> "opaque"
       , fields    = case d.body of
           RecordDecl _ _ fs -> map (ontField (paramNames d)) fs
           _ -> []
@@ -314,7 +322,7 @@ extractOntology ms =
   paramNames d = map nameOf d.params
 
   ontField :: [Text] -> TypedName Resolved -> OntField
-  ontField ps (MkTypedName ann n ty mexpr) =
+  ontField ps (MkTypedName ann n ty _ mexpr) =
     MkOntField
       { name      = nameOf n
       , fieldType = typeExpr ps ty
@@ -365,7 +373,7 @@ typeHead = \ case
 
 givenTypes :: Decide Resolved -> [(Unique, Type' Resolved)]
 givenTypes (MkDecide _ (MkTypeSig _ (MkGivenSig _ gs) _) _ _) =
-  [ (getUnique n, ty) | MkOptionallyTypedName _ n (Just ty) <- gs ]
+  [ (getUnique n, ty) | MkOptionallyTypedName _ n (Just ty) _ <- gs ]
 
 -- | The party type of a rule that gives @DEONTIC party action@.
 deonticPartyType :: Decide Resolved -> Maybe Unique
@@ -377,10 +385,10 @@ deonticPartyType (MkDecide _ (MkTypeSig _ _ giveth) _ _) = case giveth of
 -- A TYPE@ before it.
 typeParams :: TypeSig Resolved -> [Resolved] -> [Resolved]
 typeParams (MkTypeSig _ (MkGivenSig _ givens) _) args =
-  nubOrdOn (getUnique) (args <> [ n | MkOptionallyTypedName _ n (Just (Type _)) <- givens ])
+  nubOrdOn (getUnique) (args <> [ n | MkOptionallyTypedName _ n (Just (Type _)) _ <- givens ])
 
 topDecls :: Section n -> [TopDecl n]
-topDecls (MkSection _ _ _ ds) = concatMap go ds
+topDecls (MkSection _ _ _ _ ds) = concatMap go ds
  where
   go (Section _ s) = topDecls s
   go d = [d]

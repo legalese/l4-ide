@@ -37,7 +37,7 @@ import L4.Lexer
   , execLexer
   , knownAnnotationHeralds
   )
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.SrcSpan (SrcRange (..), SrcPos (..))
 import L4.IgnoredAnnotation
   ( IgnoredAnnotation (..)
@@ -75,9 +75,9 @@ lexRoundTrips src = do
 -- | Exactprint of the parsed module is the source, byte for byte.
 exactprintRoundTrips :: Text -> Expectation
 exactprintRoundTrips src =
-  case execProgramParserWithHintPass specUri src of
+  case execProgramParser specUri src of
     Left errs -> expectationFailure $ "the parser refused the source: " <> show errs
-    Right (m, _hints, _warnings) ->
+    Right (m, _warnings) ->
       case exactprint m of
         Left err -> expectationFailure $ "exactprint failed: " <> show err
         Right printed -> printed `shouldBe` src
@@ -166,7 +166,7 @@ spec = do
       it "keeps every byte when lexed" $
         lexRoundTrips src
       it "parses" $
-        case execProgramParserWithHintPass specUri src of
+        case execProgramParser specUri src of
           Left errs -> expectationFailure $ "the parser refused the source: " <> show errs
           Right _ -> pure ()
       it "is reproduced byte for byte by exactprint" $
@@ -184,7 +184,7 @@ spec = do
           it "keeps every byte when lexed" $
             lexRoundTrips src
           it "parses" $
-            case execProgramParserWithHintPass specUri src of
+            case execProgramParser specUri src of
               Left errs -> expectationFailure $ "the parser refused the source: " <> show errs
               Right _ -> pure ()
           it "is reproduced byte for byte by exactprint" $

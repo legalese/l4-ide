@@ -90,7 +90,6 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
 - [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
 - [An @export that reaches an ASSUME it cannot be given](#an-export-that-reaches-an-assume-it-cannot-be-given)
-- [An @export that reads an ASSUME with no written type](#an-export-that-reads-an-assume-with-no-written-type)
 
 ---
 
@@ -2452,12 +2451,20 @@ When the exported function itself reads an `ASSUME` that an imported file declar
 
 **What you wrote:**
 
-```l4
+A file `rates.l4`:
+
+```
 ASSUME rate IS A NUMBER
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `scaled` n MEANS n TIMES rate
+```
+
+and a file that imports it:
+
+```
+IMPORT rates
 
 @export Scaled again
 GIVEN n IS A NUMBER
@@ -2465,9 +2472,9 @@ GIVETH A NUMBER
 `scaled again` n MEANS `scaled` n
 ```
 
-**What went wrong:** a request gives values only to the `ASSUME`s that the exported rule's own body reads, from its own file.
-`scaled` is another rule, so it gets no value for `rate`, and would stop with "I needed to know the value of … but it is an assumed term".
-The same holds for an `ASSUME` that an imported file declares, and for a rule that reads an `ASSUME` itself and also through another rule.
+**What went wrong:** a request gives values only to the `ASSUME`s of the exported rule's own file.
+An `ASSUME` of that file becomes an input of the exported rule, whether the rule reads it itself or through another rule of the file; one that an imported file declares cannot.
+`scaled` reads `rate` in `rates.l4`, so the request has no way to give it a value, and the rule would stop with "I needed to know the value of … but it is an assumed term".
 So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks and runs, and the deploy leaves the rule out and deploys the file's other rules.
 
 **How to fix it:** Pass the value in as a `GIVEN`, to the exported rule and to each rule between it and the place that needs the value:
@@ -2520,44 +2527,3 @@ For the other kinds of `ASSUME`, the second line ends like this:
 [ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
 
 Or remove the `@export`, if the rule is not meant to be published.
-
----
-
-<a id="check-export-assume-untyped-input"></a>
-
-### An @export that reads an ASSUME with no written type
-
-**Warning:**
-
-```
-`add the rate` cannot be deployed, because it reads the ASSUME `rate`, which has no written type.
-A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `rate` IS A <type>.
-```
-
-**What you wrote:**
-
-```l4
-ASSUME rate
-
-@export Add the rate
-GIVEN n IS A NUMBER
-GIVETH A NUMBER
-`add the rate` n MEANS n PLUS rate
-```
-
-**What went wrong:** `@export` publishes each `ASSUME` that the exported rule reads as an input, and a request supplies it.
-`rate` has no type after `IS A` and no `GIVETH` above it, so nothing says what to send for it, and the rule could not use what a request sends.
-So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks, and the deploy leaves the rule out and deploys the file's other rules.
-
-**How to fix it:** Write the type:
-
-```l4
-ASSUME rate IS A NUMBER
-
-@export Add the rate
-GIVEN n IS A NUMBER
-GIVETH A NUMBER
-`add the rate` n MEANS n PLUS rate
-```
-
-If the rule applies the `ASSUME` to something, as in `rate n`, the `ASSUME` is a function, and the warning is [the one for an input of function type](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
