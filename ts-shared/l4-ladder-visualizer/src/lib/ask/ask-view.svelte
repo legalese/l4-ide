@@ -397,7 +397,7 @@
           <section class="card">
             <p class="question">The next question could not be worked out</p>
             <p class="why">{s.message}</p>
-            <div class="row">
+            <div class="row retry">
               <button type="button" onclick={() => model.refresh()}
                 >Try again</button
               >
@@ -608,6 +608,10 @@
     flex-wrap: wrap;
     gap: 6px;
     align-items: center;
+  }
+  /* Try again: apart from the message above it */
+  .row.retry {
+    margin-top: 12px;
   }
   /* the end of an Interview: the buttons on the right, beside the text, under it when the card
      is too narrow for both */
