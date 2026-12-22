@@ -220,12 +220,11 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   Only the inputs that L4 tries are compared with a left-out input, and they are the candidates listed under [Inputs that no condition reads](#inputs-that-no-condition-reads).
   A candidate that is left out because it goes over the step bound is not compared, since it is not evaluated here.
   A condition that raises at an input outside the candidates, or at a candidate left out for going over the step bound, is not seen, and the buckets in which the earlier arm holds can still be wrongly proved impossible, though L4 answers there, which is a known limit (legalese/l4-ide#1126).
-  L4's answer at a left-out input is worked out only where no input that L4 tries agrees with it, since where one does, nothing is lost whatever L4 answers there.
+  L4's answer at a left-out input is worked out only where no input that L4 tries agrees with that left-out input on the conditions L4 reaches, since where one does, nothing is lost whatever L4 answers there.
   Where L4's answer at a left-out input goes over the step bound, it is not known whether L4 answers there, so the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, run under `--max-steps 300`).
-  The rule is not covered in the same way where a condition that the check compares goes over the step bound at a left-out input and L4 answers there or its answer goes over the bound too.
-  Where L4 gives no answer at a left-out input, and takes more than 1000 steps to give none, that answer is counted.
-  After 8 such answers the check stops, and the rule is not covered, with a reason that says how many answers were worked out and at which input the check was not made.
-  An answer that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
+  The rule is also not covered where a condition that the check compares goes over the step bound at a left-out input and L4 answers there, or L4's answer goes over the bound too, and the report names the condition.
+  An answer at a left-out input that is none, and takes more than 1000 steps to be none, is counted, and after 8 of them in one search the check stops and the rule is not covered, with a reason that says how many answers were worked out and at which input the check was not made.
+  An answer at a left-out input that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
   In a rule whose first arm is `n EQUALS cap`, where `cap` is `3 TIMES 5`, and whose second condition divides by `n MINUS cap`, no condition writes 15, so L4 does not try 15, and the two buckets in which the first condition holds are proved impossible, though L4 answers 0 at 15.
   An input at which the rule itself raises an error, as well as a condition, has no answer to lose, and is left out of every bucket.
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
