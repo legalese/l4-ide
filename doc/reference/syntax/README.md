@@ -316,6 +316,10 @@ p INTERSECT q MEANS ...
   `TRUE AND 5` with `` `exceeds by at least` 3`` on the next line under
   the `5`, the operator takes the `5`. A line that starts left of the first
   operand is not part of the chain.
+  Over lines, a chain of operators that declare a fixity groups by its layout first, as a chain of keyword operators does ([Several lines](../operators/logical.md#several-lines)).
+  Of two operators in a row, when the input before the first and the input after the second start on different lines, and the operators are in different columns, the one written further right takes the input between them, whatever their priorities.
+  So `10 SUB 2` with `MUL 3` on the next line, under the `10`, is `(10 SUB 2) MUL 3`, as `10 MINUS 2` with `TIMES 3` under it is `(10 MINUS 2) TIMES 3`, and operators of one priority that associate in different directions do not clash there.
+  On one line, or with the operators in one column, priority and direction decide.
 
 ### An annotation L4 does not know
 
