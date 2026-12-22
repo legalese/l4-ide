@@ -44,7 +44,7 @@ module LtsExploreSpec (spec) where
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
-import Data.Foldable (toList)
+import Data.Foldable (find, toList)
 import Data.List (nub, sort)
 import Data.Maybe (isJust)
 import qualified Data.Map.Strict as Map
@@ -3344,29 +3344,12 @@ spec = describe "l4 explore" do
     it "a use of a rule beside a lost ROR side is still carried past a breach: the number of waiting steps at its site is not the test" do
       -- erin's use of `duty` stays live on the right side while dave's, on the side carol's act loses, still runs (#1217) and
       -- leaves a waiting step at the same site. A guard that refused a site where the live obligations and the waiting
-      -- steps differ in number dropped erin's duty and states with it (90 became 79 here, 78 became 69 on the command
-      -- line); `l4 run` carries it. The count is this suite's own: it explores with the default options and no library.
+      -- steps differ in number dropped erin's duty and states with it (78 became 69 on the command line, before the lost
+      -- side's own running duty was carried too); `l4 run` carries it. The count is this suite's own, and it moves when
+      -- the key does: it explores with the default options and no library.
       g <- exploreSrc src "stale" json []
-      length g.gStates `shouldBe` 90
+      length g.gStates `shouldBe` 142
       [ v | s <- g.gStates, Just v <- [s.snVerdict], map (.beParty) v.bvFailures == [Just "erin", Just "alice"] ] `shouldSatisfy` (not . null)
-    it "KNOWN WRONG, legalese/l4-ide#1217: a lost side of an ROR is not in the state, so the graph names the wrong party (delete this test when it is fixed)" do
-      -- after dave's act and then erin's the evaluator blames dave and erin; the graph's state says carol and erin.
-      -- This passes while the wrong answer stands and fails the day it is fixed.
-      g <- exploreSrc src "lost side" json []
-      rig <- rigOfSource src
-      let walk = ["PARTY dave DOES go AT 0", "PARTY erin DOES go AT 0"]
-          follow i [] = Just (i, [])
-          follow i (e : es) = case [ (t, ev) | t <- g.gTransitions, t.tnFrom == i
-                                           , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
-                                           , Text.unwords (Text.words (prettyLayout ev)) == e ] of
-            ((t, ev) : _) -> fmap (fmap (ev :)) (follow t.tnTo es)
-            []            -> Nothing
-      (end, evs) <- maybe (expectationFailure "the walk is not in the graph" >> pure (0, [])) pure (follow 0 walk)
-      let graphSays = [ map (.beParty) v.bvFailures | s <- g.gStates, s.snId == end, Just v <- [s.snVerdict] ]
-      mpos <- replayPath rig g.gStart evs
-      let evaluatorSays = [ map (.beParty) v.bvFailures | pos <- maybe [] pure mpos, Just v <- [breachVerdictOf pos] ]
-      evaluatorSays `shouldBe` [[Just "dave", Just "erin"]]
-      graphSays `shouldBe` [[Just "carol", Just "erin"]]
     it "over the corpus files where a merge could have lost the order: every breached state has the evaluator's verdict on its path" do
       listing <- Text.readFile (root </> "jl4/examples/explore/breach-order/corpus-files.txt")
       let files = [ Text.unpack l | l <- Text.lines listing, not (Text.null l), not ("#" `Text.isPrefixOf` l) ]
@@ -3399,6 +3382,89 @@ spec = describe "l4 explore" do
       [ f | (f, (_, checked, _)) <- done, checked == 0 ] `shouldBe` []
       sum [ checked | (_, (_, checked, _)) <- done ] `shouldSatisfy` (>= 800)
       [ (f, w) | (f, (_, _, ws)) <- done, w <- ws ] `shouldBe` []
+  describe "15. a lost ROR side is in the state (legalese/l4-ide#1217)" do
+    root <- runIO (getCurrentDirectory >>= findBreachOrderRoot)
+    src <- runIO (Text.readFile (root </> "jl4/examples/explore/breach-order/breach-order.l4"))
+    let walk name evs = do
+          g <- exploreSrc src name defaultExploreOptions []
+          rig <- rigOfSource src
+          walkSays rig g evs
+        act who what at = "PARTY " <> who <> " DOES " <> what <> " AT " <> at
+        go who at = act who "go" at
+        names = map Just
+    it "the issue: after dave's act and then erin's the breach names dave and erin; after carol's and then erin's, carol and erin" do
+      (gd, ed, sd) <- walk "lost side" [go "dave" "0", go "erin" "0"]
+      (gc, ec, sc) <- walk "lost side" [go "carol" "0", go "erin" "0"]
+      ed `shouldBe` Just (names ["dave", "erin"])
+      ec `shouldBe` Just (names ["carol", "erin"])
+      gd `shouldBe` ed
+      gc `shouldBe` ec
+      -- the two histories are two states, from the first act on
+      sd `shouldSatisfy` (/= sc)
+    it "the mirror image, the lost side on the right: the breach names erin and then the one that lost it" do
+      (gd, ed, sd) <- walk "lost right" [go "dave" "0", go "erin" "0"]
+      (gc, ec, sc) <- walk "lost right" [go "carol" "0", go "erin" "0"]
+      ed `shouldBe` Just (names ["erin", "dave"])
+      ec `shouldBe` Just (names ["erin", "carol"])
+      gd `shouldBe` ed
+      gc `shouldBe` ec
+      sd `shouldSatisfy` (/= sc)
+    it "a lost side that is an alternative of another ROR" do
+      forM_ [ [go "dave" "0", go "erin" "0", go "fay" "0"]
+            , [go "carol" "0", go "erin" "0", go "fay" "0"]
+            , [go "dave" "0", go "fay" "0", go "erin" "0"]
+            , [go "carol" "0", go "fay" "0", go "erin" "0"] ] \ evs -> do
+        (g, e, _) <- walk "lost nested" evs
+        (evs, e) `shouldSatisfy` (isJust . snd)
+        (evs, g) `shouldBe` (evs, e)
+    it "a lost side whose duty is still running: the duty's failure joins the breach, whoever lost the side" do
+      -- carol's act loses the left side, and dave's duty (due on day 5) goes on beside erin's act
+      (g1, e1, _) <- walk "lost running" [go "carol" "0", go "erin" "0", "WAITUNTIL OF 6"]
+      e1 `shouldBe` Just (names ["carol", "dave", "erin"])
+      g1 `shouldBe` e1
+      -- erin's breach, later than carol's and dave's, decides: the lost side's failures are not named
+      (g2, e2, _) <- walk "lost running" [go "carol" "0", "WAITUNTIL OF 6", go "erin" "6"]
+      e2 `shouldBe` Just (names ["erin"])
+      g2 `shouldBe` e2
+      -- dave does his duty: nothing of his is named
+      (g3, e3, _) <- walk "lost running" [go "carol" "0", act "dave" "stop" "1", go "erin" "1"]
+      e3 `shouldBe` Just (names ["erin"])
+      g3 `shouldBe` e3
+      -- erin's breach and dave's missed deadline fall on the same day, 5, and carol's is earlier: those two are named
+      (g4, e4, _) <- walk "lost running" [go "carol" "0", go "erin" "5", "WAITUNTIL OF 6"]
+      e4 `shouldSatisfy` isJust
+      g4 `shouldBe` e4
+    it "one party who breaks one promise or two is named once or twice, as the evaluator names her" do
+      -- carol's act at 0 breaks both promises (the second is still open); after time passes day 2 her act breaks only the first
+      (g1, e1, s1) <- walk "twice" [go "carol" "0", go "erin" "0"]
+      (g2, e2, s2) <- walk "twice" ["WAITUNTIL OF 3", go "carol" "3", go "erin" "3"]
+      e1 `shouldBe` Just (names ["carol", "carol", "erin"])
+      e2 `shouldBe` Just (names ["carol", "erin"])
+      g1 `shouldBe` e1
+      g2 `shouldBe` e2
+      s1 `shouldSatisfy` (/= s2)
+    it "one party who loses either of two sides, for different reasons, is named once, whichever she lost" do
+      (gw, ew, sw) <- walk "which reason" ["PARTY carol DOES stop AT 0", go "carol" "1", go "gus" "1"]
+      (gs, es, ss) <- walk "which reason" [go "carol" "0", act "carol" "stop" "1", go "gus" "1"]
+      ew `shouldBe` Just (names ["carol", "gus"])
+      es `shouldBe` Just (names ["carol", "gus"])
+      gw `shouldBe` ew
+      gs `shouldBe` es
+      -- who is named is the same whichever she lost, so one state serves both: only her reason differs (#1225, below)
+      sw `shouldBe` ss
+    it "and with the reason she gave for the side she lost (legalese/l4-ide#1225)" do
+      -- the breach after `stop` then `go` says BECAUSE "went" and the one after `go` then `stop` says BECAUSE "stopped",
+      -- and the graph gives the reason of the first history it reached to both: the step log records a declared breach
+      -- without its reason (it is not forced there), so the state cannot hold it
+      pendingWith "the reason of a lost declared breach is not in the step log, so the state cannot keep it"
+    it "the regions graph of each has the breach verdicts that a grid trying every instant has, and the evaluator's verdict on the path that first reached each" do
+      forM_ ["lost side", "lost right", "lost running", "lost nested", "stale", "twice", "which reason"] \ name -> do
+        let breachVerdicts g = Set.fromList [ (map (.beParty) v.bvFailures, v.bvDecisive, v.bvProvisional) | st <- g.gStates, Just v <- [st.snVerdict] ]
+        r <- exploreSrc src name defaultExploreOptions []
+        gr <- exploreSrc src name defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 14} []
+        (name, breachVerdicts r) `shouldBe` (name, breachVerdicts gr)
+        (checked, wrong) <- pathVerdictsOfSource src name Nothing
+        (name, checked > 0, wrong) `shouldBe` (name, True, [])
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
@@ -3443,6 +3509,38 @@ pathVerdicts rig g cap = do
         | fmap summary (breachVerdictOf pos) == Just (summary v) -> Nothing
         | otherwise -> Just ("s" <> Text.pack (show st.snId) <> " by " <> Text.intercalate " ; " st.snEvents)
   pure (length chosen, [ d | Just d <- rows ])
+
+-- | Follow the graph along exactly these printed events, from its start, and
+-- replay the same events on the evaluator: what the breach of the state the
+-- graph reaches names (each failure as the function given reads it), what the
+-- evaluator's breach names, and the state reached. 'Nothing' for the graph's
+-- answer when an event is not an edge of the graph from the state it has
+-- reached, or the state is not in breach.
+walkSaysWith :: (BlameEntry -> a) -> Rig -> Graph -> [Text.Text] -> IO (Maybe [a], Maybe [a], Maybe Int)
+walkSaysWith read' rig g walk = do
+  let step (Just (i, evs)) e =
+        case [ (t, ev) | t <- g.gTransitions, t.tnFrom == i
+                       , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+                       , Text.unwords (Text.words (prettyLayout ev)) == e ] of
+          ((t, ev) : _) -> Just (t.tnTo, evs <> [ev])
+          []            -> Nothing
+      step Nothing _ = Nothing
+      reached = foldl step (Just (0, [])) walk
+      entries v = map read' v.bvFailures
+      graphSays = do
+        (i, _) <- reached
+        st <- find ((== i) . (.snId)) g.gStates
+        entries <$> st.snVerdict
+  evaluatorSays <- case reached of
+    Nothing -> pure Nothing
+    Just (_, evs) -> do
+      mpos <- replayPath rig g.gStart evs
+      pure (mpos >>= breachVerdictOf >>= pure . entries)
+  pure (graphSays, evaluatorSays, fst <$> reached)
+
+-- | 'walkSaysWith' reading the party of each failure.
+walkSays :: Rig -> Graph -> [Text.Text] -> IO (Maybe [Maybe Text.Text], Maybe [Maybe Text.Text], Maybe Int)
+walkSays = walkSaysWith (.beParty)
 
 -- | The rig of a source that type-checks alone.
 rigOfSource :: Text.Text -> IO Rig
