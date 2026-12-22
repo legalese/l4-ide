@@ -130,7 +130,7 @@ import qualified L4.Decision.QueryPlan as QP
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Machine (pattern ValBool)
-import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop, prettyEvalException)
+import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), InternalEvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop, prettyEvalException)
 import Control.Exception (handle, throwIO)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Print (prettyLayout)
@@ -1013,9 +1013,17 @@ coverTargetWith ce t
         | Reduction (ReducedErrored exc) <- d.result, isJust bound, isStepStop exc -> pure OverSteps
         | Reduction (ReducedErrored exc) <- d.result, isLimitStop exc ->
             throwIO (LimitStopped (Text.unwords (prettyEvalException exc)))
+        -- an internal error of the evaluator, such as the sandbox's refusal of a FETCH, is not one that a rule's author can cause, and
+        -- is not a raise ('l4 prove' decides it so, 'evalExprIn'): it gives no value, as it always has; except that DATE_FROM_DMY of
+        -- a day, a month or a year that is not a whole number is, since the rule's author can cause it
+        | Reduction (ReducedErrored (InternalEvalException ie)) <- d.result, not (isDateFromDmyInteger ie) -> pure NoValue
         -- any other error is a raise: a stop at a limit has been thrown above, and is not "raises". A stack overflow is a raise
         | Reduction (ReducedErrored exc) <- d.result -> pure (Raised (oneLine (Text.unwords (prettyEvalException exc))))
       _ -> pure NoValue
+
+  isDateFromDmyInteger = \case
+    RuntimeTypeError msg -> "DATE_FROM_DMY expects integer" `Text.isPrefixOf` msg
+    _ -> False
 
   isStepStop = \case
     UserEvalException (OverBudget (ClosureApplications {})) -> True

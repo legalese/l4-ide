@@ -36,6 +36,7 @@ fixtures =
   , "examples/coverage-report/varies.l4"
   , "examples/coverage-report/unread.l4"
   , "tests-cli/fixtures/coverage/lazy-field.l4"
+  , "tests-cli/fixtures/coverage/io.l4"
   , "examples/coverage-report/consider.l4"
   , "examples/coverage-report/consider-shapes.l4"
   , "examples/coverage-report/consider-limits.l4"
@@ -342,6 +343,20 @@ spec bin = describe "l4 coverage" $ do
     code `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
     sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+
+  -- Only an error that a rule's author can cause is named as one that L4 raises
+  -- (as `l4 prove` decides it): the coverage run evaluates in a sandbox that
+  -- refuses a FETCH, and the evaluator reports that as an internal error, which
+  -- is the sandbox's design and no defect to report. The row says what it said
+  -- before this series, that L4 produced no value, and does not name the error
+  -- or ask for a bug report (decided by Claude 2026-12-23, pending Meng's review).
+  it "names no error where the sandbox refuses a FETCH, and does not ask for a bug report" $ do
+    Output code sout _ <- runL4 bin ["coverage", "--all", "tests-cli/fixtures/coverage/io.l4"]
+    code `shouldBe` ExitFailure 2
+    sout `shouldSatisfy` ("    T    UNDECIDED: L4 produced no Catala-renderable value at a witness" `isInfixOf`)
+    sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    sout `shouldNotSatisfy` ("report this as a bug" `isInfixOf`)
+    sout `shouldNotSatisfy` ("L4 raises an error at the rate is current" `isInfixOf`)
 
   -- With a solver, every other combination of the controls is witnessed or
   -- proved impossible, and the run exits 0.
