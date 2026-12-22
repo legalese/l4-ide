@@ -20,11 +20,14 @@
 --   whether or not a run happened to force them). Printing erases source
 --   ranges and spells every name as the rule wrote it, which is the
 --   renaming-in-order-of-occurrence of §4.1 for residuals that come from one
---   source. A local the residual still holds UNFORCED prints by its name
---   only, so two positions that differ in its value would merge: that is the
---   one silent faithfulness risk of §4.1, and every state in which it
---   happened is named in the coverage ('cvMergedByName') rather than left
---   silent;
+--   source;
+-- * beside the printed text, what each name left in it stands for
+--   ('L4.Lts.Explore.Meaning'): a local the replay has not worked out, a
+--   function local to the rule, or a section @GIVEN@ a @WITH@ has given
+--   another value prints by its name only, and two positions that differ in
+--   it are two states (legalese/l4-ide#1165). The same is kept for a ledger
+--   value and a kept answer that have no literal form. So two states of a
+--   graph can print alike;
 -- * a projection of the ledgers: a cell some @RECALL ALL@ reads keeps its
 --   whole history in recorded order; a cell read only by @RECALL@ keeps its
 --   latest entry, which is all a last-write-wins read can see; a cell
@@ -176,6 +179,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
+import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
 import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
 import L4.Lts.WhatIf
@@ -633,7 +637,8 @@ data Coverage = MkCoverage
   , cvBeyondClock  :: !Int
     -- ^ ticks not taken because they fall past the clock bound
   , cvMergedByName :: ![Text]
-    -- ^ unforced locals a residual held, compared by name
+    -- ^ what a state's key could not write in full, compared by name only
+    -- ('depthLimit'): the graph is incomplete
   , cvUnspellable  :: !Int
     -- ^ ledger values with no literal form, compared by their printed form
   , cvAnswersByForm :: ![Text]
@@ -836,6 +841,10 @@ nameText = unqualifiedNameToText . getOriginal
 
 data StateKey = MkStateKey
   { skResidual :: !Text
+    -- ^ the residual as printed, which is what a graph shows
+  , skMeaning  :: ![Text]
+    -- ^ what the names in it stand for, and in the ledger values and kept
+    -- answers with no literal form ('meanings'); compared and never shown
   , skLedger   :: ![LedgerCell]
   , skCafs     :: ![(Text, Text)]
   , skClock    :: !ClockKey
@@ -860,6 +869,8 @@ data ClockKey
 -- | What the state key leaves out, for the coverage.
 data KeyNotes = MkKeyNotes
   { knMergedByName  :: ![Text]
+    -- ^ what the key could not write in full, and so compared by name only
+    -- ('depthLimit')
   , knDropped       :: ![(Text, Text)]
   , knUnspellable   :: !Int
   , knAnswersByForm :: ![Text]
@@ -943,10 +954,10 @@ rigForEvents ex events =
 
 stateKey :: Explorer -> Position -> IO (StateKey, KeyNotes)
 stateKey ex pos = do
-  (residual, merged) <- case pos.posResidual of
+  (residual, parts) <- case pos.posResidual of
     Just v  -> canonResidual pos.posReplayScope v
     Nothing -> pure (standingText pos.posResult, [])
-  (cells, dropped, unspellable) <- projectLedger ex.exSites pos.posResult.ledger
+  (cells, dropped, unspellable, ledgerParts) <- projectLedger ex.exSites pos.posResult.ledger
   -- the heap this directive forced, as the obligations in force closed over it
   let heaps = [ raw.roEnv | raw <- maybe [] liveObligations pos.posResidual ]
   -- an obligation of an imported rule that reads no ledger closes over the
@@ -961,8 +972,8 @@ stateKey ex pos = do
           Unevaluated{}    -> Nothing
     case (mapMaybe forced thunks, thunks) of
       (v : _, _)  -> answerText v
-      ([], _ : _) -> pure ("not yet asked", True)
-      ([], [])    -> pure ("no obligation in force reads it", True)
+      ([], _ : _) -> pure ("not yet asked", True, [])
+      ([], [])    -> pure ("no obligation in force reads it", True, [])
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
@@ -972,7 +983,14 @@ stateKey ex pos = do
       -- a breached position holds on to what it still waits on: two that blame
       -- the same party are not one state when one has a sibling pending
       waiting = waitingLines True pos [ d | (_, d) <- deadlines ] openings
-  pure ( MkStateKey {skResidual = residual <> waitingText waiting, skLedger = cells, skCafs = map (second fst) cafs, skClock = clock}
+  -- a breached position still holds what it waits on, and what those obligations
+  -- go on to do
+  pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
+    raw -> snd <$> reifyResidual pos.posReplayScope
+      (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+  (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
+  pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
+                    , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
            { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
            , knPassed = or [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
@@ -983,10 +1001,10 @@ stateKey ex pos = do
                [ d | (raw, Just (Right d)) <- deadlines
                    , dated ex.exSites.rsDatedDue raw || dated ex.exSites.rsDatedOpen raw ]
                  <> [ o | (raw, Just (Right o)) <- zip (obligationsOf pos) openings, dated ex.exSites.rsDatedOpen raw ]
-           , knMergedByName = merged
+           , knMergedByName = cut
            , knDropped = dropped
            , knUnspellable = unspellable
-           , knAnswersByForm = [ name | (name, (_, False)) <- cafs ] } )
+           , knAnswersByForm = [ name | (name, (_, False, _)) <- cafs ] } )
   where
     dated sites raw = maybe False (`Set.member` sites) (rangeOf raw.roAction)
     -- A rule whose answer is a contract is keyed by the contract's printed
@@ -994,10 +1012,23 @@ stateKey ex pos = do
     -- and a rule that chose one contract or another by a RECALL prints
     -- whichever it chose. Any other answer is read back as a value.
     answerText v = case v of
-      ValObligation{} -> pure (prettyLayout v, True)
-      ValROp{}        -> pure (prettyLayout v, True)
-      ValQuantified{} -> pure (prettyLayout v, True)
-      _               -> valueText v
+      ValObligation{} -> contract
+      ValROp{}        -> contract
+      ValQuantified{} -> contract
+      _               -> do
+        (t, literal) <- valueText v
+        pure (t, literal, [ RootValue v | not literal ])
+      where
+        contract = pure (prettyLayout v, True, [RootValue v])
+
+-- | What the names in the parts of a position stand for ('meanings'), and
+-- what was too deep to write.
+keyMeanings :: Explorer -> Position -> [Root] -> IO ([Text], [Text])
+keyMeanings ex pos = meanings scope
+  where
+    scope = MkScope
+      { scTopLevel = pos.posReplayScope
+      , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
 
 -- | The state key as text: two positions with the same text are one state.
 keyText :: Explorer -> Position -> IO Text
@@ -1020,15 +1051,17 @@ keyText ex pos = textShow . fst <$> stateKey ex pos
 -- deadline and of every known opening among one another, ties equal.
 timeSignature :: Explorer -> Position -> IO Text
 timeSignature ex pos = do
-  (residual, _) <- case pos.posResidual of
+  (residual, parts) <- case pos.posResidual of
     Just v  -> canonResidual pos.posReplayScope (withoutTimes v)
     Nothing -> pure (standingText pos.posResult, [])
-  (cells, _, _) <- projectLedger ex.exSites pos.posResult.ledger
+  (cells, _, _, ledgerParts) <- projectLedger ex.exSites pos.posResult.ledger
+  (held, _) <- keyMeanings ex pos (parts <> ledgerParts)
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
   pure (Text.unlines
     [ residual <> waitingText (waitingLines False pos [ d | (_, d) <- deadlines ] openings)
+    , textShow held
     , textShow cells
     , "passed " <> textShow [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
     , "opening ranks " <> textShow openRanks
@@ -1113,13 +1146,13 @@ standingText res = case res.result of
   Assertion _ -> "not a #TRACE"
 
 -- | The residual, printed with its locals read back (see the module
--- header), and the unforced locals that are left in it by name.
-canonResidual :: Set Unique -> Value NF -> IO (Text, [Text])
+-- header), and its expressions with what each closed over, for 'meanings'.
+canonResidual :: Set Unique -> Value NF -> IO (Text, [Root])
 canonResidual scope v = do
-  (v', merged) <- reifyResidual scope v
-  pure (prettyLayout v', nubOrd merged)
+  (v', parts) <- reifyResidual scope v
+  pure (prettyLayout v', parts)
 
-reifyResidual :: Set Unique -> Value NF -> IO (Value NF, [Text])
+reifyResidual :: Set Unique -> Value NF -> IO (Value NF, [Root])
 reifyResidual scope = \ case
   ValObligation env p a o t f l -> do
     (p', m1) <- case p of
@@ -1136,7 +1169,9 @@ reifyResidual scope = \ case
     (l', m6) <- case l of
       Nothing -> pure (Nothing, [])
       Just e  -> first Just <$> expr env e
-    pure (ValObligation env p' a' o' t' f' l', concat [m1, m2, m3, m4, m5, m6])
+    -- a member waiting on a join: what comes after it is not written here
+    let waits = any ((== 's') . (.sort) . getUnique) (concatMap (Optics.toListOf (Optics.gplate @Resolved)) (f : maybeToList l))
+    pure (ValObligation env p' a' o' t' f' l', concat [m1, m2, m3, m4, m5, m6, [ RootEnv env (maybe "" prettySrcRange (rangeOf a)) | waits ]])
   ValROp env op l r -> do
     (l', m1) <- side env l
     (r', m2) <- side env r
@@ -1146,11 +1181,11 @@ reifyResidual scope = \ case
   where
     expr env e = do
       e' <- reifyLocals scope env e
-      pure (e', map unqualifiedNameToText (openLocals scope env e'))
-    inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Text])
+      pure (e', [RootExpr env e'])
+    inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
-      pure (x', concatMap (map unqualifiedNameToText . openLocals scope env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
+      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
     side env = \ case
       Left e  -> first Left <$> expr env e
       Right x -> first Right <$> reifyResidual scope x
@@ -1173,7 +1208,7 @@ valueText v = reifyValue reifyRef v >>= pure . \ case
 
 -- | The ledgers as the state keeps them (see the module header), the
 -- write-only cells dropped, and how many kept values had no literal form.
-projectLedger :: ReadSites -> LedgerStore -> IO ([LedgerCell], [(Text, Text)], Int)
+projectLedger :: ReadSites -> LedgerStore -> IO ([LedgerCell], [(Text, Text)], Int, [Root])
 projectLedger sites store = do
   let ledgers = ("OFFICIAL", store.officialLedger) : Map.toList store.ownLedgers
       byCell =
@@ -1196,12 +1231,13 @@ projectLedger sites store = do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
             marked = if skipped store prov then stamped <> " (dropped)" else stamped
-        pure (marked, ok)
-      pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = map fst texts}
-                  , length (filter (not . snd) texts) ))
+        pure (marked, ok, [ RootValue v | not ok ])
+      pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = [ t | (t, _, _) <- texts ]}
+                  , [ ps | (_, False, ps) <- texts ] ))
   pure ( [ c | Right (c, _) <- kept ]
        , [ d | Left d <- kept ]
-       , sum [ n | Right (_, n) <- kept ] )
+       , sum [ length ps | Right (_, ps) <- kept ]
+       , concat [ concat ps | Right (_, ps) <- kept ] )
   where
     lastOf xs = case reverse xs of
       (x : _) -> [x]
@@ -1714,6 +1750,9 @@ data Accum = MkAccum
   , acRefusedSeen :: !(Set (Int, (Text, Text, Maybe Text, Text)))
   , acDropped    :: !(Set (Text, Text))
   , acMerged     :: !(Set Text)
+    -- ^ what a key could not write in full ('knMergedByName')
+  , acMergedKeys :: !(Set StateKey)
+    -- ^ the states whose key could not
   , acUnspell    :: !Int
   , acByForm     :: !(Set Text)
   , acInstants   :: !InstantStats
@@ -1944,7 +1983,7 @@ exploreWith ex = do
         modifyIORef' ex.exHeld (Map.insert 0 notes0.knHeld)
         noteDated ex 0 notes0
         let node0 = MkNode {ndId = 0, ndDepth = 0, ndEvents = [], ndPos = pos0, ndRe = False}
-            acc0 = noteKey notes0 MkAccum
+            acc0 = noteKey key0 notes0 MkAccum
               { acSeen = Map.singleton key0 0
               , acNodes = [stateNode 0 0 [] key0 pos0]
               , acNext = 1
@@ -1963,6 +2002,7 @@ exploreWith ex = do
               , acRefusedSeen = Set.empty
               , acDropped = Set.empty
               , acMerged = Set.empty
+              , acMergedKeys = Set.empty
               , acUnspell = 0
               , acByForm = Set.empty
               , acInstants = mempty
@@ -2147,7 +2187,7 @@ record ex node acc = \ case
     (key, notes) <- stateKey ex pos'
     case Map.lookup key acc.acSeen of
       Just j -> do
-        let acc1 = addEdge (noteKey notes acc) (Just event) info (MkTransition node.ndId label j kind)
+        let acc1 = addEdge (noteKey key notes acc) (Just event) info (MkTransition node.ndId label j kind)
             earlier = maybe False (pos'.posClock <) (Map.lookup j acc.acBest)
         -- an arrival at a later clock is dropped here. Where a deadline has
         -- moved since the visit explored, or has passed, the two can differ
@@ -2177,7 +2217,7 @@ record ex node acc = \ case
                 new = MkNode {ndId = j, ndDepth = node.ndDepth + 1, ndEvents = events, ndPos = pos', ndRe = False}
             modifyIORef' ex.exHeld (Map.insert j notes.knHeld)
             noteDated ex j notes
-            pure $ addEdge (noteKey notes acc
+            pure $ addEdge (noteKey key notes acc
               { acSeen = Map.insert key j acc.acSeen
               , acBest = Map.insert j pos'.posClock acc.acBest
               , acNodes = stateNode j (node.ndDepth + 1) events key pos' : acc.acNodes
@@ -2201,10 +2241,11 @@ addEdge acc mevent minfo t
     k = (t.tnFrom, t.tnLabel, t.tnTo)
     info = maybe acc.acEdgeInfo (\ i -> Map.insertWith (\ new old -> mergeInfo old new) k i acc.acEdgeInfo) minfo
 
-noteKey :: KeyNotes -> Accum -> Accum
-noteKey n acc = acc
+noteKey :: StateKey -> KeyNotes -> Accum -> Accum
+noteKey key n acc = acc
   { acDropped = acc.acDropped <> Set.fromList n.knDropped
   , acMerged = acc.acMerged <> Set.fromList n.knMergedByName
+  , acMergedKeys = if null n.knMergedByName then acc.acMergedKeys else Set.insert key acc.acMergedKeys
   , acUnspell = acc.acUnspell + n.knUnspellable
   , acByForm = acc.acByForm <> Set.fromList n.knAnswersByForm
   }
@@ -2239,6 +2280,11 @@ finish ex acc = MkGraph
       , cvRefused = acc.acRefused
       , cvUntried = [ MkUntriedNote what why n
                     | ((what, why), n) <- Map.toList (Map.fromListWith (+) [ ((l, why'), 1 :: Int) | ((_, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
+                 <> [ MkUntriedNote "positions that differ only in what a name stands for"
+                        ("what " <> Text.intercalate ", " [ "`" <> n <> "`" | n <- Set.toList acc.acMerged ]
+                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach or an environment, which has no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
+                        (Set.size acc.acMergedKeys)
+                    | not (Set.null acc.acMerged) ]
       , cvPassedOver = sum [ Set.size (ps `Set.difference` Map.findWithDefault Set.empty i acc.acFiredAt) | (i, ps) <- Map.toList acc.acPassedAt ]
       , cvDropped = Set.toList acc.acDropped
       , cvTime = timeText ex.exOptions
@@ -2296,6 +2342,15 @@ expand ex node = do
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
+      -- Two uses of one rule render to one LiveNorm (one place in the source, one
+      -- bearer as written), so the obligation of the n-th candidate that renders to
+      -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
+      -- the second party the first party's acts (legalese/l4-ide#1170). It is
+      -- returned with its place in 'lives': what is left out of the act's own
+      -- "others" is that obligation, and not every one that renders as it does
+      rawFor i live =
+        let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
+        in listToMaybe (drop before [ (ix, r) | (ix, (l, r)) <- zip [0 :: Int ..] lives, l == live ])
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2380,16 +2435,16 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case lookup live lives of
+    ActBy live -> case rawFor i live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
-      Just (raw, _) -> do
+      Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw
         acts <- actsOf ex pos raw cand
         case (mparty, acts) of
           (Nothing, _) -> pure [TriedUntried live.lnAction "the party was never forced and could not be read back"]
           (Just party, Left why) -> pure [TriedUntried (obligationText party raw) why]
           (Just party, Right (actions, refusals)) -> do
-            win0 <- windowOf ex node pos "" live lives raw
+            win0 <- windowOf ex node pos "" ownIx lives raw
             -- the instants a lapse arms are tied with by every act of the state,
             -- the act whose own deadline lapses included. An instant tried on
             -- account of the cure of its own lapse is a real run whatever the
@@ -2434,12 +2489,16 @@ expand ex node = do
       , rfStates = 1
       }
 
--- | What the instants of one act are chosen from, at one position.
+-- | What the instants of one act are chosen from, at one position. The act's
+-- own obligation is the one at the given place in the list of every live
+-- obligation; the others are every other place, and not every obligation that
+-- renders as this one, because a second use of one rule renders as it does
+-- and its deadline is a fixed instant for this act's ties (#1170).
 windowOf
-  :: Explorer -> Node -> Position -> Text -> LiveNorm
+  :: Explorer -> Node -> Position -> Text -> Int
   -> [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
   -> RawObligation NF -> IO Window
-windowOf ex node pos label live lives own = do
+windowOf ex node pos label ownIx lives own = do
   let c = pos.posClock
       ahead = [ d | (_, (_, Just (Right d))) <- lives, d >= c ]
       limit = case (ahead, ex.exOptions.eoUntil) of
@@ -2447,7 +2506,7 @@ windowOf ex node pos label live lives own = do
         ([], Just u)  -> Just u
         (ds, Nothing) -> Just (minimum ds)
         (ds, Just u)  -> Just (min u (minimum ds))
-      others = [ (raw, due) | (l, (raw, due)) <- lives, l /= live ]
+      others = [ (raw, due) | (ix, (_, (raw, due))) <- zip [0 :: Int ..] lives, ix /= ownIx ]
   held <- thresholdsOf ex pos
   ownOpen <- openingOf c own
   otherOpens <- for others \ (raw, _) -> openingOf c raw
@@ -2610,9 +2669,6 @@ detailLines :: Coverage -> [Text]
 detailLines cv =
   (if null cv.cvRefused then [] else "" : "Refused (not explored, no sample tried in their place):" : map refusalLine cv.cvRefused)
   <> (if null cv.cvUntried then [] else "" : "Untried:" : map untriedLine cv.cvUntried)
-  <> (if null cv.cvMergedByName then [] else
-        [ "", "Compared by name only (a residual held these locals unforced; positions differing in their values would be merged):"
-        , "  " <> Text.intercalate ", " (map (\ n -> "`" <> n <> "`") cv.cvMergedByName) ])
   where
     untriedLine u = "  - " <> u.unWhat <> ", in " <> count u.unStates "state" <> ": " <> u.unWhy
 
