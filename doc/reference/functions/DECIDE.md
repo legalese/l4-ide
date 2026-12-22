@@ -113,6 +113,7 @@ DECIDE `age band` adult age IS "another age"
 ```
 
 `` `age band` TRUE 18 `` gives `"at the threshold"`, and `` `age band` TRUE 17 `` gives `"another age"`.
+A call of a rule you defined needs `EXACTLY` before the brackets: ``EXACTLY (`the threshold` `plus` 1)``.
 
 A name alone in brackets, ``(`the threshold`)``, is a new name, like a name without brackets, so it matches anything: with it in the first clause above, `` `age band` TRUE 17 `` gives `"at the threshold"`.
 To compare with a name, write `EXACTLY` before it: `` EXACTLY `the threshold` ``.

@@ -408,7 +408,7 @@ DECLARE Shape IS ONE OF
 
 ### Branch type mismatch
 
-**Error:** `Both the THEN and the ELSE branch of an IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs must have the same type.`, followed by the type expected and the type found
+**Error:** `All branches of an IF-THEN-ELSE or a BRANCH must have the same type.`, followed by the type expected and the type found
 
 ```l4
 GIVEN x IS A NUMBER
@@ -1297,9 +1297,7 @@ A literal, an expression or a name written with `EXACTLY`, such as `"x"`, `(LIST
 A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported at the argument in the same way, when the `GIVETH` names a type that holds no function: `MUST hand price`, with `price MEANS 5` and `GIVETH A DEONTIC Actor (Act OF STRING)`, gets the message for a name, and `MUST handm (JUST price)` the plain one.
 Where the `GIVETH` names a type that holds a function, as in `Act OF (FUNCTION FROM NUMBER TO NUMBER)`, it is reported on the whole definition instead: "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
 
-**Two parts of one rule that do not fit.** In an `RAND` or an `ROR`, and in a `BRANCH`, an operand or a branch whose action does not fit the type the rule's `GIVETH` names is reported where it is, so two that do not fit are two errors, one for each, as a plain action type draws them too: `(PARTY 5 MUST give 1 WITHIN 10) RAND (PARTY 6 MUST give 2 WITHIN 10)` and `BRANCH IF urgent THEN 5 OTHERWISE 6`, with `GIVETH A DEONTIC Actor PAct`.
-Before the rule was given its type there, they were one error on the whole definition.
-The same two operands inside `LIST (…)`, whose elements are not checked against the type, are still one.
+**Parts of a rule that do not fit.** In an `RAND`, an `ROR` or a `BRANCH`, each part that does not fit the rule's `GIVETH` is an error of its own, shown at that part.
 
 **Values that would compare, but are refused.** A value is refused when its type mentions a function only as a type parameter that no field uses: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
 So is a name whose declared type is a `MAYBE OF` a function and whose value is `NOTHING`.
@@ -1453,31 +1451,17 @@ GIVETH A DEONTIC Party Action
 **What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
 A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
 It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
-This form of the warning, which says to drop the keyword, is given only when nothing else is wrong with the action: its arguments and the elements of a `FOLLOWED BY` pattern must check, and so must the action's type.
-Beside an ambiguous name, a function that cannot be compared, or a value that does not fit where it is written, you see only that error, and not this warning, for any `EXACTLY` in the action, whichever argument or element of a `FOLLOWED BY` pattern the error is in.
-An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not hide the warning.
+If something else in the action is wrong, you may see only that error first, and this warning once it is fixed.
 
-The warning has three other forms, for the three cases where dropping the keyword would change what the rule requires, or would be refused.
-Its first line is then `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by the reason.
-The first case is a name after `EXACTLY` that names nothing in scope, so that without the keyword it would be a new name that matches anything.
-Say what the name should refer to, or give the placeholder a spelling that says so.
-The second case is a name that is both a value and a constructor, so that without the keyword it would be the constructor.
-Rename one of the two, so that the name means one thing where it is written.
-The keyword can go after that.
-The third case is an expression in brackets that, without the keyword, would be read as a pattern that the rule does not mean.
-It has two kinds.
-In the first, a name that is not read as a reference stands at the start of the brackets, in the arguments of the constructors that lead from the start, at any depth, or in an element of a `FOLLOWED BY`.
-Such a name is a constructor with a word of a rule you wrote after it, a name that is both a value and a constructor, a field of a record, or a name that is not defined.
-With the keyword the brackets hold an expression; without it they are usually read as a pattern, in which that name stands for the constructor, the field or a new name, and then the rule is refused or means something else.
-Keep the keyword, or write the expression without that name in that place; if the name is meant to be defined, define it.
-In the second, the brackets start with a name that refers to something and have an argument written with `FOLLOWED BY`, as in `EXACTLY (sumList (price FOLLOWED BY ns))`, or, with a rule that you wrote with words of its own, ``EXACTLY (price `prepended to` (fee FOLLOWED BY ns))``.
-A pattern does not read a call with such an argument, so without the keyword the rule is usually refused; keep the keyword, or give the list a name in a `WHERE` and use the name in the call.
-A constructor applied to plain arguments, `EXACTLY (Box 3)`, or around a call that starts with a name that refers to something, `EXACTLY (Box (bump price))`, and a `FOLLOWED BY` of such elements, `EXACTLY (price FOLLOWED BY ns)` where `ns` is an input, are advised as before, because the text without the keyword reads the same.
-The warning keeps the keyword in two cases where deleting only the keyword would work: when the brackets hold something that a pattern cannot, such as a genitive, and when a name at the start of a phrase is itself in brackets, which the advised text would print without them.
-These three forms are given whatever else is wrong with what follows `EXACTLY`.
-The first stands beside the error `check/unknown-identifier` for the name.
-The second stands beside `check/ambiguous-identifier` when the constructor and the value have the same type, and alone when their types differ and the value is the one that fits.
-The third stands alone when the expression checks, and beside its error when it does not.
+Sometimes dropping the keyword on its own would change the rule or break it.
+The warning then begins `EXACTLY is being retired, but here it cannot simply be dropped.` and says why:
+
+| What follows `EXACTLY`                                            | What to write instead                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A name that is not defined, such as a misspelling                 | Correct the name. Without the keyword it would match anything.                             |
+| A name that is both a value and a constructor                     | Rename one of the two, then drop the keyword.                                              |
+| A field of a record, `EXACTLY (total order)`                      | Write the field with `'s`: `(order's total)`.                                              |
+| Any other expression, such as ``EXACTLY (Red `mixed with blue`)`` | Keep the keyword, or give the value a name in a `WHERE` and write that name in the action. |
 
 **How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
 Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
