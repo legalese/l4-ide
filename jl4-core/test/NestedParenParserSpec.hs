@@ -63,6 +63,7 @@ spec = do
   depthSpec
   errorSpec
   memoSpec
+  exactlySpec
 
 depthSpec :: Spec
 depthSpec =
@@ -328,6 +329,54 @@ memoSpec =
             ]
         )
 
+-- | The nests of 'depthSpec' and 'memoSpec' that hold an expression in pattern
+-- position, spelled with @EXACTLY@, as @main@ spells them: @WHEN EXACTLY ((1 PLUS
+-- 1) PLUS 1) THEN@. Here a bracket in pattern position is read as a pattern and
+-- then as an expression, so those cases are written without @EXACTLY@ above; the
+-- spelling is still read, and each nest must still parse within the budget, and
+-- give the same answer with the memo on and off.
+exactlySpec :: Spec
+exactlySpec = do
+  describe ("parsing an expression in pattern position, spelled with EXACTLY, nested " <> show depth <> " levels deep finishes within " <> show budgetSeconds <> " s") $ do
+    it "an expression in pattern position: WHEN EXACTLY ((1 PLUS 1) PLUS 1) THEN" $
+      parsesWithin
+        ( T.unlines
+            [ "GIVETH A BOOLEAN"
+            , "probe MEANS"
+            , "  CONSIDER 3"
+            , "  WHEN EXACTLY " <> leftNested "PLUS" <> " THEN TRUE"
+            , "  OTHERWISE FALSE"
+            ]
+        )
+
+    it "an expression as a deontic action's argument: MUST pay (EXACTLY ((1 PLUS 1) PLUS 1))" $
+      parsesWithin (inMust ("(EXACTLY " <> leftNested "PLUS" <> ")"))
+
+    it "an expression in pattern position holding a CONSIDER whose WHEN holds the next one" $
+      parsesWithin (inWhen (nestedIn exactlyConsiderOpen exactlyConsiderClose "1"))
+
+    it "the same nest as a deontic action's argument: MUST pay (EXACTLY ((CONSIDER 1 WHEN … ) PLUS 1))" $
+      parsesWithin (inMust ("(" <> nestedIn exactlyConsiderOpen exactlyConsiderClose "1" <> ")"))
+
+    it "a name head, then the bracket, then an operator: EXACTLY (f (CONSIDER … ) PLUS 1)" $
+      parsesWithin (inWhen (nestedIn "EXACTLY (f (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) PLUS 1)" "1"))
+
+    it "a pattern operator before the expression: (x FOLLOWED BY EXACTLY ((CONSIDER … ) PLUS 1))" $
+      parsesWithin (inWhen (nestedIn "(x FOLLOWED BY EXACTLY ((CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) PLUS 1))" "x"))
+
+    it "brackets that ARE patterns, each holding a CONSIDER: ((EXACTLY (CONSIDER … )) FOLLOWED BY x)" $
+      parsesWithin (inWhen (nestedIn "((EXACTLY (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2)) FOLLOWED BY x)" "x"))
+
+  describe "the parser's memo changes nothing on those nests: memo on and off agree" $ do
+    it "a CONSIDER in pattern position whose WHEN holds the next one, four deep" $
+      memoChangesNothing (inWhen (nestedTo 4 exactlyConsiderOpen exactlyConsiderClose "1"))
+    it "a broken chain, four deep: EXACTLY (f (CONSIDER 1 WHEN … THEN 1, OTHERWISE 2) x PLUS) around (1 PLUS)" $
+      memoChangesNothing (inWhen (nestedTo 4 "EXACTLY (f (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) x PLUS)" "EXACTLY (1 PLUS)"))
+    it "a broken, alternating nest, three deep: EXACTLY (f (g (CONSIDER … ) b PLUS) a PLUS)" $
+      memoChangesNothing (inWhen (nestedTo 3 "EXACTLY (f (g (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) b PLUS) a PLUS)" "EXACTLY (1 PLUS)"))
+    it "an unclosed nest, four deep: EXACTLY ((CONSIDER 1 WHEN EXACTLY ((CONSIDER 1 WHEN …" $
+      memoChangesNothing (inWhen (nestedTo 4 "EXACTLY ((CONSIDER 1 WHEN " "" "1"))
+
 -- | Parse the module (both passes, as the tools do) and expect exactly one
 -- error, starting at @(line, column)@ (both from 1), whose message ends with
 -- @expected@. (The message starts with the offending source line.)
@@ -398,6 +447,28 @@ nestedIn = nestedTo depth
 -- | Wrap @core@ in @n@ copies of @open@ … @close@.
 nestedTo :: Int -> Text -> Text -> Text -> Text
 nestedTo n open close core = iterate (\ e -> open <> e <> close) core !! n
+
+-- | One level of the nest of @CONSIDER@s in pattern position, spelled with
+-- @EXACTLY@ as @main@ spells it: @EXACTLY ((CONSIDER 1 WHEN g THEN 1, OTHERWISE 2)
+-- PLUS 1)@, with the next level as @g@.
+exactlyConsiderOpen, exactlyConsiderClose :: Text
+exactlyConsiderOpen = "EXACTLY ((CONSIDER 1 WHEN "
+exactlyConsiderClose = " THEN 1, OTHERWISE 2) PLUS 1)"
+
+-- | @inMust a@ is a rule whose obligation is @MUST pay a@.
+inMust :: Text -> Text
+inMust a =
+  T.unlines
+    [ "DECLARE Person IS ONE OF alice, bob"
+    , "DECLARE Act IS ONE OF"
+    , "  pay HAS amount IS A NUMBER"
+    , ""
+    , "GIVETH A DEONTIC Person Act"
+    , "probe MEANS"
+    , "  PARTY alice"
+    , "  MUST pay " <> a
+    , "  WITHIN 3"
+    ]
 
 -- | @inWhen g@ is a rule that puts @g@ in the pattern slot of a @WHEN@.
 inWhen :: Text -> Text
