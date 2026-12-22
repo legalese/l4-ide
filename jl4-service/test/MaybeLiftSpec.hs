@@ -7,7 +7,7 @@ import Test.Hspec
 import Data.Text (Text)
 import Language.LSP.Protocol.Types (Uri (..), toNormalizedUri)
 
-import Backend.MaybeLift (liftTypeToMaybe)
+import Backend.MaybeLift (liftTypeToMaybe, stringConversionFn)
 import L4.Annotation (emptyAnno)
 import L4.Syntax
   ( Name (MkName)
@@ -85,11 +85,12 @@ spec = describe "MaybeLift" $ do
     it "lifts record type to MAYBE" $ do
       liftTypeToMaybe (named "Person" []) `shouldBe` "MAYBE Person"
 
-    -- LIST types
+    -- LIST types. The list is wrapped and its elements are not: the wrapper
+    -- passes the list to the rule, which takes it with the elements it declares.
     it "lifts LIST OF NUMBER" $ do
-      liftTypeToMaybe (list number) `shouldBe` "MAYBE (LIST OF (MAYBE NUMBER))"
+      liftTypeToMaybe (list number) `shouldBe` "MAYBE (LIST OF NUMBER)"
 
-    it "keeps MAYBE (LIST OF NUMBER) without double-lifting inner elements" $ do
+    it "keeps MAYBE (LIST OF NUMBER) as the rule takes it" $ do
       liftTypeToMaybe (maybeType (list number)) `shouldBe` "MAYBE OF (LIST OF NUMBER)"
 
     -- A type of more than one word is bracketed, or the field does not parse
@@ -99,32 +100,47 @@ spec = describe "MaybeLift" $ do
       liftTypeToMaybe (named "My Box" [number]) `shouldBe` "MAYBE (`My Box` OF NUMBER)"
 
     it "brackets the element of a LIST that has arguments" $ do
-      liftTypeToMaybe (list (eitherType string number)) `shouldBe` "MAYBE (LIST OF (MAYBE (EITHER OF STRING, NUMBER)))"
+      liftTypeToMaybe (list (eitherType string number)) `shouldBe` "MAYBE (LIST OF (EITHER OF STRING, NUMBER))"
 
-    -- The type arguments of a list's element are not read as the element's kind.
-    -- The element is lifted from its type, at every depth, so a MAYBE element is
-    -- one MAYBE and not two (the printer writes it as @(MAYBE OF NUMBER)@).
-    it "lifts LIST OF (MAYBE NUMBER) to one MAYBE for the element" $ do
+    it "lifts a LIST OF (MAYBE NUMBER) and a LIST OF (LIST OF NUMBER) as a whole" $ do
       liftTypeToMaybe (list (maybeType number)) `shouldBe` "MAYBE (LIST OF (MAYBE OF NUMBER))"
-
-    it "lifts LIST OF (MAYBE DATE) to a list of MAYBE STRING" $ do
-      liftTypeToMaybe (list (maybeType date)) `shouldBe` "MAYBE (LIST OF (MAYBE STRING))"
-
-    it "lifts LIST OF (LIST OF NUMBER) at both depths" $ do
-      liftTypeToMaybe (list (list number)) `shouldBe` "MAYBE (LIST OF (MAYBE (LIST OF (MAYBE NUMBER))))"
-
-    it "lifts LIST OF (LIST OF (MAYBE NUMBER)) at every depth" $ do
-      liftTypeToMaybe (list (list (maybeType number))) `shouldBe` "MAYBE (LIST OF (MAYBE (LIST OF (MAYBE OF NUMBER))))"
+      liftTypeToMaybe (list (list number)) `shouldBe` "MAYBE (LIST OF (LIST OF NUMBER))"
+      liftTypeToMaybe (list (list (maybeType number))) `shouldBe` "MAYBE (LIST OF (LIST OF (MAYBE OF NUMBER)))"
 
     it "keeps MAYBE (LIST OF (MAYBE NUMBER)) as the rule takes it" $ do
       liftTypeToMaybe (maybeType (list (maybeType number))) `shouldBe` "MAYBE OF (LIST OF (MAYBE OF NUMBER))"
 
-    it "lifts LIST OF (LIST OF (EITHER STRING, NUMBER)) with the brackets at every depth" $ do
-      liftTypeToMaybe (list (list (eitherType string number)))
-        `shouldBe` "MAYBE (LIST OF (MAYBE (LIST OF (MAYBE (EITHER OF STRING, NUMBER)))))"
+    -- The dates in a list stay dates: JSONDECODE reads them by their type, and
+    -- the wrapper has no string of its own to convert.
+    it "keeps the DATE, TIME or DATETIME of a LIST" $ do
+      liftTypeToMaybe (list date) `shouldBe` "MAYBE (LIST OF DATE)"
+      liftTypeToMaybe (list time) `shouldBe` "MAYBE (LIST OF TIME)"
+      liftTypeToMaybe (list datetime) `shouldBe` "MAYBE (LIST OF DATETIME)"
+      liftTypeToMaybe (list (maybeType date)) `shouldBe` "MAYBE (LIST OF (MAYBE OF DATE))"
+      liftTypeToMaybe (maybeType (list date)) `shouldBe` "MAYBE OF (LIST OF DATE)"
 
     -- A name is told from a built-in by what it is, and not by how it is spelled
     it "does not read a declared type named like a built-in as the built-in" $ do
       liftTypeToMaybe (named "DATE" []) `shouldBe` "MAYBE DATE"
       liftTypeToMaybe (named "LIST" [number]) `shouldBe` "MAYBE (LIST OF NUMBER)"
       liftTypeToMaybe (maybeType (named "MAYBE" [number])) `shouldBe` "MAYBE OF (MAYBE OF NUMBER)"
+
+  -- The wrapper converts an input exactly when it declares it as a MAYBE STRING
+  -- that the rule does not take as one. TODATE was applied to every type with one
+  -- argument that ends in a DATE, a LIST OF DATE among them, which does not check.
+  describe "stringConversionFn" $ do
+    it "converts a DATE, a TIME and a DATETIME, and a MAYBE of each" $ do
+      map stringConversionFn [date, time, datetime]
+        `shouldBe` [Just "TODATE", Just "TOTIME", Just "TODATETIME"]
+      map (stringConversionFn . maybeType) [date, time, datetime]
+        `shouldBe` [Just "TODATE", Just "TOTIME", Just "TODATETIME"]
+
+    it "converts no other type with a DATE in it" $ do
+      map stringConversionFn
+        [ list date, list (maybeType date), maybeType (list date)
+        , maybeType (maybeType date), named "Box" [date], maybeType (named "Box" [date]) ]
+        `shouldBe` replicate 6 Nothing
+
+    it "converts no type but the built-in" $ do
+      map stringConversionFn [string, number, named "DATE" [], maybeType (named "DATE" [])]
+        `shouldBe` replicate 4 Nothing

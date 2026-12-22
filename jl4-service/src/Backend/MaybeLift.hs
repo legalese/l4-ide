@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Deep Maybe lifting for partial evaluation
+-- | The types the generated wrapper reads a request's inputs as
 --
--- Transforms types by wrapping them in MAYBE at every level, enabling
--- uniform handling of missing/null values in JSON input.
+-- Each input is declared as a MAYBE, so that one that is missing, or sent as
+-- null, decodes to NOTHING.
 --
 -- Example:
 --   Original: DECLARE Inputs HAS x IS A BOOLEAN, y IS A NUMBER
@@ -12,15 +12,37 @@
 -- with y becoming NOTHING.
 module Backend.MaybeLift
   ( liftTypeToMaybe
+  , stringConversionFn
   ) where
 
 import Base
 import L4.Print (prettyLayout)
 import L4.Syntax (Type'(..), Resolved, getUnique)
-import L4.TypeCheck.Environment
-  ( booleanUnique, dateUnique, datetimeUnique, listUnique, maybeUnique, numberUnique, stringUnique, timeUnique )
+import L4.TypeCheck.Environment (dateUnique, datetimeUnique, maybeUnique, timeUnique)
 
--- | Lift a type to MAYBE, handling primitives and complex types
+-- | The function the wrapper reads an input with when the input is sent as a
+-- string that stands for something else: TODATE for a DATE, TOTIME for a TIME,
+-- TODATETIME for a DATETIME, and the same for a MAYBE of one.
+--
+-- Nothing for every other type, one with a DATE further in among them: a
+-- LIST OF DATE, or a record that is given DATE as its type, is decoded by
+-- JSONDECODE, which reads the dates in it by their type. The wrapper has no
+-- string to convert there, so TODATE applied to it does not check.
+--
+-- 'liftTypeToMaybe' declares an input as a MAYBE STRING exactly when this
+-- gives a function, so the wrapper converts strings and nothing else.
+stringConversionFn :: Type' Resolved -> Maybe Text
+stringConversionFn ty = case ty of
+  TyApp _ n [inner] | getUnique n == maybeUnique -> conversion inner
+  _ -> conversion ty
+  where
+    conversion (TyApp _ n [])
+      | getUnique n == dateUnique     = Just "TODATE"
+      | getUnique n == timeUnique     = Just "TOTIME"
+      | getUnique n == datetimeUnique = Just "TODATETIME"
+    conversion _ = Nothing
+
+-- | The type the wrapper declares an input as
 --
 -- The type is read from the type itself, and not from the text it prints as: a
 -- type argument that has arguments of its own is printed in brackets
@@ -29,48 +51,27 @@ import L4.TypeCheck.Environment
 -- The built-in types are told apart by their uniques, as
 -- "Backend.CodeGen" tells them apart.
 --
--- For primitives (BOOLEAN, NUMBER, STRING):
---   lift BOOLEAN = MAYBE BOOLEAN
+-- For DATE, TIME and DATETIME, and a MAYBE of one:
+--   MAYBE STRING, which CodeGen converts ('stringConversionFn')
 --
--- For DATE, TIME and DATETIME:
---   MAYBE STRING, which CodeGen converts (TODATE, TOTIME, TODATETIME)
+-- For any other MAYBE:
+--   The type as it is, since the value is passed to the rule as it is.
 --
--- For records, enumerations and any other type:
---   MAYBE the type, bracketed when it has arguments of its own; the JSON
---   decoder handles the nulls of a record's fields.
---
--- For lists:
---   LIST OF a becomes MAYBE (LIST OF (lift a))
---
--- For already-MAYBE types:
---   Don't double-wrap. The value is passed to the rule as it is, so the type
---   stays what the rule takes, except that MAYBE DATE, MAYBE TIME and MAYBE
---   DATETIME are read as MAYBE STRING.
---   MAYBE BOOLEAN stays as MAYBE BOOLEAN
---   MAYBE (LIST OF BOOLEAN) stays as it is
+-- For any other type:
+--   MAYBE the type, bracketed when it has arguments of its own. Only the input
+--   as a whole is wrapped: the wrapper unwraps that one MAYBE and passes on what
+--   is inside, so the inside has to be what the rule takes. A LIST OF NUMBER is
+--   a MAYBE (LIST OF NUMBER), and not a list of MAYBE NUMBER, which a rule that
+--   takes a LIST OF NUMBER does not accept. A null in a list or in a record's
+--   field is read by the JSON decoder: NOTHING where the type is a MAYBE, and an
+--   error where it is not.
 liftTypeToMaybe :: Type' Resolved -> Text
-liftTypeToMaybe ty = case ty of
-  -- DATE, TIME and DATETIME are read as a STRING: JSON has none of them, and
-  -- CodeGen adds the conversion (TODATE, TOTIME, TODATETIME) when it unwraps the
-  -- value.
-  TyApp _ n [] | isTemporal n -> "MAYBE STRING"
-  -- Primitive types - wrap in MAYBE
-  TyApp _ n [] | isPrimitive n -> "MAYBE " <> prettyLayout ty
-  -- LIST OF - wrap list and lift element type
-  TyApp _ n [element] | getUnique n == listUnique ->
-    "MAYBE (LIST OF (" <> liftTypeToMaybe element <> "))"
-  -- Already wrapped in MAYBE
-  TyApp _ n [inner] | getUnique n == maybeUnique -> case inner of
-    TyApp _ m [] | isTemporal m -> "MAYBE STRING"
-    _ -> prettyLayout ty
-  -- Other types (records, enums, custom types) - just wrap in MAYBE
-  -- The JSON decoder will handle field-level nulls. A type of more than one
-  -- word is bracketed: @MAYBE EITHER OF STRING, NUMBER@ and @MAYBE Box OF
-  -- NUMBER@ do not parse.
-  _ -> "MAYBE " <> bracketed ty
-  where
-    isPrimitive n = getUnique n `elem` [booleanUnique, numberUnique, stringUnique]
-    isTemporal n = getUnique n `elem` [dateUnique, timeUnique, datetimeUnique]
+liftTypeToMaybe ty
+  | isJust (stringConversionFn ty) = "MAYBE STRING"
+  | TyApp _ n [_] <- ty, getUnique n == maybeUnique = prettyLayout ty
+  -- A type of more than one word is bracketed: @MAYBE EITHER OF STRING, NUMBER@
+  -- and @MAYBE Box OF NUMBER@ do not parse.
+  | otherwise = "MAYBE " <> bracketed ty
 
 -- | A type as one argument of MAYBE: bracketed, unless it is a name.
 bracketed :: Type' Resolved -> Text
