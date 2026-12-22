@@ -1,0 +1,103 @@
+-- A rule whose later arm raises where an earlier arm answers, at an input
+-- where L4's answer goes over the step bound. Whether another input agrees
+-- with the left-out one on the conditions L4 reaches can then be checked only
+-- if some input agrees; where none does, the report cannot tell whether L4
+-- answers there, and the decision is not covered, whatever the bound, and not
+-- reported with its two buckets "proved impossible".
+--
+-- The first three rules take 1,024 steps at zero (run them under --max-steps
+-- 300) or a hundred and fifty thousand and more (run under the default
+-- bound).
+--
+-- The last two have many inputs at which a condition raises, and at which no
+-- other input agrees, so that L4's answer at each of them has to be worked
+-- out to know whether it is lost. Where L4 raises there too, after about five
+-- thousand steps, the report works out eight of them and stops, since
+-- each can take up to the bound; where it raises at once it works out all of
+-- them, which costs nothing.
+--
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `one step` x IS x PLUS 1
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `4 steps` x IS `one step` (`one step` (`one step` (`one step` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `16 steps` x IS `4 steps` (`4 steps` (`4 steps` (`4 steps` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `64 steps` x IS `16 steps` (`16 steps` (`16 steps` (`16 steps` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `256 steps` x IS `64 steps` (`64 steps` (`64 steps` (`64 steps` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `1024 steps` x IS `256 steps` (`256 steps` (`256 steps` (`256 steps` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `4096 steps` x IS `1024 steps` (`1024 steps` (`1024 steps` (`1024 steps` x)))
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+DECIDE `16384 steps` x IS `4096 steps` (`4096 steps` (`4096 steps` (`4096 steps` x)))
+
+-- At zero the first arm answers, with 1,024 steps, and the second raises.
+-- No other input makes the first condition hold, so nothing agrees. Under a
+-- bound of 300 the answer at zero is not known.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `heavy first arm` n IS
+    BRANCH
+        IF n EQUALS 0 THEN `1024 steps` 0
+        IF 10 DIVIDED BY n GREATER THAN 2 THEN 1
+        OTHERWISE 2
+
+-- The same under the default bound, at an answer that takes more than a
+-- hundred thousand steps.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `very heavy first arm` n IS
+    BRANCH
+        IF n EQUALS 0 THEN `16384 steps` (`16384 steps` (`16384 steps` (`16384 steps` (`16384 steps` (`16384 steps` (`16384 steps` 0))))))
+        IF 10 DIVIDED BY n GREATER THAN 2 THEN 1
+        OTHERWISE 2
+
+-- The control. The first arm holds at minus one too, with a short answer,
+-- so the left-out zero loses nothing whatever L4 answers there, and the
+-- rule is covered at leaf level under a bound of 300, as before.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `heavy at zero, another input agrees` n IS
+    BRANCH
+        IF n AT MOST 0 THEN (IF n EQUALS 0 THEN `1024 steps` 0 ELSE 0)
+        IF 10 DIVIDED BY n GREATER THAN 2 THEN 1
+        OTHERWISE 2
+
+-- At every input where the first arm holds the second condition raises, so
+-- no input agrees with any other on the first condition holding, and L4
+-- raises at each of them as well, after about five thousand steps. The report
+-- works out eight such answers and stops.
+GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER
+GIVETH A NUMBER
+DECIDE `answers that raise slowly` a b c IS
+    BRANCH
+        IF a AT MOST 5 THEN (`4096 steps` 0) PLUS (1 DIVIDED BY (a MINUS a))
+        IF b DIVIDED BY (IF a AT MOST 5 THEN 0 ELSE 1) AT MOST c THEN 1
+        OTHERWISE 2
+
+-- The same, but L4 raises at once, so each answer costs a few steps, and they
+-- are all worked out: the rule is covered, as before.
+GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER
+GIVETH A NUMBER
+DECIDE `answers that raise at once` a b c IS
+    BRANCH
+        IF a AT MOST 5 THEN 1 DIVIDED BY (a MINUS a)
+        IF b DIVIDED BY (IF a AT MOST 5 THEN 0 ELSE 1) AT MOST c THEN 1
+        OTHERWISE 2

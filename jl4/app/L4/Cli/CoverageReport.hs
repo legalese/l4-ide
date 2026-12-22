@@ -19,12 +19,13 @@
 -- Catala). Each bucket is one of three things, and the report says which:
 --
 -- [witnessed] some input realises it, found among a fixed set of candidates
---   and confirmed by the evaluator, which also gives the decision's answer
---   there;
+--   (or, where none realises it, given by the solver) and confirmed by the
+--   evaluator, which also gives the decision's answer there;
 -- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@,
 --   else beside this program, else @PATH@) proved;
 -- [undecided] neither, with the reason: no solver, a timeout, a solver
---   answer of @unknown@, an input the evaluator could not run.
+--   answer of @unknown@, an input at which L4 raises an error that a rule can
+--   cause (quoted, with the input).
 --
 -- A decision whose leaves cannot all be taken separately is covered at rung
 -- level, the conditions as written, and the report says so and says why. A
@@ -60,9 +61,9 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.Annotation (rangeOf)
-import L4.Coverage.Rungs (rungsOf)
+import L4.Coverage.Rungs (considerRungs, rungsOf)
 import L4.Parser.SrcSpan (SrcRange, prettySrcRange)
-import L4.Print (extractConstructorFieldNames, prettyLayoutNF)
+import L4.Print (extractConstructorFieldNames, prettyLayout, prettyLayoutNF)
 import L4.Syntax
 import qualified L4.TypeCheck as TC
 
@@ -81,22 +82,36 @@ coverageBound =
   unlines
     [ "WHAT THIS COVERS, AND WHAT IT DOES NOT"
     , ""
+    -- The WHENs of a CONSIDER, and the sentences about the CONSIDERs that are
+    -- not covered, at the end of the paragraph that begins "A call to another
+    -- rule", came after the ruled run (smucclaw/l4-ide#1094): decided by
+    -- Claude 2026-11-25, pending Meng's review.
     , "  The cover points of a decision are the separate yes-or-no conditions in"
-    , "  the conditions it branches on (an UNLESS chain, a BRANCH or IF, or the"
-    , "  body of a BOOLEAN decision): `a OR b' is two, a condition used twice is"
-    , "  one. A bucket is one combination of their truth values; with n cover"
-    , "  points there are 2^n buckets, and past 12 the decision is covered by"
-    , "  its conditions as written instead."
+    , "  the conditions it branches on (an UNLESS chain, a BRANCH or IF, the"
+    , "  WHENs of a CONSIDER, or the body of a BOOLEAN decision): `a OR b' is"
+    , "  two, a condition used twice is one. A bucket is one combination of"
+    , "  their truth values; with n cover points there are 2^n buckets, and"
+    , "  past 12 the decision is covered by its conditions as written instead."
     , ""
-    , "  WITNESSED means an input realises the bucket and the evaluator agrees;"
-    , "  the inputs come from a fixed set of candidates (each number the rule"
-    , "  mentions, one either side of it, zero, both truth values, every"
-    , "  constructor), at most 8 per bucket, so the witnesses do not depend on"
-    , "  the solver. PROVED IMPOSSIBLE is the solver's claim alone: nothing"
-    , "  else checks it. UNDECIDED is neither, with its reason, and is never"
-    , "  counted as covered. The claims of PROVED IMPOSSIBLE, and the witnesses"
-    , "  that the solver finds for a combination no candidate realises, do"
-    , "  depend on which solver is installed."
+    -- The candidates and the solver's witnesses in the next paragraph, and the
+    -- first sentence of the one after it, were corrected on 2026-11-25 to say
+    -- what the search does, not what was ruled (CATALA-EXPORT-SPEC, "A
+    -- standalone report"): decided by Claude 2026-11-25, pending Meng's review.
+    , "  WITNESSED means an input realises the bucket and the evaluator agrees."
+    , "  Each input is tried at a fixed set of candidates, the same for every"
+    , "  input of its type: for a number, zero and each number in the"
+    , "  conditions or in the rules they call, with one either side of it (so"
+    , "  zero alone where there is none); both truth values; every constructor,"
+    , "  over its fields' candidates, two levels deep. If some input's type has"
+    , "  no value within two levels (a record nested three deep, say), there"
+    , "  are no candidates at all, not even for a BOOLEAN. A bucket keeps the"
+    , "  first 8 inputs that realise it, and only a bucket that no candidate"
+    , "  realises takes its witness from the solver, whose row says so. PROVED"
+    , "  IMPOSSIBLE is the solver's claim alone: nothing else checks it."
+    , "  UNDECIDED is neither, with its reason, and is never counted as"
+    , "  covered. The claims of PROVED IMPOSSIBLE, and the witnesses that the"
+    , "  solver finds for a combination no candidate realises, do depend on"
+    , "  which solver is installed."
     , ""
     , "  A DATE is a day, a month and a year, and the solver chooses only dates"
     , "  of the Gregorian calendar, in any year, as the evaluator reads one. A"
@@ -130,26 +145,41 @@ coverageBound =
     , ""
     -- The next paragraph came after the example run that was ruled on, and
     -- was ruled separately (CROSSWORD).
-    , "  An input that no condition reads is tried at one value only (zero, for"
-    , "  a number), so a bucket whose answer varies with such an input shows"
-    , "  one answer; the report names those inputs. When the inputs that"
+    , "  An input that no condition reads is tried at the same values as the"
+    , "  other inputs, so a bucket whose answer varies with such an input may"
+    , "  show one answer; the report names those inputs. When the inputs that"
     , "  realise one bucket give different answers, the row says so and shows"
     , "  an input for each answer."
     , ""
-    , "  A call to another rule is one cover point and its body is not read."
+    , "  A call to another rule is one cover point: its conditions are not"
+    , "  cover points, though its numbers are among the candidates."
     , "  A condition inside the result of an arm, or a condition that raises at"
     , "  an input where an earlier condition of its rung already decides it,"
     , "  is not a cover point; the second keeps the decision at rung level."
     , "  The check is made only at the candidate inputs at which every rung"
-    , "  has a value, so it misses an input that is not a candidate, a guard"
-    , "  and a condition that raises in different rungs (arms of a BRANCH, or"
-    , "  a rule's condition and its UNLESS clauses, the first and those that"
-    , "  follow it being one rung), and a guard in one rung at an input where"
-    , "  another rung raises; a combination reported proved impossible may"
-    , "  then be answered by the decision at an input where a condition"
-    , "  raises."
-    , "  A decision that reads an ASSUME is not covered, since a witness"
-    , "  cannot supply one."
+    , "  has a value, so it misses an input that is not a candidate, and a"
+    , "  guard in one rung at an input where another rung raises."
+    -- The next sentences, on a condition that raises behind an earlier
+    -- arm, came after the ruled run as well (CATALA-EXPORT-SPEC, "Refined for
+    -- a raise behind an earlier arm"): decided by Claude 2026-11-25, pending
+    -- Meng's review.
+    , "  Where a condition raises at an input that an earlier arm decides, the"
+    , "  report looks for another candidate that takes the same arm; if there"
+    , "  is none, the decision is covered at rung level or not at all, and the"
+    , "  reason names the input. It checks only the candidates it tried, and,"
+    , "  unless --max-steps is none, a check that goes over it (even for a"
+    , "  condition that L4 skips there), or that needs too many slow"
+    , "  evaluations, leaves the decision at rung level or not covered; an"
+    , "  input it did not try can still leave a bucket wrongly proved"
+    , "  impossible."
+    , "  A decision that is not BOOLEAN and whose body is a CONSIDER is covered"
+    , "  only when each WHEN names a number, an option without fields, or"
+    , "  EXACTLY a value, and any OTHERWISE comes last; any other is named as"
+    , "  not covered. The solver cannot read text, lists, a MAYBE or any other"
+    , "  type that takes a parameter, so a decision with an input of one of"
+    , "  those, read or not, or a condition that works on one, such as a"
+    , "  CONSIDER over text or with a WHEN NOTHING, is not covered. A decision"
+    , "  that reads an ASSUME is not covered, since a witness cannot supply one."
     , ""
     , "  A candidate input is not tried where, evaluated on its own, it takes"
     , "  more than --max-steps steps (default 100000; none removes the limit),"
@@ -231,7 +261,7 @@ coverageOptionsParser = CoverageOptions
 -- runaway needed for one input, item 10 of the amendment "@l4 coverage@ reads day numbers" in VERIFICATION-BACKEND-LOWERING-SPEC).
 -- A step count, and not a time or an amount of memory, so that a report does not depend on the load of the machine.
 coverageStepBound :: Int
-coverageStepBound = 100000
+coverageStepBound = stepBoundDefault
 
 -- | The step bound a run has: its @--max-steps@, or the default; 'Nothing' for @--max-steps none@.
 stepBoundOf :: CoverageOptions -> Maybe Int
@@ -295,8 +325,9 @@ data Entry = Entry
   , enRange  :: Maybe SrcRange
   , enParams :: [Text]
   , enUnread :: [Text]
-    -- ^ the inputs no cover point mentions: they are tried at one value, so
-    -- the answer can vary with them where the report shows one
+    -- ^ the inputs no cover point mentions: no bucket depends on them, and a
+    -- bucket keeps only its first inputs, so the answer can vary with them
+    -- where the report shows one
   , enResult :: Outcome
   }
 
@@ -337,12 +368,13 @@ coverageWith opts evalConfig = do
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
             , ceFallbackOnUndecided = False
             , ceReadDates = True
-            , ceStepBound = stepBoundOf opts }
+            , ceStepBound = stepBoundOf opts
+            , ceLostBound = stepBoundOf opts }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do
           r <- coverTarget ce target
-          pure (Entry name rng params (either (const []) (unreadBy target) r) (either NotCovered Covered r))
+          pure (Entry name rng params (either (const []) (unreadBy target) r) (either (NotCovered . (.ucWhy)) Covered r))
       let (silent, shown) = partitionEntries (null wanted) entries
           solverNote = fmap (.solverVersion) msolver
           line = coverageLine (stepBoundOf opts) solverNote (length silent) shown
@@ -380,6 +412,19 @@ partitionEntries unfiltered es
 noConditionReason :: Text
 noConditionReason = "it branches on no condition"
 
+-- | Why a non-BOOLEAN decision whose body is a @CONSIDER@ is not covered,
+-- given the first arm 'considerRungs' could not read as one condition. It
+-- names the CONSIDER, so that it is never mistaken for a rule that branches
+-- on nothing (smucclaw/l4-ide#1094). Its wording was decided by Claude on
+-- 2026-11-25, pending Meng's review.
+considerRefusal :: BranchLhs Resolved -> Text
+considerRefusal lhs = case lhs of
+  Otherwise _ -> "its body is a CONSIDER whose OTHERWISE is not its last arm, so the arms after it are never reached; " <> covered
+  When _ pat -> "its body is a CONSIDER whose `WHEN " <> oneLine (prettyLayout pat) <> "` is not one yes-or-no condition; " <> covered
+ where
+  covered = "this report covers a CONSIDER only when each WHEN names a number, an option without fields, or EXACTLY a value, and any OTHERWISE comes last"
+  oneLine = Text.unwords . Text.words
+
 -- | Every top-level DECIDE of the module, by name, with what covering it needs
 -- or why it cannot be covered.
 decideTargets
@@ -404,7 +449,8 @@ decideTargets tc =
 
   build d@(MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) mGiveth) (MkAppForm _ fnRes appArgs _) body) =
     case rungsOf (isBoolean mGiveth) body of
-      Nothing | wrapped body -> Left "its body is wrapped in WHERE or LET, which this report does not look inside unless the decision is BOOLEAN"
+      Nothing | not (isBoolean mGiveth), Just (Left lhs) <- considerRungs body -> Left (considerRefusal lhs)
+              | wrapped body -> Left "its body is wrapped in WHERE or LET, which this report does not look inside unless the decision is BOOLEAN"
               | otherwise -> Left noConditionReason
       Just [] -> Left noConditionReason
       Just rungs
@@ -502,7 +548,11 @@ renderEntry opts e = case e.enResult of
   Covered c ->
     [ "Decision `" <> e.enName <> "`" <> at e.enRange ]
     <> [ "  Inputs: " <> Text.intercalate ", " (map name' e.enParams) | not (null e.enParams) ]
-    <> [ "  Inputs no condition reads (tried at one value only, so the answers below may vary with them): "
+    -- The words in brackets were corrected on 2026-11-25 from "tried at one
+    -- value only", which holds only for a number where no condition mentions
+    -- one, and reworded on 2026-12-23 as Meng ruled (card R1 of the Coverage Fix
+    -- Rulings bench: take the recommendation).
+    <> [ "  Inputs no condition reads (tried at the same values as the other inputs, so the answers below may vary with them): "
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
