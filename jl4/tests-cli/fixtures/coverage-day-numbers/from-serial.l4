@@ -1,0 +1,21 @@
+-- DATE_FROM_SERIAL at two different arguments in one decision (`n` and `n PLUS 1`). The two dates are never
+-- the same, whatever the number (it is floored), so each combination in which the first condition holds is
+-- proved impossible. 730849 is the day number of 31 December 2000, so `n` there is in the year 2000 and the day
+-- after it is in 2001 (checked 2026-12-20 with `l4 run`). The second decision reads the day number of a date made from a number, which is
+-- the number floored, so it is the number where the number is whole.
+IMPORT daydate
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`two day numbers` n MEANS
+      DATE_FROM_SERIAL n EQUALS DATE_FROM_SERIAL (n PLUS 1)
+  AND DATE_YEAR (DATE_FROM_SERIAL n) EQUALS 2000
+  AND DATE_YEAR (DATE_FROM_SERIAL (n PLUS 1)) EQUALS 2001
+  AND n EQUALS 730849
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`a day number kept` n MEANS
+      DATE_SERIAL (DATE_FROM_SERIAL n) EQUALS n
+  AND n EQUALS 0.5
+  AND n EQUALS 730001
