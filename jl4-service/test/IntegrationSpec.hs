@@ -42,6 +42,7 @@ import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
+import qualified Data.ByteString.Lazy.Char8 as LBS8
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Maybe as Maybe
 import Data.Map.Strict (Map)
@@ -4354,6 +4355,56 @@ spec = describe "integration" do
         (keysOf <$> paramAt "holding%20amount" ["h", "properties"]) `shouldReturn` Just ["amount"]
         (either (const False) (const True) <$> paramAt "pick%20value" ["p", "oneOf"]) `shouldReturn` True
 
+  -- What such a type is given is a type like any other, so what stands in its
+  -- place is read by its kind: a DATE from its string, a MAYBE as a JUST or a
+  -- NOTHING, an enumeration by its constructor's name. The direct path looked up
+  -- a field's type as it is declared, `content IS AN a`, and passed the value on
+  -- as JSON reads it: a DATE and an enumeration as strings, a MAYBE NUMBER as a
+  -- bare number, and a record or a list it refused. A CONSIDER on such a value
+  -- found no branch, and one that ends in OTHERWISE, as `sealed colour` does,
+  -- answered it.
+  describe "reads what a type is given by its kind" do
+    aroundAll (\k -> withServiceFromSources "type-arguments" [("arguments.l4", typeArgumentsJL4)] (curry k)) do
+      let call baseUrl mgr fn v extra = evalFunction baseUrl mgr "type-arguments" fn
+            (Aeson.object ["arguments" Aeson..= Aeson.object (("s" Aeson..= v) : extra)])
+          sealed v = Aeson.object ["content" Aeson..= (v :: Aeson.Value)]
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          day = Aeson.String "2020-01-15"
+          number = Aeson.Number
+      -- The wrapper path reads these with JSONDECODE, which puts in what the
+      -- type is given; they answer alike on both.
+      forM_
+        [ ("sealed maybe", sealed (number 5), 5)
+          -- a null takes the wrapper path with or without the pad
+        , ("sealed maybe", sealed Aeson.Null, 0)
+        , ("sealed colour", sealed (Aeson.String "Green"), 2)
+        , ("sealed point", sealed (Aeson.object ["x" Aeson..= (7 :: Int)]), 7)
+        , ("sealed numbers", sealed (Aeson.toJSON [7, 8 :: Int]), 7)
+        ] \(fn, v, answer) ->
+          it (Text.unpack fn <> " " <> LBS8.unpack (Aeson.encode v) <> ": answers " <> show answer <> ", on both paths") \(baseUrl, mgr) ->
+            forM_ [[], wrapped] \extra ->
+              call baseUrl mgr fn v extra >>= (`shouldCarry` Answers (number answer))
+      -- On the direct path only: the wrapper path applies TODATE to an input
+      -- whose type has one argument that ends in a DATE, which #1112 mends.
+      forM_
+        [ ("sealed date", sealed day, 2020)
+        , ("sealed time", sealed (Aeson.String "14:30"), 14)
+        , ("sealed datetime", sealed (Aeson.String "2026-01-31T14:30:00Z"), 2026)
+        , ("sealed dates", sealed (Aeson.toJSON [day]), 2020)
+        , ("sealed sealed date", sealed (sealed day), 2020)
+        , ("wrapped date", Aeson.object ["inner" Aeson..= sealed day], 2020)
+        , ("taken date", Aeson.object ["Take" Aeson..= Aeson.object ["item" Aeson..= day]], 2020)
+          -- each parameter by its place
+        , ("labelled date", Aeson.object ["label" Aeson..= (5 :: Int), "value" Aeson..= day], 2025)
+        ] \(fn, v, answer) ->
+          it (Text.unpack fn <> " " <> LBS8.unpack (Aeson.encode v) <> ": answers " <> show answer) \(baseUrl, mgr) ->
+            call baseUrl mgr fn v [] >>= (`shouldCarry` Answers (number answer))
+      it "refuses a value that is not of the type given, naming the input" \(baseUrl, mgr) -> do
+        call baseUrl mgr "sealed date" (sealed (Aeson.String "garbage")) []
+          >>= (`shouldCarry` Refuses "Parameter 's': could not read \"garbage\" as a DATE")
+        call baseUrl mgr "sealed numbers" (sealed (Aeson.toJSON ["seven" :: Text])) []
+          >>= (`shouldCarry` Refuses "Parameter 's': a NUMBER is a number")
+
   describe "compiler" do
     it "compiles valid L4 sources" do
       logger <- newLogger False
@@ -5997,6 +6048,40 @@ enumFormJL4 = Text.unlines
   , "  WHEN Cash THEN 1"
   , "  OTHERWISE 2"
   ]
+
+typeArgumentsJL4 :: Text
+typeArgumentsJL4 = Text.unlines $
+  [ "DECLARE Sealed OF a HAS content IS AN a"
+  , "DECLARE Wrapped OF a HAS inner IS A Sealed OF a"
+  , "DECLARE Labelled OF a, b HAS"
+  , "  label IS AN a"
+  , "  value IS A b"
+  , "DECLARE Pick OF a IS ONE OF"
+  , "  Skip"
+  , "  Take HAS item IS AN a"
+  , "DECLARE Colour IS ONE OF Red, Green"
+  , "DECLARE Pt HAS x IS A NUMBER"
+  ] <> concatMap rule
+  [ ("sealed date", "Sealed OF DATE", ["DATE_YEAR (s's content)"])
+  , ("sealed time", "Sealed OF TIME", ["TIME_HOUR (s's content)"])
+  , ("sealed datetime", "Sealed OF DATETIME", ["DATE_YEAR (DATETIME_DATE (s's content))"])
+  , ("sealed dates", "Sealed OF (LIST OF DATE)",
+      ["CONSIDER s's content", "  WHEN EMPTY THEN 0", "  WHEN d FOLLOWED BY rest THEN DATE_YEAR d"])
+  , ("sealed sealed date", "Sealed OF (Sealed OF DATE)", ["DATE_YEAR (s's content's content)"])
+  , ("wrapped date", "Wrapped OF DATE", ["DATE_YEAR (s's inner's content)"])
+  , ("taken date", "Pick OF DATE", ["CONSIDER s", "  WHEN Skip THEN 0", "  WHEN Take d THEN DATE_YEAR d"])
+  , ("labelled date", "Labelled OF NUMBER, DATE", ["s's label PLUS DATE_YEAR (s's value)"])
+  , ("sealed maybe", "Sealed OF (MAYBE NUMBER)", ["CONSIDER s's content", "  WHEN NOTHING THEN 0", "  WHEN JUST n THEN n"])
+  , ("sealed colour", "Sealed OF Colour", ["CONSIDER s's content", "  WHEN Green THEN 2", "  OTHERWISE 1"])
+  , ("sealed point", "Sealed OF Pt", ["s's content's x"])
+  , ("sealed numbers", "Sealed OF (LIST OF NUMBER)",
+      ["CONSIDER s's content", "  WHEN EMPTY THEN 0", "  WHEN n FOLLOWED BY rest THEN n"])
+  ]
+ where
+  rule :: (Text, Text, [Text]) -> [Text]
+  rule (name, ty, body) =
+    [ "", "@export " <> name, "GIVEN s IS A " <> ty, "      pad IS A MAYBE NUMBER", "GIVETH A NUMBER", "`" <> name <> "` s pad MEANS" ]
+      <> map ("  " <>) body
 
 typeParamsJL4 :: Text
 typeParamsJL4 = Text.unlines
