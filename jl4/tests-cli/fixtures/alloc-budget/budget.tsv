@@ -13,7 +13,7 @@
 # measures.
 #
 # command	input	bytes allocated
-check	stdlib/stdlib.l4	2040918840
-check	rules/rules.l4	936639360
-check	imports/root.l4	464469680
-run	evaluate/evaluate.l4	885153240
+check	stdlib/stdlib.l4	1505483448
+check	rules/rules.l4	631979904
+check	imports/root.l4	337599224
+run	evaluate/evaluate.l4	841043712
