@@ -19,6 +19,7 @@ module L4.API
   , l4Completions
   , l4SemanticTokens
   , l4Eval
+  , l4EvalResultsWith
   , l4VisualizeByName
   , editorImports
   , l4CodeLenses
@@ -371,6 +372,30 @@ evaluateImports evalConfig imports =
         (own, _) <- EL.execEvalModuleWithEnv evalConfig ri.riTypeChecked.entityInfo depEnv ri.riTypeChecked.program
         pure (Map.insert n (own <> depEnv) done')
     | otherwise = pure done
+
+-- | Evaluate every directive of a module as 'l4Eval' does, under the
+-- configuration @change@ makes of the one 'l4Eval' uses, and give the results
+-- themselves, not their JSON, with the names of the fields of each record.
+-- 'Left' holds the messages of a module that does not parse or type-check.
+--
+-- For tests: one that compares what the machine answers under two
+-- configurations, as 'L4.EvaluateLazy.EvalConfig' says of 'memoOperands', and
+-- one that writes the results as JSON (@BreachJsonSpec@, with 'id'). No
+-- surface calls it.
+l4EvalResultsWith
+  :: (EL.EvalConfig -> EL.EvalConfig)
+  -> Text
+  -> IO (Either [Text] (ConstructorFieldNames, [EL.EvalDirectiveResult]))
+l4EvalResultsWith change source =
+  case checkWithImports emptyVFS source of
+    Left errors -> pure (Left errors)
+    Right result -> case filter (\e -> severity e == SError) result.tcdErrors of
+      errs@(_ : _) -> pure (Left (concatMap prettyCheckErrorWithContext errs))
+      [] -> do
+        evalConfig <- change <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+        importEnv <- evaluateImports evalConfig result.tcdResolvedImports
+        (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
+        pure (Right (extractConstructorFieldNames result.tcdEntityInfo, results))
 
 -- | The Ontology view of the web editor: the file's types and the actors of its
 -- PARTY clauses, with what it imports. Everything a web editor file imports is

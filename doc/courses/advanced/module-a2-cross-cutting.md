@@ -376,7 +376,7 @@ GIVETH A DEONTIC Actor Action
         `the late amount` MEANS amount * (1 + `the late fee rate`)
 ```
 
-The grace period's `WITHIN` counts from the moment the first deadline is found to have passed, so it is `` `the grace period` `` itself, not the due date plus the grace period.
+The grace period's `WITHIN` counts from the missed deadline, so it is `` `the grace period` `` itself, not the due date plus the grace period.
 
 ---
 
@@ -424,7 +424,6 @@ GIVETH A DEONTIC `Licence Party` `Licence Action`
         LEST
             -- Reinstatement period after suspension
             -- DO: an option. Doing it leads to HENCE, letting the time pass to LEST.
-            -- (A MAY would never reach its LEST.)
             PARTY holder
             DO `apply for reinstatement`
             WITHIN 60
