@@ -2306,7 +2306,12 @@ renderDoc ctx doc = do
     binary neg d o v = case o of
       BTVar ov | not (Map.member ov venv) -> do
         ot <- liftTerm who env venv (BTVar ov)
-        let defined = ident d.dclName <> " " <> ot
+        -- The definedness decision is named like the field it reads, and a
+        -- rule's input opens its record's fields by bare name, so
+        -- @p x@ would read @p@ as the field and not as the decision. @OF@
+        -- says it is the decision, and the brackets end its input where the
+        -- goal ends, whatever follows on the same line.
+        let defined = "(" <> ident d.dclName <> " OF " <> ot <> ")"
             accessor = ident (accessorName d.dclName) <> " " <> ot
         case v of
           -- `_` is anonymous on both sides of the polarity: positively it is

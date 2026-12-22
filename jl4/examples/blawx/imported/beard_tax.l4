@@ -97,7 +97,7 @@ GIVETH A BOOLEAN
 DECIDE `according to BTA 1, x is bearded (clause 1)` x
     IF  person x
     AND `the facial_hair_length_mm of` x AT LEAST 5
-    AND facial_hair_length_mm x
+    AND (facial_hair_length_mm OF x)
     AND qualifies_s1a x
 
 @ref BTA 1 — sec_1_section attributed_rule (defeasible FALSE, inapplicable FALSE)
@@ -106,7 +106,7 @@ GIVETH A BOOLEAN
 DECIDE `according to BTA 1, x is bearded (clause 2)` x
     IF  person x
     AND `the facial_hair_length_mm of` x AT LEAST 5
-    AND facial_hair_length_mm x
+    AND (facial_hair_length_mm OF x)
     AND qualifies_s1b x
 
 -- `according_to(sec_1_section,bearded,X)` has 2 clauses in this section; their disjunction is the section's answer.
