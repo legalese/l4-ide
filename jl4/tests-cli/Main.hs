@@ -10251,6 +10251,11 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("--by Lessees: names no party" `isInfixOf`)
 
+    it "says the graph has no act left where nothing can happen any more, and names the breach that names nobody" $ do
+      sout <- answerOf "nameless.l4" ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer"]
+      sout `shouldSatisfy` ("The graph has no act left in it, so none of Buyer's is." `isInfixOf`)
+      sout `shouldSatisfy` ("a breach that names nobody" `isInfixOf`)
+
     it "refuses --goal without --by" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--goal", "fulfilled"]
       code `shouldBe` ExitFailure 1

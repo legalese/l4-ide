@@ -188,7 +188,8 @@ byLines r =
   ]
   <> [ "  The win rests on another's breach: someone else is in breach where the route ends." | r.brRests ]
   <> [ "  The acts taken as " <> r.brName <> "'s: " <> Text.intercalate "; " r.brLabels | not (null r.brLabels) ]
-  <> [ "  No act was taken as " <> r.brName <> "'s: nothing in the graph is done by that name." | null r.brLabels ]
+  <> [ "  No act was taken as " <> r.brName <> "'s: nothing in the graph is done by that name." | null r.brLabels, r.brHasActs ]
+  <> [ "  The graph has no act left in it, so none of " <> r.brName <> "'s is." | not r.brHasActs ]
   <> [ "  The graph is not complete (see the coverage line), but no route this answer rests on passes through a state that is open." | not r.brComplete, r.brClass /= Unknown ]
   <> [ "  Not settled: the graph has " <> Text.intercalate "; " r.brWhy <> ", and the answer turns on it." | r.brClass == Unknown, not (null r.brWhy) ]
   where (word, meaning) = className r.brClass
