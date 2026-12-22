@@ -4,7 +4,7 @@
 -- start on different lines, and the two operators are in different columns,
 -- the one written further right takes the input between them. On one line,
 -- or in one column, priority decides. SUB and MUL declare the priorities of
--- MINUS and TIMES, so each declared chain below gives what its built-in twin
+-- MINUS and TIMES, so each declared chain below gives what its built-in counterpart
 -- gives.
 
 @infixl 6
