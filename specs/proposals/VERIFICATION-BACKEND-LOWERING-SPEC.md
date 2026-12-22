@@ -928,7 +928,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    (Replaced on 2026-12-20 by the amendment "`l4 coverage` reads day numbers".)
    The sentence of `--help`, of the report and of the documentation, "An input that no condition reads is tried at one value only (zero, for a number)", is false on the build before this change for a `BOOLEAN` (both values are among the witnesses, in either position among the inputs) and for a `NUMBER` (the numbers the rule mentions), and it is false for a date input whose position lets the other inputs leave room in the eight witnesses of a bucket.
    An input that no condition reads is not tried at a value of its own: the candidates are the product of the inputs' lists with the first input varying fastest (up to 4,096 combinations), and a bucket shows the first eight that realise it, so the unread input takes the values of its candidate list in the order of the inputs, as far as the other inputs leave room.
-   It is the sentence that was ruled on after an example run, and it is left as it was, and so is the line of the report that prints it; a ruling on rewording it is owed (decided by Claude 2026-12-19, pending Meng's review: not reworded here).
+   It is the sentence that was ruled on after an example run, and it is left as it was, and so is the line of the report that prints it; a ruling on rewording it was owed (Meng ruled it on 2026-12-22, card R1: reworded).
 10. **Limits found by the adversarial passes, not fixed here (decided by Claude 2026-12-19, pending Meng's review; the two limits of the guard check were filed as legalese/l4-ide#1126, the others below were not).**
     The first three are in the check that keeps a decision at rung level where a leaf raises at an input where its rung is decided without reaching it (`search`, in `L4.Cli.Coverage`), which is older than this change; reading dates makes them easy to meet, because `DATE_FROM_DMY` of anything computed raises at many inputs (the first of next month in December, 29 February of a year that has none, 31 April).
     First, the check compares, at each candidate input, the value of the rungs with the value of the leaves, and the rungs of a `BRANCH` (each `IF` condition is one) are evaluated as one list, which raises as a whole; so where any rung raises at a candidate the check is not made there: it misses a guard in one arm and a condition that raises in another, and a guard in one arm at an input where another arm raises, even where the guard and the condition that raises are in the same arm.
@@ -945,7 +945,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
     Each of the three limits is now stated in `coverage.md`, in the header of `L4.Cli.Coverage` and, as an added sentence, in the `--help` footer.
     The footer's guard sentence ("A condition inside the result of an arm, or a condition that raises at an input where an earlier condition of its rung already decides it, is not a cover point; the second keeps the decision at rung level") and its sentence that the witnesses do not depend on the solver were left as ruled (TALLYSTICK item 6, CROSSWORD item 3(c)), and each is followed by an added sentence stating the limit.
     The other ruled sentences are left as they are as well: item 3(c) of the ruling of 2026-11-12 (21:59Z) on the standalone report in `specs/todo/CATALA-EXPORT-SPEC.md`, its restatement for the witness gate in the same file, and `doc/exports/catala.md`, which says the same of the gate, whose check is this one.
-    A ruling is owed on whether the ruled sentences should be reworded (decided by Claude 2026-12-19, pending Meng's review: not reworded here).
+    A ruling was owed on whether the ruled sentences should be reworded (Meng ruled it on 2026-12-22, card R1: reworded).
 
 **Amendment 2026-12-20 ("`l4 coverage` reads an operator back by identity") to the amendment of 2026-12-19 ("`l4 coverage` reads dates"), and to the limit that its item 10 names for decisions that read no date (decided by Claude 2026-12-20, pending Meng's review; legalese/l4-ide#1133): the ladder diagram reads a call back as an operator only where the call is of the built-in.**
 
@@ -1021,7 +1021,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
    The calendar-shape recognition not built.
    The rung split by spelling left as it is.
    An inert text keeps the context the checker gave it in the read-back by identity, and in no other.
-   The sentences ruled earlier (the two of the `--help` footer, "An input that no condition reads is tried at one value only (zero, for a number)") left as they were.
+   The sentences ruled earlier (the two of the `--help` footer, "An input that no condition reads is tried at one value only (zero, for a number)") left as they were (Meng ruled on rewording them on 2026-12-22, card R1: reworded).
 
 8. **The context of an inert text (found by a review of this change, decided by Claude 2026-12-20, pending Meng's review).**
    A text that is a direct operand of an `AND` or an `OR` is an inert element, and the checker gives it the context of that operator before it resolves the call (`setInertContext` in `L4.TypeCheck`: an `OR`'s text is FALSE, an `AND`'s is TRUE, and a `NOT`, an `IMPLIES` and the condition of an `IF` inherit it).

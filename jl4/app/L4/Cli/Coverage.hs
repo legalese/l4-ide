@@ -583,8 +583,9 @@ coverTargetWith ce t
   -- because it goes over the bound, or because a count was spent, is not evaluated here, as it is not anywhere (that is the
   -- guard's work, and it does not see a condition behind an earlier arm). Where the check is made at a candidate, a rung, a
   -- condition it compares or L4's answer that goes over the bound is not known, so what it would have decided is not: the
-  -- decision is not covered, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out last, and
-  -- only where no candidate agrees, since an input that another candidate agrees with loses nothing whatever L4 answers there;
+  -- decision is not covered, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out after the
+  -- conditions, where no candidate agrees, since an input that another candidate agrees with loses nothing whatever L4 answers
+  -- there, and first, whatever agrees, where a rung or a condition goes over the bound, since agreement is not known then;
   -- an input at which L4 raises, or gives no value, has no answer to lose, and is passed over, and a rung or a condition that goes over
   -- the bound at one is not what decides that, so it is not the reason. A stop at a limit other than the step bound is thrown, as
   -- anywhere in the search (see 'coverTarget'), except while finding the condition to name, which L4 does not reach.

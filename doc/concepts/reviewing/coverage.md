@@ -136,7 +136,7 @@ L4 tries every input at a few values, the same values for every input of the sam
 
 - a number at zero, at each number the conditions mention (the rules they call count too), and at one either side of each, so at zero alone when they mention no number;
 - a true-or-false input at both;
-- a choice at every option, with the fields of an option or a record at the values of their own kinds, two levels deep.
+- a choice at every option, with the fields of an option or a record at the values of their own kinds, two levels deep;
 - a date at the dates listed under "Dates", below.
 
 It tries every combination of those values, up to 4,096 of them (past that, 4,096 spread across them), and keeps the first eight that land in each bucket, in an order in which the first input changes fastest.
@@ -211,10 +211,12 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   In `BRANCH IF n AT MOST 0 THEN 0 IF 10 DIVIDED BY n GREATER THAN 2 THEN 1 OTHERWISE 2`, zero is left out, minus one takes the first arm too, and the rule is covered (from `examples/coverage-report/later-arm-covered.l4`).
   A condition that L4 does not reach at an input that is left out is neither compared nor evaluated.
   Where no input that L4 tries agrees with a left-out input on the separate conditions, but one agrees with it on the conditions as written, the rule is covered `AT RUNG LEVEL`, and the exit status is 3.
-  Where no input that L4 tries agrees with a left-out input on the conditions as written either, the rule is not covered, the report says at which input L4 answers and which condition raises there, and the exit status is 3 (from `examples/coverage-report/later-arm.l4`).
+  Where no input that L4 tries agrees with a left-out input on the separate conditions or as written, the rule is not covered, the report says at which input L4 answers and which condition raises there, and the exit status is 3 (from `examples/coverage-report/later-arm.l4`).
   Only the inputs that L4 tries are compared, the candidates listed under [Inputs that no condition reads](#inputs-that-no-condition-reads).
-  A condition that raises at an input that is not a candidate, or at a candidate left out because it went over the step bound, because a count was spent, or because the probe found a value in it heavy, is not seen, so a bucket in which the earlier arm holds can still be wrongly proved impossible, though L4 answers there, which is a known limit (legalese/l4-ide#1126).
-  L4's answer at a left-out input is worked out only where no input that L4 tries agrees with it, and where that answer, or a condition that the comparison needs, goes over the step bound, the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, under `--max-steps 300`).
+  A condition that raises at an input that is not a candidate, or at a candidate left out because it went over the step bound, because a count was spent, or because the probe found a value in it heavy, is not seen, so a bucket in which an earlier arm holds can still be wrongly proved impossible, though L4 answers there, which is a known limit (legalese/l4-ide#1126).
+  L4's answer at a left-out input is worked out where no input that L4 tries agrees with that left-out input, and where a condition that the comparison needs goes over the step bound.
+  Where L4's answer at a left-out input goes over the step bound, it is not known whether L4 answers there, so the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, under `--max-steps 300`).
+  Where a condition that the comparison needs goes over the step bound at a left-out input, the rule is not covered if L4 answers there or its answer goes over the bound too, and the input is passed over if L4 gives no answer there.
   An answer at a left-out input that is none, and takes more than 1000 steps to be none, is counted, and after 8 of them in one search the check stops and the rule is not covered.
   An answer that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
   With `--max-steps none` this check has no bound and no count either.

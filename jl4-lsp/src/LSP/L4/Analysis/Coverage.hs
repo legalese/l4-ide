@@ -587,8 +587,9 @@ data Entry = Entry
   , enRange  :: Maybe SrcRange
   , enParams :: [Text]
   , enUnread :: [Text]
-    -- ^ the inputs no cover point mentions: they are tried at one value, so
-    -- the answer can vary with them where the report shows one
+    -- ^ the inputs no cover point mentions: they are tried at the same
+    -- candidates as any other input, so no bucket depends on them and the
+    -- answer can vary with them where the report shows one
   , enResult :: Outcome
   }
 
