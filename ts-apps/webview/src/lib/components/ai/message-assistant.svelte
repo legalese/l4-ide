@@ -10,7 +10,7 @@
     RenderedToolCall,
   } from '$lib/stores/ai-chat.svelte'
   import { aiPrefs } from '$lib/stores/ai-prefs.svelte'
-  import { activityRow, omittedBlocks } from 'jl4-client-rpc'
+  import { activityRow, fileNameOf, omittedBlocks } from 'jl4-client-rpc'
 
   import type { Messenger } from 'vscode-messenger-webview'
 
@@ -478,12 +478,16 @@
                       change.action === 'edited'
                         ? onOpenFileDiff(change.callId)
                         : onOpenFile(change.callId)}
-                    title={change.action === 'edited'
-                      ? 'Open applied diff'
-                      : 'Open file'}>{change.path}</button
+                    title={`${change.path}\n${
+                      change.action === 'edited'
+                        ? 'Open applied diff'
+                        : 'Open file'
+                    }`}>{fileNameOf(change.path)}</button
                   >
                 {:else}
-                  <span class="review-path plain">{change.path}</span>
+                  <span class="review-path plain" title={change.path}
+                    >{fileNameOf(change.path)}</span
+                  >
                 {/if}
               </li>
             {/each}
