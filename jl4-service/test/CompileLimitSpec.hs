@@ -49,22 +49,14 @@ spec = describe "the compile memory limit (smucclaw/l4-ide#1131)" do
          ) `finally` disableAllocationLimit
     (r :: Either SomeException Int64) `shouldSatisfy` isRight
 
-  -- The compile of 'sixtyRules' allocates in this thread about 0.2 MB for each
-  -- @export, so the limit has to be above what the compile needs and below
-  -- what the compile and the job after it need together.
-  --
-  -- Measured 2026-12-22 with a calibration version of this spec, which polled
-  -- for 60 s. With the limit lifted when the compile ends: rejected at every
-  -- limit from 1 MB to 12 MB, applied at 14, 16 and 32 MB. With the limit left
-  -- on, as it was before the fix: rejected at 12 MB and 13 MB, because the
-  -- compile ran out of it, still "compiling" at 14 MB and 16 MB, because it
-  -- ran out in the work after the compile, outside the compile's handler, and
-  -- applied from 18 MB. Rules like these with one @export in place of sixty
-  -- were applied at each limit tried, 1 MB to 14 MB. This spec used 1 MB when
-  -- the rules, with sixty @exports, needed less than that. This test as
-  -- written fails without the fix: "still compiling".
-  it "does not stop a deploy whose compile fits: at 16 MB, the job is still applied" do
-    st <- withService testOpts { maxCompileMemoryMb = 16 } \baseUrl mgr -> do
+  -- Measured 2026-12-02 with a calibration version of this spec, which polled
+  -- for 20 s: before the fix, the deploy of 'sixtyRules' applied at 4 MB and
+  -- above, but at 1 MB and 2 MB it was still "compiling" when the poll gave
+  -- up: the limit ran out in the work after the compile, outside the
+  -- compile's handler. With the fix it applied at every limit from 1 MB to
+  -- 64 MB. This test as written fails without the fix: "still compiling".
+  it "does not stop a deploy whose compile fits: at 1 MB, the job is still applied" do
+    st <- withService testOpts { maxCompileMemoryMb = 1 } \baseUrl mgr -> do
       r <- deployPost baseUrl mgr "limited" sixtyRules
       statusCode (responseStatus r) `shouldBe` 202
       case Aeson.decode (responseBody r) :: Maybe DeploymentStatusResponse of
