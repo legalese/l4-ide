@@ -361,10 +361,41 @@ data ReadSites = MkReadSites
   , rsDatedOpen  :: !(Set SrcRange)
     -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
     -- operand is not a literal number, which may be a date
+  , rsAmbiguous  :: !(Set Unique)
+    -- ^ the top-level terms (rules, constants, constructors, fields: not
+    -- types, not inputs or locals) of the module and of the modules it imports
+    -- that another is spelled like (two sections each with a rule of one
+    -- name): the printed residual cannot tell them apart, so the state key says
+    -- which (legalese/l4-ide#1167)
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
   }
+
+-- | What a module defines at its top level that a residual can print in place
+-- of another: rules with their @AKA@ names, constants, constructors and fields,
+-- in every section. The inputs and locals of a rule are not among them (a local
+-- in a residual is bound by the run and the key holds what it is bound to), and
+-- neither are the names of types, which a residual does not print as a term: a
+-- record type and its constructor are spelled alike without being confused
+-- (legalese/l4-ide#1167).
+topTermNames :: Module Resolved -> [Resolved]
+topTermNames (MkModule _ _ section) = inSection section
+  where
+    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
+    inDecl = \ case
+      Decide _ (MkDecide _ _ (MkAppForm _ name _ aka) _) -> name : aliases aka
+      Assume _ (MkAssume _ _ (MkAppForm _ name _ aka) _ _) -> name : aliases aka
+      Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
+      Section _ s -> inSection s
+      _ -> []
+    -- a rule's @AKA@ names are names of it too, and a residual prints the one
+    -- the call was written with
+    aliases = maybe [] \ (MkAka _ names) -> names
+    inType = \ case
+      RecordDecl _ con fields -> maybeToList con <> [ n | MkTypedName _ n _ _ _ <- fields ]
+      EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
+      _ -> []
 
 -- | The read sites of the module explored and of the modules it imports.
 -- A ledger-reading constant is keyed by its kept answer wherever it is
@@ -389,9 +420,12 @@ readSitesOf main imported = MkReadSites
       [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
+  , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
+    spelt = Map.fromListWith Set.union
+      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor
@@ -986,8 +1020,18 @@ stateKey ex pos = do
   -- a breached position still holds what it waits on, and what those obligations
   -- go on to do
   pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
-    raw -> snd <$> reifyResidual pos.posReplayScope
-      (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+    raw -> do
+      (_, parts') <- reifyResidual pos.posReplayScope
+        (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+      -- the waiting line prints who, the action's pattern and when, and nothing
+      -- of what the obligation goes on to do, nor of the guard its action is
+      -- provided on (legalese/l4-ide#1168). They are printed as written: what
+      -- the names in them stand for is in 'parts'', and a local the replay
+      -- worked out in one position and not in the other would otherwise make
+      -- two states of two positions that mean the same
+      let continuation =
+            [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
+      pure (parts' <> continuation)
   (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
@@ -1017,7 +1061,7 @@ stateKey ex pos = do
       ValQuantified{} -> contract
       _               -> do
         (t, literal) <- valueText v
-        pure (t, literal, [ RootValue v | not literal ])
+        pure (t, literal, [ RootValue v ])
       where
         contract = pure (prettyLayout v, True, [RootValue v])
 
@@ -1028,6 +1072,7 @@ keyMeanings ex pos = meanings scope
   where
     scope = MkScope
       { scTopLevel = pos.posReplayScope
+      , scAmbiguous = ex.exSites.rsAmbiguous
       , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
 
 -- | The state key as text: two positions with the same text are one state.
@@ -1179,13 +1224,15 @@ reifyResidual scope = \ case
   ValQuantified env d -> first (ValQuantified env) <$> inside env d
   other -> pure (other, [])
   where
+    -- the names of the expression as written, not as read back: a number a
+    -- name stands for is read back through a Double (legalese/l4-ide#1169)
     expr env e = do
       e' <- reifyLocals scope env e
-      pure (e', [RootExpr env e'])
+      pure (e', [RootExpr env e])
     inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
-      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
+      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x))
     side env = \ case
       Left e  -> first Left <$> expr env e
       Right x -> first Right <$> reifyResidual scope x
@@ -1231,13 +1278,15 @@ projectLedger sites store = do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
             marked = if skipped store prov then stamped <> " (dropped)" else stamped
-        pure (marked, ok, [ RootValue v | not ok ])
+        -- every value is held as the evaluator holds it, and not only as it
+        -- prints: a number with no finite decimal prints through a Double
+        pure (marked, ok, [ RootValue v ])
       pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = [ t | (t, _, _) <- texts ]}
-                  , [ ps | (_, False, ps) <- texts ] ))
+                  , (length [ () | (_, False, _) <- texts ], concat [ ps | (_, _, ps) <- texts ]) ))
   pure ( [ c | Right (c, _) <- kept ]
        , [ d | Left d <- kept ]
-       , sum [ length ps | Right (_, ps) <- kept ]
-       , concat [ concat ps | Right (_, ps) <- kept ] )
+       , sum [ n | Right (_, (n, _)) <- kept ]
+       , concat [ ps | Right (_, (_, ps)) <- kept ] )
   where
     lastOf xs = case reverse xs of
       (x : _) -> [x]
