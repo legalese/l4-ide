@@ -229,16 +229,19 @@ data TypeCheckResult = TypeCheckResult
     -- no typecheck is not in it; 'importsOk' is what records one.
   , importsOk :: Bool
   -- ^ Every module this one imports, transitively, was found and typechecks.
-  -- 'success' doesn't depend on it: a module checks against what its imports
-  -- did provide.
+  -- An @IMPORT@ that finds no module counts against it, in this module or in
+  -- one it imports, so that the @IMPORT@ of a module with one says that it
+  -- imports a module with errors. 'success' doesn't depend on it: a module
+  -- checks against what its imports did provide.
   , importsEvaluable :: Bool
   -- ^ Whether the imports leave this module evaluable ('evaluable'): every
   -- module it imports, transitively, was found, typechecks, and is not in a
   -- ring of imports. An @IMPORT@ that finds no module does not count, in this
   -- module or in one it imports: 'GetImports' leaves it out of its result, and
   -- it has an error of its own (@import/module-not-found@). Computed as
-  -- 'importsOk' is, so a module that imports itself counts in neither; the REPL
-  -- and 'evaluable' ask it by this name.
+  -- 'importsOk' is, from the imports 'GetImports' returns, so a module that
+  -- imports itself counts in neither; the REPL and 'evaluable' ask it by this
+  -- name.
   , mixfixRegistry :: TypeCheck.MixfixRegistry
   , sectionPaths :: TypeCheck.SectionPaths
     -- ^ Where each binding this module can see was defined, section-wise,
@@ -1843,6 +1846,9 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
     _            <- use GetImportEdges uri
     parsed       <- use_ GetParsedAst uri
     importResults <- use_ GetTypeCheckDependencies uri
+    -- An IMPORT that finds no module is left out of 'importResults'
+    -- ('GetImports'), and is no module this one imports that was found.
+    unfound      <- unresolvedImports uri
     onRing       <- onImportRing uri
     -- An import with no typecheck is usually in a ring of imports. Find it, so
     -- the message can name the files instead of the engine's rule names.
@@ -1956,7 +1962,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         , scopeMap = result.scopeMap
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
-        , importsOk = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+        , importsOk = null unfound && all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
         , importsEvaluable = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
