@@ -1650,6 +1650,10 @@ tiesOf inRange fixeds sums = nubOrd [ x | f <- fixeds, y <- sums, let x = f - y,
 -- and which of several such it is), with an instant it holds.
 data Held = MkHeld
   { heldNorm :: !LiveNorm
+  , heldIx   :: !Int
+    -- ^ the obligation's place among the position's live obligations
+    -- ('obligationsOf'): what tells the act's own obligation from a second
+    -- use of its rule, which 'sameNorm' does not
   , heldNth  :: !Int
   , heldKind :: !HeldKind
   , heldAt   :: !Rational
@@ -1657,6 +1661,19 @@ data Held = MkHeld
 
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
+
+-- | The thresholds a position holds without one obligation's (its place @ix@,
+-- its rendering @own@), numbered as its successors number theirs: 'heldNth'
+-- counts every live obligation before it that renders alike, and the one left
+-- out is no longer among them, so a later one that renders as it does is one
+-- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
+-- and @heldNth 0@ in every successor, so it is never found to be "left where it
+-- was". It is taken from the number 'thresholdsOf' gave and not counted again
+-- here, because that counts obligations that hold no threshold too.
+withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
+withoutObligation ix own held =
+  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
+  | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1683,7 +1700,7 @@ thresholdsOf ex pos = do
   let norms = [ renderLive pos.posContext raw | (raw, _) <- deadlines ]
       nth i n = length [ () | n' <- take i norms, sameNorm n' n ]
   pure
-    [ MkHeld {heldNorm = n, heldNth = nth i n, heldKind = kind, heldAt = at}
+    [ MkHeld {heldNorm = n, heldIx = i, heldNth = nth i n, heldKind = kind, heldAt = at}
     | (i, n, (_, due), open) <- zip4' [0 :: Int ..] norms deadlines (openings <> repeat Nothing)
     , (kind, Just (Right at)) <- [(HeldDeadline, due), (HeldOpening, open)] ]
   where
@@ -2589,7 +2606,13 @@ windowOf ex node pos label ownIx lives own = do
         _              -> Nothing
     , wnFixed = [ d | (_, Just (Right d)) <- others ] <> opens
     , wnOtherOpens = filter (> c) opens
-    , wnHeld = held
+    -- what the position holds, without the act's own obligation: the act
+    -- discharges it, and a second use of its rule that the act arms at the same
+    -- place and instant is not the same deadline left where it was
+    -- (legalese/l4-ide#1194)
+    , wnHeld = case drop ownIx lives of
+        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
+        [] -> [ h | h <- held, h.heldIx /= ownIx ]
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a
