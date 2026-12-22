@@ -190,6 +190,21 @@ spec = describe "Interview" $ do
     reply "askbrokenbenefits" "\"sixty-five\"" `shouldReturn` Left importsHaveErrors
     reply "asksoundbenefits" "65" `shouldReturn` Right (Just (Aeson.Bool True))
 
+  -- A field of a record that takes a type is asked, and its answer read, by the
+  -- type the input gives, and not by the parameter the field is declared with.
+  it "asks a field of a record that takes a type by the type it is given" $ do
+    (_, tc, cfg, env) <- checkSourceEvaluated [] "ask-sealed" $ T.unlines
+      [ "DECLARE Sealed OF a HAS content IS AN a"
+      , ""
+      , "GIVEN `the letter` IS A Sealed OF DATE"
+      , "GIVETH A NUMBER"
+      , "`the year of the letter` MEANS DATE_YEAR (`the letter`'s content)"
+      ]
+    let ask' values = either (fail . T.unpack) pure =<< Ask.askRule (askSourceOf cfg env tc) "`the year of the letter`" (obj values) Map.empty
+    asked <- ask' "{}"
+    (fmap shown asked.next, typeOf =<< asked.next) `shouldBe` (Just "the letter / content", Just Ask.AskDate)
+    (.result) <$> ask' "{\"the letter\": {\"content\": \"2020-01-15\"}}" `shouldReturn` Just (Aeson.Number 2020)
+
   -- A rule that works out a value has no decision graph. It is worked out
   -- with what is given; while evaluation stops at an input not given, the
   -- query plan of the rule drawn as "is the value worked out" says which
