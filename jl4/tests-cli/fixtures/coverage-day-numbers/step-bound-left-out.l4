@@ -1,0 +1,8 @@
+-- A witness whose answer takes more steps than the bound is left out of its bucket, which stays witnessed by the others.
+-- The condition `n EQUALS 0` is cheap at every input, so -1, 0 and 1 (the number the rule mentions and one either side of it) are
+-- all tried, but the answer at -1 never ends, and goes over the 3000 steps that the test allows. The bucket where `n` is not 0
+-- is witnessed by 1 alone, and says nothing about -1; it is not undecided, and the input left out is not counted as not tried.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS
+  IF n EQUALS 0 THEN 0 ELSE `count down` (n MINUS 1)

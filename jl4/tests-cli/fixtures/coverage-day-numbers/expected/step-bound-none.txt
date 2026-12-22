@@ -1,0 +1,48 @@
+l4 coverage: tests-cli/fixtures/coverage-day-numbers/step-bound-drop.l4
+
+Decision `month and amount`  (step-bound-drop.l4:9:1-14:22)
+  Inputs: m, x
+  Cover points (2):
+    c0  (Date OF 1, m, 1) AT LEAST (Date OF 1, 13, 1)  step-bound-drop.l4:13:7-14:6
+    c1  x AT LEAST 3000                                step-bound-drop.l4:14:7-22
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          m = 0, x = 0 gives FALSE
+          m = 1, x = 0 gives FALSE
+          m = 2, x = 0 gives FALSE
+          m = 12, x = 0 gives FALSE
+          m = 0, x = 1 gives FALSE
+          m = 1, x = 1 gives FALSE
+          m = 2, x = 1 gives FALSE
+          m = 12, x = 1 gives FALSE
+    F  T    witnessed by 8 inputs; L4 answers FALSE
+          m = 0, x = 3000 gives FALSE
+          m = 1, x = 3000 gives FALSE
+          m = 2, x = 3000 gives FALSE
+          m = 12, x = 3000 gives FALSE
+          m = 0, x = 3001 gives FALSE
+          m = 1, x = 3001 gives FALSE
+          m = 2, x = 3001 gives FALSE
+          m = 12, x = 3001 gives FALSE
+    T  F    witnessed by 8 inputs; L4 answers FALSE
+          m = 13, x = 0 gives FALSE
+          m = 14, x = 0 gives FALSE
+          m = 3000, x = 0 gives FALSE
+          m = 2999, x = 0 gives FALSE
+          m = 3001, x = 0 gives FALSE
+          m = 13, x = 1 gives FALSE
+          m = 14, x = 1 gives FALSE
+          m = 3000, x = 1 gives FALSE
+    T  T    witnessed by 8 inputs; L4 answers TRUE
+          m = 13, x = 3000 gives TRUE
+          m = 14, x = 3000 gives TRUE
+          m = 3000, x = 3000 gives TRUE
+          m = 2999, x = 3000 gives TRUE
+          m = 3001, x = 3000 gives TRUE
+          m = 13, x = 3001 gives TRUE
+          m = 14, x = 3001 gives TRUE
+          m = 3000, x = 3001 gives TRUE
+
+Coverage: 1 decision covered (2 cover points, 4 buckets); 4 witnessed by 32 inputs, at most 8 per bucket; 0 proved impossible; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

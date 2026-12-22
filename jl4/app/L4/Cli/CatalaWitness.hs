@@ -55,6 +55,8 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
     , ceFallbackOnUndecided = True
     -- a witness date is written DATE_FROM_DMY, which the Catala lowering does not read
     , ceReadDates = False
+    -- the gate's evaluations go under the evaluator's own limits, as they always have
+    , ceStepBound = Nothing
     }
   coverTargetOf lt = CoverTarget
     { ctName = lt.ltName, ctDecide = lt.ltDecl, ctParams = lt.ltParams
@@ -73,7 +75,7 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
           [ WitnessRow
               { wrAssignment = b.bkAssignment, wrArgs = r.rowArgs, wrArgsText = r.rowArgsText
               , wrExpected = fst r.rowAnswer, wrHuman = snd r.rowAnswer, wrFromSolver = r.rowFromSolver }
-          | b <- c.cvBuckets, Witnessed rows <- [b.bkStatus], r <- rows ]
+          | b <- c.cvBuckets, Witnessed rows _ <- [b.bkStatus], r <- rows ]
       , wgImpossible = [ b.bkAssignment | b <- c.cvBuckets, Impossible <- [b.bkStatus] ]
       , wgAtomText = map (.cpText) c.cvPoints
       , wgRungNote = case c.cvLevel of
