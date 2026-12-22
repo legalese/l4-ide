@@ -49,6 +49,11 @@ GIVETH A DEONTIC Party Action
   A `MUST NOT` (or `SHANT`) is not warned about, because its `LEST` follows the forbidden act, deadline or not.
   Under [`EVERY`](EVERY.md), a `WITHIN` on the `ONCE` or `UPON EACH` line is a deadline too.
 - L4 finds that a deadline has passed when it reads an event, or a `WAITUNTIL` (see [EVENT](EVENT.md)), with a later time. That event only shows that time has moved on: it is offered in turn to the rule that follows, so a late payment that is the first thing recorded can still discharge the `LEST` reparation it was written for.
+- An event exactly at the deadline is in time.
+- When one event is past several windows in a chain, a first chance, a second, a third, it is offered to each in turn until it reaches the first whose window is still open, and that is the rule it performs or fails.
+- A rule that names itself after `LEST`, or a prohibition that names itself after `HENCE`, with a window that is never open, `WITHIN 0` or a negative `WITHIN`, never reaches an open window.
+  L4 stops it with an error that begins "A chain of HENCE or LEST continuations has stalled" and gives the time of the event, not the name of the rule.
+- A rule whose `WITHIN` computes below zero was past its deadline when it became active. It fails at that moment, not before it existed, and the rule that follows counts from there.
 
 ### Anchoring a deadline with OF
 

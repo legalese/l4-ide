@@ -510,6 +510,13 @@ breachTraceFixture, breachInputsFixture :: FilePath
 breachTraceFixture  = fixtureDir </> "breach-trace.l4"
 breachInputsFixture = fixtureDir </> "breach-inputs.json"
 
+batchRuleOperandsFixture :: FilePath
+batchRuleOperandsFixture = fixtureDir </> "batch-rule-operands.l4"
+
+batchActionArgsFixture, batchActionArgsInputs :: FilePath
+batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
+batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
+
 batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson :: FilePath
 batchEligFixture = fixtureDir </> "batch-elig.l4"
 batchDataJson    = fixtureDir </> "batch-data.json"
@@ -1406,6 +1413,7 @@ coreFixtures =
   [ cleanFixture, evalFixture, errorFixture, garbageFixture
   , evalCrashFixture, runEvalTraceFixture, runEvalTraceImporterFixture
   , breachTraceFixture, breachInputsFixture
+  , batchRuleOperandsFixture, batchActionArgsFixture, batchActionArgsInputs
   , batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson
   , batchCodeFixture, batchExponentCsv, batchMaybeFixture, batchMaybeBadJson, batchMaybeTextJson
   , batchIgnoredAnnotation, batchIgnoredAnnotationOnly, batchIgnoredAnnotationJson
@@ -4750,6 +4758,49 @@ spec bin = do
       sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
 
   describe "l4 batch" $ do
+    -- A rule in an expression prints on one line, so each break its operands
+    -- need has to be a hard one: a soft one collapses and jams their tokens.
+    it "reads back a rule whose clauses hold WITH, WHERE, BRANCH and LET" $ do
+      Output code sout serr <- runL4 bin ["batch", batchRuleOperandsFixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      unless ("\"status\":\"success\"" `isInfixOf` sout) $
+        expectationFailure (sout ++ "\n--- stderr ---\n" ++ serr)
+
+    -- A rule prints on one line, where an argument of its action that has parts
+    -- of its own reads as one with the arguments after it: `transfer (EXACTLY
+    -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
+    -- takes `100 recipient`. Every row then failed, whatever the exported
+    -- function was, though the file runs under `l4 run`. That each of the
+    -- file's #TRACEs gives the answer it has in the file once printed is held
+    -- in jl4-core-test (PrintRoundtripSpec).
+    it "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last" $ do
+      Output code sout serr <- runL4 bin ["batch", batchActionArgsFixture, "--inputs", batchActionArgsInputs]
+      let said = sout ++ "\n--- stderr ---\n" ++ serr
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ said)
+      objField row "status" `shouldBe` Just (String "success")
+      -- the exported function's answer is the row's last result: the file's
+      -- #TRACEs, which a row runs too, come before it
+      let results = case objField row "output" of
+            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
+            _ -> []
+      (take 1 (reverse results) :: [Value]) `shouldBe` [Number 4]
+
+    -- Batch prints a module and parses it again per row, so this is a round trip
+    -- of every rule in that file: rules under HENCE and LEST, in brackets, and
+    -- several events. That each #TRACE gives the verdict `l4 run` gives once
+    -- printed is held in jl4-core-test (PrintRoundtripSpec).
+    it "reads back every rule of the deontic breach fixture" $ do
+      let fixture = "examples/ok/deontic-breach-semantics.l4"
+      Output code sout serr <- runL4 bin ["batch", fixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ sout ++ "\n" ++ serr)
+      objField row "status" `shouldBe` Just (String "success")
+
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
     -- row, so the printer is on the correctness path here, not a cosmetic one.
     --

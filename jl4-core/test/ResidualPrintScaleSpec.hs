@@ -14,7 +14,7 @@
 -- column an @AND@ or @OR@ stands at inside a list, a constructor or a record.
 --
 -- See 'L4.Print.prettyResidualObligation'. Not covered: a list of obligations
--- that each hold an obligation in their HENCE or LEST.
+-- that each hold a part on lines of their own (a BRANCH in the HENCE, say).
 module ResidualPrintScaleSpec (spec) where
 
 -- The sync of main into unstable of 2026-12-19 (legalese/l4-ide#1121, D9)
@@ -24,11 +24,14 @@ module ResidualPrintScaleSpec (spec) where
 -- on unstable's printer, the size checks among them, run. One size check is
 -- pending for a defect of unstable's printer (see 'quadraticHere').
 
+import Control.Exception (evaluate)
 import Control.Monad (unless, when)
 import Data.Foldable (for_)
+import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import System.Mem (getAllocationCounter, setAllocationCounter)
 import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
@@ -64,6 +67,20 @@ spec = describe "the result of many obligations" $ do
         printed <- printedResultOf (source 128)
         for_ parties $ \party ->
           (party, Text.count party printed) `shouldBe` (party, 128)
+
+  -- The text of a chain is linear in its length, and laying it out can still
+  -- take the square of it: with an align in each link, 128 links allocated 29 MB
+  -- and 512 allocated 439 MB, a factor of 15 where a linear layout gives 4.
+  for_ [("RAND", rand), ("ROR", ror)] $ \(op, joinedBy) ->
+    it ("lays out a chain of obligations joined by " <> op <> " in an allocation that grows with its length") $ do
+      let rule = "PARTY Alice MUST act WITHIN 5 HENCE PARTY Bob MUST pay WITHIN 3"
+      a128 <- layoutAllocation (joinedBy rule 128)
+      a512 <- layoutAllocation (joinedBy rule 512)
+      unless (a512 < 8 * a128) $
+        expectationFailure $
+          "laying out the result allocates " <> show a128 <> " bytes at 128 copies and "
+            <> show a512 <> " at 512; growing with the number of copies, 512 would be under "
+            <> show (8 * a128) <> "."
 
   -- One line has no column to keep.
   it "is on one line when no part of an obligation breaks a line" $ do
@@ -120,6 +137,157 @@ spec = describe "the result of many obligations" $ do
         [ "PARTY Alice MUST act PROVIDED ((PARTY Alice DOES act AT 1) EQUALS (PARTY Alice DOES act AT 1)) WITHIN 5" ]
         `shouldReturn` Text.words "PARTY Alice MUST act PROVIDED (PARTY Alice DOES act AT 1) EQUALS (PARTY Alice DOES act AT 1) WITHIN 4 HENCE FULFILLED"
 
+  -- A rule has no closing token, so on one line a bare rule under a HENCE takes
+  -- the LEST that follows for its own. The brackets keep that LEST the outer
+  -- rule's.
+  describe "a rule under the HENCE and the LEST of an obligation" $
+    it "is in brackets, so that the LEST is the outer rule's" $
+      wordsOfResult
+        [ "PARTY Alice MUST act WITHIN 5"
+        , "HENCE (PARTY Bob MUST pay WITHIN 3)"
+        , "LEST (PARTY Bob MUST act WITHIN 9)"
+        ]
+        `shouldReturn` Text.words "PARTY Alice MUST act WITHIN 4 HENCE (PARTY Bob MUST pay WITHIN 3) LEST (PARTY Bob MUST act WITHIN 9)"
+
+  -- An IF, a BREACH and a RAND under the HENCE have a tail that the LEST after
+  -- them could join, as a rule has: they are in brackets too.
+  describe "an IF, a BREACH or a RAND under the HENCE of an obligation with a LEST" $ do
+    let under hence = wordsOfResult
+          [ "PARTY Alice MUST act WITHIN 5"
+          , "HENCE " <> hence
+          , "LEST (PARTY Bob MUST act WITHIN 9)"
+          ]
+        outer hence = Text.words ("PARTY Alice MUST act WITHIN 4 HENCE " <> hence <> " LEST (PARTY Bob MUST act WITHIN 9)")
+    it "brackets an IF" $
+      under "(IF TRUE THEN PARTY Bob MUST pay WITHIN 3 ELSE FULFILLED)"
+        `shouldReturn` outer "(IF TRUE THEN (PARTY Bob MUST pay WITHIN 3) ELSE FULFILLED)"
+    it "brackets a BREACH" $
+      under "(BREACH BY Bob BECAUSE \"late\")"
+        `shouldReturn` outer "(BREACH BY Bob BECAUSE \"late\")"
+    it "brackets a RAND" $
+      under "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
+        `shouldReturn` outer "((PARTY Bob MUST pay WITHIN 3) RAND (PARTY Bob MUST act WITHIN 9))"
+
+  -- A LEST after a WHERE or a BRANCH, which stand on lines of their own, is read
+  -- as a clause of the last rule inside it, so a HENCE that a LEST follows is in
+  -- brackets whatever it is.
+  describe "a WHERE or a BRANCH under the HENCE of an obligation with a LEST" $ do
+    let withLest hence = wordsOfResult (["PARTY Alice MUST act WITHIN 5"] <> hence <> ["LEST (PARTY Bob MUST act WITHIN 9)"])
+        outerWords hence = Text.words ("PARTY Alice MUST act WITHIN 4 HENCE " <> hence <> " LEST (PARTY Bob MUST act WITHIN 9)")
+    it "brackets a WHERE" $
+      withLest ["HENCE (z WHERE z MEANS PARTY Bob MUST pay WITHIN 3)"]
+        `shouldReturn` outerWords "( z WHERE DECIDE z IS PARTY Bob MUST pay WITHIN 3)"
+    it "brackets a WHERE that defines a function" $
+      withLest
+        [ "HENCE (`pick` 1"
+        , "  WHERE"
+        , "    GIVEN n IS A NUMBER"
+        , "    GIVETH A DEONTIC Person Action"
+        , "    `pick` n MEANS PARTY Bob MUST pay WITHIN n)"
+        ]
+        `shouldReturn` outerWords "( pick OF 1 WHERE GIVEN n IS NUMBER GIVETH DEONTIC OF Person, Action DECIDE pick n IS PARTY Bob MUST pay WITHIN n)"
+    it "brackets a BRANCH whose last arm is a rule" $
+      withLest
+        [ "HENCE (BRANCH"
+        , "        IF TRUE THEN FULFILLED"
+        , "        OTHERWISE PARTY Bob MUST pay WITHIN 3)"
+        ]
+        `shouldReturn` outerWords "(BRANCH IF TRUE THEN FULFILLED OTHERWISE PARTY Bob MUST pay WITHIN 3)"
+
+  -- An AND or OR after an obligation is read as part of the obligation's last
+  -- clause, a name like FULFILLED included: `HENCE FULFILLED AND PARTY Bob ...`
+  -- reads as `HENCE (FULFILLED RAND (PARTY Bob ...))`. Every obligation that an
+  -- AND or OR follows is in brackets, and so is an AND or an OR of the other
+  -- kind, on either side.
+  describe "an AND or an OR of obligations" $ do
+    let rules =
+          [ ("pen", "PARTY Carol MUST fix WITHIN 20")
+          , ("a", "PARTY Alice MUST act WITHIN 5")
+          , ("aL", "PARTY Alice MUST act WITHIN 5 LEST `pen`")
+          , ("aB", "PARTY Alice MUST act WITHIN 5 LEST BREACH")
+          , ("aR", "PARTY Alice MUST act WITHIN 5 LEST (PARTY Carol MUST fix WITHIN 7)")
+          , ("b", "PARTY Bob MUST pay WITHIN 9")
+          , ("c", "PARTY Carol MUST fix WITHIN 4")
+          ]
+        residual expr = Text.words <$> residualOf (rules <> [("x", expr)]) "x"
+        alice = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED"
+        bob = "PARTY Bob MUST pay WITHIN 9 HENCE FULFILLED"
+        carol = "PARTY Carol MUST fix WITHIN 4 HENCE FULFILLED"
+        aliceLest = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST (PARTY Carol MUST fix WITHIN 7)"
+    itOnMain "brackets the first when it ends in a name" $
+      residual "`a` RAND `b`" `shouldReturn` Text.words ("(" <> alice <> ") AND " <> bob)
+    itOnMain "brackets the first of an OR" $
+      residual "`a` ROR `b`" `shouldReturn` Text.words ("(" <> alice <> ") OR " <> bob)
+    itOnMain "brackets the first when it ends in a LEST that is a name" $
+      residual "`aL` RAND `b`" `shouldReturn`
+        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST pen) AND " <> bob)
+    itOnMain "brackets the first when it ends in a LEST that is a BREACH" $
+      residual "`aB` RAND `b`" `shouldReturn`
+        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST BREACH) AND " <> bob)
+    itOnMain "brackets the first when it ends in a rule" $
+      residual "`aR` RAND `b`" `shouldReturn` Text.words ("(" <> aliceLest <> ") AND " <> bob)
+    itOnMain "brackets each of three in a chain, and not the last" $
+      residual "(`a` RAND `b`) RAND `c`" `shouldReturn`
+        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
+    itOnMain "brackets the same three when the chain nests on the right" $
+      residual "`a` RAND (`b` RAND `c`)" `shouldReturn`
+        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
+    -- An AND inside an OR, and an OR inside an AND, in brackets, whichever side.
+    itOnMain "brackets an OR inside an AND on the left" $
+      residual "(`b` ROR `c`) RAND `aR`" `shouldReturn`
+        Text.words ("((" <> bob <> ") OR " <> carol <> ") AND " <> aliceLest)
+    itOnMain "brackets an OR inside an AND on the right" $
+      residual "`b` RAND (`c` ROR `aR`)" `shouldReturn`
+        Text.words ("(" <> bob <> ") AND ((" <> carol <> ") OR " <> aliceLest <> ")")
+    itOnMain "brackets an OR that begins with a rule's LEST, inside an AND" $
+      residual "(`aR` ROR `b`) RAND `c`" `shouldReturn`
+        Text.words ("((" <> aliceLest <> ") OR " <> bob <> ") AND " <> carol)
+    itOnMain "brackets an AND inside an OR on the left" $
+      residual "(`b` RAND `c`) ROR `aR`" `shouldReturn`
+        Text.words ("((" <> bob <> ") AND " <> carol <> ") OR " <> aliceLest)
+    itOnMain "brackets an AND inside an OR on the right" $
+      residual "`b` ROR (`c` RAND `aR`)" `shouldReturn`
+        Text.words ("(" <> bob <> ") OR ((" <> carol <> ") AND " <> aliceLest <> ")")
+
+  -- In a list a comma follows the obligation, and the branches of a CONSIDER under
+  -- its HENCE take it for their separator: the CONSIDER is in brackets.
+  describe "a list of obligations whose HENCE is a CONSIDER" $
+    it "has the CONSIDER in brackets" $ do
+      printed <- resultOf
+        [ ("x", "PARTY Alice MUST act WITHIN 5 HENCE (CONSIDER TRUE WHEN TRUE THEN FULFILLED, WHEN FALSE THEN PARTY Bob MUST pay WITHIN 3)") ]
+        [ "#EVAL LIST (EVALTRACE `x` 0 (LIST)), (EVALTRACE `x` 0 (LIST))" ]
+      let item = "PARTY Alice MUST act WITHIN 5 HENCE (CONSIDER TRUE WHEN TRUE THEN FULFILLED WHEN FALSE THEN PARTY Bob MUST pay WITHIN 3)"
+      Text.words printed `shouldBe` Text.words ("LIST " <> item <> ", " <> item)
+
+  -- A result that was not traced still holds its operands as expressions. An AND
+  -- inside an OR, or an OR inside an AND, is in brackets there too, the last
+  -- operand included: the parser binds RAND tighter than ROR, so `c AND a OR b`
+  -- reads as `(c RAND a) ROR b`.
+  describe "an AND or an OR of rules that was not traced" $ do
+    let rules =
+          [ ("a", "PARTY Alice MUST act WITHIN 5")
+          , ("b", "PARTY Bob MUST pay WITHIN 9")
+          , ("c", "PARTY Carol MUST fix WITHIN 4")
+          ]
+        untraced expr = Text.words <$> untracedOf (rules <> [("x", expr)]) "x"
+    itOnMain "brackets an OR inside an AND, in the last place" $
+      untraced "`c` RAND (`a` ROR `b`)" `shouldReturn` Text.words "c AND (a ROR b)"
+    itOnMain "brackets an AND inside an OR, in the last place" $
+      untraced "`c` ROR (`a` RAND `b`)" `shouldReturn` Text.words "c OR (a RAND b)"
+    itOnMain "brackets an OR inside an AND, in the first place" $
+      untraced "(`a` ROR `b`) RAND `c`" `shouldReturn` Text.words "(a ROR b) AND c"
+    itOnMain "does not bracket an AND in an AND, which is one chain" $
+      untraced "`c` RAND (`a` RAND `b`)" `shouldReturn` Text.words "c AND a RAND b"
+    it "reads back as the contract that was meant" $ do
+      let meantExpr = "`c` RAND (`a` ROR `b`)"
+          swap w = case w of "AND" -> "RAND"; "OR" -> "ROR"; _ -> w
+      printed <- untracedOf (rules <> [("x", meantExpr)]) "x"
+      meant <- tracedOf (rules <> [("x", meantExpr)]) "x"
+      back <- tracedOf (rules <> [("x", Text.unwords (map swap (Text.words printed)))]) "x"
+      -- the meant contract is breached, and the text read back is the same contract
+      meant `shouldSatisfy` ("DEONTIC BREACHED" `Text.isPrefixOf`)
+      back `shouldBe` meant
+
   linesSpec
 
 -- | Values that print on lines, or with a line break inside a string, wherever
@@ -173,7 +341,10 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "`r` MEANS PARTY (Person \"Al\\nice\") MUST act WITHIN 5"
       , ""
       , "GIVETH A DEONTIC Person Action"
-      , "`r2` MEANS `r` RAND `r`"
+      , "`s` MEANS PARTY (Person \"Al\\nice\") MUST act WITHIN 5"
+      , ""
+      , "GIVETH A DEONTIC Person Action"
+      , "`r2` MEANS `r` RAND `s`"
       , ""
       , "#TRACE `r2` AT 0 WITH"
       , "  WAITUNTIL 1"
@@ -261,10 +432,27 @@ linesSpec = describe "a value with line breaks of its own" $ do
     itOnMain "stands under its first operand, at the top of a result" $
       andColumns first (leaseModule "#EVAL EVALTRACE `both` 0 (LIST)")
         >>= (\(c, a, o) -> (a, o) `shouldBe` (c, c))
+
+  -- The same lease with the receipt as a rule under the HENCE, which prints on
+  -- one line, holds no line break: the whole result is on one line, with its AND
+  -- inline. The rule under the HENCE is in brackets, and so is the rent, which
+  -- ends in it.
+  itOnMain "puts a lease on one line, with its AND inline, when no part of it holds a line break" $ do
+    printed <- printedResultOf (leaseWith "PARTY Landlord MUST `issue a receipt` WITHIN 3" "#EVAL EVALTRACE `both` 0 (LIST)")
+    length (Text.lines printed) `shouldBe` 1
+    Text.words printed `shouldBe` Text.words
+      "(PARTY Tenant MUST `pay rent` WITHIN 7 HENCE (PARTY Landlord MUST `issue a receipt` WITHIN 3)) \
+      \AND PARTY Landlord MUST `repair the boiler` WITHIN 14 HENCE FULFILLED"
   where
     -- A rent whose payment is followed by a receipt, and some repairs, joined
-    -- by RAND; the directive is the given line.
-    leaseModule directive = Text.unlines
+    -- by RAND; the directive is the given line. The receipt is the arm of a
+    -- BRANCH, which is laid out on lines of its own: a rule inside an expression
+    -- prints on one line, so without it the rent would hold no line break and
+    -- the AND would not stand on a line of its own.
+    leaseModule = leaseWith "BRANCH IF TRUE THEN PARTY Landlord MUST `issue a receipt` WITHIN 3 OTHERWISE FULFILLED"
+
+    -- The same lease, with the given expression under the rent's HENCE.
+    leaseWith hence directive = Text.unlines
       [ "DECLARE Party IS ONE OF Tenant, Landlord"
       , "DECLARE Duty IS ONE OF"
       , "  `pay rent`"
@@ -277,7 +465,7 @@ linesSpec = describe "a value with line breaks of its own" $ do
       , "GIVETH A DEONTIC Party Duty"
       , "`rent` MEANS"
       , "  PARTY Tenant MUST `pay rent` WITHIN 7"
-      , "  HENCE PARTY Landlord MUST `issue a receipt` WITHIN 3"
+      , "  HENCE " <> hence
       , ""
       , "GIVETH A DEONTIC Party Duty"
       , "`repairs` MEANS PARTY Landlord MUST `repair the boiler` WITHIN 14"
@@ -378,48 +566,105 @@ wordsOfResult rule = Text.words <$> printedResultOf (Text.unlines $
   , "  WAITUNTIL 1"
   ])
 
+-- | The printed result of `EVALTRACE` of the rule `x` at 0, in a module of the
+-- given rules (a name and a body) over three parties.
+residualOf :: [(Text, Text)] -> Text -> IO Text
+residualOf rules x = resultOf rules ["#EVAL EVALTRACE `" <> x <> "` 0 (LIST)"]
+
+-- | The printed result of `#EVAL` of the rule `x`, which is not traced, so that
+-- its operands are still expressions, in a module of the given rules.
+untracedOf :: [(Text, Text)] -> Text -> IO Text
+untracedOf rules x = resultOf rules ["#EVAL `" <> x <> "`"]
+
+-- | The printed result of the rule `x` traced from 0, with Bob's payment at 1 and
+-- nobody else acting until 12, in a module of the given rules.
+tracedOf :: [(Text, Text)] -> Text -> IO Text
+tracedOf rules x = resultOf rules ["#TRACE `" <> x <> "` AT 0 WITH", "  PARTY Bob DOES pay AT 1", "  WAITUNTIL 12"]
+
+-- | The printed result of the one directive of a module of the given rules over
+-- three parties.
+resultOf :: [(Text, Text)] -> [Text] -> IO Text
+resultOf rules directive = printedResultOf $ Text.unlines $
+  [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
+  , "DECLARE Action IS ONE OF act, pay, fix"
+  , ""
+  ]
+  <> concat [ ["GIVETH A DEONTIC Person Action", "`" <> n <> "` MEANS " <> body, ""] | (n, body) <- rules ]
+  <> directive
+
 -- | The characters in the printed result of a module.
 size :: Text -> IO Int
 size src = Text.length <$> printedResultOf src
+
+-- | The bytes allocated by printing the result of the one #TRACE of a module.
+layoutAllocation :: Text -> IO Int64
+layoutAllocation src = do
+  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+  case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("the module did not check: " <> show errs <> "\n" <> Text.unpack src)
+    Right r -> do
+      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      case results of
+        [res] -> do
+          _ <- evaluate res
+          setAllocationCounter 0
+          _ <- evaluate (Text.length (prettyEvalDirectiveResult res))
+          negate <$> getAllocationCounter
+        _ -> fail ("expected one directive result, got " <> show (length results))
 
 rand, ror, list :: Text -> Int -> Text
 rand = joined "RAND"
 ror = joined "ROR"
 
 -- | A module whose one #TRACE leaves N copies of a rule pending: a RAND or ROR
--- of N copies, run to the instant after it started.
+-- of N copies, run to the instant after it started. Each copy is a rule of its
+-- own, `owe1` to `oweN`, written out: a residual RAND or ROR keeps one
+-- appearance of each object, so N references to one rule would print once.
 joined :: Text -> Text -> Int -> Text
 joined op rule n = Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob"
   , "DECLARE Action IS ONE OF act, pay"
   , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`owe` MEANS " <> rule
-  , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`all` MEANS"
-  , "  `owe`"
   ]
-  <> replicate (n - 1) ("  " <> op <> " `owe`")
+  <> concatMap (owing rule) [1 .. n]
+  <>
+  [ "GIVETH A DEONTIC Person Action"
+  , "`all` MEANS"
+  , "  `owe1`"
+  ]
+  <> fmap (\ i -> "  " <> op <> " " <> oweName i) [2 .. n]
   <>
   [ ""
   , "#TRACE `all` AT 0 WITH"
   , "  WAITUNTIL 1"
   ]
 
--- | A module whose one #EVAL is a LIST of N copies of a rule.
+-- | The name of the Ith copy of a rule.
+oweName :: Int -> Text
+oweName i = "`owe" <> Text.pack (show i) <> "`"
+
+-- | The definition of the Ith copy of a rule, and a blank line.
+owing :: Text -> Int -> [Text]
+owing rule i =
+  [ "GIVETH A DEONTIC Person Action"
+  , oweName i <> " MEANS " <> rule
+  , ""
+  ]
+
+-- | A module whose one #EVAL is a LIST of N copies of a rule, each a rule of
+-- its own, as for 'joined'.
 list rule n = Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob"
   , "DECLARE Action IS ONE OF act, pay"
   , ""
-  , "GIVETH A DEONTIC Person Action"
-  , "`owe` MEANS " <> rule
-  , ""
-  , "GIVETH A LIST OF DEONTIC Person Action"
+  ]
+  <> concatMap (owing rule) [1 .. n]
+  <>
+  [ "GIVETH A LIST OF DEONTIC Person Action"
   , "`all` MEANS LIST"
   ]
-  <> replicate (n - 1) "  `owe`,"
-  <> [ "  `owe`" ]
+  <> fmap (\ i -> "  " <> oweName i <> ",") [1 .. n - 1]
+  <> [ "  " <> oweName n ]
   <>
   [ ""
   , "#EVAL `all`"

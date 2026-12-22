@@ -314,12 +314,15 @@ test-suite jl4-core-test
     DirectiveAmbiguitySpec
     MultiClausePrintSpec
     ConsiderScaleSpec
+    LateEventScaleSpec
+    StateGraphLapseSpec
     OverloadScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
+    BreachJsonSpec
     ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec
