@@ -1,0 +1,42 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+-- Here a second use of a rule is armed by the act of the first, at the same place and instant (#1194, the
+-- second review's G2): the new use is not the deadline the act left where it was.
+
+DECLARE Actor IS ONE OF alice, bob, carol, dave
+DECLARE Size IS ONE OF small, big
+DECLARE Act IS ONE OF
+  deliver
+  pay
+  sign HAS sz IS A Size
+
+-- one leg of a relay: the IF forces `d`, so the anchor is read; every use
+-- prints `PARTY who MUST deliver WITHIN 3 OF d HENCE k`
+GIVEN who IS AN Actor
+      d IS A NUMBER
+      k IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`leg` who d k MEANS
+  IF d GREATER THAN 0
+  THEN PARTY who MUST deliver WITHIN 3 OF d
+       HENCE k
+       LEST FULFILLED
+  ELSE FULFILLED
+
+-- alice's leg is due at 10; when she delivers, bob's leg begins, also due at
+-- 10, and dave must pay within 4. Carol's duty cannot be done (its guard never
+-- holds) and only sets a deadline at 8, so alice's act is tried up to 8.
+-- Alice delivering at 6 puts dave's deadline on bob's (10).
+GIVETH A DEONTIC Actor Act
+`relay used` MEANS
+       (PARTY carol MUST sign s PROVIDED (s EQUALS small AND s EQUALS big) WITHIN 8 LEST FULFILLED)
+  RAND `leg` alice 7 (`leg` bob 7 FULFILLED RAND (PARTY dave MUST pay WITHIN 4 LEST FULFILLED))
+
+GIVETH A DEONTIC Actor Act
+`relay written` MEANS
+       (PARTY carol MUST sign s PROVIDED (s EQUALS small AND s EQUALS big) WITHIN 8 LEST FULFILLED)
+  RAND (PARTY alice MUST deliver WITHIN 3 OF 7
+        HENCE ((PARTY bob MUST deliver WITHIN 3 OF 7 HENCE FULFILLED LEST FULFILLED)
+               RAND (PARTY dave MUST pay WITHIN 4 LEST FULFILLED))
+        LEST FULFILLED)

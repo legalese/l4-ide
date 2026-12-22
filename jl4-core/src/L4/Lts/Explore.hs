@@ -1650,6 +1650,10 @@ tiesOf inRange fixeds sums = nubOrd [ x | f <- fixeds, y <- sums, let x = f - y,
 -- and which of several such it is), with an instant it holds.
 data Held = MkHeld
   { heldNorm :: !LiveNorm
+  , heldIx   :: !Int
+    -- ^ the obligation's place among the position's live obligations
+    -- ('obligationsOf'): what tells the act's own obligation from a second
+    -- use of its rule, which 'sameNorm' does not
   , heldNth  :: !Int
   , heldKind :: !HeldKind
   , heldAt   :: !Rational
@@ -1657,6 +1661,19 @@ data Held = MkHeld
 
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
+
+-- | The thresholds a position holds without one obligation's (its place @ix@,
+-- its rendering @own@), numbered as its successors number theirs: 'heldNth'
+-- counts every live obligation before it that renders alike, and the one left
+-- out is no longer among them, so a later one that renders as it does is one
+-- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
+-- and @heldNth 0@ in every successor, so it is never found to be "left where it
+-- was". It is taken from the number 'thresholdsOf' gave and not counted again
+-- here, because that counts obligations that hold no threshold too.
+withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
+withoutObligation ix own held =
+  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
+  | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1683,12 +1700,23 @@ thresholdsOf ex pos = do
   let norms = [ renderLive pos.posContext raw | (raw, _) <- deadlines ]
       nth i n = length [ () | n' <- take i norms, sameNorm n' n ]
   pure
-    [ MkHeld {heldNorm = n, heldNth = nth i n, heldKind = kind, heldAt = at}
+    [ MkHeld {heldNorm = n, heldIx = i, heldNth = nth i n, heldKind = kind, heldAt = at}
     | (i, n, (_, due), open) <- zip4' [0 :: Int ..] norms deadlines (openings <> repeat Nothing)
     , (kind, Just (Right at)) <- [(HeldDeadline, due), (HeldOpening, open)] ]
   where
     zip4' (a : as) (b : bs) (c' : cs) (d : ds) = (a, b, c', d) : zip4' as bs cs ds
     zip4' _ _ _ _ = []
+
+-- | The thresholds of the second list that none of the first accounts for: each
+-- of the first matches at most one, by place, bearer, kind and instant.
+unaccountedFor :: [Held] -> [Held] -> [Held]
+unaccountedFor = go
+  where
+    go _ [] = []
+    go bs (h : hs) = case break (matches h) bs of
+      (pre, _ : post) -> go (pre <> post) hs
+      (_, []) -> h : go bs hs
+    matches h b = b.heldKind == h.heldKind && b.heldAt == h.heldAt && sameNorm b.heldNorm h.heldNorm
 
 -- | From the instants an act was tried at and what each position it led to
 -- holds: the offsets by which it starts deadlines (they moved with the
@@ -2386,20 +2414,24 @@ expand ex node = do
       pos = node.ndPos
   cands <- candidatesWith ex.exClosed rig tr pos
   deadlines <- liveDeadlines ex pos
-  -- each candidate's obligation, found again by the 'LiveNorm' the what-if
-  -- rendered it to from the very same residual ('candidatesWith')
+  -- every live obligation, in the order the what-if made its candidates from
+  -- them ('candidatesWith'): an act's candidate carries its obligation's place
+  -- in this list, and the 'LiveNorm' is only a check on it
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
       -- Two uses of one rule render to one LiveNorm (one place in the source, one
-      -- bearer as written), so the obligation of the n-th candidate that renders to
-      -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
-      -- the second party the first party's acts (legalese/l4-ide#1170). It is
-      -- returned with its place in 'lives': what is left out of the act's own
-      -- "others" is that obligation, and not every one that renders as it does
-      rawFor i live =
-        let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
-        in listToMaybe (drop before [ (ix, r) | (ix, (l, r)) <- zip [0 :: Int ..] lives, l == live ])
+      -- bearer as written), so an obligation is not found again by its LiveNorm:
+      -- a lookup by it gave the second party the first party's acts
+      -- (legalese/l4-ide#1170). The candidate carries the place of its obligation
+      -- among the live ones, which is the place in 'lives'; the rendering is only
+      -- checked, so that a mismatch is named, and never pairs the wrong
+      -- obligation. The place is returned with the obligation: what is left out
+      -- of the act's own "others" is that obligation, and not every one that
+      -- renders as it does
+      rawFor cand live = case cand.cdObligation of
+        Just ix | ((l, r) : _) <- drop ix lives, l == live -> Just (ix, r)
+        _ -> Nothing
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2450,7 +2482,14 @@ expand ex node = do
       tickRecord label d t pos' = do
         before <- thresholdsOf ex pos
         after <- thresholdsOf ex pos'
-        let new = [ h | h <- after, h.heldKind == HeldDeadline, not (any (sameHeld h) before) ]
+        -- a deadline that was running before the tick keeps its instant across it, so
+        -- one at the same place at ANOTHER instant is a use armed by the lapse (a rule
+        -- that comes back on a miss, or a second use of a rule), not the one that
+        -- lapsed. Each deadline before the tick accounts for at most one after it, by
+        -- place, bearer, kind and instant; 'heldNth' is not looked at, because a later
+        -- use that ran across the tick is numbered from 0 once an earlier use lapses
+        -- (legalese/l4-ide#1194)
+        let new = unaccountedFor before [ h | h <- after, h.heldKind == HeldDeadline ]
             anchoredH h = case h.heldNorm.lnDue of
               UnforcedDeadline _ (Just _) -> True
               _                           -> False
@@ -2484,7 +2523,7 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case rawFor i live of
+    ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
       Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw
@@ -2571,7 +2610,13 @@ windowOf ex node pos label ownIx lives own = do
         _              -> Nothing
     , wnFixed = [ d | (_, Just (Right d)) <- others ] <> opens
     , wnOtherOpens = filter (> c) opens
-    , wnHeld = held
+    -- what the position holds, without the act's own obligation: the act
+    -- discharges it, and a second use of its rule that the act arms at the same
+    -- place and instant is not the same deadline left where it was
+    -- (legalese/l4-ide#1194)
+    , wnHeld = case drop ownIx lives of
+        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
+        [] -> [ h | h <- held, h.heldIx /= ownIx ]
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a
