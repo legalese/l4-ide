@@ -140,7 +140,8 @@
         path,
         // Diff only makes sense once the edit has landed — before that
         // just open the file so the user can see the context.
-        click: call.status === 'done' ? 'diff' : 'open',
+        click:
+          call.status === 'done' && call.hasDiff !== false ? 'diff' : 'open',
       }
     if (name === 'fs__copy_file') {
       const from = typeof a.from === 'string' ? a.from : null

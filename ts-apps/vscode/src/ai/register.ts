@@ -3,6 +3,7 @@ import type { Messenger } from 'vscode-messenger'
 import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import {
   cloudSessionIdOf,
+  fileNameOf,
   AiActiveFile,
   AiAuthStatus,
   AiChatAbort,
@@ -71,6 +72,7 @@ import {
   archiveChange,
   categoriesForCall,
   proposedChange,
+  savedToolCalls,
   type AiClient,
   type AppliedEditSnapshot,
   type ChatService,
@@ -184,11 +186,16 @@ export function registerAiChatHandlers(deps: {
    *  conversationId here, follow-up status pushes ship with an empty
    *  id and the webview would otherwise fall back to the user's
    *  currently-focused conversation (which breaks when several chats
-   *  stream concurrently). */
-  const callArgs = new Map<
-    string,
-    { name: string; argsJson: string; conversationId: string }
-  >()
+   *  stream concurrently). Loading a conversation adds its `saved`
+   *  calls, so their files still open after a reload. */
+  type CallMeta = {
+    name: string
+    argsJson: string
+    conversationId: string
+    result?: string
+    saved?: boolean
+  }
+  const callArgs = new Map<string, CallMeta>()
 
   /** Per-conversation set of "tool activity has fired this turn".
    *  Used to suppress `thinking-delta` events that arrive AFTER tool
@@ -534,6 +541,36 @@ export function registerAiChatHandlers(deps: {
     }
   })
 
+  /** Open the file a call names, or say that it can't be found: a saved
+   *  conversation can outlive its files, or belong to another folder. */
+  const openTarget = async (callId: string, meta: CallMeta): Promise<void> => {
+    const uri = dispatcher.resolveFile({ callId, ...meta })
+    const target = uri ? vscode.Uri.parse(uri) : null
+    const stat = target
+      ? await vscode.workspace.fs.stat(target).then(
+          (s) => s,
+          () => null
+        )
+      : null
+    if (!target || !stat) {
+      const a = argsOf(meta.argsJson) as { path?: string; to?: string } | null
+      const name = fileNameOf(target?.path ?? a?.to ?? a?.path ?? 'The file')
+      void vscode.window.showWarningMessage(
+        `${name} can't be found. It may have been moved or deleted, or it isn't in the folder you have open.`
+      )
+      return
+    }
+    // A Word file opens in Word (or whatever opens it here).
+    if (/\.docx$/i.test(target.fsPath)) {
+      await vscode.env.openExternal(target)
+      return
+    }
+    // A folder read or search has no editor to open.
+    const opens =
+      stat.type & vscode.FileType.Directory ? 'revealInExplorer' : 'vscode.open'
+    await vscode.commands.executeCommand(opens, target)
+  }
+
   // Plain open — for fs__read_file, fs__create_file and the docx tools.
   // Shows the current on-disk file in the editor, or for a write that
   // hasn't run yet, what it would write.
@@ -545,9 +582,10 @@ export function registerAiChatHandlers(deps: {
     try {
       // Still waiting for approval: show what would be written, which
       // may be a file that doesn't exist yet.
-      const proposed = dispatcher.snapshotFor(callId)
-        ? null
-        : proposedChange(meta.name, argsOf(meta.argsJson))
+      const proposed =
+        meta.saved || dispatcher.snapshotFor(callId)
+          ? null
+          : proposedChange(meta.name, argsOf(meta.argsJson))
       if (proposed) {
         const doc = await vscode.workspace.openTextDocument({
           content: proposed.text,
@@ -556,25 +594,7 @@ export function registerAiChatHandlers(deps: {
         await vscode.window.showTextDocument(doc, { preview: true })
         return
       }
-      const uri = dispatcher.resolveFile({
-        callId,
-        name: meta.name,
-        argsJson: meta.argsJson,
-      })
-      if (!uri) return
-      const target = vscode.Uri.parse(uri)
-      // A Word file opens in Word (or whatever opens it here).
-      if (/\.docx$/i.test(target.fsPath)) {
-        await vscode.env.openExternal(target)
-        return
-      }
-      // A folder read or search has no editor to open.
-      const stat = await vscode.workspace.fs.stat(target)
-      const opens =
-        stat.type & vscode.FileType.Directory
-          ? 'revealInExplorer'
-          : 'vscode.open'
-      await vscode.commands.executeCommand(opens, target)
+      await openTarget(callId, meta)
     } catch (err) {
       logger.warn(
         `file/open failed: ${err instanceof Error ? err.message : String(err)}`
@@ -589,26 +609,12 @@ export function registerAiChatHandlers(deps: {
   messenger.onNotification(AiFileOpenDiff, async ({ callId }) => {
     if (cloudSessionIdOf(callArgs.get(callId)?.conversationId)) return
     const snapshot = dispatcher.snapshotFor(callId)
-    if (!snapshot) {
-      // Fallback: no snapshot means the tool didn't run (yet). Just
-      // open the target file if we can resolve it.
-      const meta = callArgs.get(callId)
-      if (!meta) return
-      const uri = dispatcher.resolveFile({
-        callId,
-        name: meta.name,
-        argsJson: meta.argsJson,
-      })
-      if (uri) {
-        await vscode.commands.executeCommand(
-          'vscode.open',
-          vscode.Uri.parse(uri)
-        )
-      }
-      return
-    }
+    const meta = callArgs.get(callId)
     try {
-      await openAppliedDiff(snapshot)
+      // Without a snapshot (the tool didn't run yet, or ran before a
+      // reload) there's no diff to show: open the file.
+      if (snapshot) await openAppliedDiff(snapshot)
+      else if (meta) await openTarget(callId, meta)
     } catch (err) {
       logger.warn(
         `file/openDiff failed: ${err instanceof Error ? err.message : String(err)}`
@@ -623,7 +629,23 @@ export function registerAiChatHandlers(deps: {
 
   messenger.onRequest(AiConversationLoad, async ({ id }) => {
     const conversation = await store.load(id)
-    return { conversation }
+    const calls = conversation ? savedToolCalls(conversation) : []
+    for (const { callId, name, argsJson, result } of calls) {
+      if (callArgs.has(callId)) continue
+      callArgs.set(callId, {
+        name,
+        argsJson,
+        conversationId: id,
+        result,
+        saved: true,
+      })
+    }
+    return {
+      conversation,
+      diffs: calls
+        .map((c) => c.callId)
+        .filter((callId) => dispatcher.snapshotFor(callId)),
+    }
   })
 
   messenger.onRequest(AiConversationRename, async ({ id, title }) => {
