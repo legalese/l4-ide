@@ -10218,6 +10218,15 @@ spec bin = do
       ["--contract", "tenancy", "--by", "Tenant"] "unknown" False
     row "a MAY with a deadline and a bare BREACH: the buyer can simply pay" "nameless.l4"
       ["--contract", "deal", "--by", "Buyer"] "UNILATERAL" False
+    -- the relay: Pat must hand the job over, which needs Ann's step and then Bob's; the earliest breach decides
+    row "relay, after Ann's step on day 2: Bob's breach (day 23) comes before Pat's (day 28), so Pat is not blamed" "relay-seq-breach.l4"
+      (["--from-trace", "--events", "1", "--by", "Pat", "--goal", "the job was done"]) "UNILATERAL" True
+    row "relay, at the outset: Ann can step on day 21 and Bob then has until day 42, after Pat's day 28" "relay-seq-breach.l4"
+      (["--from-trace", "--events", "0", "--by", "Pat", "--goal", "the job was done"]) "NEEDS COOPERATION" False
+    row "relay, side by side: Ann's and Bob's breaches (day 21) both come before Pat's" "relay-par-breach.l4"
+      (["--from-trace", "--events", "0", "--by", "Pat", "--goal", "the job was done"]) "UNILATERAL" True
+    row "relay, after Ann's step on day 7: Bob's breach ties with Pat's on day 28, and a tie is a loss" "relay-seq-day7.l4"
+      (["--from-trace", "--events", "1", "--by", "Pat", "--goal", "the job was done"]) "NEEDS COOPERATION" False
     -- from a position in the history
     row "lease, after the lessor grants access: the lessee can now make the repair alone" "lease.l4"
       (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "UNILATERAL" False

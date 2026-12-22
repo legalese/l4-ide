@@ -1,0 +1,50 @@
+-- The relay of relay-seq-breach.l4 with Ann's step on day 7: Bob's 21 days end on day 28, the day Pat's own deadline ends, so a Bob who does nothing breaches at the same moment as Pat.
+IMPORT prelude
+
+-- Pat must hand the job over within 28 days. The hand-over needs Ann's step and Bob's step.
+-- Ann has 21 days for her step; Bob has 21 days for his (counted from Ann’s step).
+DECLARE Party IS ONE OF Pat, Ann, Bob
+DECLARE Act IS ONE OF `hand over`, `step one`, `step two`, `pay fine`
+DECLARE Step IS ONE OF one, two
+DECLARE Job IS ONE OF done
+
+GIVEN `step record` IS A LIST OF Step
+GIVETH A BOOLEAN
+`the steps are ready` MEANS elem two `step record`
+
+GIVEN `job record` IS A LIST OF Job
+GIVETH A BOOLEAN
+`the job was done` MEANS elem done `job record`
+
+GIVETH A DEONTIC Party Act
+deal MEANS `pat's duty` RAND `ann's step`
+
+GIVETH A DEONTIC Party Act
+`pat's duty` MEANS
+    PARTY Pat
+    MUST  `hand over` PROVIDED `the steps are ready` (RECALL ALL OFFICIAL's `step record`)
+    WITHIN 28
+    HENCE COMMIT `job record` IS done
+          HENCE FULFILLED
+    LEST  BREACH BY Pat
+
+GIVETH A DEONTIC Party Act
+`ann's step` MEANS
+    PARTY Ann
+    MUST  `step one`
+    WITHIN 21
+    HENCE COMMIT `step record` IS one
+          HENCE `bob's step`
+    LEST  BREACH BY Ann
+
+GIVETH A DEONTIC Party Act
+`bob's step` MEANS
+    PARTY Bob
+    MUST  `step two`
+    WITHIN 21
+    HENCE COMMIT `step record` IS two
+          HENCE FULFILLED
+    LEST  BREACH BY Bob
+
+#TRACE deal AT 0 WITH
+  PARTY Ann DOES `step one` AT 7
