@@ -146,14 +146,17 @@ probeBudget :: Int
 probeBudget = 2 * stopBudget
 
 -- | After this many answers at witnesses that went over the step bound, in one search, no more witnesses' answers are
--- worked out ('answerFirsts', 'answerRest'): the first witness of every bucket, and the solver's witness of each bucket that no candidate
--- realises, come first, then the next witnesses of a bucket with no answer yet, then the rest, so that what is left out is
--- the later witnesses of a bucket before the only one of another. A bucket with no answer worked out is undecided, never
--- impossible. 32 is the smallest of 8, 16, 32 and 64 at which the report of the adversarial round's L1, a decision whose
--- answers go over the bound at 15 of the 16 values of one input, shows every witness whose answer is within it (W2 of the
--- same item 12); decided by Claude 2026-12-22, pending Meng's review.
+-- worked out ('answerFirsts', 'answerRest'): the first witness of every bucket, and the solver's witness of each bucket that
+-- no candidate realises, come first, then the next witnesses of a bucket with no answer yet, then the rest, so that what is
+-- left out is the later witnesses of a bucket before the only one of another. A bucket with no answer worked out is undecided,
+-- never impossible. 40 is 5 times the search's count (decided by Claude 2026-12-22, pending Meng's review): at 8, 16, 32 and
+-- 64 the adversarial round's L1 (answers over the bound at 15 of the 16 values of one input) shows every witness within the
+-- bound from 32 up, and at 32 one of the 8 combinations of the round's d2 that have every witness over the bound (33 witnesses
+-- in all) was left with one not worked out, so that its row could not say that every witness went over; from 33 up it can, and
+-- 40 is the first multiple of 8 above (W2 of item 12 of the amendment "@l4 coverage@ reads day numbers" in
+-- VERIFICATION-BACKEND-LOWERING-SPEC).
 answerBudget :: Int
-answerBudget = 4 * stopBudget
+answerBudget = 5 * stopBudget
 
 -- | With a step bound, a batch of k candidates has min k 'batchAllowance' times the bound for all of them together, and a
 -- batch is at most 'batchChunk' candidates (decided by Claude 2026-12-22, pending Meng's review). With 1, a candidate that
@@ -612,11 +615,23 @@ coverTargetWith ce t
   -- bucket's list (decided by Claude 2026-12-22, pending Meng's review), and the bucket is witnessed by the others, with
   -- the number left out; it is undecided only where none is left. Leaving one out is not a candidate not tried, and is not
   -- counted as one.
+  -- Where none has an answer the reason says why: every witness went over the bound (the count of them is said, and that it is
+  -- every one), or some did and the others were not worked out because the answers' count was spent, or none was reached.
   statusOfAnswers answers = case [ why | Failed why <- answers ] of
     (why : _) -> Undecided why
     [] | got@(_ : _) <- [ r | Got r <- answers ] -> Witnessed got (length (filter isLeftOut answers))
-       | any isTooLong answers -> Undecided ("L4's answer at a witness takes more than " <> stepsText <> " to work out (--max-steps)")
+       | tooLong > 0 && notWorked == 0 -> Undecided
+           ("L4's answer at " <> (if total == 1 then "its only witness" else "every one of its " <> tshow total <> " witnesses")
+             <> " takes more than " <> stepsText <> " to work out (--max-steps)")
+       | tooLong > 0 -> Undecided
+           ("L4's answer at " <> tshow tooLong <> " of its " <> tshow total <> " witnesses takes more than " <> stepsText
+             <> " to work out, and at the other " <> tshow notWorked <> " it was not worked out, " <> tshow answerBudget
+             <> " answers having gone over the bound (--max-steps)")
        | otherwise -> Undecided (budgetReason "not evaluated" "answers" answerBudget)
+   where
+    total = length answers
+    tooLong = length (filter isTooLong answers)
+    notWorked = length [ () | Skipped <- answers ]
 
   -- A bucket no candidate realises: the solver says it is impossible, or gives
   -- a witness the evaluator must confirm. Where the encoding reads a record

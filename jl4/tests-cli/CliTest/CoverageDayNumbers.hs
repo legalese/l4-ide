@@ -263,6 +263,11 @@ spec bin = describe "l4 coverage, over a day number" $ do
       leftOut (top without) `shouldBe` Nothing
       leftOut (decision (top without)) `shouldBe` Nothing
       [ () | Just _ <- map leftOut (buckets (top without)) ] `shouldBe` []
+      -- the bound is said at the top where a witness was left out, and no count of the search was spent by the answers
+      KM.lookup (Key.fromString "stepLimit") (top with) `shouldBe` Just (Aeson.Number 3000)
+      KM.lookup (Key.fromString "candidatesNotTried") (top with) `shouldBe` Nothing
+      KM.lookup (Key.fromString "stopBudgetSpent") (decision (top with)) `shouldBe` Nothing
+      KM.lookup (Key.fromString "probeBudgetSpent") (decision (top with)) `shouldBe` Nothing
     -- The answers have their own count (round 9, finding W2).
     it "counts the answers that go over the bound apart from the evaluations that try candidates, so that the combinations whose answers are cheap are all witnessed" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "fee", dir </> "step-bound-answers-budget.l4"]
@@ -276,7 +281,10 @@ spec bin = describe "l4 coverage, over a day number" $ do
       -- every witness of the others goes over the bound: undecided, and that is what the reason says
       length heavy `shouldBe` 16
       heavy `shouldSatisfy` all ("UNDECIDED:" `isInfixOf`)
-      heavy `shouldSatisfy` all (\ l -> "takes more than 3000 steps" `isInfixOf` l || "not evaluated: " `isInfixOf` l)
+      heavy `shouldSatisfy` all ("takes more than 3000 steps to work out" `isInfixOf`)
+      -- and the row says that every witness of it went over, where every one was worked out (or that there was only one)
+      heavy `shouldSatisfy` any ("L4's answer at every one of its 8 witnesses takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
+      heavy `shouldSatisfy` any ("L4's answer at its only witness takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
       -- no light combination is left to a budget that the answers used up
       sout `shouldNotSatisfy` ("not replayed" `isInfixOf`)
     -- The probe has its own count (round 9, finding C1).
@@ -299,6 +307,25 @@ spec bin = describe "l4 coverage, over a day number" $ do
       sout `shouldNotSatisfy` ("evaluations of its search already had" `isInfixOf`)
       sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
       code `shouldBe` ExitSuccess
+    it "says in the JSON that the probe's count was spent, with the candidates not tried, and that the search's count was spent, only where each was" $ withZ3 $ do
+      Output _ probe _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-tiers-many.l4"]
+      Output _ search _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-product.l4"]
+      let top s = case Aeson.decode (BSL8.pack s) of
+            Just (Aeson.Object o) -> o
+            _ -> error ("not a JSON object: " <> take 200 s)
+          decision o = case KM.lookup (Key.fromString "decisions") o of
+            Just (Aeson.Array ds) | (Aeson.Object d : _) <- toList ds -> d
+            _ -> error "no decision"
+          key k o = KM.lookup (Key.fromString k) o
+      -- the probe's count was spent and the search's was not
+      key "probeBudgetSpent" (decision (top probe)) `shouldBe` Just (Aeson.Bool True)
+      key "stopBudgetSpent" (decision (top probe)) `shouldBe` Nothing
+      key "candidatesNotTried" (decision (top probe)) `shouldBe` Just (Aeson.Number 1080)
+      key "candidatesNotTried" (top probe) `shouldBe` Just (Aeson.Number 1080)
+      key "stepLimit" (top probe) `shouldBe` Just (Aeson.Number 3000)
+      -- the search's count was spent and the probe's was not (a product of inputs gives the probe nothing to find)
+      key "stopBudgetSpent" (decision (top search)) `shouldBe` Just (Aeson.Bool True)
+      key "probeBudgetSpent" (decision (top search)) `shouldBe` Nothing
     it "is said in the JSON, as a count in the decision and in the report, only where there is one" $ withZ3 $ do
       Output _ withDrop _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
       Output _ without _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "none", dir </> "step-bound-drop.l4"]

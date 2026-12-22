@@ -163,7 +163,7 @@ coverageBound =
     , "  not looked at are not tried; the trying of candidates and the replay"
     , "  of the solver's witnesses stop after 8 (the look for values and the"
     , "  answers are not counted in these); and the answers at witnesses stop"
-    , "  being worked out after 32. What is left is not tried, or undecided,"
+    , "  being worked out after 40. What is left is not tried, or undecided,"
     , "  never proved impossible. A witness whose answer takes more than the"
     , "  bound, or is not worked out for that reason, is left out of its"
     , "  bucket, and the row says how many were. At leaf level, a decision in"
