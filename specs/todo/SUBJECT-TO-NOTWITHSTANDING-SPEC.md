@@ -28,6 +28,8 @@
 >   five questions for Meng (§13.8), of which Q1, Q4 and Q5 were ruled on 2026-12-15, Q3 was answered
 >   the same day (§12.6), and Q2 was ruled on 2026-12-16 (card Q2b, option D). Nothing in it is built; its companion
 >   `jl4/experiments/subject-to-semantics.l4` shows the proposals in today's L4.
+> - §3.5 (added 2026-12-22) is an **example**, a lease under a tenancy Act, of law overriding contract.
+>   It lists what the example asks of a design; it proposes and rules nothing.
 
 > **Prior art from the backend portfolio (added 2026-08-16):** two independently-implemented,
 > battle-tested target-side defeasibility mechanisms — and one ratified interchange standard —
@@ -392,6 +394,49 @@ Legal drafting distinguishes:
 | **Saving clause** | Preserves existing rights    | Usually at end                |
 
 A proviso "must be read and understood in conjunction with the main provision" while an exception "operates independently."
+
+### 3.5 Law over contract: a lease and the tenancy Act behind it
+
+**Added 2026-12-22, at Meng's request; an example to design against, not a proposal and not a ruling.**
+Meng, 2026-12-22, on putting the same events to many published leases and asking what each lease says and what the local law allows: "Oh this would be a great test of our defeasibility logic support. If only we had better defeasibility logic support. Add a note to the notwithstanding spec saying this is a great example of law overriding contract."
+
+A residential lease is a great example of law overriding contract.
+§3.1 and §3.2 rank rules by how specific and how recent they are; here they are ranked by where they come from (_lex superior_), and the ranking is written in the statute.
+
+Three Acts, read on 2026-12-22 in the text that `legalese/commons` holds:
+
+- **Queensland**, Residential Tenancies and Rooming Accommodation Act 2008, s 54, ranks three layers.
+  Where a provision of the Act is inconsistent with a term of the agreement, "the provision prevails and the term is void to the extent of the inconsistency" (s 54(1)); where a standard term is inconsistent with a special term, the standard term prevails in the same way (s 54(2)).
+  The standard terms are the ones prescribed by regulation (s 55) and the special terms are those that are neither standard nor put in by section 52(1) (s 56), so the order is Act, then standard terms, then special terms.
+  Section 52 also puts the Act's duties and entitlements into the agreement as terms, even where the written agreement leaves them out.
+- **New Zealand**, Residential Tenancies Act 1986, s 11, is headed "Act generally to apply despite contrary provisions".
+  A contrary term is of no effect unless the Act expressly permits it or the Tribunal is satisfied that it should be permitted.
+  The override runs one way: a landlord may waive rights or take on more than the Act requires, and a tenant's waiver is of no effect.
+- **Western Australia**, Residential Tenancies Act 1987, s 82(1): "Except as provided under this Act", an agreement inconsistent with a provision of the Act is "to that extent void and of no effect".
+
+What the example asks of any design here:
+
+1. **The overridden text does not know that it is overridden.**
+   The lease need have no `SUBJECT TO`, and may not mention the Act at all.
+   The override is declared only on the winning side, over documents that need not have existed when it was written, so it cannot be an edge that the lease's encoding has to carry.
+2. **It covers a whole class of targets.**
+   "A term of a residential tenancy agreement" names every term of every such agreement, and not a numbered section.
+3. **It may apply only "to the extent of the inconsistency".**
+   Queensland says so, and Western Australia says "to that extent"; New Zealand's s 11 states no such limit.
+   Where there is that limit, a cap on a fee may cut the fee and leave the clause, which is output modification (§2.4, undeclined in §12.6) and not removal.
+4. **Whether two provisions are inconsistent is itself a question.**
+   A lease that gives the tenant more than the Act does not conflict with a floor.
+   A comparison has to know whether the Act sets a floor, a ceiling, a fixed rule or only a default.
+5. **The ranking has layers** (Queensland's three), so one priority between two provisions is not enough.
+6. **A tribunal or court can switch the override off** for one case (New Zealand, s 11(1); Western Australia, s 84), which is the recorded act of §11.
+7. **Both answers matter to the reader.**
+   "The lease says three months' rent" and "the law does not allow it" are each worth reporting, with the section that makes the difference.
+   An evaluator that returns only the winning answer loses what the reader came for, so the losing answer needs a name.
+   §13.9 names levels of the weave inside one instrument; a lease and an Act are two, which it leaves to `HOMOICONICITY-SPEC.md` R10.
+
+Nothing in this section is built.
+Today an encoder can answer the two questions separately and compare the answers with an ordinary rule.
+That works for a fixed list of questions, and it does not let the Act's encoding override a lease that was encoded without it.
 
 ---
 
