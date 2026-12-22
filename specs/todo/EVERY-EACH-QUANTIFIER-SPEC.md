@@ -3658,6 +3658,7 @@ branch). Additive over the one-party form:
 - In `l4 batch`'s output (every `--format`), a party or an action that carries data is written in a breach with its field names, as in a `result` (`{"pay":{"amount":1100}}`, not `{"pay":[1100]}`): `eventParty`, `eventAction`, `obligatedParty` (or `party` for an explicit breach), every entry of `obligatedParties` / `parties`, and each failure's `party`.
   `obligationAction` and a failure's `action` stay text, the action as the rule writes it, and `reason` is a STRING.
   The `ToJSON` instance of a breach still writes such a value by position (`nfToJsonWithFieldNames`, `reasonToJson`; `ValueLazyJSON.hs`'s header).
+  Ruled by Meng 2026-12-19: a breach writes a party and an action that carry data with their field names, as a result does.
 
 **Two invariants a downstream projection depends on, stated here because it re-pins against this
 sentence** (cross-track notes of 2026-09-15 from the lts-diagrams sessions; the BPMN shape — one

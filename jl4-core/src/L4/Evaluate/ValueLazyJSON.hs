@@ -217,7 +217,7 @@ instance ToJSON a => ToJSON (ReasonForBreach a) where
 -- data by position, and the field-named writer of 'nfToJsonWithFieldNames' for
 -- @l4 batch@.
 --
--- decided by Claude 2026-12-12, pending Meng's review: a breach writes a party and an action that carry data with their field names, as a result does.
+-- Ruled by Meng 2026-12-19: a breach writes a party and an action that carry data with their field names, as a result does.
 --
 -- Field labels follow the constructor:
 --
