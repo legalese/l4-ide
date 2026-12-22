@@ -6,11 +6,12 @@ File: fixity-conflict.l4
   Range: 17:7-17:28
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-phrase
+  Code: check/fixity-conflict
   Message:
-    This can be read in more than one way, such as
+    The operator `CLASHOP` has conflicting fixity declarations visible here:
 
-      1 CLASHOP (2 CLASHOP 3)
-      (1 CLASHOP 2) CLASHOP 3
+      @infixr 7
+      @infixl 6
 
-    Add brackets to say which is meant.
+    so I cannot re-associate this operator chain. Parenthesize the
+    expression, or make the declarations agree.

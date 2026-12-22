@@ -3,14 +3,15 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: fixity-conflict-viable-overload.l4
   Hidden: no
-  Range: 33:13-33:26
+  Range: 29:13-29:26
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-phrase
+  Code: check/fixity-conflict
   Message:
-    This can be read in more than one way, such as
+    The operator `VOP` has conflicting fixity declarations visible here:
 
-      1 VOP (2 VOP 3)
-      (1 VOP 2) VOP 3
+      @infixr 7
+      @infixl 6
 
-    Add brackets to say which is meant.
+    so I cannot re-associate this operator chain. Parenthesize the
+    expression, or make the declarations agree.
