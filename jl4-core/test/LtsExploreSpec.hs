@@ -1807,6 +1807,50 @@ guardRatioSrc = Text.unlines
   , "`never confirmed` MEANS NOT (`confirmed` EQUALS JUST TRUE)"
   ]
 
+-- | A rule with an alias spelled like a rule of another section (#1167): the alias is a name of the rule too.
+akaSrc :: Text.Text
+akaSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` AKA `settle` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"first\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `settle`"
+  , ""
+  , "§ `second`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"second\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `settle`"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  , ""
+  , "GIVEN `x` IS A MAYBE STRING"
+  , "GIVETH A BOOLEAN"
+  , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2968,6 +3012,9 @@ spec = describe "l4 explore" do
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a rule's alias spelled like a rule of another section is told apart from it (#1167)" do
+      (_, rs) <- checkSrc akaSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169)" do
       (_, rs) <- checkSrc keptRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]

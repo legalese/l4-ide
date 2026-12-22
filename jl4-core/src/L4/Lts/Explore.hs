@@ -373,21 +373,25 @@ data ReadSites = MkReadSites
   }
 
 -- | What a module defines at its top level that a residual can print in place
--- of another: rules, constants, constructors and fields, in every section. The
--- inputs and locals of a rule are not among them (a local in a residual is
--- bound by the run and the key holds what it is bound to), and neither are the
--- names of types, which a residual does not print as a term: a record type and
--- its constructor are spelled alike without being confused (legalese/l4-ide#1167).
+-- of another: rules with their @AKA@ names, constants, constructors and fields,
+-- in every section. The inputs and locals of a rule are not among them (a local
+-- in a residual is bound by the run and the key holds what it is bound to), and
+-- neither are the names of types, which a residual does not print as a term: a
+-- record type and its constructor are spelled alike without being confused
+-- (legalese/l4-ide#1167).
 topTermNames :: Module Resolved -> [Resolved]
 topTermNames (MkModule _ _ section) = inSection section
   where
     inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
     inDecl = \ case
-      Decide _ (MkDecide _ _ (MkAppForm _ name _ _) _) -> [name]
-      Assume _ (MkAssume _ _ (MkAppForm _ name _ _) _ _) -> [name]
+      Decide _ (MkDecide _ _ (MkAppForm _ name _ aka) _) -> name : aliases aka
+      Assume _ (MkAssume _ _ (MkAppForm _ name _ aka) _ _) -> name : aliases aka
       Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
       Section _ s -> inSection s
       _ -> []
+    -- a rule's @AKA@ names are names of it too, and a residual prints the one
+    -- the call was written with
+    aliases = maybe [] \ (MkAka _ names) -> names
     inType = \ case
       RecordDecl _ con fields -> maybeToList con <> [ n | MkTypedName _ n _ _ _ <- fields ]
       EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
