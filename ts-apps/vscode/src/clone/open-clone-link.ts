@@ -42,7 +42,7 @@ export async function openCloneLink(
       {
         modal: true,
         detail: folder
-          ? `A link asked to clone this folder of ${link.url}, with the repository’s history and top-level files, into a folder you choose. To add it to an earlier clone of the repository, choose that clone or the folder it is in.`
+          ? `A link asked to clone this folder of ${link.url}, with the repository’s history and top-level files, into a folder you choose.`
           : `A link asked to clone ${link.url} into a folder you choose.`,
       },
       choose
