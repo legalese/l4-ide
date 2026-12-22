@@ -361,6 +361,11 @@ data ReadSites = MkReadSites
   , rsDatedOpen  :: !(Set SrcRange)
     -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
     -- operand is not a literal number, which may be a date
+  , rsAmbiguous  :: !(Set Unique)
+    -- ^ the definitions of the module and of the modules it imports that
+    -- another is spelled like (two sections each with a rule of one name): the
+    -- printed residual cannot tell them apart, so the state key says which
+    -- (legalese/l4-ide#1167)
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
@@ -389,9 +394,12 @@ readSitesOf main imported = MkReadSites
       [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
+  , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
+    spelt = Map.fromListWith Set.union
+      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- Optics.toListOf (Optics.gplate @Resolved) m ]
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor
@@ -1028,6 +1036,7 @@ keyMeanings ex pos = meanings scope
   where
     scope = MkScope
       { scTopLevel = pos.posReplayScope
+      , scAmbiguous = ex.exSites.rsAmbiguous
       , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
 
 -- | The state key as text: two positions with the same text are one state.

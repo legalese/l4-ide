@@ -57,6 +57,9 @@ import L4.Syntax
 data Scope = MkScope
   { scTopLevel :: !(Set Unique)
     -- ^ the names the replay resolves at the top level
+  , scAmbiguous :: !(Set Unique)
+    -- ^ the definitions of the modules in play that another is spelled like
+    -- ('L4.Lts.Explore.readSitesOf')
   , scRebound  :: !(Set Unique)
     -- ^ the section @GIVEN@s. They are top-level names, but "L4.Discharge"
     -- passes each to its readers as a parameter under the same unique, so a
@@ -117,10 +120,17 @@ meanings scope roots = do
   let walk = MkWalk {wkScope = scope, wkSeen = seen, wkCount = count, wkDepth = depth, wkLabel = label, wkCut = cut}
       named what act = writeIORef walk.wkLabel what *> act
   texts <- for roots \ case
-    RootExpr env e ->
-      for [ (r, rf) | r <- namesIn e, Just rf <- [runBound walk env r] ] \ (r, rf) -> do
+    RootExpr env e -> do
+      bound <- for [ (r, rf) | r <- namesIn e, Just rf <- [runBound walk env r] ] \ (r, rf) -> do
         let name = unqualifiedNameToText (getOriginal r)
         labelled name <$> named name (reference walk rf)
+      -- a name the replay resolves at the top level means the same in every
+      -- position, but two definitions can be spelled alike (two sections
+      -- each with a rule of one name), and the printed residual says only the
+      -- spelling: for those the key holds which definition it is
+      let which = [ labelled (unqualifiedNameToText (getOriginal r)) ("c " <> nameKey r)
+                  | r <- namesIn e, isNothing (runBound walk env r), isAmbiguous walk (getUnique r) ]
+      pure (bound <> which)
     RootEnv env site -> do
       entries <- for [ (u, rf) | (u, rf) <- Map.toList env, varies walk u ] \ (u, rf) ->
         labelled (if u.sort == 'e' then "e" else textShow u) <$> named "a value a join reads" (reference walk rf)
@@ -141,6 +151,14 @@ varies :: Walk -> Unique -> Bool
 varies walk u =
   u.sort `notElem` ['b', 'l', 's']
     && (not (Set.member u walk.wkScope.scTopLevel) || Set.member u walk.wkScope.scRebound)
+
+-- | Whether a name is a definition of the modules that another is spelled like:
+-- the same in every position, but only the unique says which of the two it is.
+-- A name that no other is spelled like is not listed, so that whether a party
+-- is still an expression or has been worked out to a value, which prints alike,
+-- does not make two states.
+isAmbiguous :: Walk -> Unique -> Bool
+isAmbiguous walk u = Set.member u walk.wkScope.scAmbiguous && Set.member u walk.wkScope.scTopLevel
 
 -- | The reference a name stands for in an environment, when that can differ
 -- between positions.

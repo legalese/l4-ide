@@ -1523,6 +1523,50 @@ rollSrc = Text.unlines
   , "`the tender` MEANS `watch` (LIST p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, buyer)"
   ]
 
+-- | Two rules of one name in different sections, reached by different acts (#1167).
+sameNameSrc :: Text.Text
+sameNameSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"first\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `pay up`"
+  , ""
+  , "§ `second`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`pay up` MEANS"
+  , "  PARTY buyer MUST pay WITHIN 10"
+  , "  HENCE COMMIT `x` IS \"second\" HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE `pay up`"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  , ""
+  , "GIVEN `x` IS A MAYBE STRING"
+  , "GIVETH A BOOLEAN"
+  , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2672,6 +2716,10 @@ spec = describe "l4 explore" do
         (g, _) <- checkSrc src "the tender" defaultExploreOptions Nothing [ask Always "the importer is never appointed"]
         wrong <- walksThatDisagree src g 3
         wrong `shouldBe` []
+  describe "13. wrong answers of the same kind that #1165 did not reach (#1167 to #1170)" do
+    it "two rules of one name in different sections are two states (#1167)" do
+      (_, rs) <- checkSrc sameNameSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
+      verdicts rs `shouldBe` ["violated"]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
