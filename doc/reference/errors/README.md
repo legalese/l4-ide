@@ -682,7 +682,7 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - The editor shows the errors and no results for the file.
   A decision graph of a rule in the file can still be drawn.
   Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
-  The **Wizard** tab asks no question about a rule in the file, and gives the same sentence instead.
+  The **Interview** tab asks no question about a rule in the file, and gives the same sentence instead.
 - The REPL names the module when it loads the file, and again for each line you ask it to evaluate: ``This file imports `lib`, which has errors, so nothing is evaluated; `l4 check` on the file shows the errors.``
   The REPL does not see a change to a file it has already checked, even on `:reload` or `:reset`, so once the module is fixed, start the REPL again; the message says so too.
 - A module that `:import` added in the REPL stops every line in the same way, and the REPL says so: `` `:import` added `lib`, which has errors, so nothing is evaluated; `:imports` lists what `:import` added, and `:reset` removes it. ``
@@ -1052,6 +1052,7 @@ To find `x`, L4 needs `x + 1`, which needs `x` again. L4 notices this for a valu
 A function that calls itself with new inputs, and never reaches a case that stops, is not caught as a loop.
 If each call waits for the next one's answer, as in `1 + f (n + 1)`, L4 stops a million calls deep with `Stack overflow: Recursion depth of 1000000 exceeded.` (set `JL4_MAX_FRAME_DEPTH` to change the limit).
 If the call is the last thing the function does, as in `f n MEANS f (n + 1)`, its `#EVAL` never answers.
+A contract can reach the same limit although it ends: where a rule that names itself, or rules that name each other, through `LEST` are joined by a `RAND` or an `ROR`, an event very many windows past a deadline can be slow to evaluate and, near a million windows, can stop with this error, so choose a unit of time that keeps the count in thousands (see [Deadlines and consequences](../regulative/consequences.md)).
 
 **How to fix it:** If you meant recursion, give it a case that stops:
 

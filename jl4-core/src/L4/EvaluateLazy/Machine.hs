@@ -9,6 +9,14 @@ module L4.EvaluateLazy.Machine
 , Machine
 , Eval
 , EvalState (..)
+, ContractMemo (..)
+, emptyContractMemo
+, clearedMemo
+, resetContractMemo
+, appliedHash
+-- * What the evaluator does to two numbers for the arithmetic operators,
+-- which the key of an expression not yet evaluated is worked out with too.
+, arithmetic
 , Stack (..)
 , emptyStack
 , runEval
@@ -101,6 +109,8 @@ import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
+import qualified Data.IntMap.Strict as IntMap
+import System.Mem.StableName (StableName, makeStableName, hashStableName)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
 import Control.Exception (SomeException, catch)
@@ -144,7 +154,7 @@ data Frame =
   | TernaryBuiltin1 TernaryBuiltinFun Reference Reference  -- evaluating 1st arg, has refs to 2nd and 3rd
   | TernaryBuiltin2 TernaryBuiltinFun WHNF Reference       -- has 1st arg value, evaluating 2nd, has ref to 3rd
   | TernaryBuiltin3 TernaryBuiltinFun WHNF WHNF            -- has 1st and 2nd arg values, evaluating 3rd
-  | UpdateThunk Reference
+  | UpdateThunk !Bool Reference -- whether the thunk is a RAND or ROR operand ('awaitsOperand'), the thunk
   | ContractFrame ContractFrame
   | ConcatFrame [WHNF] {- -} [Expr Resolved] Environment -- accumulated values, remaining exprs, env
   | AsStringFrame -- AsString frame
@@ -183,6 +193,21 @@ data EvalState =
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
+    , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
+    , reofferedEvents :: !(IORef (Map Address Reoffered))
+      -- ^ the EVENT copies an expiring obligation has re-offered to its
+      -- HENCE/LEST continuation in a STALLED hand-off, each keyed by its
+      -- store address and carrying its 'Reoffered' mark: the deadline no
+      -- continuation since has passed, and how many hand-offs in a row failed
+      -- to pass it (see the Contract5 expiry NOTE in 'backwardContractFrame').
+      -- An entry goes when its copy can no longer be read ('markReoffered'). The
+      -- mark never withholds an event from a layer; it only lets the
+      -- machine refuse a chain whose deadlines have stopped advancing,
+      -- loudly, instead of walking it forever.
+    , contractMemo :: !(IORef ContractMemo)
+      -- ^ the results of RAND and ROR operands already applied to a clock and
+      -- events, by 'AppliedKey' (see 'applyOperand'). Emptied at each
+      -- directive and whenever the temporal context changes.
     }
 
 data Stack =
@@ -266,7 +291,7 @@ raiseException e = do
 -- temporal context and the acting party, and lists every frame (unstable only).
 unwindThunk :: Frame -> Eval ()
 unwindThunk = \ case
-  UpdateThunk rf -> pokeThunk rf \tid -> \ case
+  UpdateThunk _ rf -> pokeThunk rf \tid -> \ case
     Unevaluated tids e env -> (Unevaluated (Set.delete tid tids) e env, ())
     thunk                  -> (thunk, ())
   _ -> pure ()
@@ -350,6 +375,1282 @@ putTemporalContext :: TemporalContext -> Eval ()
 putTemporalContext ctx = do
   r <- asks (.temporalContext)
   liftIO (writeIORef r ctx)
+  -- a rule that reads the clock or the timezone could answer differently now
+  resetContractMemo
+
+-- | Record that an EVENT value (identified by its store address) has been
+-- re-offered to a HENCE/LEST continuation in a stalled hand-off, with its
+-- 'Reoffered' mark. See the Contract5 expiry NOTE in 'backwardContractFrame'.
+--
+-- The mark is dropped when the copy can no longer be read, so a long walk keeps
+-- only the marks of copies still in use. It is not dropped when a layer reads
+-- it: both operands of a RAND or ROR read the same copy, and the right one,
+-- reading after the left, would then restart its count at every layer.
+markReoffered :: Reference -> Reoffered -> Eval ()
+markReoffered rf mark = do
+  r <- asks (.reofferedEvents)
+  let address = rf.address
+  liftIO do
+    atomicModifyIORef' r (\ m -> (Map.insert address mark m, ()))
+    void (mkWeakIORef rf.pointer (atomicModifyIORef' r (\ m -> (Map.delete address m, ()))))
+
+-- | Is this EVENT value a re-offered copy, and if so what is its mark?
+-- (see 'markReoffered')
+isReoffered :: Reference -> Eval (Maybe Reoffered)
+isReoffered rf = do
+  r <- asks (.reofferedEvents)
+  liftIO (Map.lookup rf.address <$> readIORef r)
+
+-- | The memo behind 'applyOperand': applications of RAND and ROR operands
+-- already evaluated, and the names each rule's syntax uses. Each map is keyed
+-- by a hash, and holds every entry with that hash with its whole key.
+data ContractMemo = MkContractMemo
+  { applied   :: !(IntMap.IntMap [(AppliedKey, WHNF)])
+  , ruleNamesOf :: !(IntMap.IntMap [(RuleSyntax, [Unique])])
+  , residuals :: !(IntMap.IntMap [((Bool, [StableName WHNF]), WHNF)])
+    -- ^ residual compounds by operator and operand objects ('internResidual')
+  , referenceKeys :: !(Map Address ValueKey)
+    -- ^ the key each reference was first given ('referenceKey')
+  , objectKeys :: !(IntMap.IntMap [(StableName WHNF, ValueKey)])
+    -- ^ the key of a reference already seen holding each value object
+  , ruleNameKeys :: !(IntMap.IntMap [(RuleSyntax, [(Unique, ValueKey)])])
+    -- ^ the last 'ruleNames' worked out for each rule, shared by every key
+    -- that has the same
+  , eventsKeys :: !(Map Address EventsKey)
+    -- ^ the key each list of events was first given ('eventListKey')
+  , primedArgs :: ![Reference]
+    -- ^ the arguments of the call that 'keyOperandArguments' keyed last, which
+    -- the operand that call returns is applied with ('memoKey', which takes
+    -- them). They stay set when that operand is not an obligation, as when the
+    -- call returns a @RAND@ or an @ROR@, and the next 'memoKey' then reads them.
+    -- That is harmless: they only decide which names get a second key, which is
+    -- the key of the value the name denotes, and equal keys of values mean equal
+    -- values, so a name has at worst one key too few, as when it was not keyed
+    -- before the rule read it, or one too many, which is also a key of its value.
+  , shapes :: !(Map ShapeNode Int)
+    -- ^ the number each shape of an expression was given ('KShape')
+  , shapeCount :: !Int
+    -- ^ the numbers given so far. A reset of the memo keeps it, so that a key
+    -- made before the reset, which a frame may still hold, never meets a
+    -- different shape that took its number afterwards.
+  }
+
+emptyContractMemo :: ContractMemo
+emptyContractMemo = MkContractMemo IntMap.empty IntMap.empty IntMap.empty Map.empty IntMap.empty IntMap.empty Map.empty [] Map.empty 0
+
+-- | The memo with everything dropped but the count of shapes numbered so far.
+clearedMemo :: ContractMemo -> ContractMemo
+clearedMemo m = emptyContractMemo { shapeCount = m.shapeCount }
+
+resetContractMemo :: Eval ()
+resetContractMemo = do
+  r <- asks (.contractMemo)
+  liftIO (atomicModifyIORef' r \ m -> (clearedMemo m, ()))
+
+-- | NOTE [Applying RAND and ROR operands once]
+--
+-- Every operand of a RAND or ROR is applied to the clock and the events of
+-- the compound. When two operands, at whatever depth, are the same rule
+-- applied to the same clock and events, they reach the same result, because
+-- evaluation is pure; so the second is answered from the memo instead of
+-- being evaluated again.
+--
+-- This is what keeps a rule that names itself, or two rules that name each
+-- other, under a RAND or ROR from costing twice as much at every window: @x@
+-- and @y@, each @WITHIN 1 LEST (x RAND y)@, start @x@ and @y@ again at every
+-- window an event is past, once from @x@'s @LEST@ and once from @y@'s, so the
+-- applications double at each window although only two of them, @x@ and @y@
+-- from that window's deadline, are different. 'sameRule' catches only the case
+-- where both operands are written as the same name; the memo also catches the
+-- same rule reached through a second name for it, through a parameter, and from
+-- two or more rules that name each other, when the argument they pass on is
+-- a form that NOTE [Keying an expression by its shape] in 'referenceKey' reads
+-- (a number, a date, a record, a call, an @IF@, a @CONSIDER@ and others). An
+-- argument in any other form, or nested more than 'maximumShapeDepth' levels or
+-- made of more than 'maximumShapeNodes' nodes, is keyed by its reference and
+-- evaluated again, unless it is a number, a text or data and every rule that
+-- uses it has evaluated it and, for data, every part of it that the rules write
+-- in different shapes or that the shape cannot read: NOTE [Keying an operand's
+-- arguments before its rule reads them].
+--
+-- A rule that reads its argument first, as an end-of-term guard does, and a rule
+-- that does not are joined, when they write the argument they pass on the same
+-- way in both and in a form the shape reads, by keying the arguments of the call
+-- that applies them twice: NOTE [Keying an operand's arguments before its rule
+-- reads them]. A contractor's @monthly report@ and a
+-- client's @monthly confirmation@, each @WITHIN 30@ and each continuing with
+-- @LEST (monthly report (the period after period) RAND monthly confirmation
+-- (the period after period))@, where @period@ is a record of a month and a year,
+-- @the period after@ is a function that returns the next one, and only the
+-- report checks the end of the term, are applied once at each window. Keyed
+-- only once the report had read it, the report's argument was a record and the
+-- confirmation's the call that makes it, and one late report left the
+-- confirmation listed 2,048 times at 12 months late. The cases that this does not
+-- join, and the numbers, are in specs/as-built/eval-breach.md.
+--
+-- The key ('AppliedKey') is the rule's syntax node by identity, what every
+-- name the rule uses denotes, the clock, and the events, each compared only
+-- by what can be seen without evaluating anything. Only a rule written as a
+-- 'Regulative' and not yet advanced by an event is keyed; a compound operand
+-- is evaluated as before, and its own operands are keyed.
+--
+-- The memo is consulted only at an operand, never at the hand-off from a
+-- rule to its @HENCE@ or @LEST@. A hand-off is a tail call, and a chain of
+-- them, an event a million windows late, keeps the stack flat; recording a
+-- result there would need a frame per window. An operand already holds a
+-- frame for its RAND or ROR, and the key rides in that frame
+-- ('RBinOp1'/'RBinOp2'), so the memo adds no frame.
+--
+-- What it does not change: the result. An application answered from the memo
+-- returns the very value the first one did. What it does change: a trace
+-- (#EVALTRACE) shows that operand returning at once, without the steps the
+-- first application took.
+memoKey :: WHNF -> [Reference] -> Eval [AppliedKey]
+memoKey (ValObligation env (Left party) act (Left due) followup lest) [time, events] = do
+  memoR <- asks (.contractMemo)
+  reofferedR <- asks (.reofferedEvents)
+  liftIO do
+    syn <- MkRuleSyntax
+      <$> stableName party <*> stableName act <*> stableName due
+      <*> stableName followup <*> stableName lest
+    let h = ruleSyntaxHash syn
+    memo <- readIORef memoR
+    names <- case lookup syn =<< IntMap.lookup h memo.ruleNamesOf of
+      Just names -> pure names
+      Nothing -> do
+        let names = Set.toList $ Set.fromList $ map getUnique $
+              toList party <> toList act <> foldMap toList due <> toList followup <> foldMap toList lest
+        atomicModifyIORef' memoR \ m ->
+          (m { ruleNamesOf = IntMap.insertWith (<>) h [(syn, names)] m.ruleNamesOf }, ())
+        pure names
+    nameKeys0 <- for [ (u, rf) | u <- names, Just rf <- [Map.lookup u env] ] \ (u, rf) ->
+      (u,) <$> referenceKey memoR rf
+    -- one copy of the list for every key of this rule that has the same one,
+    -- which is all of them for a rule that uses no parameter: a walk of a
+    -- million windows keeps one list, not a million
+    nameKeys <- atomicModifyIORef' memoR \ m ->
+      case lookup syn =<< IntMap.lookup h m.ruleNameKeys of
+        Just shared | shared == nameKeys0 -> (m, shared)
+        _ -> (m { ruleNameKeys = IntMap.insert h [(syn, nameKeys0)] m.ruleNameKeys }, nameKeys0)
+    clockKey <- referenceKey memoR time
+    eventsKey <- eventListKey memoR reofferedR events
+    let byName = MkAppliedKey syn nameKeys clockKey eventsKey
+    case memo.primedArgs of
+      [] -> pure [byName]
+      primed -> do
+        atomicModifyIORef' memoR \ m -> (m { primedArgs = [] }, ())
+        -- the second key differs from the first only for an argument the rule
+        -- has evaluated, so a walk whose rules never read theirs works out none
+        let anyEvaluated = \ case
+              [] -> pure False
+              p : ps -> readIORef p.pointer >>= \ case
+                WHNF _ -> pure True
+                _ -> anyEvaluated ps
+        evaluated <- anyEvaluated primed
+        if not evaluated then pure [byName] else do
+          let named = [ (u, rf) | u <- names, Just rf <- [Map.lookup u env] ]
+          nowKeys <- nowArgumentKeys memoR primed (zip named nameKeys0)
+          pure $ byName : [ MkAppliedKey syn nowKeys clockKey eventsKey | nowKeys /= nameKeys0 ]
+  where
+    stableName :: a -> IO (StableName a)
+    stableName x = Control.Exception.evaluate x >>= makeStableName
+memoKey _ _ = pure []
+
+-- | The keys of a rule's names with each argument of the call that has been
+-- evaluated, and is a number, a text or data, keyed by what it is now
+-- ('evaluatedKey') in place of the key it was given before the rule read it,
+-- which 'referenceKey' keeps. Any other name keeps its key. See NOTE [Keying an
+-- operand's arguments before its rule reads them].
+nowArgumentKeys :: IORef ContractMemo -> [Reference] -> [((Unique, Reference), (Unique, ValueKey))] -> IO [(Unique, ValueKey)]
+nowArgumentKeys memoR primed = traverse \ ((u, rf), (_, before)) ->
+  if any (\ p -> p.address == rf.address) primed
+    then readIORef rf.pointer >>= \ case
+      WHNF (ValNumber n) -> pure (u, KNumber n)
+      WHNF (ValString t) -> pure (u, KString t)
+      WHNF v | dataValue v -> (u,) <$> evaluatedKey memoR rf
+      _ -> pure (u, before)
+    else pure (u, before)
+  where
+    -- the values that 'referenceKey' keys by what they are made of
+    dataValue = \ case
+      ValNil -> True
+      ValConstructor {} -> True
+      ValUnappliedConstructor {} -> True
+      ValCons {} -> True
+      ValDate {} -> True
+      ValTime {} -> True
+      ValDateTime {} -> True
+      _ -> False
+{-# NOINLINE nowArgumentKeys #-}
+
+ruleSyntaxHash :: RuleSyntax -> Int
+ruleSyntaxHash (MkRuleSyntax a b _ d _) = hashStableName a * 7919 + hashStableName b * 31 + hashStableName d
+
+-- | The bucket of the memo an application is kept in. It reads everything the
+-- key does, the rule's syntax, what each name it uses denotes, the clock and
+-- the events, so that the applications of one rule at one clock that differ
+-- only in an argument or in the events do not all land in one bucket, which a
+-- lookup would scan one by one. Keys that are equal hash alike.
+appliedHash :: AppliedKey -> Int
+appliedHash k =
+  ((ruleSyntaxHash k.ruleSyntax * 1000003 + hashValueKey k.clock) * 31
+    + foldl' (\ acc (_, v) -> acc * 31 + hashValueKey v) 17 k.ruleNames) * 31
+    + hashEventsKey k.events
+
+hashValueKey :: ValueKey -> Int
+hashValueKey = \ case
+  KNumber n -> fromInteger ((numerator n * 31 + denominator n) `mod` 1000003)
+  KString t -> Text.foldl' (\ acc c -> acc * 33 + Char.ord c) 5381 t
+  KAddress (MkAddress _ i) -> i * 7 + 3
+  KShape i -> i * 13 + 11
+
+hashEventsKey :: EventsKey -> Int
+hashEventsKey = \ case
+  KNoEvents -> 1
+  KEvent p a t mark (MkAddress _ i) ->
+    ((((hashValueKey p * 31 + hashValueKey a) * 31 + hashValueKey t) * 31
+      + maybe 0 (\ (high, stalled) -> fromInteger ((numerator high * 31 + denominator high) `mod` 1000003) * 31 + stalled) mark) * 31)
+      + i
+  KEventsAt (MkAddress _ i) -> i * 7 + 2
+
+-- | What a reference denotes, without evaluating it ('ValueKey'): a number or
+-- a string already evaluated, or a literal not yet evaluated, by its value; a
+-- name not yet evaluated by what the name refers to, a few steps deep; a sum,
+-- difference, product, quotient or remainder not yet evaluated, by the number
+-- it comes to when every operand is a literal or a name that already has a
+-- number as its key ('numberOf'), which is how one inside a call or a record
+-- is read as well; any other expression not yet evaluated by its shape
+-- ('KShape', NOTE [Keying an expression by its shape]); a record, a
+-- constructor, a list or a date already evaluated by what it is made of; a
+-- function by its body and what the names it captures denote (NOTE [Keying a
+-- function]); and anything else by a reference: its own, or that of another
+-- reference already seen holding the very same value object.
+--
+-- A value has one key whether or not it has been evaluated, so that it does not
+-- matter whether a rule has read it yet, when what builds it is a literal,
+-- arithmetic on numbers that have keys, a constructor applied to such, or a
+-- list of such. Anything else has two: a date, which evaluated is a "date"
+-- shape and written as a call of the library's @Date@ is a call; a number a
+-- function returns, which evaluated is that number and unevaluated is the
+-- call; a value that @JSONDECODE@ returns. Two rules applied to the same such
+-- value, one that has read it and one that has not, are then two entries
+-- where one would do (a date: 2 obligations where 1 would do), unless the
+-- reading is the rule's own, in the call that makes it an operand: an
+-- application has the key from before the rule reads its arguments and the key
+-- after (NOTE [Keying an operand's arguments before its rule reads them]).
+--
+-- The key of an expression is why a rule that passes @n + 1@, a record built
+-- from the previous one, a call or an @IF@ to the next rule is applied once
+-- for each value it is applied to: each application of it makes a new thunk
+-- for the argument, and a key by the thunk's own reference would differ at
+-- every application, so that no application would ever find another in the
+-- memo. A rule that reads its argument before the memo keys it, an end-of-term
+-- guard on a record's field or on a date, has evaluated that thunk to a new
+-- value object by then, which is why such a value is keyed by what it is made
+-- of and not by the object.
+--
+-- The key of a reference not yet evaluated is the first one worked out for
+-- it, kept for the rest of the directive. A reference never changes what it
+-- denotes, so a key that was true once stays true; and keeping it means the
+-- key does not change when the reference is evaluated. Without that, a second name for a rule, or
+-- a rule not yet evaluated, would be keyed one way before it is first
+-- evaluated and another way after, and the applications on either side of
+-- that moment would never meet in the memo.
+--
+-- Working out a key does not evaluate a thunk: it reads thunks and
+-- environments, and does arithmetic on numbers of at most 'maximumNumberBits'
+-- bits, so it cannot raise the error an argument would raise, run a call that
+-- never ends, fetch what an argument fetches, or work out a number that takes
+-- longer than the argument ever would.
+--
+-- NOTE [Keying an expression by its shape]
+--
+-- An expression not yet evaluated comes to the same value as another when it
+-- is made of the same operations on parts that come to the same values, because
+-- evaluation is pure. Its key is therefore a tree: the kind of each expression
+-- in it, the constructors and fields it names, and, for each name that its
+-- environment binds, the key of what the name denotes, not the name. So the
+-- argument @n + 1@ of one rule and of another, or applied where @n@ is bound
+-- to two thunks that denote the same value, has one key, which is what lets
+-- the applications of two rules to the arguments they compute meet in the
+-- memo. A name bound inside the expression (by a @CONSIDER@, a @LET@ or a
+-- @WHERE@) is numbered by its place there, not by its unique, for the same
+-- reason.
+--
+-- A tree is kept as a number ('KShape'): each node, with the keys of its parts,
+-- is given a number the first time it is seen, so keys compare and hash in one
+-- step however deep the expression is, and a key does not grow with the number
+-- of windows an argument has been passed through.
+--
+-- The shape covers the forms an argument is made of: literals, names, calls,
+-- the operators, @IF@ and its multi-way form, record construction and
+-- projection, lists, @CONSIDER@ with its patterns, @LET@ and @WHERE@ with
+-- their declarations (a name a declaration binds, and the parameters of one
+-- that takes parameters, are numbered like the names a @CONSIDER@ binds),
+-- string concatenation and conversion. Anything else, an expression that
+-- fetches, posts or reads the environment, a rule, a function written as an
+-- argument, a declaration that assumes a name, is keyed by its reference, as is
+-- an expression nested more than 'maximumShapeDepth' deep or made of more than
+-- 'maximumShapeNodes' nodes: for those the application is evaluated again, as
+-- when there was no memo, unless it is a number, a text or data and every rule
+-- that uses it has evaluated it and, for data, every part of it that the rules
+-- write in different shapes or that the shape cannot read (NOTE [Keying an
+-- operand's arguments before its rule reads them]). A name that neither the
+-- environment nor the expression binds cannot be evaluated (the evaluator
+-- raises a scope error for it), and the shape tells such names apart by their
+-- unique.
+--
+-- NOTE [Keying a function]
+--
+-- A function the program declares at the top is one object for the whole run.
+-- One that a rule's own @LET@ or @WHERE@ declares is made again at each
+-- application of the rule, and an argument that names it, @bump n@, would have
+-- a new key at every window if the function were keyed by its object: 32, 128
+-- and 512 obligations at 6, 8 and 10 windows, against 2. Its key is what the
+-- evaluator reads of it: how many inputs it takes, the shape of its body with
+-- the inputs numbered by their places, and, for each name the body uses that
+-- the environment it closes over binds, what that name denotes. Two
+-- applications of one declaration have one key when what they capture has the
+-- same key, so two with different captures (@scale j MEANS j * k@, where @k@
+-- is 3 in one and 2 in the other) have two, and so do two that capture a
+-- value (a date, a number a function returns, a decoded value) that one has
+-- read and the other has not: those have two keys, as 'referenceKey' says.
+--
+-- A function met again while its own body is being read, which is one that
+-- calls itself or is called by one that it calls, is keyed by how many
+-- functions out it is, so that its key is finite and the same at every
+-- application. Such a key means what it does only inside the function it
+-- points at: a thunk or a record that is read in the body of @f@ and names @f@
+-- is keyed with a way back to @f@, and read from the body of another function,
+-- or from outside, that way back would point at something else. So a key is
+-- kept for later requests, for its reference and for the object that
+-- reference holds, only when it is closed: every way back met while it was
+-- worked out points at a function that the working out began reading
+-- ('closedSince'). That tests the ways back met and not those the key holds:
+-- one met by an attempt that was given up (a number that 'numberOf' did not
+-- come to), or cut away by a budget, counts too, so a key with no way back in
+-- it can fail the test. That loses sharing and nothing else. A key that is not
+-- closed is the key it has where it was read, and is worked out again where it
+-- is read next. A function that is met only in the body of another is kept
+-- when its key is closed, which is not the case of one that leads back to the
+-- function it was met in, whether it calls that function or names a constant
+-- or a record that does: @g@ met in the body of @f@, with @g y MEANS ... c@
+-- and @c MEANS f 5@, has a key whose way back points at @f@.
+--
+-- Within one request a key that is not closed is remembered for the stack of
+-- functions being read when it is met, so that it is worked out once for each
+-- stack ('Walk'). Under one stack a way back points at the same function
+-- wherever it is met, so the key means the same. The place a way back in it
+-- pointed at is remembered with it and passed on at every read, so that a key
+-- built from it is closed exactly when working it out again would make it
+-- closed (the key of @f@, built from the key of a constant that leads back to
+-- @f@, is closed). Without the cache, a constant that is a sum of copies of
+-- the next, seven levels down, was worked out at every place it was named:
+-- 12^6 places at a width of 12, 4.2 s, and 22 s at 16. A cache that did not
+-- pass the place on would not be slow but unsound: a key built from a
+-- remembered one would test as closed and be kept with a way back to a
+-- function it does not contain. A request reads at most 64 functions
+-- ('maximumClosureNodes'), so it has at most 64 stacks, and it works out each
+-- reference once under each, except a function whose body cannot be read
+-- under a stack (past a budget, or in a form the shape does not cover): that
+-- is keyed by its address, which is neither remembered nor kept, so it is read
+-- again each time it is met, until the 64 functions of the request are spent.
+-- That costs time and no verdict. The work of a request is in proportion to
+-- the references it reaches.
+--
+-- Reading functions has budgets of its own, so that a function that names a
+-- library does not use up what the records of the same request have: 64
+-- functions ('maximumClosureNodes'), and 8,192 nodes between their bodies
+-- ('maximumBodyNodes'), each read to a depth of 96 ('maximumBodyDepth'), which
+-- is more than an argument gets because a helper may be a long chain of @IF@s.
+-- A function past those, one deeper than references are read, and one whose
+-- body has a form the shape does not cover (a rule, a @FETCH@) is keyed by its
+-- object, as before. A chain of 94 @IF@s is read and one of 95 is not; the
+-- second, declared by a rule's own @WHERE@, leaves 32, 128 and 512 obligations
+-- at 6, 8 and 10 windows.
+--
+-- What decides the value of such an expression is what the evaluator reads
+-- of it, and the node of each form holds all of that. The evaluator reads the
+-- operation (the node's kind); the names (what each denotes, its place, or,
+-- for a name the environment does not bind, its unique, which the evaluator
+-- would raise a scope error for); and the fields a record is built with, in
+-- the order the constructor takes them (a record built with named fields is
+-- keyed as built in that order, as the evaluator sorts them and drops the
+-- names). Of the annotations of the checker it reads two, found by searching
+-- this module for every use of 'getAnno' and 'annPmSynthetic'. The type given
+-- to a call ('annotatedType') is passed to the function called, and read by
+-- two unary built-ins ('unaryReadsExpectedType'): @JSONDECODE@, which decodes
+-- by it, and @TODATE@, which reads it and answers the same date whatever it
+-- is, so that no program can show the difference. The node of a call holds
+-- it unless what is called is known not to read it: a
+-- function the program defines (a function a LET or WHERE declares too), a
+-- constructor, a built-in of two or three arguments, or a unary built-in that
+-- does not decode by it. The clauses of a multi-clause @CONSIDER@ are read for
+-- the message of its error and nowhere else, so they are in no node: a message
+-- is not a value. So two expressions with the same shape in the same
+-- environment come to the same value, or both raise an error.
+referenceKey :: IORef ContractMemo -> Reference -> IO ValueKey
+referenceKey memoR rf0 = referenceKeyWith False memoR rf0
+
+-- | The key of a reference by what it is now, when it has been evaluated to a
+-- number, a string or a value made of data: not the key that 'referenceKey'
+-- kept for it from before it was evaluated, and not the key of another
+-- reference to the same value object. Any other reference, one not yet
+-- evaluated or a function, has the key 'referenceKey' gives it.
+-- NOTE [Keying an operand's arguments before its rule reads them] says why an
+-- application has both.
+evaluatedKey :: IORef ContractMemo -> Reference -> IO ValueKey
+evaluatedKey memoR rf0 = referenceKeyWith True memoR rf0
+
+referenceKeyWith :: Bool -> IORef ContractMemo -> Reference -> IO ValueKey
+referenceKeyWith byValue memoR rf0 = do
+  memo0 <- readIORef memoR
+  thunk0 <- readIORef rf0.pointer
+  case if byValue && evaluatedData thunk0 then Nothing else Map.lookup rf0.address memo0.referenceKeys of
+    Just k -> do
+      case thunk0 of
+        WHNF v | not (atomic v) -> void (objectKey v k)
+        _ -> pure ()
+      pure k
+    Nothing -> case thunk0 of
+      WHNF (ValNumber n) -> pure (KNumber n)
+      WHNF (ValString t) -> pure (KString t)
+      _ -> do
+        walk <- MkWalk <$> newIORef maximumValueNodes <*> newIORef maximumClosureNodes <*> newIORef maximumBodyNodes <*> newIORef [] <*> newIORef Map.empty <*> newIORef maxBound <*> pure byValue
+        go walk top rf0
+  where
+    top = 8 :: Int
+    go walk d rf = do
+      memo <- readIORef memoR
+      thunk <- readIORef rf.pointer
+      let byWhatItIs = walk.byValue && d == top && evaluatedData thunk
+      case if byWhatItIs then Nothing else Map.lookup rf.address memo.referenceKeys of
+        Just k -> do
+          -- once evaluated, let a second reference to the same value find it
+          case thunk of
+            WHNF v | not (atomic v) -> void (objectKey v k)
+            _ -> pure ()
+          pure k
+        Nothing -> case thunk of
+          -- an evaluated number or string gives the same key every time, so it
+          -- is not kept: by its value; any other value by what it is made of
+          -- if it is made of data, or else by the reference first seen
+          -- holding it
+          WHNF (ValNumber n) -> pure (KNumber n)
+          WHNF (ValString t) -> pure (KString t)
+          _ -> do
+            running <- readIORef walk.inProgress
+            -- no function is being read, so every key is closed and kept
+            earlier <- if null running then pure Nothing
+              else Map.lookup (rf.address, running) <$> readIORef walk.seen
+            case earlier of
+              -- worked out already in this request, under the same functions
+              -- being read, so a way back in it means what it did
+              Just (k, pointed) -> do
+                atomicModifyIORef' walk.escape \ e -> (min e pointed, ())
+                pure k
+              Nothing -> afresh walk d rf thunk running
+    -- the key of a reference not yet worked out in this request under these
+    -- functions being read, which the request then remembers unless it is
+    -- closed or is that of a function whose body could not be read
+    afresh walk d rf thunk running = case thunk of
+          WHNF v@(ValClosure (MkGivenSig _ takes) body cenv) -> do
+            case lookup rf.address (zip running [0 :: Int ..]) of
+              -- a function met again inside its own body, or inside the body of
+              -- one it is read from: by how many functions out it is, not by
+              -- the function, so that a function that calls itself has a key
+              Just i -> do
+                atomicModifyIORef' walk.escape \ e -> (min e (length running - 1 - i), ())
+                internShape memoR (MkShapeNode "back" [] [KNumber (fromIntegral i)])
+              Nothing -> do
+                known <- knownObject v
+                case known of
+                  Just k -> pure k
+                  Nothing -> do
+                    left <- atomicModifyIORef' walk.closureBudget \ b -> (b - 1, b)
+                    let parameters = foldMap (either (const []) (\ x -> [fst x]) . TypeCheck.isQuantifier) takes
+                        locals = foldl' (\ l n -> Map.insert (getUnique n) (Map.size l, False) l) Map.empty parameters
+                        byAddress = if null running then objectKey v (KAddress rf.address) else pure (KAddress rf.address)
+                    if d <= 0 || left <= 0 then byAddress else do
+                      (made, pointed, closed) <- closedSince walk do
+                        writeIORef walk.inProgress (rf.address : running)
+                        made <- shapeOf walk (d - 1) cenv locals (maximumBodyDepth, Just walk.bodyBudget) body
+                        writeIORef walk.inProgress running
+                        pure made
+                      case made of
+                        Nothing -> byAddress
+                        Just bk -> do
+                          k <- internShape memoR (MkShapeNode "closure" [] [KNumber (fromIntegral (length parameters)), bk])
+                          unless closed $ remember walk rf running k pointed
+                          keepIf closed rf v k
+          WHNF v -> do
+            known <- if walk.byValue && d == top then pure Nothing else knownObject v
+            case known of
+              Just k -> pure k
+              Nothing -> do
+                (made, pointed, closed) <- closedSince walk (valueShape walk d v)
+                case made of
+                  -- kept like the key of a reference not yet evaluated, so that
+                  -- a value made of values made of values is read one step
+                  -- deep, however many windows it has been passed through
+                  Just k -> do
+                    unless closed $ remember walk rf running k pointed
+                    -- by what it is now, the key is not kept, and is not that
+                    -- recorded for the object by an earlier key of it
+                    if walk.byValue && d == top then pure k else keepIf closed rf v k
+                  Nothing -> objectKey v (KAddress rf.address)
+          Unevaluated tids e env -> do
+            (k, pointed, closed) <- closedSince walk $ if Set.null tids && d > 0
+              then case e of
+                Lit _ (NumericLit _ n) -> pure (KNumber n)
+                Lit _ (StringLit _ t) -> pure (KString t)
+                Var _ n | Just rf' <- lookupTerm env n -> go walk (d - 1) rf'
+                App _ n [] | Just rf' <- lookupTerm env n -> go walk (d - 1) rf'
+                _ -> do
+                  number <- numberOf walk (d - 1) env e
+                  case number of
+                    Just n -> pure (KNumber n)
+                    Nothing -> fromMaybe (KAddress rf.address) <$> shapeOf walk (d - 1) env Map.empty (maximumShapeDepth, Nothing) e
+              else pure (KAddress rf.address)
+            unless closed $ remember walk rf running k pointed
+            when closed $ atomicModifyIORef' memoR \ m ->
+              (m { referenceKeys = Map.insert rf.address k m.referenceKeys }, ())
+            pure k
+    remember walk rf running k pointed =
+      atomicModifyIORef' walk.seen \ m -> (Map.insert (rf.address, running) (k, pointed) m, ())
+    -- A key is kept, for this reference and for the object it holds, only when
+    -- it is closed (NOTE [Keying a function]); otherwise it is the key it has
+    -- in the function being read and nowhere else.
+    keepIf closed rf v k
+      | closed = do
+          atomicModifyIORef' memoR \ m ->
+            (m { referenceKeys = Map.insertWith (\ _new old -> old) rf.address k m.referenceKeys }, ())
+          objectKey v k
+      | otherwise = pure k
+    atomic = \ case
+      ValNumber _ -> True
+      ValString _ -> True
+      _ -> False
+    evaluatedData = \ case
+      WHNF ValClosure {} -> False
+      WHNF _ -> True
+      _ -> False
+    -- A value already evaluated, by what it is made of: a constructor by its
+    -- unique and the keys of its fields, and a list by its cells, as the
+    -- expression that builds it is keyed; a date or a time by its number,
+    -- which the call that builds it has not ('referenceKey'). A function is
+    -- read in 'go' (NOTE [Keying a function]). 'Nothing' for any other value
+    -- (an obligation, a built-in), for a value read more than @d@ references
+    -- down, and for one past the budget of nodes this request has for
+    -- values.
+    valueShape :: Walk -> Int -> WHNF -> IO (Maybe ValueKey)
+    valueShape walk d = \ case
+      ValNil -> Just <$> shape "nil" [] []
+      ValConstructor c [] -> Just <$> shape "nullary" [getUnique c] []
+      ValUnappliedConstructor c -> Just <$> shape "constructor" [getUnique c] []
+      ValConstructor c rs -> compound do
+        ck <- shape "constructor" [getUnique c] []
+        ks <- traverse (go walk (d - 1)) rs
+        shape "call" [] (ck : ks)
+      ValCons h t -> compound do
+        kh <- go walk (d - 1) h
+        kt <- go walk (d - 1) t
+        shape "cons" [] [kh, kt]
+      ValDate day -> Just <$> shape "date" [] [KNumber (toRational (Time.toModifiedJulianDay day))]
+      ValTime tod -> Just <$> shape "time" [] [KNumber (toRational (timeOfDayToTime tod))]
+      ValDateTime utc zone ->
+        Just <$> shape "datetime" [] [ KNumber (toRational (Time.toModifiedJulianDay (Time.utctDay utc)) * 86400 + toRational (Time.utctDayTime utc)), KString zone ]
+      _ -> pure Nothing
+      where
+        shape tag uniques keys = internShape memoR (MkShapeNode tag uniques keys)
+        compound build = do
+          left <- atomicModifyIORef' walk.valueBudget \ b -> (b - 1, b)
+          if d > 0 && left > 0 then Just <$> build else pure Nothing
+    -- The number an expression comes to, if it can be told without evaluating
+    -- anything: a literal, a name whose key is a number, or +, -, *, / and
+    -- MODULO of such, worked out by 'arithmetic', which is what 'runBinOp'
+    -- does on two numbers, as long as every number is of at most
+    -- 'maximumNumberBits' bits. A division or remainder that the evaluation
+    -- raises an error for has no number here.
+    numberOf :: Walk -> Int -> Environment -> Expr Resolved -> IO (Maybe Rational)
+    numberOf walk d env = \ case
+      Lit _ (NumericLit _ n) -> pure (Just n)
+      Var _ n | Just rf' <- lookupTerm env n -> viaKey rf'
+      App _ n [] | Just rf' <- lookupTerm env n -> viaKey rf'
+      Plus _ a b -> operator BinOpPlus a b
+      Minus _ a b -> operator BinOpMinus a b
+      Times _ a b -> operator BinOpTimes a b
+      DividedBy _ a b -> operator BinOpDividedBy a b
+      Modulo _ a b -> operator BinOpModulo a b
+      -- the checker may have turned an operator into a call of the function
+      -- that stands for it
+      App _ f [a, b] | Just op <- lookup (getUnique f) arithmeticOps -> operator op a b
+      _ -> pure Nothing
+      where
+        viaKey rf'
+          | d > 0 = (\ case KNumber n -> Just n; _ -> Nothing) <$> go walk (d - 1) rf'
+          | otherwise = pure Nothing
+        operator op a b
+          | d > 0 = do
+              x <- numberOf walk (d - 1) env a
+              y <- numberOf walk (d - 1) env b
+              pure case (x, y) of
+                (Just x', Just y') | smallEnough x' && smallEnough y' ->
+                  case arithmetic op x' y' of
+                    Just r | smallEnough r -> Just r
+                    _ -> Nothing
+                _ -> Nothing
+          | otherwise = pure Nothing
+    -- The shape of an expression not yet evaluated, as NOTE [Keying an
+    -- expression by its shape] says, or 'Nothing' for a form it does not cover.
+    shapeOf :: Walk -> Int -> Environment -> Locals -> (Int, Maybe (IORef Int)) -> Expr Resolved -> IO (Maybe ValueKey)
+    shapeOf walk d env locals0 (depth0, shared) e0 = do
+      budget <- maybe (newIORef maximumShapeNodes) pure shared
+      either (const Nothing) Just <$> runExceptT (expr budget depth0 locals0 e0)
+      where
+        refuse :: ExceptT () IO a
+        refuse = throwError ()
+        node :: IORef Int -> Text -> [Unique] -> [ValueKey] -> ExceptT () IO ValueKey
+        node budget tag uniques keys = do
+          left <- liftIO (atomicModifyIORef' budget \ b -> (b - 1, b))
+          when (left <= 0) refuse
+          liftIO (internShape memoR (MkShapeNode tag uniques keys))
+        -- a name: bound inside the expression, bound by the environment, or
+        -- one the evaluator reads by its unique; and whether a call of it is
+        -- read for the type the checker gave the call
+        called :: IORef Int -> Locals -> Resolved -> ExceptT () IO (ValueKey, Bool)
+        called budget locals n = case Map.lookup (getUnique n) locals of
+          -- a local function never reads the type of a call of it; any other
+          -- name bound inside the expression may come to a built-in that does
+          Just (i, isFunction) -> (, not isFunction) <$> node budget "local" [] [KNumber (fromIntegral i)]
+          Nothing -> case lookupTerm env n of
+            Just rf -> do
+              k <- liftIO (go walk d rf)
+              thunk <- liftIO (readIORef rf.pointer)
+              pure (k, case thunk of
+                -- The 'App1' frame passes the type of the call on to a unary
+                -- built-in and to nothing else, and 'runBuiltin' reads it for
+                -- some of those ('unaryReadsExpectedType'). A name not yet
+                -- evaluated may come to one of them, so its calls are read for it.
+                WHNF (ValUnaryBuiltinFun fn) -> unaryReadsExpectedType fn
+                WHNF ValClosure {} -> False
+                WHNF (ValUnappliedConstructor _) -> False
+                WHNF (ValBinaryBuiltinFun _) -> False
+                WHNF (ValTernaryBuiltinFun _) -> False
+                WHNF (ValPartialTernary _ _) -> False
+                WHNF (ValPartialTernary2 _ _ _) -> False
+                _ -> True)
+            Nothing -> (, True) <$> node budget "name" [getUnique n] []
+        name budget locals n = fst <$> called budget locals n
+        -- a call of a name: the name, the arguments, and the type
+        call :: IORef Int -> Int -> Locals -> Anno -> Resolved -> [Expr Resolved] -> ExceptT () IO ValueKey
+        call budget depth locals ann f args = do
+          (fk, readsType) <- called budget locals f
+          ks <- traverse (expr budget (depth - 1) locals) args
+          callNode budget ann readsType fk ks
+        callNode :: IORef Int -> Anno -> Bool -> ValueKey -> [ValueKey] -> ExceptT () IO ValueKey
+        callNode budget ann readsType fk ks = case annotatedType ann of
+          Just ty | readsType -> do
+            tk <- typeShape budget ty
+            node budget "typed call" [] (tk : fk : ks)
+          _ -> node budget "call" [] (fk : ks)
+        typeShape :: IORef Int -> Type' Resolved -> ExceptT () IO ValueKey
+        typeShape budget = \ case
+          Type _ -> node budget "type" [] []
+          TyApp _ n ts -> traverse (typeShape budget) ts >>= node budget "type application" [getUnique n]
+          Fun _ args result -> do
+            ks <- for args \ (MkOptionallyNamedType _ _ t) -> typeShape budget t
+            rk <- typeShape budget result
+            node budget "function type" [] (ks <> [rk])
+          Forall _ ns t -> typeShape budget t >>= \ k -> node budget "universal type" (map getUnique ns) [k]
+          -- left in the annotation of a call whose type nothing fixed; the
+          -- evaluator reads it as it stands
+          InfVar _ raw i -> node budget "inference variable" [] [KString (rawNameToText raw), KNumber (fromIntegral i)]
+        expr :: IORef Int -> Int -> Locals -> Expr Resolved -> ExceptT () IO ValueKey
+        expr budget depth locals e
+          | depth <= 0 = refuse
+          | otherwise = case e of
+              Lit _ (NumericLit _ n) -> pure (KNumber n)
+              Lit _ (StringLit _ t) -> pure (KString t)
+              App _ f [] -> name budget locals f
+              -- the checker may have turned an operator into a call of the
+              -- function that stands for it
+              App ann f [a, b] | Just op <- lookup (getUnique f) arithmeticOps ->
+                folded op (\ ka kb -> do
+                  (fk, readsType) <- called budget locals f
+                  callNode budget ann readsType fk [ka, kb]) a b
+              App ann f args -> call budget depth locals ann f args
+              And _ a b -> binary "and" a b
+              Or _ a b -> binary "or" a b
+              Implies _ a b -> binary "implies" a b
+              Equals _ a b -> binary "equals" a b
+              Plus _ a b -> folded BinOpPlus (binaryNode "plus") a b
+              Minus _ a b -> folded BinOpMinus (binaryNode "minus") a b
+              Times _ a b -> folded BinOpTimes (binaryNode "times") a b
+              DividedBy _ a b -> folded BinOpDividedBy (binaryNode "dividedby") a b
+              Modulo _ a b -> folded BinOpModulo (binaryNode "modulo") a b
+              Cons _ a b -> binary "cons" a b
+              Leq _ a b -> binary "leq" a b
+              Geq _ a b -> binary "geq" a b
+              Lt _ a b -> binary "lt" a b
+              Gt _ a b -> binary "gt" a b
+              Not _ a -> unary "not" a
+              Percent _ a -> unary "percent" a
+              AsString _ a -> unary "asstring" a
+              -- the evaluator reads the field as a name, a function applied to the record
+              Proj _ a field -> do
+                k <- sub a
+                fk <- name budget locals field
+                node budget "proj" [] [fk, k]
+              IfThenElse _ c t f -> traverse sub [c, t, f] >>= node budget "if" []
+              MultiWayIf _ guards fallback -> do
+                gs <- for guards \ (MkGuardedExpr _ c r) -> (\ a b -> [a, b]) <$> sub c <*> sub r
+                k <- sub fallback
+                node budget "multiif" [] (concat gs <> [k])
+              -- the cells of the list, as the evaluator builds it and as an evaluated one is keyed
+              List _ es -> foldr (\ x rest -> do
+                  kx <- sub x
+                  kr <- rest
+                  node budget "cons" [] [kx, kr])
+                (node budget "nil" [] []) es
+              Concat _ es -> traverse sub es >>= node budget "concat" []
+              AppNamed _ f [] _ -> name budget locals f
+              AppNamed ann f named (Just order) ->
+                -- the evaluator puts the arguments in the order the constructor
+                -- or function takes them, and drops the names
+                call budget depth locals ann f
+                  [ a | (_, MkNamedExpr _ _ a) <- sortOn fst (zip order named) ]
+              Consider _ scrutinee branches -> do
+                sk <- sub scrutinee
+                bs <- for branches \ (MkBranch _ lhs body) -> case lhs of
+                  Otherwise _ -> do
+                    bk <- sub body
+                    node budget "otherwise" [] [bk]
+                  When _ pat -> do
+                    (pk, locals') <- patternShape budget (depth - 1) locals pat
+                    bk <- expr budget (depth - 1) locals' body
+                    node budget "when" [] [pk, bk]
+                node budget "consider" [] (sk : bs)
+              LetIn _ decls body -> scoped decls body
+              Where _ body decls -> scoped decls body
+              _ -> refuse
+          where
+            sub = expr budget (depth - 1) locals
+            bind isFunction l n = Map.insert (getUnique n) (Map.size l, isFunction) l
+            -- A LET or a WHERE: every name its declarations bind is in scope in
+            -- all of them and in the body, numbered in the order they are
+            -- written, and the parameters of a declaration are numbered after
+            -- them in its own right-hand side. A declaration that takes
+            -- parameters is a function the evaluator closes over the same
+            -- environment, so it is read the same way. A declaration that
+            -- assumes a name, or that is given another name, is not read.
+            scoped decls body = do
+              names <- for decls \ case
+                LocalDecide _ (MkDecide _ _ (MkAppForm _ n params Nothing) _) -> pure (n, not (null params))
+                _ -> refuse
+              let inScope = foldl' (\ l (n, isFunction) -> bind isFunction l n) locals names
+              ks <- for decls \ case
+                LocalDecide _ (MkDecide _ _ (MkAppForm _ _ params _) rhs) -> do
+                  rk <- expr budget (depth - 1) (foldl' (bind False) inScope params) rhs
+                  node budget "declaration" [] [KNumber (fromIntegral (length params)), rk]
+                _ -> refuse
+              bk <- expr budget (depth - 1) inScope body
+              node budget "let" [] (ks <> [bk])
+            unary tag a = sub a >>= \ k -> node budget tag [] [k]
+            binary tag a b = do
+              ka <- sub a
+              kb <- sub b
+              binaryNode tag ka kb
+            binaryNode tag ka kb = node budget tag [] [ka, kb]
+            -- An operator on two numbers that its operands' keys are is the
+            -- number it comes to, as 'numberOf' works it out for an
+            -- expression the evaluation then gives that number, so that the
+            -- expression and its value are one key whichever of them is read.
+            -- Where the operands are not both such numbers, or the evaluation
+            -- raises an error, or a number is too large, it is a node.
+            folded op unfolded a b = do
+              ka <- sub a
+              kb <- sub b
+              case (ka, kb) of
+                (KNumber x, KNumber y)
+                  | smallEnough x && smallEnough y
+                  , Just r <- arithmetic op x y
+                  , smallEnough r -> pure (KNumber r)
+                _ -> unfolded ka kb
+        -- a pattern, with the names it binds numbered in the order they are met
+        patternShape :: IORef Int -> Int -> Locals -> Pattern Resolved -> ExceptT () IO (ValueKey, Locals)
+        patternShape budget depth locals p
+          | depth <= 0 = refuse
+          | otherwise = case p of
+              PatVar _ n -> do
+                k <- node budget "patvar" [] []
+                pure (k, Map.insert (getUnique n) (Map.size locals, False) locals)
+              PatApp _ c ps -> do
+                (ks, locals') <- patterns locals ps
+                k <- node budget "patapp" [getUnique c] ks
+                pure (k, locals')
+              PatCons _ a b -> do
+                (ka, l1) <- patternShape budget (depth - 1) locals a
+                (kb, l2) <- patternShape budget (depth - 1) l1 b
+                k <- node budget "patcons" [] [ka, kb]
+                pure (k, l2)
+              PatLit _ (NumericLit _ n) -> (, locals) <$> node budget "patlit" [] [KNumber n]
+              PatLit _ (StringLit _ t) -> (, locals) <$> node budget "patlit" [] [KString t]
+              PatExpr _ e -> do
+                ek <- expr budget (depth - 1) locals e
+                (, locals) <$> node budget "patexpr" [] [ek]
+          where
+            patterns l [] = pure ([], l)
+            patterns l (q : qs) = do
+              (k, l1) <- patternShape budget (depth - 1) l q
+              (ks, l2) <- patterns l1 qs
+              pure (k : ks, l2)
+    -- the key already recorded for the object a value is, if there is one
+    knownObject v = do
+      v' <- Control.Exception.evaluate v
+      sn <- makeStableName v'
+      memo <- readIORef memoR
+      pure (lookup sn =<< IntMap.lookup (hashStableName sn) memo.objectKeys)
+    -- the key already recorded for this value object, or else record this one
+    objectKey v k = do
+      known <- knownObject v
+      case known of
+        Just k' -> pure k'
+        Nothing -> do
+          v' <- Control.Exception.evaluate v
+          sn <- makeStableName v'
+          atomicModifyIORef' memoR \ m ->
+            (m { objectKeys = IntMap.insertWith (<>) (hashStableName sn) [(sn, k)] m.objectKeys }, ())
+          pure k
+
+-- | The type the checker gave an application, which the evaluator passes on to
+-- a built-in that reads it ('forwardExpr', 'runBuiltin').
+annotatedType :: Anno -> Maybe (Type' Resolved)
+annotatedType ann = case getAnno ann of
+  Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
+  _ -> Nothing
+
+-- | What the evaluator does to two numbers for @+@, @-@, @*@, @/@ and @MODULO@,
+-- with 'Nothing' where it raises an error instead: a division by 0, and a
+-- remainder when a number is not whole or the divisor is 0. 'runBinOp' computes
+-- these with it, and so does the key of an expression not yet evaluated
+-- ('referenceKey'), so that what a key says a sum comes to is what evaluating
+-- the sum gives.
+arithmetic :: BinOp -> Rational -> Rational -> Maybe Rational
+arithmetic op x y = case op of
+  BinOpPlus -> Just (x + y)
+  BinOpMinus -> Just (x - y)
+  BinOpTimes -> Just (x * y)
+  BinOpDividedBy | y /= 0 -> Just (x / y)
+  BinOpModulo
+    | Just i <- isInteger x, Just j <- isInteger y, j /= 0 -> Just (toRational (i `mod` j))
+  _ -> Nothing
+
+-- | The functions that stand for the operators of 'arithmetic', after the
+-- checker has turned an operator into a call.
+arithmeticOps :: [(Unique, BinOp)]
+arithmeticOps =
+  [ (TypeCheck.plusUnique,   BinOpPlus)
+  , (TypeCheck.minusUnique,  BinOpMinus)
+  , (TypeCheck.timesUnique,  BinOpTimes)
+  , (TypeCheck.divideUnique, BinOpDividedBy)
+  , (TypeCheck.moduloUnique, BinOpModulo)
+  ]
+
+-- | The names bound inside an expression being read for its shape: each with
+-- its place, and whether it is a function a @LET@ or @WHERE@ declares.
+type Locals = Map Unique (Int, Bool)
+
+-- | How deep an expression is read for its shape ('referenceKey'). A deeper
+-- one is keyed by its reference.
+maximumShapeDepth :: Int
+maximumShapeDepth = 24
+
+-- | How many nodes the shape of one expression may have ('referenceKey'). A
+-- larger one is keyed by its reference.
+maximumShapeNodes :: Int
+maximumShapeNodes = 512
+
+-- | How many nodes the values one request for a key reads may have
+-- ('referenceKey'). A value past them is keyed by its reference.
+maximumValueNodes :: Int
+maximumValueNodes = 256
+
+-- | How many functions one request for a key may read the body of
+-- ('referenceKey'). A function past them is keyed by its reference. It is a
+-- budget of its own: a function that names a library reads functions the
+-- library declares, and must not use up what the records of the request have.
+maximumClosureNodes :: Int
+maximumClosureNodes = 64
+
+-- | How deep the body of a function is read for its shape ('referenceKey'): more
+-- than the 'maximumShapeDepth' of an argument, because a helper that a rule
+-- declares may be a long chain of @IF@s. A deeper one is keyed by its object.
+maximumBodyDepth :: Int
+maximumBodyDepth = 96
+
+-- | How many nodes the bodies of the functions one request for a key reads may
+-- have between them ('referenceKey'). The constants and records that a body
+-- names are not counted: one not yet evaluated has the 'maximumShapeNodes' of
+-- an argument, a value already evaluated shares the 'maximumValueNodes' of the
+-- request, and each is worked out once under each stack of functions being
+-- read ('Walk'). A body past the budget is keyed by its object.
+maximumBodyNodes :: Int
+maximumBodyNodes = 8192
+
+-- | What one request for a key ('referenceKey') has left to spend, and the
+-- functions it is reading the body of, innermost first.
+data Walk = MkWalk
+  { valueBudget :: !(IORef Int)
+  , closureBudget :: !(IORef Int)
+  , bodyBudget :: !(IORef Int)
+  , inProgress :: !(IORef [Address])
+  , seen :: !(IORef (Map (Address, [Address]) (ValueKey, Int)))
+    -- ^ the key worked out in this request for each reference under each
+    -- stack of functions being read, with the place a way back met while it
+    -- was worked out pointed at ('closedSince'); only a key that is not closed
+    -- is here, as a closed one is kept in the memo, and not that of a function
+    -- whose body could not be read under the stack, which is read again each
+    -- time it is met
+  , escape :: !(IORef Int)
+    -- ^ the place, counted from the outermost function being read, of the
+    -- outermost function that a way back has pointed at since it was last
+    -- reset ('closedSince')
+  , byValue :: !Bool
+    -- ^ whether the key asked for is that of the reference by what it is now
+    -- ('evaluatedKey'), and not the one it was first given ('referenceKey'); it
+    -- is a field here and not an argument so that the many local functions of
+    -- 'referenceKeyWith' do not each take one more
+  }
+
+-- | Run a step of working out a key, and say whether the key it works out is
+-- closed: every way back the step met points at a function that the step
+-- itself began reading, so that the key means the same wherever it is read. A
+-- way back that points at a function that was already being read when the
+-- step began means what that function is, and nothing else. The place of the
+-- outermost function a way back pointed at, counted from the bottom of the
+-- stack, comes back too, or 'maxBound' when none did. The test is of the ways
+-- back met, which includes those of an attempt that was given up or cut by a
+-- budget: a key with none in it can fail it, which loses sharing and no
+-- verdict. NOTE [Keying a function].
+closedSince :: Walk -> IO a -> IO (a, Int, Bool)
+closedSince walk step = do
+  entered <- length <$> readIORef walk.inProgress
+  before <- readIORef walk.escape
+  writeIORef walk.escape maxBound
+  result <- step
+  pointed <- readIORef walk.escape
+  writeIORef walk.escape (min before pointed)
+  pure (result, pointed, pointed >= entered)
+
+-- | A number a key works out is small enough when it is smaller than
+-- 'numberLimit' and so is its denominator.
+smallEnough :: Rational -> Bool
+smallEnough r = abs (numerator r) < numberLimit && denominator r < numberLimit
+
+-- | The size, in bits of the numerator and of the denominator, of the largest
+-- number that a key works out ('referenceKey'). A sum or product of larger
+-- numbers is read as the expression it is. A rule that never reads an
+-- argument like @n * n@ would otherwise make its key a number with twice the
+-- digits at each window.
+maximumNumberBits :: Int
+maximumNumberBits = 256
+
+-- | A number a key works out is smaller than this, and so is its denominator.
+numberLimit :: Integer
+numberLimit = 2 ^ maximumNumberBits
+
+-- | The key of a node of a shape: the number it has, given the first time it is
+-- seen.
+internShape :: IORef ContractMemo -> ShapeNode -> IO ValueKey
+internShape memoR node = atomicModifyIORef' memoR \ m ->
+  case Map.lookup node m.shapes of
+    Just i -> (m, KShape i)
+    Nothing ->
+      let i = m.shapeCount
+      in (m { shapes = Map.insert node i m.shapes, shapeCount = i + 1 }, KShape i)
+
+-- | A list of events, without evaluating it ('EventsKey'). The head event's
+-- 'Reoffered' mark is part of it: the walk that reads the event depends on it.
+-- Like 'referenceKey', the key of a list not yet evaluated is the first one
+-- worked out for it, so that it does not change when the list is evaluated.
+eventListKey :: IORef ContractMemo -> IORef (Map Address Reoffered) -> Reference -> IO EventsKey
+eventListKey memoR reofferedR rf = do
+  memo <- readIORef memoR
+  case Map.lookup rf.address memo.eventsKeys of
+    Just k -> pure k
+    Nothing -> do
+      k <- eventListKey' memoR reofferedR rf
+      -- a key read from the evaluated list is the same every time; only one
+      -- read from a list or event not yet evaluated could change, and is kept
+      case k of
+        KEventsAt _ -> atomicModifyIORef' memoR \ m ->
+          (m { eventsKeys = Map.insert rf.address k m.eventsKeys }, ())
+        _ -> pure ()
+      pure k
+
+eventListKey' :: IORef ContractMemo -> IORef (Map Address Reoffered) -> Reference -> IO EventsKey
+eventListKey' memoR reofferedR rf = do
+  thunk <- readIORef rf.pointer
+  case thunk of
+    WHNF ValNil -> pure KNoEvents
+    WHNF (ValCons e es) -> do
+      ev <- readIORef e.pointer
+      case ev of
+        WHNF (ValEvent p a t) -> do
+          pk <- referenceKey memoR p
+          ak <- referenceKey memoR a
+          tk <- referenceKey memoR t
+          mark <- Map.lookup e.address <$> readIORef reofferedR
+          pure (KEvent pk ak tk (fmap (\ m -> (m.highWater, m.stalled)) mark) es.address)
+        _ -> pure (KEventsAt rf.address)
+    _ -> pure (KEventsAt rf.address)
+
+-- | NOTE [One residual for the same operand twice]
+--
+-- When both operands of a RAND or ROR return the very same value, the
+-- compound is that value: @R RAND R@ and @R ROR R@ each behave as @R@. A
+-- residual is a value of the machine, not a description of how it was
+-- reached, so the same object on both sides is one rule waiting for the same
+-- events, and whatever happens to one copy happens to the other; when both
+-- are the same breach, the tie-break picks one of two identical breaches.
+--
+-- The same holds when the object is one of several. The leaves of a residual
+-- compound are its operands, with the operands of any compound of the same
+-- operator among them taken in its place, left to right. Both operands of a
+-- RAND or ROR read the same events, so an object that appears twice among the
+-- leaves is one rule, and 'internResidual' cuts one of its appearances out
+-- where it stood ('pruneLeaves'): a compound that loses an operand is
+-- replaced by the other, and every other compound keeps its place and its
+-- nesting. The rest is not rebuilt as a chain, because the nesting is part of
+-- the answer: a breach with no instant (a declared BREACH) is picked by its
+-- position, the pick depends on how the operands are nested, and a residual
+-- that is stepped on with one call of EVALTRACE folds its compounds as they are
+-- nested, as one run folds the contract as it was written.
+--
+-- Which appearance is cut out ('cutOutRepeats'): that of the right operand
+-- for a RAND and of the left for an ROR, so that the first copy stays under a
+-- RAND and the last under an ROR, which is also the one the tie-break of a
+-- both-breached compound reports when breaches tie (the left operand of a RAND,
+-- the right of an ROR); except an object that is the last of the leaves that
+-- the left operand still has and the first of those that the right operand
+-- still has, once the repeats before it (in the order they come in the left
+-- operand) have been cut out, which is cut out of the left for a RAND and of
+-- the right for an ROR. That exception is there because cutting the
+-- right copy of a RAND from @z RAND ((z RAND t) RAND y)@, with @z@ missing its
+-- deadline at 6, @y@ at 4 and @t@ a declared BREACH, gave the breach of the
+-- deadline at 6 when the residual was stepped on, and that of the deadline at 4
+-- in one run.
+--
+-- What this gives, and what it does not. One call of EVALTRACE on the residual
+-- of a contract that names a rule twice gave the same verdict and the same
+-- breach as one run in the seven contracts of LateEventScaleSpec, in the 1,432
+-- of 1,500 random contracts of 4 or 5 leaves from four rules that name a rule
+-- twice, and in the 190 of 300 of 3 to 5 leaves from six rules. It did not in 3
+-- of 3,000 further random contracts of 4 to 7 leaves that all name a rule
+-- twice. When the rest is rebuilt as a chain instead, 11 of those 3,000 differ,
+-- and this answers all 11 as one run does; the 3 are other contracts, which the
+-- chain answered as one run does. This is kept in place of the chain because,
+-- in the nestings measured, it differs far less often. The generators of the
+-- random contracts are not in the repository.
+--
+-- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
+-- in the repository either, over every nesting of every list of leaves under
+-- one operator that names a leaf twice (at six leaves, the lists with at most
+-- four different leaves), and every assignment to the leaves of
+-- fulfilled, pending, a breach at 1, a breach at 2 and a breach with no
+-- instant: of lists of 3 or 4 leaves, none of the 78 nestings under a RAND and
+-- none of the 78 under an ROR differs; of lists of 5, 14 of the 714 nestings
+-- under a RAND and 11 of the 714 under an ROR do, against 201 and 201 for a
+-- chain of what is left and 87 and 84 for always keeping the first copy of a
+-- RAND and the last of an ROR; of lists of 6, 488 of the 7,854 under a RAND and
+-- 390 of the 7,854 under an ROR do, against 3,449 and 3,443 for the chain. Two
+-- of the 25 five-leaf ones are @a RAND (b RAND ((a RAND c) RAND d))@ and
+-- @(a RAND b) RAND (c RAND (b RAND d))@. Of the 25, 21 have no cut that is
+-- exact for every assignment; the other 4 repeat two leaves at one node, as in
+-- @(a RAND b) RAND ((a RAND b) RAND c)@, and have one. With no breach that lacks
+-- an instant, no nesting differs under any of the three rules.
+--
+-- Some nestings are ones that the chain gets right and this does not: 3 of the
+-- 25 five-leaf ones, @(a RAND (b RAND c)) RAND (b RAND c)@,
+-- @(a ROR b) ROR ((a ROR c) ROR b)@ and @(a ROR (b ROR c)) ROR (d ROR c)@, and
+-- 98 of the six-leaf ones (35 under a RAND, 63 under an ROR), against the 6,892
+-- six-leaf nestings that the chain gets wrong and 878 that this does. For the 3
+-- random contracts above that differ, no choice of which copy to cut out is
+-- exact for every assignment, and the chain is exact for one of them.
+-- LateEventScaleSpec pins three five-leaf contracts that the chain answers as
+-- one run does and this does not.
+--
+-- The memo of NOTE [Applying RAND and ROR operands once] is what makes this
+-- arise: an operand answered from it returns the value the first application
+-- did. Together they keep the residual of @x@ and @y@, each
+-- @WITHIN 1 LEST (x RAND y)@, at two obligations however many windows an event
+-- is past, and that of three rules each continuing with the other two at
+-- three: the pairs of operands differ from one window to the next, but the
+-- leaves are the three obligations of the last window.
+--
+-- A compound with no duplicate among its leaves is made of its two operands
+-- as they are, and a second compound over the same two objects is the first
+-- one. 'cutOutRepeats' takes it that no operand repeats a leaf inside itself:
+-- one that did could lose that leaf from both sides. None does today, because
+-- 'internResidual' is the only place that makes a compound of two evaluated
+-- operands, and it cuts the repeats out first.
+--
+-- Sameness is by object identity ('StableName'), never by how the values
+-- print: two equal-looking residuals reached separately stay two. A contract
+-- still open prints one copy of each object it holds more than once. A rule
+-- that two hand-offs each name alone is applied at each of them without the
+-- memo, so it is two objects that print alike: @x@ with @LEST y@ and @y@ with
+-- @LEST (x RAND y)@ leave @y@ twice.
+sameObject :: WHNF -> WHNF -> IO Bool
+sameObject a b = do
+  sa <- Control.Exception.evaluate a >>= makeStableName
+  sb <- Control.Exception.evaluate b >>= makeStableName
+  pure (sa == sb)
+
+-- | The residual @l op r@ (NOTE [One residual for the same operand twice]).
+-- The environment is not part of it, because an operand already evaluated
+-- ('Right') never reads it.
+internResidual :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
+internResidual env op l r = do
+  memoR <- asks (.contractMemo)
+  liftIO do
+    l' <- Control.Exception.evaluate l
+    r' <- Control.Exception.evaluate r
+    leavesL <- residualLeaves op l'
+    leavesR <- residualLeaves op r'
+    let isAnd = case op of ValRAnd -> True; ValROr -> False
+        -- the compound of two operands that are not the same object, which is
+        -- the one that was made from the same two before, if there is one
+        compound nodeEnv a b = do
+          names <- traverse makeStableName [a, b]
+          let key = (isAnd, names)
+              h = foldl' (\ acc sn -> acc * 1000003 + hashStableName sn) (fromEnum isAnd) names
+          memo <- readIORef memoR
+          case lookup key =<< IntMap.lookup h memo.residuals of
+            Just v -> pure v
+            Nothing -> do
+              let v = ValROp nodeEnv op (Right a) (Right b)
+              atomicModifyIORef' memoR \ m ->
+                (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
+              pure v
+        (fromLeft, fromRight) = cutOutRepeats isAnd leavesL leavesR
+    if null fromLeft && null fromRight
+      then compound env l' r'
+      else do
+        l'' <- pruneLeaves compound op (map fst fromLeft) l'
+        r'' <- pruneLeaves compound op (map fst fromRight) r'
+        case (l'', r'') of
+          (Just a, Just b) -> compound env a b
+          (Just a, Nothing) -> pure a
+          (Nothing, Just b) -> pure b
+          (Nothing, Nothing) -> compound env l' r' -- not reached: one copy of each stays
+
+-- | The leaves of the left operand and of the right that are cut out, so that
+-- an object that is a leaf of both is a leaf of one (NOTE [One residual for the
+-- same operand twice]): from the right operand for a RAND, so that the first
+-- copy stays, and from the left for an ROR, so that the last stays; except that
+-- an object that is the last of the leaves that the left operand still has and
+-- the first of those that the right still has, once the repeats before it (in
+-- the order they come in the left operand) have been cut out, is cut out of the
+-- left for a RAND and of the right for an ROR.
+cutOutRepeats
+  :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
+  -> ([(StableName WHNF, WHNF)], [(StableName WHNF, WHNF)])
+cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] repeats
+  where
+    -- the leaves of the left operand that the right has too, in the order the
+    -- left has them, found with one table of the names of the smaller side by
+    -- hash, so that a compound with nothing repeated costs the leaves it has
+    -- and not their product, and a chain nested to the right, whose left has
+    -- one leaf at every level, does not tabulate the rest of the chain at each
+    -- one
+    repeats
+      | length leavesL <= length leavesR =
+          let namesL = tabulate leavesL
+              common = tabulate [ leaf | leaf <- leavesR, memberOf (fst leaf) namesL ]
+          in [ leaf | leaf <- leavesL, memberOf (fst leaf) common ]
+      | otherwise =
+          let namesR = tabulate leavesR
+          in [ leaf | leaf <- leavesL, memberOf (fst leaf) namesR ]
+    tabulate leaves = IntMap.fromListWith (<>) [ (hashStableName sn, [sn]) | (sn, _) <- leaves ]
+    memberOf sn table = maybe False (sn `elem`) (IntMap.lookup (hashStableName sn) table)
+    go _ _ fromLeft fromRight [] = (reverse fromLeft, reverse fromRight)
+    go ls rs fromLeft fromRight (leaf@(sn, _) : rest)
+      | adjacent == isAnd = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
+      | otherwise = go ls (filter ((/= sn) . fst) rs) fromLeft (leaf : fromRight) rest
+      where
+        adjacent = fmap fst (lastOf ls) == Just sn && fmap fst (listToMaybe rs) == Just sn
+    lastOf = foldl' (\ _ x -> Just x) Nothing
+
+-- | The value with the given leaves cut out where they stood: each compound of
+-- the operator that loses an operand is replaced by the other, and every other
+-- compound keeps its place and its nesting, rebuilt by the given function when
+-- an operand of it changed. 'Nothing' when nothing of the value is kept.
+pruneLeaves
+  :: (Environment -> WHNF -> WHNF -> IO WHNF) -> RBinOp -> [StableName WHNF] -> WHNF -> IO (Maybe WHNF)
+pruneLeaves compound op cut value
+  | null cut = pure (Just value)
+  | otherwise = prune value
+  where
+    prune v = do
+      v' <- Control.Exception.evaluate v
+      case v' of
+        ValROp nodeEnv op' (Right a) (Right b) | sameOperator op op' -> do
+          a' <- prune a
+          b' <- prune b
+          case (a', b') of
+            (Just x, Just y) -> do
+              unchanged <- (&&) <$> sameObject a x <*> sameObject b y
+              if unchanged then pure (Just v') else Just <$> compound nodeEnv x y
+            (Just x, Nothing) -> pure (Just x)
+            (Nothing, Just y) -> pure (Just y)
+            (Nothing, Nothing) -> pure Nothing
+        _ -> do
+          sn <- makeStableName v'
+          pure if sn `elem` cut then Nothing else Just v'
+    sameOperator ValRAnd ValRAnd = True
+    sameOperator ValROr ValROr = True
+    sameOperator _ _ = False
+
+-- | The leaves of a residual under an operator, left to right, each with its
+-- object's name: the value itself unless it is a compound of that operator
+-- over two evaluated operands, which is replaced by its own leaves.
+residualLeaves :: RBinOp -> WHNF -> IO [(StableName WHNF, WHNF)]
+residualLeaves op = go
+  where
+    go v = do
+      v' <- Control.Exception.evaluate v
+      case v' of
+        ValROp _ op' (Right a) (Right b) | sameOperator op op' -> (<>) <$> go a <*> go b
+        _ -> (\ sn -> [(sn, v')]) <$> makeStableName v'
+    sameOperator ValRAnd ValRAnd = True
+    sameOperator ValROr ValROr = True
+    sameOperator _ _ = False
+
+-- | How many hand-offs in a row a re-offered event may make to a
+-- continuation whose deadline is no later than one it has already revealed
+-- the expiry of, before the machine refuses the chain as one that cannot
+-- end ('stalledChainRefusal'). Deliberately generous: the number decides only
+-- how soon an ill-founded chain is reported, not whether, and a chain of
+-- DISTINCT layers is finite by its syntax and never comes near it.
+maximumStalledReoffers :: Int
+maximumStalledReoffers = 1_000
+
+-- | What the machine says when a re-offered event has walked
+-- 'maximumStalledReoffers' continuations in a row without the deadline
+-- advancing: a continuation that names itself and is already past its deadline
+-- when it is entered.
+stalledChainRefusal :: Rational -> Rational -> Text
+stalledChainRefusal highWater stamp = Text.unwords
+  [ "A chain of HENCE or LEST continuations has stalled: the event at " <> prettyRatio stamp
+  , "has been handed on " <> Text.textShow maximumStalledReoffers <> " times in a row to"
+  , "continuations already past their deadlines, none of them later than " <> prettyRatio highWater <> ","
+  , "so no continuation this chain reaches can ever be open to it. A continuation"
+  , "that names itself and is already past its deadline when it is entered - a"
+  , "negative WITHIN, or a WITHIN 0 - is such a chain. Give it a positive WITHIN,"
+  , "or end the chain with BREACH."
+  ]
 
 -- | Atomically inspect-and-update a thunk. The update function additionally
 -- receives the current thread id (for blackhole bookkeeping).
@@ -437,11 +1738,41 @@ continueDone :: WHNF -> Machine Config
 continueDone whnf = pure (DoneMachine whnf)
 {-# INLINE continueDone #-}
 
+-- | Are the two operands of a RAND or ROR the same rule: the same name, applied
+-- to the same names and literals? Both operands read the same events from the
+-- same moment, so the same rule on both sides reaches the same outcome on both,
+-- and @A RAND A@ and @A ROR A@ each behave as @A@ (when both are breached, the
+-- tie-break picks one of two identical breaches). Evaluating such an operand
+-- once matters for a rule that names itself on both sides, @x RAND x@: there,
+-- each window an event is past would otherwise double the work. Any other pair
+-- compares unequal, so two operands that could differ are never merged.
+--
+-- This is only the case that can be seen in the syntax, and it is kept because
+-- it also decides how such a compound prints before it is applied to events.
+-- The same rule reached any other way, under another name, through a
+-- parameter, or from two rules that name each other, is applied once by the
+-- memo behind 'applyOperand' (NOTE [Applying RAND and ROR operands once], which
+-- says which arguments it can tell apart).
+sameRule :: Expr Resolved -> Expr Resolved -> Bool
+sameRule (App _ n1 args1) (App _ n2 args2) =
+  getUnique n1 == getUnique n2
+    && length args1 == length args2
+    && and (zipWith sameArg args1 args2)
+  where
+    sameArg (Lit _ (NumericLit _ a)) (Lit _ (NumericLit _ b)) = a == b
+    sameArg (Lit _ (StringLit _ a)) (Lit _ (StringLit _ b)) = a == b
+    sameArg a b = sameRule a b
+sameRule _ _ = False
+
 
 forwardExpr :: Environment -> Expr Resolved -> Machine Config
 forwardExpr env = \ case
-  RAnd _ann e1 e2 -> continueBackward (ValROp env ValRAnd (Left e1) (Left e2))
-  ROr  _ann e1 e2 -> continueBackward (ValROp env ValROr (Left e1) (Left e2))
+  RAnd _ann e1 e2
+    | sameRule e1 e2 -> continueExpr env e1
+    | otherwise -> continueBackward (ValROp env ValRAnd (Left e1) (Left e2))
+  ROr  _ann e1 e2
+    | sameRule e1 e2 -> continueExpr env e1
+    | otherwise -> continueBackward (ValROp env ValROr (Left e1) (Left e2))
   And  _ann e1 e2 ->
     continueExpr env (IfThenElse emptyAnno e1 e2 falseExpr)
   Or   _ann e1 e2 ->
@@ -493,9 +1824,7 @@ forwardExpr env = \ case
   App _ann n [] ->
     expectTerm env n >>= continueRef
   App ann n es@(_ : _) -> do
-    let expectedType = case getAnno ann of
-          Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
-          _ -> Nothing
+    let expectedType = annotatedType ann
     rs <- traverse (`allocate_` env) es
     pushFrame (App1 rs expectedType)
     continueExpr env (Var emptyAnno n)
@@ -614,6 +1943,7 @@ backward val = withPoppedFrame $ \ case
   Just f@(App1 rs mTy) -> do
     case val of
       ValClosure givens e env' -> do
+        keyOperandArguments rs
         env'' <- matchGivens givens f rs
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
@@ -627,11 +1957,11 @@ backward val = withPoppedFrame $ \ case
         continueRef events
       ValROp env op rexpr1 rexpr2 -> do
         -- make sure to reassemble the operation after returning
-        pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
+        pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, record1 = [], ..}
         -- apply the arguments of the left hand expression to the
-        -- expression
-        pushFrame f
-        maybeEvaluate env rexpr1 -- TODO: build application
+        -- expression, once it is a rule (see 'applyOperand')
+        pushFrame (ContractFrame (ROperand rs))
+        maybeEvaluate env rexpr1
       ValUnaryBuiltinFun fn -> do
         r <- expect1 rs
         pushFrame (UnaryBuiltin0 fn mTy)
@@ -880,9 +2210,19 @@ backward val = withPoppedFrame $ \ case
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
-  Just (UpdateThunk rf) -> do
+  Just (UpdateThunk _ rf) -> do
     updateThunkToWHNF rf val
     continueBackward val
+  Just (ContractFrame (RBinOp1 frame)) -> do
+    val' <- recordOperand frame.record1 val
+    backwardContractFrame val' (RBinOp1 frame)
+  Just (ContractFrame (RBinOp2 frame)) -> do
+    val' <- recordOperand frame.record2 val
+    -- See NOTE [One residual for the same operand twice].
+    same <- liftIO (sameObject frame.rval1 val')
+    if same
+      then continueBackward val'
+      else backwardContractFrame val' (RBinOp2 frame)
   Just (ContractFrame cFrame) -> backwardContractFrame val cFrame
 
 backwardContractFrame :: Value Reference -> ContractFrame -> Machine Config
@@ -890,6 +2230,7 @@ backwardContractFrame val = \ case
   Contract1 ScrutinizeEvents {..} -> do
     case val of
       ValCons e es -> do
+        ev'reoffered <- isReoffered e
         pushCFrame (Contract2 ScrutinizeEvent {events = es, ..})
         continueRef e
       ValNil -> continueBackward (ValObligation env party act due followup lest)
@@ -930,27 +2271,90 @@ backwardContractFrame val = \ case
       -- the current time is advances to 3 but the due is
       -- now earlier, it is  due within 2, i.e. 3 - (3 - 2)
       newDue = due' - (stamp - time')
+    -- NOTE: the deadline comparison is strict: an event arriving EXACTLY at
+    -- the deadline instant is timely; expiry requires stamp strictly greater.
+    -- doc/reference/regulative/consequences.md speaks of the deadline
+    -- passing, which at the boundary instant it has not yet done.
     if stamp > deadline
       -- NOTE: the deadline has passed. What happens depends on the deontic modal:
       -- MUST/DO: deadline passed without action = BREACH (or LEST if specified)
       -- MUST NOT: deadline passed without prohibited action = FULFILLED (or HENCE if specified)
-      -- MAY: deadline passed without exercising permission = FULFILLED (or HENCE if specified)
-      then case act.modal of
-        DMustNot ->
-          -- Prohibition was RESPECTED: the prohibited action didn't occur before deadline
-          -- Continue with HENCE (followup), which defaults to FULFILLED
-          allocateValue ev'time >>= continueWithFollowup env followup events
-        DMay ->
-          -- Permission was NOT EXERCISED: that's fine, continue with HENCE/FULFILLED
-          allocateValue ev'time >>= continueWithFollowup env followup events
-        _ -> -- DMust, DDo: deadline passed = failure
-          case lest of
-            Nothing -> do
-              -- NOTE: this is not too nice, but not wanting this would require to change `App1` to take MaybeEvaluated's
-              partyR <- either (`allocate_` env) allocateValue party
-              continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline))
-            Just lestFollowup -> allocateValue ev'time
-              >>= continueWithFollowup env lestFollowup events
+      -- MAY: deadline passed without exercising permission = FULFILLED (or LEST if specified)
+      --
+      -- NOTE: the event whose timestamp reveals that the deadline has passed
+      -- is only a WITNESS that time advanced; it is not consumed by the
+      -- expired obligation (CSL residuation: the obligation reduces to its
+      -- continuation, which then processes the event). So we re-offer the
+      -- revealing event to the HENCE/LEST continuation — e.g. a payment
+      -- arriving after the deadline must still be able to discharge the LEST
+      -- reparation it was authored for, if it falls inside that reparation's
+      -- own window.
+      --
+      -- The continuation's clock starts at the missed deadline, not at the
+      -- event: a party who misses a deadline and goes quiet does not push back
+      -- the start of their own cure period, and a kept prohibition was
+      -- discharged at the end of its window. Counting from the event would let
+      -- a payment thousands of days late discharge a 14-day grace period.
+      --
+      -- The clock is floored at the obligation's arming: one that was already
+      -- past its deadline when it was entered (a computed negative WITHIN) fails
+      -- when it is entered, not before it existed. 'time'' is the arming here,
+      -- because such an obligation expires at its first event; for any other,
+      -- 'time'' is an event no later than the deadline, and the floor is idle.
+      --
+      -- Termination. Because a continuation counts from the missed deadline,
+      -- its own deadline can lie BEFORE the re-offered event's stamp, so the
+      -- very same event reveals a second expiry, a third, and so on down a
+      -- chain of layers. Every one of them is a real obligation whose window
+      -- the event is past, and the event must reach the first layer whose
+      -- window it is NOT past: that is the layer it can perform, or fail. So a
+      -- re-offered copy is ALWAYS handed on to the next layer. A chain of
+      -- DISTINCT layers is finite by its syntax. The only chain that does not
+      -- end is one that reaches ITSELF without the deadline advancing, a
+      -- self-naming rule with a non-positive WITHIN. That is an ill-founded
+      -- contract, and the machine refuses it: a copy handed on without the
+      -- deadline advancing carries a 'Reoffered' mark with the deadline the
+      -- chain has failed to pass and the number of hand-offs in a row that
+      -- failed to pass it, and past 'maximumStalledReoffers' of those the walk
+      -- stops with 'stalledChainRefusal'.
+      --
+      -- Only a STALLED hand-off is marked. An unmarked event takes this layer's
+      -- clock as its high-water mark: for a copy handed on by a layer whose
+      -- deadline advanced, that clock is the deadline it revealed, or later.
+      -- So a walk whose deadlines keep advancing, however long, records nothing.
+      then do
+        let reoffer followup' = do
+              let highWater = maybe time' (.highWater) ev'reoffered
+                  stalled = maybe 0 (.stalled) ev'reoffered
+              mark <-
+                if deadline > highWater
+                  then pure Nothing
+                  else if stalled >= maximumStalledReoffers
+                    then userException (UserError (stalledChainRefusal highWater stamp))
+                    else pure (Just MkReoffered {highWater, stalled = stalled + 1})
+              clock <- allocateValue (ValNumber (max deadline time'))
+              ev'timeR <- allocateValue ev'time
+              evR <- allocateValue (ValEvent ev'party ev'act ev'timeR)
+              traverse_ (markReoffered evR) mark
+              eventsR <- allocateValue (ValCons evR events)
+              continueWithFollowup env followup' eventsR clock
+        case act.modal of
+          DMustNot ->
+            -- Prohibition was RESPECTED: the prohibited action didn't occur before deadline
+            -- Continue with HENCE (followup), which defaults to FULFILLED
+            reoffer followup
+          DMay ->
+            -- Permission was NOT EXERCISED: per the table in consequences.md,
+            -- expiry of a MAY routes to LEST (default FULFILLED);
+            -- HENCE fires only when the permitted action is taken.
+            reoffer (fromMaybe fulfilExpr lest)
+          _ -> -- DMust, DDo: deadline passed = failure
+            case lest of
+              Nothing -> do
+                -- NOTE: this is not too nice, but not wanting this would require to change `App1` to take MaybeEvaluated's
+                partyR <- either (`allocate_` env) allocateValue party
+                continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline))
+              Just lestFollowup -> reoffer lestFollowup
       else do
         -- NOTE: we have observed the event and do not branch, either, the
         -- only thing that may now happen is that we try a new event. Hence we
@@ -1003,7 +2407,14 @@ backwardContractFrame val = \ case
               ev'partyRef <- allocateValue ev'party
               partyRef <- allocateValue party
               -- For prohibition breach, we use the action time as "deadline"
-              -- since the action should never have happened
+              -- since the action should never have happened. This sentinel
+              -- (deadline == event timestamp) is deliberate and reaches the
+              -- wire: a violated prohibition serializes with equal
+              -- "timestamp" and "deadline" fields (see the ReasonForBreach
+              -- ToJSON instance in L4.Evaluate.ValueLazyJSON). The table in
+              -- consequences.md only mandates SHANT+action => LEST/breach and
+              -- does not prescribe the breach record's deadline field, so this
+              -- does not contradict it.
               continueBackward (ValBreached (DeadlineMissed ev'partyRef ev'act stamp partyRef act stamp))
           -- MUST, MAY, DO: action done = success
           _ -> allocateValue time
@@ -1025,16 +2436,21 @@ backwardContractFrame val = \ case
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
-    pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, ..}
-    -- pass the arguments to the regulative expression
-    pushFrame $ App1 args Nothing
+    pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, record2 = [], ..}
+    -- pass the arguments to the regulative expression (see 'applyOperand')
+    pushCFrame (ROperand args)
     maybeEvaluate env rexpr2
 
+  ROperand args -> applyOperand val args
+
+
   RBinOp2 MkRBinOp2 {..}
-    -- if both obligations have been
-    -- breached, then we can return breached
-    | b1@(ValBreached (DeadlineMissed _ _ vt _ _ _)) <- rval1
-    , b2@(ValBreached (DeadlineMissed _ _ vt' _ _ _)) <- val
+    -- if both obligations have been breached — with ANY mix of breach kinds
+    -- (DeadlineMissed / ExplicitBreach) — then the compound is breached:
+    -- for RAND because all components must be fulfilled, for ROR because
+    -- every alternative has been definitively lost.
+    | ValBreached r1 <- rval1
+    , ValBreached r2 <- val
     -> do
       -- NOTE: depending on the operation, we return
       -- the first breach, if the operation was and,
@@ -1042,15 +2458,24 @@ backwardContractFrame val = \ case
       -- the second breach, if the operation was or,
       -- because they "missed their chance"
       -- If both happen at the same time, we return
-      -- an arbitrary one (consistently with CSL)
-      continueBackward
-        if vt <= vt'
-        then case op of
-           ValRAnd -> b1
-           ValROr -> b2
-        else case op of
-           ValROr -> b1
-           ValRAnd -> b2
+      -- an arbitrary one (consistently with CSL):
+      -- the left operand for RAND, the right for ROR.
+      -- ExplicitBreach carries no timestamp (adding one would ripple through
+      -- the constructor arity and the jl4-service wire — known limitation),
+      -- so a pair involving one is treated as simultaneous and resolved by
+      -- the same tie-break.
+      continueBackward $ ValBreached $
+        case (breachTime r1, breachTime r2) of
+          (Just vt, Just vt')
+            | vt <= vt' -> case op of
+                ValRAnd -> r1
+                ValROr -> r2
+            | otherwise -> case op of
+                ValROr -> r1
+                ValRAnd -> r2
+          _ -> case op of
+            ValRAnd -> r1
+            ValROr -> r2
 
   RBinOp2 MkRBinOp2 {..}
     | ValFulfilled <- val
@@ -1091,7 +2516,7 @@ backwardContractFrame val = \ case
   -- any reduction of the contract clauses and thus have to return
   -- a value that represents the operator applied to each operand
   RBinOp2 MkRBinOp2 {..} ->
-    continueBackward (ValROp env op (Right rval1) (Right val))
+    internResidual env op rval1 val >>= continueBackward
   where
     tryNextEvent :: ScrutinizeEvents -> Reference -> Machine Config
     tryNextEvent frame events = do
@@ -1099,6 +2524,12 @@ backwardContractFrame val = \ case
       continueRef events
 
     pushCFrame = pushFrame . ContractFrame
+
+    -- | The time at which a breach materialized, if it carries one.
+    -- ExplicitBreach is untimestamped (see NOTE at the both-breached clause).
+    breachTime :: ReasonForBreach a -> Maybe Rational
+    breachTime (DeadlineMissed _ _ stamp _ _ _) = Just stamp
+    breachTime (ExplicitBreach _ _) = Nothing
 
     continueWithFollowup :: Environment -> RExpr -> Reference -> Reference -> Machine Config
     continueWithFollowup env followup events time = do
@@ -1109,6 +2540,160 @@ backwardContractFrame val = \ case
       ValNumber i -> pure i
       v -> internalException $ RuntimeTypeError $
         "expected a NUMBER but got: " <> prettyLayout v
+
+-- | Apply an operand of a RAND or ROR, now evaluated to a rule, to the
+-- compound's clock and events: from the memo if the same rule has already been
+-- applied to the same, and otherwise by evaluating it and recording the
+-- result. See NOTE [Applying RAND and ROR operands once].
+applyOperand :: WHNF -> [Reference] -> Machine Config
+applyOperand rule args = do
+  useMemo <- asks (.memoOperands)
+  keys <- if useMemo then memoKey rule args else pure []
+  case keys of
+    [] -> apply
+    _ -> do
+      memoR <- asks (.contractMemo)
+      memo <- liftIO (readIORef memoR)
+      let looked = [ (key, lookup key =<< IntMap.lookup (appliedHash key) memo.applied) | key <- keys ]
+      case [ result | (_, Just result) <- looked ] of
+        result : _ -> do
+          -- one application has every key it was given, so the ones that did
+          -- not find it are recorded too
+          case [ key | (key, Nothing) <- looked ] of
+            [] -> pure ()
+            missing -> liftIO (insertApplied memoR missing result)
+          continueBackward result
+        [] -> do
+          -- the compound's own frame, just below, records the result when
+          -- the operand returns to it
+          withPoppedFrame \ case
+            Just (ContractFrame (RBinOp1 f)) -> pushFrame (ContractFrame (RBinOp1 f {record1 = keys}))
+            Just (ContractFrame (RBinOp2 f)) -> pushFrame (ContractFrame (RBinOp2 f {record2 = keys}))
+            Just f -> pushFrame f
+            Nothing -> pure ()
+          apply
+  where
+    apply = do
+      pushFrame (App1 args Nothing)
+      continueBackward rule
+
+-- | NOTE [Keying an operand's arguments before its rule reads them]
+--
+-- An operand is applied through the memo once it has been evaluated to a rule
+-- ('applyOperand'), and evaluating a rule that opens with a guard on its
+-- argument, @IF period's year GREATER THAN 2035 THEN FULFILLED ELSE (PARTY ...)@,
+-- reads the argument on the way. A value that a function returns, which
+-- includes a record that a call builds, has one key before it is evaluated (the
+-- call) and another after (what it is made of): see 'referenceKey'. So a rule
+-- that guards was keyed by the record, and a rule that does not, applied to the
+-- same value, by the call, and the two were applied twice at each window.
+--
+-- 'keyOperandArguments' keys each argument of the call that makes a rule an
+-- operand before the rule can read it, and 'referenceKey' keeps that first key.
+-- Both rules are then keyed by the call, and joined, when they pass the
+-- argument written the same way. Two rules that pass it in ways that the key
+-- tells apart (a call @bump n@ and a sum @n + 1@, or two functions that work
+-- out a record) have different first keys, and an argument that the shape
+-- cannot read, one nested past 'maximumShapeDepth' or made of more than
+-- 'maximumShapeNodes' nodes, is keyed by its reference, which differs at every
+-- application. So an application of a rule from such a call has a second key,
+-- for those of the arguments that are a number, a text or data: the argument as
+-- far as the rules have evaluated it when the application is made
+-- ('nowArgumentKeys', with 'evaluatedKey'), when that is not the same as the
+-- first. It is joined to an earlier application that has either key, and
+-- remembered under both ('insertApplied'). Two expressions with the same shape
+-- in the same environment come to the same value, and two values with the same
+-- key are equal, so a join by either key is as safe as each.
+--
+-- A number or a text that a rule has evaluated is keyed by its value, so
+-- @bump n@ and @n + 1@ have one key once both rules have read them. A record
+-- that a rule has evaluated is keyed by its constructor and its fields, and a
+-- field that no rule has read is still the expression that makes it. So two
+-- functions that work out the same record are joined only when both
+-- applications have evaluated every field that the functions write in
+-- different shapes. The monthly contract with one helper that writes the next
+-- month as @period's month + 1@ and another that writes it as
+-- @(period's month MODULO 12) + 1@, in which each rule checks only
+-- @period's year@, is not joined: one late report leaves 1,025 obligations at
+-- 12 months late. With the operands written in the call it is joined, and
+-- leaves 1, when each rule checks @period's year * 12 + period's month@, and
+-- when both rules call the same helper (specs/as-built/eval-breach.md).
+--
+-- The second key replaces only the arguments of the operand's call. A name that
+-- the rule declares from its argument, such as a @WHERE@ that names the next
+-- period (@nx MEANS the period after period@, with @LEST (monthly report nx
+-- RAND monthly confirmation nx)@), is not one of them and keeps the key of the
+-- call that makes it, which names a different helper in each rule. So the same
+-- two helpers with the next period, or the operands, named in a @WHERE@ are not
+-- joined even when both rules check @period's year * 12 + period's month@: one
+-- late report leaves 2,048 obligations at 12 months late, and 1 when both rules
+-- call the same helper.
+--
+-- The call whose arguments are keyed is the one under 'ROperand', whether the
+-- operand is the call itself, a call in tail position of a function that the
+-- operand is, or a name that a @WHERE@ or @LET@ declares, whose thunk's
+-- 'UpdateThunk' frame is looked through. A call that has other frames above
+-- 'ROperand' is not keyed first: its arguments have the key they have when the
+-- operand is applied, which is by what they are if the rule has evaluated
+-- them, and by the call if it has not. Two rules that pass an argument with
+-- different first keys, as @bump n@ and @n + 1@ do and @n + 1@ and @1 + n@ do
+-- not, are joined only when every rule that uses it has evaluated it, and, for
+-- a record, every field that they write in different shapes: only an
+-- application that has evaluated the argument has a second key.
+-- Working a key out reads thunks and environments and evaluates nothing, so
+-- keying an argument early cannot raise an error that the argument would raise
+-- or run a call that never ends.
+keyOperandArguments :: [Reference] -> Eval ()
+keyOperandArguments rs = do
+  useMemo <- asks (.memoOperands)
+  when useMemo do
+    stackRef <- asks (.stack)
+    s <- liftIO (readIORef stackRef)
+    when (awaitsOperand s.frames && not (null rs)) do
+      memoR <- asks (.contractMemo)
+      liftIO do
+        traverse_ (referenceKey memoR) rs
+        atomicModifyIORef' memoR \ m -> (m { primedArgs = rs }, ())
+
+-- | Whether what is being evaluated is the operand of a RAND or ROR: the top
+-- frame is 'ROperand', or there are only 'UpdateThunk' frames above it.
+--
+-- This is asked at every call of a function, in a contract or not, so it reads
+-- the top frame only: an 'UpdateThunk' frame holds the answer for the frames
+-- below it, which do not change while it is on the stack. Looking through the
+-- 'UpdateThunk' frames here instead made a recursion that names its own result,
+-- @f n MEANS IF n AT MOST 0 THEN 0 ELSE rest WHERE rest MEANS f (n - 1)@, take
+-- the square of its depth: each call leaves one such frame.
+awaitsOperand :: [Frame] -> Bool
+awaitsOperand = \ case
+  ContractFrame (ROperand _) : _ -> True
+  UpdateThunk operand _ : _ -> operand
+  _ -> False
+
+-- | Push the frame that updates a thunk with what it evaluates to.
+pushUpdateThunk :: Reference -> Eval ()
+pushUpdateThunk rf = do
+  stackRef <- asks (.stack)
+  s <- liftIO (readIORef stackRef)
+  pushFrame (UpdateThunk (awaitsOperand s.frames) rf)
+
+-- | Record an operand's result in the memo under its key, if it has one, and
+-- return the result evaluated, so that an application answered from the memo
+-- returns the very object this one does.
+recordOperand :: [AppliedKey] -> WHNF -> Eval WHNF
+recordOperand [] val = pure val
+recordOperand keys val = do
+  memoR <- asks (.contractMemo)
+  liftIO do
+    result <- Control.Exception.evaluate val
+    insertApplied memoR keys result
+    pure result
+
+-- | Remember an application's result under each of its keys.
+insertApplied :: IORef ContractMemo -> [AppliedKey] -> WHNF -> IO ()
+insertApplied memoR keys result =
+  atomicModifyIORef' memoR \ m ->
+    (foldl' (\ m' key -> m' { applied = IntMap.insertWith (<>) (appliedHash key) [(key, result)] m'.applied }) m keys, ())
 
 maybeEvaluate :: Environment -> MaybeEvaluated -> Machine Config
 maybeEvaluate env = either (continueExpr env) continueBackward
@@ -2252,20 +3837,22 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
     Nothing ->
       userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
 
+-- | The result of one of the operators of 'arithmetic' on two numbers, or the
+-- error for a division or remainder by 0.
+arithmeticResult :: BinOp -> Rational -> Rational -> Machine Config
+arithmeticResult op x y = case arithmetic op x y of
+  Just result -> continueBackward $ ValNumber result
+  Nothing -> userException (DivisionByZero op)
+
 runBinOp :: BinOp -> WHNF -> WHNF -> Machine Config
-runBinOp BinOpPlus   (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 + num2)
-runBinOp BinOpMinus  (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 - num2)
-runBinOp BinOpTimes  (ValNumber num1) (ValNumber num2)           = continueBackward $ ValNumber (num1 * num2)
-runBinOp BinOpDividedBy (ValNumber num1) (ValNumber num2)        = do
-  if num2 /= 0
-    then continueBackward $ ValNumber (num1 / num2)
-    else userException (DivisionByZero BinOpDividedBy)
+runBinOp BinOpPlus   (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpPlus num1 num2
+runBinOp BinOpMinus  (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpMinus num1 num2
+runBinOp BinOpTimes  (ValNumber num1) (ValNumber num2)           = arithmeticResult BinOpTimes num1 num2
+runBinOp BinOpDividedBy (ValNumber num1) (ValNumber num2)        = arithmeticResult BinOpDividedBy num1 num2
 runBinOp BinOpModulo    (ValNumber num1) (ValNumber num2)      = do
-  n1 <- expectInteger BinOpModulo num1
-  n2 <- expectInteger BinOpModulo num2
-  if n2 /= 0
-    then continueBackward $ ValNumber (toRational $ n1 `mod` n2)
-    else userException (DivisionByZero BinOpModulo)
+  _ <- expectInteger BinOpModulo num1
+  _ <- expectInteger BinOpModulo num2
+  arithmeticResult BinOpModulo num1 num2
 runBinOp BinOpExponent  (ValNumber base) (ValNumber exp_)
   -- Checked on the exact values: as doubles, a huge negative base is -Infinity,
   -- and a power that is nearly whole rounds to whole, and then no NaN says so.
@@ -2481,7 +4068,7 @@ evalRef rf = do
           (thunk, whnfConfig val)
         thunk@(Unevaluated tids e env)
           | tid `Set.member` tids ->  (thunk, userException (BlackholeForced e))
-          | otherwise -> (Unevaluated (Set.insert tid tids) e env, pushFrame (UpdateThunk rf) *> continueExpr env e)
+          | otherwise -> (Unevaluated (Set.insert tid tids) e env, pushUpdateThunk rf *> continueExpr env e)
   where
     whnfConfig :: WHNF -> Machine Config
     whnfConfig val =

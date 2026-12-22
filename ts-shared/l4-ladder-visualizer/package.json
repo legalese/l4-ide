@@ -28,6 +28,10 @@
       "types": "./dist/index.d.ts",
       "svelte": "./dist/index.js"
     },
+    "./ontology": {
+      "types": "./dist/ontology/index.d.ts",
+      "svelte": "./dist/ontology/index.js"
+    },
     "./dist/style.css": "./dist/style.css"
   },
   "files": [

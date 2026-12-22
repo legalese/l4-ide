@@ -58,6 +58,7 @@ import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
+import qualified L4.Ontology as Ontology
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
 import qualified L4.Utils.IntervalMap as IV
 
@@ -321,6 +322,18 @@ transitiveDependencies root = snd (walk (Set.singleton (moduleUriOf root)) root.
         let (seen', fromD) = walk (Set.insert (moduleUriOf d) seen) d.dependencies
             (seen'', fromDs) = walk seen' ds
         in  (seen'', d : fromD <> fromDs)
+
+-- | The modules of the Ontology view: the file, then every module it reaches
+-- through IMPORT, once each, a library marked as one
+-- ('Ontology.isLibraryModule').
+ontologyModules :: TypeCheckResult -> [Ontology.OntologyModule]
+ontologyModules root =
+  Ontology.MkOntologyModule Ontology.RootModule root.module'
+    : [ Ontology.MkOntologyModule (roleOf d) d.module' | d <- transitiveDependencies root ]
+ where
+  roleOf d
+    | Ontology.isLibraryModule (moduleUriOf root) (moduleUriOf d) = Ontology.LibraryModule
+    | otherwise = Ontology.ImportModule
 
 type instance RuleResult EvaluateLazy = [EvaluateLazy.EvalDirectiveResult]
 data EvaluateLazy = EvaluateLazy

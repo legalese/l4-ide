@@ -24,7 +24,7 @@ Attach a legal draft, a contract or a regulation, and Legalese AI formalizes it 
 
 Click _Show decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
 
-Click _Wizard_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided.
+Click _Interview_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided — yes or no, or the amount, date or record the rule works out.
 
 ### Live result inspector and solving
 
@@ -91,12 +91,14 @@ The [Syntax reference](https://legalese.com/l4/reference/syntax) has the full la
 
 ### Sidebar tabs
 
-The L4 sidebar (L4 icon in the activity bar) has five tabs:
+The L4 sidebar (L4 icon in the activity bar) has seven tabs:
 
 - **Legalese AI** — in-editor chat for composing and iterating on L4 rules. The assistant can drive the filesystem, LSP, and MCP tools directly.
 - **Docs** — searchable L4 documentation. _Copy into new file_ buttons paste examples into new L4 files.
 - **Inspector** — live evaluation results for `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, and `#ASSERT` directives. Click _Track result_ above a directive to add it.
-- **Deploy** — exported functions from the active file with their parameter schemas; click _Deploy_ to ship.
+- **Render** — the active file written out as a document, updated as you type.
+- **Data Model** — the types of the active file and its imports, and each party of its `PARTY` clauses with what it `MUST`, `MAY` or `SHANT` do. Double-click a card to see where it is written.
+- **Exports** — exported functions from the active file with their parameter schemas; click _Deploy_ to ship.
 - **Deployments** — active deployments with their function schemas ; undeploy with confirmation.
 
 ### Decision graph
@@ -105,8 +107,10 @@ Open an L4 file with boolean rules, look for the _Show decision graph_ codelens 
 
 Above an `@export` rule that can be deployed, two more codelenses come first and last:
 
-- _Show deploy preview_ opens the rule in the sidebar's Deploy tab.
-- _Wizard_ opens a Wizard tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show on the ladder_ carries the answers over to the decision graph.
+- _Show deploy preview_ opens the rule in the sidebar's Exports tab.
+- _Interview_ opens an Interview tab beside the editor that asks the rule's questions one at a time, the fewest first. _Show decision graph_ carries the answers over to the decision graph, for a rule that answers yes or no.
+
+A rule that works out something other than yes or no (a number, a date, a record) has no decision graph, so only _Show deploy preview_ and _Interview_ appear above it. Its Interview asks first the inputs that settle the value soonest, and ends with the value the rule works out.
 
 ### MCP — AI agent integration
 

@@ -260,6 +260,9 @@ export class WasmLspHandler {
       case 'l4/ask':
         return this.handleAsk(params)
 
+      case 'l4/ontology':
+        return this.handleOntology(params)
+
       case 'workspace/executeCommand':
         return this.handleExecuteCommand(params)
 
@@ -579,7 +582,7 @@ export class WasmLspHandler {
   }
 
   /**
-   * Handle l4/ask request: the Wizard's next question for a rule, given the values of its
+   * Handle l4/ask request: the Interview's next question for a rule, given the values of its
    * inputs. A rule that may refuse to answer is declined; an error is thrown, for the Ask
    * tab to show.
    */
@@ -604,6 +607,14 @@ export class WasmLspHandler {
     if (!result) return null
     if (result.error) throw new Error(result.error)
     return result
+  }
+
+  /** The types and actors of a file, and of the libraries it imports. */
+  private async handleOntology(params: unknown): Promise<unknown> {
+    const p = params as { verDocId: { uri: string; version: number } }
+    const content = this.documentContents.get(p.verDocId.uri)
+    if (content === undefined) return null
+    return this.bridge.ontology(content)
   }
 
   /**

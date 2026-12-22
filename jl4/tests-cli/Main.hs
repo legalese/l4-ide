@@ -497,6 +497,16 @@ evalTraceFixture, evalTraceLineBreakFixture :: FilePath
 evalTraceFixture = fixtureDir </> "evaltrace.l4"
 evalTraceLineBreakFixture = fixtureDir </> "evaltrace-line-break.l4"
 
+batchRuleOperandsFixture :: FilePath
+batchRuleOperandsFixture = fixtureDir </> "batch-rule-operands.l4"
+
+batchActionArgsFixture, batchActionArgsInputs :: FilePath
+batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
+batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
+
+breachInputsFixture :: FilePath
+breachInputsFixture = fixtureDir </> "breach-inputs.json"
+
 batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson :: FilePath
 batchEligFixture = fixtureDir </> "batch-elig.l4"
 batchDataJson    = fixtureDir </> "batch-data.json"
@@ -730,6 +740,8 @@ main = do
   putStrLn ("Using l4 binary: " ++ bin)
   -- Sanity check fixtures exist (test suite must be run from repo root).
   for_ ([ cleanFixture, evalFixture, errorFixture, garbageFixture
+       , breachInputsFixture, batchRuleOperandsFixture
+       , batchActionArgsFixture, batchActionArgsInputs
        , batchEscapeFixture, batchEscapeInput, batchEscapeRoundtripJson, batchEscapeCellsCsv
        , evalTraceFixture, traceOverflowFixture, traceLoopFixture, refTrailingFixture
        , langEnHintFixture, langEnThenHeFixture, langTagCaseFixture
@@ -4675,7 +4687,7 @@ spec bin = do
 
     it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
       residualOf [lestLayoutRepro] >>= (`shouldBe`
-        "PARTY Buyer MUST payment (EXACTLY 100) WITHIN 7 HENCE FULFILLED LEST PARTY Buyer MUST payment (EXACTLY 120) WITHIN 14")
+        "PARTY Buyer MUST payment (EXACTLY 100) WITHIN 7 HENCE FULFILLED LEST (PARTY Buyer MUST payment (EXACTLY 120) WITHIN 14)")
 
     it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
       residualAfterDelivery lestLayoutFixture "sameLine" >>= (`shouldBe`
@@ -4683,11 +4695,11 @@ spec bin = do
 
     it "chains a HENCE written at the nested rule's own clauses after that rule" $
       residualAfterDelivery lestLayoutFixture "henceChain" >>= (`shouldBe`
-        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE PARTY Seller MUST delivery WITHIN 9")
+        "PARTY Buyer MUST payment 100 WITHIN 7 HENCE (PARTY Seller MUST delivery WITHIN 9)")
 
     it "keeps a nested rule's LEST at its own clauses when the outer rule's clauses hang right of them" $
       residualAfterDelivery lestLayoutHanging "hanging" >>= (`shouldBe`
-        "PARTY Buyer MUST payment WITHIN 7 HENCE FULFILLED LEST BREACH BY Buyer")
+        "PARTY Buyer MUST payment WITHIN 7 HENCE FULFILLED LEST (BREACH BY Buyer)")
 
     it "so a missed delivery in that layout is the Seller's breach, not the Buyer's" $ do
       Output code sout _ <- runL4 bin ["run", lestLayoutHanging]
@@ -4733,6 +4745,49 @@ spec bin = do
       serr `shouldSatisfy` ("Code:     parse/hence-or-lest-belongs-to-no-rule" `isInfixOf`)
 
   describe "l4 batch" $ do
+    -- A rule in an expression prints on one line, so each break its operands
+    -- need has to be a hard one: a soft one collapses and jams their tokens.
+    it "reads back a rule whose clauses hold WITH, WHERE, BRANCH and LET" $ do
+      Output code sout serr <- runL4 bin ["batch", batchRuleOperandsFixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      unless ("\"status\":\"success\"" `isInfixOf` sout) $
+        expectationFailure (sout ++ "\n--- stderr ---\n" ++ serr)
+
+    -- A rule prints on one line, where an argument of its action that has parts
+    -- of its own reads as one with the arguments after it: `transfer (EXACTLY
+    -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
+    -- takes `100 recipient`. Every row then failed, whatever the exported
+    -- function was, though the file runs under `l4 run`. A row leaves the file's
+    -- #TRACEs out ("l4 batch leaves out a #TRACE"), so that each of them gives
+    -- the answer it has in the file once printed is held in jl4-core-test
+    -- (PrintRoundtripSpec).
+    it "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last" $ do
+      Output code sout serr <- runL4 bin ["batch", batchActionArgsFixture, "--inputs", batchActionArgsInputs]
+      let said = sout ++ "\n--- stderr ---\n" ++ serr
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ said)
+      objField row "status" `shouldBe` Just (String "success")
+      -- the exported function's answer is the row's only result
+      let results = case objField row "output" of
+            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
+            _ -> []
+      (results :: [Value]) `shouldBe` [Number 4]
+
+    -- Batch prints a module and parses it again per row, so this is a round trip
+    -- of every rule in that file: rules under HENCE and LEST, in brackets, and
+    -- several events. That each #TRACE gives the verdict `l4 run` gives once
+    -- printed is held in jl4-core-test (PrintRoundtripSpec).
+    it "reads back every rule of the deontic breach fixture" $ do
+      let fixture = "examples/ok/deontic-breach-semantics.l4"
+      Output code sout serr <- runL4 bin ["batch", fixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ sout ++ "\n" ++ serr)
+      objField row "status" `shouldBe` Just (String "success")
+
     it "streams one NDJSON row per input (default format)" $ do
       Output code sout _ <- runL4 bin ["batch", batchEligFixture, "--inputs", batchDataJson]
       code `shouldBe` ExitSuccess

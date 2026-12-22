@@ -1,5 +1,5 @@
 <!--
-  The Wizard tab in VS Code ("Wizard · rule"), opened by the "Wizard" code lens. The extension sends
+  The Interview tab in VS Code ("Interview · rule"), opened by the "Interview" code lens. The extension sends
   the rule (ShowAskMe) when the tab opens and after every edit; the next question (`l4/ask`)
   comes back through the extension's language client.
 -->
