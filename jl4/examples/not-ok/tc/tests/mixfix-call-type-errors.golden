@@ -38,9 +38,9 @@ File: mixfix-call-type-errors.l4
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
-    The second argument of function 
+    The second input of function 
 
-      `_ plus _` (defined at mixfix-call-type-errors.l4:5:3-9)
+      plus (defined at mixfix-call-type-errors.l4:5:3-9)
 
     is expected to be of type
 

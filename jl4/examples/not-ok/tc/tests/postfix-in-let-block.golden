@@ -8,7 +8,7 @@ File: postfix-in-let-block.l4
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
-    The first argument of '*' is expected to be of type
+    The first input of '*' is expected to be of type
 
       NUMBER
 
@@ -23,7 +23,7 @@ File: postfix-in-let-block.l4
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
-    The second argument of '*' is expected to be of type
+    The second input of '*' is expected to be of type
 
       NUMBER
 
