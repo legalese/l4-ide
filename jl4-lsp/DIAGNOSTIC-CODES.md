@@ -181,6 +181,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
 | `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
+| `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.   |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
 | `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |

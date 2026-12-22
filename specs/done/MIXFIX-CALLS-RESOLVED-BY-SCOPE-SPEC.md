@@ -142,3 +142,11 @@ Every phrase that resolves today resolves the same way, but for the changes
 above. Phrases that fail today and read one way under the table above now
 work. Acceptance: the test suite, and a corpus of real L4 files with each
 file's outcome and output the same or better.
+
+### A `%` after the last input of a call
+
+`5%` is an item (the table above), so a `%` divides only what is written just before it, and `inc 50%` is `inc (50%)`.
+Before this reader was merged into `unstable`, a `%` after the last input of an application, or of a call of a rule that starts with a word, divided what the call gave: `(inc 50)%`.
+A line written that way gives another number, with no error.
+Keeping the item reading, with a warning wherever a line read the other way (`lint/percent-reach-changed`, `jl4/examples/ok/percent-after-call.l4`), was decided by Claude 2026-12-22, pending Meng's review.
+The warning, like `lint/not-reach-changed`, is for one release; nothing in the build enforces that, and removing `PercentReachChanged` and the code is the end of it.

@@ -24,6 +24,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Curly quotes and dashes from a word processor](#curly-quotes-and-dashes-from-a-word-processor)
 - [GIVEN at column 1 meant for the section](#given-at-column-1-meant-for-the-section)
 - [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
+- [A percent sign after the last input of a call](#a-percent-sign-after-the-last-input-of-a-call)
 
 **Types**
 
@@ -549,6 +550,59 @@ DECIDE `must apply` IF (NOT `has a permit`) AND `paid the fee`
 ```
 
 A connective in the `NOT`'s own column, or further left, never was inside it, so it draws no warning. Nor does one on the `NOT`'s own line, which was an error until this change, or a comparison, which a `NOT` takes as before. Code that reads the same under both rules, with the brackets written, keeps doing so.
+
+### A percent sign after the last input of a call
+
+**Warning:**
+
+```
+A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+Value may change, unless what the call gives is a fixed multiple of that input.
+This now reads as
+
+  `interest on` 100 (5%)
+
+Until this release, a % after the last input of a call divided what the call gives, and this read as
+
+  (`interest on` 100 5)%
+
+If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+This warning is a one-release transition aid.
+```
+
+**What you wrote:**
+
+```l4
+GIVEN amount IS A NUMBER
+      rate   IS A NUMBER
+GIVETH A NUMBER
+`interest on` amount rate MEANS amount * rate + 1
+
+#EVAL `interest on` 100 5%
+```
+
+**What went wrong:** nothing went wrong in the file, which is still checked and run.
+What changed is what the `%` divides.
+A `%` divides only what is written just before it ([Other operators](../operators/README.md#other-operators)), so the line above is `` `interest on` 100 (5%) ``, which is 6.
+Until this change a `%` after the last input of a call divided what the call gives, so the same line was ``(`interest on` 100 5)%``, which is 5.01.
+No error told you, so L4 says so here, once for each `%` that this changed.
+
+It warns where a `%` follows the last input of a function applied to the items after it (`inc 50%`), or of a rule that starts with a word and ends with an input (`` `the larger of` 50 `and` 1% ``).
+It warns at the top of a line, and inside an input of an infix call such as ``50 `plus` inc 10%``.
+The two readings agree when what the call gives is a fixed multiple of that input, as for `` `halve` 50% `` with `` `halve` n MEANS n / 2 ``, so a line can draw the warning and keep its value.
+
+**How to fix it:** say which reading you meant.
+
+```l4
+-- a hundredth of what the call gives: what the line used to mean
+#EVAL (`interest on` 100 5)%
+
+-- the call applied to 5%: what it means now, with the warning gone
+#EVAL `interest on` 100 (5%)
+```
+
+Nothing that read the same before draws the warning: a `%` on a lone number (`50%`), on an input after `OF` (`inc OF 50%`), inside the call's own brackets (`inc (50%)`), after the call's brackets (`(inc 50)%`), or after an input of an infix call (``50 `plus` 10%``).
+Nor does a `%` after an input that is not the last, which was an error until this change.
 
 ---
 

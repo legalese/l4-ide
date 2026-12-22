@@ -68,6 +68,8 @@ They have the same precedence as `AND` and `OR`.
 - `FOLLOWED BY` adds an element to the front of a list: `1 FOLLOWED BY LIST 2, 3` is `LIST 1, 2, 3`.
 - `'s` reads a field of a record: `` `the buyer`'s age ``. See [Syntax and directives: Genitive](../syntax/README.md#genitive).
 - `%` after a number divides it by 100: `5%` is `0.05`.
+  It divides only what is written just before it, so `inc 50%` is `inc (50%)`; write `(inc 50)%` for a hundredth of what `inc 50` gives.
+  Until this release a `%` after the last input of a call divided what the call gives, and L4 warns where that changed a line: see [A percent sign after the last input of a call](../errors/README.md#a-percent-sign-after-the-last-input-of-a-call).
 - `AS STRING` converts a value to text; see [Coercions](../types/coercions.md).
 - `CONCAT` joins text: `CONCAT "a", "b", "c"`. The [prelude](../libraries/prelude.md) adds `APPEND` (`"a" APPEND "b"`); see [Built-in functions](../builtins/README.md).
 - `RAND` and `ROR` combine obligations; see [Deadlines and consequences](../regulative/consequences.md).
