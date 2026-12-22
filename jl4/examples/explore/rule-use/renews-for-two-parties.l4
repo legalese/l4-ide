@@ -1,0 +1,35 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+-- Here a rule's second use is armed by the lapse of its first (#1194), for two parties.
+
+DECLARE Actor IS ONE OF alice, bob, carol, dave
+DECLARE Act IS ONE OF deliver, pay, sign
+
+-- no anchors: the IF forces `n`, so the WITHIN is read; every use prints
+-- `PARTY who MUST deliver WITHIN n HENCE FULFILLED LEST l`
+GIVEN who IS AN Actor
+      n IS A NUMBER
+      l IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`leg` who n l MEANS
+  IF n GREATER THAN 0
+  THEN PARTY who MUST deliver WITHIN n
+       HENCE FULFILLED
+       LEST l
+  ELSE FULFILLED
+
+-- alice's leg is due at 5; if she misses it, bob's leg is armed.
+-- Carol must sign by 8, and her signing starts dave's payment, due 6 later.
+-- Bob's leg is armed at alice's deadline (5) and is due at 9; carol signing at
+-- 3 puts dave's deadline on it (9), a deadline that only the lapse arms.
+GIVETH A DEONTIC Actor Act
+`cure used` MEANS
+       (PARTY carol MUST sign WITHIN 8 HENCE (PARTY dave MUST pay WITHIN 6 LEST FULFILLED) LEST FULFILLED)
+  RAND `leg` alice 5 (`leg` bob 4 FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`cure written` MEANS
+       (PARTY carol MUST sign WITHIN 8 HENCE (PARTY dave MUST pay WITHIN 6 LEST FULFILLED) LEST FULFILLED)
+  RAND (PARTY alice MUST deliver WITHIN 5 HENCE FULFILLED
+        LEST (PARTY bob MUST deliver WITHIN 4 HENCE FULFILLED LEST FULFILLED))

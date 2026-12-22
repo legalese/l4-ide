@@ -1690,6 +1690,17 @@ thresholdsOf ex pos = do
     zip4' (a : as) (b : bs) (c' : cs) (d : ds) = (a, b, c', d) : zip4' as bs cs ds
     zip4' _ _ _ _ = []
 
+-- | The thresholds of the second list that none of the first accounts for: each
+-- of the first matches at most one, by place, bearer, kind and instant.
+unaccountedFor :: [Held] -> [Held] -> [Held]
+unaccountedFor = go
+  where
+    go _ [] = []
+    go bs (h : hs) = case break (matches h) bs of
+      (pre, _ : post) -> go (pre <> post) hs
+      (_, []) -> h : go bs hs
+    matches h b = b.heldKind == h.heldKind && b.heldAt == h.heldAt && sameNorm b.heldNorm h.heldNorm
+
 -- | From the instants an act was tried at and what each position it led to
 -- holds: the offsets by which it starts deadlines (they moved with the
 -- instant) and the instants that were fixed (they did not), told apart FOR
@@ -2450,7 +2461,14 @@ expand ex node = do
       tickRecord label d t pos' = do
         before <- thresholdsOf ex pos
         after <- thresholdsOf ex pos'
-        let new = [ h | h <- after, h.heldKind == HeldDeadline, not (any (sameHeld h) before) ]
+        -- a deadline that was running before the tick keeps its instant across it, so
+        -- one at the same place at ANOTHER instant is a use armed by the lapse (a rule
+        -- that comes back on a miss, or a second use of a rule), not the one that
+        -- lapsed. Each deadline before the tick accounts for at most one after it, by
+        -- place, bearer, kind and instant; 'heldNth' is not looked at, because a later
+        -- use that ran across the tick is numbered from 0 once an earlier use lapses
+        -- (legalese/l4-ide#1194)
+        let new = unaccountedFor before [ h | h <- after, h.heldKind == HeldDeadline ]
             anchoredH h = case h.heldNorm.lnDue of
               UnforcedDeadline _ (Just _) -> True
               _                           -> False

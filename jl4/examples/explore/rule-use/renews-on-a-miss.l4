@@ -1,7 +1,7 @@
--- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1194): `X used` and `X written` state
--- the same obligations, and their graphs differ today. jl4-core/test/RuleUseSpec.hs lists this case as pending
--- and fails the day the graphs are bisimilar, so that the file is moved up one directory.
--- PENDING: silent
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+-- Here the rule comes back on a miss (#1194): the second chance is armed by the lapse of the first.
 
 DECLARE Actor IS ONE OF alice, carol, dave
 DECLARE Act IS ONE OF pay, sign
