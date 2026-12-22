@@ -6,10 +6,7 @@
 -- The checker's own wording is not written down here: a file that does not
 -- check, an export the export check refuses and an export whose copy does not
 -- check are asserted by what the line says about them and not by a golden of
--- the diagnostics. The golden of the file that comes to undetermined is of its
--- exports alone, because its diagnostics are the deprecation notice of the
--- module it imports, which is not what the golden is about, and it is compared
--- without the evaluator's wording of what the export waits on.
+-- the diagnostics.
 module CliTest.ListExports (spec, fixtures) where
 
 import Control.Monad (forM, forM_, unless)
@@ -42,8 +39,8 @@ fixtures = map (dir </>) $
   , "supplier-terms.l4"
   , "imports-terms.l4"
   , "with-trace.l4"
-  , "undetermined.l4"
-  , "undetermined-lib.l4"
+  , "imported-assume.l4"
+  , "imported-assume-lib.l4"
   , "shadowed-name.l4"
   , "shadowed-name-lib.l4"
   , "copy-clash.l4"
@@ -52,7 +49,7 @@ fixtures = map (dir </>) $
   ] <> [ "expected" </> g | g <- goldens ]
 
 goldens :: [FilePath]
-goldens = [ "terms.ndjson", "fails.ndjson", "no-exports.ndjson", "imports-terms.ndjson", "with-trace.ndjson", "undetermined.exports.json" ]
+goldens = [ "terms.ndjson", "fails.ndjson", "no-exports.ndjson", "imports-terms.ndjson", "with-trace.ndjson" ]
 
 -- | The clock every run is given, so that @TODAY@ is the same everywhere.
 clock :: [String]
@@ -79,20 +76,6 @@ exportsOf :: Value -> [(String, Value)]
 exportsOf line = case field "exports" line of
   Just (Array xs) -> [ (T.unpack n, x) | x <- toList xs, Just (String n) <- [field "name" x] ]
   _ -> []
-
--- | A list of exports with the @message@ of each @undetermined@ object left out.
-withoutWording :: Value -> Value
-withoutWording = \ case
-  Array xs -> Array (fmap withoutWording xs)
-  Object o -> Object case KeyMap.lookup key o of
-    Just u -> KeyMap.insert key (dropMessage u) o
-    Nothing -> o
-  other -> other
- where
-  key = Key.fromString "undetermined"
-  dropMessage = \ case
-    Object u -> Object (KeyMap.delete (Key.fromString "message") u)
-    other -> other
 
 statusOf :: Value -> Maybe String
 statusOf x = case field "status" x of
@@ -146,21 +129,20 @@ spec bin = describe "l4 list-exports" $ do
   it "gives each export its own value when the file has #TRACE directives before and between them" $
     expectGoldenLines bin ExitSuccess ["with-trace.l4"] "with-trace.ndjson"
 
-  it "gives an export that waits on something unknown the status undetermined, and exits 1" $ do
-    Output code out _ <- listExports bin ["undetermined.l4"]
-    code `shouldBe` ExitFailure 1
+  -- An ASSUME that an imported module declares is not an input of an export of
+  -- this file, and the export check refuses an @export that reaches one, so
+  -- the export is listed with the reason and is not evaluated. It does not come
+  -- to undetermined, which is what it did before the check said so.
+  it "lists an export that reads an ASSUME an imported module declares as not exportable, with the reason, and exits 0" $ do
+    Output code out _ <- listExports bin ["imported-assume.l4"]
+    code `shouldBe` ExitSuccess
     line <- parseLine out
-    golden <- readUtf8 (dir </> "expected" </> "undetermined.exports.json")
-    want <- parseLine golden
-    -- the structured fields (status, what it needs) are compared, and not the
-    -- evaluator's own wording of what it waits on, which may be reworded; that
-    -- there is some wording is asserted below
-    fmap withoutWording (field "exports" line) `shouldBe` Just (withoutWording want)
-    (field "message" =<< field "undetermined" =<< lookup "rate fact" (exportsOf line))
-      `shouldSatisfy` (\ m -> case m of Just (String t) -> not (T.null t); _ -> False)
-    -- the one that does not wait is still a value
+    let rate = lookup "rate fact" (exportsOf line)
+    (statusOf =<< rate) `shouldBe` Just "not exportable"
+    (field "reason" =<< rate) `shouldSatisfy` (\ r -> fmap (isInfixOf "`base rate`" . unText) r == Just True)
+    (field "value" =<< rate) `shouldBe` Nothing
+    -- the one that does not read it is still a value
     (statusOf =<< lookup "plain fact" (exportsOf line)) `shouldBe` Just "success"
-    (statusOf =<< lookup "rate fact" (exportsOf line)) `shouldBe` Just "undetermined"
 
   it "lists the other exports of a file when one export's name is ambiguous, and says why for that one" $ do
     (code, [line]) <- lines' bin ["shadowed-name.l4"]

@@ -1,0 +1,13 @@
+-- An export that reads a number the imported module leaves open, an ASSUME.
+-- It is not an input of this file's export (the import is not the file's own),
+-- and an @export cannot be deployed that reaches one: the export check says
+-- so, the export is listed as not exportable with the reason, and it is not
+-- evaluated. The command exits 0, as it does for any export the check refuses.
+
+IMPORT `imported-assume-lib`
+
+@export A fact that waits on the base rate
+`rate fact` MEANS `base rate`
+
+@export A fact that does not
+`plain fact` MEANS 3
