@@ -1,0 +1,38 @@
+-- For `l4 export catala`, whose witness gate has no step bound of its own.
+-- At every input where x is 0 (81 of the 729 it tries) the second arm's
+-- condition raises, through the rule `ten over` that it calls, the first arm
+-- holds, and no other input agrees with them on the first condition, so the
+-- check of a later arm that raises works out L4's answer at each of them to
+-- know whether one is lost. In the first rule it takes about 150,000 steps to
+-- count 75,000 months in the library's Date, and then raises, so no answer is
+-- lost, but each takes about 0.75 s: the export must not work all 81 out. In
+-- the second the answer raises at once, and the gate is built.
+IMPORT daydate
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`ten over` x MEANS 10 DIVIDED BY x
+
+@export
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      z IS A NUMBER
+GIVETH A NUMBER
+`slow answers that raise` x y z MEANS
+  BRANCH
+    IF x EQUALS 0 THEN (DATE_DAY (Date 1 75000 2020) PLUS y) DIVIDED BY x
+    IF (`ten over` x) GREATER THAN 2 THEN 1
+    IF z GREATER THAN 3 THEN 2
+    OTHERWISE 5
+
+@export
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      z IS A NUMBER
+GIVETH A NUMBER
+`quick answers that raise` x y z MEANS
+  BRANCH
+    IF x EQUALS 0 THEN (1 PLUS y) DIVIDED BY x
+    IF (`ten over` x) GREATER THAN 2 THEN 1
+    IF z GREATER THAN 3 THEN 2
+    OTHERWISE 5

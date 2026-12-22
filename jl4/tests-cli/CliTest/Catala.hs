@@ -16,7 +16,7 @@ import CliTest.Common
 -- module's list before hspec runs anything; nothing here is checked up front
 -- today, because the files these tests read are named inline in the tests.
 fixtures :: [FilePath]
-fixtures = []
+fixtures = [ "examples/coverage-report/later-arm-slow-gate.l4" ]
 
 spec :: FilePath -> Spec
 spec bin = do
@@ -127,6 +127,26 @@ spec bin = do
       sout `shouldSatisfy` ("### Witness gate for `guarded band`" `isInfixOf`)
       sout `shouldSatisfy` ("### Witness gate for `zero or a hundred`" `isInfixOf`)
       length (filter ("The conditions below are the rungs of the ladder as L4 writes them" `isPrefixOf`) (lines sout)) `shouldBe` 1
+
+    -- The witness gate sets no step bound for its searches, which have always run
+    -- under the evaluator's own limits, but the check of a later arm that raises works
+    -- out L4's answer at every input where a condition raises and no other input
+    -- agrees, and an answer that takes 150,000 steps and then raises, at each of 81
+    -- inputs, was killed at 120 s and 2 GB. The check has a bound of its own in the
+    -- export, 100,000 steps, with the first try and the count of 8, so that the
+    -- rule is not covered, no gate is built for it and the export finishes; where
+    -- the answer raises at once, the gate is built (decided by Claude 2026-12-23,
+    -- pending Meng's review).
+    it "does not work out a slow answer at every input where a condition raises, and builds no gate for that rule" $ withZ3 $ do
+      r <- runL4Within 20 bin ["export", "catala", "examples/coverage-report/later-arm-slow-gate.l4"]
+      case r of
+        Nothing -> expectationFailure "l4 export catala did not finish in 20 s"
+        Just (Output code sout serr) -> do
+          code `shouldBe` ExitSuccess
+          serr `shouldSatisfy` ("no witness gate for `slow answers that raise` (the check that a combination of the conditions holds L4's answer could not be made at x = 0, y = 0, z = 0, because L4's answer there takes more than 100000 steps to work out (the Catala export's own bound for this check)); its ladder keeps the exhaustive grid" `isInfixOf`)
+          serr `shouldNotSatisfy` ("`quick answers that raise`" `isInfixOf`)
+          sout `shouldNotSatisfy` ("### Witness gate for `slow answers that raise`" `isInfixOf`)
+          sout `shouldSatisfy` ("### Witness gate for `quick answers that raise`" `isInfixOf`)
 
     -- The golden fixtures' witnesses come from the fixed candidate set alone,
     -- so the emitted text does not depend on which solver (or version) runs.

@@ -59,6 +59,8 @@ high-fidelity — and unusually useful as a cross-check.
   If none does, the gate takes each rung as one question instead, checked the same way: in a rule whose first rung is `n EQUALS 0 OR n EQUALS 100` and whose second divides by `n` through another rule, only zero makes `n EQUALS 0` hold, but a hundred makes the first rung hold as zero does, so the gate is built at rung level, and the emitted file says so.
   Where the rungs lose that candidate too, no gate is built, and the rule is emitted in the plain boolean rendering instead of the ladder, as it is whenever a question after the first divides, takes a modulo or builds a date in its own text: stderr says why.
   Only the candidates are checked this way: an input outside them at which a question raises is not seen, so a combination it would realise can still be wrongly proved impossible and go untested.
+  The check has a bound of its own in the export, 100000 steps for each evaluation, with a first try under 1000 steps and a count of 8 answers that are none and take more than that.
+  Where it goes over the bound, or the count is spent, no gate is built, the rule keeps the exhaustive grid as it does wherever no gate can be built, and stderr says why.
   An SMT solver, [z3](https://github.com/Z3Prover/z3), is used only to show that the remaining
   combinations are impossible (a higher income band without the lower one, say), and to find a
   witness when no candidate produces a combination; the file says so when it does. Unless a

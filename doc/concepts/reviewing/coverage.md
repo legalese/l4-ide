@@ -215,6 +215,8 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   L4's answer at a left-out input is worked out only where no input that L4 tries agrees with it, and where that answer, or a condition that the comparison needs, goes over the step bound, the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, under `--max-steps 300`).
   An answer at a left-out input that is none, and takes more than 1000 steps to be none, is counted, and after 8 of them in one search the check stops and the rule is not covered.
   An answer that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
+  With `--max-steps none` this check has no bound and no count either.
+  `l4 export catala` has no `--max-steps`, and gives this check a bound of its own, 100000 steps, with the same first try and count, and a rule for which the check cannot be made gets no witness gate.
   An input at which the rule itself raises has no answer to lose.
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
   The inputs come from a fixed set of candidates, the values listed above under "Inputs that no condition reads" and, for a date, the dates below, at most eight per bucket, so the witnesses among the candidates do not depend on which solver is installed; the proved impossible claims and the witnesses the solver finds do.

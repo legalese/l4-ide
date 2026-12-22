@@ -166,10 +166,10 @@ coverageBound =
     , "  Where a condition raises at an input that an earlier arm decides, the"
     , "  report looks for another candidate that takes the same arm; if there"
     , "  is none, the decision is covered at rung level or not at all, and the"
-    , "  reason names the input. It checks only the candidates it tried, and a"
-    , "  check that goes over --max-steps, or has too many slow answers to work"
-    , "  out, leaves the decision not covered; an input it did not try can still"
-    , "  leave a bucket wrongly proved impossible."
+    , "  reason names the input. It checks only the candidates it tried, and,"
+    , "  unless --max-steps is none, a check that goes over it, or has too many"
+    , "  slow answers to work out, leaves the decision not covered; an input it"
+    , "  did not try can still leave a bucket wrongly proved impossible."
     , "  A decision that is not BOOLEAN and whose body is a CONSIDER is covered"
     , "  only when each WHEN names a number, an option without fields, or"
     , "  EXACTLY a value, and any OTHERWISE comes last; any other is named as"
@@ -259,7 +259,7 @@ coverageOptionsParser = CoverageOptions
 -- runaway needed for one input, item 10 of the amendment "@l4 coverage@ reads day numbers" in VERIFICATION-BACKEND-LOWERING-SPEC).
 -- A step count, and not a time or an amount of memory, so that a report does not depend on the load of the machine.
 coverageStepBound :: Int
-coverageStepBound = 100000
+coverageStepBound = stepBoundDefault
 
 -- | The step bound a run has: its @--max-steps@, or the default; 'Nothing' for @--max-steps none@.
 stepBoundOf :: CoverageOptions -> Maybe Int
@@ -366,7 +366,8 @@ coverageWith opts evalConfig = do
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
             , ceFallbackOnUndecided = False
             , ceReadDates = True
-            , ceStepBound = stepBoundOf opts }
+            , ceStepBound = stepBoundOf opts
+            , ceLostBound = stepBoundOf opts }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do

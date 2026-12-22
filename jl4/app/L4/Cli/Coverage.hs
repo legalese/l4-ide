@@ -91,7 +91,10 @@
 --   bound, the decision is not covered, since it is not known whether an answer
 --   is lost ('couldNotCheck'); and after 'lostBudget' answers that are none and
 --   take more than 'cheapSteps' steps to be none, the check stops and the
---   decision is not covered ('stoppedWhy');
+--   decision is not covered ('stoppedWhy'). The check has a bound of its own
+--   ('ceLostBound'): the report's @--max-steps@, so that @none@ removes it, and
+--   in the Catala gate, which has no step bound for its searches,
+--   'stepBoundDefault';
 -- * the caller asked to fall back when some bucket is undecided
 --   ('ceFallbackOnUndecided'), and one is.
 module L4.Cli.Coverage
@@ -113,6 +116,7 @@ module L4.Cli.Coverage
   , answerBudget
   , lostBudget
   , cheapSteps
+  , stepBoundDefault
   ) where
 
 import Base
@@ -188,7 +192,8 @@ answerBudget = 5 * stopBudget
 -- to work out, in one search, no more are worked out, and the decision is not covered. Each takes at most the bound, so this
 -- limits what that check costs, which no other count does: they count evaluations that went over the bound, and these give
 -- no value (decided by Claude 2026-12-23, pending Meng's review, after a reproducer, a decision with 2058 such inputs whose
--- answer raises after about 85,000 steps, ran past 120 s). 8 is the search's count. Without a bound there is no count.
+-- answer raises after about 85,000 steps, ran past 120 s). 8 is the search's count. Where the check has no bound ('ceLostBound'),
+-- which is @--max-steps none@ in the standalone report, there is no count.
 lostBudget :: Int
 lostBudget = stopBudget
 
@@ -241,7 +246,19 @@ data CoverEnv ans = CoverEnv
     -- holds a value that goes over it ('heavyValues'; see 'cvDropped'). Three counts of evaluations that went over it
     -- stop what they count: the probe's ('probeBudget'), the search's ('stopBudget') and the answers' ('answerBudget').
     -- The standalone report sets it (decided by Claude 2026-12-22, pending Meng's review), the Catala gate does not.
+  , ceLostBound :: Maybe Int
+    -- ^ the most steps one evaluation of the check of a later arm that raises ('lostAnswer') may take: L4's answer at an input at
+    -- which a condition raises, and the rungs and conditions it compares there. 'Nothing' sets none, and the check then has no
+    -- first try and no count ('cheapSteps', 'lostBudget'). The standalone report gives it the value of 'ceStepBound', so that
+    -- @--max-steps none@ removes it too; the Catala gate, which sets no step bound, gives it 'stepBoundDefault', since this check
+    -- works the answer out at every input where a condition raises and no candidate agrees, and its own searches do not (decided
+    -- by Claude 2026-12-23, pending Meng's review, after a reproducer, a rule whose answer takes 150,000 steps and then
+    -- raises at each of 81 inputs, that the gate ran past 120 s and 2 GB on).
   }
+
+-- | The default of @--max-steps@, and the bound that the Catala gate gives the check of a later arm that raises.
+stepBoundDefault :: Int
+stepBoundDefault = 100000
 
 -- | One decision to cover: its rungs, the conditions it branches on.
 data CoverTarget = CoverTarget
@@ -519,7 +536,7 @@ coverTargetWith ce t
     if guarded || hidden
       then pure (Left (plainly (if guarded then guardReason else hiddenReason)), tally spent)
       else case lost of
-       Just why -> pure (Left (Uncovered why True), tally spent)
+       Just u -> pure (Left u, tally spent)
        Nothing -> do
         let combos = [ [ odd (k `div` (2 ^ i)) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
         -- the first witness of every bucket that candidates realise, then the solver's witnesses for the others (which cost one
@@ -576,12 +593,12 @@ coverTargetWith ce t
       let next = lostAnswer lb params pts pointRungs placed rest
       reached <- rungsReached params vals
       case reached of
-        Left what -> unlessNoAnswer vals (couldNotCheck vals what "to evaluate") next
+        Left what -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate") False) next
         Right rungs -> do
           let compared = [ (j, p) | (j, p, mr) <- zip3 [0 ..] pts pointRungs, maybe True (`elem` rungs) mr ]
-          rs <- for compared \(j, p) -> (\x -> (j, x)) <$> evalExprFor 1 (bindAt params vals p.cpExpr)
+          rs <- for compared \(j, p) -> (\x -> (j, x)) <$> evalLost (bindAt params vals p.cpExpr)
           case [ "the condition " <> quoted p.cpText | ((_, p), (_, OverSteps)) <- zip compared rs ] of
-            what : _ -> unlessNoAnswer vals (couldNotCheck vals what "to evaluate") next
+            what : _ -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate") False) next
             [] -> do
               let agrees bs = and [ b == (bs !! j) | (j, x) <- rs, Just b <- [truthOf x] ]
               if any agrees placed
@@ -589,18 +606,18 @@ coverTargetWith ce t
                 else do
                   answer <- answerHere vals
                   case answer of
-                    Left stopped -> pure (Just stopped)
+                    Left stopped -> pure (Just (Uncovered stopped False))
                     Right (Value _) -> do
                       culprit <- firstUntrue params vals pts (Map.fromList rs)
-                      pure (Just (lostWhy vals culprit))
-                    Right OverSteps -> pure (Just (couldNotCheck vals "L4's answer there" "to work out"))
+                      pure (Just (Uncovered (lostWhy vals culprit) True))
+                    Right OverSteps -> pure (Just (Uncovered (couldNotCheck vals "L4's answer there" "to work out") False))
                     Right _ -> next
    where
     -- where a rung or a condition goes over the bound and so is not known, what it would have decided matters only where L4 answers
     unlessNoAnswer vals why next = do
       answer <- answerHere vals
       case answer of
-        Left stopped -> pure (Just stopped)
+        Left stopped -> pure (Just (Uncovered stopped False))
         Right (Value _) -> pure (Just why)
         Right OverSteps -> pure (Just why)
         Right _ -> next
@@ -609,18 +626,18 @@ coverTargetWith ce t
     -- 'lostBudget'), and once the count is spent no more are worked out: an answer is first worked out under 'cheapSteps' steps,
     -- which most are, and only then at the bound. Where the bound is no more than 'cheapSteps', there is no first try and no count.
     answerHere vals = do
-      spent <- isSpent lb
+      spent <- isLostSpent lb
       if spent
         then pure (Left (stoppedWhy vals))
         else do
           let call = App emptyAnno t.ctName vals
-          cheap <- case ce.ceStepBound of
+          cheap <- case ce.ceLostBound of
             Just b | b > cheapSteps -> Just <$> evalExprUnder (Just cheapSteps) call
             _ -> pure Nothing
           case cheap of
             Just r | not (isOverSteps r) -> pure (Right r)
             _ -> do
-              r <- evalExprFor 1 call
+              r <- evalLost call
               case r of
                 Value _ -> pure ()
                 OverSteps -> pure ()
@@ -631,12 +648,12 @@ coverTargetWith ce t
   stoppedWhy vals =
     "the check that a combination of the conditions holds L4's answer was stopped after " <> tshow lostBudget
       <> " inputs at which a condition raises, L4 gives no answer and working that out takes more than " <> tshow cheapSteps
-      <> " steps (up to " <> stepsText <> ", --max-steps); it was not made" <> maybe "" (" at " <>) (inputsText vals)
+      <> " steps (up to " <> lostStepsText <> ", " <> lostFlag <> "); it was not made" <> maybe "" (" at " <>) (inputsText vals)
 
   -- Why the check could not be made at an input: what went over the step bound there.
   couldNotCheck vals what verb =
     "the check that a combination of the conditions holds L4's answer could not be made" <> maybe "" (" at " <>) (inputsText vals)
-      <> ", because " <> what <> " takes more than " <> stepsText <> " " <> verb <> " (--max-steps)"
+      <> ", because " <> what <> " takes more than " <> lostStepsText <> " " <> verb <> " (" <> lostFlag <> ")"
 
   -- The rungs L4 evaluates at an input, by index: each up to the first that
   -- settles the answer, which in a cascade is the first that holds, and in a
@@ -648,7 +665,7 @@ coverTargetWith ce t
    where
     go _ [] = pure (Right [])
     go i (rung : more) = do
-      x <- evalExprFor 1 (bindAt params vals rung)
+      x <- evalLost (bindAt params vals rung)
       case (x, truthOf x) of
         (OverSteps, _) -> pure (Left ("the rung `" <> oneLine (prettyLayout rung) <> "`"))
         (_, Just b) | b == (provisoChain && i == 0) -> fmap (i :) <$> go (i + 1) more
@@ -668,7 +685,7 @@ coverTargetWith ce t
     go ((j, p) : more) = do
       x <- case Map.lookup j known of
         Just x -> pure (Just x)
-        Nothing -> handle (\ (LimitStopped _) -> pure Nothing) (Just <$> evalExprFor 1 (bindAt params vals p.cpExpr))
+        Nothing -> handle (\ (LimitStopped _) -> pure Nothing) (Just <$> evalLost (bindAt params vals p.cpExpr))
       case x of
         Just OverSteps -> go more
         Just v | isNothing (truthOf v) -> pure (Just (p, v))
@@ -788,6 +805,11 @@ coverTargetWith ce t
   noteStop st = modifyIORef' st.stCount (+ 1)
   isSpent :: Stops -> IO Bool
   isSpent st = case ce.ceStepBound of
+    Nothing -> pure False
+    Just _ -> (>= st.stCap) <$> readIORef st.stCount
+  -- the count of the check of a later arm that raises, which has its own bound ('ceLostBound')
+  isLostSpent :: Stops -> IO Bool
+  isLostSpent st = case ce.ceLostBound of
     Nothing -> pure False
     Just _ -> (>= st.stCap) <$> readIORef st.stCount
   budgetReason what unit cap = what <> ": " <> tshow cap <> " " <> unit <> " of this decision went over the bound (--max-steps)"
@@ -1000,6 +1022,13 @@ coverTargetWith ce t
     _ -> False
 
   stepsText = maybe "the step bound" (\ b -> tshow b <> " steps") ce.ceStepBound
+
+  -- The bound of the check of a later arm that raises, and how a reason names where it comes from.
+  lostStepsText = maybe "the step bound" (\ b -> tshow b <> " steps") ce.ceLostBound
+  lostFlag = if isJust ce.ceStepBound then "--max-steps" else "the Catala export's own bound for this check"
+
+  evalLost :: Expr Resolved -> IO Eval
+  evalLost = evalExprUnder ce.ceLostBound
 
   listOf = \case
     MkNF v -> spine v

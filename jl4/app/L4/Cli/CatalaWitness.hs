@@ -61,6 +61,9 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
     , ceReadDates = False
     -- the gate's evaluations go under the evaluator's own limits, as they always have
     , ceStepBound = Nothing
+    -- except the check of a later arm that raises, which works out an answer at every input where a condition raises and no
+    -- candidate agrees, and has a bound of its own here (decided by Claude 2026-12-23, pending Meng's review)
+    , ceLostBound = Just stepBoundDefault
     }
   coverTargetOf lt = CoverTarget
     { ctName = lt.ltName, ctDecide = lt.ltDecl, ctParams = lt.ltParams
