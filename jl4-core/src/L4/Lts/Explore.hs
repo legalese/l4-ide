@@ -2414,20 +2414,24 @@ expand ex node = do
       pos = node.ndPos
   cands <- candidatesWith ex.exClosed rig tr pos
   deadlines <- liveDeadlines ex pos
-  -- each candidate's obligation, found again by the 'LiveNorm' the what-if
-  -- rendered it to from the very same residual ('candidatesWith')
+  -- every live obligation, in the order the what-if made its candidates from
+  -- them ('candidatesWith'): an act's candidate carries its obligation's place
+  -- in this list, and the 'LiveNorm' is only a check on it
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
       -- Two uses of one rule render to one LiveNorm (one place in the source, one
-      -- bearer as written), so the obligation of the n-th candidate that renders to
-      -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
-      -- the second party the first party's acts (legalese/l4-ide#1170). It is
-      -- returned with its place in 'lives': what is left out of the act's own
-      -- "others" is that obligation, and not every one that renders as it does
-      rawFor i live =
-        let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
-        in listToMaybe (drop before [ (ix, r) | (ix, (l, r)) <- zip [0 :: Int ..] lives, l == live ])
+      -- bearer as written), so an obligation is not found again by its LiveNorm:
+      -- a lookup by it gave the second party the first party's acts
+      -- (legalese/l4-ide#1170). The candidate carries the place of its obligation
+      -- among the live ones, which is the place in 'lives'; the rendering is only
+      -- checked, so that a mismatch is named, and never pairs the wrong
+      -- obligation. The place is returned with the obligation: what is left out
+      -- of the act's own "others" is that obligation, and not every one that
+      -- renders as it does
+      rawFor cand live = case cand.cdObligation of
+        Just ix | ((l, r) : _) <- drop ix lives, l == live -> Just (ix, r)
+        _ -> Nothing
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2519,7 +2523,7 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case rawFor i live of
+    ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
       Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw

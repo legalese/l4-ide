@@ -755,6 +755,11 @@ data Candidate = MkCandidate
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
+  , cdObligation   :: !(Maybe Int)
+    -- ^ for an act, the place of its obligation among the position's live
+    -- obligations ('obligationsOf'), which is how the explorer finds the
+    -- obligation again: not by its 'LiveNorm', which two uses of one rule
+    -- share (legalese/l4-ide#1170). 'Nothing' for a tick.
   }
   deriving stock (Eq, Show)
 
@@ -849,7 +854,7 @@ candidatesWith closed rig tr pos = case pos.posResidual of
     let raws   = obligationsOf pos
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
         known  = actionReads closed rig
-    acts <- for paired \ (raw, live) -> do
+    acts <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> do
       party <- either (fmap Just . reifyExpr raw.roEnv) (reifyValue reifyNF) raw.roParty
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
@@ -867,7 +872,8 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         { cdKind = ActBy live
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
-        , cdBound = bound }
+        , cdBound = bound
+        , cdObligation = Just ix }
     dues <- for paired \ (raw, live) -> (live,) <$> deadlineOf closed pos raw
     let deadlines =
           Map.fromListWith (<>) [ (d, [live]) | (live, Right d) <- dues ]
@@ -876,10 +882,11 @@ candidatesWith closed rig tr pos = case pos.posResidual of
               { cdKind = TickPast d (reverse ns)
               , cdHypothetical = Right (Tick (tickPast (Map.keys deadlines) d))
               , cdShape = Nothing
-              , cdBound = Nothing }
+              , cdBound = Nothing
+              , cdObligation = Nothing }
           | (d, ns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing}
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdObligation = Nothing}
           | (live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
 
