@@ -738,7 +738,7 @@ l4VisualizeByName source uriText version functionName simplify =
 --     "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 },
 --     "command": {
 --       "id": "l4.visualize",
---       "title": "Show decision graph",
+--       "title": "Decision graph",
 --       "arguments": [{ "uri": "...", "version": 0 }, "functionName", false]
 --     }
 --   }
@@ -772,7 +772,7 @@ l4CodeLenses source uriText version =
             ]
           askable vd = any (\ (_, p) -> (p.line, p.column) == (vd.vdStartLine, vd.vdStartCol)) exported
           vizLenses = concat
-            [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
+            [ mkVizLens "l4.visualize" "Decision graph" [] uriText version vd
                 -- the visualize lens's arguments, and the rule's name
                 : [ mkVizLens "l4.askMe" "Interview" [Aeson.String vd.vdName] uriText version vd | askable vd ]
             | vd <- decides

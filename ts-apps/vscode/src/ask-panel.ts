@@ -69,7 +69,7 @@ export class AskMePanel {
         await this.showOnLadder(msg.verDocId, msg.srcPos, msg.answers)
       } catch (e) {
         this.outputChannel.appendLine(
-          `[interview] Show decision graph failed: ${e instanceof Error ? e.message : String(e)}`
+          `[interview] Decision graph failed: ${e instanceof Error ? e.message : String(e)}`
         )
       }
     })

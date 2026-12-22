@@ -1413,7 +1413,7 @@ spec bin = do
                 [ toList args
                 | Just (Array ls) <- [lenses >>= (`objField` "result")]
                 , lens <- toList ls
-                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (String "Decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
                 , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
                 ]
           case lensArgs of
@@ -2756,7 +2756,7 @@ spec bin = do
                 [ (line, args)
                 | Just (Array ls) <- [lenses >>= (`objField` "result")]
                 , lens <- toList ls
-                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (String "Decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
                 , Just (Number line) <- [lens `objField` "range" >>= (`objField` "start") >>= (`objField` "line")]
                 , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
                 ]

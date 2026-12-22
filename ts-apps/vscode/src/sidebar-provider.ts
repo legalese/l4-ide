@@ -7,6 +7,7 @@ import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import type { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 import { type AuthManager, LEGALESE_CLOUD_DOMAIN } from './auth.js'
 import type { ServiceClient } from './service-client.js'
+import { CodeLensRequestType, cardLenses, isCardLens } from './card-lenses.js'
 import { installDeploymentSkill } from './deployment-install.js'
 import { isEmbeddedLibraryUri } from './embedded-library.js'
 import { installMarketplaceToHarness } from './harness-config.js'
@@ -49,6 +50,7 @@ import {
   RequestCopySignInLink,
   RequestDisconnect,
   RequestRevealLocation,
+  RequestRunRuleLens,
   RequestRefreshDeployments,
   ShowNotification,
   RemoveInspectorResult,
@@ -456,11 +458,20 @@ export function initializeSidebarMessenger(
       `[sidebar] Requesting exported functions for ${params.verDocId.uri}`
     )
     try {
-      const response = await client.sendRequest(
-        GetExportedFunctionsRequestType,
-        params
-      )
-      return response
+      const [response, lenses] = await Promise.all([
+        client.sendRequest(GetExportedFunctionsRequestType, params),
+        // Without its lenses a card still lists the rule.
+        client
+          .sendRequest(CodeLensRequestType, {
+            textDocument: { uri: params.verDocId.uri },
+          })
+          .catch(() => null),
+      ])
+      if (!response) return { functions: [], importedFiles: [] }
+      return {
+        ...response,
+        lenses: response.functions.map((fn) => cardLenses(fn, lenses ?? [])),
+      }
     } catch (err) {
       outputChannel.appendLine(
         `[sidebar] Error getting exported functions: ${err instanceof Error ? err.message : String(err)}`
@@ -1158,6 +1169,14 @@ export function initializeSidebarMessenger(
   messenger.onNotification(RequestRevealLocation, (params) =>
     revealLocation(params.uri, params.line)
   )
+
+  // A lens on an export's card. The rule's editor is focused first, so that
+  // what the lens opens lands beside it, as from the lens above the rule.
+  messenger.onNotification(RequestRunRuleLens, async ({ uri, line, lens }) => {
+    if (!isCardLens(lens)) return
+    await revealLocation(uri, line)
+    await vscode.commands.executeCommand(lens.command, ...lens.arguments)
+  })
 
   // Open an arbitrary URL in the browser
   messenger.onNotification(RequestOpenUrl, (params) => {
