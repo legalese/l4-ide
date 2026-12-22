@@ -431,7 +431,13 @@ labelGraph rig props g = do
   pure $ Map.fromList
     [ (d.dcName, Map.fromList [ (i, label d a) | (i, a) <- args ]) | (d, args) <- perState ]
   where
-    callKey d as = d.dcName <> " " <> Text.unwords (map prettyLayout as)
+    -- the answers are kept by the arguments as they print, and a number with no
+    -- finite decimal prints through a Double: two ledger values that differ by
+    -- less than a Double can tell apart shared one answer (legalese/l4-ide#1169)
+    callKey d as = d.dcName <> " " <> Text.unwords (map (prettyLayout . exactNumbers) as)
+    exactNumbers = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+      Lit a (NumericLit b r) -> Lit a (StringLit b ("#" <> textShow r))
+      other -> other
     -- a label is read off the position that first reached the state, so it
     -- is the state's only when every cell it reads is in the state's key,
     -- kept as the input reads it; a cell left out may differ between the

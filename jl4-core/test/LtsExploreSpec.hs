@@ -1591,6 +1591,68 @@ pendingLiteralSrc = Text.unlines
   , "  (`appointed` EQUALS JUST `the importer`) IMPLIES (`delivered` EQUALS JUST TRUE)"
   ]
 
+-- | Two numbers a double cannot tell apart (#1169), as a value a rule's deadline-free obligation holds.
+ratioSrc :: Text.Text
+ratioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  IF share GREATER THAN 0"
+  , "  THEN (PARTY buyer MUST confirm WITHIN 10"
+  , "        HENCE COMMIT `exact third` IS (share EQUALS (1 / 3))"
+  , "              HENCE FULFILLED)"
+  , "  ELSE BREACH"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `exact third` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`always an exact third` MEANS NOT (`exact third` EQUALS JUST FALSE)"
+  ]
+
+-- | The same two numbers, committed to a ledger cell itself (#1169).
+ratioLedgerSrc :: Text.Text
+ratioLedgerSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  PARTY buyer MUST confirm WITHIN 10"
+  , "  HENCE COMMIT `share recorded` IS share"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `share recorded` IS A MAYBE NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`not the shifted third` MEANS NOT (`share recorded` EQUALS JUST ((1 / 3) PLUS 0.000000000000000000000000000001))"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2746,6 +2808,12 @@ spec = describe "l4 explore" do
       verdicts rs `shouldBe` ["violated"]
     it "a breached position's pending obligations that differ only in a literal are two states (#1168)" do
       (_, rs) <- checkSrc pendingLiteralSrc "the tender" defaultExploreOptions Nothing [ask Always "the importer is appointed only after delivery"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held by an obligation (#1169)" do
+      (_, rs) <- checkSrc ratioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
+      (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
       verdicts rs `shouldBe` ["violated"]
   where
     decisionArgsText store = do

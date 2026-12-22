@@ -1032,7 +1032,7 @@ stateKey ex pos = do
       ValQuantified{} -> contract
       _               -> do
         (t, literal) <- valueText v
-        pure (t, literal, [ RootValue v | not literal ])
+        pure (t, literal, [ RootValue v ])
       where
         contract = pure (prettyLayout v, True, [RootValue v])
 
@@ -1195,13 +1195,15 @@ reifyResidual scope = \ case
   ValQuantified env d -> first (ValQuantified env) <$> inside env d
   other -> pure (other, [])
   where
+    -- the names of the expression as written, not as read back: a number a
+    -- name stands for is read back through a Double (legalese/l4-ide#1169)
     expr env e = do
       e' <- reifyLocals scope env e
-      pure (e', [RootExpr env e'])
+      pure (e', [RootExpr env e])
     inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
-      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
+      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x))
     side env = \ case
       Left e  -> first Left <$> expr env e
       Right x -> first Right <$> reifyResidual scope x
@@ -1247,13 +1249,15 @@ projectLedger sites store = do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
             marked = if skipped store prov then stamped <> " (dropped)" else stamped
-        pure (marked, ok, [ RootValue v | not ok ])
+        -- every value is held as the evaluator holds it, and not only as it
+        -- prints: a number with no finite decimal prints through a Double
+        pure (marked, ok, [ RootValue v ])
       pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = [ t | (t, _, _) <- texts ]}
-                  , [ ps | (_, False, ps) <- texts ] ))
+                  , (length [ () | (_, False, _) <- texts ], concat [ ps | (_, _, ps) <- texts ]) ))
   pure ( [ c | Right (c, _) <- kept ]
        , [ d | Left d <- kept ]
-       , sum [ length ps | Right (_, ps) <- kept ]
-       , concat [ concat ps | Right (_, ps) <- kept ] )
+       , sum [ n | Right (_, (n, _)) <- kept ]
+       , concat [ ps | Right (_, (_, ps)) <- kept ] )
   where
     lastOf xs = case reverse xs of
       (x : _) -> [x]
