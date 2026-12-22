@@ -3542,8 +3542,14 @@ spec = describe "integration" do
       -- connection closed with no status once Warp's own timeout ran out.
       -- evalTimeout is dropped to 2s so the suite stays pleasant. If plans
       -- get faster and this one stops running out, raise the count.
+      --
+      -- Measured 2026-12-22 on the plan as it is after the merge of main into
+      -- unstable, at 2 s: the plan of 22 kinds took 0.6 s, which is not out of
+      -- reach, and the time grew by about 40 ms for each kind, so 64 kinds
+      -- finished in 2.6 s, 80 kinds and more ran out (500 after 2.8 s, 3.6 s at
+      -- 160, 4.1 s at 240).
       let impatient = testOptions { evalTimeout = 2 }
-      withServiceFromSourcesOpts impatient "qp-timeout" [("carries.l4", considerPlanJL4 22)]
+      withServiceFromSourcesOpts impatient "qp-timeout" [("carries.l4", considerPlanJL4 160)]
         \baseUrl mgr -> do
           started <- getCurrentTime
           resp <- queryPlan' baseUrl mgr "qp-timeout" "carries"

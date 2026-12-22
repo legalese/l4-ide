@@ -339,9 +339,10 @@ dnfBlowupJL4 n =
 -- | A boolean function that @CONSIDER@s an enumeration of @n@ kinds, each
 -- branch an @OR@ of three string tests, as an @\@export@.
 --
--- Cheap to build the cached decision structure of, and out of reach for a
--- query plan: the plan is read off a normal form in which each branch
--- carries its own tests together with the choice of its kind. Used to pin
+-- Cheap to build the cached decision structure of, and slow for a query
+-- plan: the plan is read off a normal form in which each branch carries its
+-- own tests together with the choice of its kind, and the time of a plan
+-- grows with @n@ (about 40 ms a kind, measured 2026-12-22). Used to pin
 -- that computing a plan is held to @--eval-timeout@, which the build of the
 -- cache has its own limit for and the plan itself did not. The shape is that
 -- of a classifier in the public miles-card encoding, whose plan the service
