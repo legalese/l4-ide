@@ -643,14 +643,14 @@ spec = around withSandbox $
         variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
 
       -- The rules that resolve an IMPORT meet one listing, so they give one
-      -- answer: GetImports (what the file imports, an unresolved one standing
-      -- for the importing file itself) and GetImportEdges (the same without the
-      -- unresolved ones) are read for two files that write `IMPORT rates`, one
-      -- before `rates.l4` is renamed to `Rates.l4` and one after, in one
-      -- session, on a disk that ignores capitals. The first resolves; the
-      -- second is refused by both, and says so in one diagnostic. A listing
-      -- that is not read again after the rename gives the second file the
-      -- first's answer, since the disk says yes to `rates.l4` either way.
+      -- answer: GetImports (what the file imports, without an IMPORT that
+      -- finds no module) and GetImportEdges (the same) are read for two files
+      -- that write `IMPORT rates`, one before `rates.l4` is renamed to
+      -- `Rates.l4` and one after, in one session, on a disk that ignores
+      -- capitals. The first resolves; the second is refused by both, and says
+      -- so in one diagnostic. A listing that is not read again after the rename
+      -- gives the second file the first's answer, since the disk says yes to
+      -- `rates.l4` either way.
       it "gives the rules one answer to an import after the folder changed" $ \ _ -> whereKept do
         let importsRates = "IMPORT rates\n\nx MEANS 1\n"
         withTree "rules-after-rename" [("a", importsRates), ("b", importsRates), ("rates", "`rates marker` MEANS TRUE\n")] \ dir -> do
@@ -663,21 +663,21 @@ spec = around withSandbox $
                 imports <- Shake.use GetImports uri
                 edges <- Shake.use GetImportEdges uri
                 pure (uri, [ r.moduleUri | r <- fromMaybe [] imports ], [ u | (_, u) <- fromMaybe [] edges ])
-          (_, diags, (uriA, importsA, edgesA, uriB, importsB, edgesB)) <-
+          (_, diags, (uriA, importsA, edgesA, importsB, edgesB)) <-
             oneshotL4ActionAndDiagnosticsOn caseInsensitiveDisk AmbientLibraries evalConfig (dir </> "a.l4") \ _ -> do
               (uriA', importsA', edgesA') <- asked "a"
               liftIO $ do
                 threadDelay 1100000
                 renameFile (dir </> "rates.l4") (dir </> "Rates.l4")
-              (uriB', importsB', edgesB') <- asked "b"
-              pure (uriA', importsA', edgesA', uriB', importsB', edgesB')
+              (_, importsB', edgesB') <- asked "b"
+              pure (uriA', importsA', edgesA', importsB', edgesB')
           -- before the rename: one import, resolved, and the same by both rules
           length edgesA `shouldBe` 1
           importsA `shouldBe` edgesA
           importsA `shouldNotBe` [uriA]
-          -- after it: refused by both, GetImports with the placeholder
+          -- after it: refused by both, so neither lists it
           edgesB `shouldBe` []
-          importsB `shouldBe` [uriB]
+          importsB `shouldBe` []
           length [ () | d <- diags, "I could not find a module with this name: rates" `T.isInfixOf` d.fdLspDiagnostic._message ] `shouldBe` 1
 
     -- A host that serves uploaded bundles must not let its own files or
