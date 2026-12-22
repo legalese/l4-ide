@@ -55,6 +55,8 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
     , ceFallbackOnUndecided = True
     -- a witness date is written DATE_FROM_DMY, which the Catala lowering does not read
     , ceReadDates = False
+    -- the gate's evaluations go under the evaluator's own limits, as they always have
+    , ceStepBound = Nothing
     }
   coverTargetOf lt = CoverTarget
     { ctName = lt.ltName, ctDecide = lt.ltDecl, ctParams = lt.ltParams

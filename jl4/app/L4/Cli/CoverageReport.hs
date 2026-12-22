@@ -151,6 +151,15 @@ coverageBound =
     , "  A decision that reads an ASSUME is not covered, since a witness"
     , "  cannot supply one."
     , ""
+    , "  A candidate input is not tried where evaluating it, or a value in it"
+    , "  with the other inputs at their first values, takes more than"
+    , "  --max-steps steps (default 100000; none removes the limit): it is no"
+    , "  witness, the check that no condition raises behind its guard is not"
+    , "  made at it, and the report counts it. A combination that no tried"
+    , "  candidate realises goes to the solver, and a solver's witness that"
+    , "  takes more than that to evaluate leaves the combination undecided,"
+    , "  never proved impossible."
+    , ""
     , "  Exit status: 0 every decision covered at leaf level and every"
     , "  bucket witnessed or proved impossible; 1 the file does not"
     , "  type-check, an option names no decision, or --eval-timeout or"
@@ -194,7 +203,38 @@ coverageOptionsParser = CoverageOptions
        <> help "Give the solver this long per bucket (1 to 86400); past it the bucket is undecided"
         )
   <*> fixedNowParser
-  <*> evalLimitsParser
+  <*> evalLimitsParserStepsDefault coverageStepBound
+        (". Here one evaluation is one candidate input: a candidate that goes over is not tried, and the report counts it;"
+         <> " a solver's witness that goes over leaves its combination undecided")
+
+-- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
+-- (decided by Claude 2026-12-22, pending Meng's review: the smallest round figure that is at least ten times the
+-- most that any decision of the corpus needed for one input, see the specification, the amendment of 2026-12-22).
+-- A step count, and not a time or an amount of memory, so that a report does not depend on the load of the machine.
+coverageStepBound :: Int
+coverageStepBound = 100000
+
+-- | The step bound a run has: its @--max-steps@, or the default; 'Nothing' for @--max-steps none@.
+stepBoundOf :: CoverageOptions -> Maybe Int
+stepBoundOf opts = case opts.covLimits.limitSteps of
+  Nothing -> Just coverageStepBound
+  Just n -> n
+
+-- | The limits a run evaluates under: the flags, and the step bound.
+limitsOf :: CoverageOptions -> EvalLimits
+limitsOf opts = lims { limitSteps = Just (stepBoundOf opts) }
+ where
+  lims = opts.covLimits
+
+-- | What the report says of the candidate inputs that it did not try, where it says it: in the decision, in the
+-- coverage line, and in the JSON, in these words (decided by Claude 2026-12-22, pending Meng's review). The last clause
+-- is true of the guard of the leaf level, which is made at the candidates that were tried.
+notTried :: Int -> Int -> Text
+notTried n bound =
+  count n "candidate input" <> " not tried, because evaluating " <> pron <> ", or a value in " <> pron <> ", took more than "
+    <> tshow bound <> " steps (--max-steps), so the check that no condition raises where an earlier one decides it was not made at " <> pron
+ where
+  pron = if n == 1 then "it" else "them"
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -217,7 +257,7 @@ data Entry = Entry
 
 coverageCmd :: CoverageOptions -> IO ()
 coverageCmd opts = do
-  evalConfig <- withEvalLimits opts.covLimits . inSafeMode =<< makeEvalConfig opts.covFixedNow
+  evalConfig <- withEvalLimits (limitsOf opts) . inSafeMode =<< makeEvalConfig opts.covFixedNow
   guardRunStop "l4 coverage" evalConfig (coverageWith opts evalConfig)
 
 -- | 'coverageCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
@@ -251,7 +291,8 @@ coverageWith opts evalConfig = do
             , ceSolver = msolver, ceSolverSecs = opts.covTimeout
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
             , ceFallbackOnUndecided = False
-            , ceReadDates = True }
+            , ceReadDates = True
+            , ceStepBound = stepBoundOf opts }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do
@@ -259,7 +300,7 @@ coverageWith opts evalConfig = do
           pure (Entry name rng params (either (const []) (unreadBy target) r) (either NotCovered Covered r))
       let (silent, shown) = partitionEntries (null wanted) entries
           solverNote = fmap (.solverVersion) msolver
-          line = coverageLine solverNote (length silent) shown
+          line = coverageLine (stepBoundOf opts) solverNote (length silent) shown
           status = statusOf shown
       if opts.covJson
         then do
@@ -359,8 +400,8 @@ statusOf es
 
 -- | The coverage line, in the house style of @l4 explore@: what was covered,
 -- and in capitals what was not.
-coverageLine :: Maybe Text -> Int -> [Entry] -> Text
-coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null) (
+coverageLine :: Maybe Int -> Maybe Text -> Int -> [Entry] -> Text
+coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null) (
   if null covers
     then [ "NOTHING COVERED" ] <> skipped <> unlisted
     else
@@ -368,6 +409,7 @@ coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (n
       , tshow witnessed <> " witnessed by " <> count witnesses "input" <> ", at most " <> tshow perCombination <> " per bucket"
       , tshow impossible <> " proved impossible" <> (if impossible > 0 then maybe " (no solver)" (\ v -> " by " <> solverName v <> ", whose claim it is alone") solver else "")
       , if undecided == 0 then "nothing undecided" else "UNDECIDED " <> tshow undecided
+      , if notTriedTotal == 0 then "" else notTried notTriedTotal (fromMaybe 0 bound)
       , case [ e | e@Entry { enResult = Covered c } <- es, c.cvLevel /= LeafLevel ] of
           [] -> "every decision at leaf level"
           rs -> "AT RUNG LEVEL: " <> Text.intercalate ", " [ "`" <> e.enName <> "`" | e <- rs ]
@@ -384,6 +426,7 @@ coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (n
   statuses = [ b.bkStatus | c <- covers, b <- c.cvBuckets ]
   witnessed = length [ () | Witnessed _ <- statuses ]
   witnesses = sum [ length rs | Witnessed rs <- statuses ]
+  notTriedTotal = sum [ c.cvDropped | c <- covers ]
   impossible = length [ () | Impossible <- statuses ]
   undecided = length [ () | Undecided _ <- statuses ]
   -- "Z3 version 4.16.0 - 64 bit" is more than a reader needs
@@ -414,6 +457,7 @@ renderEntry opts e = case e.enResult of
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
+    <> [ "  " <> notTried c.cvDropped (fromMaybe 0 (stepBoundOf opts)) <> "." | c.cvDropped > 0 ]
     <> [ "  Cover points (" <> tshow (length c.cvPoints) <> "):" ]
     <> [ "    " <> pointId i <> "  " <> padTo textWidth p.cpText <> maybe "" (("  " <>) . prettySrcRange) p.cpRange
        | (i, p) <- zip [0 :: Int ..] c.cvPoints ]
@@ -511,19 +555,24 @@ jsonConfig = AesonPretty.defConfig { AesonPretty.confIndent = AesonPretty.Spaces
 
 reportJson :: CoverageOptions -> Maybe Text -> Int -> [Entry] -> Text -> Aeson.Value
 reportJson opts solver silent es line = Aeson.object
-  [ "file" .= opts.covFile
-  , "solver" .= solver
-  , "decisions" .= map entryJson es
-  , "withoutCondition" .= silent
-  , "coverage" .= line
-  ]
+  ( [ "file" .= opts.covFile
+    , "solver" .= solver
+    , "decisions" .= map entryJson es
+    , "withoutCondition" .= silent
+    , "coverage" .= line
+    ]
+    -- only where there are some: a report of a run that dropped none is as it was
+    <> [ "candidatesNotTried" .= total | total > 0 ]
+    <> [ "stepLimit" .= stepBoundOf opts | total > 0 ] )
+ where
+  total = sum [ c.cvDropped | Entry { enResult = Covered c } <- es ]
 
 entryJson :: Entry -> Aeson.Value
 entryJson e = case e.enResult of
   NotCovered why -> Aeson.object
     [ "name" .= e.enName, "range" .= fmap prettySrcRange e.enRange, "covered" .= False, "why" .= why ]
   Covered c -> Aeson.object
-    [ "name" .= e.enName
+    ( [ "name" .= e.enName
     , "range" .= fmap prettySrcRange e.enRange
     , "covered" .= True
     , "level" .= (case c.cvLevel of LeafLevel -> "leaf" :: Text; RungLevel _ -> "rung")
@@ -535,6 +584,8 @@ entryJson e = case e.enResult of
         | (i, p) <- zip [0 :: Int ..] c.cvPoints ]
     , "buckets" .= [ bucketJson e.enParams b | b <- sortOn (.bkAssignment) c.cvBuckets ]
     ]
+    <> [ "candidatesNotTried" .= c.cvDropped | c.cvDropped > 0 ]
+    )
 
 bucketJson :: [Text] -> Bucket Text -> Aeson.Value
 bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bkStatus of

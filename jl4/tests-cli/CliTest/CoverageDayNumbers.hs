@@ -27,6 +27,7 @@ module CliTest.CoverageDayNumbers (spec, fixtures) where
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
+import Data.Foldable (toList)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
@@ -44,9 +45,9 @@ import CliTest.CoverageDates (arrayAt, boolsAt, expectReport, statusOf)
 fixtures :: [FilePath]
 fixtures = [ dir </> f | f <- sources <> goldens ]
  where
-  goldens = [ "expected" </> n <> ".txt" | n <- names ]
+  goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -88,14 +89,98 @@ spec bin = describe "l4 coverage, over a day number" $ do
     it "reads the file's own top-level `__PLUS__` by its body, and refuses a local one and a LET-bound one by name" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-plus-days.l4"] (dir </> "expected/own-plus-days.txt")
 
-  describe "a month beyond the evaluator's recursion depth" $
-    it "reports the stop of the evaluator at a month the solver chose as an encoding defect, and not as a limit" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "beyond-a-million-months.l4"]
+  -- With the step bound taken away (`--max-steps none`), the evaluator's own stop at its recursion depth is what ends the replay of
+  -- the solver's witness, and that is reported as it was before the bound (18.6 s on nye, 2026-12-20). With the default bound
+  -- the replay goes over the step bound first, a month of 1.17 million or more being far past it, and the report says so
+  -- (decided by Claude 2026-12-22, pending Meng's review).
+  describe "a month beyond the evaluator's recursion depth" $ do
+    it "reports the stop of the evaluator at a month the solver chose as an encoding defect, and not as a limit, where there is no step bound" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "none", dir </> "beyond-a-million-months.l4"]
       let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("(Date OF 1, m, 2020) AT LEAST (DATE_FROM_DMY OF 1, 1, 100000)" `isInfixOf`)
       sout `shouldSatisfy` ("UNDECIDED: the solver's witness for a combination does not realise it in L4 (an encoding defect)" `isInfixOf`)
       sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
+    it "reports it as the step limit, naming --max-steps, at the default bound" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "beyond-a-million-months.l4"]
+      let sout = filter (/= '\r') soutRaw
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("(--max-steps), so L4 did not confirm it" `isInfixOf`)
+      sout `shouldNotSatisfy` ("an encoding defect" `isInfixOf`)
+      sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
+
+  -- legalese/l4-ide#1173. The library's Date counts months by a rule that calls itself, about 2.5 steps for each month
+  -- (measured 2026-12-22: `Date 1 1000 2020` takes between 2000 and 3000 steps, `Date 1 10000 2020` between 20000 and 30000), so a
+  -- month of 3000 takes about 7500. The fixtures have a condition that mentions 3000, or 6000, so that the number before and after it are
+  -- candidates for the month as well, and are run with `--max-steps 3000`, which those go over and the ordinary candidates
+  -- (a month of 14 takes a few dozen) do not. All of it decided by Claude 2026-12-22, pending Meng's review.
+  describe "a candidate input that takes more steps than the bound" $ do
+    it "is not tried, with every candidate that holds the same value of an input, is counted in the report, and the decision is covered at leaf level" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-drop.txt")
+    it "is tried when --max-steps is none, and when --max-steps is more than it takes, and then nothing is counted" $ withZ3 $ do
+      expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "none", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
+      expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "10000000", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
+    it "is not read as a condition that raises where the rung has a value: the decision stays at leaf level" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-guard.l4"]
+      let sout = filter (/= '\r') soutRaw
+      sout `shouldSatisfy` ("3 candidate inputs not tried" `isInfixOf`)
+      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
+      sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
+      -- the combination that only the candidates over the bound realise is the solver's to answer, and its witness is over the bound too
+      code `shouldBe` ExitFailure 2
+    it "says that the check that no condition raises behind its guard was not made at it" $ withZ3 $ do
+      Output _ sout _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
+      sout `shouldSatisfy` ("took more than 3000 steps (--max-steps), so the check that no condition raises where an earlier one decides it was not made at them" `isInfixOf`)
+    it "leaves a combination undecided, naming --max-steps, where the solver's witness for it takes more steps than the bound, and never calls it impossible" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-witness.l4"]
+      let sout = filter (/= '\r') soutRaw
+          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
+          reason = "UNDECIDED: the solver's witness for a combination takes more than 3000 steps to evaluate in L4 (--max-steps), so L4 did not confirm it"
+      code `shouldBe` ExitFailure 2
+      -- the two combinations that only the candidates over the bound realise: undecided, with the bound in the reason
+      length (rowOf "    T  T  F ") `shouldBe` 1
+      length (rowOf "    T  T  T ") `shouldBe` 1
+      rowOf "    T  T " `shouldSatisfy` all (reason `isInfixOf`)
+      -- the two impossible ones are the solver's own unsat: a month of 6000 or more is a date on or after the 13th month of year 1
+      length (filter ("proved impossible: no input makes these conditions hold together" `isInfixOf`) (lines sout)) `shouldBe` 2
+      rowOf "    F  T " `shouldSatisfy` all ("proved impossible" `isInfixOf`)
+      sout `shouldSatisfy` ("2 proved impossible by" `isInfixOf`)
+      sout `shouldSatisfy` ("UNDECIDED 2;" `isInfixOf`)
+    it "is said in the JSON, as a count in the decision and in the report, only where there is one" $ withZ3 $ do
+      Output _ withDrop _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
+      Output _ without _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "none", dir </> "step-bound-drop.l4"]
+      let top s = case Aeson.decode (BSL8.pack s) of
+            Just (Aeson.Object o) -> o
+            _ -> error ("not a JSON object: " <> take 200 s)
+          decision o = case KM.lookup (Key.fromString "decisions") o of
+            Just (Aeson.Array ds) | (Aeson.Object d : _) <- toList ds -> d
+            _ -> error "no decision"
+          count o = case KM.lookup (Key.fromString "candidatesNotTried") o of
+            Just (Aeson.Number n) -> Just (round n :: Int)
+            _ -> Nothing
+      count (top withDrop) `shouldBe` Just 27
+      count (decision (top withDrop)) `shouldBe` Just 27
+      KM.lookup (Key.fromString "stepLimit") (top withDrop) `shouldBe` Just (Aeson.Number 3000)
+      count (top without) `shouldBe` Nothing
+      count (decision (top without)) `shouldBe` Nothing
+      KM.lookup (Key.fromString "stepLimit") (top without) `shouldBe` Nothing
+    it "is bounded by default, at 100000 steps, so that a decision that needs one runs, and says so, with no flag" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "step-bound-default.l4"]
+      let sout = filter (/= '\r') soutRaw
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("27 candidate inputs not tried, because evaluating them, or a value in them, took more than 100000 steps (--max-steps)" `isInfixOf`)
+      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
+    it "gives l4 coverage its own default in --help, and leaves the other commands' alone" $ do
+      Output _ coverageHelp _ <- runL4 bin ["coverage", "--help"]
+      Output _ runHelp _ <- runL4 bin ["run", "--help"]
+      unwords (words coverageHelp) `shouldSatisfy` ("(default 100000; none: no limit)" `isInfixOf`)
+      unwords (words runHelp) `shouldSatisfy` ("(default 10000000, and 100000 for one that collects a trace" `isInfixOf`)
+    it "does not change what a stop that has no candidate to leave out does: the decision is NOT COVERED, and the run stops" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["coverage", "--all", "--max-eval-memory-mb", "1", dir </> "step-bound-drop.l4"]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("NOT COVERED: the evaluator stopped at a limit at an input it tried" `isInfixOf`)
+      sout `shouldSatisfy` ("(--max-eval-memory-mb)" `isInfixOf`)
 
   describe "against the evaluator" $ do
     -- Cost, measured 2026-12-20 on nye with z3 4.16.0 at a load of about 3: see the specification, the amendment of 2026-12-20.

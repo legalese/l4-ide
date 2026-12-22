@@ -96,9 +96,9 @@ import qualified Data.Set as Set
 import L4.Annotation (emptyAnno, getAnno, rangeOf)
 import qualified L4.Decision.QueryPlan as QP
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Machine (pattern ValBool)
-import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop, prettyEvalException)
+import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop, prettyEvalException)
 import Control.Exception (handle, throwIO)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Print (prettyLayout)
@@ -148,6 +148,14 @@ data CoverEnv ans = CoverEnv
     -- ^ read a DATE and a day number ('AtomsReadDates'), which the standalone report
     -- does; the Catala gate does not, because its lowering has no counterpart for the
     -- date a witness is written as (@DATE_FROM_DMY@), or for a day number.
+  , ceStepBound :: Maybe Int
+    -- ^ the most steps ('maxClosureApplications') one candidate input may take to
+    -- evaluate, and a witness's answer, and the replay of a solver's witness; 'Nothing' sets
+    -- none, and an evaluation that goes over a limit then stops the decision, as it always
+    -- has ('LimitStopped'). With a bound, a batch of k candidates has k times it, a
+    -- candidate that goes over it on its own is not tried, and neither is one that holds a
+    -- value that goes over it ('heavyValues'; see 'cvDropped'). The standalone report
+    -- sets it (decided by Claude 2026-12-22, pending Meng's review), the Catala gate does not.
   }
 
 -- | One decision to cover: its rungs, the conditions it branches on.
@@ -199,6 +207,14 @@ data Cover ans = Cover
   , cvPoints :: [CoverPoint]
   , cvBuckets :: [Bucket ans]
     -- ^ every combination, the first cover point varying fastest
+  , cvDropped :: Int
+    -- ^ the candidate inputs not tried, because evaluating one on its own took more
+    -- steps than 'ceStepBound', or because it holds a value of an input at which an
+    -- evaluation took more ('heavyValues'); 0 where there is no bound. Such a candidate
+    -- is no witness and says nothing about a condition, in either evaluation of it, so it
+    -- is left out of both. It is never the reason a bucket is 'Impossible': only the
+    -- solver's @unsat@ is, and a bucket that no tried candidate realises goes to the
+    -- solver as any other does.
   }
 
 hasUndecided :: Cover ans -> Bool
@@ -252,8 +268,8 @@ coverTargetWith ce t
     | otherwise = case lowerAtoms env atomDates params t.ctRungs of
         Left w -> pure (Left w)
         Right space -> do
-          r <- search params rungPoints space Nothing
-          pure (fmap (Cover (RungLevel why) rungPoints) r)
+          (r, dropped) <- search params rungPoints space Nothing
+          pure (fmap (\ bs -> Cover (RungLevel why) rungPoints bs dropped) r)
 
   leafLevel params = case leavesOf of
     Left why -> pure (Left why)
@@ -265,8 +281,8 @@ coverTargetWith ce t
       | otherwise -> case lowerAtoms env atomDates params (map (.cpExpr) pts) of
           Left why -> pure (Left why)
           Right space -> do
-            r <- search params pts space (Just t.ctRungs)
-            pure (fmap (Cover LeafLevel pts) r)
+            (r, dropped) <- search params pts space (Just t.ctRungs)
+            pure (fmap (\ bs -> Cover LeafLevel pts bs dropped) r)
 
   ---------------------------------------------------------------------------
   -- Leaves, as the ladder diagram draws them
@@ -321,39 +337,87 @@ coverTargetWith ce t
   -- 'Left' only for the leaf level's own precondition, 'Just rungs': every
   -- candidate whose rungs the evaluator decides must still have all its leaves
   -- decided, or the cross would lose an input the rung level keeps.
+  --
+  -- Also the number of candidates left out because of the step bound ('cvDropped'), which are of
+  -- two kinds (decided by Claude 2026-12-22, pending Meng's review). A value of an input at which one
+  -- evaluation, with every other input at its first value, goes over the bound is /heavy/ ('heavyValues'),
+  -- and every candidate that holds a heavy value is left out without being evaluated: the cost of a
+  -- heavy value is paid once, and not once for every combination of the other inputs. A candidate
+  -- that is not caught by that, and goes over the bound on its own, is left out too. Neither is a
+  -- witness, and neither says anything about a condition, so neither may be read as a condition that
+  -- raises where the rungs have a value (the guard, below). Leaving a candidate out can lose a
+  -- witness and so send a bucket to the solver, and never makes one 'Impossible'.
   search params pts space guardRungs = do
     let free = space.asSpace.obFree
-        cands = samplePointsUpTo candidateLimit [ (fv, sampleValues space.asSpace fv.fvSort) | fv <- free ]
+        perInput = [ (fv, sampleValues space.asSpace fv.fvSort) | fv <- free ]
+        cands = samplePointsUpTo candidateLimit perInput
         vals = map (map snd) cands
         n = length pts
         exprs = map (.cpExpr) pts
-    vectors <- atomVectors params exprs vals
-    -- the guard of the leaf level (see the header): at the candidates only, and a list of rungs raises as a whole
-    guarded <- case guardRungs of
-      Nothing -> pure False
+    heavy <- heavyValues params exprs perInput (length cands)
+    let held = [ any (\ (fv, v) -> Set.member (valueKey fv v) heavy) c | c <- cands ]
+    lightVecs <- atomVectors params exprs [ vs | (vs, False) <- zip vals held ]
+    let leafVecs = spliceVecs Dropped (map not held) lightVecs
+    -- the guard of the leaf level (see the header): at the candidates only, and a list of rungs raises as a whole.
+    -- It can only find a candidate at which a leaf raises, so only the rungs of those are evaluated.
+    rungVecs <- case guardRungs of
+      Nothing -> pure (map (const NoVec) leafVecs)
       Just rs -> do
-        rv <- atomVectors params rs vals
-        pure (or [ isJust r && isNothing l | (r, l) <- zip rv vectors ])
+        let raising = map (== NoVec) leafVecs
+        rvs <- atomVectors params rs [ vs | (vs, True) <- zip vals raising ]
+        pure (spliceVecs NoVec raising rvs)
+    let overBound = [ l == Dropped || r == Dropped | (l, r) <- zip leafVecs rungVecs ]
+        dropped = length (filter id overBound)
+        guarded = isJust guardRungs && or [ isVec r && l == NoVec | (r, l) <- zip rungVecs leafVecs ]
     if guarded
-      then pure (Left "a condition inside a rung raises at an input where an earlier condition of the rung already decides it, so that input would belong to no combination of the separate conditions")
+      then pure (Left "a condition inside a rung raises at an input where an earlier condition of the rung already decides it, so that input would belong to no combination of the separate conditions", dropped)
       else do
         let witnessesOf = Map.map (take perCombination . reverse) $ Map.fromListWith (<>)
-              [ (bs, [map snd c]) | (c, Just bs) <- zip cands vectors ]
+              [ (bs, [map snd c]) | (c, Vec bs, False) <- zip3 cands leafVecs overBound ]
             combos = [ [ odd (k `div` (2 ^ i)) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
-        fmap Right $ for combos \bs -> case Map.lookup bs witnessesOf of
+        buckets <- for combos \bs -> case Map.lookup bs witnessesOf of
           Just argss -> Bucket bs <$> witnessed argss False
           Nothing -> viaSolver params exprs space bs
+        pure (Right buckets, dropped)
+
+  -- The values of an input at which one evaluation of the conditions, with every other input at its
+  -- first sample value, goes over the step bound. Each is evaluated alone, at the bound, so that a
+  -- value that goes over it is found out for what it costs once, and not by the batch it is in. None
+  -- where there is no bound, or one input (its candidates are these points), or the candidates
+  -- are fewer than the points. The first value of an input is not tried: it is in the base point,
+  -- and if that goes over the bound nothing is learned about any one input.
+  heavyValues params exprs perInput nCands
+    | isNothing ce.ceStepBound = pure Set.empty
+    | length perInput < 2 || any (null . snd) perInput = pure Set.empty
+    | nCands <= length points = pure Set.empty
+    | otherwise = do
+        base <- oneVector params exprs firsts
+        if base == Dropped
+          then pure Set.empty
+          else do
+            vecs <- for points \ (_, pt) -> oneVector params exprs pt
+            pure (Set.fromList [ k | (((k, _), _), Dropped) <- zip points vecs ])
+   where
+    firsts = [ v | (_, v : _) <- perInput ]
+    points =
+      [ ((valueKey fv v, i), [ if j == i then v else w | (j, (_, w : _)) <- zip [0 :: Int ..] perInput ])
+      | (i, (fv, _ : vs)) <- zip [0 :: Int ..] perInput, v <- vs ]
+
+  valueKey fv v = (fv.fvSymbol, prettyLayout v)
 
   -- The decision's answer at each witness.
+  -- A witness whose answer goes over the step bound leaves its bucket undecided: the input is a
+  -- witness (its conditions were evaluated within the bound), but L4's answer there is not known.
   witnessed argss fromSolver = do
     rows <- for argss \args -> do
-      r <- evalExpr (App emptyAnno t.ctName args)
-      pure case r >>= ce.ceAnswer of
-        Just a -> Right Row
+      r <- evalExprFor 1 (App emptyAnno t.ctName args)
+      pure case r of
+        Value nf | Just a <- ce.ceAnswer nf -> Right Row
           { rowArgs = args
           , rowArgsText = map (oneLine . prettyLayout . exactValue) args
           , rowAnswer = a, rowFromSolver = fromSolver }
-        Nothing -> Left "L4 produced no Catala-renderable value at a witness"
+        OverSteps -> Left ("L4's answer at a witness takes more than " <> stepsText <> " to work out (--max-steps)")
+        _ -> Left "L4 produced no Catala-renderable value at a witness"
     pure case [ why | Left why <- rows ] of
       (why : _) -> Undecided why
       [] -> Witnessed [ r | Right r <- rows ]
@@ -385,9 +449,11 @@ coverTargetWith ce t
                 Left why -> pure (Undecided why)
                 Right args -> do
                   [v] <- atomVectors params exprs [args]
-                  if v == Just bs
-                    then witnessed [args] True
-                    else pure (Undecided (if withDefinedness
+                  case v of
+                    Vec bs' | bs' == bs -> witnessed [args] True
+                    -- never Impossible for this: the solver said sat, and a bound says nothing about L4's answer
+                    Dropped -> pure (Undecided ("the solver's witness for a combination takes more than " <> stepsText <> " to evaluate in L4 (--max-steps), so L4 did not confirm it"))
+                    _ -> pure (Undecided (if withDefinedness
                       then "the solver's witness for a combination does not realise it in L4 (an encoding defect)"
                       else "ruled out only by reading a record built with a field that may raise as raising whole, which L4 does not"))
             _ -> pure (Undecided ("the solver said unknown for a combination" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear))
@@ -399,15 +465,25 @@ coverTargetWith ce t
   -- raises.
   -- A batch is one evaluation, so its count is shared by every input in it:
   -- a batch stopped at a limit says nothing about any one of them, and each
-  -- is tried on its own instead.
+  -- is tried on its own instead. With a step bound, a batch of k inputs has k
+  -- times it (so that a decision whose every input needs fewer steps than the
+  -- bound never falls back to one by one), and an input that goes over the
+  -- bound on its own is 'Dropped'. An input that is in a batch which stays
+  -- within k times the bound is not dropped, whatever it took by itself.
   atomVectors params atoms cands = concat <$> for (chunksOf 128 cands) \batch -> do
-    r <- handle (\ (LimitStopped _) -> pure Nothing)
-           (evalExpr (List emptyAnno [ bindAt params c (List emptyAnno atoms) | c <- batch ]))
-    case r >>= listOf of
-      Just rows | length rows == length batch -> pure (map boolsOf rows)
-      _ -> for batch \c -> do
-        r1 <- evalExpr (bindAt params c (List emptyAnno atoms))
-        pure (r1 >>= boolsOf)
+    r <- handle (\ (LimitStopped _) -> pure NoValue)
+           (evalExprFor (length batch) (List emptyAnno [ bindAt params c (List emptyAnno atoms) | c <- batch ]))
+    case r of
+      Value nf | Just rows <- listOf nf, length rows == length batch -> pure (map (maybe NoVec Vec . boolsOf) rows)
+      _ -> for batch (oneVector params atoms)
+
+  -- One candidate's values, evaluated alone: at the step bound where there is one.
+  oneVector params atoms c = do
+    r1 <- evalExprFor 1 (bindAt params c (List emptyAnno atoms))
+    pure case r1 of
+      Value nf -> maybe NoVec Vec (boolsOf nf)
+      OverSteps -> Dropped
+      NoValue -> NoVec
 
   -- The parameters bound to a candidate's values, around an expression, at
   -- the parameters' own addresses.
@@ -419,14 +495,30 @@ coverTargetWith ce t
       | ((rs, _), v) <- zip params vals, r <- rs ]
       body
 
-  evalExpr e = do
-    res <- execEvalExprInContextOfModule ce.ceEval tc.entityInfo e (ce.ceImportEnv, tc.module')
+  -- The evaluation of an expression that is the work of k inputs, at k times the step bound where
+  -- there is one. A stop at the step bound is 'OverSteps' where there is a bound, and any other
+  -- stop at a limit ('isLimitStop': time and memory, which stop the run, and the obligations
+  -- open) is 'LimitStopped' as it always has been, and stops the decision.
+  evalExprFor :: Int -> Expr Resolved -> IO Eval
+  evalExprFor k e = do
+    let base = ce.ceEval
+        cfg = case ce.ceStepBound of
+          Just b -> base { maxClosureApplications = Just (if b > maxBound `div` k then maxBound else k * b) }
+          Nothing -> base
+    res <- execEvalExprInContextOfModule cfg tc.entityInfo e (ce.ceImportEnv, tc.module')
     case res of
       Just d
-        | Reduction (Reduced nf) <- d.result -> pure (Just nf)
+        | Reduction (Reduced nf) <- d.result -> pure (Value nf)
+        | Reduction (ReducedErrored exc) <- d.result, isJust ce.ceStepBound, isStepStop exc -> pure OverSteps
         | Reduction (ReducedErrored exc) <- d.result, isLimitStop exc ->
             throwIO (LimitStopped (Text.unwords (prettyEvalException exc)))
-      _ -> pure Nothing
+      _ -> pure NoValue
+
+  isStepStop = \case
+    UserEvalException (OverBudget (ClosureApplications {})) -> True
+    _ -> False
+
+  stepsText = maybe "the step bound" (\ b -> tshow b <> " steps") ce.ceStepBound
 
   listOf = \case
     MkNF v -> spine v
@@ -438,6 +530,38 @@ coverTargetWith ce t
   boolsOf nf = listOf nf >>= traverse \case
     MkNF (ValBool b) -> Just b
     _ -> Nothing
+
+-- | What the evaluator made of an expression.
+data Eval
+  = Value NF
+  | NoValue
+    -- ^ it raised, or did not reduce to a value
+  | OverSteps
+    -- ^ it went over the step bound ('ceStepBound')
+
+-- | One candidate's values for the conditions.
+data Vec
+  = Vec [Bool]
+  | NoVec
+    -- ^ a condition raised there, or did not reduce to a Boolean
+  | Dropped
+    -- ^ an evaluation of the candidate, alone, went over the step bound
+  deriving stock (Eq)
+
+-- | The values of the candidates that were evaluated, put back among those that were not: where the flag is
+-- set the next value of the list, where it is not the filler.
+spliceVecs :: Vec -> [Bool] -> [Vec] -> [Vec]
+spliceVecs fill = go
+ where
+  go [] _ = []
+  go (True : fs) (v : vs) = v : go fs vs
+  go (True : fs) [] = fill : go fs []
+  go (False : fs) vs = fill : go fs vs
+
+isVec :: Vec -> Bool
+isVec = \case
+  Vec _ -> True
+  _ -> False
 
 chunksOf :: Int -> [a] -> [[a]]
 chunksOf _ [] = []
