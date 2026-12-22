@@ -60,6 +60,7 @@ import Control.Applicative ((<|>))
 import qualified Base.Text as Text
 import Data.Char (isSpace)
 import qualified Data.List as List
+import qualified Data.Map.Lazy as LazyMap
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import L4.Annotation (getAnno, rangeOf)
@@ -209,8 +210,11 @@ getExportedFunctions mod'@(MkModule _ _ section) =
   collectSection tdm assumes' (MkSection _ _ _ _ decls) =
     decls >>= collectDecl tdm assumes'
 
+  -- What each rule calls, read once for every export of the module.
+  calls = callTableFromModule mod'
+
   collectDecl tdm assumes' = \ case
-    Decide _ dec -> maybeToList (buildExportedFunction mod' tdm assumes' dec)
+    Decide _ dec -> maybeToList (buildExportedFunction mod' calls tdm assumes' dec)
     Section _ sub -> collectSection tdm assumes' sub
     _ -> []
 
@@ -308,16 +312,17 @@ inferredAssumeType entInfo (MkAssume _ _ (MkAppForm _ name _ _) _ _) =
 
 buildExportedFunction
   :: Module Resolved
+  -> CallTable
   -> TypeDescMap
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> Maybe ExportedFunction
-buildExportedFunction mod' typeDescMap assumes decide@(MkDecide _ tySig appForm _) = do
+buildExportedFunction mod' calls typeDescMap assumes decide@(MkDecide _ tySig appForm _) = do
   desc <- getAnno decide ^. annDesc
   let parsed = parseDescText (getDesc desc)
   guard (parsed.flags.isExport)
   let givenParams = extractParams typeDescMap tySig
-      assumedParams = extractAssumedDependencies mod' typeDescMap assumes decide
+      assumedParams = extractAssumedDependencies calls typeDescMap assumes decide
                         (sectionBinderUniques mod')
   pure
     ExportedFunction
@@ -543,14 +548,38 @@ transitiveReferencedUniques mod' =
 transitiveReferencedUniquesWith
   :: Map.Map Unique (Expr Resolved) -> Expr Resolved -> Set.Set Unique
 transitiveReferencedUniquesWith defs =
-  go Set.empty . Set.toList . collectReferencedUniques
+  closureOver (maybe Set.empty collectReferencedUniques . (`Map.lookup` defs)) . collectReferencedUniques
+
+-- | Everything that a set of names leads to, given what each name calls: the
+-- names themselves, and what the body of each calls, and so on. A name is
+-- followed once, so a rule that calls itself, or two that call each other, end.
+closureOver :: (Unique -> Set.Set Unique) -> Set.Set Unique -> Set.Set Unique
+closureOver callsOf = go Set.empty . Set.toList
  where
   go seen [] = seen
   go seen (u : us)
     | Set.member u seen = go seen us
-    | otherwise =
-        let next = maybe [] (Set.toList . collectReferencedUniques) (Map.lookup u defs)
-        in go (Set.insert u seen) (next <> us)
+    | otherwise = go (Set.insert u seen) (Set.toList (callsOf u) <> us)
+
+-- | What the body of each module-level definition names ('collectReferencedUniques'),
+-- keyed by the 'Unique' of the definition.
+--
+-- The entries are worked out when first asked for, and are kept: a closure over
+-- the call graph for each of the many exports of one module ('closureOverCalls')
+-- reads the body of each rule once, and not once for each export that reaches
+-- it. Reading a body costs about 50 KB of allocation (4,960,440 bytes for the
+-- 100 rules of 40 exports over a chain of 60, measured on 2026-12-22), and
+-- reading again, for each export, the rules that it reaches cost 124 MB for
+-- those 40 exports ('assumesReadBy' for all of them, measured the same day).
+type CallTable = Map.Map Unique (Set.Set Unique)
+
+-- | The 'CallTable' of the definitions of a module.
+callTableFromModule :: Module Resolved -> CallTable
+callTableFromModule = LazyMap.map collectReferencedUniques . decideBodiesFromModule
+
+-- | What a set of names leads to, in a 'CallTable'.
+closureOverCalls :: CallTable -> Set.Set Unique -> Set.Set Unique
+closureOverCalls calls = closureOver (\u -> Map.findWithDefault Set.empty u calls)
 
 -- | The ASSUMEs (drawn from a pre-filtered map such as 'assumesFromModule')
 -- that a DECIDE reads — directly, or through any definition it reaches.
@@ -561,8 +590,29 @@ assumesReadBy
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [Assume Resolved]
-assumesReadBy mod' assumes (MkDecide _ _ _ body) =
-  let referencedUniques = transitiveReferencedUniques mod' body
+assumesReadBy mod' = assumesReadByTable (callTableFromModule mod')
+
+-- | 'assumesReadBy' with the 'CallTable' of the module, which a caller that has
+-- many exports to ask about makes once. The table may also hold the rules of the
+-- modules that the module imports ('checkExports'): none of them can name an
+-- ASSUME of the module, so the answer is the same.
+assumesReadByTable
+  :: CallTable
+  -> Map.Map Unique (Assume Resolved)
+  -> Decide Resolved
+  -> [Assume Resolved]
+assumesReadByTable calls assumes (MkDecide _ _ _ body) =
+  assumesReadFrom calls assumes (collectReferencedUniques body)
+
+-- | 'assumesReadByTable' of a rule whose body calls these names
+-- ('collectReferencedUniques'), which the caller has found already.
+assumesReadFrom
+  :: CallTable
+  -> Map.Map Unique (Assume Resolved)
+  -> Set.Set Unique
+  -> [Assume Resolved]
+assumesReadFrom calls assumes bodyCalls =
+  let referencedUniques = closureOverCalls calls bodyCalls
   in [ assume
      | (uniq, assume) <- Map.toList assumes
      , Set.member uniq referencedUniques
@@ -640,14 +690,14 @@ data Fate
 -- anything it reaches ('assumesReadBy').
 -- Returns ExportedParams for each ASSUME that the function depends on.
 extractAssumedDependencies
-  :: Module Resolved
+  :: CallTable
   -> TypeDescMap
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> Set.Set Unique
   -> [ExportedParam]
-extractAssumedDependencies mod' typeDescMap assumes decide binders =
-  map (assumeToParam typeDescMap binders) (assumesReadBy mod' assumes decide)
+extractAssumedDependencies calls typeDescMap assumes decide binders =
+  map (assumeToParam typeDescMap binders) (assumesReadByTable calls assumes decide)
 
 -- | Convert an ASSUME declaration to an ExportedParam
 assumeToParam :: TypeDescMap -> Set.Set Unique -> Assume Resolved -> ExportedParam
@@ -1071,16 +1121,18 @@ isContractResult = \case
 -- the final substitution applied.
 checkExports :: ShapeEnv -> [Module Resolved] -> Module Resolved -> [ExportError]
 checkExports env imported mod' =
-  concatMap (checkOneExport env mod' assumes rules allAssumes reachable synonyms) (collectExportedDecides mod')
+  concatMap (checkOneExport env calls assumes rules allAssumes reachable synonyms) (collectExportedDecides mod')
  where
   assumes = allAssumesFromModule mod'
-  allAssumes = Map.unions (map allAssumesFromModule (mod' : imported))
+  importedAssumes = Map.unions (map allAssumesFromModule imported)
+  allAssumes = importedAssumes <> assumes
   -- The ASSUMEs that 'ExportAssumeReached' is raised for: those of the imported
   -- modules, except a section @GIVEN@'s elaboration there. An export that
   -- reaches one of those through a rule of the import is refused, as an error, by
   -- 'validateExportImplicitImports' in the type checker, so it is not said again
-  -- here.
-  reachable = allAssumes `Map.withoutKeys` Set.unions (map sectionBinderUniques imported)
+  -- here. Those of the module itself are inputs of the export, whoever reads
+  -- them, and are not looked for.
+  reachable = importedAssumes `Map.withoutKeys` Set.unions (map sectionBinderUniques imported)
   synonyms = Map.unions (map collectTypeSynonyms (mod' : imported))
   -- Each rule keeps what its body calls, found the first time any export
   -- reaches the rule and shared by every export after that: the rules of the
@@ -1090,6 +1142,10 @@ checkExports env imported mod' =
     | m <- mod' : imported
     , MkDecide _ _ (MkAppForm _ name _ _) body <- allDecidesFromModule m
     ]
+  -- The same, for 'assumesReadFrom', which finds the ASSUMEs of the module that an
+  -- export reads: what the rules of the module call, read once whichever of the
+  -- two asks first.
+  calls = LazyMap.map (\(MkCalledRule _ called) -> called) rules
 
 -- | The exported rules that 'checkExports' does not refuse: the ones that are
 -- deployed. Every tool that lists or deploys exports asks this.
@@ -1121,7 +1177,8 @@ validateExportInputs :: Module Resolved -> [CheckErrorWithContext]
 validateExportInputs mod' =
   let synonyms = collectTypeSynonyms mod'
       assumes  = allAssumesFromModule mod'
-  in concatMap (checkOneExportInputs mod' synonyms assumes) (collectExportedDecides mod')
+      calls    = callTableFromModule mod'
+  in concatMap (checkOneExportInputs calls synonyms assumes) (collectExportedDecides mod')
 
 -- | Refuse an @\@export@ whose read-set crosses an @IMPORT@.
 --
@@ -1173,12 +1230,12 @@ validateExportImplicitImports importedReaders entityInfo mod'
       | MkDecide _ _ (MkAppForm _ fnName _ _) body <- collectExportedDecides mod'
       , u <- take 1 (Set.toList
                        (Set.intersection
-                          (transitiveReferencedUniquesWith bodies body)
+                          (closureOverCalls calls (collectReferencedUniques body))
                           importedReaders))
       , Just (importedName, _) <- [Map.lookup u entityInfo]
       ]
  where
-  bodies = decideBodiesFromModule mod'
+  calls = callTableFromModule mod'
 
 -- | Refuse an @\@export@ that reads an @ASSUME@ with no type written, itself,
 -- through a definition it calls, or through an @IMPORT@
@@ -1205,7 +1262,7 @@ validateExportUntypedAssumes imported mod'
           , context = WhileCheckingDecide (getActual fnName) None
           }
       | MkDecide _ _ (MkAppForm _ fnName _ _) body <- collectExportedDecides mod'
-      , let reached = transitiveReferencedUniquesWith bodies body
+      , let reached = closureOverCalls calls (collectReferencedUniques body)
       , (origin, assumed) <-
           [ (AssumedInThisFile, n) | n <- Map.elems (Map.restrictKeys ownValues reached) ]
             <> [ (importedSite a, a.name)
@@ -1213,7 +1270,7 @@ validateExportUntypedAssumes imported mod'
                ]
       ]
  where
-  bodies = decideBodiesFromModule mod'
+  calls = callTableFromModule mod'
   importedSite a
     | a.takesInputs = AssumedRuleInImportedFile
     | otherwise     = AssumedInImportedFile
@@ -1344,14 +1401,20 @@ data CalledRule = MkCalledRule Resolved (Set.Set Unique)
 --
 -- The rules to follow come with what each calls, which every export that
 -- reaches the rule shares ('checkExports'), so that a rule's body is read once
--- for the whole file, and not once for each export that reaches it.
+-- for the whole file, and not once for each export that reaches it. The body of
+-- the exported rule itself is given as what it calls, which the caller has
+-- found already.
+--
+-- With no ASSUME to find there is nothing to follow.
 assumeReach
   :: Map.Map Unique CalledRule
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
+  -> Set.Set Unique
   -> [(Assume Resolved, [Resolved])]
-assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
-  go (Set.singleton (getUnique self)) Set.empty [([], collectReferencedUniques body)]
+assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) _) bodyCalls
+  | Map.null allAssumes = []
+  | otherwise = go (Set.singleton (getUnique self)) Set.empty [([], bodyCalls)]
  where
   go _ _ [] = []
   go seen found ((path, calls) : queue) =
@@ -1376,7 +1439,7 @@ assumeReach rules allAssumes (MkDecide _ _ (MkAppForm _ self _ _) body) =
 
 checkOneExport
   :: ShapeEnv
-  -> Module Resolved
+  -> CallTable
   -> Map.Map Unique (Assume Resolved)
   -> Map.Map Unique CalledRule
   -> Map.Map Unique (Assume Resolved)
@@ -1384,7 +1447,7 @@ checkOneExport
   -> Map.Map Unique (Type' Resolved)
   -> Decide Resolved
   -> [ExportError]
-checkOneExport env mod' assumes rules allAssumes reachable synonyms decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) _) =
+checkOneExport env calls assumes rules allAssumes reachable synonyms decide@(MkDecide _ tySig@(MkTypeSig _ (MkGivenSig _ names) _) (MkAppForm _ fnName _ _) body) =
   concat
     [ case mty of
         Nothing -> [ExportUntypedGiven exportAt fnName paramName]
@@ -1400,7 +1463,7 @@ checkOneExport env mod' assumes rules allAssumes reachable synonyms decide@(MkDe
     -- looked at again here; one with no type written is refused by the type
     -- checker too ('validateExportUntypedAssumes'), so it is not looked at here.
     [ unsendableAssumed assume paramName ty
-    | assume@(MkAssume _ _ (MkAppForm _ paramName args _) _ _) <- assumesReadBy mod' assumes decide
+    | assume@(MkAssume _ _ (MkAppForm _ paramName args _) _ _) <- assumesReadFrom calls assumes bodyCalls
     , null args
     , Just ty <- [assumeType assume]
     ]
@@ -1409,12 +1472,13 @@ checkOneExport env mod' assumes rules allAssumes reachable synonyms decide@(MkDe
     | Just ty <- [extractReturnType tySig <|> inferredReturnType env.entities fnName]
     ]
   ++ [ ExportAssumeReached exportAt fnName assumeName via kind
-     | (assume@(MkAssume _ _ (MkAppForm _ assumeName _ _) _ _), via) <- assumeReach rules reachable decide
-     , getUnique assumeName `Map.notMember` assumes
+     | (assume@(MkAssume _ _ (MkAppForm _ assumeName _ _) _ _), via) <- assumeReach rules reachable decide bodyCalls
      , let kind = assumeKind assume
      ]
  where
   exportAt = getAnno decide ^. annDesc >>= rangeOf
+  -- What the body names, read once for both of the questions that ask it.
+  bodyCalls = collectReferencedUniques body
   -- What advice goes with an ASSUME that the rule reaches: "pass it in as a
   -- GIVEN" only when a GIVEN of its type would be accepted, as 'unsendable'
   -- asks it of one.
@@ -1451,16 +1515,16 @@ checkOneExport env mod' assumes rules allAssumes reachable synonyms decide@(MkDe
   envOfRule = env{typeVariables = Set.fromList [getUnique n | MkOptionallyTypedName _ n (Just Type{}) _ <- names]}
 
 checkOneExportInputs
-  :: Module Resolved
+  :: CallTable
   -> Map.Map Unique (Type' Resolved)
   -> Map.Map Unique (Assume Resolved)
   -> Decide Resolved
   -> [CheckErrorWithContext]
-checkOneExportInputs mod' synonyms assumes decide@(MkDecide _ tySig (MkAppForm _ fnName _ _) _) =
+checkOneExportInputs calls synonyms assumes decide@(MkDecide _ tySig (MkAppForm _ fnName _ _) _) =
   checkAssumeArityInputs synonyms readAssumes fnName
   ++ checkAssumeNameClash readAssumes fnName tySig
  where
-  readAssumes = assumesReadBy mod' assumes decide
+  readAssumes = assumesReadByTable calls assumes decide
 
 -- | The gate on an @\@export@ed rule's assumed inputs, keyed on the assumed
 -- name's ARITY rather than on how its type happens to be spelled.
