@@ -6,26 +6,11 @@ File: infix-under-connective-undeclared.l4
   Range: 11:7-11:27
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/type-mismatch
+  Code: check/ambiguous-phrase
   Message:
-    The first input of OR is expected to be of type
+    This can be read in more than one way, such as
 
-      BOOLEAN
+      1 PLAIN (2 PLAIN 3)
+      (1 PLAIN 2) PLAIN 3
 
-    but is here of type
-
-      NUMBER
-
-File: infix-under-connective-undeclared.l4
-  Hidden: no
-  Range: 11:7-11:27
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/wrong-argument-count
-  Message:
-    The function
-
-      PLAIN (predefined)
-
-    expects 2 inputs,
-    but here it is given 4 inputs.
+    Add brackets to say which is meant.

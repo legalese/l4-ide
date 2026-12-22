@@ -6,13 +6,11 @@ File: fixity-clash-mixed-assoc.l4
   Range: 16:7-16:24
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/fixity-reassociation-clash
+  Code: check/ambiguous-phrase
   Message:
-    I cannot group this operator chain without parentheses:
+    This can be read in more than one way, such as
 
-      `CONSR` is declared @infixr 5
-      `SNOCL` is declared @infixl 5
+      1 CONSR (2 SNOCL 3)
+      (1 CONSR 2) SNOCL 3
 
-    Operators of equal priority can only be chained when they associate
-    in the same direction (@infixl with @infixl, or @infixr with @infixr).
-    Use explicit parentheses.
+    Add brackets to say which is meant.

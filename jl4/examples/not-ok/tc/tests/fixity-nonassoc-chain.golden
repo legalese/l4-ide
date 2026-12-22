@@ -6,13 +6,11 @@ File: fixity-nonassoc-chain.l4
   Range: 10:7-10:24
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/fixity-reassociation-clash
+  Code: check/ambiguous-phrase
   Message:
-    I cannot group this operator chain without parentheses:
+    This can be read in more than one way, such as
 
-      `NONAS` is declared @infix 4
-      `NONAS` is declared @infix 4
+      1 NONAS (2 NONAS 3)
+      (1 NONAS 2) NONAS 3
 
-    Operators of equal priority can only be chained when they associate
-    in the same direction (@infixl with @infixl, or @infixr with @infixr).
-    Use explicit parentheses.
+    Add brackets to say which is meant.

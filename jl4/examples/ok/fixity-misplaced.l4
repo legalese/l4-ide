@@ -19,9 +19,9 @@ GIVEN p IS A NUMBER
 GIVETH A NUMBER
 p plusB q MEANS p + q
 
--- plusB never received the stray @infixl 6, so a bare chain over it is still
--- the usual arity situation — but written parenthesized here it evaluates,
--- proving plusB is an ordinary undeclared operator.
+-- plusB never received the stray @infixl 6, so a bare chain over it would
+-- read two ways and be reported as ambiguous — but written parenthesized here
+-- it evaluates, proving plusB is an ordinary undeclared operator.
 #EVAL (1 plusB 2) plusB 3
 
 -- Stacked: the earlier annotation is superseded (warned); the closest one
