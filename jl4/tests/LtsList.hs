@@ -156,8 +156,8 @@ constructorNames :: [Text]
 constructorNames =
   [ "Waiting", "PartyMismatch", "ActionMismatch", "GuardFailed", "Matched", "Expired", "Breached"
   , "Joined", "ToHence", "ToLest", "ToBreach"
-  , "Created", "InEffect", "Violated", "Lapsed", "UnreducedBreaches"
-  , "Discharging", "Breaching", "BreachingUnreduced", "Advancing", "PassedOver", "Untried", "AllBreached"
+  , "Created", "InEffect", "Violated", "Lapsed"
+  , "Discharging", "Breaching", "Advancing", "PassedOver", "Untried"
   , "GuardFalse", "WrongAct", "WrongParty", "NoTaker"
   , "ValObligation", "ValBreached", "ValFulfilled", "ValROp"
   , "DeadlineMissed", "ExplicitBreach", "MkBlame", "MkBlameEntry", "KnownParty", "UnforcedParty"

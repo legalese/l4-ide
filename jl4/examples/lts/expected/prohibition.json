@@ -20,7 +20,6 @@
       }
     ],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`no subletting`",
     "deadlineNotKnown": [],
@@ -115,7 +114,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 5,
     "contract": "`no subletting`",
     "deadlineNotKnown": [],
@@ -195,7 +193,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 31,
     "contract": "`no subletting`",
     "deadlineNotKnown": [],
@@ -237,7 +234,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 5,
     "contract": "`no subletting, no remedy`",
     "deadlineNotKnown": [],

@@ -37,15 +37,11 @@
 --   operands of a compound to a @#TRACE@'s events in turn (the left over every
 --   event, then the right), so a @#TRACE@'s residual never holds one, and a
 --   list of a trace never shows one.
--- * The machine reduces an @ROR@ whose operands are both missed deadlines to a
---   breach, and leaves any other @ROR@ of two breaches as it is, so that an
---   @ROR@ whose alternatives all end in an explicit @BREACH@ comes back as a
---   compound of breaches. A compound that cannot be met and that the machine
---   did not reduce (an @ROR@ of breaches, or an @RAND@ with one as a part) is
---   read as that, 'UnreducedBreaches', and not as a compound the contract
---   survives: this module does not reduce it. It is read so only as the whole
---   of the residual. Inside a compound that survives, the same shape is a lost
---   alternative ('Lapsed'), and the contract stands by another.
+-- * The machine reduces a pair of breaches of any kind to one, for an @RAND@ and
+--   for an @ROR@, so a residual never holds a compound whose parts are all
+--   breaches. An @ROR@ with one breached alternative and another still open
+--   survives, and the breached one is 'Lapsed': the contract stands by the
+--   other.
 -- * A deadline the residual still holds as written ('UnforcedDeadline') has
 --   not been worked out: the machine works a @WITHIN@ out at the first event
 --   an obligation looks at.
@@ -61,7 +57,6 @@ module L4.Lts.Marking
   , Blame (..)
   , BlameEntry (..)
   , blameOf
-  , unreducedBreaches
   , modalWord
     -- * The raw walk
   , RawObligation (..)
@@ -98,12 +93,6 @@ data NormPlacement
   | Lapsed !Blame
     -- ^ a breached operand of a surviving @ROR@. The alternative is gone; the
     -- compound is not violated. Drawing this as a violation would be wrong
-  | UnreducedBreaches ![Blame]
-    -- ^ an @ROR@ every alternative of which is breached, which the evaluator
-    -- returned as it stands and did not reduce to a breach. It is neither a
-    -- contract that stands (no alternative is live) nor a breach the
-    -- evaluator concluded, so it is reported as what it is: the breaches, in
-    -- the order written
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 
@@ -188,16 +177,9 @@ data BlameEntry = MkBlameEntry
 -- except that an unentered operand is 'Created' and a breached operand of an
 -- @ROR@ is 'Lapsed' (an @RAND@ never holds a breached operand, so the arm is
 -- @ROR@-only by construction). Everything else is not regulative and marks
--- nothing. The one exception is the residual as a whole: a compound that can no
--- longer be met, which the machine did not reduce, is one 'UnreducedBreaches'
--- ('unreducedBreaches').
+-- nothing.
 markingOf :: LayoutPrinter a => Value a -> [NormPlacement]
-markingOf v
-  -- a compound that cannot be met, which the machine did not reduce, is read
-  -- as a whole, and only here: inside one that survives, the same shape is a
-  -- lost alternative ('walk')
-  | Just bs <- unreducedBreaches v = [UnreducedBreaches bs]
-  | otherwise = walk v
+markingOf = walk
   where
     walk = \ case
       ValFulfilled -> []
@@ -207,35 +189,7 @@ markingOf v
       _ -> []
     operand _ (Left rexpr) = [Created {crSite = rangeOf rexpr, crSource = prettyLayout rexpr}]
     operand ValROr (Right (ValBreached r)) = [Lapsed (blameOf r)]
-    operand ValROr (Right w@ValROp {})
-      | Just rs <- lostBreaches w = map (Lapsed . blameOf) rs
     operand _ (Right w) = walk w
-
--- | The breaches of a compound that can no longer be met, which the evaluator
--- did not reduce to one breach, in the order written; 'Nothing' for anything
--- else. A compound is lost when every alternative of an @ROR@ is lost, or when
--- any part of an @RAND@ is. A single breach is not this: it is the evaluator's
--- own conclusion, and 'markingOf' reads it as 'Violated'.
---
--- This evaluator reduces a pair of breaches of any kind to one ('RBinOp2' in
--- "L4.EvaluateLazy.Machine"), so a residual that a run returns holds none of
--- these shapes. This reads them where a residual has them, and decides nothing
--- the evaluator did not: each breach listed is a value it returned.
-unreducedBreaches :: LayoutPrinter a => Value a -> Maybe [Blame]
-unreducedBreaches = \ case
-  v@ValROp {} -> map blameOf <$> lostBreaches v
-  _ -> Nothing
-
-lostBreaches :: Value a -> Maybe [ReasonForBreach a]
-lostBreaches = \ case
-  ValBreached r -> Just [r]
-  ValROp _ ValROr (Right l) (Right r) -> (<>) <$> lostBreaches l <*> lostBreaches r
-  ValROp _ ValRAnd (Right l) (Right r) -> case (lostBreaches l, lostBreaches r) of
-    (Just a, Just b)  -> Just (a <> b)
-    (Just a, Nothing) -> Just a
-    (Nothing, Just b) -> Just b
-    (Nothing, Nothing) -> Nothing
-  _ -> Nothing
 
 -- | The 'InEffect' reading of one obligation. 'markingOf' uses it for every
 -- 'ValObligation' it meets, and "L4.Lts.WhatIf" uses it on the
@@ -325,7 +279,6 @@ placementText = \ case
     <> dueText n.lnDue
   Violated b -> "violated: " <> blameText b
   Lapsed b -> "lapsed (alternative lost, compound stands): " <> blameText b
-  UnreducedBreaches bs -> "every alternative breached, the evaluator has not reduced them: " <> Text.intercalate "; " (map blameText bs)
   where
     bearerText = \ case
       KnownParty t    -> t

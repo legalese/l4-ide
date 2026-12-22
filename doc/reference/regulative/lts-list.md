@@ -247,8 +247,6 @@ The step log appears under `"steps"` only with `--steps`.
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
 A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.
 `"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
-The tokens `"allBreached"` (under `"standing"`, with the breaches under `"alternatives"`) and `"breachingUnreduced"` are for a position that the evaluator returns as a compound of breaches it has not reduced.
-This evaluator reduces every compound of breaches to one, so a run of `l4 lts` does not print them.
 Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.

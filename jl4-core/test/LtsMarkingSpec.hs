@@ -81,7 +81,6 @@ data P
   | PInEffect Text.Text DeonticModal Text.Text Countdown
   | PViolated (Maybe Text.Text) (Maybe Rational)
   | PLapsed (Maybe Text.Text) (Maybe Rational)
-  | PUnreduced [Maybe Text.Text]
   deriving stock (Eq, Show)
 
 view :: NormPlacement -> P
@@ -90,7 +89,6 @@ view = \ case
   InEffect n -> PInEffect (bearer n.lnBearer) n.lnModal n.lnAction n.lnDue
   Violated b -> PViolated b.blParty b.blDeadline
   Lapsed b -> PLapsed b.blParty b.blDeadline
-  UnreducedBreaches bs -> PUnreduced (map (.blParty) bs)
   where
     bearer = \ case
       KnownParty t    -> t

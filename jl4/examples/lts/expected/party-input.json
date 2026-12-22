@@ -32,7 +32,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF alice, bank",
     "deadlineNotKnown": [],
@@ -121,7 +120,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF `our borrower`, bank",
     "deadlineNotKnown": [],
@@ -210,7 +208,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`person repayment` OF ada, bea",
     "deadlineNotKnown": [],
@@ -299,7 +296,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`person repayment` OF (Person OF \"Alice\"), (Person OF \"Bank\")",
     "deadlineNotKnown": [],
@@ -388,7 +384,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 2,
     "contract": "sale OF sam, bea",
     "deadlineNotKnown": [],
@@ -498,7 +493,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`agent repayment` OF alice",
     "deadlineNotKnown": [],
@@ -587,7 +581,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF (`agent of` OF alice), bank",
     "deadlineNotKnown": [],
@@ -676,7 +669,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`own agent repayment` OF alice",
     "deadlineNotKnown": [],
@@ -765,7 +757,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF (IF (1 EQUALS 1) THEN alice ELSE bank), bank",
     "deadlineNotKnown": [],
@@ -854,7 +845,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF `the lender`, bank",
     "deadlineNotKnown": [],
@@ -943,7 +933,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`account repayment` OF (Acct OF (1 PLUS 1))",
     "deadlineNotKnown": [],
@@ -1074,7 +1063,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`both duties` OF alice, ((Deal OF alice, bank)'s buyer)",
     "deadlineNotKnown": [],
@@ -1193,7 +1181,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`loan repayment` OF `mystery party`, bank",
     "deadlineNotKnown": [],
@@ -1254,7 +1241,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`account promise` OF (Acct OF (1 DIVIDED BY 0))",
     "deadlineNotKnown": [],
@@ -1334,7 +1320,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`booking repayment` OF (Booking OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 30, 0))",
     "deadlineNotKnown": [],
@@ -1423,7 +1408,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`team repayment` OF (Team OF (upto OF 250))",
     "deadlineNotKnown": [],
@@ -1514,7 +1498,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`moment repayment` OF (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\")",
     "deadlineNotKnown": [],
@@ -1605,7 +1588,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`function repayment` OF double",
     "deadlineNotKnown": [],
@@ -1696,7 +1678,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`dated repayment`",
     "deadlineNotKnown": [],
@@ -1785,7 +1766,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`deadline in the party` OF alice, 7",
     "deadlineNotKnown": [],
@@ -1844,7 +1824,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`deadline only` OF alice, 7",
     "deadlineNotKnown": [
@@ -1943,7 +1922,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`meeting repayment` OF (Meeting OF \"kickoff\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
     "deadlineNotKnown": [],
@@ -2034,7 +2012,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`tool repayment` OF (Tool OF \"doubler\", double)",
     "deadlineNotKnown": [],
@@ -2125,7 +2102,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`stamp repayment` OF (Stamp OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_SERIAL OF 1))",
     "deadlineNotKnown": [],

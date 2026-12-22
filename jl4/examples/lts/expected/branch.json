@@ -62,7 +62,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "deposit",
     "deadlineNotKnown": [],
@@ -114,7 +113,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 2,
     "contract": "deposit",
     "deadlineNotKnown": [],
@@ -186,7 +184,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 2,
     "contract": "deposit",
     "deadlineNotKnown": [],

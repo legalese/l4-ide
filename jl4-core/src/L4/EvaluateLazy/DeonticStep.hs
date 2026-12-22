@@ -32,8 +32,11 @@
 -- deadline has passed: the obligation does not take it. The event is offered
 -- again to the @HENCE@ or @LEST@ that follows, which starts its clock at the
 -- missed deadline, so the step is 'WitnessedOnly', and the continuation logs
--- its own steps for the same event. A sibling operand of an @RAND@ or @ROR@
--- reads the same events from the start, and logs its own steps for it.
+-- its own steps for the same event. So an event can appear in the log more than
+-- once, once for the obligation whose expiry it revealed and once for each rule
+-- it is offered to, and the log does not mark the later looks as repeats. A
+-- sibling operand of an @RAND@ or @ROR@ reads the same events from the start,
+-- and logs its own steps for it.
 module L4.EvaluateLazy.DeonticStep
   ( -- * The step
     DeonticStep (..)

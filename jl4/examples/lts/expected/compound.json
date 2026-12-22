@@ -98,7 +98,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`both duties`",
     "deadlineNotKnown": [],
@@ -212,7 +211,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 3,
     "contract": "`both duties`",
     "deadlineNotKnown": [],
@@ -320,7 +318,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`both duties`",
     "deadlineNotKnown": [],
@@ -498,7 +495,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`either duty`",
     "deadlineNotKnown": [],
@@ -595,7 +591,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 3,
     "contract": "`either duty`",
     "deadlineNotKnown": [],
@@ -678,7 +673,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`either duty`",
     "deadlineNotKnown": [],
@@ -802,7 +796,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either duty`",
     "deadlineNotKnown": [],
@@ -968,7 +961,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 2,
     "contract": "`both, with a condition`",
     "deadlineNotKnown": [],
@@ -1144,7 +1136,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`either, breach each`",
     "deadlineNotKnown": [],
@@ -1280,7 +1271,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either, breach each`",
     "deadlineNotKnown": [],
@@ -1446,7 +1436,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either, one still live`",
     "deadlineNotKnown": [],
@@ -1667,7 +1656,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`either, pair first`",
     "deadlineNotKnown": [],
@@ -1923,7 +1911,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 8,
     "contract": "`either, one still live`",
     "deadlineNotKnown": [],
@@ -2112,7 +2099,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 11,
     "contract": "`both, one part lost`",
     "deadlineNotKnown": [],

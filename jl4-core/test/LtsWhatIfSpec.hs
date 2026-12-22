@@ -51,14 +51,13 @@ enabledAt n src = do
     []       -> fail "no such trace"
 
 -- | A verdict in a form a test can compare.
-data V = D | B (Maybe Text.Text) | BU [Maybe Text.Text] | A | P PassOver | U
+data V = D | B (Maybe Text.Text) | A | P PassOver | U
   deriving stock (Eq, Show)
 
 verdictV :: Verdict -> V
 verdictV = \ case
   Discharging -> D
   Breaching b -> B b.blParty
-  BreachingUnreduced bs -> BU (map (.blParty) bs)
   Advancing _ -> A
   PassedOver r -> P r
   Untried _ -> U

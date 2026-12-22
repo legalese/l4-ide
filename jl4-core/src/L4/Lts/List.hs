@@ -36,13 +36,9 @@
 --   tick or an act that the replay reports as advancing may be one the
 --   contract's own guards would refuse in a fuller run. The replay is the
 --   machine's word for THIS position only.
--- * A compound of breaches that the evaluator has left unreduced is reported as
---   what it is. The list does not reduce it (that would be a second semantics)
---   and does not call it in progress either: it says every alternative is
---   breached and that the breaches are listed separately, not combined into
---   one. This evaluator reduces every pair of breaches ('RBinOp2' in
---   "L4.EvaluateLazy.Machine"), so a run does not reach this reading; it is kept
---   for a residual of that shape.
+-- * An @RAND@ or @ROR@ of two breaches is one breach: the evaluator reduces a
+--   pair of breaches of any kind ('RBinOp2' in "L4.EvaluateLazy.Machine"), and
+--   the list shows the one it returned.
 -- * A fresh position ('freshTrace') is the contract at its @AT 0@ with no
 --   events, exactly as @#TRACE c AT 0 WITH@ would give. It is not "the
 --   contract in general".
@@ -138,11 +134,6 @@ data Standing
   = InProgress
   | Fulfilled
   | InBreach !Blame
-  | AllBreached ![Blame]
-    -- ^ an @ROR@ every alternative of which is breached, which the evaluator
-    -- returned unreduced ('unreducedBreaches'): not in progress, and not a
-    -- breach the evaluator concluded either. This evaluator reduces every
-    -- such compound, so a run does not give it
   | NotEvaluated !Text   -- ^ the directive errored or refused; the text says why
   deriving stock (Eq, Show)
 
@@ -192,8 +183,7 @@ standingOf res = case res.result of
   Reduction (Reduced (MkNF v)) -> case v of
     ValFulfilled  -> Fulfilled
     ValBreached r -> InBreach (blameOf r)
-    _ | Just bs <- unreducedBreaches v -> AllBreached bs
-      | otherwise                      -> InProgress
+    _             -> InProgress
   Reduction (Reduced Omitted)    -> NotEvaluated "the result was omitted"
   Reduction (ReducedRefused ref) -> NotEvaluated (Text.unlines (prettyRefusal ref))
   Reduction (ReducedErrored exc) -> NotEvaluated (Text.unlines (prettyEvalException exc))
@@ -246,7 +236,6 @@ renderReport withSteps rp = Text.unlines $
       InProgress     -> "Standing: in progress."
       Fulfilled      -> "Standing: FULFILLED — nothing more is owed."
       InBreach b     -> "Standing: BREACHED — " <> blameLine b <> "."
-      AllBreached bs -> "Standing: " <> unreducedWords bs <> "."
       NotEvaluated t -> "Standing: could not be worked out — " <> Text.strip t
 
     owedBlock = case rp.rpStanding of
@@ -259,10 +248,8 @@ renderReport withSteps rp = Text.unlines $
     breaches   =
       [ [candidateLine o <> " → " <> w] <> boundLines o
       | o <- rp.rpEnabled
-      , Just w <- [case o.ocVerdict of
-          Breaching b           -> Just (blameLine b)
-          BreachingUnreduced bs -> Just (unreducedWords bs)
-          _                     -> Nothing] ]
+      , Breaching b <- [o.ocVerdict]
+      , let w = blameLine b ]
     advances   =
       [ (candidateLine o <> " → then:") : map (("    · " <>) . placementLine [] [] (stampOf o)) m <> boundLines o
       | o <- rp.rpEnabled, Advancing m <- [o.ocVerdict] ]
@@ -318,7 +305,6 @@ placementLine confirmed actions clock = \ case
   Created {crSource} -> "not yet started: " <> crSource
   Violated b -> "in breach: " <> blameLine b
   Lapsed b -> "no longer available (this alternative was lost; the contract stands): " <> blameLine b
-  UnreducedBreaches bs -> unreducedWords bs
   where
     dueWords n known = case (n.lnDue, known) of
       (NoDeadline, _)                 -> ["— no deadline"]
@@ -345,13 +331,6 @@ forWord = \ case
   DMay     -> "open for"
   DMustNot -> "in force for"
   _        -> "due within"
-
--- | An @ROR@ every alternative of which is breached, which the evaluator
--- returned unreduced.
-unreducedWords :: [Blame] -> Text
-unreducedWords bs =
-  "every alternative is breached, and the breaches are listed separately, not combined into one — "
-  <> Text.intercalate "; " (map blameLine bs)
 
 -- | @who MUST what@, as the contract says it.
 normLine :: [(LiveNorm, Text)] -> LiveNorm -> Text
@@ -630,7 +609,6 @@ reportJson withSteps rp = Aeson.object $
   , "owed"       .= map (placementJson rp.rpDeadlines rp.rpActions rp.rpClock) rp.rpOwed
   , "discharging" .= [ candidateJson o | o <- rp.rpEnabled, Discharging <- [o.ocVerdict] ]
   , "breaching"  .= [ Aeson.object ["event" .= candidateJson o, "breach" .= blameJson b] | o <- rp.rpEnabled, Breaching b <- [o.ocVerdict] ]
-  , "breachingUnreduced" .= [ Aeson.object ["event" .= candidateJson o, "alternatives" .= map blameJson bs] | o <- rp.rpEnabled, BreachingUnreduced bs <- [o.ocVerdict] ]
   , "advancing"  .= [ Aeson.object ["event" .= candidateJson o, "then" .= map (placementJson [] [] (stampOf o)) m] | o <- rp.rpEnabled, Advancing m <- [o.ocVerdict] ]
   , "passedOver" .= [ Aeson.object ["event" .= candidateJson o, "reason" .= passOverToken why, "why" .= passOverWords why] | o <- rp.rpEnabled, PassedOver why <- [o.ocVerdict] ]
   , "untried"    .= [ Aeson.object ["event" .= candidateJson o, "why" .= Text.strip why] | o <- rp.rpEnabled, Untried why <- [o.ocVerdict] ]
@@ -657,7 +635,6 @@ standingJson = \ case
   InProgress     -> Aeson.object ["status" .= ("inProgress" :: Text)]
   Fulfilled      -> Aeson.object ["status" .= ("fulfilled" :: Text)]
   InBreach b     -> Aeson.object ["status" .= ("breached" :: Text), "breach" .= blameJson b]
-  AllBreached bs -> Aeson.object ["status" .= ("allBreached" :: Text), "alternatives" .= map blameJson bs]
   NotEvaluated t -> Aeson.object ["status" .= ("notEvaluated" :: Text), "why" .= Text.strip t]
 
 placementJson :: [(LiveNorm, Rational)] -> [(LiveNorm, Text)] -> Maybe Rational -> NormPlacement -> Aeson.Value
@@ -666,7 +643,6 @@ placementJson confirmed actions clock = \ case
   Created {crSource} -> Aeson.object ["kind" .= ("notStarted" :: Text), "source" .= crSource]
   Violated b -> Aeson.object ["kind" .= ("inBreach" :: Text), "breach" .= blameJson b]
   Lapsed b -> Aeson.object ["kind" .= ("lapsed" :: Text), "breach" .= blameJson b]
-  UnreducedBreaches bs -> Aeson.object ["kind" .= ("unreduced" :: Text), "alternatives" .= map blameJson bs]
   where
     normFields n =
       [ "party"  .= bearerText n.lnBearer

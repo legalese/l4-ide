@@ -44,7 +44,6 @@
       }
     ],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "rent",
     "deadlineNotKnown": [],
@@ -126,7 +125,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 4,
     "contract": "rent",
     "deadlineNotKnown": [],
@@ -206,7 +204,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 6,
     "contract": "rent",
     "deadlineNotKnown": [],
@@ -298,7 +295,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 8,
     "contract": "rent",
     "deadlineNotKnown": [],
@@ -393,7 +389,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 20,
     "contract": "rent",
     "deadlineNotKnown": [],

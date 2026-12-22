@@ -20,7 +20,6 @@
       }
     ],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "`renewal option`",
     "deadlineNotKnown": [],
@@ -115,7 +114,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 10,
     "contract": "`renewal option`",
     "deadlineNotKnown": [],
@@ -195,7 +193,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 31,
     "contract": "`renewal option`",
     "deadlineNotKnown": [],

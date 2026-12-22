@@ -562,11 +562,10 @@ data BoundScope
 -- apart; the position's 'posMarking' is not consulted here.
 candidatesOf :: Rig -> Trace -> Position -> IO [Candidate]
 candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
-  -- a compound that can no longer be met, which the evaluator left unreduced,
-  -- has nothing that would change it: no act or tick is a candidate. With no
-  -- clock there is no stamp to try anything at; a position has a clock
+  -- a breach has no obligation in force, so no act or tick is a candidate. With
+  -- no clock there is no stamp to try anything at; a position has a clock
   -- whenever an obligation is live, so nothing is lost
-  (Just residual, Just clock) | isNothing (unreducedBreaches residual) -> do
+  (Just residual, Just clock) -> do
     let paired = [ (raw, renderLive raw) | raw <- liveObligations residual ]
         refs = liveRefs pos.posSteps (map snd paired)
     acts <- for (zip paired refs) \ ((raw, live), ref) -> do
@@ -741,12 +740,6 @@ tickPast deadlines d = d + minimum (1 : [ gap / 2 | d' <- deadlines, let gap = d
 data Verdict
   = Discharging
   | Breaching !Blame
-  | BreachingUnreduced ![Blame]
-    -- ^ the replay returned an @ROR@ every alternative of which is breached, in
-    -- a shape the evaluator did not reduce to one breach (this evaluator
-    -- reduces every pair of breaches, so a run does not give it). Each
-    -- alternative is the evaluator's own breach; that they add up to a breach
-    -- of the compound is the evaluator's to say, and it did not
   | Advancing ![NormPlacement]
   | PassedOver !PassOver
     -- ^ the replay reduced to a position, but the steps it caused are all
@@ -1069,7 +1062,6 @@ classify res = case res.result of
   Reduction (Reduced (MkNF v))
     | ValFulfilled <- v                -> Discharging
     | ValBreached r <- v               -> Breaching (blameOf r)
-    | Just bs <- unreducedBreaches v   -> BreachingUnreduced bs
     | otherwise                        -> Advancing (markingOf v)
   Reduction (Reduced Omitted)      -> Untried "the residual was omitted"
   Reduction (ReducedRefused ref)   -> Untried (Text.unlines (prettyRefusal ref))

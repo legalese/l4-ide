@@ -101,7 +101,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 5,
     "contract": "`both, landlord first`",
     "deadlineNotKnown": [],
@@ -185,7 +184,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 5,
     "contract": "rent",
     "deadlineNotKnown": [],

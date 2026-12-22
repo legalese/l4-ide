@@ -20,7 +20,6 @@
       }
     ],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 0,
     "contract": "rent",
     "deadlineNotKnown": [
@@ -130,7 +129,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 1,
     "contract": "rent",
     "deadlineNotKnown": [],

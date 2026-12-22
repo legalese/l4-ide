@@ -32,7 +32,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 10,
     "contract": "aContract",
     "deadlineNotKnown": [],
@@ -160,7 +159,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 4,
     "contract": "aContract",
     "deadlineNotKnown": [],
@@ -222,7 +220,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 9,
     "contract": "aContract",
     "deadlineNotKnown": [],
@@ -340,7 +337,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 20,
     "contract": "y",
     "deadlineNotKnown": [],
@@ -383,7 +379,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 1,
     "contract": "quux",
     "deadlineNotKnown": [],
@@ -463,7 +458,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 2,
     "contract": "(PARTY B MUST payment) ROR FULFILLED",
     "deadlineNotKnown": [],
@@ -508,7 +502,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 4,
     "contract": "x",
     "deadlineNotKnown": [],
@@ -580,7 +573,6 @@
         }
       }
     ],
-    "breachingUnreduced": [],
     "clock": 4,
     "contract": "y",
     "deadlineNotKnown": [],
@@ -658,7 +650,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 26,
     "contract": "z",
     "deadlineNotKnown": [],
@@ -712,7 +703,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 26,
     "contract": "z",
     "deadlineNotKnown": [],
@@ -766,7 +756,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 3,
     "contract": "goesOn",
     "deadlineNotKnown": [],
@@ -843,7 +832,6 @@
   {
     "advancing": [],
     "breaching": [],
-    "breachingUnreduced": [],
     "clock": 3,
     "contract": "goesOn",
     "deadlineNotKnown": [],

@@ -61,9 +61,9 @@ GIVETH DEONTIC Party Action
   PARTY Landlord DOES repair AT 2
 
 -- ROR, where each alternative ends in a BREACH it declares. Once both are
--- lost the evaluator returns the two breaches as a pair and does not reduce
--- them to one, and the list says so: neither "in progress" nor "the contract
--- stands".
+-- lost the evaluator reduces the two breaches to one: a declared breach has no
+-- time, so the two count as at the same time and the ROR gives the right-hand
+-- one. The list shows that breach, and does not say "in progress".
 GIVETH DEONTIC Party Action
 `either, breach each` MEANS
   (PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
@@ -80,8 +80,8 @@ GIVETH DEONTIC Party Action
   WAITUNTIL 11
 
 -- ROR with three alternatives, a pair of which is lost and one still live. The
--- pair is two alternatives that are no longer available, and the contract
--- stands by the live one: the list does not say every alternative is breached.
+-- pair is one breach, the right-hand one, and one alternative that is no longer
+-- available, and the contract stands by the live one.
 GIVETH DEONTIC Party Action
 `either, one still live` MEANS
   (PARTY Agent MUST inspect WITHIN 20)
@@ -99,8 +99,8 @@ GIVETH DEONTIC Party Action
   ROR
   (PARTY Agent MUST inspect WITHIN 20)
 
--- RAND with such a pair for one of its parts: it cannot be met, though the
--- evaluator does not reduce it, and nothing the list tries would change that
+-- RAND with such a pair for one of its parts: the pair is one breach, so the RAND
+-- is breached, and nothing the list tries would change that
 GIVETH DEONTIC Party Action
 `both, one part lost` MEANS
   ((PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
