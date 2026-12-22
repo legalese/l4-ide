@@ -1,0 +1,57 @@
+-- R5, field opening (IMPLICIT-PROPS-DESIGN.md §11.7), in a computed field's
+-- body. The record's own fields are open there by bare name, by the same
+-- rule as the fields of a rule's record input (ok/field-opening-applied-head.l4):
+-- a sibling's name is the field where the line reads it as a value, and the
+-- name in scope where the line applies it to the items after it or uses it
+-- as a word of a rule.
+
+-- == A rule named like a sibling, applied ==
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `damage` n IF n > 100
+
+DECLARE Case HAS
+    `damage`  IS A NUMBER
+    -- The rule `damage`, applied to the field `damage` doubled.
+    `serious` IS A BOOLEAN MEANS `damage` (`damage` TIMES 2)
+    -- The field, read as a value.
+    `doubled` IS A NUMBER  MEANS `damage` TIMES 2
+
+#EVAL (Case WITH `damage` IS 60)'s `serious`
+#EVAL (Case WITH `damage` IS 40)'s `serious`
+#EVAL (Case WITH `damage` IS 40)'s `doubled`
+
+-- == A sibling named like a word of a rule ==
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a + b + 1000
+
+DECLARE Box HAS
+    width IS A NUMBER
+    plus  IS A NUMBER
+    -- `plus` is the rule's word, and width the field.
+    total IS A NUMBER MEANS width `plus` 2
+    -- `plus` is the field, an input of the same rule.
+    more  IS A NUMBER MEANS width `plus` plus
+
+#EVAL (Box WITH width IS 10, plus IS 5)'s total
+#EVAL (Box WITH width IS 10, plus IS 5)'s more
+
+-- == A rule named like a sibling, applied to a number ==
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+double n MEANS n * 2
+
+DECLARE Crate HAS
+    double IS A NUMBER
+    -- The rule double, applied to 3.
+    quad   IS A NUMBER MEANS double 3
+    -- The field, read as a value.
+    half   IS A NUMBER MEANS double / 2
+
+#EVAL (Crate WITH double IS 10)'s quad
+#EVAL (Crate WITH double IS 10)'s half
