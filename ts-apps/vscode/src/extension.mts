@@ -1038,6 +1038,22 @@ export async function activate(context: ExtensionContext) {
     })
   )
 
+  // "L4 Tools" in the status bar opens the same sidebar. The lowest
+  // priority puts it last on the right, just left of the notification bell.
+  const statusBarButton = vscode.window.createStatusBarItem(
+    'l4.tools',
+    vscode.StatusBarAlignment.Right,
+    Number.MIN_SAFE_INTEGER
+  )
+  statusBarButton.name = 'L4 Tools'
+  statusBarButton.text = '$(l4-logo) L4 Tools'
+  statusBarButton.tooltip = 'Open L4 Tools'
+  // Without it, screen readers also read out the icon's name.
+  statusBarButton.accessibilityInformation = { label: 'L4 Tools' }
+  statusBarButton.command = 'l4.openSidebar'
+  statusBarButton.show()
+  context.subscriptions.push(statusBarButton)
+
   // Gear icon in the L4 sidebar title bar → this extension's settings.
   context.subscriptions.push(
     vscode.commands.registerCommand('l4.openExtensionSettings', () => {

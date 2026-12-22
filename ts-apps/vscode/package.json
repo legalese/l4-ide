@@ -44,6 +44,15 @@
   },
   "activationEvents": [],
   "contributes": {
+    "icons": {
+      "l4-logo": {
+        "description": "L4 logo",
+        "default": {
+          "fontPath": "static/l4-icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -55,7 +64,7 @@
       "secondarySidebar": [
         {
           "id": "l4-sidebar",
-          "title": "L4",
+          "title": "L4 Tools",
           "icon": "static/l4-sidebar-icon.svg"
         }
       ]
@@ -71,7 +80,7 @@
       "l4-sidebar": [
         {
           "id": "l4.deployView",
-          "name": "L4",
+          "name": "L4 Tools",
           "type": "webview"
         }
       ]
@@ -310,7 +319,7 @@
       },
       {
         "command": "l4.openSidebar",
-        "title": "Open L4 Sidebar",
+        "title": "Open L4 Tools",
         "icon": "static/l4-editor-icon.svg"
       },
       {
