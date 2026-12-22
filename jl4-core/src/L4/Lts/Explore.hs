@@ -2342,6 +2342,13 @@ expand ex node = do
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
+      -- Two uses of one rule render to one LiveNorm (one place in the source, one
+      -- bearer as written), so the obligation of the n-th candidate that renders to
+      -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
+      -- the second party the first party's acts (legalese/l4-ide#1170)
+      rawFor i live =
+        let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
+        in listToMaybe (drop before [ r | (l, r) <- lives, l == live ])
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2426,7 +2433,7 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case lookup live lives of
+    ActBy live -> case rawFor i live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
       Just (raw, _) -> do
         mparty <- partyOf raw

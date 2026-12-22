@@ -1523,6 +1523,45 @@ rollSrc = Text.unlines
   , "`the tender` MEANS `watch` (LIST p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, buyer)"
   ]
 
+-- | One rule used for two parties in one RAND (#1170).
+twicePartiesSrc :: Text.Text
+twicePartiesSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob"
+  , "DECLARE Act IS ONE OF deliver"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery by` who MEANS PARTY who MUST deliver WITHIN 10"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver` MEANS `delivery by` alice RAND `delivery by` bob"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver bob first` MEANS `delivery by` bob RAND `delivery by` alice"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver written out` MEANS"
+  , "  (PARTY alice MUST deliver WITHIN 10) RAND (PARTY bob MUST deliver WITHIN 10)"
+  ]
+
+-- | The same, with a window that opens later (#1170).
+twiceWindowSrc :: Text.Text
+twiceWindowSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob"
+  , "DECLARE Act IS ONE OF deliver"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery by` who MEANS PARTY who MUST deliver AFTER 5 WITHIN 10"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver` MEANS `delivery by` alice RAND `delivery by` bob"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver written out` MEANS"
+  , "  (PARTY alice MUST deliver AFTER 5 WITHIN 10) RAND (PARTY bob MUST deliver AFTER 5 WITHIN 10)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2672,6 +2711,26 @@ spec = describe "l4 explore" do
         (g, _) <- checkSrc src "the tender" defaultExploreOptions Nothing [ask Always "the importer is never appointed"]
         wrong <- walksThatDisagree src g 3
         wrong `shouldBe` []
+  describe "13. wrong answers of the same kind that #1165 did not reach (#1167 to #1170)" do
+    it "a rule used for two parties draws both parties' acts from the outset (#1170)" do
+      g <- exploreSrc twicePartiesSrc "both deliver" defaultExploreOptions []
+      let fromOutset = [ t.tnLabel | t <- g.gTransitions, t.tnFrom == 0 ]
+      fromOutset `shouldSatisfy` any ("PARTY alice DOES deliver" `Text.isInfixOf`)
+      fromOutset `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+    it "the same with the parties the other way round, and with a window (#1170)" do
+      g <- exploreSrc twicePartiesSrc "both deliver bob first" defaultExploreOptions []
+      let fromOutset = [ t.tnLabel | t <- g.gTransitions, t.tnFrom == 0 ]
+      fromOutset `shouldSatisfy` any ("PARTY alice DOES deliver" `Text.isInfixOf`)
+      fromOutset `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+      w <- exploreSrc twiceWindowSrc "both deliver" defaultExploreOptions []
+      [ t.tnLabel | t <- w.gTransitions, t.tnFrom == 0 ] `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+    it "a rule used for two parties explores as many states and transitions as the two obligations written out (#1170)" do
+      used <- exploreSrc twicePartiesSrc "both deliver" defaultExploreOptions []
+      written <- exploreSrc twicePartiesSrc "both deliver written out" defaultExploreOptions []
+      counts used `shouldBe` counts written
+      w1 <- exploreSrc twiceWindowSrc "both deliver" defaultExploreOptions []
+      w2 <- exploreSrc twiceWindowSrc "both deliver written out" defaultExploreOptions []
+      counts w1 `shouldBe` counts w2
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
