@@ -316,6 +316,16 @@ spec = describe "a #TRACE whose event is many windows late" $ do
       Text.count "MUST confirm" out `shouldBe` 1
       Text.count "MUST report" out `shouldBe` 0
 
+    -- the same, with one name declared as another: two thunks stand between the
+    -- compound and the rule's call
+    it "leaves one confirmation after a report 12 months late, an operand named in a WHERE by a second name" $ do
+      let src = Text.replace "    r MEANS `monthly report`" "    r MEANS s\n    s MEANS `monthly report`" $
+            periodContractNamed False ["PARTY Contractor DOES report AT 390"]
+      Text.count "r MEANS s\n" src `shouldBe` 2
+      out <- evalBounded src
+      out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+      Text.count "MUST confirm" out `shouldBe` 1
+
     -- the same, with the names declared by a LET in front of the compound
     it "leaves one confirmation after a report 12 months late, the operands named in a LET" $ do
       out <- evalBounded (periodContractNamed True ["PARTY Contractor DOES report AT 390"])
@@ -761,6 +771,23 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     -- performed in time: FULFILLED, three times; paid late: one breach each
     Text.count "\"FULFILLED\"" out `shouldBe` 3
     Text.count "DEONTIC BREACHED" out `shouldBe` 3
+
+  -- Every call of a function asks whether it is the operand of a RAND or ROR
+  -- ('L4.EvaluateLazy.Machine.awaitsOperand'), so the question may not cost more
+  -- the deeper the stack is. Each call below leaves the frame of @rest@ on the
+  -- stack; looking through all of them at each call took over 45 s at half this
+  -- depth. That allocated nothing, so only the time limit shows it.
+  it "evaluates a recursion 200,000 calls deep that names its result in a WHERE, with no contract" $ do
+    out <- evalWithin $ Text.unlines
+      [ "GIVEN n IS A NUMBER"
+      , "GIVETH A NUMBER"
+      , "`count down` n MEANS IF n AT MOST 0 THEN 7 ELSE rest"
+      , "  WHERE rest MEANS `count down` (n - 1)"
+      , ""
+      , "#EVAL `count down` 200000"
+      ]
+    out `shouldSatisfy` Text.isInfixOf "\"success\":true"
+    out `shouldSatisfy` Text.isInfixOf "\"7\""
 
   -- Which copy of a repeated object a residual keeps is part of what a user
   -- reads: a RAND keeps the first and a ROR the last, so @(a ROR b) ROR (c ROR a)@

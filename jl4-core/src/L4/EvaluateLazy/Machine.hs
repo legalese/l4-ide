@@ -144,7 +144,7 @@ data Frame =
   | TernaryBuiltin1 TernaryBuiltinFun Reference Reference  -- evaluating 1st arg, has refs to 2nd and 3rd
   | TernaryBuiltin2 TernaryBuiltinFun WHNF Reference       -- has 1st arg value, evaluating 2nd, has ref to 3rd
   | TernaryBuiltin3 TernaryBuiltinFun WHNF WHNF            -- has 1st and 2nd arg values, evaluating 3rd
-  | UpdateThunk Reference
+  | UpdateThunk !Bool Reference -- whether the thunk is a RAND or ROR operand ('awaitsOperand'), the thunk
   | ContractFrame ContractFrame
   | ConcatFrame [WHNF] {- -} [Expr Resolved] Environment -- accumulated values, remaining exprs, env
   | AsStringFrame -- AsString frame
@@ -281,7 +281,7 @@ raiseException e = do
 -- temporal context and the acting party, and lists every frame (unstable only).
 unwindThunk :: Frame -> Eval ()
 unwindThunk = \ case
-  UpdateThunk rf -> pokeThunk rf \tid -> \ case
+  UpdateThunk _ rf -> pokeThunk rf \tid -> \ case
     Unevaluated tids e env -> (Unevaluated (Set.delete tid tids) e env, ())
     thunk                  -> (thunk, ())
   _ -> pure ()
@@ -2199,7 +2199,7 @@ backward val = withPoppedFrame $ \ case
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
-  Just (UpdateThunk rf) -> do
+  Just (UpdateThunk _ rf) -> do
     updateThunkToWHNF rf val
     continueBackward val
   Just (ContractFrame (RBinOp1 frame)) -> do
@@ -2638,17 +2638,33 @@ keyOperandArguments rs = do
   when useMemo do
     stackRef <- asks (.stack)
     s <- liftIO (readIORef stackRef)
-    case dropWhile isUpdateThunk s.frames of
-      ContractFrame (ROperand _) : _ -> do
-        memoR <- asks (.contractMemo)
-        unless (null rs) $ liftIO do
-          traverse_ (referenceKey memoR) rs
-          atomicModifyIORef' memoR \ m -> (m { primedArgs = rs }, ())
-      _ -> pure ()
-  where
-    isUpdateThunk = \ case
-      UpdateThunk _ -> True
-      _ -> False
+    when (awaitsOperand s.frames && not (null rs)) do
+      memoR <- asks (.contractMemo)
+      liftIO do
+        traverse_ (referenceKey memoR) rs
+        atomicModifyIORef' memoR \ m -> (m { primedArgs = rs }, ())
+
+-- | Whether what is being evaluated is the operand of a RAND or ROR: the top
+-- frame is 'ROperand', or there are only 'UpdateThunk' frames above it.
+--
+-- This is asked at every call of a function, in a contract or not, so it reads
+-- the top frame only: an 'UpdateThunk' frame holds the answer for the frames
+-- below it, which do not change while it is on the stack. Looking through the
+-- 'UpdateThunk' frames here instead made a recursion that names its own result,
+-- @f n MEANS IF n AT MOST 0 THEN 0 ELSE rest WHERE rest MEANS f (n - 1)@, take
+-- the square of its depth: each call leaves one such frame.
+awaitsOperand :: [Frame] -> Bool
+awaitsOperand = \ case
+  ContractFrame (ROperand _) : _ -> True
+  UpdateThunk operand _ : _ -> operand
+  _ -> False
+
+-- | Push the frame that updates a thunk with what it evaluates to.
+pushUpdateThunk :: Reference -> Eval ()
+pushUpdateThunk rf = do
+  stackRef <- asks (.stack)
+  s <- liftIO (readIORef stackRef)
+  pushFrame (UpdateThunk (awaitsOperand s.frames) rf)
 
 -- | Record an operand's result in the memo under its key, if it has one, and
 -- return the result evaluated, so that an application answered from the memo
@@ -4041,7 +4057,7 @@ evalRef rf = do
           (thunk, whnfConfig val)
         thunk@(Unevaluated tids e env)
           | tid `Set.member` tids ->  (thunk, userException (BlackholeForced e))
-          | otherwise -> (Unevaluated (Set.insert tid tids) e env, pushFrame (UpdateThunk rf) *> continueExpr env e)
+          | otherwise -> (Unevaluated (Set.insert tid tids) e env, pushUpdateThunk rf *> continueExpr env e)
   where
     whnfConfig :: WHNF -> Machine Config
     whnfConfig val =
