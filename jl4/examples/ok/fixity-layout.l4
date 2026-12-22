@@ -130,3 +130,14 @@ DECIDE `longer first line, declared` IS
 #ASSERT `three lines, declared` EQUALS `three lines, built in`
 #ASSERT `two chains, declared` EQUALS `two chains, built in`
 #ASSERT `longer first line, declared` EQUALS `longer first line, built in`
+
+-- Operators of one priority that associate in different directions clash
+-- on one line (not-ok/tc/fixity-clash-mixed-assoc.l4). Over two lines in
+-- different columns, the layout says which takes the input between them,
+-- as it does for the built-in operators, so they do not clash:
+-- (10 - 2) - 3 = 5.
+DECIDE `mixed directions over lines` IS
+  10 SUB 2
+  RSUB 3
+
+#EVAL `mixed directions over lines`

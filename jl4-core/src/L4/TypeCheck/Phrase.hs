@@ -37,6 +37,13 @@
 -- @\@infix@) neither group nor exclude: the reading is kept, and its clash
 -- is for the checker to report ('readingClashes').
 --
+-- Over lines, the layout groups such a chain first, as it groups a chain
+-- of the built-in operators ('layoutDecides'): when the input before the
+-- earlier of two operators and the input after the later one start on
+-- different lines, and the operators are in different columns, the one
+-- written further right takes the input between them, whatever their
+-- priorities, and they do not clash.
+--
 -- Of the readings, those that use the most names as words are kept: a name
 -- spelled like a word of a rule in scope is that word wherever the rule can
 -- use it, unless a binding nearer than the rule has that name ('wordOf').
@@ -76,6 +83,9 @@ data PhraseItem = MkPhraseItem
     -- ^ Can the item be applied to the items after it: is it the name of a
     -- function, or of something whose type is not yet known, or of nothing
     -- in scope (so that it is reported as such), and not only a word?
+  , startsAt :: Maybe (Int, Int)
+    -- ^ The line and column the item starts at, when it has a place in the
+    -- source: the layout of a chain of operators groups it ('layoutDecides').
   }
   deriving stock (Eq, Show)
 
@@ -162,6 +172,10 @@ readPhrase rules items =
              ]
 
     applies k = maybe False (.applies) (Map.lookup k itemAt)
+    posOf k = (.startsAt) =<< Map.lookup k itemAt
+    -- Does the phrase go on over more than one line? On one, the layout
+    -- decides nothing ('admits').
+    overLines = length (nubOrd [ l | Just (l, _) <- map (.startsAt) items ]) > 1
     standsAlone k = maybe False (.standsAlone) (Map.lookup k itemAt)
 
     isWordOf r w k = case Map.lookup k itemAt of
@@ -187,7 +201,7 @@ readPhrase rules items =
       | (r, rule) <- Map.toList ruleAt
       , shaped r
       , (score, ws, ins) <- match r rule.pattern True i j
-      , admits ruleAt r ins
+      , if overLines then admitsOverLines ruleAt posOf r i ws ins else admits ruleAt r ins
       ]
 
     -- The declared fixity of the rule a reading calls at its top, if any.
@@ -242,11 +256,11 @@ fixityAtTop ruleAt = \ case
   Called r _ _ -> (.declaredFixity) =<< Map.lookup r ruleAt
   _ -> Nothing
 
--- | Does the fixity of a rule admit the inputs of a call of it? Only a
--- binary infix rule with a declared fixity can refuse: an input that calls
--- another such rule at its top must bind tighter, or as tight and associate
--- towards that input. Equal priorities whose directions do not agree are
--- admitted, as a clash ('readingClashes').
+-- | Does the fixity of a rule admit the inputs of a call of it, in a phrase
+-- on one line? Only a binary infix rule with a declared fixity can refuse:
+-- an input that calls another such rule at its top must bind tighter, or as
+-- tight and associate towards that input. Equal priorities whose directions
+-- do not agree are admitted, as a clash ('readingClashes').
 admits :: Map Int PhraseRule -> Int -> [Reading] -> Bool
 admits ruleAt r ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ins) of
   (Just outer, [lhs, rhs]) -> side outer FixityLeft lhs && side outer FixityRight rhs
@@ -259,26 +273,109 @@ admits ruleAt r ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ins) of
         | dir == dir', dir /= FixityNone -> dir == towards
         | otherwise -> True
 
+-- | 'admits', in a phrase over lines, for a call that starts at the item at
+-- @i@. As the built-in operators are grouped ('L4.Parser.combine'), each
+-- operator is weighed against every operator it would be grouped with first
+-- ('takes'), so that the layout can decide: it must not take the last input
+-- of any call down the right-hand side of its first input, and every call
+-- down the left-hand side of its last input must take its first input from
+-- it. Where the layout decides nothing, this comes to what 'admits' does
+-- wherever priorities and directions agree.
+admitsOverLines :: Map Int PhraseRule -> (Int -> Maybe (Int, Int)) -> Int -> Int -> [Int] -> [Reading] -> Bool
+admitsOverLines ruleAt posOf r i ws ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ws, ins) of
+  (Just outer, [w], [lhs, rhs]) ->
+    and [ takes posOf (s, inner, w') (outer, w, w + 1) /= LaterTakes
+        | (s, inner, w') <- rightSide i lhs ]
+      && and [ takes posOf (i, outer, w) (inner, w', w' + 1) /= EarlierTakes
+             | (inner, w') <- leftSide rhs ]
+  _ -> True
+  where
+    -- The calls down the right-hand side of a reading that starts at @s@,
+    -- each with where its first input starts, its fixity and its word. An
+    -- input after a word starts at the item after it.
+    rightSide s rd = case operatorCall ruleAt rd of
+      Just (_, f, w', b) -> (s, f, w') : rightSide (w' + 1) b
+      Nothing -> []
+    -- The calls down the left-hand side, each with its fixity and its word.
+    leftSide rd = case operatorCall ruleAt rd of
+      Just (a, f, w', _) -> (f, w') : leftSide a
+      Nothing -> []
+
+-- | A call of a binary infix rule with a declared fixity: its first input,
+-- fixity, word and last input.
+operatorCall :: Map Int PhraseRule -> Reading -> Maybe (Reading, (Int, FixityDirection), Int, Reading)
+operatorCall ruleAt = \ case
+  Called r [w] [a, b] | Just f <- (.declaredFixity) =<< Map.lookup r ruleAt -> Just (a, f, w, b)
+  _ -> Nothing
+
+-- | Which of two operators in a row takes the input between them.
+data Taker = EarlierTakes | LaterTakes | Clash
+  deriving stock (Eq, Show)
+
+-- | Which of two operators in a row takes the input between them: the
+-- earlier, with where the input before it starts, its fixity and its word,
+-- and the later, with its fixity, its word and where the input after it
+-- starts. The layout decides first ('layoutDecides'), then priority, then
+-- direction; equal priorities whose directions do not agree clash.
+takes :: (Int -> Maybe (Int, Int)) -> (Int, (Int, FixityDirection), Int) -> ((Int, FixityDirection), Int, Int) -> Taker
+takes posOf (before, (prioE, dirE), earlier) ((prioL, dirL), later, after) =
+  case layoutDecides posOf before earlier later after of
+    Just True -> LaterTakes
+    Just False -> EarlierTakes
+    Nothing
+      | prioL > prioE -> LaterTakes
+      | prioL < prioE -> EarlierTakes
+      | dirE == dirL, dirE == FixityLeft -> EarlierTakes
+      | dirE == dirL, dirE == FixityRight -> LaterTakes
+      | otherwise -> Clash
+
+-- | Which of two operators in a row takes the input between them, when the
+-- layout says, as it says for the built-in operators ('L4.Parser.combine'):
+-- @Just True@ when the later one does. The layout says when the input before
+-- the earlier operator and the input after the later one start on
+-- different lines, and the two operators are in different columns: the one
+-- written further right takes it. Otherwise the operators' fixity decides.
+-- The arguments are places of items: where the input before the earlier
+-- operator starts, the earlier operator's word, the later one's, and where
+-- the input after it starts.
+layoutDecides :: (Int -> Maybe (Int, Int)) -> Int -> Int -> Int -> Int -> Maybe Bool
+layoutDecides posOf before earlier later after = do
+  (lineBefore, _) <- posOf before
+  (lineAfter, _) <- posOf after
+  (_, columnEarlier) <- posOf earlier
+  (_, columnLater) <- posOf later
+  guard (lineBefore /= lineAfter && columnEarlier /= columnLater)
+  pure (columnLater > columnEarlier)
+
+-- | The place of the first item a reading uses.
+firstItem :: Reading -> Int
+firstItem = minimum . readingItems
+
 -- | Each clash of fixity in a reading: the rules (by their place in the
 -- list) of the two calls whose equal priorities do not agree on a
--- direction, the one written first first.
-readingClashes :: [PhraseRule] -> Reading -> [(Int, Int)]
-readingClashes rules = go
+-- direction, the one written first first. Two calls whose layout says
+-- which takes the input between them do not clash ('layoutDecides').
+readingClashes :: [PhraseRule] -> [PhraseItem] -> Reading -> [(Int, Int)]
+readingClashes rules items = go
   where
     ruleAt = Map.fromList (zip [0 ..] rules)
+    posOf k = (.startsAt) =<< listToMaybe (drop k items)
     go = \ case
       AsItem _ -> []
       Applied _ _ -> []
       InfixName {} -> []
-      Called r _ ins -> here r ins <> concatMap go ins
-    here r ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ins) of
-      (Just (prio, dir), [lhs, rhs]) ->
-        [ (r', r) | Called r' _ _ <- [lhs], clash (prio, dir) lhs ]
-          <> [ (r, r') | Called r' _ _ <- [rhs], clash (prio, dir) rhs ]
-      _ -> []
-    clash (prio, dir) input = case fixityAtTop ruleAt input of
-      Just (prio', dir') -> prio' == prio && not (dir == dir' && dir /= FixityNone)
-      Nothing -> False
+      Called r ws ins -> here r ws ins <> concatMap go ins
+    here r ws ins = case operatorCall ruleAt (Called r ws ins) of
+      Just (lhs, outer, w, rhs) ->
+        [ (r', r)
+        | Called r' _ _ <- [lhs], Just (a, inner, w', _) <- [operatorCall ruleAt lhs]
+        , takes posOf (firstItem a, inner, w') (outer, w, firstItem rhs) == Clash
+        ]
+          <> [ (r, r')
+             | Called r' _ _ <- [rhs], Just (_, inner, w', b) <- [operatorCall ruleAt rhs]
+             , takes posOf (firstItem lhs, outer, w) (inner, w', firstItem b) == Clash
+             ]
+      Nothing -> []
 
 data Shape = PostfixShape | PrefixShape | InfixShape
   deriving stock (Eq, Show)

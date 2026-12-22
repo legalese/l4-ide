@@ -5386,14 +5386,14 @@ data PhraseOutcome
 -- phrase argument without checking it ('approxArgHeads').
 phraseOutcome :: CheckEnv -> Anno -> [Expr Name] -> PhraseOutcome
 phraseOutcome env ann items =
-  case readPhrase phraseRules (map itemOf items) of
+  case readPhrase phraseRules phraseItems of
     OneReading r
-      | clash : _ <- readingClashes phraseRules r -> PhraseUnreadable (clashError clash)
+      | clash : _ <- readingClashes phraseRules phraseItems r -> PhraseUnreadable (clashError clash)
       | otherwise -> PhraseReads (top (build r)) (fieldsReadIn r) (percentChanges r)
     Ambiguous r1 r2
       | conflict : _ <- conflictsIn [r1, r2] -> PhraseUnreadable conflict
-      | clash : _ <- readingClashes phraseRules r1
-      , _ : _ <- readingClashes phraseRules r2 -> PhraseUnreadable (clashError clash)
+      | clash : _ <- readingClashes phraseRules phraseItems r1
+      , _ : _ <- readingClashes phraseRules phraseItems r2 -> PhraseUnreadable (clashError clash)
       | otherwise -> PhraseUnreadable (AmbiguousPhrase (render r1) (render r2))
     NoReading
       | null wordedRules, Just _ <- phraseName =<< listToMaybe items ->
@@ -5481,16 +5481,24 @@ phraseOutcome env ann items =
     wordedRules :: [RawName]
     wordedRules = [ canon | (canon, _, _) <- rulesWithWordsHere ]
 
+    phraseItems :: [PhraseItem]
+    phraseItems = map itemOf items
+
     itemOf :: Expr Name -> PhraseItem
     itemOf e = case phraseName e of
       Nothing -> MkPhraseItem
-        { spelling = Nothing, standsAlone = True, wordOf = Set.empty, applies = False }
+        { spelling = Nothing, standsAlone = True, wordOf = Set.empty, applies = False, startsAt = startOf e }
       Just m -> let sp = rawName m in MkPhraseItem
         { spelling = Just sp
         , standsAlone = isJust (openingOf e) || not (onlyAWord sp)
         , wordOf = wordOf sp
         , applies = applies sp && not (onlyAWord sp)
+        , startsAt = startOf e
         }
+
+    -- Where an item starts, for the layout of a chain of operators.
+    startOf :: Expr Name -> Maybe (Int, Int)
+    startOf e = (\ r -> (r.start.line, r.start.column)) <$> rangeOf e
 
     -- The opened field a name in the phrase is, where it is read as a value
     -- ('L4.Desugar.openFields'). As a function applied to the items after
