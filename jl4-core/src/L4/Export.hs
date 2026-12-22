@@ -1069,12 +1069,11 @@ prettyExportError = \case
   placeholderAdvice n =
     quoted n <> " stands for a value of any type, so it is a placeholder and not an input. Define "
       <> quoted n <> " with REFUSE instead of assuming it."
-  -- What the first clause of the advice says, and it is true of each way that
-  -- an ASSUME is reached: only through another rule; by the body and through
-  -- another rule; and by the body, from an imported file. A request gives the
-  -- inputs to the body of the exported rule, which reads only the ASSUMEs of
-  -- its own file.
-  assumeSupply = "An @export supplies an ASSUME only from its own file, and only where its own body reads it"
+  -- What the advice says first, and it is true of an ASSUME that an imported
+  -- module declares however the exported rule reaches it: by its body, through
+  -- another rule, or both. A request gives values to the ASSUMEs of the exported
+  -- rule's own file, wherever a rule of the file reads one, and to no others.
+  assumeSupply = "An @export supplies an ASSUME only from its own file"
   siteText = \case
     ExportInput n -> "input " <> quoted n
     ExportAssumedInput n -> "input " <> quoted n

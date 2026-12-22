@@ -2443,7 +2443,7 @@ GIVETH A BOOLEAN
 
 ```
 `scaled again` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
-An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN.
+An @export supplies an ASSUME only from its own file. Pass `rate` in as a GIVEN.
 ```
 
 When the `ASSUME` is further away, the first line names the functions in order: "through `middle`, then `inner`".
@@ -2497,7 +2497,7 @@ For an `ASSUME` that is a function, whether its type is `FUNCTION FROM â€¦ TO â€
 
 ```
 `apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
-An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+An @export supplies an ASSUME only from its own file; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
 ```
 
 A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
