@@ -77,7 +77,7 @@ module L4.Cli.Explore
   , importedModules
   ) where
 
-import Base (catMaybes, for, for_, isJust, unless, when)
+import Base (catMaybes, for, for_, isJust, isNothing, unless, when)
 import Control.Exception (IOException, SomeAsyncException (..), SomeException, displayException, evaluate, fromException, throwIO, try)
 import Control.Monad (foldM)
 import Data.Char (isDigit)
@@ -86,6 +86,7 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.List as List
@@ -102,6 +103,7 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (NormalizedUri, normalizedFilePathToUri)
 
 import L4.Lts.Explore
+import L4.Lts.Explore.By (ByGoal (..), ByResult (..), byGraph, byJson, byLines, byNamesNoAct, byUnsettled)
 import L4.Lts.Explore.Check
 import L4.Lts.Explore.Emit
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), skipLedgerDisplay)
@@ -138,6 +140,10 @@ data ExploreCliOptions = ExploreCliOptions
   , exDot       :: Bool
   , exEmit      :: Maybe FilePath
   , exFair      :: [Text.Text]
+  , exBy        :: Maybe Text.Text
+    -- ^ @--by NAME@: say what this party can bring about
+  , exGoal      :: Maybe Text.Text
+    -- ^ @--goal@, with @--by@: @unblamed@, @fulfilled@, or a boolean decision of the module
   , exFixedNow  :: FixedNowOpt
   , exLimits    :: EvalLimits
   , exTargets   :: [Text.Text]
@@ -265,6 +271,16 @@ exploreOptionsParser targets = ExploreCliOptions
         <> metavar "NAME"
         <> help "With --emit: give weak fairness, in the TLA+ and NuSMV models, to every act of this actor that moves (a party, an act's constructor, or the first words of a constructor's name, as Alice in `Alice buys dinner`). No other act is fair; repeatable"
         ))
+  <*> optional (strOption
+        ( long "by"
+        <> metavar "NAME"
+        <> help "Say what this party can bring about on the graph drawn: UNILATERAL (it can make sure, whatever the others do), NEEDS COOPERATION, OUT OF REACH, or unknown where the graph leaves out a state the answer turns on. The party's acts are matched as --fair matches them, and the output says which it took. The others move first, then the party acts or lets the earliest deadline pass"
+        ))
+  <*> optional (strOption
+        ( long "goal"
+        <> metavar "P"
+        <> help "With --by: unblamed (the default, assumed: never named by a breach's verdict), fulfilled (nobody is ever in breach), or a boolean decision P of the module: the party reaches it, or there is a breach and the verdict does not name the party"
+        ))
   <*> fixedNowParser
   <*> evalLimitsParser
   -- the flags exist only where there is a target to choose, so that the
@@ -333,6 +349,9 @@ exploreCmd targets opts = do
   when (opts.exJson && opts.exDot) do
     hPutStrLn stderr "--json and --dot are two renderings of one graph: choose one"
     exitWith (ExitFailure 1)
+  when (isNothing opts.exBy && isJust opts.exGoal) do
+    hPutStrLn stderr "--goal says what --by NAME is after, so it needs --by NAME"
+    exitWith (ExitFailure 1)
   case opts.exEmit of
     Nothing | not (null opts.exFair) -> do
       hPutStrLn stderr "--fair says which acts the emitted models assume fair, so it needs --emit DIR"
@@ -399,9 +418,18 @@ exploreWith selected opts evalConfig = do
           hPutStrLn stderr ("--" <> Text.unpack (kindWord rq.rqKind) <> " " <> Text.unpack rq.rqName <> ": " <> Text.unpack why)
           exitWith (ExitFailure 1)
         Right p -> pure p
+      -- --goal P, where P is not one of the two words, is a boolean decision of the module
+      goalProp <- case opts.exGoal of
+        Just p | p `notElem` ["unblamed", "fulfilled"] ->
+          case resolveProperty rig.rigEntityInfo (rig.rigModule : imported) (MkRequest Reachable p Nothing) of
+            Left why -> do
+              hPutStrLn stderr ("--goal " <> Text.unpack p <> ": " <> Text.unpack why)
+              exitWith (ExitFailure 1)
+            Right pr -> pure (Just pr)
+        _ -> pure Nothing
       -- an input named for a cell nothing writes is empty in every state,
       -- as a misspelt one would be: refused, unless the cell is named (§4.1, A)
-      case unwrittenInputs opts.exUnwritten props of
+      case unwrittenInputs opts.exUnwritten (props <> catMaybes [goalProp]) of
         [] -> pure ()
         bad -> do
           for_ bad \ (request, cell) -> hPutStrLn stderr
@@ -421,7 +449,7 @@ exploreWith selected opts evalConfig = do
       unless (maybe True (> 0) opts.exGrid) do
         hPutStrLn stderr "--grid N: N must be a positive number"
         exitWith (ExitFailure 1)
-      let sites = keepCells ([ (c, True) | c <- opts.exKeep ] <> [ (c, False) | c <- opts.exKeepLatest ] <> propertyCells props <> emitCells)
+      let sites = keepCells ([ (c, True) | c <- opts.exKeep ] <> [ (c, False) | c <- opts.exKeepLatest ] <> propertyCells (props <> catMaybes [goalProp]) <> emitCells)
                     (readSitesOf rig.rigModule imported)
           options = defaultExploreOptions
             { eoMaxDepth = opts.exMaxDepth
@@ -444,6 +472,25 @@ exploreWith selected opts evalConfig = do
           original <- TIO.readFile opts.exFile
           (rs, labels) <- checkGraph options rig (Just (sourceReplay (skipLedgerDisplay evalConfig) opts.exFile original)) g props
           pure (g, rs, labels)
+      -- what the party can bring about, on each graph
+      bys <- for checked \ (g, _, _) -> case opts.exBy of
+        Nothing -> pure Nothing
+        Just name -> do
+          goal <- case (opts.exGoal, goalProp) of
+            (Just "fulfilled", _) -> pure (Just GoalFulfilled)
+            (Just "unblamed", _) -> pure (Just GoalUnblamed)
+            (Just p, Just pr) -> do
+              ls <- labelGraph rig [pr] g
+              pure (Just (GoalProp p (Map.findWithDefault Map.empty pr.prDecision.dcName ls)))
+            _ -> pure Nothing
+          pure (Just (byGraph name goal g))
+      -- a name that takes no act of any graph is a typo, and would otherwise
+      -- read as a party that can do nothing
+      case opts.exBy of
+        Just name | byNamesNoAct (catMaybes bys) -> do
+          hPutStrLn stderr ("--by " <> Text.unpack name <> ": names no party, no act's constructor, and no first words of a constructor's name, of any act in the graph explored")
+          exitWith (ExitFailure 1)
+        _ -> pure ()
       -- a --fair that names no act is a typo, and a typo here would leave
       -- the agent unfair without a word
       case [ n | n <- opts.exFair, not (any (\ (g, _, _) -> fairMatches g n) checked) ] of
@@ -454,10 +501,12 @@ exploreWith selected opts evalConfig = do
           exitWith (ExitFailure 1)
       if opts.exJson
         then BL.putStrLn (AesonPretty.encodePretty' jsonConfig (Aeson.toJSON
-               [ if null props then graphJson g else checksJson g rs labels (graphJson g) | (g, rs, labels) <- checked ]))
+               [ withBy mb (if null props then graphJson g else checksJson g rs labels (graphJson g)) | ((g, rs, labels), mb) <- zip checked bys ]))
         else if opts.exDot
           then TIO.putStr (Text.intercalate "\n" (map graphDot graphs))
-          else TIO.putStr (Text.intercalate "\n" [ if null props then renderGraph g else checkedText g rs | (g, rs, _) <- checked ])
+          else TIO.putStr (Text.intercalate "\n"
+                 [ (if null props then renderGraph g else checkedText g rs) <> maybe "" (Text.unlines . ("" :) . byLines) mb
+                 | ((g, rs, _), mb) <- zip checked bys ])
       -- JSON and DOT carry the coverage inside them; the line goes to
       -- stderr as well, so a run piped into a checker still says, where a
       -- person will see it, how much it covered, and what the checks found
@@ -466,8 +515,11 @@ exploreWith selected opts evalConfig = do
           unless (null rs) $ TIO.hPutStrLn stderr (checksSummary rs)
           TIO.hPutStrLn stderr (coverageLine g.gCoverage)
       emitted <- maybe (pure True) (\ dir -> emitAll selected dir opts props checked) opts.exEmit
+      let base = statusOf (length graphs < length starts) [ (g.gCoverage, map (.crVerdict) rs) | (g, rs, _) <- checked ]
+          -- the party's answer at an outset is not settled: exit 5, as an unknown verdict does
+          unsettled = any (maybe False byUnsettled) bys
       exitWith if emitted
-        then statusOf (length graphs < length starts) [ (g.gCoverage, map (.crVerdict) rs) | (g, rs, _) <- checked ]
+        then (if base == ExitSuccess && unsettled then ExitFailure 5 else base)
         else ExitFailure 1
 
 -- | The extension targets this run writes the files of, each with its options.
@@ -643,6 +695,12 @@ requestsOf = go
       FlagProperty k p : rest -> (MkRequest k p Nothing :) <$> go rest
       FlagIfAlways q : _ -> Left ("--if-always " <> Text.unpack q <> ": it is the premise of an --eventually, and must come straight after one")
 
+
+-- | The graph's JSON with the party's answer under @by@, when one was asked for.
+withBy :: Maybe ByResult -> Aeson.Value -> Aeson.Value
+withBy mb v = case (mb, v) of
+  (Just r, Aeson.Object o) -> Aeson.Object (KeyMap.insert "by" (byJson r) o)
+  _ -> v
 
 -- | The exit status of the whole run (see the module header).
 statusOf :: Bool -> [(Coverage, [Verdict])] -> ExitCode
