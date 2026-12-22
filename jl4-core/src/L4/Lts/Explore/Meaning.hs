@@ -23,9 +23,11 @@
 -- What differs between positions for no reason is left out: the instants the
 -- evaluator binds (@THE ARMING@ and the like; the key drops the clock, see
 -- "L4.Lts.Explore"), and the numbers it gives the markers it makes during a
--- run. So is a name with nothing run-bound about it, so that whether the
--- replay happened to work out a party written as a top-level name makes no
--- difference.
+-- run. So is a top-level name that no other definition is spelled like, so
+-- that whether the replay happened to work out a party written as one makes
+-- no difference. A top-level name that another is spelled like (two sections
+-- each with a rule of one name) is listed by what it stands for, because the
+-- printed residual cannot tell the two apart.
 --
 -- Two positions with the same text stand for the same things, up to the depth
 -- 'depthLimit'. Deeper than that the text stops, and the names it stopped at
@@ -69,15 +71,16 @@ data Scope = MkScope
 -- | One part of a position.
 data Root
   = RootExpr !Environment !(Expr Resolved)
-    -- ^ an expression of the residual, as printed in the key (what the
-    -- replay worked out already read back into it), and the environment it
-    -- closed over
+    -- ^ an expression of the residual, as written (what the replay worked out
+    -- is in its environment and is not read back into it), and the
+    -- environment it closed over
   | RootEnv !Environment !Text
     -- ^ everything that can vary in the environment of a member waiting on a
     -- join, and where in the source the @EVERY@ it belongs to is written
   | RootValue !WHNF
-    -- ^ a value the key holds by its printed form: a ledger value or a kept
-    -- answer with no literal form
+    -- ^ a ledger value or a kept answer, held by what it is made of (a number
+    -- as the fraction it is, a constructor by its unique), which its printed
+    -- form may not say
   | RootText !Text
     -- ^ text the key holds as it is: what a breached position's pending
     -- obligation goes on to do, which the waiting line does not print
@@ -156,11 +159,11 @@ varies walk u =
   u.sort `notElem` ['b', 'l', 's']
     && (not (Set.member u walk.wkScope.scTopLevel) || Set.member u walk.wkScope.scRebound)
 
--- | Whether a name is a definition of the modules that another is spelled like:
--- the same in every position, but only the unique says which of the two it is.
--- A name that no other is spelled like is not listed, so that whether a party
--- is still an expression or has been worked out to a value, which prints alike,
--- does not make two states.
+-- | Whether a name is a top-level term of the modules that another is spelled
+-- like: the same in every position, but only the unique says which of the two
+-- it is. A name that no other is spelled like is not listed, so that whether a
+-- party is still an expression or has been worked out to a value, which prints
+-- alike, does not make two states.
 isAmbiguous :: Walk -> Unique -> Bool
 isAmbiguous walk u = Set.member u walk.wkScope.scAmbiguous && Set.member u walk.wkScope.scTopLevel
 

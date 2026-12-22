@@ -178,7 +178,9 @@ The two states print the same residual, so a graph can show two states that read
 
 The explorer compares what a name stands for by reading the expression the run has not yet worked out, and what that expression names in turn.
 It works nothing out to do this, because working a value out early could change what a later `RECALL` reads.
-The same is done for what a breached position still waits on, and for a ledger value or a rule's answer that cannot be written back as plain values (a function, say).
+The same is done for what a breached position still waits on: what each pending obligation goes on to do after it, and the guard its act is provided on, which the `[still waiting on: …]` line does not print.
+A ledger value or a rule's answer is held by what it is made of, and not by how it prints, so two numbers that differ by less than a double can tell apart are two states, and so are two constructors spelled alike.
+Two definitions spelled alike (a rule of one name in each of two sections, say) are told apart in the same way, and so are the answers the checker keeps for a property.
 A contract that waits for every member of a group ([`EVERY … ONCE ALL HAVE`](EVERY.md)) shows each member as waiting on `` HENCE `the join` ``, and not the line that follows the join, which can read anything the `EVERY` can read.
 For such a member the states also compare where the `EVERY` is written in the file, and every value the member holds that can differ.
 
