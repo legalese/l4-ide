@@ -118,7 +118,7 @@ import L4.TypeCheck.Unify
 import L4.TypeCheck.With as X
 import qualified L4.Utils.IntervalMap as IV
 import L4.Lexer (FixityDirection (..), fixityHerald)
-import L4.TypeCheck.Phrase (PhraseItem (..), PhraseReading (..), PhraseRule (..), Reading (..), readPhrase, readingItems)
+import L4.TypeCheck.Phrase (PhraseItem (..), PhraseReading (..), PhraseRule (..), Reading (..), readPhrase, readingClashes, readingItems)
 import qualified L4.Lexer as Lexer
 import qualified L4.ExactPrint as ExactPrint
 import L4.Mixfix (MixfixInfo(..), MixfixPatternToken(..), extractMixfixInfo, canonicalMixfixName, firstKeyword, givenParamNames, isBinaryInfixPattern)
@@ -5340,6 +5340,22 @@ data PhraseOutcome
 -- a function, when its type is not known yet, or when nothing in scope has it
 -- (so that applying it reports that).
 --
+-- A binary infix rule whose signatures all declare the same fixity
+-- (@\@infixl@, @\@infixr@, @\@infix@, 'applyFixityAnnotation') is grouped
+-- by it ('PhraseRule'): of two such operators in a row the one of higher
+-- priority takes the input between them, and of equal priority the
+-- direction decides. Operators of equal priority whose directions do not
+-- agree are reported as a clash ('FixityReassociationClash') when every
+-- reading kept has one, and an operator whose signatures declare different
+-- fixities, read two ways, as a conflict ('FixityConflict'). A rule whose
+-- signatures do not all declare a fixity is grouped by nothing, so an
+-- unbracketed chain of it is ambiguous, and so is a chain that it shares
+-- with operators that clash: a clash is never a reason to prefer a reading.
+-- No fixity is applied in a phrase that a rule other than a binary infix
+-- one, sharing a word with an operator that declares one, could also read
+-- ('fixityApplies'): the fixity of the operators must not take the phrase
+-- from that rule without a word said.
+--
 -- The reading is made into the calls it makes: an application of a name to
 -- items, a call of an infix name with the item before it first, or a call of
 -- a rule by its canonical name, @_ plus _@, with all the rule's words on that
@@ -5352,9 +5368,15 @@ data PhraseOutcome
 -- phrase argument without checking it ('approxArgHeads').
 phraseOutcome :: CheckEnv -> Anno -> [Expr Name] -> PhraseOutcome
 phraseOutcome env ann items =
-  case readPhrase [ rule | (_, rule, _) <- rules ] (map itemOf items) of
-    OneReading r -> PhraseReads (top (build r))
-    Ambiguous r1 r2 -> PhraseUnreadable (AmbiguousPhrase (render r1) (render r2))
+  case readPhrase phraseRules (map itemOf items) of
+    OneReading r
+      | clash : _ <- readingClashes phraseRules r -> PhraseUnreadable (clashError clash)
+      | otherwise -> PhraseReads (top (build r))
+    Ambiguous r1 r2
+      | conflict : _ <- conflictsIn [r1, r2] -> PhraseUnreadable conflict
+      | clash : _ <- readingClashes phraseRules r1
+      , _ : _ <- readingClashes phraseRules r2 -> PhraseUnreadable (clashError clash)
+      | otherwise -> PhraseUnreadable (AmbiguousPhrase (render r1) (render r2))
     NoReading
       | null wordedRules, Just _ <- phraseName =<< listToMaybe items ->
           PhraseReads (top (build (Applied 0 [1 .. length items - 1])))
@@ -5375,13 +5397,67 @@ phraseOutcome env ann items =
       , any (`Set.member` spellings) info.keywords
       ]
 
-    -- Those all of whose words are in it: the rules the phrase can call.
-    rules :: [(RawName, PhraseRule, [FunTypeSig])]
-    rules =
-      [ (canon, MkPhraseRule info.pattern, sigs)
+    -- Those all of whose words are in it: the rules the phrase can call,
+    -- with what their signatures declare about fixity.
+    callable :: [(RawName, MixfixInfo, [FunTypeSig], RuleFixity)]
+    callable =
+      [ (canon, info, sigs, ruleFixity sigs)
       | (canon, info, sigs) <- rulesWithWordsHere
       , all (`Set.member` spellings) info.keywords
       ]
+
+    -- Is fixity applied in this phrase? Not when a rule it can call that is
+    -- not a binary infix rule shares a word with one that declares a fixity:
+    -- the phrase may be a call of that rule, and no fixity says it is not.
+    fixityApplies :: Bool
+    fixityApplies = null
+      [ ()
+      | (_, other, _, _) <- callable
+      , not (isBinaryInfixPattern other)
+      , (_, operator, _, fx) <- callable
+      , fx /= RuleUndeclared
+      , any (`elem` operator.keywords) other.keywords
+      ]
+
+    rules :: [(RawName, PhraseRule, [FunTypeSig])]
+    rules =
+      [ (canon, MkPhraseRule info.pattern declared, sigs)
+      | (canon, info, sigs, fx) <- callable
+      , let declared = case fx of
+              RuleDeclared f | fixityApplies -> Just f
+              _ -> Nothing
+      ]
+
+    phraseRules :: [PhraseRule]
+    phraseRules = [ rule | (_, rule, _) <- rules ]
+
+    -- The operator's word and declared fixity of the rule at a place in
+    -- 'rules'.
+    operatorAt :: Int -> (RawName, Int, FixityDirection)
+    operatorAt k = case drop k callable of
+      (canon, info, _, fx) : _ ->
+        let (prio, dir) = case fx of
+              RuleDeclared f -> f
+              _ -> (0, FixityNone)
+        in (fromMaybe canon (listToMaybe info.keywords), prio, dir)
+      [] -> (NormalName "", 0, FixityNone)
+
+    clashError :: (Int, Int) -> CheckError
+    clashError (l, r) = FixityReassociationClash ann.range (operatorAt l) (operatorAt r)
+
+    -- The conflicts of fixity among the rules the readings call.
+    conflictsIn :: [Reading] -> [CheckError]
+    conflictsIn rs =
+      [ FixityConflict (fromMaybe canon (listToMaybe info.keywords)) fs
+      | fixityApplies
+      , (k, (canon, info, _, RuleConflicting fs)) <- zip [0 ..] callable
+      , any ((k `elem`) . calledRules) rs
+      ]
+
+    calledRules :: Reading -> [Int]
+    calledRules = \ case
+      Called r _ ins -> r : concatMap calledRules ins
+      _ -> []
 
     wordedRules :: [RawName]
     wordedRules = [ canon | (canon, _, _) <- rulesWithWordsHere ]
@@ -5544,6 +5620,29 @@ phraseOutcome env ann items =
             [ (w, itemText w) | w <- ws ]
               <> [ (minimum (readingItems i), go False i) | i <- ins ]
         itemText k = prettyLayout (itemAt k)
+
+-- | What the signatures of a mixfix rule declare about its fixity.
+data RuleFixity
+  = RuleUndeclared
+    -- ^ It is not a binary infix rule, or one of its signatures declares no
+    -- fixity.
+  | RuleDeclared (Int, FixityDirection)
+    -- ^ Every signature declares this one.
+  | RuleConflicting [(Int, FixityDirection)]
+    -- ^ Every signature declares one, and they are not all the same.
+  deriving stock (Eq, Show)
+
+-- | The fixity of a rule, from all its signatures (its overloads, imported
+-- ones too, as the registry holds them under its canonical name).
+ruleFixity :: [FunTypeSig] -> RuleFixity
+ruleFixity sigs
+  | null infos || any isNothing fixities = RuleUndeclared
+  | otherwise = case nubOrd (catMaybes fixities) of
+      [f] -> RuleDeclared f
+      fs -> RuleConflicting fs
+  where
+    infos = [ info | sig <- sigs, Just info <- [sig.mixfixInfo], isBinaryInfixPattern info ]
+    fixities = map (.fixity) infos
 
 -- | The name an item of a phrase is: a name not in brackets.
 phraseName :: Expr Name -> Maybe Name

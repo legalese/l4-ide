@@ -24,7 +24,18 @@
 -- inputs of an infix call can be any phrase too, and the last input of a
 -- prefix call is a prefix call or tighter. So two infix calls in a row,
 -- @1 `plus` 2 `times` 3@, read two ways, and the drafter is asked for
--- brackets: no rule comes before another.
+-- brackets, unless both operators declare a fixity.
+--
+-- A binary infix rule may declare a priority and a direction
+-- (@\@infixl 6@, 'declaredFixity'). A call of such a rule keeps only the
+-- readings in which its first and last inputs are admissible ('admits'): an
+-- input that is a call of another such rule is admissible when that rule's
+-- priority is higher, or when it is equal and both rules associate towards
+-- that input (@\@infixl@ on the left, @\@infixr@ on the right). Any other
+-- input is admissible, so a rule that declares nothing groups as before.
+-- Equal priorities whose directions do not agree (one each way, or either
+-- @\@infix@) neither group nor exclude: the reading is kept, and its clash
+-- is for the checker to report ('readingClashes').
 --
 -- Of the readings, those that use the most names as words are kept: a name
 -- spelled like a word of a rule in scope is that word wherever the rule can
@@ -37,12 +48,14 @@ module L4.TypeCheck.Phrase
   , PhraseReading (..)
   , readPhrase
   , readingItems
+  , readingClashes
   ) where
 
 import Base
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Data.Map.Lazy as LazyMap
+import L4.Lexer (FixityDirection (..))
 import L4.Mixfix (MixfixPatternToken (..))
 import L4.Syntax (RawName)
 
@@ -67,8 +80,12 @@ data PhraseItem = MkPhraseItem
   deriving stock (Eq, Show)
 
 -- | A mixfix rule in scope.
-newtype PhraseRule = MkPhraseRule
+data PhraseRule = MkPhraseRule
   { pattern :: [MixfixPatternToken]
+  , declaredFixity :: Maybe (Int, FixityDirection)
+    -- ^ The priority and direction of a binary infix rule, when every
+    -- signature of it declares the same. 'Nothing' for any other rule: its
+    -- calls are grouped by nothing but the words they use.
   }
   deriving stock (Eq, Show)
 
@@ -102,7 +119,7 @@ type Scored = (Int, Reading)
 
 readPhrase :: [PhraseRule] -> [PhraseItem] -> PhraseReading
 readPhrase rules items =
-  case cell Infix 0 n of
+  case best (cell Infix 0 n) of
     [] -> NoReading
     [(_, r)] -> OneReading r
     (_, r1) : (_, r2) : _ -> Ambiguous r1 r2
@@ -123,8 +140,13 @@ readPhrase rules items =
     cell :: Level -> Int -> Int -> [Scored]
     cell l i j = fromMaybe [] (LazyMap.lookup (l, i, j) table)
 
+    -- A cell keeps the best readings of each kind of top node that the
+    -- fixity of a call around it tells apart ('topFixity'), not only the
+    -- best overall, so that a reading a call cannot take as its input does
+    -- not crowd out one it can. With no fixity declared, there is one kind,
+    -- and a cell keeps the best readings.
     compute :: Level -> Int -> Int -> [Scored]
-    compute l i j = best $ case l of
+    compute l i j = concatMap best $ groupOn (topFixity . snd) $ sortOn (topFixity . snd) $ case l of
       Item -> [ (0, AsItem i) | j == i + 1, standsAlone i ]
       Application ->
         cell Item i j
@@ -157,14 +179,20 @@ readPhrase rules items =
         (MixfixParam _, MixfixKeyword _) -> PostfixShape
         (MixfixParam _, MixfixParam _) -> InfixShape
 
-    -- The calls of the rules of the given shape that span [i, j).
+    -- The calls of the rules of the given shape that span [i, j), whose
+    -- inputs the rule's fixity admits.
     calls :: (Int -> Bool) -> Int -> Int -> [Scored]
     calls shaped i j =
       [ (score, Called r ws ins)
       | (r, rule) <- Map.toList ruleAt
       , shaped r
       , (score, ws, ins) <- match r rule.pattern True i j
+      , admits ruleAt r ins
       ]
+
+    -- The declared fixity of the rule a reading calls at its top, if any.
+    topFixity :: Reading -> Maybe (Int, FixityDirection)
+    topFixity = fixityAtTop ruleAt
 
     -- The level of a rule's first input, when a word follows it: a postfix
     -- call's is a postfix call or tighter, so that @n squared squared@
@@ -207,6 +235,50 @@ best [] = []
 best xs = take 2 (nubOrdOn snd [ x | x@(s, _) <- xs, s == top ])
   where
     top = maximum (map fst xs)
+
+-- | The declared fixity of the rule a reading calls at its top, if any.
+fixityAtTop :: Map Int PhraseRule -> Reading -> Maybe (Int, FixityDirection)
+fixityAtTop ruleAt = \ case
+  Called r _ _ -> (.declaredFixity) =<< Map.lookup r ruleAt
+  _ -> Nothing
+
+-- | Does the fixity of a rule admit the inputs of a call of it? Only a
+-- binary infix rule with a declared fixity can refuse: an input that calls
+-- another such rule at its top must bind tighter, or as tight and associate
+-- towards that input. Equal priorities whose directions do not agree are
+-- admitted, as a clash ('readingClashes').
+admits :: Map Int PhraseRule -> Int -> [Reading] -> Bool
+admits ruleAt r ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ins) of
+  (Just outer, [lhs, rhs]) -> side outer FixityLeft lhs && side outer FixityRight rhs
+  _ -> True
+  where
+    side (prio, dir) towards input = case fixityAtTop ruleAt input of
+      Nothing -> True
+      Just (prio', dir')
+        | prio' /= prio -> prio' > prio
+        | dir == dir', dir /= FixityNone -> dir == towards
+        | otherwise -> True
+
+-- | Each clash of fixity in a reading: the rules (by their place in the
+-- list) of the two calls whose equal priorities do not agree on a
+-- direction, the one written first first.
+readingClashes :: [PhraseRule] -> Reading -> [(Int, Int)]
+readingClashes rules = go
+  where
+    ruleAt = Map.fromList (zip [0 ..] rules)
+    go = \ case
+      AsItem _ -> []
+      Applied _ _ -> []
+      InfixName {} -> []
+      Called r _ ins -> here r ins <> concatMap go ins
+    here r ins = case (Map.lookup r ruleAt >>= (.declaredFixity), ins) of
+      (Just (prio, dir), [lhs, rhs]) ->
+        [ (r', r) | Called r' _ _ <- [lhs], clash (prio, dir) lhs ]
+          <> [ (r, r') | Called r' _ _ <- [rhs], clash (prio, dir) rhs ]
+      _ -> []
+    clash (prio, dir) input = case fixityAtTop ruleAt input of
+      Just (prio', dir') -> prio' == prio && not (dir == dir' && dir /= FixityNone)
+      Nothing -> False
 
 data Shape = PostfixShape | PrefixShape | InfixShape
   deriving stock (Eq, Show)
