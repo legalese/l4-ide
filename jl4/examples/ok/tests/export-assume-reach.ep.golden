@@ -1,11 +1,12 @@
--- An @export is given the ASSUMEs that its own body reads, and no others: a
--- request supplies them to the exported rule, and the rules it calls do not
--- see them.
--- So `via` cannot be deployed: the ASSUME `rate` reaches it only through
--- `scaled`, and the export check warns at its @export; `direct` reads `rate`
--- itself and is published.
--- The warning comes from the export check, not the type check, so the file
--- still checks and the #EVAL at the end still runs.
+-- An @export is given the ASSUMEs of its own file that it reads, itself or
+-- through the rules it calls: a request supplies each as an input.
+-- So `via` is published with `rate` as an input, as `direct` is, although only
+-- `scaled` reads `rate`, and the export check has nothing to say at either
+-- @export.
+-- An ASSUME that an imported file declares cannot be supplied, and an @export
+-- that reaches one is refused (doc/reference/types/ASSUME.md, "When an ASSUME
+-- keeps a rule from deploying").
+-- The #EVAL at the end evaluates a rule that reads no ASSUME.
 ASSUME rate IS A NUMBER
 
 GIVEN n IS A NUMBER
