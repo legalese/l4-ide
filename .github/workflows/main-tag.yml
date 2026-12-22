@@ -20,15 +20,58 @@ jobs:
   # Build LSP binaries for each platform
   # ============================================
 
+  # A Mac runner can take hours to be assigned. etc/build-macos-release.sh
+  # builds the same binaries on a developer's Mac and uploads them to the draft
+  # release macos-prebuilt, named after the build number and the commit that
+  # are compiled into them. A run that finds its own there takes those.
+  find-macos-prebuilt:
+    name: Look for prebuilt macOS binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # a draft release is hidden from a read-only token
+    outputs:
+      found: ${{ steps.find.outputs.found }}
+    steps:
+      - name: Look for this build's binaries
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archive="darwin-arm64-build-$GITHUB_RUN_NUMBER-$GITHUB_SHA.tar.gz"
+          mkdir -p bin/darwin-arm64
+          if gh release download macos-prebuilt --pattern "$archive" &&
+            tar -xzf "$archive" -C bin/darwin-arm64 &&
+            ls -lh bin/darwin-arm64/{jl4-lsp,l4,z3,z3-LICENSE.txt}; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "macOS binaries: prebuilt, \`$archive\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::No prebuilt macOS binaries ($archive), so a Mac runner builds them"
+          fi
+
+      - name: Upload binary artifact
+        if: steps.find.outputs.found == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: jl4-lsp-darwin-arm64
+          path: bin/darwin-arm64/
+          retention-days: 90
+
   build-lsp-macos-arm64:
     name: Build jl4-lsp + l4 - macOS ARM64
-    runs-on: macos-latest
+    # With prebuilt binaries there is nothing to do, and any runner will do. The
+    # steps are skipped and not the job, because a skipped job would also skip
+    # every job after it, up to the release.
+    needs: find-macos-prebuilt
+    runs-on: ${{ needs.find-macos-prebuilt.outputs.found == 'true' && 'ubuntu-latest' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         with:
           submodules: true
 
       - name: Set up GHC
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: haskell-actions/setup@v2
         id: setup
         with:
@@ -43,6 +86,7 @@ jobs:
       # the newer SDK's .tbd files ("unknown architecture arm64e.x1-macos").
       # Point the rts at the selected Xcode's own SDK, so ld and SDK match.
       - name: Point GHC at the selected Xcode's SDK
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           sdk=$(xcrun --sdk macosx --show-sdk-path)
           db=$(ghc --print-libdir)/package.conf.d
@@ -51,12 +95,14 @@ jobs:
           ghc-pkg field rts library-dirs,include-dirs --global
 
       - name: Configure and generate build plan
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
           cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: actions/cache/restore@v5
         id: cache
         env:
@@ -71,30 +117,34 @@ jobs:
       # too: one compiled without these variables says `dev`, and the build step
       # after it finds it up to date.
       - name: Name the build
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           bash etc/build-identity.sh >> "$GITHUB_ENV"
           tail -n 4 "$GITHUB_ENV"
 
       - name: Install dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: needs.find-macos-prebuilt.outputs.found != 'true' && steps.cache.outputs.cache-hit != 'true'
         run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: needs.find-macos-prebuilt.outputs.found != 'true' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Build jl4-lsp and l4
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: cabal build exe:jl4-lsp exe:l4
 
       # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
       # the tests below run against.
       - name: Fetch the pinned z3
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: bash etc/fetch-z3.sh darwin-arm64 bin/darwin-arm64
 
       - name: Run l4 CLI test suite
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         timeout-minutes: 20
         run: |
           test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
@@ -102,6 +152,7 @@ jobs:
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           mkdir -p bin/darwin-arm64
           cp $(cabal list-bin exe:jl4-lsp) bin/darwin-arm64/jl4-lsp
@@ -114,6 +165,7 @@ jobs:
           ls -lh bin/darwin-arm64/
 
       - name: Upload binary artifact
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: actions/upload-artifact@v6
         with:
           name: jl4-lsp-darwin-arm64
