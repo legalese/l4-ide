@@ -216,8 +216,9 @@ The list is the future.
 ```
 
 Each line names the clock, the event, the party who owes the obligation, and what happened: the event was passed over (and why), the act was done and the contract moved on, or the deadline had passed.
-A party that the rule writes as a constructor, such as `Buyer`, is named as it is.
-A party that the rule writes as a name or an expression, such as `borrower`, is named as the rule wrote it, followed by `(as written; not yet resolved)`, until the machine has worked out whose it is.
+A party that the rule writes as a constructor that takes nothing, such as `Buyer`, is named as it is.
+Any other party is named as the rule wrote it, followed by `(as written; not yet resolved)`, until the machine has worked out whose it is.
+That covers a name such as `borrower`, a constructor with arguments such as `Person OF "Alice"`, and a literal such as `"Alice"`.
 After that the line names the party.
 The number after `at` is the time on the contract clock.
 Usually it is the time of the event the line is about.
@@ -246,7 +247,7 @@ Every kind of answer is a stable token in camelCase (`"kind": "owed"`, `"what": 
 Numbers on the contract clock are JSON numbers.
 `"format"` is the version of the shape; it changes only when a key or a token changes meaning.
 The step log appears under `"steps"` only with `--steps`.
-In a step, `"party"` is the party's name once the machine knows it, and a party that the rule writes as a constructor is known from the start.
+In a step, `"party"` is the party's name once the machine knows it, and a party that the rule writes as a constructor that takes nothing is known from the start.
 Until then `"party"` is `null` and `"partyAsWritten"` holds the party as the rule wrote it.
 
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
@@ -258,8 +259,10 @@ They have different types.
 An entry has `"dueWithin"` while the machine has not worked the `WITHIN` out, and it can have `"dueBy"` beside it when the list confirmed the date.
 A program that wants the date reads `"dueBy"` and does not parse `"dueWithin"`.
 An act is spelled in two ways, and a program that matches entries across sections has to allow for both.
-In `"owed"`, `"discharging"`, `"deadlineNotKnown"` and `"nextDeadline"`, an act that the list could build is spelled as an event would write it: `"payment OF 100"`.
-In the `"whose"` of a tick, which names the obligations whose deadline the tick runs out on, and in the `"then"` entries of `"advancing"`, it is spelled as the rule writes it: `"payment 100"`.
+An act is spelled as the rule writes it, `"payment 100"`, only in the `"whose"` of a tick, which names the obligations whose deadline the tick runs out on, and in the `"then"` entries of `"advancing"`.
+Here a tick is any entry whose `"kind"` is `"tick"` or `"noTick"`, whether it is an `"event"` or an entry of `"discharging"`.
+Everywhere else an act is spelled as an event would write it, `"payment OF 100"`, and that includes the `"whose"` of `"nextDeadline"`.
+An act with no arguments reads the same in both.
 The party and the modal are spelled the same in both, so match on those and compare the act with that difference in mind.
 Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
@@ -312,6 +315,8 @@ In that case it lists each rule with the line it is defined on, because two sect
   It stops working when one of them is gone.
   Here is a case.
   A rule `guarded` is used for Alice and for Bob, in the two alternatives of an `ROR`, and for Alice again in an `RAND` beside that `ROR`.
+  The second use for Alice has to be written with different arguments from the first.
+  Written the same way, the evaluator applies the rule once and treats the two as one duty, so the case does not arise (see [What an open combination lists](consequences.md#what-an-open-combination-lists)).
   The three obligations are written at the same place.
   Bob does his act, and that meets the `ROR`.
   Alice's alternative in the `ROR` goes with it, but it was still waiting when the events ran out, so its step stays in the log.
@@ -343,7 +348,8 @@ In that case it lists each rule with the line it is defined on, because two sect
 
   Nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
   A tick that leads to this position is listed under **What would put someone in breach**.
-  If one alternative of the `ROR` is still open, the others are listed as `no longer available`, and the contract stands by the open one.
+  If one alternative of the `ROR` is still open, the lost alternatives are listed as `no longer available`, and the contract stands by the open one.
+  Lost alternatives that the evaluator has reduced to one breach are listed as that one breach: in a three-way `ROR` with a lost pair and a live alternative, the pair is one `no longer available` entry, not two.
   An `RAND` that has such an `ROR` as one of its parts cannot be met either: the evaluator reduces it to a breach too, and the list offers no act or tick, because none would change it.
 
 - **Each candidate is a full run, and so is the position.**
