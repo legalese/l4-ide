@@ -297,12 +297,12 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
   describe "the lenses above a DECIDE" $ do
     it "gives a rule that is not exported only the decision-graph lens" $ do
       lenses <- lensesIn "lens-not-exported" (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])
-      map fst3 lenses `shouldBe` ["Show decision graph"]
+      map fst3 lenses `shouldBe` ["Decision graph"]
 
     it "gives an exported BOOLEAN rule the deploy preview, the decision graph and the Interview, in order" $ do
       lenses <- lensesIn "lens-exported" sample
       let atRule = take 3 lenses
-      map fst3 atRule `shouldBe` ["Show deploy preview", "Show decision graph", "Interview"]
+      map fst3 atRule `shouldBe` ["Show deploy preview", "Decision graph", "Interview"]
       map snd3 atRule `shouldBe` ["l4.showDeployPreview", "l4.visualize", "l4.askMe"]
       case map thd3 atRule of
         [[_, preview], [_, graphPos, _], [_, askPos, askName]] -> do
@@ -312,7 +312,7 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
           askName `shouldBe` Aeson.String sickLeave
         args -> expectationFailure ("arguments: " <> show args)
       -- the rules that are not exported have the graph lens only
-      drop 3 (map fst3 lenses) `shouldBe` replicate 4 "Show decision graph"
+      drop 3 (map fst3 lenses) `shouldBe` replicate 4 "Decision graph"
 
     -- It has no decision graph; the Interview works it out.
     it "gives an exported rule that does not return a BOOLEAN the deploy preview and the Interview" $ do
@@ -379,11 +379,11 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
             Just (Aeson.Array xs) -> [ (t, args) | Aeson.Object o <- Vector.toList xs, Just (Aeson.Object c) <- [KeyMap.lookup "command" o], Just (Aeson.String t) <- [KeyMap.lookup "title" c], let args = KeyMap.lookup "arguments" c ]
             _ -> []
           sampleLenses = titles sample
-      take 2 (map fst sampleLenses) `shouldBe` ["Show decision graph", "Interview"]
+      take 2 (map fst sampleLenses) `shouldBe` ["Decision graph", "Interview"]
       case map snd (take 2 sampleLenses) of
         [Just (Aeson.Array g), Just (Aeson.Array a)] -> Vector.toList a `shouldBe` Vector.toList g <> [Aeson.String sickLeave]
         other -> expectationFailure ("arguments: " <> show other)
-      map fst (titles (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])) `shouldBe` ["Show decision graph"]
+      map fst (titles (T.unlines ["GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a"])) `shouldBe` ["Decision graph"]
       map fst (titles (T.unlines ["@export Small", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN", "DECIDE `small` IF a", "", "DECIDE `broken` IS 1 + TRUE"]))
         `shouldSatisfy` notElem "Interview"
 

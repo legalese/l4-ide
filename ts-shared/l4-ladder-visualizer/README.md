@@ -1,7 +1,7 @@
 # L4 ladder visualizer
 
 A Svelte library that draws an L4 rule as a ladder diagram and lets you answer its
-questions on the picture. VS Code (the _Show decision graph_ code lens) and the web editor
+questions on the picture. VS Code (the _Decision graph_ code lens) and the web editor
 use it. It also holds the _Interview_, which asks a rule's questions one at a time.
 
 ![a ladder with a CONSIDER](./images-for-docs/ladder.png)

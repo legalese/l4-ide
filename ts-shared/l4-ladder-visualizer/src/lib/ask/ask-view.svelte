@@ -143,7 +143,7 @@
         <button
           type="button"
           onclick={() => onshowladder(model.answersForLadder())}
-          >Show decision graph</button
+          >Decision graph</button
         >
       {/if}
       {#if restart}
