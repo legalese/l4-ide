@@ -132,6 +132,12 @@ executable jl4-lsp
     -- increase nursery size
     -- Enable collection of heap statistics
     "-with-rtsopts=-I0 -A128M -T"
+  -- Leave out what only takes space in a release: on Windows the symbol table,
+  -- on macOS the list of exported symbols, which `strip` does not remove.
+  if os(windows)
+    ld-options: -Wl,-s
+  if os(darwin)
+    ld-options: -Wl,-no_exported_symbols
   hs-source-dirs: app
   build-depends:
     aeson,

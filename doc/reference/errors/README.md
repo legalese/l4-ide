@@ -662,7 +662,7 @@ See [DECLARE](../types/DECLARE.md).
 
 ### Branch type mismatch
 
-**Error:** `Both the THEN and the ELSE branch of an IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs must have the same type.`, followed by the type expected and the type found
+**Error:** `All branches of an IF-THEN-ELSE or a BRANCH must have the same type.`, followed by the type expected and the type found
 
 ```l4
 GIVEN x IS A NUMBER
@@ -781,6 +781,10 @@ A name that names nothing is a placeholder that matches anything, and draws neit
 **How to fix it:** The message gives the two ways.
 If the thing the name names was meant, correct the type of the field in the action, or the value the name stands for.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**Two parts of one rule that do not fit.** In an `RAND` or an `ROR`, and in a `BRANCH`, an operand or a branch whose action does not fit the type the rule's `GIVETH` names is reported where it is, so two that do not fit are two errors, one for each: `(PARTY 5 MUST give 1 WITHIN 10) RAND (PARTY 6 MUST give 2 WITHIN 10)` and `BRANCH IF urgent THEN 5 OTHERWISE 6`, with `GIVETH A DEONTIC Actor PAct`.
+For an operand of `RAND` or `ROR` the message says which operator it is of, as in "The first input of RAND is expected to be of type", and for a `BRANCH` it begins "All branches of an IF-THEN-ELSE or a BRANCH must have the same type".
+The same two operands inside `LIST (…)`, whose elements are not checked against the type, are one error, on the whole definition.
 
 ---
 
@@ -1999,7 +2003,7 @@ The positions are those of the prelude's own source, and change when it does.
 `l4 check` reports the refusal at the name.
 A use of the name in the rule's `PROVIDED` is the placeholder where it is compared, as in `sum > 0`, and the function where it is applied, as in `sum (LIST 1, 2) > 0`, and neither draws an error of its own.
 A use that fits both, such as an argument of a function that takes a value of any type, draws [Several definitions with the same name](#several-definitions-with-the-same-name).
-The exception is a field whose type is a type parameter of the action's type that no earlier argument of the action has settled, which the rule's `GIVETH` does not settle: there the name still means the function as well as the placeholder, and a comparison also draws [Several definitions with the same name](#several-definitions-with-the-same-name) for the operator, which is shown by its internal name, such as `__GT__`.
+The exception is a field whose type is a type parameter of the action's type that no earlier argument of the action has settled, and that the rule's `GIVETH` does not settle either, because the rule has no `GIVETH`, or its `GIVETH` names an action type that holds a function or a type variable of the rule: there the name still means the function as well as the placeholder, and a comparison also draws [Several definitions with the same name](#several-definitions-with-the-same-name) for the operator, which is shown by its internal name, such as `__GT__`.
 If the use means the placeholder, give it a spelling that nothing else in scope uses, as the error says, and write it that way wherever the rule means the placeholder: the refusal and those errors go.
 
 **A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
@@ -2154,12 +2158,17 @@ Beside an ambiguous name, a function that cannot be compared, or a value that do
 An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
 An `EXACTLY` inside an input that applies a function, `MUST pay (double (EXACTLY price))`, draws it too.
 
-The warning has two other forms, for the cases where dropping the keyword would change what the rule requires.
-Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by one of two reasons.
-Either what follows `EXACTLY` does not name anything in scope, so without the keyword it would be a new name that matches anything, or it names both a value and a constructor, so without the keyword it would be the constructor.
-In the first case, say what the name should refer to, or give the placeholder a spelling that says so.
-In the second, rename one of the two, so that the name means one thing where it is written.
-The keyword can go after that.
+The warning has other forms, for the cases where dropping the keyword would change what the rule requires, or break it.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by the reason.
+
+| What follows `EXACTLY`                                            | What to write instead                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A name that is not defined, such as a misspelling                 | Correct the name. Without the keyword it would match anything.                             |
+| A name that is both a value and a constructor                     | Rename one of the two, then drop the keyword.                                              |
+| A field of a record, `EXACTLY (total order)`                      | Write the field with `'s`: `(order's total)`.                                              |
+| Any other expression, such as ``EXACTLY (Red `mixed with blue`)`` | Keep the keyword, or give the value a name in a `WHERE` and write that name in the action. |
+
+The last two rows are for brackets that, without the keyword, are read as a pattern: one that starts with a constructor or with a name that names nothing, or that holds such a name as an input of a constructor, and one that starts with a name that refers to something and has an input written with `FOLLOWED BY`.
 These forms are given whatever the check of the operand says: beside its error when the operand names nothing in scope (`check/unknown-identifier`), and alone when it names a constructor and a value, which check.
 
 **How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.

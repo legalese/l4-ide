@@ -363,8 +363,16 @@ generatedNameMark = "\0"
 --
 -- @the will _ is duly executed without _@ becomes
 -- @[Left "the will", Right (), Left "is duly executed without", Right ()]@.
+--
+-- Only a name that 'restoreMixfixPatterns' stamped reaches this, so unlike
+-- 'mixfixSlots' it does not ask for a slot at one end: a rule whose pattern
+-- starts and ends with a word, @shade _ tinted@, is one the phrase reader
+-- calls by its canonical name, and the stamp is what says that name is not an
+-- author's.
 mixfixPatternTokens :: Text -> Maybe [Either Text ()]
-mixfixPatternTokens t = chunk <$> mixfixSlots t
+mixfixPatternTokens t = case Text.words t of
+  ws | "_" `elem` ws -> Just (chunk ws)
+  _                  -> Nothing
  where
   chunk ws = case span (/= "_") ws of
     ([], "_" : rest) -> Right () : chunk rest

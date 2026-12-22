@@ -1,0 +1,405 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-exactly-advice-reads-back.l4:52:27-34:
+  I found a problem while checking the definition of `infix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (price plus 50)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:58:1-59:33:
+  PARTY Buyer MUST pay (EXACTLY (plus OF price, 50)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:60:1-61:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:62:1-63:33:
+  PARTY Buyer MUST pay (plus OF price, 50) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:64:1-65:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:71:27-34:
+  I found a problem while checking the definition of `postfix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (n doubled)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:78:1-79:33:
+  PARTY Buyer MUST pay (EXACTLY (doubled OF n)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:80:1-81:33:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:82:1-83:33:
+  PARTY Buyer MUST pay (doubled OF n) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:84:1-85:33:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:91:27-34:
+  I found a problem while checking the definition of `prefix`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (`the larger of` price and 150)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:97:1-98:35:
+  PARTY Buyer MUST pay (EXACTLY (`the larger of` OF price, 150)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:99:1-100:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:101:1-102:35:
+  PARTY Buyer MUST pay (`the larger of` OF price, 150) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:103:1-104:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:109:27-34:
+  I found a problem while checking the definition of `literal first`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (50 plus price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:115:1-116:33:
+  PARTY Buyer MUST pay (EXACTLY (plus OF 50, price)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:117:1-118:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:119:1-120:33:
+  PARTY Buyer MUST pay (plus OF 50, price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:121:1-122:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:127:27-34:
+  I found a problem while checking the definition of `applied`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (bump price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:135:27-34:
+  I found a problem while checking the definition of `applied with OF`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (bump OF price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:141:1-142:35:
+  PARTY Buyer MUST pay (EXACTLY (bump OF price)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:143:1-144:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:145:1-146:35:
+  PARTY Buyer MUST pay (bump OF price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:147:1-148:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:149:1-150:35:
+  PARTY Buyer MUST pay (EXACTLY (bump OF price)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:151:1-152:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:153:1-154:35:
+  PARTY Buyer MUST pay (bump OF price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:155:1-156:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:162:29-36:
+  I found a problem while checking the definition of `constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box 3)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:168:1-169:41:
+  PARTY Buyer MUST store (EXACTLY (Box OF 3)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:170:1-171:41:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:172:1-173:41:
+  PARTY Buyer MUST store (Box 3) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:174:1-175:41:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:182:28-35:
+  I found a problem while checking the definition of `nested constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Crate (Box 3))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:190:29-36:
+  I found a problem while checking the definition of `constructor around OF`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (bump OF price))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:198:29-36:
+  I found a problem while checking the definition of `constructor around an application`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (bump price))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:206:29-36:
+  I found a problem while checking the definition of `constructor around a call`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Box (price plus 1))
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:212:1-213:48:
+  PARTY Buyer MUST ship (EXACTLY (Crate OF (Box OF 3))) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:214:1-215:48:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:216:1-217:48:
+  PARTY Buyer MUST ship (Crate (Box 3)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:218:1-219:48:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:220:1-221:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (bump OF price))) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:222:1-223:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:224:1-225:43:
+  PARTY Buyer MUST store (Box (bump OF price)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:226:1-227:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:228:1-229:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (bump OF price))) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:230:1-231:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:232:1-233:43:
+  PARTY Buyer MUST store (Box (bump OF price)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:234:1-235:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:236:1-237:43:
+  PARTY Buyer MUST store (EXACTLY (Box OF (plus OF price, 1))) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:238:1-239:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:240:1-241:43:
+  PARTY Buyer MUST store (Box (plus OF price, 1)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:242:1-243:43:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:250:31-38:
+  I found a problem while checking the definition of `list of a name`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (fee FOLLOWED BY ns)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:260:33-40:
+  I found a problem while checking the definition of `list of a constructor`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (Red FOLLOWED BY cs)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:270:31-38:
+  I found a problem while checking the definition of `list of an application`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      ((bump fee) FOLLOWED BY ns)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:277:1-278:47:
+  PARTY Buyer MUST payList (EXACTLY (fee FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:279:1-280:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:281:1-282:47:
+  PARTY Buyer MUST payList (fee FOLLOWED BY ns) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:283:1-284:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:285:1-286:55:
+  PARTY Buyer MUST paintList (EXACTLY (Red FOLLOWED BY cs)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:287:1-288:54:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:289:1-290:55:
+  PARTY Buyer MUST paintList (Red FOLLOWED BY cs) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:291:1-292:54:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:293:1-294:47:
+  PARTY Buyer MUST payList (EXACTLY ((bump OF fee) FOLLOWED BY ns)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:295:1-296:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:297:1-298:47:
+  PARTY Buyer MUST payList ((bump OF fee) FOLLOWED BY ns) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:299:1-300:47:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:305:27-34:
+  I found a problem while checking the definition of `operator`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (price PLUS 50)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:311:1-312:33:
+  PARTY Buyer MUST pay (EXACTLY (price PLUS 50)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:313:1-314:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:315:1-316:33:
+  PARTY Buyer MUST pay (price PLUS 50) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:317:1-318:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:323:27-34:
+  I found a problem while checking the definition of `name`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      price
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:327:26-31:
+  I found a problem while checking the definition of `name, as advised`:
+    In this action, `price` refers to
+    
+      price (at regulative-exactly-advice-reads-back.l4:47:1-6)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-exactly-advice-reads-back.l4:331:27-34:
+  I found a problem while checking the definition of `literal`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      100
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-exactly-advice-reads-back.l4:337:1-338:33:
+  PARTY Buyer MUST pay (EXACTLY price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:339:1-340:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:341:1-342:33:
+  PARTY Buyer MUST pay price WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:343:1-344:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:345:1-346:33:
+  PARTY Buyer MUST pay (EXACTLY 100) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:347:1-348:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:349:1-350:33:
+  PARTY Buyer MUST pay 100 WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:351:1-352:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:360:27-34:
+  I found a problem while checking the definition of `field`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    `total` is a field. Written like this, it needs the keyword. Written
+    with 's it does not: in place of (total x), write (x's total).
+    Then the keyword can go.
+regulative-exactly-advice-reads-back.l4:367:1-368:33:
+  PARTY Buyer MUST pay (EXACTLY (total OF order)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:369:1-370:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:371:1-372:33:
+  PARTY Buyer MUST pay (order's total) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:373:1-374:35:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:384:29-36:
+  I found a problem while checking the definition of `constructor first`:
+    EXACTLY is being retired, but here it cannot simply be dropped.
+    
+    In what follows it, `Box` is a constructor, or a name that is not
+    defined here. Without the keyword the brackets would be read as a
+    pattern for `Box`, and the rule would be refused or mean something
+    else.
+    
+    Keep the keyword, or give the whole expression a name in a WHERE and
+    write that name here. If `Box` is meant to be defined, define it.
+regulative-exactly-advice-reads-back.l4:391:1-392:41:
+  PARTY Buyer MUST store (EXACTLY (enlarged OF (Box OF 3))) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:393:1-394:41:
+  FULFILLED
+regulative-exactly-advice-reads-back.l4:395:1-396:41:
+  PARTY Buyer MUST store `the larger box` WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-exactly-advice-reads-back.l4:397:1-398:41:
+  FULFILLED

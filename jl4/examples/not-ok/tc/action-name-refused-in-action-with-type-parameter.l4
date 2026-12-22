@@ -1,0 +1,62 @@
+-- An action argument that names a function is refused, and the name is then
+-- used again in the same rule, in its `PROVIDED` or after its `HENCE`. The
+-- refusal is the one error, as it is where the action's type has no parameter
+-- (`action-name-refused-as-function-used-again.l4`).
+--
+-- Here the action's type has parameters. `Act OF a, b` has fields of type `a`,
+-- and the actor in the last parameter, as the agreement of a rule's party with
+-- its action's actor reads it (`DEONTIC-PARTY-ACTION-AGREEMENT-SPEC.md`). The
+-- rule says what the parameters are in its `GIVETH`: `Act OF NUMBER, Actor`. So
+-- each field of type `a` holds a number where the action is read, whichever
+-- field it is and however many the constructor has, and the later use of the
+-- name is the placeholder's.
+--
+-- `count` is a function of this file and no field of any record. The first rule
+-- names it in the one field of `hand` that holds an `a`; the second in the first
+-- field of `pair` and the third in the second, where the other field is a number
+-- in both. The fourth names it in an action under `HENCE`, the fifth in one of
+-- two parallel duties, and the sixth in a branch of a `BRANCH`.
+--
+-- Each rule is refused once, at the name.
+
+DECLARE Actor IS ONE OF
+    seller
+    buyer
+
+DECLARE Act OF a, b IS ONE OF
+    hand HAS item IS AN a, who IS A b
+    pair HAS first IS AN a, second IS AN a, who IS A b
+
+GIVEN x IS A NUMBER
+count x MEANS x PLUS 1
+
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`the first field of a hand` MEANS
+    PARTY seller MUST hand count seller PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`the first field of a pair` MEANS
+    PARTY seller MUST pair count 5 seller PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`the second field of a pair` MEANS
+    PARTY seller MUST pair 5 count seller PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`an action under HENCE` MEANS
+    PARTY seller MUST hand 1 seller WITHIN 30
+      HENCE PARTY buyer MUST hand count buyer PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+      LEST BREACH
+
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`one of two parallel duties` MEANS
+    (PARTY seller MUST hand count seller PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH)
+    RAND
+    (PARTY buyer MUST hand 2 buyer WITHIN 30 HENCE FULFILLED LEST BREACH)
+
+GIVEN urgent IS A BOOLEAN
+GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)
+`one branch of a BRANCH` urgent MEANS
+    BRANCH
+      IF urgent THEN PARTY seller MUST hand count seller PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+      OTHERWISE FULFILLED

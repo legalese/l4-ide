@@ -645,6 +645,14 @@ PARTY lender MUST (send capital to borrower)
 PARTY Alice  MUST transfer (price PLUS 50) recip WITHIN 30
 ```
 
+Brackets that hold a call of a rule are read as the call, as they are anywhere in
+an expression: ``MUST pay (price `plus` 50)`` calls the rule `_ plus _`, and
+``MUST pay (n `doubled`)`` calls `_ doubled`. A name applied with `OF`, as in
+`(double OF price)`, is the application it says. If the brackets start with a
+constructor and call a rule, as in ``(Red `mixed with blue`)``, they are read as
+a pattern, and `l4 check` refuses them: give the value a name in a `WHERE` and
+write that name in the action.
+
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
 
@@ -717,10 +725,23 @@ the error is given. An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or
 `LEST` does not withhold it.
 
 The warning does not suggest dropping the keyword where that would change the
-rule. That is the case when the name refers to nothing in scope, so that without
-the keyword it would be a placeholder, and the case when the name is both a value
-and a constructor, so that without the keyword it would be the constructor. Fix
-the name there. These warnings are given whatever the check of the name says.
+rule or break it. That is the case when the name refers to nothing in scope, so
+that without the keyword it would be a placeholder, and the case when the name
+is both a value and a constructor, so that without the keyword it would be the
+constructor. Fix the name there. These warnings are given whatever the check of
+the name says.
+
+It is also the case for some brackets. Without the keyword, brackets that start
+with a constructor or with a name that refers to nothing, or that hold such a
+name as an input of a constructor, are read as a pattern, and the rule is
+refused or means something else. A field is the same, as in
+`EXACTLY (total order)`: the warning says to write it with `'s`,
+`(order's total)`, which is read as an expression without the keyword. For any
+other such bracket, keep the keyword, or give the value a name in a `WHERE` and
+write that name in the action. The same holds for brackets that start with a name
+that refers to something and have an input written with `FOLLOWED BY`: without
+the keyword they are read as a pattern, which has no reading as a call. These
+warnings, too, are given whatever the check of the operand says.
 
 ## RAND and ROR
 
