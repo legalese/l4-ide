@@ -1,0 +1,26 @@
+-- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1191): `X used` and `X written` state
+-- the same obligations, and their graphs differ today. jl4-core/test/RuleUseSpec.hs lists this case as pending
+-- and fails the day the graphs are bisimilar, so that the file is moved up one directory.
+-- PENDING: loud
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF deliver, pay
+
+-- the IF forces `n`, so the explorer can read the WITHIN
+GIVEN who IS AN Actor
+      n IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`delivery within` who n MEANS
+  IF n GREATER THAN 0 THEN PARTY who MUST deliver WITHIN n ELSE FULFILLED
+
+-- alice's use is armed at the outset; bob's only when carol pays, and it is
+-- due sooner than alice's
+GIVETH A DEONTIC Actor Act
+`carry used` MEANS
+       `delivery within` alice 10
+  RAND (PARTY carol MUST pay WITHIN 2 HENCE `delivery within` bob 3)
+
+GIVETH A DEONTIC Actor Act
+`carry written` MEANS
+       (PARTY alice MUST deliver WITHIN 10)
+  RAND (PARTY carol MUST pay WITHIN 2 HENCE (PARTY bob MUST deliver WITHIN 3))

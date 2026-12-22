@@ -1,0 +1,28 @@
+-- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1194): `X used` and `X written` state
+-- the same obligations, and their graphs differ today. jl4-core/test/RuleUseSpec.hs lists this case as pending
+-- and fails the day the graphs are bisimilar, so that the file is moved up one directory.
+-- PENDING: silent
+
+DECLARE Actor IS ONE OF alice, carol, dave
+DECLARE Act IS ONE OF pay, sign
+
+-- a duty that, if missed, comes back once more: the second time is the same
+-- rule, armed by the lapse of the first, for the same party
+GIVEN k IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`again` k MEANS PARTY alice MUST pay WITHIN 5 LEST k
+
+-- carol must sign by 8; signing starts dave's payment, due 6 later. Alice's
+-- second chance is armed at 5 and due at 10, so carol signing at 4 puts dave's
+-- deadline on it.
+GIVETH A DEONTIC Actor Act
+`again used` MEANS
+       (PARTY carol MUST sign WITHIN 8 HENCE (PARTY dave MUST pay WITHIN 6 LEST FULFILLED) LEST FULFILLED)
+  RAND `again` (`again` FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`again written` MEANS
+       (PARTY carol MUST sign WITHIN 8 HENCE (PARTY dave MUST pay WITHIN 6 LEST FULFILLED) LEST FULFILLED)
+  RAND (PARTY alice MUST pay WITHIN 5 LEST (PARTY alice MUST pay WITHIN 5 LEST FULFILLED))
+
+

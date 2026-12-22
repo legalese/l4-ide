@@ -1,0 +1,40 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF deliver, pay, refund
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`delivery by` who MEANS PARTY who MUST deliver WITHIN 10
+
+-- three parties
+GIVETH A DEONTIC Actor Act
+`three used` MEANS `delivery by` alice RAND `delivery by` bob RAND `delivery by` carol
+GIVETH A DEONTIC Actor Act
+`three written` MEANS (PARTY alice MUST deliver WITHIN 10) RAND (PARTY bob MUST deliver WITHIN 10) RAND (PARTY carol MUST deliver WITHIN 10)
+
+-- same party twice
+GIVETH A DEONTIC Actor Act
+`same used` MEANS `delivery by` alice RAND `delivery by` alice
+GIVETH A DEONTIC Actor Act
+`same written` MEANS (PARTY alice MUST deliver WITHIN 10) RAND (PARTY alice MUST deliver WITHIN 10)
+
+-- ROR
+GIVETH A DEONTIC Actor Act
+`ror used` MEANS `delivery by` alice ROR `delivery by` bob
+GIVETH A DEONTIC Actor Act
+`ror written` MEANS (PARTY alice MUST deliver WITHIN 10) ROR (PARTY bob MUST deliver WITHIN 10)
+
+
+
+-- act differs
+GIVEN who IS AN Actor
+      a IS AN Act
+GIVETH A DEONTIC Actor Act
+`doing` who a MEANS PARTY who MUST a WITHIN 10
+GIVETH A DEONTIC Actor Act
+`act used` MEANS `doing` alice deliver RAND `doing` alice pay
+GIVETH A DEONTIC Actor Act
+`act written` MEANS (PARTY alice MUST deliver WITHIN 10) RAND (PARTY alice MUST pay WITHIN 10)

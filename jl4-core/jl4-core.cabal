@@ -360,6 +360,7 @@ test-suite jl4-core-test
     NormLogReadSpec
     LtsEmitSpec
     LtsExploreSpec
+    RuleUseSpec
     LtsListSpec
     LtsMarkingSpec
     LtsWhatIfSpec
