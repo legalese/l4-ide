@@ -12,7 +12,7 @@ import {
 } from '@repo/legalese-agent'
 import type { AiLogger } from './ai/logger.js'
 import { LM_TOOL_NAMES } from './lm-tools.js'
-import type { AiChatMessage } from 'jl4-client-rpc'
+import { fileNameOf, type AiChatMessage } from 'jl4-client-rpc'
 
 /**
  * `@legalese` chat participant for Copilot Chat.
@@ -180,7 +180,7 @@ export function registerChatParticipant(deps: {
         for (const call of pendingCalls) {
           if (token.isCancellationRequested) return {}
           const pretty = prettyToolName(call.name, lmByWireName)
-          const argsPreview = truncate(prettyArgs(call.argsJson), 240)
+          const argsPreview = truncate(prettyArgs(call), 240)
           stream.markdown(
             `\n> 🔧 **${pretty}**${argsPreview ? `\\\n> \`${argsPreview}\`` : ''}\n\n`
           )
@@ -459,12 +459,22 @@ function prettyToolName(
   return wireName
 }
 
-/** Render a tool's JSON arguments as a single line for inline display.
+/** The built-in tools' arguments that hold a file path. */
+const FILE_ARGS = ['path', 'from', 'to', 'output']
+
+/** Render a tool's JSON arguments as a single line for inline display,
+ *  with a built-in tool's files by name, without their folders.
  *  Falls back to the raw string if parsing fails. */
-function prettyArgs(argsJson: string): string {
+function prettyArgs({ name, argsJson }: ToolCall): string {
   if (!argsJson?.trim()) return ''
   try {
-    return JSON.stringify(JSON.parse(argsJson))
+    const args = JSON.parse(argsJson)
+    if (BUILTIN_TOOL_NAMES.has(name)) {
+      for (const key of FILE_ARGS) {
+        if (typeof args?.[key] === 'string') args[key] = fileNameOf(args[key])
+      }
+    }
+    return JSON.stringify(args)
   } catch {
     return argsJson
   }
