@@ -1,0 +1,328 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 71:28-71:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      bump (defined at action-argument-lambda-defined-below.l4:125:1-5)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 75:26-75:30
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: lint/action-pattern-reference
+  Message:
+    In this action, `bump` refers to
+
+      bump (defined at action-argument-lambda-defined-below.l4:125:1-5)
+
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 79:28-79:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    In this action, `price` names something already in scope, so it
+    refers to that thing rather than introducing a new name. Read that way it
+    does not fit the slot it is in, which is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+    There are two ways to fix this, and which one is right depends on what
+    you meant. If you meant the thing `price` names, then this action's
+    type is wrong here. If you meant a name that stands for anything, give
+    it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 79:28-79:33
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: lint/action-pattern-reference
+  Message:
+    In this action, `price` refers to
+
+      price (defined at action-argument-lambda-defined-below.l4:67:1-6)
+
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 83:28-83:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:62:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 87:28-87:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:62:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      NUMBER
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 91:30-91:34
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      step (defined at action-argument-lambda-defined-below.l4:131:1-5)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 95:29-95:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      LIST listed
+
+    is written where the action holds a value of type
+
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 99:33-99:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      wrapped (defined at action-argument-lambda-defined-below.l4:129:1-8)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 103:36-103:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      NOTHING
+
+    is written where the action holds a value of type
+
+      MAYBE OF (FUNCTION FROM NUMBER TO NUMBER)
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 107:28-107:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      seven (defined at action-argument-lambda-defined-below.l4:135:1-6)
+
+    is written where the action holds a value of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 111:28-111:41
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first argument of function 
+
+      scale (defined at action-argument-lambda-defined-below.l4:62:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 115:28-115:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      same (defined at action-argument-lambda-defined-below.l4:144:1-7)
+
+    is of type
+
+      FUNCTION FROM a TO a
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 119:32-119:37
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      boxed (defined at action-argument-lambda-defined-below.l4:139:1-6)
+
+    is written where the action holds a value of type
+
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 123:48-123:53
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      later (defined at action-argument-lambda-defined-below.l4:133:1-6)
+
+    is written where the action holds a value of type
+
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+    and a value of that type cannot be compared: it is, or holds, a function.
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two, so no event could ever match
+    this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-argument-lambda-defined-below.l4
+  Hidden: no
+  Range: 125:12-125:34
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    From looking at the context, I have inferred that the type of this definition must be
+
+      NUMBER
+
+    but is here of type
+
+      FUNCTION FROM NUMBER TO NUMBER

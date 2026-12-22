@@ -564,7 +564,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (Directive a) where
     -- NOTE: AT and WITH are mandatory in the #TRACE grammar, and the events
     -- are parsed with layout ('lmany'), so they must each go on their own
     -- (indented) line for the printed directive to round-trip through the
-    -- parser (e.g. for @l4 batch@'s print-and-reparse of the module).
+    -- parser (@PrintRoundtripSpec@ holds this; @l4 batch@ leaves a #TRACE out
+    -- of the module it prints).
     -- A start with an open tail is bracketed: bare, @AT s WHERE s MEANS …
     -- WITH@ does not re-parse ("unexpected WHERE, expecting %, OF, WITH").
     Contract _ e t stmts -> vcatHard $
@@ -759,7 +760,24 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         [ "BRANCH" ]
         <> map (\(MkGuardedExpr _ a b) -> "IF" <+> printWithLayout a <+> "THEN" <+> printWithLayout b) conds
         <> [ "OTHERWISE" <+> printWithLayout o ]
-    Regulative _ (MkDeonton _ p a t f l) -> prettyObligation p a t f l
+    -- A rule inside an expression has to survive two parser constraints: its
+    -- clauses must be indented past PARTY, which is rarely in column 0 here
+    -- (`LEST (PARTY ...`), and a #TRACE directive is line-oriented, so a contract
+    -- broken across lines loses its AT and WITH. 'group' collapses the rule to
+    -- one line under the Unbounded layout. That is safe only because every break
+    -- an operand NEEDS is a 'hardline' ('vcatHard': WITH, WHERE, BRANCH, CONSIDER),
+    -- which 'flatten' refuses, and then 'hang' indents relative to PARTY. A soft
+    -- break in an operand would collapse to nothing and jam its tokens together.
+    Regulative _ (MkDeonton _ p a t f l) ->
+      Prettyprinter.group $ hang 2 $ vsep $
+        [ "PARTY" <+> printWithLayout p
+        , printWithLayout a
+        ]
+        <> mprint "WITHIN" t
+        -- Bracketed because on one line a bare rule under HENCE would take this
+        -- rule's LEST for its own, which parses, and means something else.
+        <> foldMap (\ x -> ["HENCE" <+> parensIfNeeded x]) f
+        <> foldMap (\ x -> ["LEST" <+> parensIfNeeded x]) l
     -- One branch per line, aligned, and WITHOUT the comma separator.
     -- 'L4.Parser.consider' reads the branch list with `lsepBy`, i.e.
     -- `manyLines` over comma-separated groups: continuation lines must start at
@@ -788,7 +806,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       "LIST" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
     -- `vcatHard`, not `vcat`: a group flattens a plain `vcat` to nothing, and
     -- a hard break keeps the lines ('prettyResidualObligation'). Outside a
-    -- group the text is the same.
+    -- group `vcatHard` prints the same as `vcat`.
     -- `align`: the lines of a WHERE stand where its first line does, and not at
     -- the nesting of the enclosing statement. A WHERE on the HENCE operand of an
     -- obligation, in an IF branch, stood to the left of that operand's PARTY, and
@@ -916,62 +934,84 @@ parensIfOpenTailed e
   -- `(PARTY Buyer` then `MUST pay ...`, it did not parse.
   | openTailed (carameliseNode e) = surround (align (printWithLayout e)) "(" ")"
   | otherwise                     = printWithLayout e
-  where
-    openTailed = \ case
-      -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
-      -- connective. See the note above — bare, these re-associate silently.
-      And{}         -> True
-      Or{}          -> True
-      RAnd{}        -> True
-      ROr{}         -> True
-      Implies{}     -> True
-      App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
-      AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
-      Concat{}      -> True  -- comma list
-      List{}        -> True  -- comma list
-      Consider{}    -> True  -- open branch list
-      MultiWayIf{}  -> True  -- open arm list
-      IfThenElse{}  -> True  -- the ELSE branch keeps consuming
-      Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
-      LetIn{}       -> True  -- the IN body keeps consuming
-      Where{}       -> True  -- open local-declaration block
-      Lam{}         -> True  -- the YIELD body keeps consuming
-      Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
-      Breach{}      -> True  -- open BY/BECAUSE clauses
-      Refuse{}      -> False -- REFUSE plus a literal: no open tail
-      -- `NOT` binds LOOSER than the connectives, not tighter: measured,
-      -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
-      -- conjunct is always bracketed — inheriting the operand's tail was not
-      -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
-      Not{}         -> True
-      Post{}        -> True  -- three juxtaposed arguments
-      Event{}       -> True
-      _             -> False
 
-prettyObligation
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
--- `vcatHard`, not `vcat`: an obligation that is an operand of RAND or ROR is
--- printed inside the `group` of 'prettyConj', where a plain `vcat` flattens to
--- nothing under the Unbounded layout and printed `(PARTY BuyerMUST pay n ...`.
--- Outside a group `vcat` and `vcatHard` both give a newline.
--- `align`: 'L4.Parser.obligation' reads each part of an obligation from the
--- column of its own PARTY, so the later lines have to sit under it, also when
--- the obligation is not the first thing on its line: the HENCE or LEST of
--- another, or the arm of a BRANCH. Printed at the enclosing column they did not
--- parse. An obligation that starts its line prints as before; one that does not
--- changes in indentation, which shows in the text `#EVAL` prints for it.
-prettyObligation = prettyObligationWith (align . vcatHard)
+-- | Does the expression print with an OPEN TAIL: a comma list, a clause list, a
+-- binding group, or a grouping that a connective after it would join? See
+-- 'parensIfOpenTailed'; the caller applies `carameliseNode` first, so that the
+-- classification is of what is printed.
+openTailed :: Expr a -> Bool
+openTailed = \ case
+  -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
+  -- connective. See the note on 'parensIfOpenTailed' — bare, these re-associate
+  -- silently.
+  And{}         -> True
+  Or{}          -> True
+  RAnd{}        -> True
+  ROr{}         -> True
+  Implies{}     -> True
+  App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
+  AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
+  Concat{}      -> True  -- comma list
+  List{}        -> True  -- comma list
+  Consider{}    -> True  -- open branch list
+  MultiWayIf{}  -> True  -- open arm list
+  IfThenElse{}  -> True  -- the ELSE branch keeps consuming
+  Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
+  LetIn{}       -> True  -- the IN body keeps consuming
+  Where{}       -> True  -- open local-declaration block
+  Lam{}         -> True  -- the YIELD body keeps consuming
+  Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
+  Breach{}      -> True  -- open BY/BECAUSE clauses
+  Refuse{}      -> False -- REFUSE plus a literal: no open tail
+  -- `NOT` binds LOOSER than the connectives, not tighter: measured,
+  -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
+  -- conjunct is always bracketed — inheriting the operand's tail was not
+  -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
+  Not{}         -> True
+  Post{}        -> True  -- three juxtaposed arguments
+  Event{}       -> True
+  _             -> False
 
 -- | An obligation that is a value, a result: the residual of a @#TRACE@, or an
--- obligation in a constructor or a list. It prints on one line when it can, and
--- as 'prettyObligation' does when a part of it holds a hard line break.
+-- obligation in a constructor or a list. It prints on one line when it can.
+-- When a part of it holds a hard line break (for example a BRANCH, a WHERE, a
+-- LET, a CONSIDER, an event, a record built WITH several fields, the inputs of a
+-- lambda, or a string with a line break in it; not a BREACH, which in a HENCE or
+-- LEST prints on one line), the 'Prettyprinter.group' cannot
+-- flatten, and each part (the PARTY, the action, WITHIN, HENCE and LEST) stands
+-- on a line of its own, aligned under the PARTY, where 'L4.Parser.obligation'
+-- reads each part from.
 --
--- 'prettyObligation' aligns an obligation's lines under its own PARTY. In a
+-- On one line an obligation has no column to keep. On lines it has one: in a
 -- result an obligation often starts partway along a line, after the @AND@ of a
--- 'Lazy.ValROp' or a comma in a list, so a chain of them would be indented
--- further at each link, and the text would grow with the square of its length.
--- A line has no column to keep.
+-- 'Lazy.ValROp' or a comma in a list, so a chain of obligations on lines would
+-- be indented further at each link, and the text would grow with the square of
+-- its length.
+--
+-- An operand of its HENCE or LEST is in brackets as 'parensIfClause' says, so
+-- that on one line the LEST that follows it is not read as its own. A HENCE
+-- that a LEST follows is bracketed by 'parensIfNeeded', as the 'Regulative' arm
+-- brackets it, which leaves bare only a literal, a name (FULFILLED included), a
+-- call without arguments and a REFUSE, none of which has a tail for the LEST to
+-- join: the LEST after a WHERE or a BRANCH on lines of its own is read as a
+-- clause of the last rule inside it.
+--
+-- An obligation whose last clause (its LEST, or its HENCE when it has no LEST)
+-- is a call with arguments, or ends in one (the last arm of a BRANCH, the last
+-- definition of a WHERE, the body of a LET), prints that clause bare, and as an
+-- item of a list the comma after the obligation is taken for another argument
+-- of the call, as on main. Bracketing a call under a HENCE would undo the
+-- example of a lambda passed as the argument of a call in a HENCE; that reason
+-- covers a call under a HENCE, and not a call under a LEST or the ones that end
+-- a BRANCH, a WHERE or a LET, which 'parensIfClause' leaves bare as well. An IF
+-- ... ELSE and a CONSIDER that end in a call are bracketed, and read back. The
+-- same limit applies to an obligation that is not the last field of a record
+-- printed with its field names ('fieldPair'): a comma follows it, and the text
+-- read back fails with a parse error at the next @IS@. @l4 run@ does not print
+-- that record, but @l4 coverage@ does, for the witness of a decision
+-- (@LSP.L4.Analysis.Coverage@, which the command runs), and so do the editor's
+-- result panel (@LSP.L4.Inspector@) and the @prettyText@ of the JSON API
+-- (@L4.API@): that is where the limit shows.
 --
 -- The 'Prettyprinter.group' here, and the one round a 'Lazy.ValROp', flatten
 -- every soft line break inside them. A part that has to stay on lines (a WHERE,
@@ -980,35 +1020,181 @@ prettyObligation = prettyObligationWith (align . vcatHard)
 -- @vsep@ or 'pretty': a hard break fails the flattening and the group keeps its
 -- lines.
 --
--- Not covered: a list of obligations that each hold an obligation in their
--- HENCE or LEST, which still takes the square of its length.
+-- Not covered: a list of obligations that each hold a part on lines of their
+-- own (a BRANCH in the HENCE, say), which still takes the square of its length.
 prettyResidualObligation
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t, LayoutPrinterWithName n)
+  => p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyResidualObligation = prettyObligationWith (Prettyprinter.group . align . vsep)
+
+-- | A residual @AND@ or @OR@. The operands go on one line when they can, and an
+-- operand that something follows on its line is in brackets when it would
+-- otherwise take what follows into its own text:
+--
+-- * An obligation always ends in a clause, its LEST or its HENCE, and the
+--   @AND@ or @OR@ after it is read as part of that clause's expression, a name
+--   like @HENCE FULFILLED@ included: @... HENCE FULFILLED AND PARTY Bob ...@
+--   reads as @HENCE (FULFILLED RAND (PARTY Bob ...))@, and a rule that was
+--   fulfilled by Bob's payment is then breached. As in 'parensIfOpenTailed',
+--   the later lines of what is bracketed stay under its first line.
+-- * An operand that is still an expression is in brackets by the rule that
+--   brackets the operands of RAND and ROR in an expression ('openTailed') when
+--   something follows it.
+-- * An @AND@ inside an @OR@, or an @OR@ inside an @AND@, on either side, is in
+--   brackets wherever it stands, the last operand included, so that the
+--   grouping shows: the parser binds RAND tighter than ROR, so
+--   @c AND a OR b@ reads as @(c RAND a) ROR b@. This holds for an operand that
+--   is a value and for one that is still an expression, which an untraced
+--   result has. An @AND@ inside an @AND@, and an @OR@ inside an @OR@, are one
+--   chain.
+--
+-- The last operand of the outermost operation has nothing after it in the
+-- operation, and is not bracketed for that; in a list, a comma follows it, which
+-- an operand that is, or ends in, a call with arguments takes for another
+-- argument, as 'prettyResidualObligation' says.
+prettyResidualOp
+  :: LayoutPrinter a
+  => Bool -> RBinOp -> Either RExpr (Lazy.Value a) -> Either RExpr (Lazy.Value a) -> Doc ann
+prettyResidualOp followed op l r = Prettyprinter.group $ align $ link followed l r
+  where
+    -- A link of the chain that this operator makes. Only the whole chain is
+    -- aligned: a link inside it is a group and not an @align@, because it
+    -- starts at the column the whole is aligned at (on a line of its own when
+    -- its parent breaks, and on its parent's line when its parent is flat, and
+    -- so is it). An @align@ in every link made laying out a chain of N take the
+    -- square of N: before this layout, ResidualPrintScaleSpec measured 29 MB
+    -- for 128 links and 439 MB for 512, a factor of 15.
+    link isFollowed' l' r' = vsep
+      [ operand True l'
+      , case op of ValROr -> "OR"; ValRAnd -> "AND"
+      , operand isFollowed' r'
+      ]
+    operand isFollowed x = case x of
+      Right (Lazy.ValROp _env op' l' r')
+        | sameOp op op' -> Prettyprinter.group (link isFollowed l' r')
+        | otherwise -> bracketed (prettyResidualOp False op' l' r')
+      Right Lazy.ValObligation{} | isFollowed -> bracketed (printWithLayout x)
+      Left e
+        | otherKind (carameliseNode e) -> bracketed (printWithLayout x)
+        | isFollowed, openTailed (carameliseNode e) -> bracketed (printWithLayout x)
+      _ -> printWithLayout x
+    bracketed d = surround (align d) "(" ")"
+    otherKind = \ case
+      RAnd{} -> isOr
+      ROr{} -> not isOr
+      _ -> False
+    isOr = case op of ValROr -> True; ValRAnd -> False
+    sameOp ValROr ValROr = True
+    sameOp ValRAnd ValRAnd = True
+    sameOp _ _ = False
+
+-- | The operand of a HENCE or LEST, in brackets as the 'Regulative' arm of the
+-- 'Expr' printer brackets it ('parensIfNeeded') when what follows it on one line
+-- could be read as part of it: a rule, an IF, a BREACH with BY or BECAUSE, and a
+-- RAND or ROR, each of which has a tail that a LEST, or an @AND@ or @OR@, joins,
+-- which parses, and means something else; and a CONSIDER, whose branches take
+-- the comma after the obligation, in a list, for a separator. Any other operand
+-- is printed bare: a name, a WHERE, a BRANCH, a LET and a call, say. A HENCE
+-- that a LEST follows is bracketed by 'parensIfNeeded' instead, which leaves
+-- bare only a literal, a name, a call without arguments and a REFUSE
+-- ('prettyObligationWith').
+parensIfClause :: LayoutPrinterWithName n => Expr n -> Doc ann
+parensIfClause e = case carameliseNode e of
+  Regulative{} -> parensIfNeeded e
+  IfThenElse{} -> parensIfNeeded e
+  Consider{} -> parensIfNeeded e
+  Breach _ Nothing Nothing -> printWithLayout e
+  Breach{} -> parensIfNeeded e
+  RAnd{} -> parensIfNeeded e
+  ROr{} -> parensIfNeeded e
+  _ -> printWithLayout e
 
 -- | The parts of an obligation (its PARTY, action, WITHIN, HENCE and LEST),
 -- joined by the given layout.
 prettyObligationWith
-  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t,  LayoutPrinter f, LayoutPrinter l)
-  => ([Doc ann] -> Doc ann) -> p -> a ->  Maybe t -> Maybe f -> Maybe l -> Doc ann
+  :: (LayoutPrinter p, LayoutPrinter a, LayoutPrinter t, LayoutPrinterWithName n)
+  => ([Doc ann] -> Doc ann) -> p -> a -> Maybe t -> Maybe (Expr n) -> Maybe (Expr n) -> Doc ann
 prettyObligationWith joinParts p a t f l =
   joinParts $
     [ "PARTY" <+> printWithLayout p
     , printWithLayout a
     ]
     <> mprint "WITHIN" t
-    <> mprint "HENCE" f
-    <> mprint "LEST" l
+    <> foldMap (\ x -> ["HENCE" <+> (if isJust l then parensIfNeeded x else parensIfClause x)]) f
+    <> foldMap (\ x -> ["LEST" <+> parensIfClause x]) l
 
 mprint :: (Foldable t, LayoutPrinter a) => Doc ann -> t a -> [Doc ann]
 mprint kw = foldMap \x -> [kw <+> printWithLayout x]
 
 instance LayoutPrinterWithName n => LayoutPrinter (RAction n) where
   printWithLayout MkAction {modal, action, provided} = hsep $
-    [ printDeonticModal modal, printWithLayout action
+    [ printDeonticModal modal, printActionPattern action
     ]
     <> mprint "PROVIDED" provided
+
+-- | Print a regulative ACTION pattern (§6 of
+-- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@).
+--
+-- The one thing this does differently from the generic 'Pattern' printer is
+-- 'PatExpr': in an action, a pinned value is written without @EXACTLY@ (a bare
+-- name refers, R1; a parenthesised expression is an expression, R2), and the
+-- keyword is deprecated, so printing it would re-emit a form the checker warns
+-- about.
+--
+-- __Why this is not simply the 'Pattern' instance.__ R6 was decided
+-- DEONTIC-ONLY: in a @CONSIDER … WHEN@ a bare name still BINDS, so printing a
+-- @CONSIDER@'s @PatExpr (Var n)@ as a bare @n@ would silently turn an equality
+-- test into a wildcard — a printer that changes meaning, which is precisely
+-- the class of bug the round-trip and evaluation-differential checks exist to
+-- catch. So the deontic call site gets its own printer and the generic
+-- instance keeps @EXACTLY@.
+--
+-- __What it may NOT drop.__ Dropping the keyword is only meaning-preserving
+-- where R1 would read the bare text back as the same thing, and for a bare
+-- NAME that depends on scope the printer cannot see: a name that also names a
+-- data constructor reads back as the constructor pattern, while the pinned
+-- expression was the value (@paint (EXACTLY red)@ printed as @paint red@
+-- would change which colour discharges the obligation). So the printer keeps
+-- @EXACTLY@ for exactly those pinned patterns whose source WROTE it, read back
+-- off the concrete syntax with 'exactlyKeywordRange'.
+--
+-- That test is the right one rather than a conservative guess, because the two
+-- kinds of 'PatExpr' have different provenance and different guarantees:
+--
+--   * one the CHECKER synthesised for a bare name (R1) carries no keyword, and
+--     the name it holds is one R1 already resolved to a non-constructor — so
+--     printing it bare reads back as that same reference;
+--   * one an AUTHOR wrote carries the keyword, and printing the keyword back
+--     preserves the text they wrote and the meaning it had.
+--
+-- After the corpus sweep the second kind is rare (the keyword is deprecated),
+-- so residuals print in the new spelling, which is what §6 asked for.
+printActionPattern :: LayoutPrinterWithName a => Pattern a -> Doc ann
+printActionPattern = \ case
+  PatExpr ann e          -> printPinned ann e
+  PatApp _ n pats@(_:_)  -> printWithLayout n <> space <> hsep (fmap actionArgParens pats)
+  PatCons _ h t          -> actionArgParens h <+> "FOLLOWED BY" <+> actionArgParens t
+  p                      -> printWithLayout p
+  where
+    actionArgParens p = case p of
+      PatVar{}         -> printActionPattern p
+      PatLit{}         -> printActionPattern p
+      PatApp _ _ []    -> printActionPattern p
+      PatExpr ann e    -> printPinned ann e
+      _                -> surround (printActionPattern p) "(" ")"
+
+    -- A pinned name or literal is an atom and needs no brackets; anything
+    -- else is a parenthesised expression whether it stands alone or fills an
+    -- argument slot. A pattern whose source said EXACTLY keeps saying it.
+    printPinned ann e
+      | isJust (exactlyKeywordRange ann) = surround ("EXACTLY" <+> pinnedNeedsParens e) "(" ")"
+      | otherwise                        = pinnedNeedsParens e
+
+    pinnedNeedsParens e = case e of
+      Var _ n    -> printSourceName n
+      App _ n [] -> printSourceName n
+      Lit _ l    -> printWithLayout l
+      _          -> surround (printWithLayout e) "(" ")"
 
 -- | Print deontic modal keyword
 printDeonticModal :: DeonticModal -> Doc ann
@@ -1061,19 +1247,29 @@ instance LayoutPrinterWithName a => LayoutPrinter (Pattern a) where
       [] -> mempty
       pats'@(_:_) -> space <> vsep (fmap parensIfNeeded pats')
     -- The operands of a cons are bracketed on the same rule. The head needs it
-    -- when it is an EXACTLY, whose expression takes in the rest of the cons:
-    -- `(EXACTLY 1) FOLLOWED BY rest` printed bare as `EXACTLY 1 FOLLOWED BY
-    -- rest`, which checks and means `EXACTLY (1 FOLLOWED BY rest)`.
+    -- when it is an EXACTLY, or ends in one, since the expression takes in the
+    -- rest of the cons: `(EXACTLY 1) FOLLOWED BY rest` printed bare as `EXACTLY 1
+    -- FOLLOWED BY rest`, which checks and means `EXACTLY (1 FOLLOWED BY rest)`.
+    -- So does a head that is a cons: bare, `(a FOLLOWED BY b) FOLLOWED BY rest`
+    -- reads back as `a FOLLOWED BY (b FOLLOWED BY rest)`, which matches a list of
+    -- two or more.
     PatCons _ patHead patTail -> parensIfNeeded patHead <+> "FOLLOWED BY" <+> parensIfNeeded patTail
     PatExpr _ expr -> "EXACTLY" <+> printWithLayout expr
     PatLit _ lit -> printWithLayout lit
 
+  -- A pattern as one argument of a constructor or one operand of a cons: in
+  -- brackets, unless it is a name, a literal or a constructor alone. The
+  -- arguments are joined by a soft line break, which a 'Prettyprinter.group'
+  -- makes a space, so without them an argument reads as one with those after it:
+  -- `transfer (EXACTLY 100) recipient` as `transfer EXACTLY 100 recipient`, in
+  -- which EXACTLY takes `100 recipient`. `align`: the later lines of a pattern
+  -- that holds a hard break stay under its first.
   parensIfNeeded :: LayoutPrinterWithName a => Pattern a -> Doc ann
   parensIfNeeded p = case p of
     PatVar{}      -> printWithLayout p
     PatLit{}      -> printWithLayout p
     PatApp _ _ [] -> printWithLayout p
-    _             -> surround (printWithLayout p) "(" ")"
+    _             -> surround (align (printWithLayout p)) "(" ")"
 
 instance LayoutPrinter Nlg where
   printWithLayout = \ case
@@ -1139,13 +1335,9 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
     -- @AND@ or @OR@ began: that keeps the text linear in the number of operands
     -- (an operand that began where the one before ended would indent a chain
     -- further at each link), and keeps them under the item of a list or the
-    -- argument of a constructor that holds them. The layout does not show how
-    -- @AND@ and @OR@ group.
-    Lazy.ValROp _env op l r -> Prettyprinter.group $ align $ vsep
-      [ printWithLayout l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , printWithLayout r
-      ]
+    -- argument of a constructor that holds them. What is in brackets, and why,
+    -- is said at 'prettyResidualOp'.
+    Lazy.ValROp _env op l r -> prettyResidualOp False op l r
   parensIfNeeded :: Lazy.Value a -> Doc ann
   parensIfNeeded v = case v of
     Lazy.ValNumber{}               -> printWithLayout v

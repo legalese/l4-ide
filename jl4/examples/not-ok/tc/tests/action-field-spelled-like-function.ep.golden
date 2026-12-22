@@ -1,0 +1,43 @@
+-- A field name written as a placeholder in an action is refused when a
+-- function in scope has the same spelling, and the refusal is one diagnostic.
+--
+-- `surcharge` is a field of `pay levy`, and this file defines a function
+-- `surcharge`. `amount due` is a field of `pay balance`, and this file defines a
+-- function `amount due` of a record. A field of any record is a placeholder
+-- where it is written in an argument, so the name has no other meaning than the
+-- function, and the checker reports `check/action-pattern-not-comparable` for
+-- each: the function cannot be compared, so no event could match it. The two
+-- ways out the error names are to pin something that can be compared, and to give
+-- the placeholder a name nothing else in scope has. The name is not reported as
+-- ambiguous, and the error is not repeated as a type mismatch or a note.
+--
+-- Giving the placeholder another name makes both rules check.
+--
+-- A function of the standard library with the same spelling as a field is
+-- refused in the same way. The command-line tests check that with a rule that
+-- imports `prelude`, not this file: a golden of a file that imports a library
+-- records the checker's log of where the library was found.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `pay levy`    HAS surcharge IS A NUMBER
+    `pay balance` HAS `amount due` IS A NUMBER
+
+DECLARE Invoice HAS net IS A NUMBER
+
+GIVEN x IS A NUMBER
+surcharge x MEANS x PLUS 1
+
+GIVEN inv IS AN Invoice
+GIVETH A NUMBER
+`amount due` inv MEANS inv's net TIMES 2
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of this file` MEANS
+    PARTY Buyer MUST `pay levy` surcharge WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like a function of a record` MEANS
+    PARTY Buyer MUST `pay balance` `amount due` WITHIN 30 HENCE FULFILLED LEST BREACH

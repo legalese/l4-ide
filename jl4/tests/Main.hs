@@ -156,7 +156,9 @@ main = do
         it (makeRelative examplesRoot inputFile) $
           case lookup (corpusKey examplesRoot inputFile) readBackPending of
             Nothing -> jl4PrettyLayoutRoundTrip evalConfig inputFile
-            Just name -> stillFails name (jl4PrettyLayoutReadBack evalConfig inputFile)
+            Just name ->
+              stillFails name (lookup (corpusKey examplesRoot inputFile) ambiguousBesidePending)
+                (jl4PrettyLayoutReadBack evalConfig inputFile)
     -- Invariant: the parser's memo of bracketed groups changes nothing
     -- (MATRYOSHKA, smucclaw/l4-ide#1017). 'L4.Parser.memoGroup' replays a
     -- group's first parse wherever the group is reached again, which is exact
@@ -200,16 +202,39 @@ main = do
 l4Golden :: JL4Lazy.EvalConfig -> Bool -> String -> String -> IO (Golden String)
 l4Golden evalConfig isOk dir inputFile = do
   (output, _) <- capture (checkFile evalConfig isOk inputFile)
+  scrubLibPath <- mkLibraryPathScrubber
+  let normalize = scrubLibPath . normalizeWhitespaceString . stripAnsiCodesString
   pure
     Golden
-      { output = normalizeWhitespaceString $ stripAnsiCodesString output
+      { output = normalize output
       , encodePretty = show
       , writeToFile = writeFile
-      , readFromFile = fmap (normalizeWhitespaceString . stripAnsiCodesString) . readFile
+      , readFromFile = fmap normalize . readFile
       , goldenFile = dir </> (takeFileName inputFile -<.> "golden")
       , actualFile = Just (dir </> (takeFileName inputFile -<.> "actual"))
       , failFirstTime = True
       }
+
+-- | Build a scrubber that replaces the (absolute, machine-specific)
+-- @JL4_LIBRARY_PATH@ prefix with a stable @$JL4_LIBRARY_PATH@ token, so goldens
+-- that capture import-resolution logs like @Found on filesystem: <abspath>@ are
+-- portable across machines and CI. In jl4-test @JL4_LIBRARY_PATH@ is always set
+-- (see 'main'), so a library import is always resolved from the filesystem at
+-- that path; the only environment-dependent part of the log is the prefix.
+-- No-op when the variable is unset or empty, or is a drive or the root, which
+-- would replace every separator in the output. A separator at the end of the
+-- value is not part of the prefix, since the log joins the file name to the
+-- directory with one.
+--
+-- A golden that captures an import resolved from somewhere else (a corpus file
+-- importing its neighbour, say) would need its own prefix scrubbed as well.
+mkLibraryPathScrubber :: IO (String -> String)
+mkLibraryPathScrubber = do
+  mp <- lookupEnv "JL4_LIBRARY_PATH"
+  pure $ case mp of
+    Just (dropTrailingPathSeparator -> p) | not (null p), not (isDrive p) ->
+      Text.unpack . Text.replace (Text.pack p) "$JL4_LIBRARY_PATH" . Text.pack
+    _ -> id
 
 jl4ExactPrintGolden :: JL4Lazy.EvalConfig -> String -> String -> IO (Golden Text)
 jl4ExactPrintGolden evalConfig dir inputFile = do
@@ -305,9 +330,20 @@ readBackPending =
   , ("ok/nested-where-shadowed-infix.l4", "_ income _")
   , ("ok/nested-where-shadowed-multiword-mixfix.l4", "_ capped at _")
   , ("ok/postfix-with-variables.l4", "_ squared")
+  , ("ok/regulative-exactly-advice-reads-back.l4", "_ plus _")
+  , ("ok/regulative-exactly-call-keeps-keyword.l4", "_ mixed with blue")
+  , ("ok/regulative-reference-mixfix-call.l4", "_ plus _")
   , ("legal/library-card.l4", "_ has overdue books")
   , ("jl4-core/libraries/time.l4", "_ plus hours _")
   ]
+
+-- | For a file of 'readBackPending', a name that is ambiguous in its printed text
+-- because the mixfix function it is given to is unresolved. @Blue@ is a
+-- constructor and the first word of a rule there, and it is the type that
+-- @_ mixed with _@ takes that says which one is meant.
+ambiguousBesidePending :: [(FilePath, Text)]
+ambiguousBesidePending =
+  [ ("ok/regulative-exactly-call-keeps-keyword.l4", "Blue") ]
 
 -- | The name a file of the corpus goes by in 'readBackPending': its path under
 -- the examples root, or, for a library, @jl4-core/libraries/@ and its name,
@@ -330,36 +366,41 @@ corpusKey examplesRoot inputFile =
 --
 -- It is pending only for the one failure the entry stands for: the printed
 -- module parses and fails to check, every error it has is a canonical mixfix
--- name that nothing defines, and the entry's name is one of them. Any other
+-- name that nothing defines, and the entry's name is one of them. The one
+-- exception is the ambiguity of a name given for the file in
+-- 'ambiguousBesidePending', which follows from such an error. Any other
 -- failure, a second one beside the mixfix ones included, fails the example, as
 -- does a file that now reads back, so that the entry has to be taken off the
 -- list and a fault does not hide behind it.
-stillFails :: Text -> IO (Maybe ReadBackFault) -> IO ()
-stillFails name check =
+stillFails :: Text -> Maybe Text -> IO (Maybe ReadBackFault) -> IO ()
+stillFails name ambiguous check =
   check >>= \ case
     Nothing ->
       expectationFailure "this file now reads back: delete it from readBackPending in jl4/tests/Main.hs"
     Just (NoCheck _ errors)
-      | not (null errors)
-      , Just names <- traverse unresolvedMixfixName errors
+      | Just names <- traverse unresolvedMixfixName (filter (not . follows) errors)
       , name `elem` names ->
           pendingWith ("calls a mixfix function: the printed module names `" <> Text.unpack name <> "`, which nothing defines")
     Just fault ->
       expectationFailure $
         "this file is in readBackPending as calling `" <> Text.unpack name
           <> "` and failing in no other way, but it fails like this:\n" <> renderReadBackFault fault
+  where
+    follows (code, message) =
+      code == "check/ambiguous-identifier"
+        && isJust ambiguous
+        && ambiguous == listToMaybe (Text.words (snd (Text.breakOnEnd "multiple definitions for the identifier" message)))
 
 -- | The canonical mixfix name that a checker error says nothing defines, if
--- that is what the error says: @_ plus _@, @_ squared@, @myif _ mythen _ myelse _@.
+-- that is what the error says: @_ plus _@, @_ squared@, @Blue _ tinted@,
+-- @myif _ mythen _ myelse _@. An input is a word @_@ of its own.
 unresolvedMixfixName :: (Text, Text) -> Maybe Text
 unresolvedMixfixName (code, message)
   | code == "check/unknown-identifier"
   , (_, found) <- Text.breakOn "I could not find a definition for the identifier" message
   , not (Text.null found)
   , _ : name : _ <- Text.splitOn "`" found
-  , ws@(_ : _) <- Text.words name
-  , "_" `elem` ws
-  , listToMaybe ws == Just "_" || listToMaybe (reverse ws) == Just "_"
+  , "_" `elem` Text.words name
   = Just name
   | otherwise = Nothing
 

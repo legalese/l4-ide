@@ -1,0 +1,40 @@
+-- R1 of specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, in its plainest case: a
+-- name that the file already defines, used as an argument of an action.
+--
+-- `fee` is defined as 100, so `MUST pay fee` requires a payment of 100. Until
+-- R1, the `fee` in the action was a fresh name that matched any amount and the
+-- definition above it was ignored: a payment of 200 FULFILLED the obligation.
+-- The file checked without a message and the only sign was the wrong verdict.
+--
+-- Three traces. A payment of 200 does not fit the action, so it is passed
+-- over: with the clock stopped at its time the obligation is still owed
+-- (first trace), and with the clock run past the deadline it is breached
+-- (second trace). A payment of 100 fulfils it (third trace). The first of the
+-- three is the one that used to read FULFILLED.
+--
+-- `fee` is a top-level definition, so `l4 check` also says, in a note, that
+-- the action refers to it and where it is defined; see the golden.
+
+DECLARE Person IS ONE OF Ann
+DECLARE Act IS ONE OF
+    pay HAS amount IS A NUMBER
+
+fee MEANS 100
+
+`a name already defined` MEANS
+    PARTY  Ann
+    MUST   pay fee
+    WITHIN 5
+
+-- 200 is not the fee: the obligation is still owed
+#TRACE `a name already defined` AT 0 WITH
+    PARTY Ann DOES pay 200 AT 3
+
+-- 200 is not the fee, and the deadline passes: breach
+#TRACE `a name already defined` AT 0 WITH
+    PARTY Ann DOES pay 200 AT 3
+    WAITUNTIL 9
+
+-- 100 is the fee: fulfilled
+#TRACE `a name already defined` AT 0 WITH
+    PARTY Ann DOES pay 100 AT 3

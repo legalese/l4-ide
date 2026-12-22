@@ -1,0 +1,76 @@
+executing contract `infix` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `infix` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `infix, as advised` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `infix, as advised` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `postfix` with 4 at 0 with the following events: party `Buyer` did `pay` with 3 at 10
+executing contract `postfix` with 4 at 0 with the following events: party `Buyer` did `pay` with 8 at 10
+executing contract `postfix, as advised` with 4 at 0 with the following events: party `Buyer` did `pay` with 3 at 10
+executing contract `postfix, as advised` with 4 at 0 with the following events: party `Buyer` did `pay` with 8 at 10
+executing contract `prefix` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `prefix` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `prefix, as advised` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `prefix, as advised` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `literal first` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `literal first` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `literal first, as advised` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `literal first, as advised` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `applied` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `applied` at 0 with the following events: party `Buyer` did `pay` with 101 at 10
+executing contract `applied, as advised` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `applied, as advised` at 0 with the following events: party `Buyer` did `pay` with 101 at 10
+executing contract `applied with OF` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `applied with OF` at 0 with the following events: party `Buyer` did `pay` with 101 at 10
+executing contract `applied with OF, as advised` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `applied with OF, as advised` at 0 with the following events: party `Buyer` did `pay` with 101 at 10
+executing contract `constructor` at 0 with the following events: party `Buyer` did `store` with `Box` with 7 at 10
+executing contract `constructor` at 0 with the following events: party `Buyer` did `store` with `Box` with 3 at 10
+executing contract `constructor, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 7 at 10
+executing contract `constructor, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 3 at 10
+executing contract `nested constructor` at 0 with the following events: party `Buyer` did `ship` with `Crate` with `Box` with 7 at 10
+executing contract `nested constructor` at 0 with the following events: party `Buyer` did `ship` with `Crate` with `Box` with 3 at 10
+executing contract `nested constructor, as advised` at 0 with the following events: party `Buyer` did `ship` with `Crate` with `Box` with 7 at 10
+executing contract `nested constructor, as advised` at 0 with the following events: party `Buyer` did `ship` with `Crate` with `Box` with 3 at 10
+executing contract `constructor around OF` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around OF` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `constructor around OF, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around OF, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `constructor around an application` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around an application` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `constructor around an application, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around an application, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `constructor around a call` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around a call` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `constructor around a call, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 100 at 10
+executing contract `constructor around a call, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 101 at 10
+executing contract `list of a name` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 5 and 1 at 10
+executing contract `list of a name` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 4 and 1 at 10
+executing contract `list of a name, as advised` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 5 and 1 at 10
+executing contract `list of a name, as advised` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 4 and 1 at 10
+executing contract `list of a constructor` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Blue` and `Blue` at 10
+executing contract `list of a constructor` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Red` and `Blue` at 10
+executing contract `list of a constructor, as advised` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Blue` and `Blue` at 10
+executing contract `list of a constructor, as advised` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Red` and `Blue` at 10
+executing contract `list of an application` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 4 and 1 at 10
+executing contract `list of an application` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 5 and 1 at 10
+executing contract `list of an application, as advised` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 4 and 1 at 10
+executing contract `list of an application, as advised` with 4 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 5 and 1 at 10
+executing contract `operator` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `operator` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `operator, as advised` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `operator, as advised` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `name` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `name` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `name, as advised` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `name, as advised` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `literal` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `literal` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `literal, as advised` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `literal, as advised` at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `field` with `Order` with 100 at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `field` with `Order` with 100 at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `field, as advised` with `Order` with 100 at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `field, as advised` with `Order` with 100 at 0 with the following events: party `Buyer` did `pay` with 100 at 10
+executing contract `constructor first` at 0 with the following events: party `Buyer` did `store` with `Box` with 3 at 10
+executing contract `constructor first` at 0 with the following events: party `Buyer` did `store` with `Box` with 4 at 10
+executing contract `constructor first, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 3 at 10
+executing contract `constructor first, as advised` at 0 with the following events: party `Buyer` did `store` with `Box` with 4 at 10

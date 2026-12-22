@@ -200,7 +200,7 @@ intAt v = \case
   k : ks -> objField v k >>= (`intAt` ks)
 
 -- | jl4-lsp with the subject open: each question, asked as the decision
--- graph asks it, from the lens above the rule ("Show decision graph"), whose
+-- graph asks it, from the lens above the rule ("Decision graph"), whose
 -- command draws the graph, and then l4/queryPlan. A rule with no lens has no
 -- plan.
 runLspPlans :: FilePath -> FilePath -> Map.Map T.Text CoreRule -> [PlanRow] -> IO (Map.Map Int PlanSeen)

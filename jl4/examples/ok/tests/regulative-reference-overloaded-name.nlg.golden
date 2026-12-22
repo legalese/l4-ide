@@ -1,0 +1,4 @@
+executing contract `constant first` at 0 with the following events: party `Buyer` did `pay` with 1 at 10
+executing contract `constant first` at 0 with the following events: party `Buyer` did `pay` with 500 at 10
+executing contract `function first` at 0 with the following events: party `Buyer` did `pay` with 1 at 10
+executing contract `function first` at 0 with the following events: party `Buyer` did `pay` with 250 at 10

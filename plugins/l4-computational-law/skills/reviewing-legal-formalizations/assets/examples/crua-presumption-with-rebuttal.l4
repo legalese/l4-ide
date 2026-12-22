@@ -4,7 +4,6 @@
 -- Consumer Rights Act 2015 (UK), s 19(14) and (15).
 -- Contains public sector information licensed under the Open Government Licence v3.0.
 -- The words were read on 2026-12-15 from the Legal Data Hunter index's copy of the consolidated Act, not from the official page. That copy shows no paragraph labels, so a label such as (a) here is the author's reading of the order.
--- Needs a main build of 109 or later: builds 98 to 108 have no `YMD` in daydate and reject this file.
 --
 --   (14) "For the purposes of subsections (3)(b) and (c) and (4), goods which do not conform
 --        to the contract at any time within the period of six months beginning with the day

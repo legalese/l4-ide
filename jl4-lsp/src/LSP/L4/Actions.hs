@@ -649,7 +649,7 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- Code lenses above DECIDEs
 -- ----------------------------------------------------------------------------
 
--- | The ladder's lens: "Show decision graph" above every top-level @DECIDE@
+-- | The ladder's lens: "Decision graph" above every top-level @DECIDE@
 -- the visualiser can draw. The gate is speculative (each candidate is
 -- actually visualised and kept only if that succeeds) because there are many
 -- @DECIDE@/@MEANS@ shapes the visualiser does not handle yet, and a lens that
@@ -693,7 +693,7 @@ graphLensOf verTextDocId decide drawn =
       }
 
     lensTitle = case drawn of
-      Right _ -> Just "Show decision graph"
+      Right _ -> Just "Decision graph"
       Left (Ladder.ClauseGroupTooLarge budget) ->
         Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
       Left (Ladder.ClauseGroupTooLong _) ->

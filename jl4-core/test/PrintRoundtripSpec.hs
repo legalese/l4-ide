@@ -11,12 +11,16 @@
 --
 -- The cases in 'keepsMeaning' go further: they check and run the printed
 -- module, as @l4 batch@ does, and require the source's assertions to hold for
--- it too.
+-- it too. The cases in 'keepsEveryTrace' do the same for files whose directives
+-- are @#TRACE@s, with the @#TRACE@s kept in the printed module: @l4 batch@
+-- leaves them out, so it does not run them.
 module PrintRoundtripSpec (spec) where
 
 import Base
 
+import qualified Data.ByteString as BS
 import qualified Data.Text as T
+import Data.Text.Encoding (decodeUtf8)
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Annotation (emptyAnno)
@@ -26,11 +30,13 @@ import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout, prettyTypeForDisplay)
-import L4.Syntax (Expr (..), Lit (..), Name (..), NamedExpr (..), OptionallyNamedType (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import L4.Syntax (Expr (..), Lit (..), Module, Name (..), NamedExpr (..), OptionallyNamedType (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
 import qualified L4.TypeCheck.Environment as TCEnv
 import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
+import System.Directory (doesFileExist)
+import System.FilePath ((</>))
 import Test.Hspec
 
 spec :: Spec
@@ -118,16 +124,14 @@ spec = do
   -- not write it as the keyword: it is the unique that tells the built-in from
   -- the user's function, and not the spelling.
   describe "prettyLayout output keeps a function of the user's named ENV or FETCH" $ do
-    it "prints a call of it with its backticks, and a call of the built-in as the keyword" $
-      checkedWithoutError "source" userAndBuiltinEnvFetchSrc >>= \ case
-        Nothing -> pure ()
-        Just r -> do
-          let printed = prettyLayout (filterIdeDirectives r.tcdModule)
-          [ fragment | fragment <- ["`ENV` OF 1", "`FETCH` OF 2", "ENV \"HOME\"", "FETCH \"https://example.com/api\""], not (fragment `T.isInfixOf` printed) ]
-            `shouldBe` []
-          -- the user's function as the keyword, which is what it printed as
-          [ fragment | fragment <- ["ENV 1", "FETCH 2"], fragment `T.isInfixOf` printed ]
-            `shouldBe` []
+    it "prints a call of it with its backticks, and a call of the built-in as the keyword" $ do
+      r <- checkedWithoutError "source" userAndBuiltinEnvFetchSrc
+      let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+      [ fragment | fragment <- ["`ENV` OF 1", "`FETCH` OF 2", "ENV \"HOME\"", "FETCH \"https://example.com/api\""], not (fragment `T.isInfixOf` printed) ]
+        `shouldBe` []
+      -- the user's function as the keyword, which is what it printed as
+      [ fragment | fragment <- ["ENV 1", "FETCH 2"], fragment `T.isInfixOf` printed ]
+        `shouldBe` []
   -- The display of a type, in hover, #CHECK and a function's return type, is
   -- written as the printer of the checker's messages writes it: the arguments of
   -- a type are comma-separated, so one that has arguments of its own is
@@ -187,6 +191,29 @@ spec = do
   describe "prettyLayout output re-checks (it is not run: it reaches the network)" $ do
     rereadsChecked "ENV and FETCH" ["ENV \"HOME\"", "FETCH \"https://example.com/api\""] envFetchSrc
     rereadsChecked "POST with three arguments" [] postSrc
+  -- Files of @#TRACE@s, in which each rule is run against events, so that a
+  -- rule that prints as another one answers another verdict. The printed
+  -- module keeps its @#TRACE@s, and each of them has to answer as it does in the
+  -- source.
+  describe "prettyLayout output re-parses into rules that give every #TRACE the answer it had" $ do
+    -- A rule prints on one line, where an argument of its action that has parts
+    -- of its own reads as one with the arguments after it: `transfer (EXACTLY
+    -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
+    -- takes `100 recipient`. One payment of 99, where 100 is due, leaves its
+    -- rule open, and the other eleven #TRACEs are fulfilled.
+    keepsEveryTrace "a rule whose action has an EXACTLY or a constructor on an argument before the last"
+      ("jl4" </> "tests-cli" </> "fixtures" </> "batch-action-args.l4")
+      \ answers -> map (== "FULFILLED") answers `shouldBe` True : False : replicate 10 True
+    -- Rules under HENCE and LEST, in brackets, and several events.
+    keepsEveryTrace "the deontic breach fixture"
+      ("jl4" </> "examples" </> "ok" </> "deontic-breach-semantics.l4")
+      \ answers -> length answers `shouldSatisfy` (> 30)
+    -- A rule in an expression prints on one line, so each break its operands
+    -- need has to be a hard one: a soft one collapses and jams their tokens.
+    -- All five rules are fulfilled by their events.
+    keepsEveryTrace "a rule whose clauses hold WITH, WHERE, BRANCH and LET"
+      ("jl4" </> "tests-cli" </> "fixtures" </> "batch-rule-operands.l4")
+      \ answers -> answers `shouldBe` replicate 5 "FULFILLED"
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
@@ -204,70 +231,84 @@ keepsMeaning name src =
 -- @l4 batch@ prints it.
 holdsEvery :: Int -> String -> T.Text -> IO T.Text
 holdsEvery n what src = do
-  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
-  checkedWithoutError what src >>= \ case
-    Nothing -> pure ""
-    Just r -> do
-      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
-      let failing = [ prettyEvalDirectiveResult res | res <- results, not (holds res) ]
-      unless (length results == n && null failing) $
-        expectationFailure $
-          "in the " <> what <> ", " <> show (length results) <> " of " <> show n
-            <> " assertions ran, and these did not hold:\n"
-            <> T.unpack (T.unlines failing)
-            <> "--- " <> what <> " ---\n" <> T.unpack src
-      pure (prettyLayout (filterIdeDirectives r.tcdModule))
+  (modul, results) <- checkedAndRun what src
+  let failing = [ prettyEvalDirectiveResult res | res <- results, not (holds res) ]
+  unless (length results == n && null failing) $
+    expectationFailure $
+      "in the " <> what <> ", " <> show (length results) <> " of " <> show n
+        <> " assertions ran, and these did not hold:\n"
+        <> T.unpack (T.unlines failing)
+        <> "--- " <> what <> " ---\n" <> T.unpack src
+  pure (prettyLayout (filterIdeDirectives modul))
   where
     holds (MkEvalDirectiveResult _ (Assertion Holds) _) = True
     holds _ = False
 
--- | Check a module, which has to check without an error.
-checkedWithoutError :: String -> T.Text -> IO (Maybe TypeCheckWithDepsResult)
+-- | Check a module, which has to check without an error. A module that does not
+-- check can still run, and its assertions can hold: a printed input `GIVEN x IS
+-- x5` names a type that does not exist, and `l4 batch` refuses the module, but
+-- the evaluator never reads the type.
+checkedWithoutError :: String -> T.Text -> IO TypeCheckWithDepsResult
 checkedWithoutError what src = case checkWithImports (vfsFromList []) src of
-  Left errs -> do
-    expectationFailure ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
-    pure Nothing
-  -- A module that does not check still runs, and its assertions can hold:
-  -- a printed input `GIVEN x IS x5` names a type that does not exist, and
-  -- `l4 batch` refuses the module, but the evaluator never reads the type.
-  Right r | not r.tcdSuccess -> do
-    expectationFailure ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
-    pure Nothing
-  Right r -> pure (Just r)
+  Left errs ->
+    fail ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
+  Right r | not r.tcdSuccess ->
+    fail ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
+  Right r -> pure r
+
+-- | Check a module, which has to check without an error, and run it.
+checkedAndRun :: String -> T.Text -> IO (Module Resolved, [EvalDirectiveResult])
+checkedAndRun what src = do
+  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+  r <- checkedWithoutError what src
+  (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+  pure (r.tcdModule, results)
+
+-- | Check and run a file of @#TRACE@s, print its module with 'prettyLayout',
+-- its directives kept, and check and run the printed text. Each directive of
+-- the printed text has to answer the very text that it answers in the file,
+-- and @pinned@ is given the answers of the file, to hold that the file is the
+-- one the case is about. A file in the repository, named from its root and read
+-- from there or from a package directory (@cabal test@).
+keepsEveryTrace :: String -> FilePath -> ([T.Text] -> Expectation) -> Spec
+keepsEveryTrace name file pinned =
+  it ("keeps the answers of " <> name) $ do
+    inPackage <- doesFileExist "jl4-core.cabal"
+    src <- decodeUtf8 <$> BS.readFile (if inPackage then ".." </> file else file)
+    (modul, results) <- checkedAndRun "source" src
+    let printed = prettyLayout modul
+        answers = map prettyEvalDirectiveResult results
+    pinned answers
+    (_, printedResults) <- checkedAndRun "printed module" printed
+    map prettyEvalDirectiveResult printedResults `shouldBe` answers
 
 -- | Check @src@, print it as @l4 batch@ does, check the printed module and
 -- print that too: the two prints have to be the same text.
 readsBackAsItself :: String -> T.Text -> Spec
 readsBackAsItself name src =
-  it ("reads back as itself: " <> name) $
-    checkedWithoutError "source" src >>= \ case
-      Nothing -> pure ()
-      Just r -> do
-        let printed = prettyLayout (filterIdeDirectives r.tcdModule)
-        checkedWithoutError "printed module" printed >>= \ case
-          Nothing -> pure ()
-          Just r' -> do
-            let printedAgain = prettyLayout (filterIdeDirectives r'.tcdModule)
-            unless (printed == printedAgain) $
-              expectationFailure $
-                "the printed module reads back as another tree:\n--- printed ---\n" <> T.unpack printed
-                  <> "\n--- printed again ---\n" <> T.unpack printedAgain
+  it ("reads back as itself: " <> name) $ do
+    r <- checkedWithoutError "source" src
+    let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+    r' <- checkedWithoutError "printed module" printed
+    let printedAgain = prettyLayout (filterIdeDirectives r'.tcdModule)
+    unless (printed == printedAgain) $
+      expectationFailure $
+        "the printed module reads back as another tree:\n--- printed ---\n" <> T.unpack printed
+          <> "\n--- printed again ---\n" <> T.unpack printedAgain
 
 -- | Check @src@, which has to check without an error; print it as @l4 batch@
 -- does; check the printed module, which has to check without an error too; and
 -- find every @mustContain@ fragment in the printed text. Nothing is run.
 rereadsChecked :: String -> [T.Text] -> T.Text -> Spec
 rereadsChecked name mustContain src =
-  it ("rereads " <> name) $
-    checkedWithoutError "source" src >>= \ case
-      Nothing -> pure ()
-      Just r -> do
-        let printed = prettyLayout (filterIdeDirectives r.tcdModule)
-        void $ checkedWithoutError "printed module" printed
-        for_ mustContain $ \needle ->
-          unless (needle `T.isInfixOf` printed) $
-            expectationFailure $
-              "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
+  it ("rereads " <> name) $ do
+    r <- checkedWithoutError "source" src
+    let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+    void $ checkedWithoutError "printed module" printed
+    for_ mustContain $ \needle ->
+      unless (needle `T.isInfixOf` printed) $
+        expectationFailure $
+          "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
 
 -- | Assert that @src@ parses, its 'prettyLayout' contains every @mustContain@
 -- fragment, and that printed output parses again. A pure re-parse check catches

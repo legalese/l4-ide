@@ -17,7 +17,7 @@
  *
  * It was captured by driving the real ws LSP with an LSP JSON-RPC client
  * (initialize → didOpen → textDocument/codeLens → workspace/executeCommand
- * "Show decision graph"). This is the genuine A2 transport output, not a
+ * "Decision graph"). This is the genuine A2 transport output, not a
  * hand-authored fixture — so it pins the real #110 producer ⇄ ladder-core adapter
  * contract end to end. Node ids below are the LSP's own: capacity=3, of-age=5,
  * parental=7, spousal=8.

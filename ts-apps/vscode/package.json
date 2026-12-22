@@ -302,7 +302,7 @@
     "commands": [
       {
         "command": "l4.visualize",
-        "title": "Show decision graph"
+        "title": "Decision graph"
       },
       {
         "command": "l4.renderResult",

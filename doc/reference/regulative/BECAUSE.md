@@ -31,7 +31,7 @@ DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
 GIVETH A DEONTIC Party Action
 `payment` MEANS
   PARTY Buyer
-  MUST `pay invoice` (EXACTLY `the amount due`)
+  MUST `pay invoice` `the amount due`
   WITHIN 30
   HENCE FULFILLED
   LEST BREACH BY Buyer BECAUSE (CONCAT "failed to pay ", TOSTRING `the amount due`)

@@ -2114,12 +2114,16 @@ lowerConsider scrutinee branches _expectedTy = do
 -- instead, so the value is safe to consume as a NUMBER. The cost is one
 -- @__l4_rat_parse \"0\/1\"@ per branch-exhausted CONSIDER, which is
 -- unreachable in well-typed L4 anyway.
+--
+-- Only a *bare* @OTHERWISE@ branch is executed unconditionally. A
+-- guarded @WHEN p@ branch — even the LAST one — is always tested via
+-- 'testPatternTy' (its else arm is the branch-exhausted fallthrough).
+-- An earlier version short-circuited a trailing single @WHEN@ branch
+-- as an unconditional fallthrough, which skipped its guard entirely
+-- and could match values the pattern rejects.
 lowerBranches :: Value -> [Branch Resolved] -> LowerM Value
 lowerBranches _ [] = emitNumberLiteral 0
 lowerBranches _scrutVal [MkBranch _ (Otherwise _) body] =
-  lowerExpr body l4NumberType
-lowerBranches scrutVal [MkBranch _ (When _ pat) body] = withScope $ do
-  bindPatternTy scrutVal l4NumberType l4NumberType pat
   lowerExpr body l4NumberType
 lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
   case branchLhs of
@@ -2154,6 +2158,9 @@ lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
 --   * PatLit (Numeric n)    — match if scrutinee == n.
 --   * PatLit (String _)     — deferred (needs __l4_str_eq call).
 --   * PatVar _              — always matches, binds the scrutinee as-is.
+--   * PatExpr _             — markUnsupported (the WASM backend can't
+--                             evaluate an arbitrary computed-expression
+--                             pattern as a guard).
 
 testPatternTy :: Value -> MLIRType -> Pattern Resolved -> LowerM Value
 testPatternTy = go
@@ -2204,8 +2211,21 @@ testPatternTy = go
       -- List is non-null: scrutinee != 0.0
       zero <- emitVal $ \vid -> arithConstantFloat vid 0.0
       emitVal $ \vid -> arithCmpf vid ONE scrutF64 zero
-    go _ _ (PatExpr _ _) = trueI1
+    go _ _ (PatExpr _ _) =
+      unsupportedMatch
+        "CONSIDER with a computed-expression pattern is not supported by the WASM backend"
 
+-- | Record an unsupported-pattern diagnostic against the enclosing
+-- function (via 'markUnsupported'), then return a FALSE @i1@ so the
+-- synthesised @scf.if@ stays well-typed (its condition must be @i1@,
+-- not the @f64@ 0.0 'markUnsupported' yields). Fail-closed: the branch
+-- never matches, and the export is flagged @supported: false@ so the
+-- proxy routes the call to a fallback evaluator rather than trusting a
+-- WASM module that can't evaluate this pattern.
+unsupportedMatch :: Text -> LowerM Value
+unsupportedMatch reason = do
+  _ <- markUnsupported reason
+  falseI1
 
 -- | Compare an f64-scrutinee against an enum tag (as f64).
 enumTagCmpF64 :: Value -> Integer -> LowerM Value
@@ -2215,6 +2235,9 @@ enumTagCmpF64 scrutF64 tag = do
 
 trueI1 :: LowerM Value
 trueI1 = emitVal $ \vid -> arithConstantBool vid True
+
+falseI1 :: LowerM Value
+falseI1 = emitVal $ \vid -> arithConstantBool vid False
 
 -- | Bind pattern variables under the uniform f64 ABI. The scrutinee and
 -- all bound values are f64 — enum-tag / maybe / list destructuring is

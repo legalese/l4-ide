@@ -279,7 +279,7 @@ GIVETH A DEONTIC Actor Action
         WITHIN 7
     WHEN Varied `the new decision` THEN
         PARTY  `the Commissioner`
-        MUST   `make the varied decision` (EXACTLY `the new decision`)
+        MUST   `make the varied decision` `the new decision`
         WITHIN 7
 
 -- Article 33: Appeal Commissioner decision to Royal Court
@@ -288,7 +288,7 @@ GIVEN charity IS A `Registered Charity`
 GIVETH A DEONTIC Actor Action
 `appeal commissioner decision` MEANS
     PARTY  `the charity` charity
-    MAY    `appeal to the Royal Court` (EXACTLY decision)
+    MAY    `appeal to the Royal Court` decision
     WITHIN 21  -- 21 days from notification
     HENCE
         -- No statutory deadline for the hearing, so no WITHIN
@@ -422,7 +422,6 @@ GIVETH A DEONTIC `Licence Party` `Licence Action`
         LEST
             -- Reinstatement period after suspension
             -- DO: an option. Doing it leads to HENCE, letting the time pass to LEST.
-            -- (A MAY would never reach its LEST.)
             PARTY holder
             DO `apply for reinstatement`
             WITHIN 60

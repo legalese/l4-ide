@@ -86,6 +86,7 @@ In each input position:
 - a value (`0`, `"Saturday"`, `TRUE`, `Water`, `EMPTY`) matches only that value;
 - the `GIVEN` name for that position matches anything;
 - any other name also matches anything, and stands for that input inside its own clause;
+- an expression in brackets, such as ``(`the threshold` PLUS 1)``, matches only an input equal to its value;
 - a constructor with an argument goes in parentheses: `(JUST a)`, `(x FOLLOWED BY rest)`.
 
 ```l4
@@ -98,6 +99,9 @@ DECIDE `parking fee` FALSE day        IS 10
 ```
 
 `` `parking fee` FALSE "Monday" `` gives `10`: the second clause does not match `"Monday"`, so the third is used.
+
+To compare with a name, or with a call of a rule you defined, write `EXACTLY` before it: ``(EXACTLY `the threshold`)`` or ``(EXACTLY (`the threshold` `plus` 1))``.
+Without `EXACTLY`, a name matches anything, even in brackets.
 
 The clauses mean the same as one `DECIDE` whose body is a [CONSIDER](../control-flow/CONSIDER.md) with one `WHEN` per clause; a clause that matches anything acts like `OTHERWISE`.
 

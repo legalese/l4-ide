@@ -333,7 +333,7 @@ export async function activate(context: ExtensionContext) {
   )
   webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
 
-  // The Interview tab ("Interview" lens). "Show decision graph" draws the rule, then hands the ladder
+  // The Interview tab ("Interview" lens). "Decision graph" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
     context,
@@ -417,7 +417,7 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        // From a webview (the Interview's "Show decision graph") no text editor is active: the
+        // From a webview (the Interview's "Decision graph") no text editor is active: the
         // document is the one the arguments name.
         const docUri = editor?.document.uri ?? docUriOfArgs(args)
         if (docUri) {

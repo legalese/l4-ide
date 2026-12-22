@@ -1,0 +1,66 @@
+-- A call of a mixfix rule in brackets in an action argument is read as it is
+-- anywhere in an expression: from the mixfix rules in scope, the words in
+-- backticks or not. The bracket's value is then pinned, so only an event that
+-- carries it discharges the obligation.
+--
+-- Every trace below comes in pairs, as in regulative-reference-lexical.l4: the
+-- event with the wrong amount first, which must leave the obligation pending,
+-- then the event with the right one, which must fulfil it.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+x `doubled` MEANS x TIMES 2
+
+price MEANS 100
+
+-- (1) an infix rule, its word in backticks
+GIVETH A DEONTIC Actor Action
+`infix call` MEANS
+    PARTY Buyer MUST pay (price `plus` 50) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `infix call` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `infix call` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (2) the same call with the word bare
+GIVETH A DEONTIC Actor Action
+`infix call, bare word` MEANS
+    PARTY Buyer MUST pay (price plus 50) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `infix call, bare word` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `infix call, bare word` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10
+
+-- (3) a postfix rule, applied to an input of the rule
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`postfix call on an input` n MEANS
+    PARTY Buyer MUST pay (n `doubled`) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `postfix call on an input` 4 AT 0 WITH
+    PARTY Buyer DOES pay 3 AT 10
+#TRACE `postfix call on an input` 4 AT 0 WITH
+    PARTY Buyer DOES pay 8 AT 10
+
+-- (4) the call written with EXACTLY: the warning says to write the call
+-- without it, as rule (2) does.
+GIVETH A DEONTIC Actor Action
+`infix call with EXACTLY` MEANS
+    PARTY Buyer MUST pay (EXACTLY (price `plus` 50)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `infix call with EXACTLY` AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `infix call with EXACTLY` AT 0 WITH
+    PARTY Buyer DOES pay 150 AT 10

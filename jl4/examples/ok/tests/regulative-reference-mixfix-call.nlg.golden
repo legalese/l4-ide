@@ -1,0 +1,8 @@
+executing contract `infix call` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `infix call` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `infix call, bare word` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `infix call, bare word` at 0 with the following events: party `Buyer` did `pay` with 150 at 10
+executing contract `postfix call on an input` with 4 at 0 with the following events: party `Buyer` did `pay` with 3 at 10
+executing contract `postfix call on an input` with 4 at 0 with the following events: party `Buyer` did `pay` with 8 at 10
+executing contract `infix call with EXACTLY` at 0 with the following events: party `Buyer` did `pay` with 7 at 10
+executing contract `infix call with EXACTLY` at 0 with the following events: party `Buyer` did `pay` with 150 at 10

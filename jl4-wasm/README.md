@@ -59,25 +59,23 @@ source ~/.ghc-wasm/env
 wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
 # Generate JS FFI glue code
-$(wasm32-wasi-ghc --print-libdir)/post-link.mjs \
-  -i dist-newstyle/build/wasm32-wasi/ghc-*/jl4-wasm-*/x/jl4-wasm/opt/build/jl4-wasm/jl4-wasm.wasm \
-  -o dist-newstyle/jl4-wasm.mjs
+WASM=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
+$(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM" -o dist-newstyle/jl4-wasm.mjs
 
 # Copy to web app static assets
 mkdir -p ts-apps/jl4-web/static/wasm
-cp dist-newstyle/build/wasm32-wasi/ghc-*/jl4-wasm-*/x/jl4-wasm/opt/build/jl4-wasm/jl4-wasm.wasm \
-   ts-apps/jl4-web/static/wasm/jl4-core.wasm
+cp "$WASM" ts-apps/jl4-web/static/wasm/jl4-core.wasm
 cp dist-newstyle/jl4-wasm.mjs ts-apps/jl4-web/static/wasm/jl4-core.mjs
 ```
 
 The build produces:
 
-- `jl4-wasm.wasm` (~42 MB unoptimized) - The WebAssembly binary
+- `jl4-wasm.wasm` (~38 MB unoptimized) - The WebAssembly binary
 - `jl4-wasm.mjs` (~5 KB) - JavaScript FFI glue code
 
 ### Optimizing the Binary
 
-The raw WASM binary is large (~42 MB) but can be significantly reduced using `wasm-opt`:
+The raw WASM binary is large (~38 MB) but can be significantly reduced using `wasm-opt`:
 
 ```bash
 # Install binaryen (provides wasm-opt)
@@ -91,15 +89,12 @@ The raw WASM binary is large (~42 MB) but can be significantly reduced using `wa
 ./scripts/optimize-wasm.sh -Oz --test
 ```
 
-Optimization results:
+`-Oz` takes it to ~12 MB, or ~2.4 MB as the brotli copy the web editor downloads. `-Os`, `-O2` and `-O3` give a
+file 1.7 times that size or more, that runs no faster.
 
-| Level       | Size  | Reduction | Notes                                      |
-| ----------- | ----- | --------- | ------------------------------------------ |
-| Unoptimized | 42 MB | -         | Raw GHC output                             |
-| `-Os`       | 22 MB | 47%       | Size-optimized                             |
-| `-Oz`       | 10 MB | 76%       | Aggressive size optimization (recommended) |
-
-The `-Oz` level reduces the binary from 42 MB to ~10 MB. With HTTP compression (gzip/brotli), the transfer size is typically 3-4 MB.
+GHC's own level matters more. `cabal-wasm.project` builds at `-O1`: at `-O2` the parser combinators are inlined at
+every use, which adds 30% to the download. Checking and evaluating take the same time at both levels; only the lexer
+is faster at `-O2`, by about a tenth.
 
 ## Exported Functions
 
@@ -253,12 +248,21 @@ The actual implementation is in `jl4-core/src/L4/API.hs`, which:
 - Exports JavaScript FFI wrappers when compiled for `wasm32` architecture
 - Uses `foreign export javascript` syntax from GHC's JS FFI
 
+## Speed
+
+Every function takes the whole source, and most start by type-checking it with its imports. Two things keep that
+cheap:
+
+- An embedded library is parsed and type-checked once, the first time a file imports it (`L4.API.VirtualFS`).
+- The exports keep the check of the last source, so asking for the diagnostics, results, lenses and hovers of one text
+  checks it once (`L4.API.CheckedSource`). An export that needs the check takes it from `editorSource`.
+
 ## File Sizes
 
-| File          | Unoptimized | Optimized (-Oz) | Compressed     |
-| ------------- | ----------- | --------------- | -------------- |
-| jl4-core.wasm | ~42 MB      | ~10 MB          | ~3-4 MB (gzip) |
-| jl4-core.mjs  | ~5 KB       | ~5 KB           | ~2 KB (gzip)   |
+| File          | Unoptimized | Optimized (-Oz) | Compressed       |
+| ------------- | ----------- | --------------- | ---------------- |
+| jl4-core.wasm | ~38 MB      | ~12 MB          | ~2.4 MB (brotli) |
+| jl4-core.mjs  | ~5 KB       | ~5 KB           | ~2 KB (gzip)     |
 
 The CI pipeline automatically runs `wasm-opt -Oz` on all builds. For local development,
 run `./scripts/optimize-wasm.sh -Oz` after building.
