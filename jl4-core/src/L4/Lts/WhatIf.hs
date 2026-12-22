@@ -580,8 +580,10 @@ carryBreach closed parent child = case child.posResidual of
         -- what is left over that is not carried is still named (legalese/l4-ide#1225): wherever a site has more steps
         -- waiting than the residual has live obligations, something is running there that the residual does not hold,
         -- and which of the steps it is cannot always be told, so all of the site's are named
-        -- only where the log holds a failure the residual does not show, which is how a side comes to be lost: a barrier
-        -- that is not on a lost side has more members waiting than the residual lists them as live, and it is not named
+        -- only where the log holds a failure or a decided ROR, which is how a side comes to be lost or dropped: a barrier
+        -- that is beside neither has more members waiting than the residual lists them as live, and it is not named.
+        -- The gate is a heuristic: a barrier beside a lost side whose own LEST has fired has members that no longer run,
+        -- and they are named all the same (loud, exit 2, not a wrong answer)
         failed = or [ True | s <- child.posSteps, isFailure s.dsOutcome ]
         liveSites = [ (renderLive child.posContext raw).lnSite | raw <- live ]
         beyond = [ k | failed, k <- waiting
@@ -620,6 +622,11 @@ carryBreach closed parent child = case child.posResidual of
       Breached _     -> True
       Matched ToBreach -> True
       Expired ToBreach _ -> True
+      -- a barrier whose join deadline passed, or whose member failed, and that breaches
+      JoinExpired ToBreach _ -> True
+      JoinFailed ToBreach -> True
+      -- an ROR decided on one side: the other is dropped from the value and may still run
+      Joined ValROr _ -> True
       _ -> False
     bearerAgrees a b = case (a.nkBearerName, b.nkBearerName) of
       (Just x, Just y) -> x == y
