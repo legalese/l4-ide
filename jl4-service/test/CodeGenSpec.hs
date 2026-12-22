@@ -8,7 +8,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import Backend.Api (TraceLevel (..))
 import Backend.CodeGen (inputFieldName, transformJsonKeys, escapeAsL4String, generateEvalWrapper, GeneratedCode (..), AnswerShape (..), RequiredInput (..))
-import L4.TypeCheck.Environment (boolean, date, maybeType, number)
+import L4.TypeCheck.Environment (boolean, date, list, maybeType, number)
 
 spec :: SpecWith ()
 spec = describe "CodeGen" $ do
@@ -20,17 +20,19 @@ spec = describe "CodeGen" $ do
         `shouldBe` Right Bare
 
   -- The wrapper unwraps every input that is neither a BOOLEAN nor a MAYBE,
-  -- GIVENs before ASSUMEs, and reads a DATE from a string.
+  -- GIVENs before ASSUMEs, and reads a DATE from a string. The dates of a list
+  -- are read by JSONDECODE, so a list of them is not such a string.
   describe "requiredInputs" $
     it "lists the inputs the wrapper cannot go on without, in its order" $
       fmap (.requiredInputs)
         (generateEvalWrapper "f"
-          [("a", number), ("b", boolean), ("c", maybeType number), ("d", date)]
+          [("a", number), ("b", boolean), ("c", maybeType number), ("d", date), ("h", list date)]
           [("e", number), ("f", date), ("g", maybeType date)]
           (Aeson.object []) TraceNone)
         `shouldBe` Right
           [ RequiredInput "a" True Nothing
           , RequiredInput "d" True (Just "DATE")
+          , RequiredInput "h" True Nothing
           , RequiredInput "e" False Nothing
           , RequiredInput "f" False (Just "DATE")
           ]

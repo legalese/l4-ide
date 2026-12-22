@@ -4,8 +4,13 @@ import Base
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
+import L4.Annotation (AnnoElement_ (..), Anno_ (..), ConcreteSyntaxNode_ (..), CsnCluster_ (..), HasAnno (..))
 import L4.Evaluate.ValueLazy as Lazy
+import qualified L4.Lexer as Lexer
+import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Syntax
+import qualified L4.TypeCheck.Environment as TCEnv
+import L4.TypeCheck.Environment.TH (builtinUri)
 import qualified L4.TypeCheck.Types as TC
 
 import Data.Char
@@ -81,6 +86,13 @@ class LayoutPrinter a where
   printWithLayout :: a -> Doc ann
   parensIfNeeded :: a -> Doc ann
   parensIfNeeded = printWithLayout
+  -- | The keyword a name is written as when it is the built-in whose surface
+  -- syntax is a prefix keyword (@FETCH@, @ENV@), and 'Nothing' for any other
+  -- name. Only a resolved name can be told to be the built-in, by its unique: a
+  -- name that spells the keyword and refers to something of the user's own is
+  -- another name, and keeps its backticks.
+  prefixKeywordBuiltin :: a -> Maybe (Doc ann)
+  prefixKeywordBuiltin _ = Nothing
 
 type LayoutPrinterWithName name = (LayoutPrinter name, HasName name)
 
@@ -88,26 +100,110 @@ instance LayoutPrinter Name where
   printWithLayout n = printWithLayout (rawName n)
 
 instance LayoutPrinter Resolved where
-  printWithLayout r = printWithLayout (getActual r)
+  printWithLayout r = case getActual r of
+    -- A built-in's name is not text a user wrote, so it is not quoted for being
+    -- a keyword where it is shown and not read back: the built-in type variable
+    -- is called `A`, which is a keyword, and no user wrote it, so a built-in
+    -- polymorphic type shows as `FOR ALL A LIST OF A` and not as `FOR ALL `A`
+    -- LIST OF `A``. Where a name is SOURCE, in an expression, 'printSourceName'
+    -- prints it instead, backticks and all: `ENV` and `FETCH` are keywords with a
+    -- prefix grammar, and bare they read as the start of `ENV <expression>`.
+    -- A name that a user wrote and that spells a keyword refers to something of
+    -- the user's own, and keeps its backticks in both.
+    MkName _ (NormalName t) | uniqueIsBuiltin (getUnique r) -> pretty (quoteUnlessIdentifier t)
+    n -> printWithLayout n
+  prefixKeywordBuiltin r
+    | getUnique r == TCEnv.fetchUnique = Just "FETCH"
+    | getUnique r == TCEnv.envUnique   = Just "ENV"
+    | otherwise                        = Nothing
+
+-- | Is this the unique of a built-in? Every built-in lives in the synthetic
+-- 'builtinUri' module ('L4.TypeCheck.Environment.TH').
+uniqueIsBuiltin :: Unique -> Bool
+uniqueIsBuiltin u = u.moduleUri == builtinUri
+
+-- | A name in the position of an expression, where it is source that has to read
+-- back as the name it is: printed as a user would have to write it, a keyword
+-- quoted, whether or not it is a built-in's. (The 'Resolved' instance leaves a
+-- built-in's keyword bare, which is right for a type and wrong here: an unapplied
+-- @ENV@ or @FETCH@ is a name, and bare it starts a prefix keyword and swallows
+-- the line after it. An applied one is printed by 'prefixKeywordBuiltin'.)
+printSourceName :: HasName a => a -> Doc ann
+printSourceName = printWithLayout . getName
 
 instance LayoutPrinter RawName where
   printWithLayout = \ case
     NormalName t -> pretty $ quoteIfNeeded t
-    QualifiedName qs t -> pretty t <+> parens ("qualified at section" <+> pretty (Text.intercalate "." $ NE.toList qs))
+    -- Emit the section-qualified *syntax* (@`Section A`.sharedValue@), which is
+    -- what 'L4.Parser.qualifiedName' reads back. The former rendering
+    -- (@sharedValue (qualified at section Section A)@) was a debugging gloss
+    -- that no parser accepts, so any module using a cross-section reference
+    -- printed to unparseable source.
+    QualifiedName qs t ->
+      pretty (Text.intercalate "." (fmap quoteIfNeeded (NE.toList qs) <> [quoteIfNeeded t]))
     PreDef t -> pretty $ quoteIfNeeded t
 
 instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
   printWithLayout = \ case
     Type _ -> "TYPE"
-    TyApp _ n ps -> printWithLayout n <> case ps of
+    -- A type application's arguments are COMMA-separated, so a nested
+    -- application flattens ambiguously: `PAIR OF PAIR OF NUMBER, NUMBER, PAIR
+    -- OF NUMBER, NUMBER` regroups the arguments, and arity checking fails twice:
+    -- the outer PAIR is given one argument and the first inner one three. The
+    -- source keeps them apart with layout; on one line only brackets will do.
+    -- (Measured: `PAIR OF (PAIR OF NUMBER, NUMBER), (PAIR OF NUMBER, NUMBER)`
+    -- checks.)
+    TyApp _ n ps -> typeHead n <> case ps of
       [] -> mempty
-      params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap printWithLayout params))
+      params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded params))
+    -- `FUNCTION FROM … AND … TO …` needs no brackets: its separators are
+    -- keywords, not commas, so a nested application cannot run past them.
     Fun _ args ty ->
       "FUNCTION FROM" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout args))
         <+> "TO" <+> printWithLayout ty
     Forall _ vals ty -> "FOR ALL" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout vals))
         <+> printWithLayout ty
-    InfVar _ raw uniq -> printWithLayout raw <> pretty uniq
+    -- A generated name is not source, so it is not quoted for being a keyword:
+    -- an inference variable seeded with `A` prints as `A74`, and not as
+    -- `` `A`74 ``. A seed that needs its backticks for another reason keeps
+    -- them: `` `the thing`2 ``, `` `1st`8 ``.
+    InfVar _ raw uniq -> pretty (quoteUnlessIdentifier (rawNameToText raw)) <> pretty uniq
+
+  parensIfNeeded :: LayoutPrinterWithName a => Type' a -> Doc ann
+  parensIfNeeded t = case t of
+    Type _        -> printWithLayout t
+    TyApp _ _ []  -> printWithLayout t
+    InfVar{}      -> printWithLayout t
+    _             -> surround (printWithLayout t) "(" ")"
+
+-- | The head of a type application. `LIST` is a keyword, and the parser reads it
+-- as a name here and nowhere else ('L4.Parser.tyApp' reads a type's head with
+-- @tokenAsName (TKeywords TKList) <|> name@), so it is printed bare here, as every
+-- corpus type spells it, and quoted like any other keyword everywhere else.
+typeHead :: LayoutPrinterWithName a => a -> Doc ann
+typeHead n
+  | rawNameToText (rawName (getName n)) == "LIST" = "LIST"
+  | otherwise = printWithLayout n
+
+-- | The text of a type without the brackets round its type arguments.
+--
+-- 'prettyLayout' and 'prettyTypeForDisplay' bracket a type argument that has
+-- arguments of its own, @LIST OF (LIST OF NUMBER)@, because the arguments of a
+-- type are comma-separated and @LIST OF LIST OF NUMBER@ does not say which list
+-- takes the number. Before they did, that was the text, and a text that is a
+-- key, or is compared with one recorded by an earlier version, keeps the form
+-- it has had: this gives it back. A bracket inside a backtick-quoted name
+-- belongs to the name, and stays. The result is for comparing and for keys,
+-- not for reading: two types that differ only in how their arguments group
+-- give the same text, as they did before.
+typeTextWithoutBrackets :: Text -> Text
+typeTextWithoutBrackets = Text.pack . go False . Text.unpack
+  where
+    go _ [] = []
+    go quoted (c : cs)
+      | c == '`' = c : go (not quoted) cs
+      | not quoted, c == '(' || c == ')' = go quoted cs
+      | otherwise = c : go quoted cs
 
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
@@ -131,7 +227,7 @@ prettyTypeForDisplay ty = docText (goDisplayTy naming ty)
 collectTypeNameTexts :: Type' Resolved -> [Text]
 collectTypeNameTexts = \ case
   Type _          -> []
-  TyApp _ n ps    -> docText (printWithLayout n) : concatMap collectTypeNameTexts ps
+  TyApp _ n ps    -> docText (typeHead n) : concatMap collectTypeNameTexts ps
   Fun _ args ty'  -> concatMap (collectTypeNameTexts . ontType) args <> collectTypeNameTexts ty'
   Forall _ vs ty' -> map (docText . printWithLayout) vs <> collectTypeNameTexts ty'
   InfVar {}       -> []
@@ -162,9 +258,9 @@ displayTypeVarNames =
 goDisplayTy :: Map Int Text -> Type' Resolved -> Doc ann
 goDisplayTy m = \ case
   Type _ -> "TYPE"
-  TyApp _ n ps -> printWithLayout n <> case ps of
+  TyApp _ n ps -> typeHead n <> case ps of
     [] -> mempty
-    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayTy m) params))
+    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayArg m) params))
   Fun _ args ty' ->
     "FUNCTION FROM" <+> hsep (punctuate (space <> "AND") (fmap (goDisplayTy m . ontType) args))
       <+> "TO" <+> goDisplayTy m ty'
@@ -174,11 +270,25 @@ goDisplayTy m = \ case
   where
     ontType (MkOptionallyNamedType _ _ t) = t
 
+-- | A type argument of 'goDisplayTy', bracketed as 'parensIfNeeded' brackets
+-- one of 'printWithLayout': an argument that has arguments of its own
+-- (@LIST OF (LIST OF NUMBER)@), or is a function or a quantified type, is one
+-- argument only in brackets, since the arguments of a type are comma-separated
+-- and a nested application flattens ambiguously.
+goDisplayArg :: Map Int Text -> Type' Resolved -> Doc ann
+goDisplayArg m t = case t of
+  Type _       -> goDisplayTy m t
+  TyApp _ _ [] -> goDisplayTy m t
+  InfVar {}    -> goDisplayTy m t
+  _            -> surround (goDisplayTy m t) "(" ")"
+
 -- We currently have no syntax for actual names occurring here
 instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where
   printWithLayout = \ case
     MkOptionallyNamedType _ _ ty ->
       printWithLayout ty
+  parensIfNeeded = \ case
+    MkOptionallyNamedType _ _ ty -> parensIfNeeded ty
 
 -- | Does this type mention an inference variable?
 --
@@ -261,10 +371,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Declare a) where
 instance LayoutPrinterWithName a => LayoutPrinter (AppForm a) where
   printWithLayout = \ case
     MkAppForm _ n ns maka ->
-      (printWithLayout n <> case ns of
-        [] -> mempty
-        _ -> space <> hsep (fmap printWithLayout ns)
-      ) <>
+      hsep (fromMaybe (printWithLayout n : fmap printWithLayout ns) (mixfixHead n ns)) <>
       case maka of
         Nothing  -> mempty
         Just aka -> space <> printWithLayout aka
@@ -296,7 +403,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (ConDecl a) where
     MkConDecl _ n fields  ->
       printWithLayout n <> case fields of
         [] -> mempty
-        _:_ -> space <> "HAS" <+> vsep (punctuate comma $ fmap printWithLayout fields)
+        -- One field per line, column-aligned and WITHOUT commas. A trailing
+        -- comma is not a separator the layout parser can see past here: it is
+        -- swallowed by the preceding field's own type-argument list
+        -- (`Node HAS left IS Tree OF a,` continues `OF a, …`), which is how
+        -- `datatypes.l4` printed source the parser rejected.
+        _:_ -> space <> "HAS" <+> align (vcatHard (fmap printWithLayout fields))
 
 instance LayoutPrinterWithName a => LayoutPrinter (Assume a) where
   printWithLayout = \ case
@@ -473,21 +585,53 @@ instance LayoutPrinterWithName a => LayoutPrinter (Import a) where
 
 instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) where
   printWithLayout = \ case
-    (i, MkSection _ Nothing _ ds)    ->
-      vcat (map (printWithLayout . (i + 1 ,)) ds)
+    -- A section with no name prints its heading when a declaration follows it:
+    -- a bare `§` is written in a module, and without it the declarations under
+    -- it join the section before it. It prints none, and its children stand at
+    -- its own level, when nothing follows it or a subsection does: the parser
+    -- reads a run of `§` as one heading, even across lines, so a bare `§` above
+    -- another heading would be one heading with the two added together, and
+    -- qualification ignores a section with no name, so its subsections can
+    -- stand where it stood. The module's own section is one of these: see the
+    -- 'Module' instance.
+    (i, MkSection _ Nothing _ ds)
+      | let visible = filter (not . printsNothing) ds
+      , not (startsWithDeclaration visible) ->
+          vcat (map (printWithLayout . (i ,)) visible)
     (i, MkSection _ name maka ds) ->
       vcat $
-        [ pretty (replicate i '§') <+>
-          case maka of
-            Nothing  -> maybe mempty printWithLayout name
-            Just aka -> maybe mempty printWithLayout name <+> printWithLayout aka
+        [ hsep $
+            pretty (replicate i '§')
+              : foldMap (\ n -> [printWithLayout n]) name
+              <> foldMap (\ aka -> [printWithLayout aka]) maka
         ]
-        <> case ds of
-          [] -> mempty
-          _ -> map (printWithLayout . (i + 1 ,)) ds
+        <> map (printWithLayout . (i + 1 ,)) (filter (not . printsNothing) ds)
+
+-- | Does a declaration, and not a section, come first? The heading of a section
+-- with no name is printed only then.
+startsWithDeclaration :: [TopDecl a] -> Bool
+startsWithDeclaration = \ case
+  Section{} : _ -> False
+  _ : _ -> True
+  [] -> False
+
+-- | A section with no name and nothing in it prints as nothing, and its place
+-- in the lines of the section around it is left out, so that it does not leave
+-- an empty line there. The directive filter can leave one.
+printsNothing :: TopDecl a -> Bool
+printsNothing = \ case
+  Section _ (MkSection _ Nothing _ ds) -> all printsNothing ds
+  _ -> False
 
 instance LayoutPrinterWithName a => LayoutPrinter (Module  a) where
   printWithLayout = \ case
+    -- The module's own section carries no heading, so it adds no LEVEL either:
+    -- its children stand at level 1. Incrementing here pushed every top-level
+    -- `§` in the module out to `§§`, and section-qualified resolution depends on
+    -- the level: with every heading printed one § deeper than it was written,
+    -- `Beta`.no, written in a section nested under Beta, did not resolve.
+    MkModule _ _ (MkSection _ Nothing _ ds) ->
+      vcat (map (printWithLayout . (1 ,)) (filter (not . printsNothing) ds))
     MkModule _ _ sect -> printWithLayout (1, sect)
 
 instance LayoutPrinterWithName a => LayoutPrinter (TopDecl a) where
@@ -561,15 +705,28 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- The left of 's is an atom to the parser ('L4.Parser.projection' reads
     -- it with 'atomicExpr'): a literal, a name or a bracketed expression.
     -- A REFUSE is none of these, so it is bracketed here.
+    --
+    -- The field is source too: the checker resolves it as any term, applied to
+    -- the base, so it can be a built-in, and `key's `ENV`` has to keep its
+    -- backticks ('printSourceName').
     Proj       _ e1@Refuse{} n ->
-      surround (printWithLayout e1) "(" ")" <> "'s" <+> printWithLayout n
+      surround (printWithLayout e1) "(" ")" <> "'s" <+> printSourceName n
     Proj       _ e1 n ->
-      parensIfNeeded e1 <> "'s" <+> printWithLayout n
+      parensIfNeeded e1 <> "'s" <+> printSourceName n
     Var        _ n ->
-      printWithLayout n
+      printSourceName n
     Lam        _ given expr ->
       printWithLayout given <+> "YIELD" <+> printWithLayout expr
-    App        _ n es -> printWithLayout n <> case es of
+    -- FETCH/ENV survive type checking as ordinary applications of their builtin
+    -- names ('L4.TypeCheck.desugarUnaryOpToFunction'), and 'carameliseNode'
+    -- only un-desugars the operators in 'builtinUnaryFunctions'. Printing them
+    -- as applications yields `ENV OF "HOME"`, but ENV and FETCH are *keywords*
+    -- with a prefix grammar, so that never re-parses.
+    App        _ n [e] | Just kw <- prefixKeywordBuiltin n ->
+      kw <+> parensIfNeeded e
+    App        _ n es | Just items <- mixfixCall (getName n) es ->
+      hsep items
+    App        _ n es -> printSourceName n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
     Phrase     _ es -> hsep (fmap parensIfNeeded es)
@@ -580,7 +737,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- argument's name fused to the first one's value, parse/unexpected-AND at
     -- the AND. Outside a group the text is the same as before.
     AppNamed   _ n namedExpr _ ->
-          printWithLayout n
+          printSourceName n
       <+> "WITH"
       <+> hang 2 (align (vcatHard (fmap printWithLayout namedExpr)))
     IfThenElse _ cond then' else' ->
@@ -635,10 +792,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- of the inner CONSIDER.
     -- Each arm is nested two more columns, which moves every line of the arm
     -- after its first and not the first itself: an arm's later lines must sit
-    -- PAST its WHEN, or they read as the next arm's neighbours. The case that
-    -- needs it is a WHERE under an arm: the `Where` printer breaks its lines at
-    -- the current nesting, so unnested its `WHERE` stood at the WHEN's column,
-    -- which ends the definition, and the arms after it did not parse.
+    -- PAST its WHEN, or they read as the next arm's neighbours. A layout that
+    -- breaks its lines at the current nesting needs it: a WHERE under an arm did,
+    -- until the `Where` printer aligned its lines to where it starts. Unnested,
+    -- its `WHERE` stood at the WHEN's column, which ends the definition, and the
+    -- arms after it did not parse.
     Consider   _ expr branches ->
       hang 2 $ vcatHard $
         ("CONSIDER" <+> printWithLayout expr) : fmap (nest 2 . printWithLayout) branches
@@ -650,6 +808,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- `vcatHard`, not `vcat`: a group flattens a plain `vcat` to nothing, and
     -- a hard break keeps the lines ('prettyResidualObligation'). Outside a
     -- group `vcatHard` prints the same as `vcat`.
+    -- `align`: the lines of a WHERE stand where its first line does, and not at
+    -- the nesting of the enclosing statement. A WHERE on the HENCE operand of an
+    -- obligation, in an IF branch, stood to the left of that operand's PARTY, and
+    -- the printed text read back with the WHERE on the outer obligation: it
+    -- checked, and it was another tree.
     Where      _ e1 decls ->
       align $ vcatHard
         [ indent 2 (printWithLayout e1)
@@ -669,7 +832,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         , "IN"
         , indent 2 (printWithLayout e1)
         ]
-    -- `vcatHard`, not `vcat`, for the reason given at `Where`.
+    -- `vcatHard`, not `vcat`, and `align`, for the reasons given at `Where`.
     Event _ MkEvent {timestamp, party, action} ->
       align $ vcatHard
         [ "PARTY" <+> printWithLayout party
@@ -680,8 +843,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       "FETCH" <+> printWithLayout e
     Env _ e ->
       "ENV" <+> printWithLayout e
+    -- One argument per line, indented past POST. 'L4.Parser.postExpr' reads
+    -- each of the three as a full `indentedExpr`, and on a single line the
+    -- first one's mixfix chain swallows the other two — leaving nothing for
+    -- argument 2, which then fails against whatever follows the POST. Measured:
+    -- `POST "url" "hdr" body` on one line is rejected, the same three tokens on
+    -- their own indented lines are accepted. `parensIfNeeded` in addition,
+    -- because an application argument (`JSONENCODE OF (…)`) needs brackets.
     Post _ e1 e2 e3 ->
-      "POST" <+> printWithLayout e1 <+> printWithLayout e2 <+> printWithLayout e3
+      hang 2 $ vcatHard
+        [ "POST", parensIfNeeded e1, parensIfNeeded e2, parensIfNeeded e3 ]
     Concat _ exprs ->
       "CONCAT" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
     AsString _ e ->
@@ -705,6 +876,78 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- The left of 's takes an atom instead; the 'Proj' arm brackets it there.
     Refuse{} -> printWithLayout e
     _ -> surround (printWithLayout e) "(" ")"
+
+-- | A call of a mixfix rule as it is written, its words among its inputs:
+-- @price plus 50@. 'Nothing' for any other application.
+--
+-- The checker names such a call by the rule's canonical name, @_ plus _@, which
+-- nothing in a source defines, so a module that printed it did not read back.
+-- It leaves the words the call was written with on that name
+-- ('L4.TypeCheck.phraseOutcome'), and they say which parts of it are words and
+-- which are inputs: a name is no such call for having a @_@ in it, since a
+-- user's own function @`a _ b`@ is one word.
+--
+-- An input that is a name in brackets keeps them. Without them the name can be
+-- a word of a rule that is spelled like it, and the call another call.
+mixfixCall :: LayoutPrinterWithName a => Name -> [Expr a] -> Maybe [Doc ann]
+mixfixCall n args = case rawName n of
+  NormalName canonical | not (null args) -> go canonical (map snd (writtenWords n)) args
+  _ -> Nothing
+  where
+    go name ws es
+      | Text.null name = if null ws && null es then Just [] else Nothing
+      | w : ws' <- ws, Just rest <- after w name = (pretty (quoteIfNeeded w) :) <$> go rest ws' es
+      | e : es' <- es, Just rest <- after "_" name = (input e :) <$> go rest ws es'
+      | otherwise = Nothing
+
+    -- What the canonical name has after its first part, if that is the given one.
+    after part name = do
+      rest <- Text.stripPrefix part name
+      if Text.null rest then Just rest else Text.stripPrefix " " rest
+
+    input e = case e of
+      App ann _ [] | inBrackets ann -> surround (printWithLayout e) "(" ")"
+      _ -> parensIfNeeded e
+
+    inBrackets ann = case ann.payload of
+      AnnoCsn _ c : _ -> any (\ t -> t.payload == Lexer.TSymbols Lexer.TPOpen) (take 1 c.payload.tokens)
+      _ -> False
+
+-- | The head of a mixfix rule's definition as it is written, its words among its
+-- inputs: @a plus b@. 'Nothing' for any other head, which is a name and then
+-- its inputs.
+--
+-- The checker puts the name first and the inputs after it, with all the words
+-- on the name ('L4.TypeCheck.checkTermAppFormTypeSigConsistency'). Printed in
+-- that order the definition is one of a function called @plus@, which has no
+-- word for a call to be read by. The words and the inputs are where they were
+-- written, so their places give the order back. An input that is not written
+-- in the head, such as one that only the GIVEN names, has no place there.
+mixfixHead :: LayoutPrinterWithName a => a -> [a] -> Maybe [Doc ann]
+mixfixHead n ns = do
+  inputs <- for ns \ i -> case writtenWords (getName i) of
+    [(at, _)] -> Just (at, printWithLayout i)
+    _ -> Nothing
+  let ws = [ (at, pretty (quoteIfNeeded w)) | (at, w) <- writtenWords (getName n) ]
+  firstInput <- listToMaybe (map fst inputs)
+  guard (any ((> firstInput) . fst) ws)
+  pure (map snd (sortOn fst (ws <> inputs)))
+
+-- | The words a name is written with, each with where it is: one for a name
+-- that is written as one, all the rule's words for the name of a mixfix rule
+-- ('L4.TypeCheck.namedByKeywords'), and none for a name that is not written.
+writtenWords :: Name -> [(SrcPos, Text)]
+writtenWords n =
+  [ (t.range.start, w)
+  | AnnoCsn _ c <- (getAnno n).payload
+  , Just ws <- [traverse word c.payload.tokens]
+  , (t, w) <- ws
+  ]
+  where
+    word t = case t.payload of
+      Lexer.TIdentifiers (Lexer.TIdentifier w) -> Just (t, w)
+      Lexer.TIdentifiers (Lexer.TQuoted w) -> Just (t, w)
+      _ -> Nothing
 
 -- | Bracket a conjunct of an @AND@/@OR@/@RAND@/@ROR@ chain, but only when its
 -- rendering has an OPEN TAIL — a comma list, a clause list, a binding group —
@@ -1021,8 +1264,8 @@ printActionPattern = \ case
       | otherwise                        = pinnedNeedsParens e
 
     pinnedNeedsParens e = case e of
-      Var _ n    -> printWithLayout n
-      App _ n [] -> printWithLayout n
+      Var _ n    -> printSourceName n
+      App _ n [] -> printSourceName n
       Lit _ l    -> printWithLayout l
       _          -> surround (printWithLayout e) "(" ")"
 
@@ -1069,52 +1312,37 @@ instance LayoutPrinterWithName a => LayoutPrinter (Branch a) where
 instance LayoutPrinterWithName a => LayoutPrinter (Pattern a) where
   printWithLayout = \ case
     PatVar _ n -> printWithLayout n
+    -- `parensIfNeeded` on the arguments: constructor application in a pattern
+    -- is juxtaposition, so `PAIR (PAIR a b) (PAIR c d)` flattened to
+    -- `PAIR PAIR a b PAIR c d` still parses — as a six-argument application of
+    -- PAIR, which then fails arity checking. The corpus writes the brackets.
     PatApp _ n pats -> printWithLayout n <> hang 2 case pats of
       [] -> mempty
-      pats'@(_:_) -> space <> vsep (patternArguments pats')
-    -- A head that is itself a @FOLLOWED BY@ or an @EXACTLY@, or a constructor
-    -- whose last argument is an @EXACTLY@, is in brackets: bare, @(a FOLLOWED BY
-    -- b) FOLLOWED BY rest@ reads back as @a FOLLOWED BY (b FOLLOWED BY rest)@,
-    -- which matches a list of two or more, @(EXACTLY 1) FOLLOWED BY rest@ as an
-    -- @EXACTLY@ of @1 FOLLOWED BY rest@, and @(Pair a (EXACTLY 1)) FOLLOWED BY
-    -- rest@ as @Pair a (EXACTLY (1 FOLLOWED BY rest))@. Another constructor at the
-    -- head needs none. Nor does the tail: @FOLLOWED BY@ groups to the right, so
-    -- an @EXACTLY@ at the end of it is last, and a tail that is a @FOLLOWED BY@
-    -- has its own head in brackets in the same way.
-    PatCons _ patHead patTail -> bracketedHead patHead <+> "FOLLOWED BY" <+> printWithLayout patTail
-      where
-        bracketedHead = \ case
-          h@PatCons {} -> surround (align (printWithLayout h)) "(" ")"
-          h@PatExpr {} -> surround (align (printWithLayout h)) "(" ")"
-          h@(PatApp _ _ args@(_:_)) | PatExpr {} <- last args -> surround (align (printWithLayout h)) "(" ")"
-          h -> printWithLayout h
+      pats'@(_:_) -> space <> vsep (fmap parensIfNeeded pats')
+    -- The operands of a cons are bracketed on the same rule. The head needs it
+    -- when it is an EXACTLY, or ends in one, since the expression takes in the
+    -- rest of the cons: `(EXACTLY 1) FOLLOWED BY rest` printed bare as `EXACTLY 1
+    -- FOLLOWED BY rest`, which checks and means `EXACTLY (1 FOLLOWED BY rest)`.
+    -- So does a head that is a cons: bare, `(a FOLLOWED BY b) FOLLOWED BY rest`
+    -- reads back as `a FOLLOWED BY (b FOLLOWED BY rest)`, which matches a list of
+    -- two or more.
+    PatCons _ patHead patTail -> parensIfNeeded patHead <+> "FOLLOWED BY" <+> parensIfNeeded patTail
     PatExpr _ expr -> "EXACTLY" <+> printWithLayout expr
     PatLit _ lit -> printWithLayout lit
 
--- | The arguments of a constructor pattern, each in the form 'L4.Parser.patApp'
--- reads as one argument: a literal, a name, or a pattern in brackets.
---
--- The arguments are joined by a soft line break, which becomes a space where a
--- 'Prettyprinter.group' flattens it, as the one round a rule in an expression
--- does (the 'Regulative' case of 'printWithLayout' for an 'Expr'). Printed on
--- one line, an argument that has parts of its own reads as one with the
--- arguments after it: @transfer (EXACTLY 100) recipient@ comes back as
--- @transfer EXACTLY 100 recipient@, in which @EXACTLY@ takes @100 recipient@,
--- and @pay (Cash 100) recipient@ as three arguments. So an argument that is a
--- constructor with arguments, a @FOLLOWED BY@, or an @EXACTLY@ with another
--- argument after it, is in brackets. An @EXACTLY@ that is the last argument
--- needs none: the @WITHIN@, @PROVIDED@, @HENCE@ or @LEST@ that follows an
--- action, or the @THEN@ that follows the pattern of a branch, ends it.
-patternArguments :: LayoutPrinterWithName a => [Pattern a] -> [Doc ann]
-patternArguments pats = zipWith argument [1 :: Int ..] pats
-  where
-    lastPlace = length pats
-    argument place = \ case
-      p@(PatApp _ _ (_:_)) -> bracketed p
-      p@PatCons {} -> bracketed p
-      p@PatExpr {} | place < lastPlace -> bracketed p
-      p -> printWithLayout p
-    bracketed p = surround (align (printWithLayout p)) "(" ")"
+  -- A pattern as one argument of a constructor or one operand of a cons: in
+  -- brackets, unless it is a name, a literal or a constructor alone. The
+  -- arguments are joined by a soft line break, which a 'Prettyprinter.group'
+  -- makes a space, so without them an argument reads as one with those after it:
+  -- `transfer (EXACTLY 100) recipient` as `transfer EXACTLY 100 recipient`, in
+  -- which EXACTLY takes `100 recipient`. `align`: the later lines of a pattern
+  -- that holds a hard break stay under its first.
+  parensIfNeeded :: LayoutPrinterWithName a => Pattern a -> Doc ann
+  parensIfNeeded p = case p of
+    PatVar{}      -> printWithLayout p
+    PatLit{}      -> printWithLayout p
+    PatApp _ _ [] -> printWithLayout p
+    _             -> surround (align (printWithLayout p)) "(" ")"
 
 instance LayoutPrinter Nlg where
   printWithLayout = \ case
@@ -1336,7 +1564,22 @@ instance LayoutPrinter Address where
     in "&" <> pretty a <> "@" <> pretty fileName
 
 quoteIfNeeded :: Text.Text -> Text.Text
-quoteIfNeeded n = case Text.uncons n of
+quoteIfNeeded n
+  -- A bare word that spells a reserved word lexes as that KEYWORD, not as a
+  -- name: a function written `LESS` in backticks printed as `DECIDE LESS a b
+  -- IS`, which the parser rejects with "unexpected LESS, expecting
+  -- identifier". `LIST` is quoted like any other keyword; only a type's head
+  -- prints it bare, see 'typeHead'.
+  | Map.member n Lexer.keywords = quote n
+  | otherwise = quoteUnlessIdentifier n
+
+-- | 'quoteIfNeeded' for every reason but being a keyword: a name that is not
+-- made of letters, digits and underscores, or does not start with a letter.
+-- The name of a built-in, and the seed of an inference variable, are printed
+-- with this one: neither is text a user wrote, so neither has backticks of its
+-- own to keep.
+quoteUnlessIdentifier :: Text.Text -> Text.Text
+quoteUnlessIdentifier n = case Text.uncons n of
   Nothing -> n
   Just (firstChar, _)
     -- If the identifier doesn't start with alpha, it must be quoted

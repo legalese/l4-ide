@@ -146,7 +146,7 @@ File: action-argument-lambda-defined-below.l4
 
     is written where the action holds a value of type
 
-      LIST OF FUNCTION FROM NUMBER TO NUMBER
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
 
     and a value of that type cannot be compared: it is, or holds, a function.
     An action written with a value in it accepts only events carrying that
@@ -192,7 +192,7 @@ File: action-argument-lambda-defined-below.l4
 
     is written where the action holds a value of type
 
-      MAYBE OF FUNCTION FROM NUMBER TO NUMBER
+      MAYBE OF (FUNCTION FROM NUMBER TO NUMBER)
 
     and a value of that type cannot be compared: it is, or holds, a function.
     An action written with a value in it accepts only events carrying that
@@ -242,7 +242,7 @@ File: action-argument-lambda-defined-below.l4
 
     but is here of type
 
-      LIST OF FUNCTION FROM NUMBER TO NUMBER
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
 
 File: action-argument-lambda-defined-below.l4
   Hidden: no
@@ -279,7 +279,7 @@ File: action-argument-lambda-defined-below.l4
 
     is written where the action holds a value of type
 
-      LIST OF FUNCTION FROM NUMBER TO NUMBER
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
 
     and a value of that type cannot be compared: it is, or holds, a function.
     An action written with a value in it accepts only events carrying that
@@ -302,7 +302,7 @@ File: action-argument-lambda-defined-below.l4
 
     is written where the action holds a value of type
 
-      LIST OF FUNCTION FROM NUMBER TO NUMBER
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
 
     and a value of that type cannot be compared: it is, or holds, a function.
     An action written with a value in it accepts only events carrying that

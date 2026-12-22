@@ -52,7 +52,7 @@ File: action-argument-unsolved-type.l4
 
     is of type
 
-      LIST OF FUNCTION FROM a30 TO a30
+      LIST OF (FUNCTION FROM a30 TO a30)
 
     which holds a function. An action written with a value in it accepts only
     events carrying that same value, which means comparing the two, and a

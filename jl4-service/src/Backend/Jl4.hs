@@ -41,7 +41,8 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
+import Backend.MaybeLift (stringConversionFn)
 import L4.Export (extractAssumeParamTypes, extractAssumeParamResolveds)
 import L4.Export.ModuleInfo
 import qualified Data.Aeson as Aeson
@@ -419,13 +420,9 @@ isTypeUnique _ _                = False
 -- a @{}@ value anywhere, was refused as a missing parameter. Expanding the head
 -- fixes that.
 --
--- Every other kind of synonym is left as written. The JSON decoder expands a
--- synonym itself ('L4.EvaluateLazy.Machine.expandTypeSynonyms'), which is why the
--- wrapper answers a record, an enum or a DATE declared through one. It answers a
--- LIST, a TIME, a DATETIME or a BOOLEAN declared through one because it leaves
--- the synonym's name alone; expanding those here would break a LIST, a TIME and
--- a DATETIME, which the wrapper fails when they are written out. Only the head of
--- the type is looked at.
+-- Every other kind of synonym is left as written: the JSON decoder expands a
+-- synonym itself ('L4.EvaluateLazy.Machine.expandTypeSynonyms'), so the wrapper
+-- answers an input declared through one. Only the head of the type is looked at.
 maybeSynonymHeads :: [Declare Resolved] -> [(Text, Type' Resolved)] -> [(Text, Type' Resolved)]
 maybeSynonymHeads decls tys = [ (name, headOf ty) | (name, ty) <- tys ]
   where
@@ -1112,7 +1109,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
 
 -- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
 -- reads it. The wrapper reads a DATE input, written out at its head, with
--- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
+-- TODATE ('Backend.MaybeLift.stringConversionFn'), and every other DATE with
 -- JSONDECODE, which reads more forms ('jsonDateText'), the ones the check
 -- before routing lets through. So such an input is written as the date it
 -- reads, "2026-01-05" for "2026-1-5", and both paths read the same dates.

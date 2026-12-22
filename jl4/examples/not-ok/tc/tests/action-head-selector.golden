@@ -14,4 +14,4 @@ File: action-head-selector.l4
 
     but is here of type
 
-      DEONTIC OF Actor, FUNCTION FROM Action TO NUMBER
+      DEONTIC OF Actor, (FUNCTION FROM Action TO NUMBER)

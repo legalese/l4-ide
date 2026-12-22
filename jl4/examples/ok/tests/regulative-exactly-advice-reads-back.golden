@@ -13,11 +13,11 @@ regulative-exactly-advice-reads-back.l4:52:27-34:
     
     in place of the EXACTLY and this rule means exactly what it means now.
 regulative-exactly-advice-reads-back.l4:58:1-59:33:
-  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF price, 50)) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (EXACTLY (price plus 50)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:60:1-61:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:62:1-63:33:
-  PARTY Buyer MUST pay (`_ plus _` OF price, 50) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (price plus 50) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:64:1-65:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:71:27-34:
@@ -32,11 +32,11 @@ regulative-exactly-advice-reads-back.l4:71:27-34:
     
     in place of the EXACTLY and this rule means exactly what it means now.
 regulative-exactly-advice-reads-back.l4:78:1-79:33:
-  PARTY Buyer MUST pay (EXACTLY (`_ doubled` OF n)) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (EXACTLY (n doubled)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:80:1-81:33:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:82:1-83:33:
-  PARTY Buyer MUST pay (`_ doubled` OF n) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (n doubled) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:84:1-85:33:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:91:27-34:
@@ -51,11 +51,11 @@ regulative-exactly-advice-reads-back.l4:91:27-34:
     
     in place of the EXACTLY and this rule means exactly what it means now.
 regulative-exactly-advice-reads-back.l4:97:1-98:35:
-  PARTY Buyer MUST pay (EXACTLY (`the larger of _ and _` OF price, 150)) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (EXACTLY (`the larger of` price and 150)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:99:1-100:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:101:1-102:35:
-  PARTY Buyer MUST pay (`the larger of _ and _` OF price, 150) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (`the larger of` price and 150) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:103:1-104:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:109:27-34:
@@ -70,11 +70,11 @@ regulative-exactly-advice-reads-back.l4:109:27-34:
     
     in place of the EXACTLY and this rule means exactly what it means now.
 regulative-exactly-advice-reads-back.l4:115:1-116:33:
-  PARTY Buyer MUST pay (EXACTLY (`_ plus _` OF 50, price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (EXACTLY (50 plus price)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:117:1-118:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:119:1-120:33:
-  PARTY Buyer MUST pay (`_ plus _` OF 50, price) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST pay (50 plus price) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:121:1-122:35:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:127:27-34:
@@ -203,11 +203,11 @@ regulative-exactly-advice-reads-back.l4:232:1-233:43:
 regulative-exactly-advice-reads-back.l4:234:1-235:43:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:236:1-237:43:
-  PARTY Buyer MUST store (EXACTLY (Box OF (`_ plus _` OF price, 1))) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST store (EXACTLY (Box OF (price plus 1))) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:238:1-239:43:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:240:1-241:43:
-  PARTY Buyer MUST store (Box (`_ plus _` OF price, 1)) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST store (Box (price plus 1)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:242:1-243:43:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:250:31-38:
@@ -358,7 +358,7 @@ regulative-exactly-advice-reads-back.l4:384:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Box` is meant to be defined, define it.
 regulative-exactly-advice-reads-back.l4:391:1-392:41:
-  PARTY Buyer MUST store (EXACTLY (`_ enlarged` OF (Box OF 3))) WITHIN 20 HENCE FULFILLED LEST BREACH
+  PARTY Buyer MUST store (EXACTLY ((Box OF 3) enlarged)) WITHIN 20 HENCE FULFILLED LEST BREACH
 regulative-exactly-advice-reads-back.l4:393:1-394:41:
   FULFILLED
 regulative-exactly-advice-reads-back.l4:395:1-396:41:

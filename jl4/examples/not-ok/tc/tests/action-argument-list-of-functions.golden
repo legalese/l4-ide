@@ -14,7 +14,7 @@ File: action-argument-list-of-functions.l4
 
     is of type
 
-      LIST OF FUNCTION FROM NUMBER TO NUMBER
+      LIST OF (FUNCTION FROM NUMBER TO NUMBER)
 
     which holds a function. An action written with a value in it accepts only
     events carrying that same value, which means comparing the two, and a
@@ -36,7 +36,7 @@ File: action-argument-list-of-functions.l4
 
     is of type
 
-      MAYBE OF FUNCTION FROM NUMBER TO NUMBER
+      MAYBE OF (FUNCTION FROM NUMBER TO NUMBER)
 
     which holds a function. An action written with a value in it accepts only
     events carrying that same value, which means comparing the two, and a

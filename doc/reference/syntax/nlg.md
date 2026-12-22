@@ -71,6 +71,8 @@ Take care with `%word%`: if `word` names an input, L4 fills it in and nothing wa
 - **A `WITH` call** reads the sentence, then each argument by name: "the smaller of a and b where a is price and b is 100".
 - **A call reads the sentence of the definition it resolved to,** not of another definition with the same name.
 - **A unit of time after a slot agrees with the number:** "%n% months" reads "1 month" for 1.
+- **A call with no sentence** reads the way you wrote it: ``100 `LESS` 20`` reads "100 LESS 20". A call with its name in front, `` `f2` 3 4 ``, reads "`f2` with 3 and 4" in `l4 nlg`.
+- **`l4 nlg` puts brackets round such a call inside a longer expression:** `` (3 `less` 4) `percent` `` reads "(3 less 4) percent". Beside `AND`, `OR` and `IMPLIES` it puts none.
 - **`l4 nlg` writes literal dates as dates:** `Date 16 7 2025` reads `16 July 2025`. A date that does not exist, such as `Date 31 2 2025`, stays a call.
 
 ## When a slot gets brackets
@@ -111,7 +113,6 @@ If a rule reads two ways because of one of these, give the condition a rule of i
 - **An `ASSUME`d function has no named inputs,** so it has no slots, and a call reads as its name and arguments. Use a `BOOLEAN` field or a rule instead.
 - **A function passed on, or named without being called,** reads as its name. In `filter even xs`, `even` reads `even`.
 - **A sentence inside another call is spliced in without brackets,** so nested calls can read alike: with `@nlg %a% doubled` on `dbl`, `` `f2` 2 (`dbl` 3) `` and `` `dbl` (`f2` 2 3) `` both read "`f2` with 2 and 3 doubled". Set slots off with words that cannot be part of an argument, and read the output of nested calls. A sentence that ends with a condition is the exception: see [When a slot gets brackets](#when-a-slot-gets-brackets). Arithmetic is bracketed, and so is anything beside it that does not say where it ends: "10 minus (5 minus 2)", "(5 doubled) minus 2", "twice (5 minus 2)", "(f2 for 2 and x) − 3".
-- **A function with no sentence** reads as its pattern: `` `_ LESS _` with 100 and 20 ``.
 
 ## Several languages
 

@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Deep Maybe lifting for partial evaluation
+-- | The types the generated wrapper reads a request's inputs as
 --
--- Transforms types by wrapping them in MAYBE at every level, enabling
--- uniform handling of missing/null values in JSON input.
+-- Each input is declared as a MAYBE, so that one that is missing, or sent as
+-- null, decodes to NOTHING.
 --
 -- Example:
 --   Original: DECLARE Inputs HAS x IS A BOOLEAN, y IS A NUMBER
@@ -12,113 +12,73 @@
 -- with y becoming NOTHING.
 module Backend.MaybeLift
   ( liftTypeToMaybe
-  , liftTypeText
-  , isPrimitiveType
+  , stringConversionFn
   ) where
 
 import Base
-import qualified Data.Text as Text
-import L4.Syntax (Type'(..), Resolved)
 import L4.Print (prettyLayout)
+import L4.Syntax (Type'(..), Resolved, getUnique)
+import L4.TypeCheck.Environment (dateUnique, datetimeUnique, maybeUnique, timeUnique)
 
--- | Check if a type name is a primitive that should be lifted
--- Note: DATE is not included here because it needs special handling
--- (converted to STRING for JSON, then parsed with TODATE)
-isPrimitiveType :: Text -> Bool
-isPrimitiveType name = name `elem` ["BOOLEAN", "NUMBER", "STRING"]
-
--- | Check if a type name is DATE
-isDateType :: Text -> Bool
-isDateType name = Text.toUpper (Text.strip name) == "DATE"
-
--- | Check if a type is already a MAYBE type
-isAlreadyMaybe :: Text -> Bool
-isAlreadyMaybe tyText = "MAYBE " `Text.isPrefixOf` Text.toUpper (Text.strip tyText)
-
--- | Extract the inner type from a MAYBE type
--- e.g., "MAYBE BOOLEAN" -> "BOOLEAN"
-extractMaybeInner :: Text -> Text
-extractMaybeInner tyText =
-  let stripped = Text.strip tyText
-      upper = Text.toUpper stripped
-  in if "MAYBE " `Text.isPrefixOf` upper
-     then Text.strip $ Text.drop 6 stripped  -- drop "MAYBE "
-     else stripped
-
--- | Lift a type to MAYBE, handling primitives and complex types
+-- | The function the wrapper reads an input with when the input is sent as a
+-- string that stands for something else: TODATE for a DATE, TOTIME for a TIME,
+-- TODATETIME for a DATETIME, and the same for a MAYBE of one.
 --
--- For primitives (BOOLEAN, NUMBER, STRING, DATE):
---   lift BOOLEAN = MAYBE BOOLEAN
+-- Nothing for every other type, one with a DATE further in among them: a
+-- LIST OF DATE, or a record that is given DATE as its type, is decoded by
+-- JSONDECODE, which reads the dates in it by their type. The wrapper has no
+-- string to convert there, so TODATE applied to it does not check.
 --
--- For records (represented as type applications with field types):
---   Each field type is recursively lifted
---
--- For lists:
---   LIST OF a becomes MAYBE (LIST OF (lift a))
---
--- For already-MAYBE types:
---   Don't double-wrap, but DO recurse into the inner type if complex
---   MAYBE BOOLEAN stays as MAYBE BOOLEAN (primitive, already done)
---   MAYBE (LIST OF BOOLEAN) becomes MAYBE (LIST OF (MAYBE BOOLEAN)) (recurse)
-liftTypeText :: Text -> Text
-liftTypeText tyText
-  -- Already wrapped in MAYBE
-  | isAlreadyMaybe tyText =
-      let inner = extractMaybeInner tyText
-          innerUpper = Text.toUpper $ Text.strip inner
-      in if isPrimitiveType innerUpper
-         then tyText  -- MAYBE primitive - already fully lifted
-         else if isDateType inner
-              -- MAYBE DATE -> MAYBE STRING (JSON doesn't have date type)
-              -- CodeGen handles the string→date conversion with TODATE
-              then "MAYBE STRING"
-         else if "LIST OF " `Text.isPrefixOf` innerUpper
-              -- MAYBE (LIST OF x) - recurse into list element
-              then let elemType = Text.strip $ Text.drop 8 inner
-                   in "MAYBE (LIST OF (" <> liftTypeText elemType <> "))"
-              -- MAYBE complex - keep as is (record fields handled by JSON decoder)
-              else tyText
-  -- DATE type - convert to STRING for JSON compatibility
-  -- The CodeGen module will add TODATE conversion when unwrapping
-  | isDateType tyText =
-      "MAYBE STRING"
-  -- Primitive types - wrap in MAYBE
-  | isPrimitiveType (Text.toUpper $ Text.strip tyText) =
-      "MAYBE " <> tyText
-  -- LIST OF - wrap list and lift element type
-  | "LIST OF " `Text.isPrefixOf` Text.toUpper tyText =
-      let elemType = Text.strip $ Text.drop 8 tyText
-      in "MAYBE (LIST OF (" <> liftTypeText elemType <> "))"
-  -- Other types (records, enums, custom types) - just wrap in MAYBE
-  -- The JSON decoder will handle field-level nulls. A type of more than one
-  -- word is bracketed: @MAYBE EITHER OF STRING, NUMBER@ and @MAYBE Box OF
-  -- NUMBER@ do not parse.
-  | otherwise =
-      "MAYBE " <> bracketed tyText
-
--- | A type as one argument of MAYBE: bracketed, unless it is one name, one
--- quoted name, or bracketed already.
-bracketed :: Text -> Text
-bracketed tyText
-  | atomic = t
-  | otherwise = "(" <> t <> ")"
+-- 'liftTypeToMaybe' declares an input as a MAYBE STRING exactly when this
+-- gives a function, so the wrapper converts strings and nothing else.
+stringConversionFn :: Type' Resolved -> Maybe Text
+stringConversionFn ty = case ty of
+  TyApp _ n [inner] | getUnique n == maybeUnique -> conversion inner
+  _ -> conversion ty
   where
-    t = Text.strip tyText
-    atomic =
-      not (Text.any (== ' ') t)
-        || (Text.length t >= 2 && "`" `Text.isPrefixOf` t && "`" `Text.isSuffixOf` t && Text.count "`" t == 2)
-        || closesAtEnd
-    -- Does the bracket that opens the text close at its end?
-    closesAtEnd = case Text.uncons t of
-      Just ('(', _) -> go (0 :: Int) (Text.unpack t)
-      _ -> False
-    go depth = \case
-      [] -> False
-      c : rest ->
-        let depth' = case c of '(' -> depth + 1; ')' -> depth - 1; _ -> depth
-         in if depth' == 0 then null rest else go depth' rest
+    conversion (TyApp _ n [])
+      | getUnique n == dateUnique     = Just "TODATE"
+      | getUnique n == timeUnique     = Just "TOTIME"
+      | getUnique n == datetimeUnique = Just "TODATETIME"
+    conversion _ = Nothing
 
--- | Lift a resolved type to MAYBE
--- This version works with the AST representation
+-- | The type the wrapper declares an input as
+--
+-- The type is read from the type itself, and not from the text it prints as: a
+-- type argument that has arguments of its own is printed in brackets
+-- (@LIST OF (MAYBE OF NUMBER)@), and a reading of the text by its prefixes
+-- (@MAYBE @, @LIST OF @) took the bracketed element as a type of another kind.
+-- The built-in types are told apart by their uniques, as
+-- "Backend.CodeGen" tells them apart.
+--
+-- For DATE, TIME and DATETIME, and a MAYBE of one:
+--   MAYBE STRING, which CodeGen converts ('stringConversionFn')
+--
+-- For any other MAYBE:
+--   The type as it is, since the value is passed to the rule as it is.
+--
+-- For any other type:
+--   MAYBE the type, bracketed when it has arguments of its own. Only the input
+--   as a whole is wrapped: the wrapper unwraps that one MAYBE and passes on what
+--   is inside, so the inside has to be what the rule takes. A LIST OF NUMBER is
+--   a MAYBE (LIST OF NUMBER), and not a list of MAYBE NUMBER, which a rule that
+--   takes a LIST OF NUMBER does not accept. A null in a list or in a record's
+--   field is read by the JSON decoder: NOTHING where the type is a MAYBE, and an
+--   error where it is not.
 liftTypeToMaybe :: Type' Resolved -> Text
-liftTypeToMaybe ty = liftTypeText (prettyLayout ty)
+liftTypeToMaybe ty
+  | isJust (stringConversionFn ty) = "MAYBE STRING"
+  | TyApp _ n [_] <- ty, getUnique n == maybeUnique = prettyLayout ty
+  -- A type of more than one word is bracketed: @MAYBE EITHER OF STRING, NUMBER@
+  -- and @MAYBE Box OF NUMBER@ do not parse.
+  | otherwise = "MAYBE " <> bracketed ty
+
+-- | A type as one argument of MAYBE: bracketed, unless it is a name.
+bracketed :: Type' Resolved -> Text
+bracketed ty = case ty of
+  TyApp _ _ (_ : _) -> brackets
+  Fun {} -> brackets
+  Forall {} -> brackets
+  _ -> prettyLayout ty
+  where
+    brackets = "(" <> prettyLayout ty <> ")"

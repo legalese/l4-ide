@@ -3,6 +3,7 @@ module Main (main) where
 
 import Base
 import Control.Monad.Trans.Maybe
+import Data.Char (isAlphaNum)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AP
 import qualified Data.ByteString.Lazy.Char8 as BL
@@ -19,9 +20,12 @@ import qualified L4.Export.Render as Render
 import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
+import L4.DirectiveFilter (filterIdeDirectives)
 import qualified L4.Ontology as Ontology
 import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
+import L4.Print (prettyLayout)
+import L4.Syntax
 import qualified L4.TypeCheck as JL4
 
 import qualified Paths_jl4
@@ -32,12 +36,14 @@ import qualified LSP.Core.Shake as Shake
 import LSP.L4.Oneshot (oneshotL4ActionAndErrors)
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types
+import Optics (gplate, toListOf)
 import System.Environment (lookupEnv, setEnv)
 import System.FilePath
 import System.FilePath.Glob
 import System.IO.Silently
 import Test.Hspec
 import Test.Hspec.Golden
+import Text.Read (readMaybe)
 import qualified Regex.Text as RE
 import qualified Data.CharSet as CharSet
 import qualified System.OsPath as OsPath
@@ -106,6 +112,26 @@ main = do
       forM_ (okFiles <> legalFiles <> librariesFiles) $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
           jl4ExactPrintIdentity evalConfig inputFile
+    -- Invariant: the *other* printer round-trips too. `l4 batch` (and the REPL)
+    -- reconstruct a module by running the typechecked AST through
+    -- 'filterIdeDirectives' and 'prettyLayout', then re-parsing the result; if
+    -- that text does not parse, the command fails before it evaluates anything
+    -- (smucclaw/l4-ide#932). Unlike exactprint this path has no golden at all,
+    -- so it is asserted as a property over the whole corpus rather than on a
+    -- fixture: exactly the files the "ok files" block typechecks.
+    describe "prettyLayout round-trip (filter -> print -> parse; #932)" $ do
+      -- The leaked-name check builds what it forbids with the printer, so a seed
+      -- that needs backticks is named too.
+      it "names a leaked inference variable, with the backticks its seed needs" $ do
+        let rendered seed = prettyLayout (InfVar JL4.emptyAnno (NormalName seed) 2 :: Type' Resolved)
+        leakedRenderings [rendered "the thing"] "GIVEN x IS A `the thing`2" `shouldBe` ["`the thing`2"]
+        leakedRenderings [rendered "1st"] "DECIDE f IS `1st`2" `shouldBe` ["`1st`2"]
+        leakedRenderings [rendered "x"] "DECIDE f IS x2" `shouldBe` ["x2"]
+        -- not as a whole word: an identifier that ends in the same characters, or goes on
+        leakedRenderings [rendered "x"] "DECIDE s2 IS x22 PLUS x2x" `shouldBe` []
+      forM_ (okFiles <> legalFiles <> librariesFiles) $ \inputFile ->
+        it (makeRelative examplesRoot inputFile) $
+          jl4PrettyLayoutRoundTrip evalConfig inputFile
     -- Invariant: the parser's memo of bracketed groups changes nothing
     -- (MATRYOSHKA, smucclaw/l4-ide#1017). 'L4.Parser.memoGroup' replays a
     -- group's first parse wherever the group is reached again, which is exact
@@ -270,6 +296,131 @@ jl4ParserMemoChangesNothing inputFile = do
                 <> "\n  memo off: " <> excerpt shownOff
   where
     errors errs = unlines [show e.range <> "\n" <> Text.unpack e.message | e <- toList errs]
+
+-- | Assert @parse (prettyLayout (filterIdeDirectives (typecheck f)))@ succeeds:
+-- the AST pretty-printer emits source the layout parser accepts. This is the
+-- exact pipeline of @jl4/app/L4/Cli/Batch.hs@ (typecheck, filter, print, write
+-- the text to @<file>.batchN.l4@, re-run the front end on it), so a failure here
+-- is a failure of @l4 batch@ on that file. It asserts, per file, that the
+-- printed text holds no generated name, that it re-parses, and that it
+-- re-type-checks.
+jl4PrettyLayoutRoundTrip :: JL4Lazy.EvalConfig -> FilePath -> IO ()
+jl4PrettyLayoutRoundTrip evalConfig inputFile = do
+  (errs, mtc) <- oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use Rules.SuccessfulTypeCheck uri
+  case mtc of
+    Nothing ->
+      expectationFailure $ "typecheck produced no module:\n" <> Text.unpack (Text.unlines errs)
+    Just tc -> do
+      let printed = prettyLayout (filterIdeDirectives tc.module')
+          printUri = toNormalizedUri (Uri "file:///pretty-layout-roundtrip")
+      -- Debugging affordance: prettyLayout output for a corpus module runs to
+      -- thousands of columns, so the inline excerpt in a failure is rarely
+      -- enough to diagnose a layout failure. Point JL4_PRETTY_DUMP_DIR at a
+      -- scratch directory to get the whole emitted module written out for
+      -- inspection (it is then a plain .l4 file you can run `l4 check` on), as
+      -- `<dir>/<path of the file, with / written as %>.pl.l4`.
+      mDump <- lookupEnv "JL4_PRETTY_DUMP_DIR"
+      for_ mDump $ \d ->
+        Text.writeFile (d </> concatMap (\c -> if c == '/' then "%" else [c]) inputFile <> ".pl.l4") printed
+      -- Second affordance, for the property this one does NOT assert:
+      -- EVALUATION equality. `JL4_EVALDIFF=1` writes the UNFILTERED print (the
+      -- directives kept, so `#EVAL`/`#ASSERT` still fire) next to each source
+      -- file, at `<file>.evaldiff.l4`. Next to it, and not in a scratch dir,
+      -- because a printed module has to resolve the same IMPORTs. Then run both
+      -- with the same JL4_FIXED_NOW and compare the `Result:` blocks, and then
+      -- delete every `*.evaldiff.l4`: they are inside the corpus globs, and a
+      -- later run would try to golden them.
+      mEvalDiff <- lookupEnv "JL4_EVALDIFF"
+      for_ mEvalDiff $ \_ ->
+        Text.writeFile (inputFile <> ".evaldiff.l4") (prettyLayout tc.module')
+      -- No gensym may reach the output. Every inference variable in the
+      -- type-checked module is rendered by the 'Type'' printer, which we call
+      -- to name the forbidden strings precisely rather than pattern-matching on
+      -- "looks like an identifier ending in digits" — which would
+      -- false-positive on `identity1`, `const1a`, `s24`.
+      let leaked = leakedInfVars tc.module' printed
+      if not (null leaked)
+        then expectationFailure $
+          "prettyLayout leaked an inference variable (gensym)"
+            <> "\n--- leaked ---\n"
+            <> unlines [ "  " <> Text.unpack v | v <- leaked ]
+        else case execProgramParser printUri printed of
+          Left perrs ->
+            expectationFailure $
+              "prettyLayout output did NOT re-parse"
+                <> "\n--- parser errors ---\n"
+                <> show perrs
+                <> "\n--- printed (offending lines) ---\n"
+                <> Text.unpack (offending printed perrs)
+          -- Parsing is necessary but not sufficient: `l4 batch` re-runs the
+          -- whole front end on the printed text, and a printer that drops
+          -- brackets can produce source that parses into a DIFFERENT tree.
+          -- (`f OF x AND y` re-parses as `f OF (x AND y)`.) So the printed
+          -- module must also type-check, from the ORIGINAL file's directory,
+          -- exactly as batch places its `<file>.batchN.l4`.
+          Right _ -> do
+            let virtualPath = inputFile <> ".prettylayout.l4"
+            (errs2, mtc2) <- oneshotL4ActionAndErrors evalConfig virtualPath \_nfp -> do
+              let uri2 = normalizedFilePathToUri (toNormalizedFilePath virtualPath)
+              _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) printed
+              Shake.use Rules.SuccessfulTypeCheck uri2
+            case mtc2 of
+              Just tc2 | tc2.success -> pure ()
+              _ ->
+                expectationFailure $
+                  "prettyLayout output re-parsed but did NOT type-check"
+                    <> "\n--- checker errors ---\n"
+                    <> Text.unpack (Text.unlines (map sanitizeFilePaths errs2))
+  where
+    -- Show only the lines the parser complained about (plus one of context);
+    -- prettyLayout output for a corpus module is thousands of columns wide.
+    offending printed perrs =
+      let ls    = zip [1 :: Int ..] (Text.lines printed)
+          rows  = [ r | r <- errorRows (show perrs), r > 0 ]
+          keep  = [ (i, l) | (i, l) <- ls
+                  , any (\r -> i >= r - contextBefore && i <= r + contextAfter) rows ]
+          shown = if null keep then take 5 ls else keep
+      in Text.unlines [ Text.pack (show i) <> " | " <> Text.take 400 l | (i, l) <- shown ]
+    contextBefore = 18 :: Int
+    contextAfter  = 3 :: Int
+    -- Pull "line N" style row numbers out of the rendered error; a miss just
+    -- means we print the head of the document instead.
+    errorRows s =
+      [ n | w <- words (map (\c -> if c `elem` (":,()" :: String) then ' ' else c) s)
+          , Just n <- [readMaybe w] ]
+
+-- | The renderings of every inference variable in @m@ that occur as a whole
+-- word in @printed@.
+--
+-- 'L4.Print' renders @InfVar _ raw uniq@ as its seed and its number, with
+-- backticks round the seed when it needs them: @A74@, @`the thing`2@,
+-- @`1st`8@. Each rendering is built with that printer, so it is the exact string
+-- forbidden whatever the seed is. See 'leakedRenderings' for what counts as
+-- leaked.
+leakedInfVars :: Module Resolved -> Text -> [Text]
+leakedInfVars m printed =
+  leakedRenderings
+    [ prettyLayout (InfVar JL4.emptyAnno raw uniq :: Type' Resolved)
+    | InfVar _ raw uniq <- toListOf (gplate @(Type' Resolved)) m
+    ]
+    printed
+
+-- | The @renderings@ that occur in @printed@ as a whole word: with no
+-- identifier character right before or right after. That keeps a legitimate
+-- identifier that merely ends in the same characters (@identity1@, @const1a@,
+-- @s24@) from counting, and catches a gensym wherever it appears (input
+-- annotation, GIVETH, nested type).
+leakedRenderings :: [Text] -> Text -> [Text]
+leakedRenderings renderings printed =
+  List.nub [ v | v <- renderings, any (standsAlone v) (Text.breakOnAll v printed) ]
+  where
+    standsAlone v (preceding, matched) =
+      maybe True (not . isTokenChar . snd) (Text.unsnoc preceding)
+        && maybe True (not . isTokenChar . fst) (Text.uncons (Text.drop (Text.length v) matched))
+    isTokenChar c = isAlphaNum c || c == '_'
 
 jl4NlgAnnotationsGolden :: JL4Lazy.EvalConfig -> Bool -> String -> FilePath -> IO (Golden Text)
 jl4NlgAnnotationsGolden evalConfig isOk dir inputFile = do

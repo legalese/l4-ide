@@ -302,6 +302,34 @@ function diffNode(
 }
 
 /**
+ * A return type's display text, read without the brackets round its type
+ * arguments.
+ *
+ * The text is what the language server and the service wrote when they
+ * described the function, and the two may be of different versions: the
+ * remote text can be one a service of an earlier version wrote, or has
+ * cached. Until the printer that writes it bracketed a type argument that has
+ * arguments of its own, it wrote `LIST OF LIST OF NUMBER`, and it writes
+ * `LIST OF (LIST OF NUMBER)` now. That is one type in two texts, and comparing
+ * them as they are reports a change in a type that has not changed, so both
+ * are read without the brackets. A bracket inside a quoted name belongs to
+ * the name, and stays. Two types that differ only in how their arguments
+ * group read alike, as the text of an earlier version cannot tell them apart
+ * either. The gate compares the same way (`typeTextWithoutBrackets` in
+ * `jl4-core/src/L4/Print.hs`, used by `jl4-service/src/Compatibility.hs`).
+ */
+export function returnTypeWithoutBrackets(text: string): string {
+  let quoted = false
+  let read = ''
+  for (const ch of text) {
+    if (ch === '`') quoted = !quoted
+    if (!quoted && (ch === '(' || ch === ')')) continue
+    read += ch
+  }
+  return read
+}
+
+/**
  * Detect backwards-incompatible changes between the local functions
  * and the currently-deployed interface (fetched per-function from
  * jl4-service). New functions and new optional parameters are safe;
@@ -319,11 +347,13 @@ export function detectBreakingChanges(
     const remote = remoteByName.get(local.name)
     if (!remote) continue // new function — not breaking
 
-    // Return type (display name, e.g. BOOLEAN / NUMBER).
+    // Return type (display name, e.g. BOOLEAN / NUMBER), compared as
+    // `returnTypeWithoutBrackets` reads it and shown as each side has it.
     const returnTypeChanged =
       !!remote.returnType &&
       !!local.returnType &&
-      remote.returnType !== local.returnType
+      returnTypeWithoutBrackets(remote.returnType) !==
+        returnTypeWithoutBrackets(local.returnType)
     if (returnTypeChanged) {
       changes.push([
         ident(local.name),

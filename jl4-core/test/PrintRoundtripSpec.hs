@@ -23,13 +23,16 @@ import qualified Data.Text as T
 import Data.Text.Encoding (decodeUtf8)
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.Annotation (emptyAnno)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy (AssertionOutcome (..), EvalDirectiveResult (..), EvalDirectiveValue (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser (execProgramParser)
-import L4.Print (prettyLayout)
-import L4.Syntax (Module, Resolved)
+import L4.Print (prettyLayout, prettyTypeForDisplay)
+import L4.Syntax (Expr (..), Lit (..), Module, Name (..), NamedExpr (..), OptionallyNamedType (..), RawName (NormalName), Resolved (..), Type' (..), Unique (..))
+import qualified L4.TypeCheck.Environment as TCEnv
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
 import System.Directory (doesFileExist)
@@ -61,6 +64,8 @@ spec = do
     -- Bare, `AT start WHERE start MEANS 0 WITH` does not parse: the WHERE ends
     -- the start where the parser wants a WITH.
     roundtrips "a #TRACE whose start is a WHERE, in brackets" ["#TRACE `the duty` AT (", ") WITH\n  PARTY Alice"] traceWhereSrc
+    -- A type's head is the one place where LIST, a keyword, is printed bare.
+    roundtrips "a type headed by LIST, bare" ["LIST OF NUMBER"] listTypeSrc
   -- Layouts that break lines, standing where something else is on the line
   -- before them or where a group (an AND, OR, RAND or ROR opens one) would
   -- flatten their line breaks. These cases pin no text: they hold the printer
@@ -73,6 +78,141 @@ spec = do
     keepsMeaning "an obligation nested in another or in a BRANCH" obligationNestedSrc
     keepsMeaning "a decimal literal longer than a Double holds" longDecimalSrc
     keepsMeaning "a lambda whose input has no written type" untypedLambdaSrc
+    keepsMeaning "a type application that is an argument of another" nestedTypeSrc
+    keepsMeaning "a constructor pattern that is an argument of another" nestedPatternSrc
+    keepsMeaning "a cons whose head is an EXACTLY" consExactlyHeadSrc
+    keepsMeaning "a constructor with more than one field" constructorFieldsSrc
+    keepsMeaning "a name qualified with the section it is in" sectionQualifiedSrc
+    keepsMeaning "a name qualified with a section that encloses the section it is used in" nestedSectionQualifiedSrc
+    keepsMeaning "a § with no name between two sections" bareSectionSrc
+    keepsMeaning "a function named like a keyword" keywordNameSrc
+    keepsMeaning "a function of the user's named ENV or FETCH" userEnvFetchSrc
+    keepsMeaning "a function named LIST" listFunctionSrc
+    keepsMeaning "a section named LIST" listSectionSrc
+    keepsMeaning "a field named LIST" listFieldSrc
+  -- A tree that checks is no proof that it is the same one. The printed text is
+  -- read back and printed again, and the two prints have to be the same text.
+  describe "prettyLayout output reads back as the tree it was printed from" $ do
+    readsBackAsItself "a § with no name whose only content the filter takes out" emptiedBareSectionSrc
+    readsBackAsItself "the same, with a name that Alpha and Beta both define" emptiedBareSectionNamedSrc
+    readsBackAsItself "a § with no name whose first content is a subsection" bareThenSubsectionsSrc
+    readsBackAsItself "a section with a name and nothing of its own, then a § with no name" namedThenBareSectionSrc
+    readsBackAsItself "a WHERE on the HENCE operand of an obligation, in an IF branch" whereOnHenceSrc
+  -- ENV and FETCH are keywords with a prefix grammar, and built-ins. Unapplied
+  -- they are names, and bare they would read as the start of `ENV <expression>`
+  -- and swallow the line after them.
+  describe "prettyLayout output reads back, with a built-in that spells a keyword in an expression" $ do
+    readsBackAsItself "an unapplied ENV" unappliedEnvSrc
+    readsBackAsItself "an unapplied FETCH, passed as an argument" fetchArgumentSrc
+    readsBackAsItself "an ENV as the field of a projection" projectedEnvSrc
+    -- Where a built-in keyword is source, in each arm that prints a name. A
+    -- name given several arguments, or inputs with WITH, does not check against
+    -- ENV, so these two are built by hand.
+    let environment = MkName emptyAnno (NormalName "ENV")
+        builtinEnv = Ref environment (MkUnique 'b' 1 builtinUri) environment
+        input = MkName emptyAnno (NormalName "key")
+        inputName = Def (MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))) input
+    it "prints a built-in ENV given several arguments, with backticks" $
+      prettyLayout (App emptyAnno builtinEnv [Lit emptyAnno (StringLit emptyAnno "a"), Lit emptyAnno (StringLit emptyAnno "b")] :: Expr Resolved)
+        `shouldBe` "`ENV` OF \"a\", \"b\""
+    it "prints a built-in ENV given an input with WITH, with backticks" $
+      prettyLayout (AppNamed emptyAnno builtinEnv [MkNamedExpr emptyAnno inputName (Lit emptyAnno (StringLit emptyAnno "x"))] Nothing :: Expr Resolved)
+        `shouldBe` "`ENV` WITH key IS \"x\""
+  -- A function of the user's that spells one of those keywords is not the
+  -- built-in. It reads back as the user's function only because the checker
+  -- picks it by its argument's type, so the printer has to keep its backticks and
+  -- not write it as the keyword: it is the unique that tells the built-in from
+  -- the user's function, and not the spelling.
+  describe "prettyLayout output keeps a function of the user's named ENV or FETCH" $ do
+    it "prints a call of it with its backticks, and a call of the built-in as the keyword" $ do
+      r <- checkedWithoutError "source" userAndBuiltinEnvFetchSrc
+      let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+      [ fragment | fragment <- ["`ENV` OF 1", "`FETCH` OF 2", "ENV \"HOME\"", "FETCH \"https://example.com/api\""], not (fragment `T.isInfixOf` printed) ]
+        `shouldBe` []
+      -- the user's function as the keyword, which is what it printed as
+      [ fragment | fragment <- ["ENV 1", "FETCH 2"], fragment `T.isInfixOf` printed ]
+        `shouldBe` []
+  -- The checker names a call of a mixfix rule by the rule's canonical name,
+  -- @_ plus _@, which nothing in a source defines, so the call has to print with
+  -- its words among its inputs, as it is written.
+  describe "prettyLayout output writes a call of a mixfix rule as it is written" $ do
+    rereadsChecked "a call of each shape of rule"
+      [ "IS\n  price added 50\n"
+      , "IS\n  amount `per cent`\n"
+      , "IS\n  `the day` 3 `days before` 10\n"
+      , "IS\n  age `lies within` 18 65\n"
+      , "IS\n  (1 added 2) added (4 `per cent`)\n"
+      , "IS\n  (1 added 2) TIMES 3\n"
+      , "IS\n  1 added -5"
+      ] mixfixCallsSrc
+    keepsMeaning "calls of each shape of rule" mixfixCallsSrc
+    -- Named by their first word alone, these two are one function.
+    keepsMeaning "two rules with the same first word" mixfixSameFirstWordSrc
+    -- The brackets say that it is the name and not the rule's word.
+    rereadsChecked "an input in brackets that is spelled like a rule's word" ["IS\n  (even) added 1"] mixfixBracketedNameSrc
+    keepsMeaning "an input in brackets that is spelled like a rule's word" mixfixBracketedNameSrc
+    -- One word that has a _ in it, and no call of a mixfix rule.
+    rereadsChecked "a function of the user's with a _ in its name" ["IS\n  `a _ b` OF 1\n", "IS\n  `_ added _` OF 1, 2"] underscoreNameSrc
+    keepsMeaning "a function of the user's with a _ in its name" underscoreNameSrc
+  -- The display of a type, in hover, #CHECK and a function's return type, is
+  -- written as the printer of the checker's messages writes it: the arguments of
+  -- a type are comma-separated, so one that has arguments of its own is
+  -- bracketed, or `LIST OF LIST OF NUMBER` is a list of an unfinished list.
+  describe "prettyTypeForDisplay brackets a type argument that has arguments of its own" $ do
+    let functionFrom argument result = Fun emptyAnno [MkOptionallyNamedType emptyAnno Nothing argument] result
+        list = TCEnv.list
+        maybeType = TCEnv.maybeType
+        eitherType = TCEnv.eitherType
+        number = TCEnv.number
+        string = TCEnv.string
+        types =
+          [ ("a list of lists", list (list number), "LIST OF (LIST OF NUMBER)")
+          , ("a MAYBE list", maybeType (list number), "MAYBE OF (LIST OF NUMBER)")
+          , ("a MAYBE MAYBE list", maybeType (maybeType (list number)), "MAYBE OF (MAYBE OF (LIST OF NUMBER))")
+          , ("an EITHER of two applications", eitherType (list string) (maybeType number), "EITHER OF (LIST OF STRING), (MAYBE OF NUMBER)")
+          , ("a list of functions", list (functionFrom number number), "LIST OF (FUNCTION FROM NUMBER TO NUMBER)")
+          , ("a function from a list of lists", functionFrom (list (list number)) number, "FUNCTION FROM LIST OF (LIST OF NUMBER) TO NUMBER")
+          , ("a type argument that has none", list number, "LIST OF NUMBER")
+          , ("a MAYBE number", maybeType number, "MAYBE OF NUMBER")
+          ]
+    forM_ types \(what, ty, shown) ->
+      it ("writes " <> what <> " as it writes it in a checker message") $ do
+        prettyTypeForDisplay ty `shouldBe` shown
+        prettyLayout ty `shouldBe` shown
+  describe "prettyLayout names" $ do
+    let inferenceVariable seed = prettyLayout (InfVar emptyAnno (NormalName seed) 74 :: Type' Name)
+    it "prints an inference variable as its seed and its number, even when the seed is a keyword" $
+      inferenceVariable "A" `shouldBe` "A74"
+    it "puts backticks round a seed with a space in it, or that does not start with a letter" $ do
+      inferenceVariable "the thing" `shouldBe` "`the thing`74"
+      inferenceVariable "1st" `shouldBe` "`1st`74"
+    -- The built-in type variable is called A, which is a keyword. A built-in's
+    -- name is not text a user wrote, so it has no backticks; a name that a user
+    -- wrote and that spells a keyword does.
+    let polymorphic unique =
+          let name = MkName emptyAnno (NormalName "A")
+              typeVariable = Def unique name
+              list = Ref (MkName emptyAnno (NormalName "LIST")) unique (MkName emptyAnno (NormalName "LIST"))
+           in Forall emptyAnno [typeVariable] (TyApp emptyAnno list [TyApp emptyAnno (Ref name unique name) []]) :: Type' Resolved
+        builtin = MkUnique 'b' 1 builtinUri
+        written = MkUnique 'c' 2 (toNormalizedUri (Uri "file:///print-roundtrip-spec"))
+    it "prints the type variable of a built-in polymorphic type as it is, without backticks" $
+      prettyLayout (polymorphic builtin) `shouldBe` "FOR ALL A LIST OF A"
+    it "keeps the backticks of a type variable that a user wrote and that spells a keyword" $
+      prettyLayout (polymorphic written) `shouldBe` "FOR ALL `A` LIST OF `A`"
+    it "names the type of a built-in function in a checker message with its type variable bare" $
+      -- A function of the module called JUST makes the name ambiguous with the
+      -- built-in, and the message gives both types.
+      case checkWithImports (vfsFromList []) builtinTypeInMessageSrc of
+        Left errs -> expectationFailure ("did not check at all: " <> show errs)
+        Right r ->
+          T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)
+            `shouldSatisfy` T.isInfixOf "JUST (predefined) of type FOR ALL A FUNCTION FROM A TO MAYBE OF A"
+  -- These reach the network, so they are checked and printed, and the printed
+  -- module is checked again, but not run.
+  describe "prettyLayout output re-checks (it is not run: it reaches the network)" $ do
+    rereadsChecked "ENV and FETCH" ["ENV \"HOME\"", "FETCH \"https://example.com/api\""] envFetchSrc
+    rereadsChecked "POST with three arguments" [] postSrc
   -- Files of @#TRACE@s, in which each rule is run against events, so that a
   -- rule that prints as another one answers another verdict. The printed
   -- module keeps its @#TRACE@s, and each of them has to answer as it does in the
@@ -126,21 +266,25 @@ holdsEvery n what src = do
     holds (MkEvalDirectiveResult _ (Assertion Holds) _) = True
     holds _ = False
 
--- | Check a module, which has to check without an error, and run it. A module
--- that does not check can still run, and its assertions can hold: a printed
--- input `GIVEN x IS x5` names a type that does not exist, and `l4 batch`
--- refuses the module, but the evaluator never reads the type.
+-- | Check a module, which has to check without an error. A module that does not
+-- check can still run, and its assertions can hold: a printed input `GIVEN x IS
+-- x5` names a type that does not exist, and `l4 batch` refuses the module, but
+-- the evaluator never reads the type.
+checkedWithoutError :: String -> T.Text -> IO TypeCheckWithDepsResult
+checkedWithoutError what src = case checkWithImports (vfsFromList []) src of
+  Left errs ->
+    fail ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
+  Right r | not r.tcdSuccess ->
+    fail ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
+  Right r -> pure r
+
+-- | Check a module, which has to check without an error, and run it.
 checkedAndRun :: String -> T.Text -> IO (Module Resolved, [EvalDirectiveResult])
 checkedAndRun what src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
-  case checkWithImports (vfsFromList []) src of
-    Left errs ->
-      fail ("the " <> what <> " did not check: " <> show errs <> "\n--- " <> what <> " ---\n" <> T.unpack src)
-    Right r | not r.tcdSuccess ->
-      fail ("the " <> what <> " did not check:\n" <> T.unpack (T.unlines (concatMap prettyCheckErrorWithContext r.tcdErrors)) <> "--- " <> what <> " ---\n" <> T.unpack src)
-    Right r -> do
-      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
-      pure (r.tcdModule, results)
+  r <- checkedWithoutError what src
+  (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+  pure (r.tcdModule, results)
 
 -- | Check and run a file of @#TRACE@s, print its module with 'prettyLayout',
 -- its directives kept, and check and run the printed text. Each directive of
@@ -159,6 +303,34 @@ keepsEveryTrace name file pinned =
     pinned answers
     (_, printedResults) <- checkedAndRun "printed module" printed
     map prettyEvalDirectiveResult printedResults `shouldBe` answers
+
+-- | Check @src@, print it as @l4 batch@ does, check the printed module and
+-- print that too: the two prints have to be the same text.
+readsBackAsItself :: String -> T.Text -> Spec
+readsBackAsItself name src =
+  it ("reads back as itself: " <> name) $ do
+    r <- checkedWithoutError "source" src
+    let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+    r' <- checkedWithoutError "printed module" printed
+    let printedAgain = prettyLayout (filterIdeDirectives r'.tcdModule)
+    unless (printed == printedAgain) $
+      expectationFailure $
+        "the printed module reads back as another tree:\n--- printed ---\n" <> T.unpack printed
+          <> "\n--- printed again ---\n" <> T.unpack printedAgain
+
+-- | Check @src@, which has to check without an error; print it as @l4 batch@
+-- does; check the printed module, which has to check without an error too; and
+-- find every @mustContain@ fragment in the printed text. Nothing is run.
+rereadsChecked :: String -> [T.Text] -> T.Text -> Spec
+rereadsChecked name mustContain src =
+  it ("rereads " <> name) $ do
+    r <- checkedWithoutError "source" src
+    let printed = prettyLayout (filterIdeDirectives r.tcdModule)
+    void $ checkedWithoutError "printed module" printed
+    for_ mustContain $ \needle ->
+      unless (needle `T.isInfixOf` printed) $
+        expectationFailure $
+          "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
 
 -- | Assert that @src@ parses, its 'prettyLayout' contains every @mustContain@
 -- fragment, and that printed output parses again. A pure re-parse check catches
@@ -747,3 +919,541 @@ untypedLambdaSrc = T.unlines
   , ""
   , "#ASSERT `passed through` 41 EQUALS 42"
   ]
+
+-- | The arguments of a type application are separated by commas, so a printer
+-- that leaves out the brackets of a nested one writes @Pair OF Pair OF NUMBER,
+-- NUMBER, Pair OF NUMBER, NUMBER@, which is a Pair of three arguments.
+nestedTypeSrc :: T.Text
+nestedTypeSrc = T.unlines
+  [ "DECLARE Pair OF a, b HAS"
+  , "  first IS AN a"
+  , "  second IS A b"
+  , ""
+  , "GIVEN p IS A Pair OF (Pair OF NUMBER, NUMBER), (Pair OF NUMBER, NUMBER)"
+  , "GIVETH A NUMBER"
+  , "`total` p MEANS"
+  , "  (p's first)'s first PLUS (p's first)'s second PLUS (p's second)'s first PLUS (p's second)'s second"
+  , ""
+  , "#ASSERT `total` (Pair OF (Pair OF 1, 2), (Pair OF 3, 4)) EQUALS 10"
+  ]
+
+-- | A constructor pattern's arguments are juxtaposed, so a printer that leaves
+-- out the brackets of a nested one writes @Segment Point a b Point c d@, which
+-- applies Segment to six arguments.
+nestedPatternSrc :: T.Text
+nestedPatternSrc = T.unlines
+  [ "DECLARE Point HAS"
+  , "  px IS A NUMBER"
+  , "  py IS A NUMBER"
+  , ""
+  , "DECLARE Segment HAS"
+  , "  from IS A Point"
+  , "  to IS A Point"
+  , ""
+  , "GIVEN s IS A Segment"
+  , "GIVETH A NUMBER"
+  , "`reach` s MEANS"
+  , "  CONSIDER s"
+  , "  WHEN Segment (Point a b) (Point c d) THEN (c MINUS a) PLUS (d MINUS b)"
+  , ""
+  , "#ASSERT `reach` (Segment (Point 1 2) (Point 4 6)) EQUALS 7"
+  ]
+
+-- | EXACTLY takes a whole expression, so a cons whose head is an EXACTLY needs
+-- its brackets: printed bare, `(EXACTLY 1) FOLLOWED BY rest` is `EXACTLY 1
+-- FOLLOWED BY rest`, an EXACTLY of the list `1 FOLLOWED BY rest`. That checks
+-- (the input is also called @rest@), and the first assertion then fails.
+consExactlyHeadSrc :: T.Text
+consExactlyHeadSrc = T.unlines
+  [ "GIVEN rest IS A LIST OF NUMBER"
+  , "      xs IS A LIST OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "`head is one` rest xs MEANS"
+  , "  CONSIDER xs"
+  , "    WHEN (EXACTLY 1) FOLLOWED BY rest THEN 1"
+  , "    OTHERWISE 0"
+  , ""
+  , "#ASSERT `head is one` (LIST 9) (LIST 1, 2) EQUALS 1"
+  , "#ASSERT `head is one` (LIST 2) (LIST 3, 2) EQUALS 0"
+  ]
+
+-- | The fields of a constructor are one to a line, aligned. Printed with a
+-- comma after each, the comma after @left IS A Tree OF a@ is read as the next
+-- argument of @Tree OF@, and the next field is then indented too little.
+constructorFieldsSrc :: T.Text
+constructorFieldsSrc = T.unlines
+  [ "DECLARE Tree OF a"
+  , "  IS ONE OF"
+  , "    Leaf HAS value IS AN a"
+  , "    Node HAS left IS A Tree OF a"
+  , "             right IS A Tree OF a"
+  , ""
+  , "GIVEN t IS A Tree OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "`total` t MEANS"
+  , "  CONSIDER t"
+  , "    WHEN Leaf n THEN n"
+  , "    WHEN Node l r THEN `total` l PLUS `total` r"
+  , ""
+  , "#ASSERT `total` (Node (Leaf 1) (Leaf 2)) EQUALS 3"
+  ]
+
+-- | A name from another section prints as @`Section A`.sharedValue@, which is
+-- how it is written; the checker's own rendering of it, @sharedValue (qualified
+-- at section Section A)@, is not source.
+sectionQualifiedSrc :: T.Text
+sectionQualifiedSrc = T.unlines
+  [ "§ `Section A`"
+  , "sharedValue MEANS 42"
+  , ""
+  , "§ `Section B`"
+  , "`one more` MEANS `Section A`.sharedValue PLUS 1"
+  , ""
+  , "#ASSERT `one more` EQUALS 43"
+  ]
+
+-- | The module's own section has no heading and adds no level, so a heading is
+-- printed with as many § as it was written with. With one § more on each, a
+-- name qualified with Beta, written in a section under Beta, is not found.
+nestedSectionQualifiedSrc :: T.Text
+nestedSectionQualifiedSrc = T.unlines
+  [ "§ Alpha"
+  , "yes MEANS TRUE"
+  , ""
+  , "§ Beta"
+  , "no MEANS NOT `Alpha`.yes"
+  , ""
+  , "§§ Gamma"
+  , "inner MEANS `Beta`.no"
+  , ""
+  , "#ASSERT `Alpha`.yes"
+  , "#ASSERT NOT `Beta`.no"
+  , "#ASSERT NOT inner"
+  ]
+
+
+-- | A § with no name is a section, and the declarations under it are not in
+-- the section before it. Printed without its heading, the second @x@ lands in
+-- Alpha, which then defines it twice.
+bareSectionSrc :: T.Text
+bareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "x MEANS 1"
+  , ""
+  , "§"
+  , "DECIDE x IS 2"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.x"
+  , ""
+  , "#ASSERT y EQUALS 1"
+  ]
+
+-- | The directive filter leaves the section with no name empty. Its bare § line,
+-- next to the heading after it, reads as one heading, and Beta moves under Alpha:
+-- the module still checks, and the second print differs from the first.
+emptiedBareSectionSrc :: T.Text
+emptiedBareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "a MEANS 1"
+  , ""
+  , "§§"
+  , "#EVAL a"
+  , ""
+  , "§ Beta"
+  , "b MEANS 2"
+  , ""
+  , "§ Gamma"
+  , "y MEANS a PLUS b"
+  , ""
+  , "#ASSERT y EQUALS 3"
+  ]
+
+-- | The same shape, in which Beta's moving shows as a name that is not found.
+emptiedBareSectionNamedSrc :: T.Text
+emptiedBareSectionNamedSrc = T.unlines
+  [ "§ Alpha"
+  , "x MEANS 1"
+  , ""
+  , "§§"
+  , "#EVAL 0"
+  , ""
+  , "§ Beta"
+  , "x MEANS 2"
+  , ""
+  , "§ Gamma"
+  , "y MEANS `Alpha`.x PLUS `Beta`.x"
+  , ""
+  , "#ASSERT y EQUALS 3"
+  ]
+
+-- | A § with no name that starts with a directive, which the filter takes out,
+-- and goes on with subsections: its heading and theirs would be one.
+bareThenSubsectionsSrc :: T.Text
+bareThenSubsectionsSrc = T.unlines
+  [ "§ Alpha"
+  , "w MEANS 1"
+  , ""
+  , "§"
+  , "#EVAL 0"
+  , ""
+  , "§§ Inner"
+  , "w MEANS 10"
+  , ""
+  , "§§ Inner2"
+  , "w MEANS 100"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.w PLUS `Inner`.w PLUS `Inner2`.w"
+  , ""
+  , "#ASSERT y EQUALS 111"
+  ]
+
+-- | A section with a name and no declaration of its own, then a § with no name
+-- that starts with one: the second heading is not read into the first.
+namedThenBareSectionSrc :: T.Text
+namedThenBareSectionSrc = T.unlines
+  [ "§ Alpha"
+  , "§§"
+  , "DECIDE x IS 1"
+  , ""
+  , "§ Beta"
+  , "y MEANS `Alpha`.x"
+  , ""
+  , "#ASSERT y EQUALS 1"
+  ]
+
+-- | FETCH and ENV are keywords with a prefix grammar. The checker turns each
+-- into an application of a builtin, which printed as @ENV OF "HOME"@.
+envFetchSrc :: T.Text
+envFetchSrc = T.unlines
+  [ "DECIDE `home directory` IS"
+  , "  ENV \"HOME\""
+  , ""
+  , "DECIDE `the page` IS"
+  , "  FETCH \"https://example.com/api\""
+  ]
+
+-- | POST takes three arguments, each read as a whole expression. Printed on one
+-- line, an argument that is an application stops the parser at its OF, and three
+-- names are read as one chain that runs on into the next definition.
+postSrc :: T.Text
+postSrc = T.unlines
+  [ "DECIDE url IS \"https://httpbin.org/post\""
+  , "DECIDE headers IS \"Content-Type: application/json\""
+  , "DECIDE body IS \"{}\""
+  , ""
+  , "DECIDE `post three names` IS"
+  , "  POST"
+  , "    url"
+  , "    headers"
+  , "    body"
+  , ""
+  , "DECIDE `post a string` IS"
+  , "  POST"
+  , "    \"https://httpbin.org/post\""
+  , "    \"\""
+  , "    \"{\\\"test\\\": \\\"data\\\"}\""
+  , ""
+  , "DECIDE `post a list` IS"
+  , "  POST"
+  , "    \"https://httpbin.org/post\""
+  , "    \"Content-Type: application/json\""
+  , "    (JSONENCODE (LIST \"item1\", \"item2\", \"item3\"))"
+  ]
+
+-- | A name that spells a keyword has to keep its backticks.
+keywordNameSrc :: T.Text
+keywordNameSrc = T.unlines
+  [ "GIVEN a IS A NUMBER"
+  , "      b IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LESS` a b IS a MINUS b"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`use it` n MEANS `LESS` n 1"
+  , ""
+  , "#ASSERT `use it` 5 EQUALS 4"
+  ]
+
+-- | Functions of the user's that are named ENV and FETCH, which are keywords
+-- with a prefix grammar and the names of built-ins. Each takes a number, and
+-- the built-ins take a string, so a call is the user's by the type of its
+-- argument. None is called here, so the module can be run.
+userEnvFetchSrc :: T.Text
+userEnvFetchSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ENV` x MEANS x PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`FETCH` x MEANS x TIMES 2"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`use them` n MEANS `FETCH` (`ENV` n)"
+  , ""
+  , "#ASSERT `use them` 5 EQUALS 12"
+  ]
+
+-- | The same functions, called, and the built-ins ENV and FETCH, called too. It
+-- is checked and printed, and never run: the built-ins reach the environment
+-- and the network.
+userAndBuiltinEnvFetchSrc :: T.Text
+userAndBuiltinEnvFetchSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ENV` x MEANS x PLUS 1"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`FETCH` x MEANS x TIMES 2"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`the user's functions` MEANS `ENV` 1 PLUS `FETCH` 2"
+  , ""
+  , "GIVETH A MAYBE STRING"
+  , "`the home directory` MEANS ENV \"HOME\""
+  , ""
+  , "GIVETH A STRING"
+  , "`the page` MEANS FETCH \"https://example.com/api\""
+  ]
+
+-- | LIST is a keyword, and the parser takes it as a name only at the head of a
+-- type. A function written `LIST` printed as @DECIDE LIST n IS@, which does not
+-- parse.
+listFunctionSrc :: T.Text
+listFunctionSrc = T.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `LIST` n IS n PLUS 1"
+  , ""
+  , "#ASSERT `LIST` 2 EQUALS 3"
+  ]
+
+listSectionSrc :: T.Text
+listSectionSrc = T.unlines
+  [ "§ `LIST`"
+  , "x MEANS 1"
+  , ""
+  , "§ Other"
+  , "y MEANS `LIST`.x PLUS 1"
+  , ""
+  , "#ASSERT y EQUALS 2"
+  ]
+
+listFieldSrc :: T.Text
+listFieldSrc = T.unlines
+  [ "DECLARE Holder HAS"
+  , "  `LIST` IS A NUMBER"
+  , ""
+  , "GIVEN h IS A Holder"
+  , "GIVETH A NUMBER"
+  , "DECIDE `get` h IS h's `LIST`"
+  , ""
+  , "#ASSERT `get` (Holder 4) EQUALS 4"
+  ]
+
+listTypeSrc :: T.Text
+listTypeSrc = T.unlines
+  [ "GIVEN xs IS A LIST OF NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE `len` xs IS 1"
+  ]
+
+-- | A function of the module called JUST: the name is ambiguous with the
+-- built-in JUST, and the checker's message names the built-in's type.
+builtinTypeInMessageSrc :: T.Text
+builtinTypeInMessageSrc = T.unlines
+  [ "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "DECIDE JUST x IS x"
+  , ""
+  , "#EVAL JUST 1"
+  ]
+
+-- | The WHERE belongs to the inner obligation, the HENCE operand. Printed to the
+-- left of that obligation's PARTY, it reads back on the outer one: the module
+-- checks either way, and the second print differs from the first.
+whereOnHenceSrc :: T.Text
+whereOnHenceSrc = T.unlines
+  [ "DECLARE Who IS ONE OF Seller, Buyer"
+  , "DECLARE Act IS ONE OF deliver, pay"
+  , ""
+  , "GIVEN lim IS A NUMBER"
+  , "GIVETH DEONTIC Who Act"
+  , "`with a where` lim MEANS"
+  , "  IF lim GREATER THAN 0"
+  , "  THEN PARTY Seller"
+  , "       MUST deliver"
+  , "       WITHIN 3"
+  , "       HENCE PARTY Buyer"
+  , "             MUST pay"
+  , "             WITHIN deadline"
+  , "             WHERE deadline MEANS lim TIMES 2"
+  , "  ELSE FULFILLED"
+  ]
+
+-- | The built-in ENV, not applied, with a rule after it that the text of a bare
+-- ENV would take for its argument.
+unappliedEnvSrc :: T.Text
+unappliedEnvSrc = T.unlines
+  [ "GIVETH A FUNCTION FROM STRING TO MAYBE OF STRING"
+  , "reader MEANS `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in FETCH, not applied, passed to a rule that applies it.
+fetchArgumentSrc :: T.Text
+fetchArgumentSrc = T.unlines
+  [ "GIVEN g IS A FUNCTION FROM STRING TO STRING"
+  , "      s IS A STRING"
+  , "GIVETH A STRING"
+  , "`call it` g s MEANS g s"
+  , ""
+  , "GIVETH A STRING"
+  , "`call fetch` MEANS `call it` `FETCH` \"https://example.com\""
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | The built-in ENV, as the field of a projection: the checker resolves the field
+-- as any term and applies it to the base, so this checks and runs.
+projectedEnvSrc :: T.Text
+projectedEnvSrc = T.unlines
+  [ "GIVEN key IS A STRING"
+  , "GIVETH A MAYBE OF STRING"
+  , "`the setting` key MEANS key's `ENV`"
+  , ""
+  , "GIVEN x IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "answer x MEANS x PLUS 1"
+  ]
+
+-- | A call of each shape of mixfix rule: a word between the inputs, after the
+-- input, before and between them, before two in a row; a call in a call, under
+-- an operator, and with a negative number.
+mixfixCallsSrc :: T.Text
+mixfixCallsSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `added` b MEANS a PLUS b"
+    , ""
+    , "GIVEN a IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `per cent` MEANS a DIVIDED BY 100"
+    , ""
+    , "GIVEN n IS A NUMBER, d IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`the day` n `days before` d MEANS d MINUS n"
+    , ""
+    , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "x `lies within` low high MEANS x AT LEAST low AND x AT MOST high"
+    , ""
+    , "GIVEN price IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`with fee` price MEANS price `added` 50"
+    , ""
+    , "GIVEN amount IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`as share` amount MEANS amount `per cent`"
+    , ""
+    , "GIVETH A NUMBER"
+    , "deadline MEANS `the day` 3 `days before` 10"
+    , ""
+    , "GIVEN age IS A NUMBER"
+    , "GIVETH A BOOLEAN"
+    , "`of working age` age MEANS age `lies within` 18 65"
+    , ""
+    , "GIVETH A NUMBER"
+    , "nested MEANS (1 `added` 2) `added` (4 `per cent`)"
+    , ""
+    , "GIVETH A NUMBER"
+    , "scaled MEANS (1 `added` 2) TIMES 3"
+    , ""
+    , "GIVETH A NUMBER"
+    , "lowered MEANS 1 `added` -5"
+    , ""
+    , "#ASSERT (`with fee` OF 100) EQUALS 150"
+    , "#ASSERT (`as share` OF 50) EQUALS 0.5"
+    , "#ASSERT deadline EQUALS 7"
+    , "#ASSERT `of working age` OF 18"
+    , "#ASSERT NOT `of working age` OF 70"
+    , "#ASSERT nested EQUALS 3.04"
+    , "#ASSERT scaled EQUALS 9"
+    , "#ASSERT lowered EQUALS -4"
+    ]
+
+-- | Two mixfix rules that start with the same word and take the same inputs.
+mixfixSameFirstWordSrc :: T.Text
+mixfixSameFirstWordSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`tax on` a `with relief` b `at` c MEANS (a MINUS b) TIMES c"
+    , ""
+    , "GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`tax on` a `with surcharge` b `at` c MEANS (a PLUS b) TIMES c"
+    , ""
+    , "GIVETH A NUMBER"
+    , "relieved MEANS `tax on` 10 `with relief` 2 `at` 3"
+    , ""
+    , "GIVETH A NUMBER"
+    , "surcharged MEANS `tax on` 10 `with surcharge` 2 `at` 3"
+    , ""
+    , "#ASSERT relieved EQUALS 24"
+    , "#ASSERT surcharged EQUALS 36"
+    ]
+
+-- | A name that is also the word of a rule, @even@, given to another rule in
+-- brackets.
+mixfixBracketedNameSrc :: T.Text
+mixfixBracketedNameSrc =
+  T.unlines
+    [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "a `added` b MEANS a PLUS b"
+    , ""
+    , "GIVEN a IS A NUMBER, b IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`even` a `added` b MEANS a TIMES b"
+    , ""
+    , "GIVEN even IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`one more` even MEANS (even) `added` 1"
+    , ""
+    , "#ASSERT (`one more` OF 6) EQUALS 7"
+    ]
+
+-- | Functions whose own names have a @_@ in them: one that is no mixfix rule,
+-- and one spelled as the canonical name of a mixfix rule would be.
+underscoreNameSrc :: T.Text
+underscoreNameSrc =
+  T.unlines
+    [ "GIVEN n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`a _ b` n MEANS n PLUS 10"
+    , ""
+    , "GIVEN m IS A NUMBER, n IS A NUMBER"
+    , "GIVETH A NUMBER"
+    , "`_ added _` m n MEANS m PLUS n"
+    , ""
+    , "GIVETH A NUMBER"
+    , "eleven MEANS `a _ b` 1"
+    , ""
+    , "GIVETH A NUMBER"
+    , "three MEANS `_ added _` 1 2"
+    , ""
+    , "#ASSERT eleven EQUALS 11"
+    , "#ASSERT three EQUALS 3"
+    ]

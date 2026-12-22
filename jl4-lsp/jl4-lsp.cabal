@@ -190,9 +190,11 @@ test-suite jl4-lsp-test
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    CompletionLabelsSpec
     ConsiderLadderSpec
     OpenCallsLadderSpec
     DiagnosticCodesSpec
+    DocumentSymbolSpec
     EmbeddedLibrarySpec
     FileCheckedSpec
     FolderListingSpec
