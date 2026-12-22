@@ -78,6 +78,9 @@ data Root
   | RootValue !WHNF
     -- ^ a value the key holds by its printed form: a ledger value or a kept
     -- answer with no literal form
+  | RootText !Text
+    -- ^ text the key holds as it is: what a breached position's pending
+    -- obligation goes on to do, which the waiting line does not print
 
 -- | How many links deep a name is followed. A link is something still to be
 -- worked out, or a closure or contract that holds an environment; the cells of
@@ -136,6 +139,7 @@ meanings scope roots = do
         labelled (if u.sort == 'e' then "e" else textShow u) <$> named "a value a join reads" (reference walk rf)
       pure (labelled "site" site : entries)
     RootValue v -> pure <$> named "a ledger value or answer" (value walk v)
+    RootText t -> pure [t]
   stopped <- readIORef cut
   pure (concat texts, nubOrd (reverse stopped))
   where

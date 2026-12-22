@@ -1567,6 +1567,30 @@ sameNameSrc = Text.unlines
   , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
   ]
 
+-- | A breached position that still waits on an obligation whose continuation differs from its sibling's only in a literal (#1168).
+pendingLiteralSrc :: Text.Text
+pendingLiteralSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller, `the wholesaler`, `the importer`"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm"
+  , "  deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE IF b EQUALS `the first bid`"
+  , "        THEN ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm AFTER 2 WITHIN 10 HENCE COMMIT `appointed` IS `the wholesaler` HENCE FULFILLED))"
+  , "        ELSE ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm AFTER 2 WITHIN 10 HENCE COMMIT `appointed` IS `the importer` HENCE FULFILLED))"
+  , ""
+  , "GIVEN `appointed` IS A MAYBE Person"
+  , "      `delivered` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the importer is appointed only after delivery` MEANS"
+  , "  (`appointed` EQUALS JUST `the importer`) IMPLIES (`delivered` EQUALS JUST TRUE)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2719,6 +2743,9 @@ spec = describe "l4 explore" do
   describe "13. wrong answers of the same kind that #1165 did not reach (#1167 to #1170)" do
     it "two rules of one name in different sections are two states (#1167)" do
       (_, rs) <- checkSrc sameNameSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a breached position's pending obligations that differ only in a literal are two states (#1168)" do
+      (_, rs) <- checkSrc pendingLiteralSrc "the tender" defaultExploreOptions Nothing [ask Always "the importer is appointed only after delivery"]
       verdicts rs `shouldBe` ["violated"]
   where
     decisionArgsText store = do

@@ -994,8 +994,15 @@ stateKey ex pos = do
   -- a breached position still holds what it waits on, and what those obligations
   -- go on to do
   pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
-    raw -> snd <$> reifyResidual pos.posReplayScope
-      (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+    raw -> do
+      (v', parts') <- reifyResidual pos.posReplayScope
+        (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+      -- the waiting line prints who, what and when, and nothing of what the
+      -- obligation goes on to do (legalese/l4-ide#1168)
+      let continuation = case v' of
+            ValObligation _ _ _ _ _ hence lest -> [ RootText (prettyLayout hence <> maybe "" (\ l -> " LEST " <> prettyLayout l) lest) ]
+            _ -> []
+      pure (parts' <> continuation)
   (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
