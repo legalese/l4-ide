@@ -134,7 +134,7 @@ spec = do
     it "keeps the definedness conjunct, wherever the binding goal is drawn" $
       textOf (valueDoc BVNumber [cmpGoal BGte (BTNum 5), attrGoal])
         `shouldSatisfy` \t ->
-          Text.isInfixOf "IF  `the hair of` x AT LEAST 5" t && Text.isInfixOf "AND hair x" t
+          Text.isInfixOf "IF  `the hair of` x AT LEAST 5" t && Text.isInfixOf "AND (hair OF x)" t
 
     -- INTEGRATION, 2026-09-02 (§5.2). W5a lifted a CATEGORY-valued attribute
     -- the same way as a number one — a `MAYBE STRING` field holding the target
@@ -193,11 +193,11 @@ spec = do
     -- \"the attribute is undefined\" and dropped the comparison.
     it "under `not`, tests the bound value rather than asserting absence" $
       textOf (twoValueDoc [attrGoal, BGNegated BNegDefault nailsGoal])
-        `shouldSatisfy` Text.isInfixOf "NOT (nails x AND `the nails of` x EQUALS `the hair of` x)"
+        `shouldSatisfy` Text.isInfixOf "NOT ((nails OF x) AND `the nails of` x EQUALS `the hair of` x)"
 
     it "under `not`, still reads an anonymous value slot as `absent`" $
       textOf (twoValueDoc [attrGoal, BGNegated BNegDefault (BGCall True (bn "nails") [va, anon])])
-        `shouldSatisfy` Text.isInfixOf "NOT (nails x)"
+        `shouldSatisfy` Text.isInfixOf "NOT (nails OF x)"
 
     -- `valueBindings` scans POSITIVE goals only, so a variable that only a
     -- negated goal mentions is bound by nothing and must be refused, not
