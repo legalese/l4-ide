@@ -267,6 +267,17 @@ deontic-breach-semantics.l4:287:1-288:31:
       30
 deontic-breach-semantics.l4:291:1-292:15:
   FULFILLED
+deontic-breach-semantics.l4:300:12-19:
+  I found a problem while checking the definition of `pay exactly 100`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      100
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
 deontic-breach-semantics.l4:303:1-304:33:
   FULFILLED
 deontic-breach-semantics.l4:324:1-325:31:

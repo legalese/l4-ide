@@ -58,6 +58,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
@@ -405,7 +408,7 @@ DECLARE Shape IS ONE OF
 
 ### Branch type mismatch
 
-**Error:** `Both the THEN and the ELSE branch of an IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs must have the same type.`, followed by the type expected and the type found
+**Error:** `All branches of an IF-THEN-ELSE or a BRANCH must have the same type.`, followed by the type expected and the type found
 
 ```l4
 GIVEN x IS A NUMBER
@@ -1199,6 +1202,153 @@ GIVETH A DEONTIC Party Action
 ```
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge` (defined at rent.l4:5:1-27)
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `rent.l4`:
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name in an action refers to what it already names, and here that is a function.
+An event matches only when it carries an equal value, and functions cannot be compared, so no event could ever match.
+
+**How to fix it:**
+
+| What you meant          | What to write                                                              |
+| ----------------------- | -------------------------------------------------------------------------- |
+| What the function gives | Apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)`` |
+| Any value               | A name that nothing else uses: ``MUST `pay rent` `any rent` ``             |
+
+You also get this error for:
+
+- **A field with the same name as a function.** With `IMPORT prelude`, that includes fields called `sum`, `count`, `max` or `id`, as in ``MUST `pay invoice` sum``. Choose another name for the placeholder, such as `` `invoice sum` ``, and use it in the rest of the rule too. If several functions have the name, the error lists them all.
+- **A list or a `MAYBE` that holds a function.**
+
+`l4 check` does not look inside records. If a record in the action has a field that is a function, the rule checks, but its first `#TRACE` stops with "Trying to check equality on types that do not support it".
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (defined at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** `` `standard deposit` `` is already defined, so the action refers to it: only a payment of 500 fulfils this rule.
+The note is not an error. It tells you which definition the name refers to, in case you meant a placeholder.
+
+**What to do:** Nothing, if the rule says what you meant.
+If you meant any amount, use a name that nothing else uses. See [A name in an action](../regulative/consequences.md#a-name-in-an-action).
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+If something else in the action is wrong, you may see only that error first, and this warning once it is fixed.
+
+Sometimes dropping the keyword on its own would change the rule or break it.
+The warning then begins `EXACTLY is being retired, but here it cannot simply be dropped.` and says why:
+
+| What follows `EXACTLY`                                            | What to write instead                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A name that is not defined, such as a misspelling                 | Correct the name. Without the keyword it would match anything.                             |
+| A name that is both a value and a constructor                     | Rename one of the two, then drop the keyword.                                              |
+| A field of a record, `EXACTLY (total order)`                      | Write the field with `'s`: `(order's total)`.                                              |
+| Any other expression, such as ``EXACTLY (Red `mixed with blue`)`` | Keep the keyword, or give the value a name in a `WHERE` and write that name in the action. |
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 

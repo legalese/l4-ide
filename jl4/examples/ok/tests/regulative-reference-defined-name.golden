@@ -1,0 +1,28 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-reference-defined-name.l4:26:16-19:
+  I found a problem while checking the definition of `a name already defined`:
+    In this action, `fee` refers to
+    
+      fee (defined at regulative-reference-defined-name.l4:22:1-4)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+regulative-reference-defined-name.l4:30:1-31:32:
+  PARTY Ann MUST pay fee WITHIN 2 HENCE FULFILLED
+regulative-reference-defined-name.l4:34:1-36:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Ann
+    who had to do obligatory action
+      MUST pay fee
+    before their deadline, which was at
+      5
+regulative-reference-defined-name.l4:39:1-40:32:
+  FULFILLED

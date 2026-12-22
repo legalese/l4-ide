@@ -1,6 +1,6 @@
 # Deadlines and consequences
 
-A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, `EXACTLY`), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
+A regulative rule says who must, may or must not act (see [PARTY, MUST, MAY, SHANT](PARTY.md)). This page covers the rest of the rule: the deadline (`WITHIN`), what follows (`HENCE`, `LEST`), how the action is matched (`PROVIDED`, and what a name in the action means), the end states (`FULFILLED`, `BREACH`), and rules that run side by side (`RAND`, `ROR`).
 
 ```text
 PARTY party
@@ -165,14 +165,23 @@ GIVETH A DEONTIC Party Action
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
 
-## EXACTLY
+## A name in an action
 
-The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md):
+The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONSIDER.md): an event counts only if it fits it.
+What a name in the action means depends on what the name already stands for:
 
 - a value, such as `pay 1000` or `deliver "goods"`, matches only that value;
-- a name, such as `pay amount`, matches anything and binds the name for `PROVIDED` and for the rules after `HENCE` and `LEST`. This holds even when a name with that spelling is already defined: with `GIVEN price IS A NUMBER`, `MUST pay price` matches a payment of any amount.
+- a name that already means something matches only that value. It can be an input of the rule, a local value, or a value defined in the file or imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
+- a name that nothing else uses is a placeholder. It matches any value, and you can use it in `PROVIDED` and after `HENCE`.
 
-`EXACTLY` turns an expression into a value to match. Use it to compare with an input or another defined value:
+A constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
+
+The name of a field, such as `amount` in `` `pay invoice` amount ``, works as a placeholder too, as long as nothing else has that name:
+
+- If a value has the same name, the action refers to that value.
+- If a function has the same name, `l4 check` reports [an error](../errors/README.md#a-function-named-in-an-action). With `IMPORT prelude`, that includes everyday words such as `sum`, `count`, `max` and `id`. Write ``MUST `pay invoice` `invoice sum` `` instead of ``MUST `pay invoice` sum``.
+
+If an input of the rule has the same name as a definition in the file, `l4 check` cannot tell which one you mean: rename one of the two.
 
 ```l4
 DECLARE Party IS ONE OF Buyer
@@ -182,15 +191,43 @@ GIVEN price IS A NUMBER
 GIVETH A DEONTIC Party Action
 `pay the price` price MEANS
   PARTY Buyer
-  MUST payment (EXACTLY price)
+  MUST payment price
   WITHIN 10
+
+#TRACE `pay the price` 100 AT 0 WITH
+  PARTY Buyer DOES payment 99 AT 1
+  PARTY Buyer DOES payment 100 AT 2
 ```
 
-`EXACTLY` can also come before the whole action: `MUST EXACTLY payment price`.
+The payment of 99 does not fit, so it does not count; the payment of 100 does.
 
-When the action has several arguments, put an `EXACTLY` on one of them in parentheses.
-`EXACTLY` takes everything to its right, so `MUST transfer EXACTLY 100 recipient` reads as one expression and does not type-check; write `MUST transfer (EXACTLY 100) recipient`.
-An action with one argument needs no parentheses: `MUST pay EXACTLY 100`.
+To compare with something computed, put it in brackets:
+
+| To compare with     | Write                                                           |
+| ------------------- | --------------------------------------------------------------- |
+| a calculation       | `MUST payment (price PLUS 50)`                                  |
+| what a rule gives   | `MUST payment (double 5)` or ``MUST payment (price `plus` 50)`` |
+| a field of a record | `MUST payment (order's total)`                                  |
+
+If the brackets start with a constructor and call a rule, as in ``(Red `mixed with blue`)``, give the value a name in a `WHERE` and write that name in the action.
+
+When a name refers to a value defined in the file or imported, `l4 check` adds [a note](../errors/README.md#a-name-in-an-action-refers-to-something-in-scope) that says which one.
+If you meant a placeholder, choose another name.
+
+### EXACTLY (deprecated)
+
+`EXACTLY` before a name or an expression says to compare an event's value with it.
+An action does that without the keyword, so `l4 check` warns (`lint/deprecated-exactly`) and says what to write instead.
+
+```l4
+MUST payment (EXACTLY price)   -- deprecated
+MUST payment price             -- means the same
+```
+
+In a few cases the keyword cannot simply be dropped, and the warning says so.
+[EXACTLY is deprecated](../errors/README.md#exactly-is-deprecated) lists what to write in each.
+
+`EXACTLY` takes everything to its right, so put it in brackets when another argument follows: `MUST transfer (EXACTLY 100) recipient`.
 
 ## RAND and ROR
 

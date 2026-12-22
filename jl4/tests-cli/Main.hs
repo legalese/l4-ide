@@ -1081,6 +1081,31 @@ spec bin = do
       serr `shouldSatisfy` ("does not cover all cases" `isInfixOf`)
       serr `shouldSatisfy` ("DECIDE `price` Blue IS" `isInfixOf`)
 
+  -- A field of an action written as a placeholder, with the spelling of a
+  -- function of `prelude`. The golden suite does not hold these: a golden of a
+  -- file that imports a library records the checker's log of where the library
+  -- was found, which differs from one machine to the next.
+  describe "an action field spelled like a function of prelude" $ do
+    -- A use of the name after the pattern is the placeholder's, so it draws no
+    -- error of its own, and neither does the operator it is compared by.
+    it "is refused once for each rule, as a function that cannot be compared" $ do
+      let fixture = fixtureDir </> "action-field-spelled-like-library-function.l4"
+          occurrences needle hay = length (filter (needle `isPrefixOf`) (tails hay))
+      Output code _ serr <- runL4 bin ["check", fixture]
+      code `shouldBe` ExitFailure 1
+      let err = filter (/= '\r') serr
+      occurrences "Code:     check/action-pattern-not-comparable" err `shouldBe` 6
+      occurrences "Code:" err `shouldBe` 6
+      err `shouldSatisfy` isInfixOf "sum (defined at prelude.l4:"
+      err `shouldSatisfy` isInfixOf "FUNCTION FROM LIST OF NUMBER TO NUMBER"
+      err `shouldSatisfy` isInfixOf "count (defined at prelude.l4:"
+      err `shouldSatisfy` isInfixOf "names each of these functions"
+      -- Both functions called max, each with its type: two lines, in the one error.
+      occurrences "max (defined at prelude.l4:" err `shouldBe` 4
+      err `shouldSatisfy` isInfixOf
+        "FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER"
+      err `shouldSatisfy` isInfixOf "FUNCTION FROM NUMBER AND NUMBER TO NUMBER"
+
   -- An import ring used to pass `l4 check` and `l4 run` with exit 0 and "Check
   -- succeeded." printed under the cycle's own error. The engine reports the
   -- cycle as an Error on a module that is IMPORTED, not on the file named on the
@@ -4662,7 +4687,7 @@ spec bin = do
 
     it "gives the issue's outer LEST to the Seller, and the Buyer's own LEST to the Buyer" $
       residualOf [lestLayoutRepro] >>= (`shouldBe`
-        "PARTY Buyer MUST payment EXACTLY 100 WITHIN 7 HENCE FULFILLED LEST (PARTY Buyer MUST payment EXACTLY 120 WITHIN 14)")
+        "PARTY Buyer MUST payment (EXACTLY 100) WITHIN 7 HENCE FULFILLED LEST (PARTY Buyer MUST payment (EXACTLY 120) WITHIN 14)")
 
     it "gives the LEST after a rule written on its HENCE's line to the outer rule" $
       residualAfterDelivery lestLayoutFixture "sameLine" >>= (`shouldBe`

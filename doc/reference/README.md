@@ -62,13 +62,13 @@ Combine and compare values. The overview covers word and symbol forms (`AND` or 
 
 Obligations, permissions and prohibitions: who must, may or must not do what, by when, and what follows. The overview shows the parts of a rule and how to test one with `#TRACE`.
 
-| Page                                                     | What it covers                                                                |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [PARTY, MUST, MAY, SHANT](regulative/PARTY.md)           | Who acts, and whether they must, may or must not (MUST NOT); DO               |
-| [Deadlines and consequences](regulative/consequences.md) | WITHIN, HENCE and LEST, FULFILLED and BREACH, PROVIDED, EXACTLY, RAND and ROR |
-| [BECAUSE](regulative/BECAUSE.md)                         | The reason given for a breach                                                 |
-| [DEONTIC](regulative/DEONTIC.md)                         | The type of a regulative rule, and how a rule is evaluated                    |
-| [EVENT](regulative/EVENT.md)                             | What a party did and when; WAITUNTIL                                          |
+| Page                                                     | What it covers                                                                            |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [PARTY, MUST, MAY, SHANT](regulative/PARTY.md)           | Who acts, and whether they must, may or must not (MUST NOT); DO                           |
+| [Deadlines and consequences](regulative/consequences.md) | WITHIN, HENCE and LEST, FULFILLED and BREACH, PROVIDED, a name in an action, RAND and ROR |
+| [BECAUSE](regulative/BECAUSE.md)                         | The reason given for a breach                                                             |
+| [DEONTIC](regulative/DEONTIC.md)                         | The type of a regulative rule, and how a rule is evaluated                                |
+| [EVENT](regulative/EVENT.md)                             | What a party did and when; WAITUNTIL                                                      |
 
 ### [Syntax and directives](syntax/README.md)
 

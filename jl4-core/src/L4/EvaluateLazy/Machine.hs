@@ -133,7 +133,17 @@ data Frame =
   | PatLit1 WHNF -- the scrutinee
   | PatLit2
   | PatApp0 Resolved Environment [Pattern Resolved]
-  | PatApp1 [Environment] {- -} [(Reference, Pattern Resolved)]
+  | PatApp1 Environment [Environment] {- -} [(Reference, Pattern Resolved)]
+    -- ^ The FIRST field is the AMBIENT environment the whole pattern is being
+    -- matched in; the second accumulates the binding environments the
+    -- sub-patterns have produced so far. Keeping them apart is load-bearing:
+    -- an @EXACTLY e@ sub-pattern evaluates @e@, and so does a name that refers
+    -- to something (R1 of @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@), and
+    -- each must do so where the pattern was written, not where the previous
+    -- sub-pattern's bindings live. 'PatCons0'\/'PatCons1' already carry the
+    -- ambient environment this way; 'PatApp1' did not, which is why
+    -- @Pay (EXACTLY t) (EXACTLY theLandlord)@ reported @theLandlord is not in
+    -- scope@ while @Pay (EXACTLY theLandlord) payee@ worked.
   | EqConstructor1 {- -} Reference [(Reference, Reference)]
   | EqConstructor2 WHNF {- -} [(Reference, Reference)]
   | EqConstructor3 {- -} [(Reference, Reference)]
@@ -2047,21 +2057,22 @@ backward val = withPoppedFrame $ \ case
                 case pairs of
                   []             -> continueBackward (ValEnvironment Map.empty)
                   ((r, p) : rps) -> do
-                    pushFrame (PatApp1 [] rps)
+                    pushFrame (PatApp1 env [] rps)
                     continuePattern r env p
             else internalException $ RuntimeTypeError
               "pattern for constructor has the wrong number of arguments"
       ValAssumed r -> stuckOnAssumed r
       _ ->
         patternMatchFailure
-  Just (PatApp1 envs rps) ->
+  Just (PatApp1 ambient envs rps) ->
     case val of
       ValEnvironment env ->
         case rps of
           []              -> continueBackward (ValEnvironment (Map.unions (env : envs)))
           ((r, p) : rps') -> do
-            pushFrame (PatApp1 (env : envs) rps')
-            continuePattern r env p
+            pushFrame (PatApp1 ambient (env : envs) rps')
+            -- 'ambient', NOT 'env': see the note on the 'PatApp1' frame.
+            continuePattern r ambient p
       _ -> internalException $ RuntimeTypeError $
         "expected an environment but found: " <> prettyLayout val <> " when matching constructor"
   Just (PatLit0 env lit) -> do

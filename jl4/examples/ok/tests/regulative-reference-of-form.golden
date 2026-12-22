@@ -1,0 +1,41 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-reference-of-form.l4:36:1-37:33:
+  PARTY Buyer MUST pay (g OF five) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-of-form.l4:38:1-39:33:
+  FULFILLED
+regulative-reference-of-form.l4:48:1-49:35:
+  PARTY Buyer MUST pay (f OF price) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-of-form.l4:50:1-51:35:
+  FULFILLED
+regulative-reference-of-form.l4:58:27-34:
+  I found a problem while checking the definition of `applier OF with EXACTLY`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (g OF five)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-reference-of-form.l4:60:1-61:33:
+  PARTY Buyer MUST pay (EXACTLY (g OF five)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-of-form.l4:62:1-63:33:
+  FULFILLED
+regulative-reference-of-form.l4:68:27-34:
+  I found a problem while checking the definition of `pricer OF with EXACTLY`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (f OF price)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-reference-of-form.l4:70:1-71:35:
+  PARTY Buyer MUST pay (EXACTLY (f OF price)) WITHIN 20 HENCE FULFILLED LEST BREACH
+regulative-reference-of-form.l4:72:1-73:35:
+  FULFILLED

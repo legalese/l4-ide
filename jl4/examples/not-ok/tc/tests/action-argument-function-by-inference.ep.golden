@@ -1,0 +1,35 @@
+-- A function named in an action's argument is refused with one diagnostic,
+-- `check/action-pattern-not-comparable`, whether its type is written as a
+-- function type or only comes out as one.
+--
+-- `p` has the type `Pricer`, a name for a function type. `bump` is defined as a
+-- lambda with no signature, so its type is only known once its definition is
+-- checked. Each is a function, and no function can be compared. The error is the
+-- only one given: not a type mismatch for a slot that holds a number, and not a
+-- note that the name "refers to" the function. A slot that holds a function
+-- accepts the function's type, and the error is given all the same.
+
+DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    apply HAS f IS A Pricer
+    pay   HAS amount IS A NUMBER
+    scale HAS g IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN p IS A Pricer
+GIVETH A DEONTIC Actor Action
+`names a synonym for a function` p MEANS
+    PARTY Buyer MUST apply p WITHIN 30 HENCE FULFILLED LEST BREACH
+
+bump MEANS GIVEN x YIELD x PLUS 1
+
+GIVETH A DEONTIC Actor Action
+`names a lambda in a number slot` MEANS
+    PARTY Buyer MUST pay bump WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a lambda in a function slot` MEANS
+    PARTY Buyer MUST scale bump WITHIN 30 HENCE FULFILLED LEST BREACH

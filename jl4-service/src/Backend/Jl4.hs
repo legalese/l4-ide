@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer, actionText) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -1680,13 +1680,18 @@ serializeRAction (MkAction _ deonticModal pat _) =
 -- spelled, so a client can compare them. A name the rule does not declare is a
 -- binder, a 'PatVar', which matches any event; it is a bare name all the same,
 -- and a space in it must not change how it is spelled. An action that carries a
--- value, a string say, is rule source, and stays 'Print.prettyLayout'; so does a
--- pattern that is not a name at all (a 'PatExpr', say).
+-- value, a string say, is rule source, and so is a pattern that is not a name at
+-- all. That source is spelled as the command line spells an action
+-- ('Print.printActionPattern'): a pinned name or literal bare, a pinned
+-- expression in brackets, and @EXACTLY@ where the source wrote it. A pinned name
+-- is a reference and not a binder, so it is spelled as the command line spells
+-- it, with backticks if it has a space, which 'constructorText' does not.
+-- Exported for its test.
 actionText :: Pattern Resolved -> Text
 actionText = \ case
   PatApp _ name [] -> constructorText name
   PatVar _ name    -> constructorText name
-  pat              -> Print.prettyLayout pat
+  pat              -> Print.docText (Print.printActionPattern pat)
 
 -- | An obligation's party, as a JSON payload should carry it. A bare name is
 -- spelled as 'constructorText' spells it, as 'actionText' spells an action, and

@@ -36,7 +36,9 @@ GIVETH A DEONTIC Party Action
 
 The party and action types are the two parameters of the rule's type, `DEONTIC Party Action`; see [DEONTIC](DEONTIC.md).
 The action is a value of the action type, matched as a pattern: `` `make payment` 5000 `` matches only a payment of 5000.
-A plain name in the action matches anything: `` `make payment` amount `` matches a payment of any amount, even when `amount` or `price` is already defined. To match the value of a name, write `` `make payment` (EXACTLY price) ``; see [EXACTLY](consequences.md#exactly).
+A name in the action that already means something refers to it: with `GIVEN price IS A NUMBER`, `` `make payment` price `` matches only a payment of `price`.
+A name that nothing else uses is a placeholder that matches anything: `` `make payment` amount `` matches a payment of any amount.
+See [A name in an action](consequences.md#a-name-in-an-action).
 
 ## MUST
 
@@ -123,5 +125,5 @@ GIVETH A DEONTIC Party Action
 ## Related pages
 
 - [Regulative rules](README.md): the parts of a rule and how to test it
-- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, `EXACTLY`, `RAND`, `ROR`
+- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, a name in an action, `RAND`, `ROR`
 - [BECAUSE](BECAUSE.md): reasons for a breach

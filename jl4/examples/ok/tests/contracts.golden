@@ -16,7 +16,7 @@ contracts.l4:33:1-36:31:
     surpassed the deadline of party
       B
     who had to do obligatory action
-      MUST EXACTLY payment OF fine
+      MUST payment fine
     before their deadline, which was at
       8
 contracts.l4:38:1-70:
@@ -36,7 +36,7 @@ contracts.l4:81:1-56:
 contracts.l4:83:1-84:29:
   FULFILLED
 contracts.l4:86:1-87:30:
-  PARTY B MUST payment EXACTLY n WITHIN 5 HENCE FULFILLED
+  PARTY B MUST payment n WITHIN 5 HENCE FULFILLED
 contracts.l4:89:1-91:31:
   FULFILLED
 contracts.l4:93:1-95:31:
