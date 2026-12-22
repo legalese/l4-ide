@@ -45,9 +45,9 @@ import CliTest.CoverageDates (arrayAt, boolsAt, expectReport, statusOf)
 fixtures :: [FilePath]
 fixtures = [ dir </> f | f <- sources <> goldens ]
  where
-  goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none", "step-bound-rung"] ]
+  goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-rung"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -120,20 +120,57 @@ spec bin = describe "l4 coverage, over a day number" $ do
     it "is tried when --max-steps is none, and when --max-steps is more than it takes, and then nothing is counted" $ withZ3 $ do
       expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "none", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
       expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "10000000", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
-    it "is not read as a condition that raises where the rung has a value: the decision stays at leaf level" $ withZ3 $ do
+    it "is not read as a condition that raises where the rung has a value, and the decision is read at rung level, with the reason, where a later condition may raise" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-guard.l4"]
       let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("3 candidate inputs not tried" `isInfixOf`)
+      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+      sout `shouldSatisfy` ("some candidate inputs went over the step bound (--max-steps), and a condition after the first of a rung may raise, so the check that no condition raises where an earlier one decides it could not be made at them" `isInfixOf`)
+      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
+      code `shouldBe` ExitFailure 3
+    it "does not read a decision at rung level for the candidates it left out where no later condition of a rung may raise" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
+      code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
       sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
-      -- the combination that only the candidates over the bound realise is the solver's to answer, and its witness is over the bound too
+    it "does not claim a combination impossible that the decision answers at a candidate it left out, where a later condition raises (the rung level reads it)" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "guard left out", dir </> "step-bound-hidden-guard.l4"]
+      let sout = filter (/= '\r') soutRaw
+      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+      sout `shouldNotSatisfy` ("proved impossible:" `isInfixOf`)
+      code `shouldBe` ExitFailure 3
+    it "leaves a witness whose answer goes over the bound out of its bucket, which stays witnessed by the others" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-left-out.l4"]
+      let sout = filter (/= '\r') soutRaw
+          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
+      -- the answer at -1 never ends; the bucket where n is not 0 is witnessed by 1, and is not made undecided by -1
+      code `shouldBe` ExitSuccess
+      length (rowOf "    F ") `shouldBe` 1
+      rowOf "    F " `shouldSatisfy` all ("witnessed by 1 input; L4 answers 0" `isInfixOf`)
+      sout `shouldNotSatisfy` ("UNDECIDED:" `isInfixOf`)
+      -- a witness left out is not a candidate not tried
+      sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
+    it "stops replaying the solver's witnesses after 8 evaluations of a decision went over the bound, and leaves the rest undecided, not impossible" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-replays.l4"]
+      let sout = filter (/= '\r') soutRaw
+          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
+          heavy = rowOf "    T  T "
       code `shouldBe` ExitFailure 2
-    it "says that the check that no condition raises behind its guard was not made at it" $ withZ3 $ do
-      Output _ sout _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
-      sout `shouldSatisfy` ("took more than 3000 steps (--max-steps), so the check that no condition raises where an earlier one decides it was not made at them" `isInfixOf`)
-    it "does not say that the check was not made at a candidate at rung level, where there is no such check" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-rung.l4"] (dir </> "expected/step-bound-rung.txt")
+      length heavy `shouldBe` 8
+      -- every combination that needs a heavy month is undecided; some replayed (the bound in the reason), the rest not replayed
+      heavy `shouldSatisfy` all ("UNDECIDED:" `isInfixOf`)
+      heavy `shouldSatisfy` any ("UNDECIDED: not replayed: 8 evaluations of this decision went over the bound (--max-steps)" `isInfixOf`)
+      heavy `shouldSatisfy` any ("takes more than 3000 steps" `isInfixOf`)
+      -- and the combinations the solver says no input makes are still impossible, which costs no evaluation
+      length (rowOf "    F  T ") `shouldBe` 8
+      rowOf "    F  T " `shouldSatisfy` all ("proved impossible" `isInfixOf`)
+    it "stops trying candidates after 8 evaluations of a decision went over the bound, where a product of inputs hides the heavy pairs from the probe" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-product.l4"]
+      let sout = filter (/= '\r') soutRaw
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("candidate inputs not tried, because evaluating them, or a value in them, took more than 3000 steps (--max-steps), or because 8 evaluations of the decision already had" `isInfixOf`)
+      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
+      sout `shouldSatisfy` ("UNDECIDED: not replayed: 8 evaluations of this decision went over the bound (--max-steps)" `isInfixOf`)
+      sout `shouldNotSatisfy` ("so the check that no condition raises" `isInfixOf`)
     it "leaves a combination undecided, naming --max-steps, where the solver's witness for it takes more steps than the bound, and never calls it impossible" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-witness.l4"]
       let sout = filter (/= '\r') soutRaw

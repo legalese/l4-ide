@@ -1,0 +1,12 @@
+-- The month is a product of two inputs, so no value of one input is heavy with the other at its first value (0), and the probe finds
+-- nothing; the pairs of the values 59 to 61 and 250 to 252 are heavy (their product is more than the 1440 months that 3000 steps reach
+-- in the library's Date). A decision stops trying candidates after 8 evaluations that went over the bound: the rest are not tried, and the
+-- combinations that need a heavy pair go to the solver, whose witnesses are not replayed after that.
+IMPORT daydate
+
+GIVEN periods IS A NUMBER
+      `months per period` IS A NUMBER
+GIVETH A BOOLEAN
+`matures in time` periods `months per period` MEANS
+      Date 1 (1 PLUS periods TIMES `months per period`) 1 AT MOST DATE_FROM_DMY 1 1 251
+  AND periods AT MOST 60
