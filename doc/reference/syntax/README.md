@@ -309,10 +309,13 @@ p INTERSECT q MEANS ...
   and ``p `resides in` "NY" OR p `resides in` "NJ"`` is a disjunction of the
   two calls. Declared priority numbers govern grouping **among**
   identifier operators only; they do not interleave with the keyword table
-  (even an `@infixl 1` operator binds tighter than `TIMES`). In operand
-  position (after a keyword operator) chain keywords must be on the same
-  line as the operand; at the head of an expression an aligned continuation
-  line is also accepted.
+  (even an `@infixl 1` operator binds tighter than `TIMES`). A chain can
+  go on over several lines, at the head of an expression or as the operand
+  of a keyword operator alike: a later line continues it when it starts in
+  line with the chain's first operand or right of it, so in
+  `TRUE AND 5` with `` `exceeds by at least` 3`` on the next line under
+  the `5`, the operator takes the `5`. A line that starts left of the first
+  operand is not part of the chain.
 
 ### An annotation L4 does not know
 
