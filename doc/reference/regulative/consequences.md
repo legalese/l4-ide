@@ -203,6 +203,7 @@ When both sides are breached the result is one breach, dated at the event that r
 If separate events revealed the two, `RAND` reports the earlier and `ROR` the later.
 If one event revealed both, which is the usual case, they tie, and `RAND` reports its left side and `ROR` its right side, whichever deadline came first.
 A `LEST BREACH` records no time, so a pair with one in it ties in the same way.
+With three or more rules, one of them ending in a `LEST BREACH`, which breach is reported can depend on how you bracket them.
 
 ```l4
 DECLARE Party IS ONE OF Seller
