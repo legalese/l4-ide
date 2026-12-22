@@ -701,9 +701,9 @@ lookupBare n (f : fs)
 -- mean ('PhraseOpening'): read as a value, it is the field; read as the
 -- function applied to the items after it, or as a word of a mixfix rule, it
 -- is the name in scope. A name in brackets is never a head or a word, and
--- opens here. In a computed field's body every name in a phrase that is a
--- sibling field opens here, head or not, as the computed-field rewrite of
--- main did ('isComputedFieldDecide').
+-- opens here. A computed field's body opens its siblings by the same rule
+-- ('isComputedFieldDecide'), as on unstable: main's computed-field rewrite
+-- opened every sibling's name in a phrase, head or not.
 --
 -- Collisions. When two binders of ONE signature open the same field name, a
 -- bare read of it is reported ('OpenedFieldCollision') and elaborated against
@@ -861,15 +861,14 @@ openFields table shadowed (MkModule mAnn uri sect) =
   -- A name written as an item of a phrase. Where an opened field has it, and
   -- it is not in brackets, the checker decides whether it is the field, by
   -- how the phrase reads; it is left as it is, and listed by where it is
-  -- written with the opening it would mean. In a computed field's body, it
-  -- is opened here, as any read is (main's computed-field rule).
+  -- written with the opening it would mean. A sibling in a computed field's
+  -- body is listed the same way.
   goPhraseItem :: [Frame] -> Expr Name -> Opening (Expr Name)
   goPhraseItem frames item = case item of
     App ann n []
       | not (bracketed ann)
       , Just r <- rangeOf item
-      , Just (b, collision) <- openingOf n frames
-      , rawName b.binderName /= computedSelfName -> do
+      , Just (b, collision) <- openingOf n frames -> do
           tell ([], [], Map.singleton r (MkPhraseOpening b collision (shadowOf b n)))
           pure item
     _ -> go frames item
