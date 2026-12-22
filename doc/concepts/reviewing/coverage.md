@@ -193,40 +193,29 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A rule with one of those is not covered: the report names it, says which arm stopped it, and the exit status is 3.
   A `CONSIDER` with no `OTHERWISE` whose `WHEN`s miss an option leaves `UNDECIDED` the bucket in which none of them holds, since the rule raises an error at that option, and marking the rule `@nonexhaustive` does not change this.
   In a rule that returns true or false, a `CONSIDER` whose `WHEN`s all name numbers and which ends in an `OTHERWISE` has one cover point for each `WHEN`, each shown with the place of the whole `CONSIDER`; any other `CONSIDER` there is one condition, which the ladder diagram breaks into its parts.
-- **Text, dates and other values the solver cannot read.**
-  To find inputs and to prove combinations impossible, L4 first writes a rule's inputs and conditions in the language of the solver, and that language has no text, no dates, no lists, no `MAYBE` and no other type that takes a parameter.
-  So a rule is not covered when one of its inputs is text, a date, a list, a `MAYBE` or of another type that takes a parameter, whether or not a condition reads it, or when a condition works on any of those, such as one that calls `DATE_SERIAL`: the report says `NOT COVERED`, with a reason that starts `out of fragment`, and the exit status is 3.
+- **Text and other values the solver cannot read.**
+  To find inputs and to prove combinations impossible, L4 first writes a rule's inputs and conditions in the language of the solver, and that language has no text, no lists, no `MAYBE` and no other type that takes a parameter (it has dates: see "Dates", below).
+  So a rule is not covered when one of its inputs is text, a list, a `MAYBE` or of another type that takes a parameter, whether or not a condition reads it, or when a condition works on any of those: the report says `NOT COVERED`, with a reason that starts `out of fragment`, and the exit status is 3.
   That includes a `CONSIDER` over text, such as `CONSIDER colour WHEN "red" THEN …`, and one with a `WHEN NOTHING`, such as `CONSIDER m WHEN NOTHING THEN …`.
-  A date built in the result of an arm, from numbers, does not stop it.
 - **How many.**
   With _n_ cover points there are 2ⁿ buckets, and past twelve cover points the rule is covered by its conditions as written instead: the report says `AT RUNG LEVEL` and why, and the exit status is 3.
   It does the same where, at one of the candidate inputs at which every rung has a value, a condition raises an error where an earlier condition of its own rung already decides it, such as `x EQUALS 0` guarding `10 DIVIDED BY x GREATER THAN 2`: that input would otherwise belong to no bucket.
   A rung is one of the conditions as written that the rule branches on: the whole of an `AND` or `OR` chain, and each arm of a `BRANCH`, except that a rule's condition and its first `UNLESS` clause together with any that follow it are rungs of their own, as is the `d` of `c AND NOT d` where that `AND` is the outermost one (`c` may be an `OR` or an `AND`, if it is in parentheses or on lines of its own: `a OR b AND NOT d` on one line groups as `a OR (b AND NOT d)` and is one rung); `a AND b AND NOT d` written out is one rung, because it is grouped `a AND (b AND NOT d)`.
   The check is made only at the candidate inputs at which every rung has a value: the rungs are evaluated together, so it misses an input that is not a candidate (see below) and a guard in one rung at an input where another rung raises.
 - **A later arm that raises where an earlier arm answers.**
-  An input at which a condition raises an error is left out of every bucket.
-  Where L4 answers at an input at which a condition raises, by an earlier arm, nothing is lost when another input that L4 tries, at which every condition is true or false, agrees with the left-out input on the conditions L4 reaches there.
-  The conditions L4 reaches at an input are the separate conditions of each arm up to the one that answers.
-  In an `UNLESS` chain, the conditions L4 reaches are those of the condition before the first `UNLESS`, and those of the rest only where that condition holds.
-  An input that agrees with a left-out input takes the same arm, and its bucket is witnessed.
+  A condition that raises an error at an input leaves that input out of every bucket.
+  Where an earlier arm answers at an input at which a condition raises, the rule is still covered if another input that L4 tries takes the same arm and gives every condition a truth value.
+  Two inputs take the same arm when they agree on the conditions L4 reaches, which are the conditions of each arm up to the one that answers, and, in an `UNLESS` chain, those after the first `UNLESS` only where the condition before it holds.
   In `BRANCH IF n AT MOST 0 THEN 0 IF 10 DIVIDED BY n GREATER THAN 2 THEN 1 OTHERWISE 2`, zero is left out, minus one takes the first arm too, and the rule is covered (from `examples/coverage-report/later-arm-covered.l4`).
-  A condition that L4 does not reach at a left-out input is neither compared nor evaluated.
-  In `BRANCH IF n AT MOST 0 THEN 0 IF 10 DIVIDED BY n GREATER THAN 2 THEN 1 IF n EQUALS 0 THEN 5 OTHERWISE 2`, zero is the only input that makes the third condition true, L4 never reaches that condition at zero, and the rule is still covered.
-  Where no input that L4 tries agrees with a left-out input, the rule is covered by its conditions as written instead, and a left-out input is compared with the inputs that L4 tries on those conditions in the same way.
-  Where no input that L4 tries agrees with a left-out input on the conditions as written either, the rule is not covered, the report says at which input L4 answers and which condition raises there, and the exit status is 3.
-  In `CONSIDER n WHEN 0 THEN 0 WHEN EXACTLY (1 DIVIDED BY n) THEN 1 OTHERWISE 2`, zero is the only number the first arm takes and each arm is one condition as written, so the rule is not covered (from `examples/coverage-report/later-arm.l4`).
-  Where an input that L4 tries agrees with each left-out input on the conditions as written, the rule is covered `AT RUNG LEVEL`, and the exit status is 3.
-  In `BRANCH IF n EQUALS 0 OR n EQUALS 100 THEN 0 IF 10 DIVIDED BY n GREATER THAN 2 THEN 1 OTHERWISE 2`, only zero makes `n EQUALS 0` hold, but a hundred makes the first arm hold as zero does, so the rule is covered at rung level.
-  Only the inputs that L4 tries are compared with a left-out input, and they are the candidates listed under [Inputs that no condition reads](#inputs-that-no-condition-reads).
-  A candidate that is left out because it goes over the step bound is not compared, since it is not evaluated here.
-  A condition that raises at an input outside the candidates, or at a candidate left out for going over the step bound, is not seen, and the buckets in which the earlier arm holds can still be wrongly proved impossible, though L4 answers there, which is a known limit (legalese/l4-ide#1126).
-  L4's answer at a left-out input is worked out only where no input that L4 tries agrees with that left-out input on the conditions L4 reaches, since where one does, nothing is lost whatever L4 answers there.
-  Where L4's answer at a left-out input goes over the step bound, it is not known whether L4 answers there, so the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, run under `--max-steps 300`).
-  The rule is also not covered where a condition that the check compares goes over the step bound at a left-out input and L4 answers there, or L4's answer goes over the bound too, and the report names the condition.
-  An answer at a left-out input that is none, and takes more than 1000 steps to be none, is counted, and after 8 of them in one search the check stops and the rule is not covered, with a reason that says how many answers were worked out and at which input the check was not made.
-  An answer at a left-out input that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
-  In a rule whose first arm is `n EQUALS cap`, where `cap` is `3 TIMES 5`, and whose second condition divides by `n MINUS cap`, no condition writes 15, so L4 does not try 15, and the two buckets in which the first condition holds are proved impossible, though L4 answers 0 at 15.
-  An input at which the rule itself raises an error, as well as a condition, has no answer to lose, and is left out of every bucket.
+  A condition that L4 does not reach at an input that is left out is neither compared nor evaluated.
+  Where no input that L4 tries agrees with a left-out input on the separate conditions, but one agrees with it on the conditions as written, the rule is covered `AT RUNG LEVEL`, and the exit status is 3.
+  Where no input that L4 tries agrees with a left-out input on the conditions as written either, the rule is not covered, the report says at which input L4 answers and which condition raises there, and the exit status is 3 (from `examples/coverage-report/later-arm.l4`).
+  Only the inputs that L4 tries are compared, the candidates listed under [Inputs that no condition reads](#inputs-that-no-condition-reads).
+  A condition that raises at an input that is not a candidate, or at a candidate left out for going over the step bound, is not seen, so a bucket in which the earlier arm holds can still be wrongly proved impossible, though L4 answers there, which is a known limit (legalese/l4-ide#1126).
+  L4's answer at a left-out input is worked out only where no input that L4 tries agrees with it, and where that answer, or a condition that the comparison needs, goes over the step bound, the rule is not covered, and the report says at which input and at which bound the check could not be made (`heavy first arm` in `examples/coverage-report/later-arm-over-bound.l4`, under `--max-steps 300`).
+  An answer at a left-out input that is none, and takes more than 1000 steps to be none, is counted, and after 8 of them in one search the check stops and the rule is not covered.
+  An answer that is none within 1000 steps is not counted, and a bound of 1000 steps or less has no count.
+  An input at which the rule itself raises has no answer to lose.
 - **Witnessed** means the input realises the bucket and the evaluator agrees.
   The inputs come from a fixed set of candidates, the values listed above under "Inputs that no condition reads" and, for a date, the dates below, at most eight per bucket, so the witnesses among the candidates do not depend on which solver is installed; the proved impossible claims and the witnesses the solver finds do.
   An input outside that set is not tried, except for a combination that no candidate realises, which the solver is asked for: an input it finds is replayed through the evaluator before it is reported, and is marked as found by the solver.
