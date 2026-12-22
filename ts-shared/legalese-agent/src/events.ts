@@ -1,3 +1,5 @@
+import type { AiConversation } from 'jl4-client-rpc'
+
 /**
  * Events the chat service emits while running a turn, through the
  * {@link UserInteraction} port. The VS Code sidebar forwards each to the
@@ -123,3 +125,15 @@ export type PersistedBlock =
       error?: string
       sources?: Array<{ url: string; title?: string }>
     }
+
+/** The tool calls saved with a conversation. */
+export function savedToolCalls(
+  conversation: AiConversation
+): Array<Extract<PersistedBlock, { kind: 'tool-call' }>> {
+  return conversation.messages.flatMap((m) => {
+    const blocks = m._meta?.blocks as PersistedBlock[] | undefined
+    return Array.isArray(blocks)
+      ? blocks.filter((b) => b.kind === 'tool-call')
+      : []
+  })
+}

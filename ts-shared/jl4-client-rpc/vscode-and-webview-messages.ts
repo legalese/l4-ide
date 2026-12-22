@@ -1491,10 +1491,12 @@ export const AiConversationList: RequestType<
   method: 'aiConversationList',
 }
 
-/** Load a single conversation by id from local storage. */
+/** Load a single conversation by id from local storage. `diffs` are the
+ *  calls whose text from before the edit is still at hand: it isn't saved,
+ *  so after a reload an edit opens its file instead of a diff. */
 export const AiConversationLoad: RequestType<
   { id: string },
-  { conversation: AiConversation | null }
+  { conversation: AiConversation | null; diffs?: string[] }
 > = {
   method: 'aiConversationLoad',
 }

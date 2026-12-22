@@ -253,6 +253,9 @@ export interface RenderedToolCall {
   /** While pending approval: false when "Always accept" would save
    *  nothing, so the bar leaves it out. */
   alwaysAllow?: boolean
+  /** False for an edit from before a reload: the text it replaced is
+   *  gone, so it opens the file instead of a diff. */
+  hasDiff?: boolean
 }
 
 interface ConversationState {
@@ -300,7 +303,10 @@ interface ConversationState {
  *  AssistantBlock shape. Returns null if the meta has no blocks. Shapes
  *  that don't match are dropped so a partially-written history entry
  *  still renders as text. */
-function extractPersistedBlocks(meta: unknown): AssistantBlock[] | null {
+function extractPersistedBlocks(
+  meta: unknown,
+  diffs: ReadonlySet<string>
+): AssistantBlock[] | null {
   if (!meta || typeof meta !== 'object') return null
   const raw = (meta as { blocks?: unknown }).blocks
   if (!Array.isArray(raw) || raw.length === 0) return null
@@ -323,6 +329,7 @@ function extractPersistedBlocks(meta: unknown): AssistantBlock[] | null {
           name: b.name,
           argsJson: b.argsJson,
           status,
+          hasDiff: diffs.has(b.callId),
           result: typeof b.result === 'string' ? b.result : undefined,
           error: typeof b.error === 'string' ? b.error : undefined,
           ruleFnName:
@@ -591,6 +598,7 @@ export function createAiChatStore(
       })
       const conv = res.conversation
       if (!conv) return
+      const diffs = new Set(res.diffs)
       const state: ConversationState = {
         id: conv.id,
         title: conv.title,
@@ -604,7 +612,7 @@ export function createAiChatStore(
               content,
             }
             if (m.role === 'assistant') {
-              const persisted = extractPersistedBlocks(m._meta)
+              const persisted = extractPersistedBlocks(m._meta, diffs)
               if (persisted) turn.blocks = persisted
               else if (content) turn.blocks = [{ kind: 'text', text: content }]
             }

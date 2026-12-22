@@ -99,8 +99,12 @@ export class ToolDispatcher {
   }
 
   /** Resolve a tool-call's target file to its current URI. Read /
-   *  create / edit / delete take `{ path }`; copy targets `to`. */
-  resolveFile(call: ToolCall): string | null {
+   *  create / edit / delete take `{ path }`; copy targets `to`. A call
+   *  from a saved conversation passes its `result`, which names the file
+   *  it wrote. */
+  resolveFile(call: ToolCall & { result?: string }): string | null {
+    const { tools } = this.opts
+    const wrote = writtenFile(call.name, call.result)
     // A create can land on another name than the one it asked for.
     if (call.name === 'fs__create_file') {
       const uri = this.edits.get(call.callId)?.uri
@@ -109,12 +113,16 @@ export class ToolDispatcher {
     // A review's file is the copy it wrote, once it has; a created
     // one may have landed on a numbered name.
     if (call.name === 'docx__review' || call.name === 'docx__create') {
-      return this.wordFiles.get(call.callId) ?? null
+      return (
+        this.wordFiles.get(call.callId) ??
+        (wrote ? tools.resolveFileUri(wrote) : null)
+      )
     }
     try {
-      const p = targetPath(call.name, JSON.parse(call.argsJson || '{}'))
+      const p =
+        wrote ?? targetPath(call.name, JSON.parse(call.argsJson || '{}'))
       if (!p) return null
-      return this.opts.tools.resolveFileUri(p)
+      return tools.resolveFileUri(p)
     } catch {
       return null
     }
@@ -599,6 +607,20 @@ function targetPath(name: string, args: unknown): string | undefined {
   const a = (args ?? {}) as { path?: unknown; to?: unknown }
   const p = name === 'fs__copy_file' ? a.to : a.path
   return typeof p === 'string' && p ? p : undefined
+}
+
+/** The file a finished call's result says it wrote. A create or a Word
+ *  tool lands on another name when the one it asked for is taken. */
+function writtenFile(name: string, result = ''): string | undefined {
+  if (name === 'fs__create_file') {
+    return /^(?:Created|No change:) (.+?)(?: \(\d+ lines\)| already has this exact content)/.exec(
+      result
+    )?.[1]
+  }
+  if (name === 'docx__review' || name === 'docx__create') {
+    return /^Wrote (.+?\.docx): /im.exec(result)?.[1]
+  }
+  return undefined
 }
 
 /** The call's arguments, or null when they don't parse (the call then
