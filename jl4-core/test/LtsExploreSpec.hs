@@ -1653,6 +1653,26 @@ ratioLedgerSrc = Text.unlines
   , "`not the shifted third` MEANS NOT (`share recorded` EQUALS JUST ((1 / 3) PLUS 0.000000000000000000000000000001))"
   ]
 
+-- | A party written as a record, handed a join: the type and its constructor are spelled alike, and that is no reason to tell two positions apart (#1167).
+recordHandoverSrc :: Text.Text
+recordHandoverSrc = Text.unlines
+  [ "DECLARE Person HAS name IS A STRING"
+  , "DECLARE Action IS ONE OF sign, `hand over the keys`"
+  , ""
+  , "alice MEANS Person OF \"Alice\""
+  , "bob MEANS Person OF \"Bob\""
+  , "tenants MEANS LIST alice, bob"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`the tenancy` MEANS"
+  , "  EVERY t IN tenants"
+  , "    MUST sign"
+  , "    WITHIN 14"
+  , "    ONCE ALL HAVE"
+  , "    HENCE PARTY (Person OF \"Ms Ng\") MUST `hand over the keys` WITHIN 5"
+  , "    LEST BREACH"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2815,6 +2835,10 @@ spec = describe "l4 explore" do
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
       verdicts rs `shouldBe` ["violated"]
+    it "a party written as a record is no reason to tell two positions apart (#1167)" do
+      g <- exploreSrc recordHandoverSrc "the tenancy" defaultExploreOptions []
+      [ s.snResidual | s <- g.gStates, "hand over" `Text.isInfixOf` s.snResidual, "MUST" `Text.isInfixOf` s.snResidual, not ("the join" `Text.isInfixOf` s.snResidual), not ("BREACHED" `Text.isInfixOf` s.snResidual) ]
+        `shouldBe` ["PARTY Person OF \"Ms Ng\" MUST `hand over the keys` WITHIN 5 HENCE FULFILLED"]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

@@ -362,14 +362,36 @@ data ReadSites = MkReadSites
     -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
     -- operand is not a literal number, which may be a date
   , rsAmbiguous  :: !(Set Unique)
-    -- ^ the definitions of the module and of the modules it imports that
-    -- another is spelled like (two sections each with a rule of one name): the
-    -- printed residual cannot tell them apart, so the state key says which
-    -- (legalese/l4-ide#1167)
+    -- ^ the top-level terms (rules, constants, constructors, fields: not
+    -- types, not inputs or locals) of the module and of the modules it imports
+    -- that another is spelled like (two sections each with a rule of one
+    -- name): the printed residual cannot tell them apart, so the state key says
+    -- which (legalese/l4-ide#1167)
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
   }
+
+-- | What a module defines at its top level that a residual can print in place
+-- of another: rules, constants, constructors and fields, in every section. The
+-- inputs and locals of a rule are not among them (a local in a residual is
+-- bound by the run and the key holds what it is bound to), and neither are the
+-- names of types, which a residual does not print as a term: a record type and
+-- its constructor are spelled alike without being confused (legalese/l4-ide#1167).
+topTermNames :: Module Resolved -> [Resolved]
+topTermNames (MkModule _ _ section) = inSection section
+  where
+    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
+    inDecl = \ case
+      Decide _ (MkDecide _ _ (MkAppForm _ name _ _) _) -> [name]
+      Assume _ (MkAssume _ _ (MkAppForm _ name _ _) _ _) -> [name]
+      Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
+      Section _ s -> inSection s
+      _ -> []
+    inType = \ case
+      RecordDecl _ con fields -> maybeToList con <> [ n | MkTypedName _ n _ _ _ <- fields ]
+      EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
+      _ -> []
 
 -- | The read sites of the module explored and of the modules it imports.
 -- A ledger-reading constant is keyed by its kept answer wherever it is
@@ -399,7 +421,7 @@ readSitesOf main imported = MkReadSites
   }
   where
     spelt = Map.fromListWith Set.union
-      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- Optics.toListOf (Optics.gplate @Resolved) m ]
+      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor
