@@ -52,6 +52,9 @@ import Data.IORef (modifyIORef', newIORef, readIORef)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Control.Monad (forM, forM_)
+import System.Directory (doesDirectoryExist, getCurrentDirectory)
+import System.FilePath (takeDirectory, (</>))
+import qualified Data.Text.IO as Text
 import Text.Read (readMaybe)
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
@@ -62,6 +65,7 @@ import L4.EvaluateLazy (EvalDirectiveResult (..), execEvalModuleWithDeonticLog, 
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Lts.Explore
+import L4.Lts.Marking (BlameEntry (..))
 import L4.Lts.Explore.Check
 import L4.EvaluateLazy.DeonticStep (NormKey (..))
 import L4.Syntax (DeonticModal (..))
@@ -3193,8 +3197,282 @@ spec = describe "l4 explore" do
       written <- exploreSrc twiceTiedSrc "tie written" defaultExploreOptions []
       counts used `shouldBe` counts written
       counts swapped `shouldBe` counts written
+  describe "14. which breach decides: the verdict is in the state" do
+    root <- runIO (getCurrentDirectory >>= findBreachOrderRoot)
+    src <- runIO (Text.readFile (root </> "jl4/examples/explore/breach-order/breach-order.l4"))
+    let json = defaultExploreOptions
+        arrayOf k g = case graphJson g of
+          Aeson.Object o | Just (Aeson.Array xs) <- KM.lookup (Key.fromText k) o -> [ e | Aeson.Object e <- toList xs ]
+          _ -> []
+        field k = KM.lookup (Key.fromText k)
+        str k o = case field k o of Just (Aeson.String t) -> Just t; _ -> Nothing
+        num k o = case field k o of Just (Aeson.Number n) -> Just (toRational n); _ -> Nothing
+        decisiveParties v = [ p | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive, Just p <- [e.beParty] ]
+        twoFailures g = [ (s, v) | s <- g.gStates, Just v <- [s.snVerdict], length v.bvFailures == 2 ]
+        -- the instant at which a party's act arms its duty, read from the first path that reached the state
+        armedAt who s = case [ t | e <- s.snEvents, ("PARTY " <> who <> " DOES go AT ") `Text.isPrefixOf` e
+                                 , Just t <- [readMaybe (Text.unpack (Text.takeWhile (`notElem` [' ', ')']) (Text.drop (Text.length ("PARTY " <> who <> " DOES go AT ")) e)))] ] of
+          (t : _) -> Just (t :: Double)
+          []      -> Nothing
+        -- the distinct breached states of a graph as --json writes them: the parties
+        -- named, each failure's type, party and deadline, the positions that decide, and provisional
+        verdictRows g = Set.fromList
+          [ (breach, fails, dec, prov)
+          | o <- arrayOf "states" g, field "breached" o == Just (Aeson.Bool True)
+          , Just (Aeson.Array bs) <- [field "breach" o]
+          , Just (Aeson.Array fs) <- [field "failures" o]
+          , Just (Aeson.Array ds) <- [field "decisive" o]
+          , let breach = [ t | Aeson.String t <- toList bs ]
+                fails = [ (str "type" fo, str "party" fo, num "deadline" fo) | Aeson.Object fo <- toList fs ]
+                dec = [ round n :: Int | Aeson.Number n <- toList ds ]
+                prov = field "provisional" o == Just (Aeson.Bool True) ]
+        explicit p = (Just "explicit_breach" :: Maybe Text.Text, p :: Maybe Text.Text, Nothing :: Maybe Rational)
+        missed p d = (Just "deadline_missed" :: Maybe Text.Text, Just p :: Maybe Text.Text, Just d :: Maybe Rational)
+    it "two declared breaches that can come in either order are three states, and the printed breach is the same in all three" do
+      g <- exploreSrc src "two clocks" json []
+      let two = twoFailures g
+      length two `shouldBe` 3
+      nub (sort [ s.snResidual | (s, _) <- two ]) `shouldSatisfy` ((== 1) . length)
+      sort [ decisiveParties v | (_, v) <- two ] `shouldBe` [["alice"], ["alice", "bob"], ["bob"]]
+    it "in a RAND the earliest failure decides: the party whose duty lapsed first, both when they lapsed together" do
+      g <- exploreSrc src "two clocks" json []
+      forM_ (twoFailures g) \ (s, v) ->
+        case (armedAt "carol" s, armedAt "dave" s) of
+          (Just c, Just d) -> decisiveParties v `shouldBe` (if c < d then ["alice"] else if c > d then ["bob"] else ["alice", "bob"])
+          _ -> expectationFailure ("a state of the two clocks without both acts on its path: " <> show s.snEvents)
+    it "in an ROR the LATEST failure decides, and the breach names only it: the party whose duty lapsed last, both when together" do
+      g <- exploreSrc src "two clocks, either side" json []
+      let breached = [ (s, v) | s <- g.gStates, Just v <- [s.snVerdict] ]
+      -- the three orders print three different breaches (BY bob, BY alice, both), so none was ever merged
+      sort (nub [ decisiveParties v | (_, v) <- breached ]) `shouldBe` [["alice"], ["alice", "bob"], ["bob"]]
+      forM_ breached \ (s, v) -> do
+        -- an ROR's breach keeps only the failures that decide it
+        v.bvDecisive `shouldBe` [0 .. length v.bvFailures - 1]
+        case (armedAt "carol" s, armedAt "dave" s) of
+          (Just c, Just d) -> decisiveParties v `shouldBe` (if c < d then ["bob"] else if c > d then ["alice"] else ["alice", "bob"])
+          _ -> expectationFailure ("a breached state of the ROR without both acts on its path: " <> show s.snEvents)
+    it "in a barrier the failure that came first decides, not the first on the roll" do
+      g <- exploreSrc src "staggered signing" json []
+      -- bob (14 days) is before carol (5 days) on the roll, and carol failed first
+      let decided = [ decisiveParties v | s <- g.gStates, Just v <- [s.snVerdict]
+                                        , map (.beParty) v.bvFailures == [Just "Tenant OF \"Bob\"", Just "Tenant OF \"Carol\""] ]
+      decided `shouldSatisfy` (not . null)
+      nub decided `shouldBe` [["Tenant OF \"Carol\""]]
+    it "a breach from a compound with an operand still open is provisional; one that a later event has settled is not" do
+      g <- exploreSrc src "breach at once" json []
+      let vs = [ v | s <- g.gStates, Just v <- [s.snVerdict] ]
+      any (.bvProvisional) vs `shouldBe` True
+      any (not . (.bvProvisional)) vs `shouldBe` True
+      -- the two print differently (the provisional one says so and waits on the other operand),
+      -- and they are two states
+      length (nub [ s.snResidual | s <- g.gStates, Just _ <- [s.snVerdict] ]) `shouldSatisfy` (> 1)
+    it "--json writes the breach as l4 batch does: failures, decisive (positions in failures) and provisional only when true" do
+      g <- exploreSrc src "two clocks" json []
+      h <- exploreSrc src "breach at once" json []
+      n <- exploreSrc src "nobody because" json []
+      b <- exploreSrc src "staggered signing" json []
+      let keys o = [ Key.toText k | k <- KM.keys o ]
+          breachedIn x = [ o | o <- arrayOf "states" x, field "breached" o == Just (Aeson.Bool True) ]
+          unbreachedIn x = [ o | o <- arrayOf "states" x, field "breached" o /= Just (Aeson.Bool True) ]
+      -- a state not in breach has none of the three keys
+      forM_ (concatMap unbreachedIn [g, h, n, b]) \ o ->
+        keys o `shouldSatisfy` (\ ks -> not (any (`elem` ks) ["failures", "decisive", "provisional"]))
+      -- every distinct breach of these contracts, as written: the failures in the evaluator's order, decisive as positions in them
+      verdictRows g `shouldBe` Set.fromList
+        [ (["alice", "bob"], [explicit (Just "alice"), explicit (Just "bob")], [0, 1], False)
+        , (["alice", "bob"], [explicit (Just "alice"), explicit (Just "bob")], [0], False)
+        , (["alice", "bob"], [explicit (Just "alice"), explicit (Just "bob")], [1], False)
+        , (["alice"], [explicit (Just "alice")], [0], False)
+        , (["bob"], [explicit (Just "bob")], [0], False) ]
+      -- provisional is written only when true, and it is true here
+      verdictRows h `shouldBe` Set.fromList
+        [ (["carol"], [explicit (Just "carol")], [0], False)
+        , (["carol"], [explicit (Just "carol")], [0], True) ]
+      forM_ (breachedIn h) \ o -> case field "provisional" o of
+        Nothing -> pure ()
+        Just v  -> v `shouldBe` Aeson.Bool True
+      -- a failure that names nobody has a null party, is left out of `breach`, and decides
+      verdictRows n `shouldBe` Set.fromList
+        [ (["alice"], [explicit (Just "alice"), explicit Nothing], [1], False)
+        , (["alice"], [explicit (Just "alice")], [0], False)
+        , ([], [explicit Nothing], [0], False) ]
+      -- a missed deadline says so and carries its deadline: carol's, the earliest, decides the three
+      let alice = "Tenant OF \"Alice\""
+          bob = "Tenant OF \"Bob\""
+          carol = "Tenant OF \"Carol\""
+      verdictRows b `shouldBe` Set.fromList
+        [ ([alice, bob], [missed alice 14, missed bob 14], [0, 1], False)
+        , ([alice, bob, carol], [missed alice 14, missed bob 14, missed carol 5], [2], False)
+        , ([alice, carol], [missed alice 14, missed carol 5], [1], False)
+        , ([alice], [missed alice 14], [0], False)
+        , ([bob, carol], [missed bob 14, missed carol 5], [1], False)
+        , ([bob], [missed bob 14], [0], False)
+        , ([carol], [missed carol 5], [0], False) ]
+      -- the action a failure missed and the reason of a declared breach are written as the evaluator prints them
+      let failureValues k x = [ v | o <- breachedIn x, Just (Aeson.Array fs) <- [field "failures" o], Aeson.Object fo <- toList fs, Just v <- [str k fo] ]
+      failureValues "action" b `shouldSatisfy` (\ as -> not (null as) && all (Text.isInfixOf "Sign") as)
+      nub (failureValues "reason" n) `shouldSatisfy` (\ rs -> not (null rs) && all (Text.isInfixOf "late") rs)
+      -- and the action it missed is written beside it
+      forM_ (breachedIn b) \ o -> case field "failures" o of
+        Just (Aeson.Array fs) -> forM_ (toList fs) \ x -> case x of
+          Aeson.Object fo -> keys fo `shouldSatisfy` (\ ks -> "action" `elem` ks && "deadline" `elem` ks)
+          _ -> expectationFailure "a failure that is not an object"
+        _ -> expectationFailure "a breached state with no failures array"
+    it "the text output and the dot picture say who decides, where fewer decide than the breach names, and when it may still grow" do
+      g <- exploreSrc src "two clocks" json []
+      let text = renderGraph g
+          decidedLines = [ l | l <- Text.lines text, "    breach decided by" `Text.isPrefixOf` l ]
+      -- of the three states that name both, two are decided by one: the one decided by both says nothing
+      sort decidedLines `shouldBe` ["    breach decided by alice", "    breach decided by bob"]
+      graphDot g `shouldSatisfy` Text.isInfixOf "decided by alice"
+      graphDot g `shouldSatisfy` Text.isInfixOf "decided by bob"
+      n <- exploreSrc src "nobody because" json []
+      renderGraph n `shouldSatisfy` Text.isInfixOf "    breach decided by (nobody named)\n"
+      graphDot n `shouldSatisfy` Text.isInfixOf "decided by (nobody named)"
+      h <- exploreSrc src "breach at once" json []
+      renderGraph h `shouldSatisfy` Text.isInfixOf "    breach may still grow\n"
+      graphDot h `shouldSatisfy` Text.isInfixOf "may still grow"
+    it "the explorer's verdict equals the evaluator's on the path that first reached each breached state" do
+      forM_ ["two clocks", "two clocks, either side", "nobody because", "breach at once", "staggered signing"] \ name -> do
+        (checked, wrong) <- pathVerdictsOfSource src name Nothing
+        (name, checked > 0, wrong) `shouldBe` (name, True, [])
+    it "the regions graph has every breach verdict that a grid trying every instant has, and no other" do
+      forM_ ["two clocks", "two clocks, either side", "nobody because", "breach at once", "staggered signing"] \ name -> do
+        r <- exploreSrc src name json []
+        gr <- exploreSrc src name json {eoTime = Grid 1, eoUntil = Just 20} []
+        (name, verdictRows r) `shouldBe` (name, verdictRows gr)
+    it "a use of a rule beside a lost ROR side is still carried past a breach: the number of waiting steps at its site is not the test" do
+      -- erin's use of `duty` stays live on the right side while dave's, on the side carol's act loses, still runs (#1217) and
+      -- leaves a waiting step at the same site. A guard that refused a site where the live obligations and the waiting
+      -- steps differ in number dropped erin's duty and states with it (90 became 79 here, 78 became 69 on the command
+      -- line); `l4 run` carries it. The count is this suite's own: it explores with the default options and no library.
+      g <- exploreSrc src "stale" json []
+      length g.gStates `shouldBe` 90
+      [ v | s <- g.gStates, Just v <- [s.snVerdict], map (.beParty) v.bvFailures == [Just "erin", Just "alice"] ] `shouldSatisfy` (not . null)
+    it "KNOWN WRONG, legalese/l4-ide#1217: a lost side of an ROR is not in the state, so the graph names the wrong party (delete this test when it is fixed)" do
+      -- after dave's act and then erin's the evaluator blames dave and erin; the graph's state says carol and erin.
+      -- This passes while the wrong answer stands and fails the day it is fixed.
+      g <- exploreSrc src "lost side" json []
+      rig <- rigOfSource src
+      let walk = ["PARTY dave DOES go AT 0", "PARTY erin DOES go AT 0"]
+          follow i [] = Just (i, [])
+          follow i (e : es) = case [ (t, ev) | t <- g.gTransitions, t.tnFrom == i
+                                           , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+                                           , Text.unwords (Text.words (prettyLayout ev)) == e ] of
+            ((t, ev) : _) -> fmap (fmap (ev :)) (follow t.tnTo es)
+            []            -> Nothing
+      (end, evs) <- maybe (expectationFailure "the walk is not in the graph" >> pure (0, [])) pure (follow 0 walk)
+      let graphSays = [ map (.beParty) v.bvFailures | s <- g.gStates, s.snId == end, Just v <- [s.snVerdict] ]
+      mpos <- replayPath rig g.gStart evs
+      let evaluatorSays = [ map (.beParty) v.bvFailures | pos <- maybe [] pure mpos, Just v <- [breachVerdictOf pos] ]
+      evaluatorSays `shouldBe` [[Just "dave", Just "erin"]]
+      graphSays `shouldBe` [[Just "carol", Just "erin"]]
+    it "over the corpus files where a merge could have lost the order: every breached state has the evaluator's verdict on its path" do
+      listing <- Text.readFile (root </> "jl4/examples/explore/breach-order/corpus-files.txt")
+      let files = [ Text.unpack l | l <- Text.lines listing, not (Text.null l), not ("#" `Text.isPrefixOf` l) ]
+      results <- forM files \ f -> do
+        fsrc <- Text.readFile (root </> f)
+        r <- corpusVerdicts fsrc
+        pure (f, r)
+      let skipped = [ f | (f, Nothing) <- results ]
+          done = [ (f, r) | (f, Just r) <- results ]
+      -- the files that import a sibling file cannot be read alone, and are the only ones not checked
+      sort skipped `shouldBe`
+        [ "jl4/examples/ok/section-given-import-contract-call.l4"
+        , "jl4/examples/ok/section-given-import-contract-chain.l4"
+        , "jl4/examples/ok/section-given-import-contract-mid.l4" ]
+      -- every other file explored, and had walks checked
+      -- no library is loaded here (the command line loads it), so a start written as a date is not read and a
+      -- contract that calls a library function (`elem`, `filter`) cannot run at its outset: the explorer says
+      -- so, and nothing else is refused
+      let noLibrary e = any (`Text.isInfixOf` e) ["is neither a number nor a date the explorer can read", "is not in scope"]
+          failures = [ (f, e) | (f, (failed, _, _)) <- done, e <- failed ]
+      [ fe | fe@(_, e) <- failures, not (noLibrary e) ] `shouldBe` []
+      sort (map fst failures) `shouldBe`
+        [ "jl4/examples/ok/declared-breach-instant.l4"
+        , "jl4/examples/ok/every/run-anchors.l4"
+        , "jl4/examples/ok/every/run-anchors.l4"
+        , "jl4/examples/ok/every/run-in.l4"
+        , "jl4/examples/ok/every/run-in.l4"
+        , "jl4/examples/ok/every/run-in.l4"
+        , "jl4/tests-cli/fixtures/breach-text/declared-breach.l4" ]
+      [ f | (f, (_, checked, _)) <- done, checked == 0 ] `shouldBe` []
+      sum [ checked | (_, (_, checked, _)) <- done ] `shouldSatisfy` (>= 800)
+      [ (f, w) | (f, (_, _, ws)) <- done, w <- ws ] `shouldBe` []
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
       d <- either (fail . Text.unpack) (pure . (.prDecision)) (resolveProperty r.tcdEntityInfo [r.tcdModule] (ask Always "nothing missed"))
       either (fail . Text.unpack) (pure . map prettyLayout) =<< decisionArgs d store
+
+-- | The repository, found by walking up from the package directory to the one
+-- that holds the breach-order fixtures.
+findBreachOrderRoot :: FilePath -> IO FilePath
+findBreachOrderRoot d = do
+  found <- doesDirectoryExist (d </> "jl4/examples/explore/breach-order")
+  if found then pure d
+  else if takeDirectory d == d then fail "LtsExploreSpec: jl4/examples/explore/breach-order was not found above the working directory"
+  else findBreachOrderRoot (takeDirectory d)
+
+-- | The differential for the verdict of a breach.
+-- For every breached state, replay the events of the path that first reached it
+-- on the evaluator, and say which states have a verdict (the parties, the
+-- deciding positions, provisional) other than the one the graph gives them. A
+-- position the replay does not reach counts as a disagreement.
+--
+-- This is the explorer's own replay of its own path; what it does not do is ask
+-- about the other paths merged into a state. An edge says where it goes but not
+-- which of its source's merged positions it was taken from, and the event it
+-- carries names an instant, so the evaluator cannot be asked about each edge: whether a
+-- merge lost a verdict is checked by the state key itself (the three orders are
+-- three states) and by comparing the regions graph with one that tries every
+-- day, where the clock tells states apart.
+--
+-- With a cap, that many states, spread over the graph.
+pathVerdicts :: Rig -> Graph -> Maybe Int -> IO (Int, [Text.Text])
+pathVerdicts rig g cap = do
+  let summary v = (map (.beParty) v.bvFailures, v.bvDecisive, v.bvProvisional)
+      breached = [ (st, v) | st <- g.gStates, Just v <- [st.snVerdict] ]
+      spread n xs = let k = max 1 (length xs `div` n) in [ x | (i, x) <- zip [0 :: Int ..] xs, i `mod` k == 0 ]
+      chosen = maybe id spread cap breached
+  rows <- forM chosen \ (st, v) -> do
+    mpos <- replayPath rig g.gStart st.snPath
+    pure $ case mpos of
+      Nothing -> Just ("no position at s" <> Text.pack (show st.snId) <> " by " <> Text.intercalate " ; " st.snEvents)
+      Just pos
+        | fmap summary (breachVerdictOf pos) == Just (summary v) -> Nothing
+        | otherwise -> Just ("s" <> Text.pack (show st.snId) <> " by " <> Text.intercalate " ; " st.snEvents)
+  pure (length chosen, [ d | Just d <- rows ])
+
+-- | The rig of a source that type-checks alone.
+rigOfSource :: Text.Text -> IO Rig
+rigOfSource src = do
+  cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+  r <- case checkWithImports (vfsFromList []) src of
+    Left errs -> fail ("typecheck failed: " <> show errs)
+    Right r -> pure r
+  pure MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
+
+-- | Explore the named rule from 0 and run 'pathVerdicts' on its graph.
+pathVerdictsOfSource :: Text.Text -> Text.Text -> Maybe Int -> IO (Int, [Text.Text])
+pathVerdictsOfSource src name cap = do
+  g <- exploreSrc src name defaultExploreOptions []
+  rig <- rigOfSource src
+  pathVerdicts rig g cap
+
+-- | Every contract the source's own @#TRACE@s start, explored from the outset to
+-- at most 300 states, with 'pathVerdicts' run on each graph:
+-- the explorations that failed, how many states were checked, and the states
+-- whose verdict differs. 'Nothing' for a source that does not type-check on
+-- its own (it imports a file that is not an embedded library).
+corpusVerdicts :: Text.Text -> IO (Maybe ([Text.Text], Int, [Text.Text]))
+corpusVerdicts src = case checkWithImports (vfsFromList []) src of
+  Left _ -> pure Nothing
+  Right r -> do
+    cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+    let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
+        sites = readSitesOf r.tcdModule []
+        opts = defaultExploreOptions {eoMaxStates = 300}
+    graphs <- forM (startsOf r.tcdModule) \ start -> explore opts sites rig start
+    rows <- forM [ g | Right g <- graphs ] \ g -> pathVerdicts rig g Nothing
+    pure (Just ([ e | Left e <- graphs ], sum (map fst rows), concatMap snd rows))

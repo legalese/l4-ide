@@ -580,6 +580,19 @@ carryBreach closed parent child = case child.posResidual of
     -- machine and the explorer print a party alike; a party printed otherwise is
     -- not told apart this way, and keeps its candidates.
     --
+    -- What this relies on is that every live obligation has a waiting step of its
+    -- own. The machine logs one for each norm still running when the events end
+    -- (@P2b@ in @L4.EvaluateLazy.Machine@, with the deontic log on, as it is for
+    -- the explorer), so it holds by construction. A waiting step that is nobody's
+    -- here can exist: the obligations of a lost @ROR@ side still run
+    -- (legalese/l4-ide#1217). Such a step is excluded by its bearer when that is
+    -- known, and otherwise leaves its site with more than one candidate, which is
+    -- not carried. Comparing the number of live obligations at a site with the
+    -- number of steps still waiting there is not the test: it refused carries
+    -- that were right (the @stale@ contract of
+    -- @jl4/examples/explore/breach-order/breach-order.l4@, pinned in block 14 of
+    -- @LtsExploreSpec@).
+    --
     -- An obligation whose only remaining candidate is a step takes it, and the
     -- step is no longer a candidate of the others, which may leave one of them with
     -- a single candidate in turn. A step that two obligations are both left with,

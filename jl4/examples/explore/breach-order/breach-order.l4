@@ -1,0 +1,90 @@
+-- Which breach decides.
+--
+-- CSL (Hvitved): when a contract is breached by several failures, the earliest breach decides the verdict,
+-- and when breaches happen at the same time everyone in them is blamed.
+-- The evaluator works that out for RAND (the earliest), ROR (the LATEST: both sides must fail) and a barrier
+-- (the earliest) and marks the deciding failures: `decisive` in the breach data `l4 batch` writes, and in `l4 explore --json`.
+--
+-- Two positions that name the same failures in the same order can differ in which of them decides:
+-- here carol's act arms alice's duty and dave's act arms bob's, so which of the two duties lapses first
+-- depends on which act came first, and the printed breach is `BY alice BY bob` either way.
+-- `l4 explore` keeps the verdict in the state (and in --json as `decisive`), so the three orders
+-- (alice first, bob first, both at once) are three states, not one.
+-- jl4-core/test/LtsExploreSpec.hs, block 14.
+
+DECLARE Person IS ONE OF alice, bob, carol, dave, erin
+DECLARE Step IS ONE OF go, stop
+
+-- a RAND: both duties must hold, so the breach is decided by the EARLIEST failure
+GIVETH A DEONTIC Person Step
+`two clocks` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE (PARTY alice MUST stop WITHIN 3 LEST BREACH BY alice))
+  RAND (PARTY dave MAY go WITHIN 10 HENCE (PARTY bob MUST stop WITHIN 3 LEST BREACH BY bob))
+
+-- an ROR: one side fulfilled is enough, so the breach (both sides lost) is decided by the LATEST failure
+GIVETH A DEONTIC Person Step
+`two clocks, either side` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE (PARTY alice MUST stop WITHIN 3 LEST BREACH BY alice))
+  ROR  (PARTY dave MAY go WITHIN 10 HENCE (PARTY bob MUST stop WITHIN 3 LEST BREACH BY bob))
+
+-- a failure that names nobody (a BREACH with a BECAUSE and no BY) and decides: `decisive` is [1],
+-- and `breach` lists only alice, so `breach` and `failures` do not line up position for position
+GIVETH A DEONTIC Person Step
+`nobody because` MEANS
+       (PARTY alice MUST stop WITHIN 5 LEST BREACH BY alice)
+  RAND (PARTY bob MUST stop WITHIN 3 LEST BREACH BECAUSE "late")
+
+-- KNOWN WRONG, legalese/l4-ide#1217 (in the explorer before the verdict was kept, and still): one side of an ROR is lost
+-- by carol's act or by dave's, and the residual that is left (erin's duty) does not say which.
+-- After dave's act and then erin's, `l4 run` blames dave and erin; the graph's state says carol and erin.
+GIVETH A DEONTIC Person Step
+`lost side` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+         RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave))
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+-- a rule used on both sides of an ROR, one use (dave's) on the side that carol's act loses and one (erin's) on the other side:
+-- the explorer must still carry erin's duty past the breach, and so reach `BY erin BY alice` as `l4 run` does. A guard that
+-- compared the number of live obligations at a rule's site with the number of its steps still waiting refused it, because
+-- the lost side's duty still runs (legalese/l4-ide#1217) and leaves a waiting step beside erin's.
+GIVEN p IS A Person
+GIVETH A DEONTIC Person Step
+duty p MEANS PARTY p MUST stop WITHIN 5 HENCE FULFILLED LEST BREACH BY p
+
+GIVETH A DEONTIC Person Step
+`stale` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (duty dave))
+  ROR  ((duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))
+
+-- a breach that is declared at the instant of an act while the other operand is still open: the verdict is
+-- provisional (the deciding failures may still grow at that instant) until a later event settles it
+GIVETH A DEONTIC Person Step
+`breach at once` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+  RAND (PARTY dave MAY go WITHIN 10 HENCE FULFILLED)
+
+-- a barrier: all three must sign; carol, last on the roll, has the least time, and the breach names both
+-- non-completers in roll order (bob before carol) although carol failed first
+DECLARE Actor IS ONE OF
+    Landlord HAS name IS A STRING
+    Tenant   HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign   HAS signer IS AN Actor
+
+alice1 MEANS Tenant OF "Alice"
+bob1   MEANS Tenant OF "Bob"
+carol1 MEANS Tenant OF "Carol"
+tenants MEANS LIST alice1, bob1, carol1
+
+GIVEN t IS AN Actor
+GIVETH A NUMBER
+`days allowed to` t MEANS IF t EQUALS carol1 THEN 5 ELSE 14
+
+GIVETH A DEONTIC Actor Action
+`staggered signing` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN `days allowed to` t
+        ONCE   ALL HAVE
+        HENCE  FULFILLED

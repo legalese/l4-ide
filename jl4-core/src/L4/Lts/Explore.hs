@@ -109,6 +109,8 @@ module L4.Lts.Explore
     -- * The graph
   , Graph (..)
   , StateNode (..)
+  , BreachVerdict (..)
+  , breachVerdictOf
   , Transition (..)
   , EdgeKind (..)
   , EdgeInfo (..)
@@ -523,7 +525,33 @@ data StateNode = MkStateNode
     -- names, in the order it lists them (none, for a bare @LEST BREACH@). The
     -- key holds the residual's text, which prints the same entries, so the
     -- merged positions agree on it
+  , snVerdict  :: !(Maybe BreachVerdict)
+    -- ^ 'Nothing' unless the residual is breached; then which of its failures
+    -- decide it. The residual's text does not always say it (a declared
+    -- @BREACH BY@ prints the same whichever failure came first; a missed
+    -- deadline prints its anchor first), so it is part of the key
   }
+
+-- | Which failures of a breach decide it: CSL's verdict, "the earliest breach
+-- decides, and a tie blames everyone in it", which the evaluator works out
+-- (SEESAW, spec §6.1.2; @decisiveIndices@) for @RAND@, @ROR@ and a barrier.
+-- Two positions that name the same failures in the same order can differ in
+-- it: carol's act arms alice's duty and dave's arms bob's, and which of the
+-- two lapses first depends on which act came first, while the printed breach
+-- (each a declared @BREACH BY@) is @BY alice BY bob@ either way.
+data BreachVerdict = MkBreachVerdict
+  { bvFailures    :: ![BlameEntry]
+    -- ^ every failure the breach names, in the evaluator's order
+  , bvDecisive    :: ![Int]
+    -- ^ the positions in 'bvFailures' of the decisive ones: the ones that fix
+    -- the breach's effective instant (the earliest for @RAND@ and a barrier,
+    -- the latest for @ROR@, all of them when they took effect together)
+  , bvProvisional :: !Bool
+    -- ^ the breach comes from a compound with an operand still open, so its
+    -- decisive failures may still grow at that instant; the verdict is not
+    -- final
+  }
+  deriving stock (Eq, Show)
 
 data Transition = MkTransition
   { tnFrom  :: !Int
@@ -641,6 +669,35 @@ blamedBy :: Position -> Maybe [Text]
 blamedBy pos = case pos.posResidual of
   Just (ValBreached r) -> Just [ p | e <- (blameOf r).blNamed, Just p <- [e.beParty] ]
   _                    -> Nothing
+
+-- | Which failures of a breached position decide its breach; 'Nothing' for a
+-- position that is not breached.
+breachVerdictOf :: Position -> Maybe BreachVerdict
+breachVerdictOf pos = case pos.posResidual of
+  Just (ValBreached r) ->
+    let b = blameOf r
+    in Just MkBreachVerdict {bvFailures = b.blNamed, bvDecisive = b.blDecisive, bvProvisional = b.blProvisional}
+  _ -> Nothing
+
+-- | The verdict as the key holds it: the positions that decide, and whether
+-- the verdict can still grow. Compared and never shown.
+verdictKeyText :: BreachVerdict -> Text
+verdictKeyText v =
+  "breach decided by " <> Text.intercalate "," (map textShow v.bvDecisive) <> (if v.bvProvisional then " (provisional)" else "")
+
+-- | What a breached state says about who decides it, beyond the parties it
+-- names, as the text output and the dot picture write it: the deciders, when
+-- they are not all of the failures (a failure that names nobody is written
+-- @(nobody named)@, as the evaluator writes it), and that the verdict may
+-- still grow. Nothing for the plainest breach, where every failure decides and
+-- nothing is open.
+verdictNotes :: BreachVerdict -> [Text]
+verdictNotes v =
+  [ "decided by " <> Text.intercalate ", " deciders | not everyone ]
+    <> [ "may still grow" | v.bvProvisional ]
+  where
+    everyone = length v.bvDecisive == length v.bvFailures
+    deciders = [ maybe "(nobody named)" oneLine e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
 
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
@@ -1032,7 +1089,8 @@ stateKey ex pos = do
       let continuation =
             [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
       pure (parts' <> continuation)
-  (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
+  let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
+  (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
@@ -2339,6 +2397,7 @@ stateNode i depth events key pos = MkStateNode
   , snClock = pos.posClock
   , snTerminal = False
   , snBlame = blamedBy pos
+  , snVerdict = breachVerdictOf pos
   }
 
 finish :: Explorer -> Accum -> Graph
@@ -2740,6 +2799,7 @@ renderGraph g = Text.unlines $
     stateLines s =
       [ "s" <> textShow s.snId <> "  depth " <> textShow s.snDepth <> ", residual " <> residualIndex s.snResidual
           <> (if s.snTerminal then ", terminal" else "") ]
+      <> [ "    breach " <> n | Just v <- [s.snVerdict], n <- verdictNotes v ]
       <> (case s.snEvents of
             [] -> [if not (null g.gStart.stHistory) then "    after the history" else "    at the outset"]
             es -> "    first reached by:" : map ("      " <>) es)
@@ -2860,7 +2920,7 @@ graphJson g = Aeson.object
       , "passedOver" .= [ Aeson.object ["event" .= p.peIndex, "text" .= p.peEvent, "why" .= p.peWhy] | p <- note.fnPassed ]
       , "deadlinesNotPassed" .= [ Aeson.object ["deadline" .= (fromRational d :: Double), "obligation" .= t] | (d, t) <- note.fnDue ]
       ]
-    stateJson s = Aeson.object
+    stateJson s = Aeson.object $
       [ "id" .= s.snId
       , "depth" .= s.snDepth
       , "path" .= s.snEvents
@@ -2870,6 +2930,22 @@ graphJson g = Aeson.object
       , "breached" .= isJust s.snBlame
       , "breach" .= fromMaybe [] s.snBlame
       ]
+      <> maybe [] verdictJson s.snVerdict
+    -- the names @l4 batch@ (and the decision service) use for a breach:
+    -- @failures@, @decisive@ (positions in @failures@) and @provisional@, only
+    -- when true. A failure here carries less than theirs: its @type@, its
+    -- @party@ as the residual prints it, the @action@ it missed and its @deadline@
+    -- for a missed deadline, and the @reason@ of a declared breach
+    verdictJson v =
+      [ "failures" .= map failureJson v.bvFailures
+      , "decisive" .= v.bvDecisive
+      ] <> [ "provisional" .= True | v.bvProvisional ]
+    failureJson e = Aeson.object $
+      [ "type" .= (if isJust e.beDeadline || isJust e.beObliged then "deadline_missed" else "explicit_breach" :: Text)
+      , "party" .= e.beParty
+      ] <> [ "action" .= a | Just a <- [e.beObliged] ]
+        <> [ "deadline" .= (fromRational d :: Double) | Just d <- [e.beDeadline] ]
+        <> [ "reason" .= r | Just r <- [e.beReason] ]
     cellJson c = Aeson.object
       [ "ledger" .= c.lcLedger
       , "cell" .= c.lcCell
@@ -2941,7 +3017,7 @@ graphDot g = Text.unlines $
   , "  label=" <> quote (g.gStart.stName <> " " <> startText g.gStart) <> ";"
   , "  node [shape=circle];"
   ]
-  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId <> maybe "" breachText s.snBlame) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
+  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId <> maybe "" breachText s.snBlame <> maybe "" verdictText s.snVerdict) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
      | s <- g.gStates ]
   <> [ "  s" <> textShow t.tnFrom <> " -> s" <> textShow t.tnTo <> " [label=" <> quote t.tnLabel <> "];"
      | t <- g.gTransitions ]
@@ -2949,6 +3025,8 @@ graphDot g = Text.unlines $
   where
     -- a state in breach says so under its number, and whom the breach names
     breachText parties = "\nbreached" <> (if null parties then "" else " by " <> Text.intercalate ", " (map oneLine parties))
+    -- who decides it, when that is not everyone it names (CSL: the earliest breach decides)
+    verdictText v = Text.concat [ "\n" <> n | n <- verdictNotes v ]
     quote t = "\"" <> Text.concatMap escape t <> "\""
     escape = \ case
       '"'  -> "\\\""

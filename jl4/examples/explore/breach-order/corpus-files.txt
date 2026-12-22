@@ -1,0 +1,36 @@
+# Corpus files with a breached state that names two or more parties, entered from predecessors whose breach sets differ:
+# the states where the order of two breaches could be lost in a merge (found 2026-12-22 by exploring the 301 corpus
+# files that have a #TRACE on the explorer before the verdict was part of the state: 145 such states in these 29 files).
+# jl4-core/test/LtsExploreSpec.hs, block 14, replays the path that first reached every breached state of every contract
+# of these files on the evaluator and requires the verdict the state holds to be the evaluator's. The three files that
+# import a sibling file are not read alone and are skipped by name; a contract that cannot start for want of a library
+# (a date start, `elem`, `filter`) is refused and counted, and the test fails on any other refusal.
+doc/courses/foundation/wedding-vows-example.l4
+jl4/examples/ok/breach-clocks.l4
+jl4/examples/ok/declared-breach-instant.l4
+jl4/examples/ok/deontic-breach-semantics.l4
+jl4/examples/ok/every/run-anchors.l4
+jl4/examples/ok/every/run-in.l4
+jl4/examples/ok/rand-final/ror-probes.l4
+jl4/examples/ok/section-given-import-contract-call.l4
+jl4/examples/ok/section-given-import-contract-chain.l4
+jl4/examples/ok/section-given-import-contract-mid.l4
+jl4/tests-cli/fixtures/breach-text/declared-breach.l4
+jl4/tests-cli/fixtures/explore-breached/continuation.l4
+jl4/tests-cli/fixtures/explore-breached/resell.l4
+jl4/tests-cli/fixtures/explore-breached/sale.l4
+jl4/tests-cli/fixtures/explore-from-trace/carry.l4
+jl4/tests-cli/fixtures/explore-instants/adjacent.l4
+jl4/tests-cli/fixtures/explore-instants/cap-re.l4
+jl4/tests-cli/fixtures/explore-instants/cap-shift.l4
+jl4/tests-cli/fixtures/explore-instants/clocks.l4
+jl4/tests-cli/fixtures/explore-instants/frac-re.l4
+jl4/tests-cli/fixtures/explore-instants/fx-barrier.l4
+jl4/tests-cli/fixtures/explore-instants/fx-fork.l4
+jl4/tests-cli/fixtures/explore-instants/lapse-fixed.l4
+jl4/tests-cli/fixtures/explore-instants/lapse.l4
+jl4/tests-cli/fixtures/explore-instants/merged.l4
+jl4/tests-cli/fixtures/explore-instants/room.l4
+jl4/tests-cli/fixtures/explore-instants/succ2.l4
+jl4/tests-cli/fixtures/explore-instants/succ4.l4
+jl4/tests-cli/fixtures/explore-start/frac-neg.l4
