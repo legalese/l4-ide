@@ -2345,10 +2345,12 @@ expand ex node = do
       -- Two uses of one rule render to one LiveNorm (one place in the source, one
       -- bearer as written), so the obligation of the n-th candidate that renders to
       -- it is the n-th that does, and not the first: a lookup by LiveNorm gave
-      -- the second party the first party's acts (legalese/l4-ide#1170)
+      -- the second party the first party's acts (legalese/l4-ide#1170). It is
+      -- returned with its place in 'lives': what is left out of the act's own
+      -- "others" is that obligation, and not every one that renders as it does
       rawFor i live =
         let before = length [ () | (j, MkCandidate {cdKind = ActBy l}) <- zip [0 :: Int ..] cands, j < i, l == live ]
-        in listToMaybe (drop before [ r | (l, r) <- lives, l == live ])
+        in listToMaybe (drop before [ (ix, r) | (ix, (l, r)) <- zip [0 :: Int ..] lives, l == live ])
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -2435,14 +2437,14 @@ expand ex node = do
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
     ActBy live -> case rawFor i live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
-      Just (raw, _) -> do
+      Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw
         acts <- actsOf ex pos raw cand
         case (mparty, acts) of
           (Nothing, _) -> pure [TriedUntried live.lnAction "the party was never forced and could not be read back"]
           (Just party, Left why) -> pure [TriedUntried (obligationText party raw) why]
           (Just party, Right (actions, refusals)) -> do
-            win0 <- windowOf ex node pos "" live lives raw
+            win0 <- windowOf ex node pos "" ownIx lives raw
             -- the instants a lapse arms are tied with by every act of the state,
             -- the act whose own deadline lapses included. An instant tried on
             -- account of the cure of its own lapse is a real run whatever the
@@ -2487,12 +2489,16 @@ expand ex node = do
       , rfStates = 1
       }
 
--- | What the instants of one act are chosen from, at one position.
+-- | What the instants of one act are chosen from, at one position. The act's
+-- own obligation is the one at the given place in the list of every live
+-- obligation; the others are every other place, and not every obligation that
+-- renders as this one, because a second use of one rule renders as it does
+-- and its deadline is a fixed instant for this act's ties (#1170).
 windowOf
-  :: Explorer -> Node -> Position -> Text -> LiveNorm
+  :: Explorer -> Node -> Position -> Text -> Int
   -> [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
   -> RawObligation NF -> IO Window
-windowOf ex node pos label live lives own = do
+windowOf ex node pos label ownIx lives own = do
   let c = pos.posClock
       ahead = [ d | (_, (_, Just (Right d))) <- lives, d >= c ]
       limit = case (ahead, ex.exOptions.eoUntil) of
@@ -2500,7 +2506,7 @@ windowOf ex node pos label live lives own = do
         ([], Just u)  -> Just u
         (ds, Nothing) -> Just (minimum ds)
         (ds, Just u)  -> Just (min u (minimum ds))
-      others = [ (raw, due) | (l, (raw, due)) <- lives, l /= live ]
+      others = [ (raw, due) | (ix, (_, (raw, due))) <- zip [0 :: Int ..] lives, ix /= ownIx ]
   held <- thresholdsOf ex pos
   ownOpen <- openingOf c own
   otherOpens <- for others \ (raw, _) -> openingOf c raw
