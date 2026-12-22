@@ -1,4 +1,4 @@
--- For `l4 export catala`, whose witness gate has no step bound of its own.
+-- For `l4 export catala`, whose witness gate sets no step bound for its searches.
 -- At every input where x is 0 (81 of the 729 it tries) the second arm's
 -- condition raises, through the rule `ten over` that it calls, the first arm
 -- holds, and no other input agrees with them on the first condition, so the

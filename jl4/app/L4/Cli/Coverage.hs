@@ -257,7 +257,7 @@ data CoverEnv ans = CoverEnv
     -- first try and no count ('cheapSteps', 'lostBudget'). The standalone report gives it the value of 'ceStepBound', so that
     -- @--max-steps none@ removes it too; the Catala gate, which sets no step bound, gives it 'stepBoundDefault', since this check
     -- works the answer out at every input where a condition raises and no candidate agrees, and its own searches do not (decided
-    -- by Claude 2026-12-23, pending Meng's review, after a reproducer, a rule whose answer takes 150,000 steps and then
+    -- by Claude 2026-12-23, pending Meng's review, after a reproducer, a rule whose answer takes about 960,000 steps and then
     -- raises at each of 81 inputs, that the gate ran past 120 s and 2 GB on).
   }
 

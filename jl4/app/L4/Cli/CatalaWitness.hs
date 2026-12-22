@@ -77,9 +77,15 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
     | otherwise = "past the grid's cap of 8 it is emitted in the boolean rendering (Mode A)"
 
   -- The lowering's own veto reads a division, a modulo or a date written in
-  -- a later condition; this is the same hazard, found by evaluation, which
-  -- also sees one reached through a rule the condition calls. (Decided by
-  -- Claude 2026-11-25, pending Meng's review.)
+  -- a later condition. This one is what the search shows: an input at which a
+  -- condition raises where L4 answers, and with which no candidate agrees in
+  -- L4's order, which also sees a raise reached through a rule the condition
+  -- calls (decided by Claude 2026-11-25, pending Meng's review). It does not
+  -- catch an UNLESS clause that raises in a helper rule: Catala evaluates the
+  -- exception before the rule it is an exception to, which is not L4's order,
+  -- so a candidate can agree in L4's order and the emitted ladder still abort
+  -- where L4 answers. That is R4's subject (the export's strictness check
+  -- following calls), and is not fixed here.
   vetoReason why =
     "an exception ladder was derived, but its witness gate found that " <> why <> ". A condition after "
     <> "the first one that raises an error where L4 answers is what a ladder is refused for when the "
