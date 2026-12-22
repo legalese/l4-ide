@@ -75,7 +75,7 @@ witnessGates evalConfig tc importEnv msolver secs jsonOf humanOf = do
           [ WitnessRow
               { wrAssignment = b.bkAssignment, wrArgs = r.rowArgs, wrArgsText = r.rowArgsText
               , wrExpected = fst r.rowAnswer, wrHuman = snd r.rowAnswer, wrFromSolver = r.rowFromSolver }
-          | b <- c.cvBuckets, Witnessed rows <- [b.bkStatus], r <- rows ]
+          | b <- c.cvBuckets, Witnessed rows _ <- [b.bkStatus], r <- rows ]
       , wgImpossible = [ b.bkAssignment | b <- c.cvBuckets, Impossible <- [b.bkStatus] ]
       , wgAtomText = map (.cpText) c.cvPoints
       , wgRungNote = case c.cvLevel of

@@ -154,20 +154,28 @@ coverageBound =
     , "  A candidate input is not tried where, evaluated on its own, it takes"
     , "  more than --max-steps steps (default 100000; none removes the limit),"
     , "  or holds a value that does so with the other inputs at their first"
-    , "  values. Candidates are evaluated 16 at a time with that many steps for"
-    , "  all 16 together, and one by one, each with that many, where that is"
-    , "  not enough. A decision stops trying candidates and replaying the"
-    , "  solver's witnesses after 8 evaluations of it went over the bound, and"
-    , "  what is left is not tried, or undecided, never proved impossible. A"
-    , "  witness whose answer takes more than that is left out of its bucket."
-    , "  At leaf level, a decision in which a candidate is not tried and a"
-    , "  condition after the first of a rung may raise (it is more than"
-    , "  literals, inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and"
-    , "  DIVIDED and MODULO by a number other than 0, so a call, a date"
-    , "  comparison included, may) is read at rung level. A combination that no"
-    , "  tried candidate realises goes to the solver, and a solver's witness"
-    , "  that takes more than that to evaluate leaves the combination"
-    , "  undecided."
+    , "  values. Candidates are evaluated at most 16 at a time with that many"
+    , "  steps for all of them together, and one by one, each with that many,"
+    , "  where that is not enough. Three counts of evaluations that went over"
+    , "  the bound each stop what they count, in one search of a decision (the"
+    , "  leaf level and, where it is read, the rung level each have one): the"
+    , "  look for values that go over it stops after 16, and the values it had"
+    , "  not looked at are not tried; the trying of candidates and the replay"
+    , "  of the solver's witnesses stop after 8 (the look for values and the"
+    , "  answers are not counted in these); and the answers at witnesses stop"
+    , "  being worked out after 32. What is left is not tried, or undecided,"
+    , "  never proved impossible. A witness whose answer takes more than the"
+    , "  bound, or is not worked out for that reason, is left out of its"
+    , "  bucket, and the row says how many were. At leaf level, a decision in"
+    , "  which a candidate is not tried and a condition after the first of a"
+    , "  rung may raise (it is more than literals, inputs, AND, OR, NOT,"
+    , "  comparisons, PLUS, MINUS, TIMES, and DIVIDED BY a numeric literal"
+    , "  other than 0, so a call, a date comparison included, and MODULO may)"
+    , "  is read at rung level. A combination that no tried candidate realises"
+    , "  goes to the solver, and a solver's witness that takes more than the"
+    , "  bound to evaluate leaves the combination undecided. The bound and the"
+    , "  counts limit what goes over the bound, and not what a run takes in"
+    , "  all: --eval-timeout and --max-eval-memory-mb limit that."
     , ""
     , "  Exit status: 0 every decision covered at leaf level and every"
     , "  bucket witnessed or proved impossible; 1 the file does not"
@@ -213,9 +221,9 @@ coverageOptionsParser = CoverageOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParserStepsDefault coverageStepBound
-        (". Here a candidate input that goes over on its own is not tried, and the report counts it (candidates are tried 16 at a time with N"
-         <> " for all of them, and a decision stops after 8 evaluations that went over); a solver's witness that goes over leaves its"
-         <> " combination undecided")
+        (". Here a candidate input that goes over on its own is not tried, and the report counts it (candidates are tried at most 16 at a time with N"
+         <> " for all of them, and a search of a decision stops after 8 evaluations that went over); a solver's witness that goes over leaves its"
+         <> " combination undecided, and a witness whose answer goes over is left out of its bucket, which the row says")
 
 -- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
 -- (decided by Claude 2026-12-22, pending Meng's review: about 3 times the most that a decision of the corpus that is not a
@@ -237,15 +245,39 @@ limitsOf opts = lims { limitSteps = Just (stepBoundOf opts) }
   lims = opts.covLimits
 
 -- | What the report says of the candidate inputs that it did not try, where it says it: in the decision, in the
--- coverage line, and in the JSON, in these words (decided by Claude 2026-12-22, pending Meng's review). The last clause,
--- where a decision stopped after 'stopBudget' evaluations that went over the bound, says that the rest were not tried for that.
-notTried :: Bool -> Int -> Int -> Text
-notTried spent n bound =
-  count n "candidate input" <> " not tried, because evaluating " <> pron <> ", or a value in " <> pron <> ", took more than "
-    <> tshow bound <> " steps (--max-steps)"
-    <> (if spent then ", or because " <> tshow stopBudget <> " evaluations of the decision already had" else "")
+-- coverage line, and in the JSON, in these words (decided by Claude 2026-12-22, pending Meng's review). It gives each reason
+-- that some candidate was left out for, and no other: that the candidate, or a value in it, took more than the bound; that
+-- the search had already had 'stopBudget' evaluations that did, so it tried no more; that the look for values that did
+-- had already found 'probeBudget', so it did not look at a value in the candidate. The counts are of the candidates left out
+-- for the one and the other, and the rest are the first.
+notTried :: Int -> Int -> Int -> Int -> Text
+notTried bound n byBudget byProbe =
+  count n "candidate input" <> " not tried, because " <> Text.intercalate ", or because " reasons
  where
   pron = if n == 1 then "it" else "them"
+  reasons =
+    [ "evaluating " <> pron <> ", or a value in " <> pron <> ", took more than " <> tshow bound <> " steps (--max-steps)"
+    | n - byBudget - byProbe > 0 ]
+    <> [ tshow stopBudget <> " evaluations of its search already had" | byBudget > 0 ]
+    <> [ "the search for the values that go over the bound had already found " <> tshow probeBudget
+         <> ", and did not look at a value in " <> pron | byProbe > 0 ]
+
+-- | What the report says of the witnesses whose answer was not worked out: they went over the bound, or the answers that did had
+-- spent their count. In the decision; the coverage line and the row say it shorter.
+leftOutNote :: Int -> Int -> Text
+leftOutNote n bound =
+  "Inputs left out of their buckets because L4's answer at them was not worked out (it took more than " <> tshow bound
+    <> " steps, or " <> tshow answerBudget <> " answers had already gone over that bound; --max-steps): " <> tshow n
+
+-- | The witnesses of a bucket whose answer was not worked out.
+leftOutIn :: BucketStatus ans -> Int
+leftOutIn = \case
+  Witnessed _ n -> n
+  _ -> 0
+
+-- | The witnesses that a decision left out of their buckets.
+leftOutOf :: Cover Text -> Int
+leftOutOf c = sum [ leftOutIn b.bkStatus | b <- c.cvBuckets ]
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -420,7 +452,8 @@ coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (fil
       , tshow witnessed <> " witnessed by " <> count witnesses "input" <> ", at most " <> tshow perCombination <> " per bucket"
       , tshow impossible <> " proved impossible" <> (if impossible > 0 then maybe " (no solver)" (\ v -> " by " <> solverName v <> ", whose claim it is alone") solver else "")
       , if undecided == 0 then "nothing undecided" else "UNDECIDED " <> tshow undecided
-      , if notTriedTotal == 0 then "" else notTried anySpent notTriedTotal (fromMaybe 0 bound)
+      , if notTriedTotal == 0 then "" else notTried (fromMaybe 0 bound) notTriedTotal byBudgetTotal byProbeTotal
+      , if leftOutTotal == 0 then "" else count leftOutTotal "input" <> (if leftOutTotal == 1 then " left out of its bucket, its answer not worked out" else " left out of their buckets, their answers not worked out") <> " (--max-steps)"
       , case [ e | e@Entry { enResult = Covered c } <- es, c.cvLevel /= LeafLevel ] of
           [] -> "every decision at leaf level"
           rs -> "AT RUNG LEVEL: " <> Text.intercalate ", " [ "`" <> e.enName <> "`" | e <- rs ]
@@ -435,10 +468,12 @@ coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (fil
   points = sum [ length c.cvPoints | c <- covers ]
   buckets = sum [ length c.cvBuckets | c <- covers ]
   statuses = [ b.bkStatus | c <- covers, b <- c.cvBuckets ]
-  witnessed = length [ () | Witnessed _ <- statuses ]
-  witnesses = sum [ length rs | Witnessed rs <- statuses ]
+  witnessed = length [ () | Witnessed _ _ <- statuses ]
+  witnesses = sum [ length rs | Witnessed rs _ <- statuses ]
   notTriedTotal = sum [ c.cvDropped | c <- covers ]
-  anySpent = or [ c.cvBudgetSpent | c <- covers, c.cvDropped > 0 ]
+  byBudgetTotal = sum [ c.cvByBudget | c <- covers ]
+  byProbeTotal = sum [ c.cvByProbe | c <- covers ]
+  leftOutTotal = sum (map leftOutIn statuses)
   impossible = length [ () | Impossible <- statuses ]
   undecided = length [ () | Undecided _ <- statuses ]
   -- "Z3 version 4.16.0 - 64 bit" is more than a reader needs
@@ -469,7 +504,8 @@ renderEntry opts e = case e.enResult of
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
-    <> [ "  " <> notTried c.cvBudgetSpent c.cvDropped (fromMaybe 0 (stepBoundOf opts)) <> "." | c.cvDropped > 0 ]
+    <> [ "  " <> notTried (fromMaybe 0 (stepBoundOf opts)) c.cvDropped c.cvByBudget c.cvByProbe <> "." | c.cvDropped > 0 ]
+    <> [ "  " <> leftOutNote (leftOutOf c) (fromMaybe 0 (stepBoundOf opts)) <> "." | leftOutOf c > 0 ]
     <> [ "  Cover points (" <> tshow (length c.cvPoints) <> "):" ]
     <> [ "    " <> pointId i <> "  " <> padTo textWidth p.cpText <> maybe "" (("  " <>) . prettySrcRange) p.cpRange
        | (i, p) <- zip [0 :: Int ..] c.cvPoints ]
@@ -500,7 +536,7 @@ bucketSummary c =
     <> (if u == 0 then "none undecided" else tshow u <> " UNDECIDED")
  where
   ss = [ b.bkStatus | b <- c.cvBuckets ]
-  w = length [ () | Witnessed _ <- ss ]
+  w = length [ () | Witnessed _ _ <- ss ]
   i = length [ () | Impossible <- ss ]
   u = length [ () | Undecided _ <- ss ]
 
@@ -533,9 +569,9 @@ bucketLines opts params b = case b.bkStatus of
     [ row <> "   proved impossible: no input makes these conditions hold together" ]
   Undecided why ->
     [ row <> "   UNDECIDED: " <> why ]
-  Witnessed rows -> case distinct [ r.rowAnswer | r <- rows ] of
+  Witnessed rows left -> case distinct [ r.rowAnswer | r <- rows ] of
     [one] ->
-      (row <> "   witnessed by " <> count (length rows) "input" <> "; L4 answers " <> one)
+      (row <> "   witnessed by " <> count (length rows) "input" <> "; L4 answers " <> one <> leftClause left)
         : [ "          " <> witnessText params r | r <- (if opts.covAll then rows else take 1 rows) ]
     answers ->
       -- the answer varies inside the bucket (it depends on more than the
@@ -543,11 +579,15 @@ bucketLines opts params b = case b.bkStatus of
       -- for each value (all of them with --all).
       (row <> "   witnessed by " <> count (length rows) "input" <> "; L4's answer DIFFERS across them: "
          <> count (length answers) "different value" <> " (" <> Text.intercalate ", " (take 3 answers)
-         <> (if length answers > 3 then ", ..." else "") <> ")")
+         <> (if length answers > 3 then ", ..." else "") <> ")" <> leftClause left)
         : [ "          " <> witnessText params r
           | r <- if opts.covAll then rows else firstOfEach rows ]
  where
   row = "    " <> Text.unwords (map (padTo 2 . (\ x -> if x then "T" else "F")) b.bkAssignment)
+  -- the witnesses of the bucket that the row does not show, because their answer was not worked out
+  leftClause n
+    | n == 0 = ""
+    | otherwise = ", and " <> count n "more input" <> " whose answer was not worked out (--max-steps)"
   distinct = foldr (\ x acc -> x : filter (/= x) acc) []
   -- the first witness for each distinct answer, in order, at most three
   firstOfEach rs = take 3 [ r | (k, r) <- zip [0 :: Int ..] rs, r.rowAnswer `notElem` map (.rowAnswer) (take k rs) ]
@@ -575,9 +615,11 @@ reportJson opts solver silent es line = Aeson.object
     ]
     -- only where there are some: a report of a run that dropped none is as it was
     <> [ "candidatesNotTried" .= total | total > 0 ]
-    <> [ "stepLimit" .= stepBoundOf opts | total > 0 ] )
+    <> [ "stepLimit" .= stepBoundOf opts | total > 0 || leftOutAll > 0 ]
+    <> [ "witnessesLeftOut" .= leftOutAll | leftOutAll > 0 ] )
  where
   total = sum [ c.cvDropped | Entry { enResult = Covered c } <- es ]
+  leftOutAll = sum [ leftOutOf c | Entry { enResult = Covered c } <- es ]
 
 entryJson :: Entry -> Aeson.Value
 entryJson e = case e.enResult of
@@ -598,13 +640,15 @@ entryJson e = case e.enResult of
     ]
     <> [ "candidatesNotTried" .= c.cvDropped | c.cvDropped > 0 ]
     <> [ "stopBudgetSpent" .= True | c.cvBudgetSpent ]
+    <> [ "probeBudgetSpent" .= True | c.cvProbeSpent ]
+    <> [ "witnessesLeftOut" .= leftOutOf c | leftOutOf c > 0 ]
     )
 
 bucketJson :: [Text] -> Bucket Text -> Aeson.Value
 bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bkStatus of
   Impossible -> [ "status" .= ("proved impossible" :: Text) ]
   Undecided why -> [ "status" .= ("undecided" :: Text), "why" .= why ]
-  Witnessed rows ->
+  Witnessed rows left ->
     [ "status" .= ("witnessed" :: Text)
     , "witnesses" .=
         [ Aeson.object
@@ -612,4 +656,4 @@ bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bk
             , "answer" .= r.rowAnswer
             , "foundBySolver" .= r.rowFromSolver ]
         | r <- rows ]
-    ])
+    ] <> [ "witnessesLeftOut" .= left | left > 0 ])

@@ -1,0 +1,12 @@
+-- `step-bound-drop.l4` with a later condition that is a MODULO by a literal: it may raise (`x MODULO 3000` raises at a fractional
+-- x), so where a candidate is left out (m at 2999 to 3001, from the literal 3000, go over the 3000 steps that the test allows) the
+-- decision is read at rung level. It is the only condition after the first that may raise, and the first is a call of the library's
+-- order, which is the first of its rung and so is not looked at.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`month and remainder` m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND (x MODULO 3000) EQUALS 0

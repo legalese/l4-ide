@@ -1,0 +1,17 @@
+-- MODULO is not a condition that cannot raise: `x MODULO 1` raises at a fractional x ("Expected an Integer but got the
+-- fractional number"). The second arm's later condition is one, and `m GREATER THAN 1500` decides that arm at the months 1499 to 1501,
+-- which go over the 3000 steps that the test allows (the library's Date costs about 2 steps for each month), so those candidates are
+-- not tried: the candidates at which the later condition raises (x at 2.5, 1.5 and 3.5, from `x LESS THAN 2.5`) are among them. The
+-- decision is read at rung level, with the reason. At leaf level the input (1501, 2.5) belongs to no combination, because the later
+-- condition raises there, though the decision answers 2 at it.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A NUMBER
+`fee` m x MEANS
+  BRANCH
+    IF DATE_MONTH (Date 1 m 2020) EQUALS 8 THEN 1
+    IF m GREATER THAN 1500 OR (x MODULO 1) EQUALS 0 THEN 2
+    IF x LESS THAN 2.5 THEN 3
+    OTHERWISE 4

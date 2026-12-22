@@ -1,0 +1,18 @@
+-- Where the first condition holds, the answer is `a` itself, reached after counting down from a TIMES 300: within the 3000 steps that
+-- the test allows at a = 9, and over them at 10 and above. The inputs that realise a bucket with `a` above 8 are 9, 10 and the numbers the
+-- rule mentions (19 to 21) with one either side of them: the answers at 10 and above are left out, and the answer at 9 alone is left.
+-- The row must say that witnesses were left out, as the report must, or "L4 answers 9" reads as the answer of every input of the
+-- bucket, where without a bound the row says that the answer differs (9, 10, 11, ...).
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS IF n AT MOST 0 THEN 0 ELSE `count down` (n MINUS 1)
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`fee` a b MEANS
+  BRANCH
+    IF a GREATER THAN 8 THEN a PLUS `count down` (a TIMES 300)
+    IF b GREATER THAN 9 THEN 1
+    IF b GREATER THAN 20 THEN 2
+    OTHERWISE 4
