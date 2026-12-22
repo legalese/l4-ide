@@ -247,6 +247,15 @@ The step log appears under `"steps"` only with `--steps`.
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
 A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.
 `"dueBy"` and `"dueWithin"` are the deadline for any modal, including a permission or a prohibition, which the text calls _open until_ and _in force until_.
+They have different types.
+`"dueBy"` is a number on the contract clock, and `"remaining"` is a number of units from now.
+`"dueWithin"` is a string: the `WITHIN` as the rule writes it, such as `"7"` or ``"`the grace period`"``.
+An entry has `"dueWithin"` while the machine has not worked the `WITHIN` out, and it can have `"dueBy"` beside it when the list confirmed the date.
+A program that wants the date reads `"dueBy"` and does not parse `"dueWithin"`.
+An act is spelled in two ways, and a program that matches entries across sections has to allow for both.
+In `"owed"`, `"discharging"`, `"deadlineNotKnown"` and `"nextDeadline"`, an act that the list could build is spelled as an event would write it: `"payment OF 100"`.
+In the `"whose"` of a tick, which names the obligations whose deadline the tick runs out on, and in the `"then"` entries of `"advancing"`, it is spelled as the rule writes it: `"payment 100"`.
+The party and the modal are spelled the same in both, so match on those and compare the act with that difference in mind.
 Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.
