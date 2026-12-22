@@ -144,6 +144,7 @@ import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
+import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
 
@@ -5333,9 +5334,11 @@ inferApp argContext ann n es = asValue do
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome
-  = PhraseReads (Expr Name) [SrcRange]
-    -- ^ The expression that makes the phrase's calls, and where the names
-    -- are in it that it reads as opened fields ('CheckEnv.openedPhraseItems').
+  = PhraseReads (Expr Name) [SrcRange] [PercentReachChange]
+    -- ^ The expression that makes the phrase's calls, where the names are in
+    -- it that it reads as opened fields ('CheckEnv.openedPhraseItems'), and
+    -- the calls in it whose last input has a @%@ that divided what the call
+    -- gives until this release ('PercentReachChanged').
   | PhraseUnreadable CheckError
     -- ^ The phrase reads no way, or more than one: the error that says so.
     -- Nothing inside it is checked, as none of its readings is the one
@@ -5386,7 +5389,7 @@ phraseOutcome env ann items =
   case readPhrase phraseRules (map itemOf items) of
     OneReading r
       | clash : _ <- readingClashes phraseRules r -> PhraseUnreadable (clashError clash)
-      | otherwise -> PhraseReads (top (build r)) (fieldsReadIn r)
+      | otherwise -> PhraseReads (top (build r)) (fieldsReadIn r) (percentChanges r)
     Ambiguous r1 r2
       | conflict : _ <- conflictsIn [r1, r2] -> PhraseUnreadable conflict
       | clash : _ <- readingClashes phraseRules r1
@@ -5395,7 +5398,7 @@ phraseOutcome env ann items =
     NoReading
       | null wordedRules, Just _ <- phraseName =<< listToMaybe items ->
           let applied0 = Applied 0 [1 .. length items - 1]
-          in PhraseReads (top (build applied0)) (fieldsReadIn applied0)
+          in PhraseReads (top (build applied0)) (fieldsReadIn applied0) []
       | otherwise -> PhraseUnreadable (UnreadablePhrase wordedRules hiddenWords)
   where
     itemAt :: Int -> Expr Name
@@ -5652,6 +5655,61 @@ phraseOutcome env ann items =
         elemRange = \ case
           AnnoCsn _ c | isCsnClusterVisible c -> c.payload.range
           _ -> Nothing
+
+    -- The calls in a reading whose last input is an item with a @%@ written
+    -- after it, and that read differently until this release
+    -- ('PercentReachChanged'): an application, and a call of a rule that
+    -- starts with a word and ends with an input, at the top of the phrase or
+    -- as an input of a call of a rule that starts and ends with an input
+    -- (an infix call), however deep. Until this release such a @%@ divided
+    -- what the call gives. A @%@ after an input of an infix call divided
+    -- that input then too, as it does now, and an application inside an
+    -- input of any other call, with a @%@ after it, was refused; so nothing
+    -- else is warned. A @%@ inside brackets of its own, @inc (50%)@, is
+    -- not after the call's last input but inside it, and is not warned.
+    percentChanges :: Reading -> [PercentReachChange]
+    percentChanges = \ case
+      Applied h as@(_ : _) | percentAfter (List.last as) -> [percentChange h (List.last as)]
+      Called r ws ins | (_, rule, _) : _ <- drop r rules -> case (rule.pattern, List.reverse rule.pattern) of
+        (MixfixKeyword _ : _, MixfixParam _ : _)
+          | AsItem l : _ <- List.reverse ins, percentAfter l, f : _ <- List.sort ws -> [percentChange f l]
+        (MixfixParam _ : _, MixfixParam _ : _) -> concatMap percentChanges ins
+        _ -> []
+      _ -> []
+
+    percentAfter :: Int -> Bool
+    percentAfter k = case itemAt k of
+      Percent a _ -> not (bracketed a)
+      _ -> False
+
+    -- The call from the item at @f@ to the one at @l@, which has the @%@.
+    percentChange :: Int -> Int -> PercentReachChange
+    percentChange f l = MkPercentReachChange
+      { range = spanning (mapMaybe (rangeOf . itemAt) [f .. l])
+      , nowReads = before <> " (" <> lastInput <> "%)"
+      , usedToRead = "(" <> before <> " " <> lastInput <> ")%"
+      }
+      where
+        before = writtenText (map itemAt [f .. l - 1])
+        lastInput = case itemAt l of
+          Percent _ e -> writtenText [e]
+          e -> writtenText [e]
+
+    -- Items as they are written, without comments, and with one space
+    -- wherever there was any.
+    writtenText :: [Expr Name] -> Text
+    writtenText es = case traverse (runExcept . ExactPrint.concreteNodesToTokens) es of
+      Right tokss -> joined [ t | t <- concat tokss, not (isTrivia t.payload) ]
+      Left _ -> Text.unwords (map prettyLayout es)
+      where
+        isTrivia = \ case
+          Lexer.TSpaces _ -> True
+          _ -> False
+        joined :: [Lexer.PosToken] -> Text
+        joined ts = Text.concat (zipWith (\ prev t -> spaceAfter prev t <> Lexer.displayPosToken t) (Nothing : map Just ts) ts)
+        spaceAfter prev t = case prev of
+          Just p | p.range.end /= t.range.start -> " "
+          _ -> ""
 
     -- A reading as the phrase written with brackets around each call in it.
     render :: Reading -> Text
@@ -5934,7 +5992,7 @@ approxArgHeads env subst = goE
       App _ f []            -> finalize (headsOfName valueHead (rawName f))
       App _ f fargs         -> appHeads (rawName f) fargs
       Phrase ann es         -> case phraseOutcome env ann es of
-        PhraseReads e _      -> goE e
+        PhraseReads e _ _    -> goE e
         PhraseUnreadable _   -> AHUnknown
       Proj _ base l         -> projHeads base l
       -- Surface binary\/unary operators desugar to applications of builtin
@@ -6638,9 +6696,10 @@ inferExpr' g =
     Phrase ann es -> do
       env <- ask
       case phraseOutcome env ann es of
-        PhraseReads e opened -> do
+        PhraseReads e opened percents -> do
           unless (null opened) $
             modifying' #openedPhraseReads (Set.union (Set.fromList opened))
+          traverse_ (addWarning . PercentReachChanged) percents
           inferExpr' e
         PhraseUnreadable err -> do
           addError err
@@ -10999,6 +11058,20 @@ prettyCheckWarning = \ case
       at verb = \ case
         Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> verb <> ")"
+  PercentReachChanged c ->
+    [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
+    , "Value may change, unless what the call gives is a fixed multiple of that input."
+    , "This now reads as"
+    , ""
+    , "  " <> c.nowReads
+    , ""
+    , "Until this release, a % after the last input of a call divided what the call gives, and this read as"
+    , ""
+    , "  " <> c.usedToRead
+    , ""
+    , "If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes."
+    , "This warning is a one-release transition aid."
+    ]
   OpenedFieldShadowsDefinition s ->
     [ "This name is read as a field of " <> prettyLayout s.binder.binderName
         <> ", not as the " <> what <> " of the same name:"

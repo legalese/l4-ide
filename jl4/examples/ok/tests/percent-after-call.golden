@@ -3,24 +3,154 @@ Typechecking successful
 Evaluation successful
 percent-after-call.l4:40:1-14:
   1.5
+percent-after-call.l4:40:7-14:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc (50%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc 50)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:41:1-15:
   1.5
+percent-after-call.l4:41:7-15:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc (50%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc 50)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:42:1-18:
   1.25
+percent-after-call.l4:42:7-18:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    `halve` (50%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (`halve` 50)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:43:1-27:
   6
+percent-after-call.l4:43:7-27:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    `interest on` 100 (5%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (`interest on` 100 5)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:45:1-16:
   1.5
+percent-after-call.l4:45:7-16:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc ((50)%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc (50))%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:46:1-20:
   1.51
+percent-after-call.l4:46:7-20:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc ((inc 50)%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc (inc 50))%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:48:1-34:
   50
+percent-after-call.l4:48:7-34:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    `the larger of` 50 `and` (1%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (`the larger of` 50 `and` 1)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:50:1-23:
   1002.5
+percent-after-call.l4:50:7-14:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc (50%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc 50)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:51:1-24:
   1051.1
+percent-after-call.l4:51:17-24:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    inc (10%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (inc 10)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:52:1-43:
   1051
+percent-after-call.l4:52:17-43:
+  A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+  Value may change, unless what the call gives is a fixed multiple of that input.
+  This now reads as
+  
+    `the larger of` 1 `and` (2%)
+  
+  Until this release, a % after the last input of a call divided what the call gives, and this read as
+  
+    (`the larger of` 1 `and` 2)%
+  
+  If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+  This warning is a one-release transition aid.
 percent-after-call.l4:57:1-16:
   1.5
 percent-after-call.l4:58:1-17:

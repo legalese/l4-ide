@@ -712,6 +712,15 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | PercentReachChanged PercentReachChange
+    -- ^ A @%@ written after the last input of a call: an application, or a
+    -- call of a rule that starts with a word, at the top of a phrase or as an
+    -- input of an infix call. With calls read from the rules in scope
+    -- ('L4.TypeCheck.phraseOutcome'), a @%@ divides the item written just
+    -- before it, so @inc 50%@ is @inc (50%)@; until this release it divided
+    -- what the call gives, @(inc 50)%@. A transition warning, for one
+    -- release, as 'L4.Parser.ResolveAnnotation.NotReachChanged' is for a
+    -- tight @NOT@.
   | DeprecatedExactly DeprecatedExactlyInfo
     -- ^ An @EXACTLY@ written in a regulative action pattern. Since R1 of
     -- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@ a bare name there already
@@ -747,6 +756,20 @@ data LestWithoutDeadlineInfo = MkLestWithoutDeadlineInfo
     -- @UPON EACH@ line.
   , opens :: Bool
     -- ^ The rule has an @AFTER@: a window that opens and never closes.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What a transition warning for a @%@ after a call says (see
+-- 'PercentReachChanged'): the call, as written, both ways.
+data PercentReachChange = MkPercentReachChange
+  { range :: Maybe SrcRange
+    -- ^ The call, from its first item to the @%@.
+  , nowReads :: Text
+    -- ^ How it reads: the last input and its @%@ in brackets, @inc (50%)@.
+  , usedToRead :: Text
+    -- ^ How it read until this release: the call in brackets, then the @%@,
+    -- @(inc 50)%@.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -1264,6 +1287,7 @@ checkWarningCode = \ case
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
+  PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   -- codes decided by Claude 2026-11-22, pending Meng's review
   CycleAlarm w                    -> cycleTroubleCode w.trouble
@@ -1406,6 +1430,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
   rangeOf (CheckWarning (DeprecatedAssume info)) = rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
+  rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
