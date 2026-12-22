@@ -92,6 +92,15 @@ A breach's party and action that carry data are written there with their field n
 | An `#ASSERT ... EQUALS FULFILLED` now meets a breach, so it cannot be evaluated     | 4       | commons `rtw-cases-core.l4:677`, a payment at 18 against a deadline of 17                     |
 
 The exit code moved from 0 to 1 in the 3 files with that last kind (`rtw-cases-core.l4`, `qlt-cases-owner.l4`, `voca-cases-applicant.l4`), all in commons, whose encodings count from the revealing event.
+Six files added to commons since then move from 0 to 1 as well, measured on 2026-12-22 at commons `61f5bb15`:
+
+- `wirc-cases.l4`, `taa-cases.l4` (Transport Accident Act 1986) and `mai-cases-claimant.l4` have an `#ASSERT ... EQUALS FULFILLED` of the last kind in the table.
+- In `maia-cases-claims.l4`, `rp-cases.l4` and `mva-cases-insured.l4`, 7 assertions fail because the answer to an exported question changes: the question runs a rule with `EVALTRACE` and reads whether it ends `FULFILLED`.
+  The first two take a day off the period under `LEST`, because on `main` it starts at the event that revealed the miss, one day after the deadline.
+  It now starts at the deadline, so an act on the last day is answered as out of time.
+  In the third, the duty under `LEST` asks for the same act as the first duty and has no deadline, so one late payment now meets it, and the answer is that the payment was in time.
+
+These encodings have to change with this PR: the first two count the whole period under `LEST`, and the third compares the day of the act with the deadline.
 The other verdicts are `gva-cases-core.l4` [195] and `probate-administration-act.l4` [433], a waiting `MAY` to `FULFILLED`, and `module-a2-cross-cutting-examples.l4` Test 4, a waiting `MAY` to the `BREACH` under its `HENCE`.
 No changed result comes from a lapsed `MAY` taking `LEST` instead of `HENCE`, so `deontic-breach-semantics.l4` is the only evidence for that routing.
 
