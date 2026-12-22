@@ -1,0 +1,20 @@
+-- The example on explore.md, "Names the run has not worked out": a rule that
+-- calls itself and hands a number on. `loop` offers the buyer a tick, and
+-- goes on as `loop (n PLUS 1)`; nothing ever reads `n`, so the number builds
+-- up one link a round and no round is like another. `l4 explore` follows a
+-- name only five links deep, takes the rounds past that for one state, says so,
+-- and exits with status 2:
+--
+--   l4 explore explore-counter-example.l4 --contract "the tender"
+
+DECLARE Person IS ONE OF buyer
+DECLARE Act IS ONE OF tick
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Act
+`loop` n MEANS
+  PARTY buyer MAY tick WITHIN 5
+  HENCE `loop` (n PLUS 1)
+
+GIVETH A DEONTIC Person Act
+`the tender` MEANS `loop` 0

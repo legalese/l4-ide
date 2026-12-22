@@ -180,13 +180,13 @@ The projection of cells is ruled (R-L8).
 
 Such a bug was found (legalese/l4-ide#1165): a name the residual prints and nothing has worked out, a function local to the rule, and a section `GIVEN` given another value by a `WITH` all print as the name alone, so positions that differ in them were one state and `always` was said to hold of a contract that breaks it.
 The canonical form therefore also holds, beside the printed residual, what each such name stands for: the value, or the expression still to be worked out with the names in it read the same way, without working anything out (`L4.Lts.Explore.Meaning`).
-The same is held for a ledger value and a kept answer that have no literal form, for the obligations a breached position still waits on, and for a contract held by name.
+The same is held for a ledger value and a kept answer that have no literal form, for the obligations a breached position still waits on, and for a kept answer that is a contract.
 The line after a `ONCE ALL HAVE` join is not in a member's residual, so for a member waiting on a join the key holds the place in the source its `EVERY` is written at and everything its environment holds that can differ between positions.
 Instants the evaluator binds (`THE ARMING` and the like) are left out, so that the clock stays out of the state.
 A value is followed five links deep, a link being something still to be worked out or a closure or contract that holds an environment, and not a cell of a list or a record; deeper, the states are compared by name only, the coverage says so, and the graph is incomplete.
-The limit is measured: the repository's 300 files with a `#TRACE` need at most 3, and at 3 to 8 none of their graphs changes; a value built up in k ways each round and never read takes about k to the 5th states before the cut-off makes them one (608 states, 10 s and 0.8 GB for three ways).
+The limit is measured: the repository's 300 files with a `#TRACE` need at most 3, and at 3 to 8 none of their graphs changes; the positions that differ at the limit grow as a power of the number of ways a value is built up each round and never read (two ways 95 states at five links and 191 at six; an act with three values to choose from 608 and 1823).
 This compares more finely than the positions need: two expressions for one value give two states, which costs states.
-It is not a proof that no two positions that differ are merged: the review found two definitions of one spelling, and the pending obligations of a breached position that name nothing, both older than this change and filed separately.
+It is not a proof that no two positions that differ are merged: the review found two definitions of one spelling, the pending obligations of a breached position that name nothing, and a number printed through a double, all older than this change and filed separately (#1167, #1168, #1169).
 Decided by Claude 2026-12-22, pending Meng's review.
 
 ### 4.2 Candidates, and the finite enumeration of binders
