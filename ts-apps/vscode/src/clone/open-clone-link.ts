@@ -10,6 +10,7 @@ import { vscodeGitApi } from '../cloud/vscode-cloud.js'
 import { cloneIntoPickedFolder } from '../clone-into-picked-folder.js'
 import {
   BAD_CLONE_LINK_MESSAGE,
+  CloneCancelled,
   CloneError,
   cloneFolder,
   gitMessage,
@@ -58,7 +59,25 @@ export async function openCloneLink(
               location: vscode.ProgressLocation.Notification,
               title: `Cloning ${what}…`,
             },
-            () => cloneFolder(git, parent.fsPath, { ...link, folder }, log)
+            () =>
+              cloneFolder(
+                git,
+                parent.fsPath,
+                { ...link, folder },
+                log,
+                async (clone, branchName) => {
+                  const pull = `Pull ${branchName}`
+                  const answer = await vscode.window.showInformationMessage(
+                    `“${folder}” was added after your clone. Pull ${branchName} and add it?`,
+                    {
+                      modal: true,
+                      detail: `Pulling brings your clone at ${clone} up to date with ${repo}. Your own changes stay.`,
+                    },
+                    pull
+                  )
+                  return answer === pull
+                }
+              )
           )
           return vscode.Uri.file(clone)
         }
@@ -76,6 +95,7 @@ export async function openCloneLink(
           : `Cloned ${repo} to ${clone.fsPath}.`
     )
   } catch (err) {
+    if (err instanceof CloneCancelled) return
     log(`clone: ${link.url} ${folder ?? ''} failed: ${gitMessage(err)}`)
     void vscode.window.showErrorMessage(
       err instanceof CloneError
