@@ -12,10 +12,11 @@ import qualified Data.Text as Text
 import System.Mem (getAllocationCounter)
 import Test.Hspec
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS)
+import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Export (checkExports)
 import L4.Export.Shape (moduleDeclares, shapeEnvFromDeclares)
-import L4.Import.Resolution (TypeCheckWithDepsResult (..))
+import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
+import L4.TypeCheck.Types (CheckResult (..))
 
 spec :: Spec
 spec = describe "the export check over a chain of rules" $ do
@@ -49,44 +50,56 @@ spec = describe "the export check over a chain of rules" $ do
     problems `shouldBe` 0
     bytes `shouldSatisfy` (< 10 * megabyte)
 
-  -- Each export reads the first of 30 ASSUMEs, and the check asks of each of
-  -- the 30 whether the export reads it. Measured with the ASSUMEs found by one
-  -- walk of each export's body: 7.2 MB, against 5.9 MB with no ASSUME at all.
-  it "pays little for each ASSUME that an export does not read" $ do
+  -- An imported module declares 30 ASSUMEs, and each export reads the first of
+  -- them, so each is refused once ('ExportAssumeReached', 40 problems). The
+  -- check asks of each of the 30 whether the export reaches it. Measured on the
+  -- merge of main into unstable, on 2026-12-22: 8,800,624 bytes, against
+  -- 7,849,584 for the same 40 exports with no ASSUME at all.
+  --
+  -- The same file with the 30 ASSUMEs in the file itself, where each is an input
+  -- of the export that reads it and nothing is refused, allocated 132,533,896
+  -- bytes in the same check (same count, same day), and one export over the same
+  -- chain with the 30 ASSUMEs in the file 6,259,968. This example does not pin
+  -- that case.
+  it "pays little for each ASSUME of an imported module that an export does not reach" $ do
     _ <- allocated (chainOf 1 1 5)
     (problems, bytes) <- allocated (chainOf 30 40 60)
-    problems `shouldBe` 0
+    problems `shouldBe` 40
     bytes `shouldSatisfy` (< 15 * megabyte)
 
 megabyte :: Int
 megabyte = 1024 * 1024
 
 -- | The export check of a file, with the bytes this thread allocates to make
--- it, and the number of problems it finds.
-allocated :: Text -> IO (Int, Int)
-allocated src = do
+-- it, and the number of problems it finds. The file is given with the module
+-- @lib@ that it imports, if it does.
+allocated :: (Maybe Text, Text) -> IO (Int, Int)
+allocated (lib, src) = do
   _ <- evaluate (Text.length src)
-  r <- case checkWithImports emptyVFS src of
+  r <- case checkWithImports (vfsFromList [("lib", l) | Just l <- [lib]]) src of
     Left errs -> fail ("the module failed to check: " <> show errs)
     Right r -> evaluate r
-  let env = shapeEnvFromDeclares (moduleDeclares r.tcdModule) r.tcdEntityInfo
+  let imported = [ri.riTypeChecked.program | ri <- r.tcdResolvedImports]
+      env = shapeEnvFromDeclares (foldMap moduleDeclares (r.tcdModule : imported)) r.tcdEntityInfo
   _ <- evaluate env
+  _ <- evaluate (length imported)
   a0 <- getAllocationCounter
-  n <- length <$> evaluate (force (checkExports env [] r.tcdModule))
+  n <- length <$> evaluate (force (checkExports env imported r.tcdModule))
   a1 <- getAllocationCounter
   pure (n, fromIntegral (a0 - a1))
 
 -- | @e@ exports, each of which calls a chain of @h@ one-line rules, each of
 -- which calls the next, and none of which reads an ASSUME.
-chain :: Int -> Int -> Text
+chain :: Int -> Int -> (Maybe Text, Text)
 chain = chainOf 0
 
--- | As 'chain', and with @a@ ASSUMEs, of which each export reads the first (no
--- ASSUME when @a@ is 0).
-chainOf :: Int -> Int -> Int -> Text
+-- | As 'chain', and with @a@ ASSUMEs that the module @lib@ declares, of which
+-- each export reads the first (no ASSUME, and no import, when @a@ is 0).
+chainOf :: Int -> Int -> Int -> (Maybe Text, Text)
 chainOf a e h =
-  Text.unlines $
-    [ "ASSUME rate" <> tshow i <> " IS A NUMBER" | i <- [1 .. a] ] ++
+  ( if a > 0 then Just (Text.unlines [ "ASSUME rate" <> tshow i <> " IS A NUMBER" | i <- [1 .. a] ]) else Nothing
+  , Text.unlines $
+    [ "IMPORT lib" | a > 0 ] ++
     concat
       [ [ ""
         , "GIVEN n IS A NUMBER"
@@ -104,6 +117,7 @@ chainOf a e h =
           ]
         | j <- [1 .. e]
         ]
+  )
  where
   helper i = "`helper " <> tshow i <> "`"
   tshow = Text.pack . show
