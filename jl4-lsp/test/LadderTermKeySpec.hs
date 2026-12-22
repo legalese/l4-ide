@@ -32,6 +32,7 @@ import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import qualified L4.Decision.QueryPlan as QP
 import L4.Syntax (Module (..), foldTopLevelDecides)
+import qualified L4.TypeCheck as TypeCheck
 import L4.TracePolicy (lspDefaultPolicy)
 import qualified L4.Viz.AtomKey as AtomKey
 import qualified L4.Viz.Ladder as CoreLadder
@@ -135,6 +136,9 @@ namedCalls = T.unlines
   ]
 
 -- | Record fields read by projection and by their selectors (smucclaw/l4-ide#1033).
+-- A selector is applied with @OF@: an input of the record's type opens its
+-- fields by bare name, so the selector written first in a row, with the input
+-- after it, would be the field and not a call.
 fieldReads :: T.Text
 fieldReads = T.unlines
   [ "DECLARE Person HAS adult IS A BOOLEAN"
@@ -145,17 +149,17 @@ fieldReads = T.unlines
   , ""
   , "GIVEN p IS A Person"
   , "GIVETH A BOOLEAN"
-  , "DECIDE `either spelling` IF p's adult AND adult p"
+  , "DECIDE `either spelling` IF p's adult AND adult OF p"
   , ""
   , "GIVEN c IS A Couple"
   , "GIVETH A BOOLEAN"
   , "DECIDE `every spelling` IF"
   , "      c's first's adult"
-  , "  AND adult (first c)"
-  , "  AND (first c)'s adult"
+  , "  AND adult OF (first OF c)"
+  , "  AND (first OF c)'s adult"
   , "  AND c's first's age > 18"
-  , "  AND age (first c) > 18"
-  , "  AND (first c)'s age > 18"
+  , "  AND (age OF (first OF c)) > 18"
+  , "  AND (first OF c)'s age > 18"
   , ""
   , "GIVEN p IS A Person"
   , "GIVETH A BOOLEAN"
@@ -166,12 +170,12 @@ fieldReads = T.unlines
   , "DECIDE `not the same` IF"
   , "      c's first's adult"
   , "  AND c's second's adult"
-  , "  AND adult (second c)"
-  , "  AND grown (first c)"
+  , "  AND adult OF (second OF c)"
+  , "  AND grown OF (first OF c)"
   , ""
   , "GIVEN p IS A Person"
   , "GIVETH A BOOLEAN"
-  , "DECIDE `age either way` IF p's age > 18 OR age p > 18"
+  , "DECIDE `age either way` IF p's age > 18 OR (age OF p) > 18"
   ]
 
 -- | The module the mixfix head-keyword collision was found in
@@ -442,10 +446,24 @@ spec = describe "an atomId is the hash of its leaf's term (R3, smucclaw/l4-ide#1
           (fd, st) <- draw plain "field-reads" fieldReads target
           pure (directLeaves fd.body, st)
 
-    it "the issue's repro: `p's adult` and `adult p` are one atom" $ do
+    it "the issue's repro: `p's adult` and `adult OF p` are one atom" $ do
       (ls, _) <- leavesOf "`either spelling`"
       map (.label) ls `shouldBe` ["p's adult", "adult OF p"]
       length (nub (map (.atomId) ls)) `shouldBe` 1
+
+    -- An input of a record type opens the record's fields by bare name, so the
+    -- field's selector, written first in a row with the input after it, is
+    -- the field and not a function: `adult p` is no call. `adult OF p` is.
+    it "the selector written by juxtaposition, to an input of its record's type, is refused" $ do
+      (_, tc) <- checkSource "juxtaposed" $ T.unlines
+        [ "DECLARE Person HAS adult IS A BOOLEAN"
+        , ""
+        , "GIVEN p IS A Person"
+        , "GIVETH A BOOLEAN"
+        , "DECIDE `juxtaposed` IF adult p"
+        ]
+      tc.success `shouldBe` False
+      map (\e -> TypeCheck.checkErrorCode e.kind) tc.errors `shouldSatisfy` elem "check/unreadable-phrase"
 
     it "through a chain of fields, and inside a comparison" $ do
       (ls, _) <- leavesOf "`every spelling`"
@@ -471,7 +489,7 @@ spec = describe "an atomId is the hash of its leaf's term (R3, smucclaw/l4-ide#1
             , ""
             , "GIVEN p IS A Person"
             , "GIVETH A BOOLEAN"
-            , "DECIDE `computed spellings` IF p's adult AND adult p AND (adult WITH `_self` IS p)"
+            , "DECIDE `computed spellings` IF p's adult AND (adult OF p) AND (adult WITH `_self` IS p)"
             ]
       (fd, _) <- draw expanded "computed-field" src "`computed spellings`"
       let direct = directLeaves fd.body
