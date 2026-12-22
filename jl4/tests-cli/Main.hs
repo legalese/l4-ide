@@ -10191,16 +10191,19 @@ spec bin = do
           ("The win rests on another's breach" `isInfixOf` sout) `shouldBe` rests
         repairMade = ["--goal", "the repair was made"]
     -- day 0, from the outset
+    -- the porch graphs are complete only with --chains: without it the ties
+    -- through chains of the lessor's acts are untried, and the answer turns on
+    -- them (the next block)
     row "porch: the lessee alone can make the repair, whatever the lessor does with the light" "porch.l4"
-      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+      (["--contract", "lease", "--chains", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
     row "porch, one toggle button: the same" "porch-one-act.l4"
-      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+      (["--contract", "lease", "--chains", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
     row "porch, switched on and off a finite number of times: the same" "porch-once.l4"
       (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
     row "porch: the lessee is never blamed, whatever the lessor does with the light (the default goal)" "porch.l4"
-      ["--contract", "lease", "--by", "Lessee"] "UNILATERAL" False
+      ["--contract", "lease", "--chains", "--by", "Lessee"] "UNILATERAL" False
     row "porch: the lessor cannot make the repair, and needs the lessee to" "porch.l4"
-      (["--contract", "lease", "--by", "Lessor"] <> repairMade) "NEEDS COOPERATION" False
+      (["--contract", "lease", "--chains", "--by", "Lessor"] <> repairMade) "NEEDS COOPERATION" False
     row "lease: the repair needs access, which only the lessor can grant" "lease.l4"
       (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
     row "lease with a deposit and a lock: still needs the lessor" "lease4.l4"
@@ -10227,6 +10230,13 @@ spec bin = do
     row "the same, for the goal that nobody is in breach: out of reach" "nameless.l4"
       ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer", "--goal", "fulfilled"] "OUT OF REACH" False
 
+    it "does not give a verdict the untried part could change, and names what is untried" $ do
+      -- the same porch without --chains: the ties through chains of the lessor's acts are not tried
+      sout <- answerOf "porch.l4" (["--contract", "lease", "--by", "Lessee"] <> repairMade)
+      classOf sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("Not settled: the graph has" `isInfixOf`)
+      sout `shouldSatisfy` ("ties through chains of acts" `isInfixOf`)
+
     it "refuses a party that no act of the graph is spelled like, and says so" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--by", "Lessees"]
       code `shouldBe` ExitFailure 1
@@ -10237,10 +10247,10 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("--goal says what --by NAME is after" `isInfixOf`)
 
-    it "says which acts it took as the party's, and says when the graph is not complete" $ do
+    it "says which acts it took as the party's, and what it is not settled on" $ do
       sout <- answerOf "porch.l4" (["--contract", "lease", "--by", "Lessor"] <> repairMade)
       sout `shouldSatisfy` ("The acts taken as Lessor's:" `isInfixOf`)
-      sout `shouldSatisfy` ("the graph is not complete" `isInfixOf`)
+      sout `shouldSatisfy` ("Not settled:" `isInfixOf`)
 
     it "puts the answer in the JSON under by, with the acts it took and whether the graph was complete" $ do
       sout <- answerOf "lease.l4" ["--contract", "lease", "--by", "Lessee", "--goal", "the repair was made", "--json"]

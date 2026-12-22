@@ -80,6 +80,11 @@ spec = describe "L4.Lts.Explore.Cure" do
     it "make a goal to reach not settled where it turns on them" do
       let g = (game 2 [(0, 1)] [] []) {gmOpen = Set.fromList [1]}
       classOf (classify g (reach [])) 0 `shouldBe` Unknown
+    it "are not trusted for the moves drawn out of them: a move that was not drawn may be the others'" do
+      -- 1 was drawn with one move, to the goal, but it is open: the others may have a move there that was not drawn
+      let g = (game 3 [(0, 1), (1, 2)] [] []) {gmOpen = Set.fromList [1]}
+      classOf (classify g (reach [2])) 0 `shouldBe` Unknown
+      classOf (classify g (reach [2])) 1 `shouldBe` Unknown
     it "do not unsettle what does not turn on them" do
       let g = (game 3 [(0, 2)] [] []) {gmOpen = Set.fromList [1]}
       classOf (classify g (reach [2])) 0 `shouldBe` Unilateral
