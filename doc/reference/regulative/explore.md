@@ -639,6 +639,8 @@ A contract that is not in breach can hold failures too.
 When one side of an `ROR` is lost, the evaluator takes it out of the contract it prints, and keeps who lost it, and the duties of that side that are still running, because what the `ROR`'s breach names depends on them.
 In `jl4/examples/explore/breach-order/breach-order.l4`, `lost side` is `((PARTY carol MAY go … HENCE BREACH BY carol) RAND (PARTY dave MAY go … HENCE BREACH BY dave)) ROR (PARTY erin MAY go … HENCE BREACH BY erin)`: after dave's act and then erin's, at day 0, the breach names dave and erin; after carol's and then erin's, carol and erin.
 The state after the first act is two states, one for each way the side was lost, and in `lost running` a duty of the lost side goes on: carol's act, erin's at day 0 and then time passing day 5 give a breach that names carol, dave and erin with their days; carol's act, time passing day 5 and then erin's act on day 6 give one that names erin alone.
+Two kinds of duty on a lost side cannot be carried, and the state names them unread instead, so the run exits 2 and the coverage line says so: the members of an `EVERY` on the lost side (`lost fork`), and the duties of a position whose own obligations cannot all be matched to a step, such as one rule used twice for one party (`twins`).
+A state then says `(unread)` for them in its `[still waiting on: …]` line, which is part of its residual in the text output and in `--json`, and the coverage line counts them as untried.
 The same holds for the other side of an `ROR` that has been fulfilled, when a side holds a refusal and L4 runs the sides one after the other (`jl4/tests-cli/fixtures/sibling-reads/ror-in-rand-swapped.l4`): what it still waits on is a move.
 `jl4-core/test/LtsExploreSpec.hs`, block 15, follows those histories through the graph and through the evaluator and requires the same names, and the reasons where a party can lose two sides for different reasons.
 
@@ -920,11 +922,7 @@ These are all in the output, on the coverage line or the property's own line, an
   Under `l4 run`, a trace in which Bob's purchase is recorded while the payment is pending never records it (`taken` is absent from the official record), and one in which it is recorded after the payment does.
   So the graph of such a contract is the graph of a world in which Bob cannot buy while Alice owes the restaurant, and a property checked on it is checked on that world.
   Keep the recurring permission a `MAY` throughout, as the files on this page do.
-- **A duty still running on a lost side of an `ROR` is sometimes neither a move of the graph nor named (legalese/l4-ide#1225).**
-  A state keeps the duties of a lost side that the position before held ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)), with two exceptions that say nothing: the members of an `EVERY` on the lost side, and every duty of a position whose own obligations cannot all be matched to a step, such as one rule used twice for one party.
-  After the losing act the graph then has no edge for such a duty's act or deadline, and the state shows no waiting line and no unread note, although `l4 run` takes the act or names the failure.
-  A duty that the losing act itself armed is named unread (loud), not missing.
-  One more thing the state does not keep: the `BECAUSE` of a declared breach on a lost side.
+- **The `BECAUSE` of a declared breach on a lost side is not kept in the state (legalese/l4-ide#1225).**
   The step log records such a breach without its reason, so two histories that differ only in which side a party lost, for different reasons, are told apart by who is named and not by the reason, and the breach after one can show the other's `BECAUSE`.
   The parties named are right.
 - **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
