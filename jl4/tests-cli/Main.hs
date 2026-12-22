@@ -437,6 +437,10 @@ nlgPositionalLib  = fixtureDir </> "nlg-positional-lib.l4"
 -- The example the syntax reference links for this: one mixfix function with a
 -- herald, and a rule that calls it. The test that reads it pins the page's
 -- claim, not just the output.
+-- Mixfix calls with no @nlg, which read as they were written.
+nlgMixfixCallFixture :: FilePath
+nlgMixfixCallFixture = fixtureDir </> "nlg-mixfix-call.l4"
+
 nlgMixfixDocExample :: FilePath
 nlgMixfixDocExample = "../doc/reference/syntax/nlg-mixfix-example.l4"
 
@@ -765,7 +769,7 @@ main = do
        , renderMeaningFixture, renderHouseStyleFixture, nlgOwnLineFixture
        , renderBrokenImportFixture, renderBrokenImportLib, renderHebrewWordsFixture
        , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
-       , nlgTransTop, nlgTransMid, nlgTransDeep
+       , nlgMixfixCallFixture, nlgTransTop, nlgTransMid, nlgTransDeep
        , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
        , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
        , slotScope, slotScopeSentence, nlgLibraryWording, libraryAliasTwoTypes, renderDeepNesting
@@ -3975,7 +3979,7 @@ spec bin = do
           , "840 less 160"
           , "840 and 160 together"
           , "the first of 840 with 160"
-          , "`the bare _ and _` with 840 and 160"
+          , "the bare 840 and 160"
           , "the greater of 3 and 4"
           , "the smaller of the smaller of 5 and 6 and 7"
           ]
@@ -4045,6 +4049,39 @@ spec bin = do
       code `shouldBe` ExitSuccess
       filter (/= '\r') sout `shouldSatisfy` ("The price we charge means the smaller of [price] and 100." `isInfixOf`)
 
+  -- The checker names such a call by its pattern (`_ less _`), a name that no one
+  -- wrote. The call reads as written instead, as `l4 render` reads it, and an
+  -- input of more than one part is bracketed.
+  describe "a mixfix call with no @nlg" $
+    it "reads as it was written in l4 nlg, with its inputs kept apart" $ do
+      Output code sout _ <- runL4 bin ["nlg", nlgMixfixCallFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "Ann is eligible for Medicare"
+        , "the bare 3 and 4"
+        , "3 percent"
+        , "`less` with 3 and 4"
+        , "`less` with 3 and 4"
+        , "(3 less 4) percent"
+        , "3 less (4 percent)"
+        , "10 less (5 less 2)"
+        , "10 minus (5 less 2)"
+        , "(10 less 5) minus 2"
+        , "(the sum of 3 and 4) percent"
+        , "(3 less 4) is at least 5"
+        , "not (`TRUE` unless `FALSE`)"
+        , "(not `TRUE`) unless `FALSE`"
+        , "(`TRUE` and `FALSE`) unless `TRUE`"
+        , "`f2` with (3 less 4) and 5"
+        , "(`f2` with 3 and 4) less 5"
+        , "(3 doubled) less 4"
+        , "(3 less 4) doubled"
+        , "(`TRUE` unless (`TRUE` or `FALSE`)) is shown"
+        , "list of 3 and (the bare 4 and 5)"
+        , "(3 boxed) 's `width` less 2"
+        , "(if `TRUE` then 1 else 2) less 3"
+        ]
+
   -- A rule shown under "Imported definitions" is rendered from its own module's
   -- copy of the tree, so it must read as it does when that module is rendered on
   -- its own. A WITH call made in the middle of a chain used to print the herald
@@ -4105,8 +4142,8 @@ spec bin = do
     it "gives a #EVAL of a definition with no herald no sentence from a prelude definition of the same name" $ do
       rows <- nlgRows nlgOwnerMain
       take 3 rows `shouldBe`
-        [ "`_ LESS _` with 100 and 20"
-        , "`_ is in _` with 5 and 10"
+        [ "100 LESS 20"
+        , "5 is in 10"
         , "`sum` with 5"
         ]
 
