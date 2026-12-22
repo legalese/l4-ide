@@ -257,6 +257,18 @@ data Blame = MkBlame
     -- ^ every failure the breach names, in order (R-T3); the anchor is
     -- 'blNamed !! blAnchor'
   , blAnchor   :: !Int
+  , blDecisive :: ![Int]
+    -- ^ the positions in 'blNamed' of the DECISIVE failures, the ones that fix
+    -- the breach's effective instant (SEESAW, spec §6.1.2): for @RAND@ and a
+    -- barrier the earliest, for @ROR@ the latest, all of them when they took
+    -- effect together. This is what CSL calls the verdict, and the evaluator
+    -- works it out ('decisiveIndices'); it is the same list @l4 batch@
+    -- writes as @decisive@
+  , blProvisional :: !Bool
+    -- ^ the breach was reported by a compound with an operand still open, so
+    -- its decisive failures may still grow at that instant (card S2 of the
+    -- Semantics Rulings bench); the same flag @l4 batch@ writes as
+    -- @provisional@, only when true
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -486,10 +498,14 @@ blameOf reason = case reason of
         DeclaredBreach _ mReason _ -> prettyLayout <$> mReason
     , blNamed    = named
     , blAnchor   = anchorIndex blame
+    , blDecisive = decisiveIndices blame
+    , blProvisional = blame.provisional
     }
   ExplicitBreach blame -> (anchored blame.anchor)
     { blNamed  = named
-    , blAnchor = anchorIndex blame }
+    , blAnchor = anchorIndex blame
+    , blDecisive = decisiveIndices blame
+    , blProvisional = blame.provisional }
   where
     named = map entry (toList (blameList (breachBlame reason)))
     -- the scalars describe the anchor, whichever kind it is
@@ -504,6 +520,8 @@ blameOf reason = case reason of
         , blReason   = Nothing
         , blNamed    = []
         , blAnchor   = 0
+        , blDecisive = []
+        , blProvisional = False
         }
       DeclaredBreach mParty mReason _ -> MkBlame
         { blParty    = prettyLayout <$> mParty
@@ -515,6 +533,8 @@ blameOf reason = case reason of
         , blReason   = prettyLayout <$> mReason
         , blNamed    = []
         , blAnchor   = 0
+        , blDecisive = []
+        , blProvisional = False
         }
     entry = \ case
       MissedDeadline party act deadline _ -> MkBlameEntry

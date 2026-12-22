@@ -132,7 +132,7 @@ The graph is a picture waiting to be drawn.
 
 ## What a state is
 
-Two positions are **the same state** when four things agree:
+Two positions are **the same state** when five things agree:
 
 1. **The contract as it now stands**, called the _residual_: what is still owed, by whom, by when.
    In the sale above every state has its own residual.
@@ -153,8 +153,13 @@ Two positions are **the same state** when four things agree:
    On `unstable`, with the clock fixed (`--fixed-now`), such an imported constant also keeps from one path to the next the answer it gave the first path that asked it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
+5. **Which failure decides a breach, in a state that is in breach.**
+   When a contract is breached by several failures, the earliest breach decides who is blamed, and failures that happened together are all blamed ([RAND and ROR](consequences.md#rand-and-ror) says how an `ROR` differs).
+   A declared breach (`LEST BREACH BY …`) prints the same whichever failure came first: `BREACH BY alice BY bob` is what a contract prints whether alice's duty lapsed first, bob's did, or both lapsed together.
+   So two positions that name the same parties in the same order can differ in who is blamed, and they are different states: before this was kept, the three orders were one state, and a question about who is blamed was answered for all three alike.
+   `decisive` in `--json` says which ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)).
 
-Two positions that agree on all four are merged into one, and that is what makes the exploration stop.
+Two positions that agree on all five are merged into one, and that is what makes the exploration stop.
 A contract that renews itself would otherwise never finish: each lap would be a new position.
 The merge is also the one place the graph can quietly be wrong, and [the failures below](#loud-and-silent-failures) are mostly about it.
 
@@ -408,7 +413,7 @@ Measured on the 78 files in this repository's examples and docs that carry a `#T
 
 **What the cap and the window mean for a long deadline.**
 Take `room.l4` with its numbers changed to deadlines of 365, 400 and 400 days (R, `a` and `u`) and acts that start deadlines of 30 and 14 days (Q and V), measured 2026-11-23.
-Under regions it has 503 states and exits 2, in about 6 seconds; with `--chains` it has 818 states and exits 2, in about 16 seconds (measured 2026-11-23; the exit is 2 under both because of the norms behind a breach, and under regions also because of the chain).
+Under regions it has 541 states and exits 2, in about 6 seconds; with `--chains` it has 861 states and exits 2, in about 15 seconds (measured 2026-12-22; they were 503 and 818, measured 2026-11-23 and again 2026-12-22, until a state kept which failure decides its breach; the exit is 2 under both because of the norms behind a breach, and under regions also because of the chain).
 `--grid 1` on the same contract tries every day of every window, so each act in each state needs more than the cap of 256 instants, the clock tells states apart, and the run was stopped by the state bound (10000 states, 423,356 more not added) after 18 minutes, with the instant cap named for three acts (measured before the breached-position change and not run again: it is the one measurement here that takes that long).
 A long deadline is therefore cheap under regions and expensive under a grid: `--grid` is for a contract that is short, or for the one rule that reads the clock arithmetically.
 
@@ -585,9 +590,57 @@ The clock times are not, and a rule whose guard reads the clock would not reprod
 
 With `--json` the object also carries `checks`, each verdict with its path, and `labels`, each property's value state by state.
 
+## A breached state says which failure decides it
+
+A contract can be in breach for several things at once: the seller missed delivery and the buyer missed payment.
+Who is blamed then is not everyone who failed.
+The rule L4 follows (Hvitved's contract language, CSL) is that the earliest breach decides, and that failures which happened together are all blamed.
+In an `ROR`, which is lost only when both sides are, it is the latest failure that decides.
+In a barrier (`EVERY … ONCE ALL HAVE`) it is the earliest, whichever member comes first on the roll.
+
+A breached state in `--json` says which failures decide it, in three keys that carry the names `l4 batch` uses for a breach (`l4 run --json` prints a breach as text, so it has none of them):
+
+- `failures` is every failure the breach names, in the order the breach lists them, which is the contract's and not the order they happened.
+  Each has its `type` (`deadline_missed`, or `explicit_breach` for a `BREACH` the contract declares) and its `party` (`null` when the breach names nobody).
+  A missed deadline also has the `action` it missed and its `deadline`, and a declared breach with a `BECAUSE` has its `reason`.
+  A failure here carries less than `l4 batch`'s: no `effective` or `observed` instant, and the party is the text the contract prints, not a JSON value.
+- `decisive` lists the positions in `failures`, counting from 0, of the failures that decide the breach.
+  One position means that failure decides it alone.
+  All of them means they happened together.
+  `breach` lists the parties the failures name, and a failure that names nobody (a `BREACH BECAUSE "…"` with no `BY`) is left out of it, so `breach` and `failures` need not line up: read `decisive` as positions in `failures`, never in `breach`.
+- `provisional` is there only when it is true.
+  The breach stands: what may still change is which failures decide it.
+  A part of the contract is still open, so another failure may turn out to have happened at that same instant and join the deciding ones.
+  An event at a later instant settles it, or the open part coming to an end; another event at the same instant does not.
+
+On the contract above (`sold2`, written seller first, with the buyer's deadline on day 2 and the seller's on day 5), the state that blames both says:
+
+```json
+{
+  "breach": ["Seller", "Buyer"],
+  "failures": [
+    { "party": "Seller", "type": "explicit_breach" },
+    { "party": "Buyer", "type": "explicit_breach" }
+  ],
+  "decisive": [1]
+}
+```
+
+`decisive` is `[1]`: the buyer's, because the buyer's deadline (day 2) is earlier than the seller's (day 5).
+Had both deadlines been day 5 it would be `[0, 1]`.
+`sold2`'s deadlines are fixed when the contract starts, so it has one order.
+Where which duty lapses first depends on when the acts that armed them were done, the three orders (alice's first, bob's first, both together) print the same breach and are three states, not one: `two clocks` in `jl4/examples/explore/breach-order/breach-order.l4`, which also has an `ROR`, a barrier and a breach that is still provisional.
+The text output and `--dot` mark it too: a state whose breach names several parties but is decided by fewer has a line `breach decided by …` under its number in the text output, and `decided by …` in its label in `--dot`; a failure that names nobody is written `(nobody named)`; and a provisional state says `may still grow`.
+A state where every failure decides, and nothing is open, says nothing.
+
+`jl4-core/test/LtsExploreSpec.hs`, block 14, checks this on the evaluator.
+For every breached state of those contracts, and of the 29 corpus files where an order could have been lost (`corpus-files.txt` in the same directory, three of which import another file and are not read alone), it replays the path that first reached the state and requires the verdict to equal the state's.
+For each of those contracts it also requires the graph under regions to have the same breach verdicts as a graph that tries every day (`--grid 1 --until 20`), where the clock tells states apart, and that the three orders of `two clocks` are three states.
+It does not replay the other paths into a merged state one by one: an edge says where it goes, not which of its source's merged positions it was taken from, so the evaluator cannot be asked about each.
+
 ## Handing the graph to other tools
 
-`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.
+`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`, and for a breached state `failures` and `decisive`, and `provisional` when it is true), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.
 The coverage object carries every clause of the line as a key, and `line` holds the line itself.
 `--dot` prints GraphViz.
 With either, the coverage line also goes to standard error, so that a run piped into another program still says where a person will see it how much it covered.
@@ -613,9 +666,9 @@ From the outset of `jl4/tests-cli/fixtures/explore-breached/sale.l4`, the tick n
 Four of these are choices, decided by Claude 2026-11-30, pending Meng's review: `whose` lists everything the evaluator lapsed (a first version listed only the duties of the deadline the tick is named for, and left the buyer's lapse out of the tick named for the seller's day 5), `rank`, `breached` (so that an empty `breach` is not read as "nobody is blamed"), and `whose` on an act that reveals a lapse.
 None of this is an error; the cases below return an answer that reads more firmly than it is.
 
-- **The order in `breach` is the contract's, not the order the duties lapsed.**
+- **The order in `breach` is the contract's, not the order the duties lapsed; `decisive` says which of them decides.**
   Written seller first, the same two duties give `["Seller", "Buyer"]` although the buyer's deadline is the earlier.
-  The order they lapsed is the order of the edges along a path and, within one event, `rank`.
+  The order they lapsed is the order of the edges along a path and, within one event, `rank`; and which of the failures decides the breach is `decisive`, below.
   Measured 2026-11-30 on this contract, explored from day 0:
 
   ```l4
@@ -783,7 +836,7 @@ These are sorted by which signal carries them.
     `--grid 1` with no `--until` used to exit 0 on such a contract; it now exits 2, which is a change to say plainly (2026-11-22).
   - _a tie through a chain of acts_: an act that starts a deadline sets the limit for the next act, so where the first act falls decides whether the second can tie with a deadline already fixed.
     The line names the acts and the instants that could put such a tie in reach (`ties through chains of acts, for PARTY U DOES u, …`), and says `--chains` tries them.
-    `jl4/tests-cli/fixtures/explore-instants/room.l4` gives 308 states and `UNTRIED 5` by default (the chain, and four norms behind a breach) and 366 states and `UNTRIED 4` under `--chains` (measured 2026-11-23).
+    `jl4/tests-cli/fixtures/explore-instants/room.l4` gives 344 states and `UNTRIED 5` by default (the chain, and four norms behind a breach) and 407 states and `UNTRIED 4` under `--chains` (measured 2026-12-22; they were 308 and 366, measured 2026-11-23 and again 2026-12-22, until a state kept which failure decides its breach).
     This is a change to say plainly: the explorer before these changes printed `nothing untried` and exited 0 on that file (244 states, measured 2026-11-23).
 - **A property is violated (exit 4)**, or **unknown (exit 5)**: every liveness property, and any path that fails its replay.
 - **An option names nothing (exit 1).** A property that is not a rule in the file or its imports; one that takes no inputs, or that reads a ledger itself (a `RECALL` inside it would read nothing, outside a run); a `--contract` that is not a rule with no inputs; a `--fair` that names no act; an `--until` earlier than the outset (`--until 0 is before the outset at 64800, so no act could fire`); a property, `--emit` or `--fair` asked of a file with no `#TRACE` and no `--contract`.
@@ -858,6 +911,13 @@ These are all in the output, on the coverage line or the property's own line, an
   Under `l4 run`, a trace in which Bob's purchase is recorded while the payment is pending never records it (`taken` is absent from the official record), and one in which it is recorded after the payment does.
   So the graph of such a contract is the graph of a world in which Bob cannot buy while Alice owes the restaurant, and a property checked on it is checked on that world.
   Keep the recurring permission a `MAY` throughout, as the files on this page do.
+- **A lost side of an `ROR` is not in the state, so the graph can name a party who never acted (legalese/l4-ide#1217).**
+  When one side of an `ROR` is lost, the evaluator holds who lost it, and the obligations of that side that are still running, outside the contract as it now stands, and the state does not keep them.
+  Measured 2026-12-22 on `unstable` at 304e4012d5, on `((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave)) ROR (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)`: after dave's act and then erin's, `l4 run` blames dave and erin, and the graph's state says carol and erin, because dave's act and carol's leave the same contract and one state.
+  Nothing on the coverage line says so, and the exit status does not.
+  Whatever reads who is blamed along a path is wrong there: `breach` and `failures` in `--json`, the label in `--dot`, and the per-party breach sets of an `--emit` model.
+  A property checked with `--always` or `--eventually` cannot read the breach, so it is not affected.
+  The fixture is `lost side` in `jl4/examples/explore/breach-order/breach-order.l4`, and block 14 pins the wrong answer, so that fixing it is noticed.
 - **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
   The language itself calls a mention of `NAME` outside both sections ambiguous (`check/ambiguous-identifier`) when the rules are of one type, and takes the contract beside a number declared with `GIVETH` (`different-types.l4`, below); with the `#TRACE` before the first section, as this page tests it, a number written with no `GIVETH` after it makes the name ambiguous (`number-no-giveth-section.l4`); `--contract` refuses the name either way (measured 2026-11-30).
   Where some rule of the name may be a contract, it lists each candidate by the name the language prints for it, with its section, and the line it is defined on, and says how to pick one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings):
