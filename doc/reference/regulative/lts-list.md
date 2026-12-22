@@ -332,11 +332,16 @@ In that case it lists each rule with the line it is defined on, because two sect
   If one alternative of the `ROR` is still open, the others are listed as `no longer available`, and the contract stands by the open one.
   An `RAND` that has such an `ROR` as one of its parts cannot be met either: the evaluator reduces it to a breach too, and the list offers no act or tick, because none would change it.
 
-- **Each candidate is a full run.**
-  A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is _k + d_ runs of _n + 1_ events each.
+- **Each candidate is a full run, and so is the position.**
+  The list runs a `#TRACE` once as written, and once more for every act and every tick it tries.
+  A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is at most _1 + k + d_ runs, the first of _n_ events and each of the others of _n + 1_.
   Nothing is cached between them.
   The party of each of the _k_ obligations is also worked out once, so a party that is slow to compute is paid for once more for each obligation.
   The list has no time limit: a rule, a party or an act that never finishes evaluating makes `l4 lts` never finish, and only the evaluator's limit on nested calls stops one that nests without end.
+- **A contract that reaches an outbound call makes it in every run.**
+  A rule that reaches `FETCH`, `POST` or an LLM call makes that call in each run that gets there, as `l4 run` does, so one `#TRACE` can make it several times.
+  In the worked example above, with one obligation in force and one deadline, that is three runs.
+  This matters when the call has a side effect or a cost.
 - **Contract time is a number.**
   A `#TRACE` starts at a number, and so does every instant the list prints.
 
