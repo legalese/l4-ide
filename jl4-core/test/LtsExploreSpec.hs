@@ -1851,6 +1851,32 @@ akaSrc = Text.unlines
   , "`never second` MEANS NOT (`x` EQUALS JUST \"second\")"
   ]
 
+-- | A pending obligation whose local the replay forced in one position and not in the other, which mean the same (#1168).
+forcedLocalSrc :: Text.Text
+forcedLocalSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Answer IS ONE OF yes, no"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS answer IS A Answer"
+  , "  confirm"
+  , "  deliver"
+  , ""
+  , "GIVEN chosen IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`rest` chosen MEANS"
+  , "  (PARTY seller MUST deliver WITHIN 1 HENCE FULFILLED)"
+  , "  RAND (PARTY buyer MUST confirm PROVIDED chosen GREATER THAN 3 AFTER 2 WITHIN 10 HENCE FULFILLED)"
+  , ""
+  , "GIVEN chosen IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` chosen MEANS"
+  , "  PARTY buyer MUST choose a WITHIN 5"
+  , "  HENCE IF (a EQUALS yes) AND (chosen GREATER THAN 0) THEN `rest` chosen ELSE `rest` chosen"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS `settle` 5"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -3013,6 +3039,9 @@ spec = describe "l4 explore" do
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
       verdicts rs `shouldBe` ["violated"]
+    it "a pending obligation whose local the replay forced in one position and not in the other is one state (#1168)" do
+      g <- exploreSrc forcedLocalSrc "the tender" defaultExploreOptions []
+      g.gCoverage.cvStates `shouldBe` 14
     it "a rule's alias spelled like a rule of another section is told apart from it (#1167)" do
       (_, rs) <- checkSrc akaSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
       verdicts rs `shouldBe` ["violated"]

@@ -1021,15 +1021,16 @@ stateKey ex pos = do
   -- go on to do
   pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
     raw -> do
-      (v', parts') <- reifyResidual pos.posReplayScope
+      (_, parts') <- reifyResidual pos.posReplayScope
         (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
       -- the waiting line prints who, the action's pattern and when, and nothing
       -- of what the obligation goes on to do, nor of the guard its action is
-      -- provided on (legalese/l4-ide#1168)
-      let continuation = case v' of
-            ValObligation _ _ act _ _ hence lest ->
-              [ RootText (prettyLayout act <> " HENCE " <> prettyLayout hence <> maybe "" (\ l -> " LEST " <> prettyLayout l) lest) ]
-            _ -> []
+      -- provided on (legalese/l4-ide#1168). They are printed as written: what
+      -- the names in them stand for is in 'parts'', and a local the replay
+      -- worked out in one position and not in the other would otherwise make
+      -- two states of two positions that mean the same
+      let continuation =
+            [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
       pure (parts' <> continuation)
   (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
