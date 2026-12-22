@@ -90,7 +90,7 @@ byGraph name mGoal g = MkByResult
   , brOpen = Set.size game.gmOpen
   , brWhy = [ "a breach that names nobody, so no party is blamed for it" | any namesNobody (Map.elems breached) ]
            <> [ "a verdict that may still grow while something is open" | any (.bvProvisional) (Map.elems breached) ]
-           <> [ textShow (Set.size game.gmOpen) <> " state(s) the explorer cut short or could not draw" | not (Set.null game.gmOpen) ]
+           <> [ textShow (Set.size game.gmOpen) <> " state(s) with moves the explorer did not draw" <> (if null untriedWhat then "" else " (" <> Text.intercalate "; " (take 4 untriedWhat) <> (if length untriedWhat > 4 then "; …" else "") <> ")") | not (Set.null game.gmOpen) ]
            <> [ "a cycle of the party's own acts with no deadline passing on it" | not (Set.null game.gmMineSelf) || hasMineCycle ]
   , brHasActs = not (null acts)
   , brComplete = coverageComplete g.gCoverage
@@ -124,10 +124,12 @@ byGraph name mGoal g = MkByResult
       , gmTick = edgesOf ticks
       , gmMineSelf = selfOf myActs
       , gmTickSelf = selfOf ticks
-      , gmOpen = Set.fromList
+      , gmOpen = if not (null openAll) then Set.fromList (map (.snId) g.gStates) else Set.fromList
           [ s.snId | s <- g.gStates
-          , not (null s.snUnread) || (not s.snTerminal && not (Set.member s.snId moves)) ]
+          , not (null s.snUnread) || Map.member s.snId openAt || (not s.snTerminal && not (Set.member s.snId moves)) ]
       }
+    (openAt, openAll) = openStates g
+    untriedWhat = nubOrd (openAll <> concat (Map.elems openAt))
     hasMineCycle = any (\ c -> Set.size c > 1) (components game.gmStates (\ i -> Map.findWithDefault Set.empty i game.gmMine))
     -- the failures that decide a breach, by party; a decisive failure that names nobody is a Nothing
     decisive v = [ e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
@@ -187,7 +189,7 @@ byLines r =
   <> [ "  The win rests on another's breach: someone else is in breach where the route ends." | r.brRests ]
   <> [ "  The acts taken as " <> r.brName <> "'s: " <> Text.intercalate "; " r.brLabels | not (null r.brLabels) ]
   <> [ "  No act was taken as " <> r.brName <> "'s: nothing in the graph is done by that name." | null r.brLabels ]
-  <> [ "  This reads the graph as drawn, and the graph is not complete (see the coverage line): an act or a deadline it leaves out can change the answer." | not r.brComplete ]
+  <> [ "  The graph is not complete (see the coverage line), but no route this answer rests on passes through a state that is open." | not r.brComplete, r.brClass /= Unknown ]
   <> [ "  Not settled: the graph has " <> Text.intercalate "; " r.brWhy <> ", and the answer turns on it." | r.brClass == Unknown, not (null r.brWhy) ]
   where (word, meaning) = className r.brClass
 

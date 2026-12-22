@@ -95,10 +95,23 @@ classify :: Game -> Goal -> Map Int Class
 classify gm = \ case
   Reach g -> combine
     [ solveReach gm (g `Set.union` gm.gmOpen)  -- every open state counted a win
-    , solveReach gm g ]                        -- and none
+    , solveReach (cutOpen gm) g ]              -- and none, with no way out of it either
   Safe b -> combine
     [ solveSafe gm True (b `Set.difference` gm.gmOpen) gm.gmOpen   -- open states safe, own act cycles credited
     , solveSafe gm False (b `Set.union` gm.gmOpen) Set.empty ]     -- open states bad, they are not
+
+-- | The game with the moves out of the open states taken away. A state the
+-- explorer drew only in part may have a move that was not drawn, and the
+-- others' can take the party's win away: in the run that counts the open
+-- states as no win they are dead ends, whatever moves were drawn from them.
+cutOpen :: Game -> Game
+cutOpen gm = gm
+  { gmMine = Map.withoutKeys gm.gmMine gm.gmOpen
+  , gmOthers = Map.withoutKeys gm.gmOthers gm.gmOpen
+  , gmTick = Map.withoutKeys gm.gmTick gm.gmOpen
+  , gmMineSelf = gm.gmMineSelf `Set.difference` gm.gmOpen
+  , gmTickSelf = gm.gmTickSelf `Set.difference` gm.gmOpen
+  }
 
 -- | The answers agree, or the state is not settled.
 combine :: [Map Int Class] -> Map Int Class
