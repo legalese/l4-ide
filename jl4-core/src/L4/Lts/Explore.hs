@@ -525,6 +525,11 @@ data StateNode = MkStateNode
     -- names, in the order it lists them (none, for a bare @LEST BREACH@). The
     -- key holds the residual's text, which prints the same entries, so the
     -- merged positions agree on it
+  , snUnread   :: ![Text]
+    -- ^ the norms the log shows waiting in this state that the explorer holds
+    -- no obligation for, one line each ('unreadLine'): what is running there
+    -- and cannot be drawn, so what is said of the state is not settled
+    -- (legalese/l4-ide#1225)
   , snVerdict  :: !(Maybe BreachVerdict)
     -- ^ 'Nothing' unless the residual is breached; then which of its failures
     -- decide it. The residual's text does not always say it (a declared
@@ -2441,6 +2446,7 @@ stateNode i depth events key pos = MkStateNode
   , snClock = pos.posClock
   , snTerminal = False
   , snBlame = blamedBy pos
+  , snUnread = map unreadLine pos.posUnread
   , snVerdict = breachVerdictOf pos
   }
 
