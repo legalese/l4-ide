@@ -480,6 +480,8 @@
     box-sizing: border-box;
     font-family: var(--vscode-font-family, system-ui, sans-serif);
     font-size: 13px;
+    /* room between lines, for reading; headings keep theirs closer */
+    line-height: 1.5;
     color: var(--ask-ink);
     background: var(--ask-bg);
   }
@@ -504,6 +506,7 @@
     margin: 0;
     font-size: 16px;
     font-weight: 600;
+    line-height: 1.35;
   }
   .desc {
     margin: -8px 0 12px !important;
@@ -615,6 +618,7 @@
     margin-bottom: 12px !important;
     font-size: 16px;
     font-weight: 600;
+    line-height: 1.35;
   }
   .why {
     margin-top: 10px !important;
@@ -732,8 +736,8 @@
   }
   .answered li > span {
     /* a line as tall as the button, so that a one-line answer sits level with it */
-    padding: 4px 0;
-    line-height: 18px;
+    padding: 3px 0;
+    line-height: 20px;
     overflow-wrap: anywhere;
   }
   button:disabled {
