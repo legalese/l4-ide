@@ -2278,6 +2278,84 @@ spec = describe "integration" do
           resp <- postSpinBatch baseUrl mgr "spin-40-n2" (replicate 40 spinFast)
           expectBatchOutcomes resp (replicate 40 CaseAnswered)
 
+    -- A REFUSE the rule reaches comes back with the reason its author wrote at
+    -- every door: a single request answers 422 with the refusal, a batch case
+    -- carries the reason as @refused, and is counted in casesProcessed and not
+    -- in casesIgnored, and an MCP tool result is an error result whose text is
+    -- the body of the single request.
+    it "returns a case that refuses as refused and processed, and every door carries the same refusal" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"this schedule does not cover anyone under 18\""
+            ]
+          reason = "this schedule does not cover anyone under 18"
+      withServiceFromSources "refuse-batch" [("refuse.l4", src)] \baseUrl mgr -> do
+        req <- buildJsonPost (baseUrl <> "/deployments/refuse-batch/functions/qualifies/evaluation/batch")
+          (Aeson.object
+            [ "outcomes" Aeson..= ([] :: [Text])
+            , "cases" Aeson..=
+                [ Aeson.object ["@id" Aeson..= (1 :: Int), "age in years" Aeson..= (10 :: Int)]
+                , Aeson.object ["@id" Aeson..= (2 :: Int), "age in years" Aeson..= (20 :: Int)]
+                ]
+            ])
+        resp <- httpLbs req mgr
+        statusCode' resp `shouldBe` 200
+        wireAt resp ["summary", "casesIgnored"] `shouldBe` Right (Aeson.Number 0)
+        wireAt resp ["summary", "casesProcessed"] `shouldBe` Right (Aeson.Number 2)
+        caseKeys resp ["@id", "@error", "@refused", "value"] `shouldBe`
+          Just [ [Just (Aeson.Number 1), Nothing, Just (Aeson.String reason), Nothing]
+               , [Just (Aeson.Number 2), Nothing, Nothing, Just (Aeson.Bool True)] ]
+        single <- evalFunction baseUrl mgr "refuse-batch" "qualifies"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["age in years" Aeson..= (10 :: Int)]])
+        single `shouldCarry` Refuses reason
+        wireAt single ["contents", "tag"] `shouldBe` Right (Aeson.String "EvaluatorRefused")
+        mcpReq <- buildJsonPost (baseUrl <> "/deployments/refuse-batch/.mcp") $ Aeson.object
+          [ "jsonrpc" Aeson..= ("2.0" :: Text)
+          , "id" Aeson..= (1 :: Int)
+          , "method" Aeson..= ("tools/call" :: Text)
+          , "params" Aeson..= Aeson.object
+              [ "name" Aeson..= ("qualifies" :: Text)
+              , "arguments" Aeson..= Aeson.object ["age-in-years" Aeson..= (10 :: Int)]
+              ]
+          ]
+        mcp <- httpLbs mcpReq mgr
+        let toolResult = fmap (fmap (Aeson.decodeStrict . Text.Encoding.encodeUtf8)) (mcpToolText (responseBody mcp))
+        statusCode' mcp `shouldBe` 200
+        fmap fst toolResult `shouldBe` Just True
+        -- the text of the tool result is the body of the single request
+        (snd =<< toolResult) `shouldBe` (Aeson.decode (responseBody single) :: Maybe Aeson.Value)
+
+    -- A tool call that arrives while its deployment is still compiling, from a
+    -- client that asked for tasks, is answered with a task, which evaluates the
+    -- call once the deployment is compiled. The task's result is what the call
+    -- answers: for a refusal, the error result a call to a refusing rule gets,
+    -- and for an answer, the answer.
+    it "answers an MCP tool called as a task, while its deployment compiles, as a call is answered, a refusal among them" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"this schedule does not cover anyone under 18\""
+            ]
+          reason = "this schedule does not cover anyone under 18"
+      withCompilingService "refuse-task" [("refuse.l4", src)] \compiling ready baseUrl mgr -> do
+        let args :: Int -> Aeson.Value
+            args age = Aeson.object ["age-in-years" Aeson..= age]
+            called age = askMcpWith baseUrl mgr "refuse-task" "qualifies" (args age)
+            asTask age = askMcpTask baseUrl mgr "refuse-task" "qualifies" compiling ready (args age)
+        ready
+        refused <- called 10
+        answered <- called 20
+        either (reason `Text.isInfixOf`) (const False) refused `shouldBe` True
+        fmap (Map.lookup "value") answered `shouldBe` Right (Just (FnLitBool True))
+        refusedTask <- asTask 10
+        answeredTask <- asTask 20
+        refusedTask `shouldBe` refused
+        answeredTask `shouldBe` answered
   -- SIEVE (2026-10-07): the three gaps the README listed under "What the
   -- limits do not cover yet".
   describe "evaluation limits that used to miss" do
