@@ -280,7 +280,7 @@
             "fields": [
                 {
                     "computed": false,
-                    "line": 598,
+                    "line": 601,
                     "name": "fst",
                     "type": {
                         "many": false,
@@ -295,7 +295,7 @@
                 },
                 {
                     "computed": false,
-                    "line": 599,
+                    "line": 602,
                     "name": "snd",
                     "type": {
                         "many": false,
@@ -311,7 +311,7 @@
             ],
             "id": "t5",
             "kind": "record",
-            "line": 597,
+            "line": 600,
             "module": "prelude.l4",
             "name": "PAIR",
             "params": [
@@ -327,7 +327,7 @@
             "fields": [
                 {
                     "computed": false,
-                    "line": 829,
+                    "line": 832,
                     "name": "contents",
                     "type": {
                         "many": true,
@@ -384,12 +384,59 @@
             ],
             "id": "t6",
             "kind": "record",
-            "line": 825,
+            "line": 828,
             "module": "prelude.l4",
             "name": "Dictionary",
             "params": [
                 "k",
                 "v"
+            ],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 1247,
+                    "name": "elements",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "a"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t7",
+            "kind": "record",
+            "line": 1246,
+            "module": "prelude.l4",
+            "name": "SET",
+            "params": [
+                "a"
             ],
             "synonym": null
         }

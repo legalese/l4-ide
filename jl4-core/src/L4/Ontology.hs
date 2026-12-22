@@ -188,6 +188,12 @@ extractOntology ms =
   typeIds :: Map Unique Text
   typeIds = Map.fromList (zip (map (.unique) decls) [ "t" <> showT i | i <- [1 :: Int ..] ])
 
+  -- A declared type under the name it is declared with. A reference to it
+  -- carries the name the environment found it under, which for a type declared
+  -- under a heading can be the name behind its headings, @Prelude.Pairs.PAIR@.
+  typeNames :: Map Unique Text
+  typeNames = Map.fromList [ (d.unique, d.name) | d <- decls ]
+
   -- Every case of every ONE OF type: its id, and the type it belongs to.
   caseOwners :: Map Unique (Unique, ConDecl Resolved)
   caseOwners = Map.fromList
@@ -353,7 +359,7 @@ extractOntology ms =
       InfVar _ r _ -> [MkOntPiece (rawNameToText r) "type" Nothing]
     named n
       | nameOf n == "LIST" = keyword "LIST"
-      | otherwise = MkOntPiece (nameOf n) "type" (Map.lookup (getUnique n) typeIds)
+      | otherwise = MkOntPiece (Map.findWithDefault (nameOf n) (getUnique n) typeNames) "type" (Map.lookup (getUnique n) typeIds)
     headText = \ case
       TyApp _ n _ -> Just (nameOf n)
       _ -> Nothing
