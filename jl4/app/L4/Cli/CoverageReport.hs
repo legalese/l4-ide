@@ -151,14 +151,16 @@ coverageBound =
     , "  A decision that reads an ASSUME is not covered, since a witness"
     , "  cannot supply one."
     , ""
-    , "  A candidate input is not tried where evaluating it, or a value in it"
-    , "  with the other inputs at their first values, takes more than"
-    , "  --max-steps steps (default 100000; none removes the limit): it is no"
-    , "  witness, the check that no condition raises behind its guard is not"
-    , "  made at it, and the report counts it. A combination that no tried"
-    , "  candidate realises goes to the solver, and a solver's witness that"
-    , "  takes more than that to evaluate leaves the combination undecided,"
-    , "  never proved impossible."
+    , "  A candidate input is not tried where, evaluated on its own, it takes"
+    , "  more than --max-steps steps (default 100000; none removes the limit),"
+    , "  or holds a value that does so with the other inputs at their first"
+    , "  values; k candidates evaluated together in a batch get k times that,"
+    , "  so one that fits its batch is tried. A candidate that is not tried is"
+    , "  no witness and the report counts it, and at the leaf level the check"
+    , "  that no condition raises behind its guard is not made at it. A"
+    , "  combination that no tried candidate realises goes to the solver, and a"
+    , "  solver's witness that takes more than that to evaluate leaves the"
+    , "  combination undecided, never proved impossible."
     , ""
     , "  Exit status: 0 every decision covered at leaf level and every"
     , "  bucket witnessed or proved impossible; 1 the file does not"
@@ -204,12 +206,12 @@ coverageOptionsParser = CoverageOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParserStepsDefault coverageStepBound
-        (". Here one evaluation is one candidate input: a candidate that goes over is not tried, and the report counts it;"
-         <> " a solver's witness that goes over leaves its combination undecided")
+        (". Here a candidate input that goes over on its own is not tried, and the report counts it (k candidates evaluated together"
+         <> " have k times N); a solver's witness that goes over leaves its combination undecided")
 
 -- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
--- (decided by Claude 2026-12-22, pending Meng's review: the smallest round figure that is at least ten times the
--- most that any decision of the corpus needed for one input, see the specification, the amendment of 2026-12-22).
+-- (decided by Claude 2026-12-22, pending Meng's review: about 3 times the most that a decision of the corpus that is not a
+-- runaway needed for one input, item 10 of the amendment "@l4 coverage@ reads day numbers" in VERIFICATION-BACKEND-LOWERING-SPEC).
 -- A step count, and not a time or an amount of memory, so that a report does not depend on the load of the machine.
 coverageStepBound :: Int
 coverageStepBound = 100000
@@ -228,11 +230,13 @@ limitsOf opts = lims { limitSteps = Just (stepBoundOf opts) }
 
 -- | What the report says of the candidate inputs that it did not try, where it says it: in the decision, in the
 -- coverage line, and in the JSON, in these words (decided by Claude 2026-12-22, pending Meng's review). The last clause
--- is true of the guard of the leaf level, which is made at the candidates that were tried.
-notTried :: Int -> Int -> Text
-notTried n bound =
+-- is true of the guard of the leaf level, which is made at the candidates that were tried, and of no candidate at rung
+-- level, where there is no guard: it is left out there, and so in the coverage line where a decision at rung level has some.
+notTried :: Bool -> Int -> Int -> Text
+notTried atLeafLevel n bound =
   count n "candidate input" <> " not tried, because evaluating " <> pron <> ", or a value in " <> pron <> ", took more than "
-    <> tshow bound <> " steps (--max-steps), so the check that no condition raises where an earlier one decides it was not made at " <> pron
+    <> tshow bound <> " steps (--max-steps)"
+    <> (if atLeafLevel then ", so the check that no condition raises where an earlier one decides it was not made at " <> pron else "")
  where
   pron = if n == 1 then "it" else "them"
 
@@ -409,7 +413,7 @@ coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (fil
       , tshow witnessed <> " witnessed by " <> count witnesses "input" <> ", at most " <> tshow perCombination <> " per bucket"
       , tshow impossible <> " proved impossible" <> (if impossible > 0 then maybe " (no solver)" (\ v -> " by " <> solverName v <> ", whose claim it is alone") solver else "")
       , if undecided == 0 then "nothing undecided" else "UNDECIDED " <> tshow undecided
-      , if notTriedTotal == 0 then "" else notTried notTriedTotal (fromMaybe 0 bound)
+      , if notTriedTotal == 0 then "" else notTried allLeaf notTriedTotal (fromMaybe 0 bound)
       , case [ e | e@Entry { enResult = Covered c } <- es, c.cvLevel /= LeafLevel ] of
           [] -> "every decision at leaf level"
           rs -> "AT RUNG LEVEL: " <> Text.intercalate ", " [ "`" <> e.enName <> "`" | e <- rs ]
@@ -427,6 +431,7 @@ coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (fil
   witnessed = length [ () | Witnessed _ <- statuses ]
   witnesses = sum [ length rs | Witnessed rs <- statuses ]
   notTriedTotal = sum [ c.cvDropped | c <- covers ]
+  allLeaf = and [ c.cvLevel == LeafLevel | c <- covers, c.cvDropped > 0 ]
   impossible = length [ () | Impossible <- statuses ]
   undecided = length [ () | Undecided _ <- statuses ]
   -- "Z3 version 4.16.0 - 64 bit" is more than a reader needs
@@ -457,7 +462,7 @@ renderEntry opts e = case e.enResult of
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
-    <> [ "  " <> notTried c.cvDropped (fromMaybe 0 (stepBoundOf opts)) <> "." | c.cvDropped > 0 ]
+    <> [ "  " <> notTried (c.cvLevel == LeafLevel) c.cvDropped (fromMaybe 0 (stepBoundOf opts)) <> "." | c.cvDropped > 0 ]
     <> [ "  Cover points (" <> tshow (length c.cvPoints) <> "):" ]
     <> [ "    " <> pointId i <> "  " <> padTo textWidth p.cpText <> maybe "" (("  " <>) . prettySrcRange) p.cpRange
        | (i, p) <- zip [0 :: Int ..] c.cvPoints ]

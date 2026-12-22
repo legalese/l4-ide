@@ -45,9 +45,9 @@ import CliTest.CoverageDates (arrayAt, boolsAt, expectReport, statusOf)
 fixtures :: [FilePath]
 fixtures = [ dir </> f | f <- sources <> goldens ]
  where
-  goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
+  goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none", "step-bound-rung"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-rung"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -109,9 +109,9 @@ spec bin = describe "l4 coverage, over a day number" $ do
       sout `shouldNotSatisfy` ("an encoding defect" `isInfixOf`)
       sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
 
-  -- legalese/l4-ide#1173. The library's Date counts months by a rule that calls itself, about 2.5 steps for each month
-  -- (measured 2026-12-22: `Date 1 1000 2020` takes between 2000 and 3000 steps, `Date 1 10000 2020` between 20000 and 30000), so a
-  -- month of 3000 takes about 7500. The fixtures have a condition that mentions 3000, or 6000, so that the number before and after it are
+  -- legalese/l4-ide#1173. The library's Date counts months by a rule that calls itself, about 2 steps for each month
+  -- (measured 2026-12-22: `Date 1 1000 2020` takes 2084 steps, `Date 1 10000 2020` 20834 and `Date 1 3000 1` 6250), so a
+  -- month of 3000 takes about 6250. The fixtures have a condition that mentions 3000, or 6000, so that the number before and after it are
   -- candidates for the month as well, and are run with `--max-steps 3000`, which those go over and the ordinary candidates
   -- (a month of 14 takes a few dozen) do not. All of it decided by Claude 2026-12-22, pending Meng's review.
   describe "a candidate input that takes more steps than the bound" $ do
@@ -132,6 +132,8 @@ spec bin = describe "l4 coverage, over a day number" $ do
     it "says that the check that no condition raises behind its guard was not made at it" $ withZ3 $ do
       Output _ sout _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
       sout `shouldSatisfy` ("took more than 3000 steps (--max-steps), so the check that no condition raises where an earlier one decides it was not made at them" `isInfixOf`)
+    it "does not say that the check was not made at a candidate at rung level, where there is no such check" $ withZ3 $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-rung.l4"] (dir </> "expected/step-bound-rung.txt")
     it "leaves a combination undecided, naming --max-steps, where the solver's witness for it takes more steps than the bound, and never calls it impossible" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-witness.l4"]
       let sout = filter (/= '\r') soutRaw
@@ -171,7 +173,7 @@ spec bin = describe "l4 coverage, over a day number" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("27 candidate inputs not tried, because evaluating them, or a value in them, took more than 100000 steps (--max-steps)" `isInfixOf`)
       sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-    it "gives l4 coverage its own default in --help, and leaves the other commands' alone" $ do
+    it "gives l4 coverage its own default in --help, and leaves l4 run's alone" $ do
       Output _ coverageHelp _ <- runL4 bin ["coverage", "--help"]
       Output _ runHelp _ <- runL4 bin ["run", "--help"]
       unwords (words coverageHelp) `shouldSatisfy` ("(default 100000; none: no limit)" `isInfixOf`)

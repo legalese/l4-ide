@@ -221,8 +221,9 @@ hasUndecided :: Cover ans -> Bool
 hasUndecided c = or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
 
 -- | Cover one decision. 'Left' says why not even the rungs could be covered.
--- An evaluation stopped at a limit (decided by Claude 2026-11-21, pending Meng's review: L2 extension, choice 2) is one such reason:
--- read as "raises", it would drop that input or blame a condition for it.
+-- An evaluation stopped at a limit other than the step bound (decided by Claude 2026-11-21, pending Meng's review: L2 extension, choice 2)
+-- is one such reason: read as "raises", it would drop that input or blame a condition for it. Where there is a step bound, a stop at
+-- it leaves that candidate out and counts it ('cvDropped'); without one, it is a reason as well.
 coverTarget :: CoverEnv ans -> CoverTarget -> IO (Either Text (Cover ans))
 coverTarget ce t =
   handle (\ (LimitStopped why) -> pure (Left ("the evaluator stopped at a limit at an input it tried: " <> why)))
@@ -407,7 +408,7 @@ coverTargetWith ce t
 
   -- The decision's answer at each witness.
   -- A witness whose answer goes over the step bound leaves its bucket undecided: the input is a
-  -- witness (its conditions were evaluated within the bound), but L4's answer there is not known.
+  -- witness (its conditions were evaluated within its batch's share of the bound), but L4's answer there is not known.
   witnessed argss fromSolver = do
     rows <- for argss \args -> do
       r <- evalExprFor 1 (App emptyAnno t.ctName args)

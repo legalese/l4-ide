@@ -1,0 +1,23 @@
+-- Thirteen conditions are one more than the report separates (12), so the decision is covered at rung level, by its conditions as written,
+-- where there is no check that no condition raises where an earlier one decides it. The candidates for `m` include 2999, 3000 and 3001
+-- (from `x AT LEAST 3000`), which the test's bound of 3000 steps is over, so they are not tried; and the report, which says at leaf
+-- level that the check was not made at them, does not say it here.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`thirteen conditions` m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND x AT LEAST 1
+  AND x AT LEAST 2
+  AND x AT LEAST 3
+  AND x AT LEAST 4
+  AND x AT LEAST 5
+  AND x AT LEAST 6
+  AND x AT LEAST 7
+  AND x AT LEAST 8
+  AND x AT LEAST 9
+  AND x AT LEAST 10
+  AND x AT LEAST 11
+  AND x AT LEAST 3000
