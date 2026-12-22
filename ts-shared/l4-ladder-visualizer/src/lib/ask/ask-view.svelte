@@ -66,15 +66,24 @@
 
   onMount(() => focusCard())
 
+  /** Focus what the card is answered or ended with: the button marked for it (an ending's
+   *  Start again), else its first field or button. */
   async function focusCard() {
     await tick()
-    card
-      ?.querySelector<HTMLElement>('input, select, textarea, button')
-      ?.focus({ preventScroll: true })
+    const first =
+      card?.querySelector<HTMLElement>('[data-focus]') ??
+      card?.querySelector<HTMLElement>('input, select, textarea, button')
+    first?.focus({ preventScroll: true })
   }
 
   async function give(a: AskAnswer) {
     await model.answer(a)
+    void focusCard()
+  }
+
+  /** Start again, or try again: the focus goes on to the question that comes. */
+  async function begin(again: () => Promise<void>) {
+    await again()
     void focusCard()
   }
 
@@ -177,8 +186,10 @@
         </button>
       {/if}
       {#if restart}
-        <button type="button" onclick={() => model.restart()}
-          >Start again</button
+        <button
+          type="button"
+          data-focus
+          onclick={() => begin(() => model.restart())}>Start again</button
         >
       {/if}
     </div>
@@ -398,7 +409,7 @@
             <p class="question">The next question could not be worked out</p>
             <p class="why">{s.message}</p>
             <div class="row retry">
-              <button type="button" onclick={() => model.refresh()}
+              <button type="button" onclick={() => begin(() => model.refresh())}
                 >Try again</button
               >
             </div>
