@@ -83,6 +83,9 @@ export class AskMePanel {
     await this.#panels.render(this.context, vscode.Uri.parse(verDocId.uri))
     const panel = this.#panels.getPanel()
     if (!panel) return
+    // The Interview is answered from the keyboard: it takes the focus, from the editor or the
+    // sidebar it was opened from. (The decision graph leaves the focus where it is.)
+    panel.reveal(undefined, false)
     panel.title = `Interview · ${shown(fnName)}`
     if (this.#registered !== panel) {
       this.#messenger.registerWebviewPanel(panel)

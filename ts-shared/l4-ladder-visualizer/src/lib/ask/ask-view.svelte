@@ -9,7 +9,7 @@
   shown stays, its form and buttons disabled, with a bar moving along its top edge.
 -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { tick } from 'svelte'
   import type { UBoolValue } from '@repo/ladder-core'
   import {
     AskModel,
@@ -64,7 +64,13 @@
     return seen?.model === model ? seen.state : live
   })
 
-  onMount(() => focusCard())
+  /** The first question has the focus once it is worked out, as each next one does. */
+  let started = false
+  $effect(() => {
+    if (started || busy) return
+    started = true
+    void focusCard()
+  })
 
   /** Focus what the card is answered or ended with: the button marked for it (an ending's
    *  Start again), else its first field or button. */
