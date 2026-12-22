@@ -89,6 +89,10 @@ let renderPanel: vscode.WebviewPanel | undefined
  *  has no sibling .l4 to derive the source from. */
 let lastRenderedL4: vscode.Uri | undefined
 
+/** The L4 file the sidebar shows. While the Interview's tab is the active editor it is that
+ *  of the Interview's rule, though no editor has it. */
+let shownL4: vscode.Uri | undefined
+
 const isL4Doc = (d: vscode.TextDocument): boolean =>
   d.languageId === 'l4' || d.languageId === 'jl4'
 
@@ -133,6 +137,10 @@ async function resolveL4Document(): Promise<vscode.TextDocument | undefined> {
       lastRenderedL4 = sib
       return vscode.workspace.openTextDocument(sib)
     }
+  }
+  if (!active && shownL4) {
+    lastRenderedL4 = shownL4
+    return vscode.workspace.openTextDocument(shownL4)
   }
   if (lastRenderedL4 && (await uriExists(lastRenderedL4))) {
     return vscode.workspace.openTextDocument(lastRenderedL4)
@@ -360,6 +368,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   notifyActiveFile(uri: string, version: number) {
+    shownL4 = vscode.Uri.parse(uri)
     if (!this.view) return
     this.view.webview.postMessage({
       type: 'l4-sidebar-active-file',
@@ -378,6 +387,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
   }
 
   clearActiveFile() {
+    shownL4 = undefined
     if (!this.view) return
     this.view.webview.postMessage({
       type: 'l4-sidebar-clear-file',
