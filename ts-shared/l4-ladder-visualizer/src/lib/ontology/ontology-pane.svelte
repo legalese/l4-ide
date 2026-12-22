@@ -578,23 +578,25 @@
     flex: 1;
     min-height: 0;
   }
-  /* A message in place of the graph, as the Inspector tab shows its hint. */
+  /* A message in place of the graph, as the Render tab shows its own: in the middle of the
+     whole canvas, the floating bar over it. */
   .empty {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 40vh;
-    padding: 16px;
+    gap: 8px;
+    padding: 24px;
     box-sizing: border-box;
     text-align: center;
-    color: var(--vscode-descriptionForeground, var(--emut));
+    font-size: 12px;
+    color: var(--vscode-foreground, var(--eink));
+    opacity: 0.75;
   }
   .empty p {
     margin: 0;
-    max-width: 200px;
-    font-size: 0.95em;
-    line-height: 1.2;
   }
   .sr-only {
     position: absolute;

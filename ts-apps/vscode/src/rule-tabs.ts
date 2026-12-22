@@ -45,6 +45,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
  */
 export class RuleTabs {
   readonly #tabs = new Map<string, Tab>()
+  #onActive: ((file: vscode.Uri) => void) | undefined
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -94,6 +95,18 @@ export class RuleTabs {
     }
   }
 
+  /** The file of the rule whose tab is active, if one is: the sidebar stays on it. */
+  activeFile(): vscode.Uri | undefined {
+    for (const tab of this.#tabs.values())
+      if (tab.panel.active) return vscode.Uri.parse(tab.verDocId.uri)
+    return undefined
+  }
+
+  /** Called with its rule's file when a tab becomes the active one. */
+  onDidBecomeActive(f: (file: vscode.Uri) => void) {
+    this.#onActive = f
+  }
+
   /** The editor's colours for L4 changed. */
   refreshTokenColors() {
     const colors = getTokenColors()
@@ -122,6 +135,9 @@ export class RuleTabs {
       verDocId: info.verDocId,
       simplify: false,
     }
+    panel.onDidChangeViewState(() => {
+      if (panel.active) this.#onActive?.(vscode.Uri.parse(tab.verDocId.uri))
+    })
     messenger.onNotification(WebviewFrontendIsReadyNotification, () => ready())
     messenger.onRequest(makeLspRelayRequestType<object, unknown>(), (req) =>
       this.client().sendRequest(req.requestType, req.params)

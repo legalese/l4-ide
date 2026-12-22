@@ -136,6 +136,12 @@ let lastVizArgs: unknown[] | null = null
  *  doubling them. */
 let registeredVizPanel: vscode.WebviewPanel | undefined
 
+/** The file of the rule the decision graph's panel draws; the sidebar stays on it while the
+ *  panel is the active tab. */
+let vizFile: vscode.Uri | undefined
+/** Called with that file when the panel becomes the active tab. */
+let onDecisionGraphActive: ((file: vscode.Uri) => void) | undefined
+
 function initializeWebviewMessenger(
   outputChannel: vscode.OutputChannel,
   panelManager: PanelManager
@@ -453,12 +459,16 @@ export async function activate(context: ExtensionContext) {
 
           const ladderInfo: RenderAsLadderInfo = decode(responseFromLangServer)
           lastVizArgs = args
+          vizFile = vscode.Uri.parse(ladderInfo.verDocId.uri)
 
           await panelManager.render(context, docUri)
           const panel = panelManager.getPanel()
           if (panel && panel !== registeredVizPanel) {
             webviewMessenger.registerWebviewPanel(panel)
             registeredVizPanel = panel
+            panel.onDidChangeViewState(() => {
+              if (panel.active && vizFile) onDecisionGraphActive?.(vizFile)
+            })
           }
           await panelManager.getWebviewFrontendIsReadyPromise()
 
@@ -1121,7 +1131,8 @@ export async function activate(context: ExtensionContext) {
   // sibling — this keeps the Render tab usable while the user is
   // looking at the generated document, and keeps `activeFileUri` an L4
   // uri for every other consumer (deploy, exported functions, …).
-  // The Interview's tab, which has no text, keeps the sidebar on the file of its rule.
+  // The Interview's tab and a decision graph's, which have no text, keep the sidebar on the
+  // file of their rule.
   const RENDER_OUTPUT_EXTS = new Set(['.html', '.htm', '.xml', '.json', '.txt'])
   // VS Code may say that no text editor is active just before it says that the Interview's
   // tab is: the sidebar is cleared only if no file has been named a moment later, so that
@@ -1148,6 +1159,8 @@ export async function activate(context: ExtensionContext) {
     }
   }
   askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+  onDecisionGraphActive = (file) => void showFileInSidebar(file)
+  ruleTabs.onDidBecomeActive((file) => void showFileInSidebar(file))
 
   async function notifySidebarActiveFile(
     editor: vscode.TextEditor | undefined
@@ -1175,9 +1188,13 @@ export async function activate(context: ExtensionContext) {
         }
       }
     }
-    const interviewed = doc ? undefined : askMePanel.activeFile()
-    if (interviewed) {
-      await showFileInSidebar(interviewed)
+    const ruleFile = doc
+      ? undefined
+      : (askMePanel.activeFile() ??
+        (panelManager.getPanel()?.active ? vizFile : undefined) ??
+        ruleTabs.activeFile())
+    if (ruleFile) {
+      await showFileInSidebar(ruleFile)
       return
     }
     clearSidebar()
