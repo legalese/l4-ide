@@ -179,8 +179,19 @@ depthSpec =
 -- indentation diagnostic. In the third it reported the same token, but left
 -- @EXACTLY@ out of what it expected.
 --
--- Each expected position and message is copied from what the parser reported
--- before MATRYOSHKA was fixed: @l4 ast@ at 21467cd84 on @unstable@.
+-- Each expected position, and the token the parser stops at, is what the
+-- parser reported before MATRYOSHKA was fixed: @l4 ast@ at 21467cd84 on
+-- @unstable@. What it lists as expected there has changed since, and the
+-- strings below are what it lists now:
+--
+--   * An item of a phrase is not named in it: the parser tries the next item
+--     of a phrase 'hidden' ('L4.Parser.phrase'), so after a name, a bracket or
+--     a literal it no longer lists @(@, a literal, @THE@, an identifier or
+--     a bullet. In a pattern, the pattern reading still lists what a pattern
+--     starts with, so those cases keep @(@, the literals and @identifier@.
+--   * @AS@ is listed: a phrase can be followed by @AS@ and a type.
+--   * @infix identifier@ and @mixfix keyword@ are gone: the parser does not
+--     know the words of rules ('L4.TypeCheck.Phrase').
 errorSpec :: Spec
 errorSpec =
   describe "a nest of brackets in pattern position that fail both readings reports the error the parser always reported" $
@@ -209,14 +220,14 @@ brokenNests =
         ]
     , (9, 44)
     , "unexpected 's\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, THE, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, ||, or \8226\n"
+        <> "expecting %, &&, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, GREATER, IMPLIES, LESS, MINUS, MODULO, OF, OR, PLUS, RAND, ROR, TIMES, UNLESS, WHERE, space token, or ||\n"
     )
   , ("WHEN (((EXACTLY 1 PLUS) z PLUS) w PLUS)", inWhen "(((EXACTLY 1 PLUS) z PLUS) w PLUS)", (3, 32), closeBracketExpected)
   , ( "WHEN (((x ,) z PLUS) w PLUS)"
     , inWhen "(((x ,) z PLUS) w PLUS)"
     , (3, 24)
     , "unexpected ,\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, THE, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, ||, or \8226\n"
+        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, TIMES, UNLESS, WHERE, identifier, space token, or ||\n"
     )
   , ("WHEN (f ((g (1 PLUS) y PLUS)) x PLUS)", inWhen "(f ((g (1 PLUS) y PLUS)) x PLUS)", (3, 29), closeBracketExpected)
   , ("WHEN (f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", inWhen "(f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", (3, 31), closeBracketExpected)

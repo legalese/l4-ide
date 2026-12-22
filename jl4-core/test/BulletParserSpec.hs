@@ -62,8 +62,10 @@ spec = describe "'•' bullet-list syntax" $ do
         , "  item \"Parent\""
         , "    \x2022 item \"OnlyChild\""
         ]
+      -- The parser reads the items in a row, and the type checker reads them
+      -- as the call (L4.TypeCheck.Phrase): `item`, its text, and the block.
       case expr of
-        App _ fn [_, List _ [App _ innerFn _]] -> do
+        Phrase _ [App _ fn [], Lit _ (StringLit _ _), List _ [Phrase _ [App _ innerFn [], Lit _ (StringLit _ _)]]] -> do
           rawNameText fn `shouldBe` "item"
           rawNameText innerFn `shouldBe` "item"
         _ -> expectationFailure $ "Expected item txt [item OnlyChild], got: " <> show expr
@@ -81,7 +83,7 @@ spec = describe "'•' bullet-list syntax" $ do
         , "    \x2022 item \"b\""
         ]
       case expr of
-        App _ fn [_, List _ [_, _]] -> rawNameText fn `shouldBe` "item"
+        Phrase _ [App _ fn [], Lit _ (StringLit _ _), List _ [_, _]] -> rawNameText fn `shouldBe` "item"
         _ -> expectationFailure $ "Expected item txt [a, b], got: " <> show expr
 
     it "parses two sibling bullet blocks at different columns as two separate list arguments" $ do
@@ -96,7 +98,7 @@ spec = describe "'•' bullet-list syntax" $ do
         , "      \x2022 4"
         ]
       case expr of
-        App _ fn [List _ [_, _], List _ [_, _]] -> rawNameText fn `shouldBe` "both"
+        Phrase _ [App _ fn [], List _ [_, _], List _ [_, _]] -> rawNameText fn `shouldBe` "both"
         _ -> expectationFailure $ "Expected both [1,2] [3,4], got: " <> show expr
 
   describe "misalignment is rejected" $ do
@@ -111,22 +113,20 @@ spec = describe "'•' bullet-list syntax" $ do
     it "rejects a bullet block whose items drift to a new column mid-block" $
       shouldFailToParse "DECIDE xs IS\n  \x2022 1\n    \x2022 2"
 
-  describe "known corner case: a bare name at a vertical LIST's item column" $ do
-    -- indentedGE (>=, not just >) is what lets a child bullet line up
-    -- directly under its parent's head word (see the "singleton"/"multiple
-    -- bullet-block arguments" groups above). The same relaxation also
-    -- applies when a bare, unsaturated identifier is itself a vertical
-    -- LIST's item — such a name and a LIST's items share one EQ column, so
-    -- an aligned bullet block that follows is absorbed as the name's
-    -- ARGUMENT rather than treated as the next sibling LIST item. This is
-    -- pinned as the intended behaviour (rather than narrowed) because it
-    -- only bites a bare name that is itself arity-overloaded across a 0-arg
-    -- and a list-taking definition (e.g. `item`, or the month constants in
-    -- daydate.l4) — a combination that, as of this test, no file in the
-    -- repository's corpus hits (see the bullet-list-syntax branch's review
-    -- notes). Wrap the name in parens, e.g. `(reverse)`, to force it back
-    -- into a standalone sibling LIST item instead.
-    it "absorbs an aligned bullet block into a preceding bare LIST item as its argument" $ do
+  describe "a bare name at a vertical LIST's item column" $ do
+    -- A phrase takes a bullet block that starts a later line when it starts
+    -- in line with the phrase's first item or right of it, and right of the
+    -- margin ('L4.Parser.phrase'). The margin of a vertical LIST's item is the
+    -- column the items share, so a bullet block in that column is the next
+    -- item of the LIST, and not the argument of the name before it.
+    --
+    -- Before the type checker read phrases (an earlier reading, which let a
+    -- child bullet line up under its parent's head word), such a block was
+    -- absorbed as the name's argument. That reading differs from this one only
+    -- where the name has a definition that takes the block and one that takes
+    -- nothing: then `LIST foo • 1 • 2` was `LIST (foo [1, 2])`, and is now
+    -- `LIST foo, [1, 2]`, with no error.
+    it "takes an aligned bullet block as the next LIST item, and not as the name's argument" $ do
       expr <- decideExprNamed "xs" $ Text.unlines
         [ "DECIDE xs IS"
         , "  LIST"
@@ -135,8 +135,8 @@ spec = describe "'•' bullet-list syntax" $ do
         , "    \x2022 2"
         ]
       case expr of
-        List _ [App _ fn [List _ [_, _]]] -> rawNameText fn `shouldBe` "reverse"
-        _ -> expectationFailure $ "Expected LIST [reverse [1,2]], got: " <> show expr
+        List _ [App _ fn [], List _ [_, _]] -> rawNameText fn `shouldBe` "reverse"
+        _ -> expectationFailure $ "Expected LIST [reverse, [1,2]], got: " <> show expr
 
     it "parens around the bare name keep it a separate sibling LIST item" $ do
       expr <- decideExprNamed "xs" $ Text.unlines
