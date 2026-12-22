@@ -81,7 +81,8 @@
 --   rungs fail the same way, the decision is not covered, and
 --   'ucLostAnswer' says so). Only the candidates that were tried are checked
 --   this way: an input that is not a candidate and a candidate left out
---   because it goes over the step bound are not, so a bucket reported
+--   because it goes over the step bound, because a count was spent or
+--   because it holds a value that the probe found heavy are not, so a bucket reported
 --   'Impossible' may be one that the decision answers at such an input where a
 --   condition raises (found by an adversarial pass, 2026-12-19; not fixed: it
 --   would need an input where a condition is undefined and the decision still
