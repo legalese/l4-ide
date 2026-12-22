@@ -24,8 +24,11 @@ package jl4-core
 -- Allow newer versions of dependencies
 allow-newer: all
 
--- Optimization for smaller WASM output
-optimization: 2
+-- -O1, not -O2. At -O2 GHC inlines and specialises the parser combinators at
+-- every use: the parser alone is then a third of the code, and the download is
+-- 30% larger. Checking and evaluating take the same time at both; only the
+-- lexer is faster at -O2, by about a tenth.
+optimization: 1
 
 -- Note: We rely on the manual GHC command with -static flag
 -- for producing monolithic WASM. See jl4-wasm/README.md.
