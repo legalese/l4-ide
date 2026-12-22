@@ -120,4 +120,4 @@ Not checked: <list>
 - [references/recutting.md](references/recutting.md): the steps for re-cutting a passage, and four worked reviews.
 - [references/lineage.md](references/lineage.md): what the field has already run into, with the references.
 - [assets/passes_lsp.py](assets/passes_lsp.py): the checker.
-- [assets/examples/](assets/examples/): the four re-cuts, each a file that passes the checker on L4 1.7.115, 1.7.116 and a development build of `l4` (measured 2026-12-15), and on 1.7.117 (measured 2026-12-18).
+- [assets/examples/](assets/examples/): the four re-cuts, each a file that passes the checker.

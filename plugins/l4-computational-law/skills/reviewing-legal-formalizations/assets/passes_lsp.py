@@ -73,7 +73,7 @@ def count_assertions(diags):
     good = sum(1 for d in diags if d[1] == "eval/assertion-passed")
     bad = sum(1 for d in diags if d[1] == "eval/assertion-failed")
     ref = sum(1 for d in diags if d[1] == "eval/assertion-refused")
-    if good + bad + ref == 0:  # older builds print `Code: <none>`; read the message, as check.sh does
+    if good + bad + ref == 0:  # no code printed: read the message
         good = sum(1 for d in diags if d[3].startswith("assertion satisfied"))
         bad = sum(1 for d in diags if d[3].startswith(("assertion failed", "assertion could not be evaluated")))
         ref = sum(1 for d in diags if d[3].startswith("assertion refused"))
