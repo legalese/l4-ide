@@ -782,6 +782,9 @@ A name that names nothing is a placeholder that matches anything, and draws neit
 If the thing the name names was meant, correct the type of the field in the action, or the value the name stands for.
 If a name that matches any amount was meant, give it a name that nothing else in scope uses.
 
+**In an action type with a parameter.** Where the rule's `GIVETH` names the action type with its parameters settled, as in `GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)`, a name whose value fits its field but not what the `GIVETH` says is reported at the argument, as above: `MUST hand price seller`, with `price MEANS "five"`, gets this message at `price`.
+Where the `GIVETH` names a type that holds a function, or a type variable of the rule, it is reported on the whole definition instead: "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, (Act OF NUMBER, Actor)` but is here of type ...".
+
 **Two parts of one rule that do not fit.** In an `RAND` or an `ROR`, and in a `BRANCH`, an operand or a branch whose action does not fit the type the rule's `GIVETH` names is reported where it is, so two that do not fit are two errors, one for each: `(PARTY 5 MUST give 1 WITHIN 10) RAND (PARTY 6 MUST give 2 WITHIN 10)` and `BRANCH IF urgent THEN 5 OTHERWISE 6`, with `GIVETH A DEONTIC Actor PAct`.
 For an operand of `RAND` or `ROR` the message says which operator it is of, as in "The first input of RAND is expected to be of type", and for a `BRANCH` it begins "All branches of an IF-THEN-ELSE or a BRANCH must have the same type".
 The same two operands inside `LIST (…)`, whose elements are not checked against the type, are one error, on the whole definition.
