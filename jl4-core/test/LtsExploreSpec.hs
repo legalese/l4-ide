@@ -1673,6 +1673,30 @@ recordHandoverSrc = Text.unlines
   , "    LEST BREACH"
   ]
 
+-- | A breached position that still waits on obligations that differ from its sibling's only in a @PROVIDED@ guard (#1168): the waiting line prints the action and not the guard.
+pendingGuardSrc :: Text.Text
+pendingGuardSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Level IS ONE OF cheap, dear"
+  , "DECLARE Bid IS ONE OF `the first bid`, `the second bid`"
+  , "DECLARE Act IS ONE OF"
+  , "  award HAS winner IS A Bid"
+  , "  confirm HAS level IS A Level"
+  , "  deliver"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST award b WITHIN 5"
+  , "  HENCE IF b EQUALS `the first bid`"
+  , "        THEN ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm l PROVIDED l EQUALS cheap AFTER 2 WITHIN 10 HENCE COMMIT `confirmed` IS l HENCE FULFILLED))"
+  , "        ELSE ((PARTY seller MUST deliver WITHIN 1 HENCE RECORD `delivered` IS TRUE HENCE FULFILLED) RAND (PARTY buyer MUST confirm l PROVIDED l EQUALS dear AFTER 2 WITHIN 10 HENCE COMMIT `confirmed` IS l HENCE FULFILLED))"
+  , ""
+  , "GIVEN `confirmed` IS A MAYBE Level"
+  , "      `delivered` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`dear only after delivery` MEANS (`confirmed` EQUALS JUST dear) IMPLIES (`delivered` EQUALS JUST TRUE)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2834,6 +2858,9 @@ spec = describe "l4 explore" do
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "a breached position's pending obligations that differ only in a guard are two states (#1168)" do
+      (_, rs) <- checkSrc pendingGuardSrc "the tender" defaultExploreOptions Nothing [ask Always "dear only after delivery"]
       verdicts rs `shouldBe` ["violated"]
     it "a party written as a record is no reason to tell two positions apart (#1167)" do
       g <- exploreSrc recordHandoverSrc "the tenancy" defaultExploreOptions []

@@ -1019,10 +1019,12 @@ stateKey ex pos = do
     raw -> do
       (v', parts') <- reifyResidual pos.posReplayScope
         (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
-      -- the waiting line prints who, what and when, and nothing of what the
-      -- obligation goes on to do (legalese/l4-ide#1168)
+      -- the waiting line prints who, the action's pattern and when, and nothing
+      -- of what the obligation goes on to do, nor of the guard its action is
+      -- provided on (legalese/l4-ide#1168)
       let continuation = case v' of
-            ValObligation _ _ _ _ _ hence lest -> [ RootText (prettyLayout hence <> maybe "" (\ l -> " LEST " <> prettyLayout l) lest) ]
+            ValObligation _ _ act _ _ hence lest ->
+              [ RootText (prettyLayout act <> " HENCE " <> prettyLayout hence <> maybe "" (\ l -> " LEST " <> prettyLayout l) lest) ]
             _ -> []
       pure (parts' <> continuation)
   (held, cut) <- keyMeanings ex pos (parts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
