@@ -1,0 +1,31 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-calls-in-a-phrase.l4:39:1-27:
+  5
+mixfix-calls-in-a-phrase.l4:40:1-27:
+  10
+mixfix-calls-in-a-phrase.l4:41:1-28:
+  81
+mixfix-calls-in-a-phrase.l4:42:1-26:
+  7
+mixfix-calls-in-a-phrase.l4:43:1-26:
+  7
+mixfix-calls-in-a-phrase.l4:44:1-19:
+  103
+mixfix-calls-in-a-phrase.l4:45:1-19:
+  103
+mixfix-calls-in-a-phrase.l4:46:1-28:
+  6
+mixfix-calls-in-a-phrase.l4:47:1-26:
+  TRUE
+mixfix-calls-in-a-phrase.l4:48:1-37:
+  FALSE
+mixfix-calls-in-a-phrase.l4:49:1-51:
+  8
+mixfix-calls-in-a-phrase.l4:50:1-51:
+  7
+mixfix-calls-in-a-phrase.l4:51:1-18:
+  8
+mixfix-calls-in-a-phrase.l4:52:1-23:
+  9

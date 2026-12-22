@@ -7,6 +7,8 @@ import Control.Exception (evaluate)
 import Data.Aeson (Value (..), decodeStrict)
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Foldable (toList)
+import qualified Data.List as List
+import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
@@ -14,23 +16,28 @@ import System.Timeout (timeout)
 
 import L4.API (l4Check)
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS, vfsFromList)
-import L4.Export (ExportError (..), ExportSite (..), ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
+import L4.API.VirtualFS (VFS, checkWithImports, emptyVFS, vfsFromList)
+import L4.Export (AssumeKind (..), ExportError (..), ExportSite (..), assumesFromModule, ExportedFunction(..), ExportedParam(..), checkExports, exportErrorCode, getExportedFunctions, enrichReturnTypes, prettyExportError)
 import L4.Export.Shape (JsonField (..), JsonShape (..), Unsendable (..), jsonShape, moduleDeclares, shapeEnvFromDeclares, unsendableWhat)
-import L4.Import.Resolution (TypeCheckWithDepsResult(..))
+import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult(..))
 import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
 import L4.Print (prettyTypeForDisplay)
 import qualified L4.TypeCheck as TC
-import L4.Syntax (getActual, nameToText)
+import L4.Syntax (AppForm (..), Assume (..), getActual, nameToText)
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
-import L4.TypeCheck.Types (UntypedAssumeSite(..), CheckErrorWithContext(..), CheckError(..), Severity(..))
+import L4.TypeCheck.Types (CheckResult (..), UntypedAssumeSite(..), CheckErrorWithContext(..), CheckError(..), Severity(..))
 
--- | The problems 'checkExports' finds in a snippet (or 'Left' on fatal failure).
-exportProblems :: Text -> Either [Text] [ExportError]
-exportProblems source =
-  case checkWithImports emptyVFS source of
+-- | The problems 'checkExports' finds in a snippet, which may import modules of
+-- the VFS (or 'Left' on fatal failure).
+exportProblemsIn :: VFS -> Text -> Either [Text] [ExportError]
+exportProblemsIn vfs source =
+  case checkWithImports vfs source of
     Left errs -> Left errs
-    Right r -> Right (checkExports (shapeEnvFromDeclares (moduleDeclares r.tcdModule) r.tcdEntityInfo) r.tcdModule)
+    Right r -> Right (checkExports (shapeEnvFromDeclares (moduleDeclares r.tcdModule) r.tcdEntityInfo) [ri.riTypeChecked.program | ri <- r.tcdResolvedImports] r.tcdModule)
+
+-- | The problems 'checkExports' finds in a snippet that imports nothing.
+exportProblems :: Text -> Either [Text] [ExportError]
+exportProblems = exportProblemsIn emptyVFS
 
 -- | Run typecheck and return the arity carried by every
 -- 'ExportAssumeArityInput' — so a test can assert both how many fired and what
@@ -86,16 +93,36 @@ exportFnErrors = fmap (filter (\(_, _, _, what) -> what == "a function")) . prob
 type Problem = (Maybe Int, Text, Maybe Text, Text)
 
 problems :: Text -> Either [Text] [Problem]
-problems = fmap (map summarise) . exportProblems
+problems = problemsIn emptyVFS
+
+-- | As 'problems', for a snippet that imports the module @lib@.
+problemsWithLib :: Text -> Text -> Either [Text] [Problem]
+problemsWithLib lib = problemsIn (vfsFromList [("lib", lib)])
+
+problemsIn :: VFS -> Text -> Either [Text] [Problem]
+problemsIn vfs = fmap (map summarise) . exportProblemsIn vfs
  where
   summarise = \case
     ExportUnsendable range fn site why ->
       (line range, nameToText (getActual fn), siteName site, unsendableWhat why)
     ExportUntypedGiven range fn input ->
       (line range, nameToText (getActual fn), Just (nameToText (getActual input)), "no written type")
+    ExportAssumeReached range fn assume via _ ->
+      ( line range
+      , nameToText (getActual fn)
+      , Just (nameToText (getActual assume))
+      , case via of
+          [] -> "an import"
+          _ -> "through " <> Text.intercalate " > " [nameToText (getActual v) | v <- via]
+      )
+    ExportUntypedAssume range fn assume ->
+      (line range, nameToText (getActual fn), Just (nameToText (getActual assume)), "an ASSUME with no written type")
   line = fmap (\rg -> rg.start.line)
   siteName = \case
     ExportInput n -> Just (nameToText (getActual n))
+    ExportAssumedInput n -> Just (nameToText (getActual n))
+    ExportAssumedAbstract n -> Just (nameToText (getActual n))
+    ExportAssumedPlaceholder n -> Just (nameToText (getActual n))
     ExportResult -> Nothing
 
 -- | The messages of every error (not warning) the type check gives a snippet.
@@ -506,6 +533,1141 @@ spec = do
               , "`is breached` MEANS TRUE"
               ]
         problems src `shouldBe` Right [(Just 4, "is breached", Just "d", "a DEONTIC, a contract rule")]
+
+    describe "an ASSUME reached through another rule" $ do
+      let assumeAndHelper =
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`helper` n MEANS n TIMES rate"
+            , ""
+            ]
+          viaSrc exported = Text.unlines (assumeAndHelper ++ exported)
+
+      it "refuses an ASSUME that only a helper reads, and names the helper" $ do
+        let src = viaSrc
+              [ "@export Via"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`via` n MEANS `helper` n"
+              ]
+        problems src `shouldBe` Right [(Just 7, "via", Just "rate", "through helper")]
+
+      it "refuses an ASSUME that the body reads and a helper reads too" $ do
+        let src = viaSrc
+              [ "@export Both"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`both` n MEANS `helper` n PLUS rate"
+              ]
+        problems src `shouldBe` Right [(Just 7, "both", Just "rate", "through helper")]
+
+      it "names the whole path, outermost first" $ do
+        let src = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`inner` n MEANS n TIMES rate"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`middle` n MEANS `inner` n"
+              , ""
+              , "@export Top"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`top` n MEANS `middle` n"
+              ]
+        problems src `shouldBe` Right [(Just 11, "top", Just "rate", "through middle > inner")]
+
+      it "accepts an ASSUME that only the body reads, and a helper that reads none" $ do
+        let src = viaSrc
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`plain` n MEANS n PLUS 1"
+              , ""
+              , "@export Direct"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`direct` n MEANS `plain` n PLUS rate"
+              ]
+        problems src `shouldBe` Right []
+
+      it "does not follow a rule twice, or loop on a rule that calls itself" $ do
+        let src = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`again` n MEANS IF n EQUALS 0 THEN rate ELSE `again` (n MINUS 1)"
+              , ""
+              , "@export Loop"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`loop` n MEANS `again` n PLUS `again` n"
+              ]
+        problems src `shouldBe` Right [(Just 7, "loop", Just "rate", "through again")]
+
+      it "refuses an ASSUME that an imported module declares and the body reads" $ do
+        let lib = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              ]
+            src = Text.unlines
+              [ "IMPORT lib"
+              , ""
+              , "@export Imported"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`imported` n MEANS n PLUS rate"
+              ]
+        problemsWithLib lib src `shouldBe` Right [(Just 3, "imported", Just "rate", "an import")]
+
+      it "refuses an ASSUME that an imported helper reads" $ do
+        let lib = Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled` n MEANS n TIMES rate"
+              ]
+            src = Text.unlines
+              [ "IMPORT lib"
+              , ""
+              , "@export Scaled again"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled again` n MEANS `scaled` n"
+              ]
+        problemsWithLib lib src `shouldBe` Right [(Just 3, "scaled again", Just "rate", "through scaled")]
+
+      -- A call with named arguments is a different node of the syntax tree
+      -- from a positional call, and a helper called that way reads the ASSUME
+      -- all the same.
+      it "refuses an ASSUME that a helper called with named arguments reads" $ do
+        let src = viaSrc
+              [ "@export Via named"
+              , "GIVEN m IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`via named` m MEANS `helper` WITH n IS m"
+              ]
+        problems src `shouldBe` Right [(Just 7, "via named", Just "rate", "through helper")]
+
+      -- Desugaring turns a computed field into a rule of the field's name, and
+      -- `p's age` is a projection, not a call.
+      it "refuses an ASSUME that a computed field reads, through the field's name" $ do
+        let src = Text.unlines
+              [ "ASSUME `as at year` IS A NUMBER"
+              , ""
+              , "DECLARE Person HAS"
+              , "  `birth year` IS A NUMBER"
+              , "  `age` IS A NUMBER"
+              , "    MEANS `as at year` - `birth year`"
+              , ""
+              , "@export Age of"
+              , "GIVEN p IS A Person"
+              , "GIVETH A NUMBER"
+              , "`age of` p MEANS p's `age`"
+              ]
+        problems src `shouldBe` Right [(Just 8, "age of", Just "as at year", "through age")]
+
+      -- The prelude's TBD is a REFUSE, not an ASSUME: a rule that reads it has
+      -- nothing for the boundary to supply, so the check reports nothing, and the
+      -- rule answers wherever the TBD is not reached.
+      describe "the prelude's TBD" $ do
+        let draft body =
+              [ "IMPORT prelude"
+              , ""
+              ] ++ body ++
+              [ "@export Draft"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              ]
+
+        it "is not refused when the exported rule reads it" $ do
+          let src = Text.unlines $ draft []
+                ++ [ "`draft` n MEANS IF n > 0 THEN n ELSE TBD" ]
+          problems src `shouldBe` Right []
+
+        it "is not refused when a helper reads it" $ do
+          let src = Text.unlines $ draft
+                [ "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+                , ""
+                ]
+                ++ [ "`draft` n MEANS `pending` n" ]
+          problems src `shouldBe` Right []
+
+        it "is refused when a rule of one's own that is called TBD is an ASSUME" $ do
+          let src = Text.unlines
+                [ "ASSUME TBD IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS n TIMES TBD"
+                , ""
+                , "@export Draft"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft` n MEANS `pending` n"
+                ]
+          problems src `shouldBe` Right [(Just 7, "draft", Just "TBD", "through pending")]
+
+      describe "the words of the refusal" $ do
+        it "say that the exported rule reads an ASSUME that an imported module declares" $ do
+          let lib = "ASSUME rate IS A NUMBER\n"
+              src = Text.unlines
+                [ "IMPORT lib"
+                , ""
+                , "@export Imported"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`imported` n MEANS n PLUS rate"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`imported` cannot be deployed, because it reads the ASSUME `rate`, which an imported module declares."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblemsIn (vfsFromList [("lib", lib)]) src)
+            `shouldBe` Right ["check/export-assume-reached"]
+
+        it "are true when the body reads the ASSUME and a helper reads it too" $ do
+          let src = Text.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`scaled` n MEANS n TIMES rate"
+                , ""
+                , "@export Both"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`both` n MEANS `scaled` n PLUS rate"
+                ]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`both` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN."
+              ]
+            ]
+
+        it "name each rule of a path of two, outermost first, joined by \", then \"" $ do
+          let src = Text.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`inner` n MEANS n TIMES rate"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`middle` n MEANS `inner` n"
+                , ""
+                , "@export Top"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`top` n MEANS `middle` n"
+                ]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`top` cannot be deployed, because it reaches the ASSUME `rate` through `middle`, then `inner`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN."
+              ]
+            ]
+
+      -- An input of function type is refused too ('UFunction'), so "Pass it in
+      -- as a GIVEN" would lead to a second refusal: the advice for a function
+      -- is to define it.
+      describe "an ASSUME of function type" $ do
+        let defineIt = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it."
+            reachedThrough assumed =
+              Text.unlines
+                [ "ASSUME `the test` IS " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`passes` n MEANS `the test` OF n"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `passes` n"
+                ]
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+
+        it "says to define it, and not to pass it in as a GIVEN, when a helper applies it" $ do
+          let src = reachedThrough "A FUNCTION FROM NUMBER TO BOOLEAN"
+          problems src `shouldBe` Right [(Just 7, "apply it", Just "the test", "through passes")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`."
+              , defineIt
+              ]
+            ]
+
+        it "says the same of a function behind a synonym" $ do
+          let src = Text.unlines
+                [ "DECLARE `Pred` IS A FUNCTION FROM NUMBER TO BOOLEAN"
+                , ""
+                , reachedThrough "A `Pred`"
+                ]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+
+        it "says the same of a function that an imported module declares and the body applies" $ do
+          let lib = "ASSUME `the test` IS A FUNCTION FROM NUMBER TO BOOLEAN\n"
+              src = Text.unlines
+                [ "IMPORT lib"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `the test` OF n"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`apply it` cannot be deployed, because it reads the ASSUME `the test`, which an imported module declares."
+              , defineIt
+              ]
+            ]
+
+        it "leaves the advice for a value as it was" $ do
+          kindsOf (exportProblems (Text.unlines
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled` n MEANS n TIMES rate"
+            , ""
+            , "@export Scaled again"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled again` n MEANS `scaled` n"
+            ])) `shouldBe` Right [Just AssumedValue]
+
+        -- The advice works: the same rule is refused while the function is
+        -- assumed, and nothing is refused once it is defined.
+        it "as a control, is refused while the function is assumed, and accepted once it is defined" $ do
+          let defined = Text.unlines
+                [ "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`the test` n MEANS n > 0"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`passes` n MEANS `the test` n"
+                , ""
+                , "@export Apply the test"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A BOOLEAN"
+                , "`apply it` n MEANS `passes` n"
+                ]
+          problems (reachedThrough "A FUNCTION FROM NUMBER TO BOOLEAN")
+            `shouldBe` Right [(Just 7, "apply it", Just "the test", "through passes")]
+          problems defined `shouldBe` Right []
+
+      -- The names of the ASSUMEs that a module publishes as inputs, in order.
+      let assumeNames m = List.sort [nameToText (getActual n) | MkAssume _ _ (MkAppForm _ n _ _) _ <- Map.elems (assumesFromModule m)]
+
+      -- An ASSUME written after a GIVEN, or with an argument in its name
+      -- (@GIVEN x IS A NUMBER@, @ASSUME f x IS A NUMBER@), is a function whose
+      -- type field holds the result. It is refused as an input exactly as an
+      -- ASSUME of function type is, and it is not published as an input.
+      describe "an ASSUME with inputs of its own" $ do
+        let withF =
+              [ "GIVEN x IS A NUMBER"
+              , "ASSUME f x IS A NUMBER"
+              , ""
+              ]
+            withH =
+              [ "GIVEN x IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "ASSUME h x"
+              , ""
+              ]
+            -- No argument is written in its head: the GIVEN above it gives it
+            -- its input (jl4/examples/ok/signatures.l4, `GIVEN x IS A BOOLEAN`,
+            -- `GIVETH A NUMBER`, `ASSUME h`), and the type checker fills in the
+            -- argument.
+            withBare =
+              [ "GIVEN x IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "ASSUME hbare"
+              , ""
+              ]
+            helperOf assumed =
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "helper n MEANS " <> assumed <> " n"
+              , ""
+              ]
+            exported name body =
+              [ "@export Export it"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , name <> " n MEANS " <> body
+              ]
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            defineIt name = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+
+        it "refuses one that the body reads, as it refuses an ASSUME of function type" $ do
+          let direct = Text.unlines (withF ++ exported "directF" "f n")
+              functionType = Text.unlines
+                ( [ "ASSUME g IS A FUNCTION FROM NUMBER TO NUMBER", "" ]
+                ++ exported "directG" "g n" )
+          problems direct `shouldBe` Right [(Just 4, "directF", Just "f", "a function")]
+          problems functionType `shouldBe` Right [(Just 3, "directG", Just "g", "a function")]
+          -- The rule applies the function already, so "apply the function inside
+          -- the rule" is no advice for an ASSUME: it is to be defined.
+          fmap (map prettyExportError) (exportProblems direct) `shouldBe` Right
+            [ [ "`directF` cannot be deployed, because its input `f` is a function."
+              , "Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+          fmap (map prettyExportError) (exportProblems functionType) `shouldBe` Right
+            [ [ "`directG` cannot be deployed, because its input `g` is a function."
+              , "Define `g` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems direct) `shouldBe` Right ["check/export-function-input"]
+          fmap (map exportErrorCode) (exportProblems functionType) `shouldBe` Right ["check/export-function-input"]
+
+        it "refuses one with its type in a GIVETH that the body reads" $ do
+          let src = Text.unlines (withH ++ exported "directH" "h n")
+          problems src `shouldBe` Right [(Just 5, "directH", Just "h", "a function")]
+
+        it "as a control, refuses one with a GIVEN above it and no argument written in its head, read directly and through a helper" $ do
+          let direct = Text.unlines (withBare ++ exported "directB" "hbare n")
+              viaHelper = Text.unlines (withBare ++ helperOf "hbare" ++ exported "viaB" "helper n")
+          problems direct `shouldBe` Right [(Just 5, "directB", Just "hbare", "a function")]
+          problems viaHelper `shouldBe` Right [(Just 9, "viaB", Just "hbare", "through helper")]
+          kindsOf (exportProblems viaHelper) `shouldBe` Right [Just AssumedFunction]
+
+        it "says to define it when a helper reads it" $ do
+          let src = Text.unlines (withF ++ helperOf "f" ++ exported "viaF" "helper n")
+          problems src `shouldBe` Right [(Just 8, "viaF", Just "f", "through helper")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          fmap (map prettyExportError) (exportProblems src) `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , defineIt "f"
+              ]
+            ]
+
+        it "says to define it when a helper reads one with its type in a GIVETH" $ do
+          let src = Text.unlines (withH ++ helperOf "h" ++ exported "viaH" "helper n")
+          problems src `shouldBe` Right [(Just 9, "viaH", Just "h", "through helper")]
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+
+        it "says to define it when an imported module declares it" $ do
+          let lib = Text.unlines withF
+              src = Text.unlines ("IMPORT lib" : "" : exported "imported" "f n")
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("lib", lib)]) src) `shouldBe` Right
+            [ [ "`imported` cannot be deployed, because it reads the ASSUME `f`, which an imported module declares."
+              , defineIt "f"
+              ]
+            ]
+
+        it "is not published as an input: only the ASSUMEs that are values are" $ do
+          let src = Text.unlines
+                ( [ "ASSUME rate IS A NUMBER", "", "ASSUME g IS A FUNCTION FROM NUMBER TO NUMBER", "" ]
+                ++ withF ++ withH )
+          fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["rate"]
+
+      -- "Pass it in as a GIVEN" is the advice only for an ASSUME that a GIVEN
+      -- of its type would accept: for any other, a GIVEN is refused with the
+      -- reason that its type has no shape, and the advice is to define it.
+      describe "an ASSUME whose type has no shape" $ do
+        let reachedThrough declares assumed callee =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> callee
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaX n MEANS helper n"
+                ]
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            advice what name = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is " <> what <> ". Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+            partiesAndActs = ["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping, pong"]
+
+        it "says what is wrong with a record that has a function in a field, and to define it" $ do
+          let src = reachedThrough
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                ]
+                "r IS AN R" "applyOne (r's g)"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `r` through `helper`."
+              , advice "of a record type `R` whose field `g` is a function" "r"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-assume-reached"]
+
+        it "says the same of an EVENT" $ do
+          let src = reachedThrough
+                (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
+                "e IS AN EVENT Party Act" "takesE e"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `e` through `helper`."
+              , advice "an EVENT" "e"
+              ]
+            ]
+
+        it "says the same of a DEONTIC" $ do
+          let src = reachedThrough
+                (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
+                "d IS A DEONTIC Party Act" "takesD d"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `d` through `helper`."
+              , advice "a DEONTIC, a contract rule" "d"
+              ]
+            ]
+
+        it "keeps the advice to pass in a record that a GIVEN would accept" $ do
+          let src = reachedThrough
+                [ "DECLARE P HAS age IS A NUMBER", "", "GIVEN q IS A P", "GIVETH A NUMBER", "ageOf q MEANS q's age" ]
+                "p IS A P" "ageOf p"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaX` cannot be deployed, because it reaches the ASSUME `p` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `p` in as a GIVEN."
+              ]
+            ]
+
+        -- The same ASSUMEs read by the body of the exported rule itself: the
+        -- first line is the refusal of a GIVEN of that type. The second is to
+        -- define the ASSUME, since an ASSUME is not passed in, whatever the
+        -- reason, except for a type that stands for any type (@TBD1@), for
+        -- which no definition gives a value of every type and the hint of the
+        -- type is given, as a GIVEN of it gets.
+        let readDirectly declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS " <> call
+                ]
+            define name = "Define `" <> name <> "` with a DECIDE or MEANS instead of assuming it."
+
+        it "says to define a record with a function in a field that the body reads itself" $ do
+          let src = readDirectly
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                ]
+                "r IS AN R" "applyOne (r's g)"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `r` is of a record type `R` whose field `g` is a function."
+              , define "r"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
+
+        it "says to define an EVENT that the body reads itself" $ do
+          let src = readDirectly
+                (partiesAndActs ++ ["", "GIVEN x IS AN EVENT Party Act", "GIVETH A NUMBER", "takesE x MEANS 1"])
+                "e IS AN EVENT Party Act" "takesE e"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `e` is an EVENT."
+              , define "e"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-event-type"]
+
+        it "says to define a DEONTIC that the body reads itself" $ do
+          let src = readDirectly
+                (partiesAndActs ++ ["", "GIVEN x IS A DEONTIC Party Act", "GIVETH A NUMBER", "takesD x MEANS 1"])
+                "d IS A DEONTIC Party Act" "takesD d"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
+              , define "d"
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-deontic-type"]
+
+        -- Defining the ASSUME is what makes the rule deployable, whenever its
+        -- result is not refused itself.
+        it "as a control, accepts the rule that reads a DEONTIC once the DEONTIC is defined" $ do
+          let src = Text.unlines $
+                partiesAndActs ++
+                [ ""
+                , "GIVETH A DEONTIC Party Act"
+                , "d MEANS PARTY alice MUST ping"
+                , ""
+                , "GIVEN x IS A DEONTIC Party Act"
+                , "GIVETH A NUMBER"
+                , "takesD x MEANS 1"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS takesD d"
+                ]
+          problems src `shouldBe` Right []
+
+        -- The line for the input says to define the ASSUME, which this series
+        -- changed (on main it is the hint for a DEONTIC, as the result's is); the
+        -- result's line is the hint for a DEONTIC, as it was. The example pins
+        -- the two together.
+        it "gives a rule that returns a DEONTIC it reads a line for its input and its own for its result" $ do
+          let src = Text.unlines $
+                partiesAndActs ++
+                [ ""
+                , "ASSUME d IS A DEONTIC Party Act"
+                , ""
+                , "@export Contract"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A DEONTIC Party Act"
+                , "c n MEANS d"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`c` cannot be deployed, because its input `d` is a DEONTIC, a contract rule."
+              , define "d"
+              ]
+            , [ "`c` cannot be deployed, because its result is a DEONTIC, a contract rule."
+              , "Contract rules cannot be deployed yet. Remove the @export; the rule still evaluates in the editor, with its #EVAL and #EVALTRACE."
+              ]
+            ]
+
+      -- The type of an ASSUME is the one after IS A or, with none, the one in
+      -- the GIVETH above it: the type checker reads the two as one. And a
+      -- GIVEN that is a type (@GIVEN a IS A TYPE@) quantifies the ASSUME and is
+      -- no input of it (jl4/examples/ok/tbd.l4).
+      describe "an ASSUME whose type is in a GIVETH" $ do
+        let functionAssume =
+              [ "GIVETH A FUNCTION FROM NUMBER TO NUMBER"
+              , "ASSUME g"
+              , ""
+              ]
+            helperReading name =
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "helperG n MEANS " <> name <> " n"
+              , ""
+              ]
+            exportOf name body =
+              [ "@export Export it"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , name <> " n MEANS " <> body
+              ]
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+
+        it "is refused as an input of function type when the body reads it, and to be defined" $ do
+          let src = Text.unlines (functionAssume ++ exportOf "readsG" "g n")
+          problems src `shouldBe` Right [(Just 4, "readsG", Just "g", "a function")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsG` cannot be deployed, because its input `g` is a function."
+              , "Define `g` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "says to define it, and not to pass it in as a GIVEN, when a helper reads it" $ do
+          let src = Text.unlines (functionAssume ++ helperReading "g" ++ exportOf "viaG" "helperG n")
+          problems src `shouldBe` Right [(Just 8, "viaG", Just "g", "through helperG")]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaG` cannot be deployed, because it reaches the ASSUME `g` through `helperG`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `g` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "gives the reason, and says to define it, for a record with a function in a field" $ do
+          let src = Text.unlines
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER"
+                , "GIVETH A NUMBER"
+                , "applyOne h MEANS h 1"
+                , ""
+                , "GIVETH AN R"
+                , "ASSUME r"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperR n MEANS applyOne (r's g)"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaR n MEANS helperR n"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaR` cannot be deployed, because it reaches the ASSUME `r` through `helperR`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `r` as an input, because it is of a record type `R` whose field `g` is a function. Define `r` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        let valueGiveth =
+              [ "GIVETH A NUMBER"
+              , "ASSUME rate"
+              , ""
+              ]
+
+        it "is published as an input of that type" $ do
+          let direct = Text.unlines (valueGiveth ++ exportOf "readsRate" "n PLUS rate")
+          fmap (lookup "rate") (inputShapes direct) `shouldBe` Right (Just (Right JNumber))
+
+        -- These two hold whether the type is read from the GIVETH or not: a
+        -- value is accepted when read directly and told to be passed in when a
+        -- helper reads it.
+        it "as a control, is accepted when read directly" $ do
+          problems (Text.unlines (valueGiveth ++ exportOf "readsRate" "n PLUS rate")) `shouldBe` Right []
+
+        it "as a control, keeps the advice to pass it in when a helper reads it" $ do
+          let viaHelper = Text.unlines (valueGiveth ++ helperReading "rate" ++ exportOf "viaRate" "helperG n")
+          wordsOf viaHelper `shouldBe` Right
+            [ [ "`viaRate` cannot be deployed, because it reaches the ASSUME `rate` through `helperG`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `rate` in as a GIVEN."
+              ]
+            ]
+
+      -- An ASSUME whose whole type is a type variable that it quantifies itself
+      -- stands for a value of any type, as the prelude's TBD did before it was
+      -- a REFUSE. No input has every type, so it is not told to be passed in or
+      -- to be given a type: it is a placeholder, and is told to be a REFUSE.
+      describe "an ASSUME that stands for a value of any type" $ do
+        let tbd1 =
+              [ "GIVEN a IS A TYPE"
+              , "GIVETH a"
+              , "ASSUME TBD1"
+              ]
+            tbd2 =
+              [ "GIVEN a IS A TYPE"
+              , "ASSUME TBD2 IS AN a"
+              ]
+            readsIt name tbd =
+              Text.unlines (tbd ++
+                [ ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "reads n MEANS " <> name
+                ])
+            viaHelper name tbd =
+              Text.unlines (tbd ++
+                [ ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperT n MEANS " <> name
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helperT n"
+                ])
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            placeholder name = "`" <> name <> "` stands for a value of any type, so it is a placeholder and not an input. Define `" <> name <> "` with REFUSE instead of assuming it."
+            supply = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; "
+
+        it "is told to be a REFUSE when the exported rule reads it, whether the type is in a GIVETH or after IS A" $ do
+          let refusal name =
+                [ [ "`reads` cannot be deployed, because its input `" <> name <> "` is of the type `a`."
+                  , placeholder name
+                  ]
+                ]
+          wordsOf (readsIt "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
+          wordsOf (readsIt "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+          fmap (map exportErrorCode) (exportProblems (readsIt "TBD1" tbd1)) `shouldBe` Right ["check/export-unsupported-type"]
+          fmap (map exportErrorCode) (exportProblems (readsIt "TBD2" tbd2)) `shouldBe` Right ["check/export-unsupported-type"]
+
+        it "is told to be a REFUSE when a helper reads it" $ do
+          let refusal name =
+                [ [ "`via` cannot be deployed, because it reaches the ASSUME `" <> name <> "` through `helperT`."
+                  , supply <> placeholder name
+                  ]
+                ]
+          wordsOf (viaHelper "TBD1" tbd1) `shouldBe` Right (refusal "TBD1")
+          wordsOf (viaHelper "TBD2" tbd2) `shouldBe` Right (refusal "TBD2")
+          kindsOf (exportProblems (viaHelper "TBD1" tbd1)) `shouldBe` Right [Just AssumedPlaceholder]
+
+        it "is told to be a REFUSE when it holds for all types" $ do
+          let src = Text.unlines
+                [ "ASSUME anything IS FOR ALL a AN a"
+                , ""
+                , "@export Read"
+                , "GIVETH A NUMBER"
+                , "`read it` MEANS 1 + anything"
+                ]
+          fmap (map (drop 1 . prettyExportError)) (exportProblems src) `shouldBe` Right [[placeholder "anything"]]
+
+        -- A project that has its own copy of a prelude from before TBD was a
+        -- REFUSE imports this TBD. The module here is not called prelude,
+        -- because the prelude that comes with L4 is found before a module of
+        -- the VFS with that name; what the check sees is the same.
+        it "is told to be a REFUSE when it is the TBD of an older prelude, read directly or through a helper" $ do
+          let oldPrelude = Text.unlines
+                [ "-- polymorphic placeholder"
+                , "GIVEN"
+                , "  a IS A TYPE"
+                , "GIVETH AN a"
+                , "ASSUME TBD"
+                ]
+              src = Text.unlines
+                [ "IMPORT oldprelude"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+                , ""
+                , "@export Draft"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft` n MEANS `pending` n"
+                , ""
+                , "@export Draft it directly"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`draft it directly` n MEANS IF n > 0 THEN n ELSE TBD"
+                ]
+          fmap (map prettyExportError) (exportProblemsIn (vfsFromList [("oldprelude", oldPrelude)]) src) `shouldBe` Right
+            [ [ "`draft` cannot be deployed, because it reaches the ASSUME `TBD` through `pending`."
+              , supply <> placeholder "TBD"
+              ]
+            , [ "`draft it directly` cannot be deployed, because it reads the ASSUME `TBD`, which an imported module declares."
+              , supply <> placeholder "TBD"
+              ]
+            ]
+
+        it "as a control, is not a placeholder when its type only mentions the variable" $ do
+          let src = Text.unlines
+                [ "GIVEN a IS A TYPE"
+                , "ASSUME xs IS A LIST OF a"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helperT n MEANS"
+                , "  CONSIDER xs"
+                , "  WHEN EMPTY THEN n"
+                , "  WHEN y FOLLOWED BY ys THEN 0"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helperT n"
+                ]
+          wordsOf src `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `xs` through `helperT`."
+              , supply <> "it cannot take `xs` as an input, because it is a list whose elements are each of the type `a`. Give `xs` a type that can be sent, and pass it in as a GIVEN."
+              ]
+            ]
+
+        it "is not left out of the inputs as a function is" $ do
+          let src = Text.unlines (tbd1 ++ [""] ++ tbd2)
+          fmap (assumeNames . (.tcdModule)) (checkWithImports emptyVFS src) `shouldBe` Right ["TBD1", "TBD2"]
+
+      -- No value can be written of a type that is itself assumed
+      -- (@ASSUME Colour IS A TYPE@, @ASSUME T x IS A TYPE@), so an ASSUME of
+      -- one cannot be defined either, and defining the next ASSUME that an
+      -- attempt needs only moves the refusal on. It is advised as an ASSUME
+      -- that stands for any type is: read directly, the hint of its type;
+      -- through another rule, to give it a type that can be sent.
+      describe "an ASSUME of an assumed type" $ do
+        let readsAssumed declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "direct n MEANS " <> call
+                ]
+            viaHelper declares assumed call =
+              Text.unlines $
+                declares ++
+                [ ""
+                , "ASSUME " <> assumed
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> call
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "via n MEANS helper n"
+                ]
+            colour =
+              [ "ASSUME Colour IS A TYPE"
+              , ""
+              , "GIVEN x IS A Colour"
+              , "GIVETH A NUMBER"
+              , "score x MEANS 1"
+              ]
+            constructor =
+              [ "GIVEN x IS A TYPE"
+              , "ASSUME T x IS A TYPE"
+              , ""
+              , "GIVEN y IS A T OF NUMBER"
+              , "GIVETH A NUMBER"
+              , "use y MEANS 1"
+              ]
+            unknownTypeHint = "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+            -- A record with a field of an assumed type and a field of function
+            -- type, in either order: the first reason is a different one in
+            -- each, and the ASSUME is abstract in both.
+            records =
+              [ "ASSUME Colour IS A TYPE"
+              , ""
+              , "DECLARE FC HAS f IS A FUNCTION FROM NUMBER TO NUMBER"
+              , "               col IS A Colour"
+              , "DECLARE CF HAS col IS A Colour"
+              , "               f IS A FUNCTION FROM NUMBER TO NUMBER"
+              , ""
+              , "GIVEN x IS AN FC"
+              , "GIVETH A NUMBER"
+              , "useFC x MEANS 1"
+              , "GIVEN x IS A CF"
+              , "GIVETH A NUMBER"
+              , "useCF x MEANS 1"
+              ]
+            giveItBecause name why = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is " <> why <> ". Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+            giveIt name what = "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `" <> name <> "` as an input, because it is of the type `" <> what <> "`. Give `" <> name <> "` a type that can be sent, and pass it in as a GIVEN."
+
+        it "gets the hint of its type when the body reads it, for an assumed type" $ do
+          let src = readsAssumed colour "c IS A Colour" "n + score c"
+          wordsOf src `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `c` is of the type `Colour`."
+              , unknownTypeHint
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-unsupported-type"]
+
+        it "is told to give it a type that can be sent when a helper reads it, for an assumed type" $ do
+          wordsOf (viaHelper colour "c IS A Colour" "n + score c") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `c` through `helper`."
+              , giveIt "c" "Colour"
+              ]
+            ]
+
+        it "is abstract when a field of its record has an assumed type, whichever field has no shape first (the body reads it)" $ do
+          wordsOf (readsAssumed records "fc IS AN FC" "n + useFC fc") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `fc` is of a record type `FC` whose field `f` is a function."
+              , unknownTypeHint
+              ]
+            ]
+          wordsOf (readsAssumed records "cf IS A CF" "n + useCF cf") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `cf` is of a record type `CF` whose field `col` is of the type `Colour`."
+              , unknownTypeHint
+              ]
+            ]
+
+        it "is abstract when a field of its record has an assumed type, whichever field has no shape first (a helper reads it)" $ do
+          wordsOf (viaHelper records "fc IS AN FC" "n + useFC fc") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `fc` through `helper`."
+              , giveItBecause "fc" "of a record type `FC` whose field `f` is a function"
+              ]
+            ]
+          wordsOf (viaHelper records "cf IS A CF" "n + useCF cf") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `cf` through `helper`."
+              , giveItBecause "cf" "of a record type `CF` whose field `col` is of the type `Colour`"
+              ]
+            ]
+
+        it "is abstract when an assumed type constructor is given a function type, read by the body or a helper" $ do
+          let decls =
+                [ "GIVEN x IS A TYPE"
+                , "ASSUME T x IS A TYPE"
+                , ""
+                , "GIVEN y IS A T OF (FUNCTION FROM NUMBER TO NUMBER)"
+                , "GIVETH A NUMBER"
+                , "use y MEANS 1"
+                ]
+          wordsOf (readsAssumed decls "g IS A T OF (FUNCTION FROM NUMBER TO NUMBER)" "n + use g") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `g` is of the type `T`."
+              , unknownTypeHint
+              ]
+            ]
+          wordsOf (viaHelper decls "g IS A T OF (FUNCTION FROM NUMBER TO NUMBER)" "n + use g") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `g` through `helper`."
+              , giveIt "g" "T"
+              ]
+            ]
+
+        it "gets the hint of its type when the body reads it, for an assumed type constructor" $ do
+          wordsOf (readsAssumed constructor "g IS A T OF NUMBER" "n + use g") `shouldBe` Right
+            [ [ "`direct` cannot be deployed, because its input `g` is of the type `T`."
+              , unknownTypeHint
+              ]
+            ]
+
+        it "is told to give it a type that can be sent when a helper reads it, for an assumed type constructor" $ do
+          wordsOf (viaHelper constructor "g IS A T OF NUMBER" "n + use g") `shouldBe` Right
+            [ [ "`via` cannot be deployed, because it reaches the ASSUME `g` through `helper`."
+              , giveIt "g" "T"
+              ]
+            ]
+
+      -- An ASSUME written with neither IS A nor a GIVETH has no type to read.
+      -- The type checker infers one from how the file uses it, and the advice
+      -- for an ASSUME that an export reaches goes by that type. What is
+      -- published for one that an export reads itself is not decided.
+      describe "an ASSUME written with no type" $ do
+        let reachedThroughWith declares body =
+              Text.unlines $
+                declares ++
+                [ "ASSUME f"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "helper n MEANS " <> body
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "viaF n MEANS helper n"
+                ]
+            reachedThrough = reachedThroughWith []
+            kindsOf = fmap (map (\case ExportAssumeReached _ _ _ _ k -> Just k; _ -> Nothing))
+            wordsOf src = fmap (map prettyExportError) (exportProblems src)
+
+        it "is told to define it, when the checker infers a function and a helper applies it" $ do
+          let src = reachedThrough "f n"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedFunction]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it does not take a function as an input. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        -- The type that the checker infers is used for the advice when it is
+        -- worked out. When it is not, as for a name that is only compared with
+        -- itself, the advice is that of a value.
+        it "is told to pass it in, when the checker cannot work out its type" $ do
+          let src = reachedThrough "IF f EQUALS f THEN 1 ELSE 0"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedValue]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `f` in as a GIVEN."
+              ]
+            ]
+
+        -- A type that is worked out is read for the advice, whatever it is: a
+        -- GIVEN of it is refused for an EVENT or a DEONTIC too, so "pass it in"
+        -- would be refused, and defining the ASSUME is what works.
+        it "is told to define it, when the checker infers a DEONTIC" $ do
+          let src = reachedThroughWith
+                [ "DECLARE Party IS ONE OF alice, bob"
+                , "DECLARE Act IS ONE OF ping, pong"
+                , ""
+                , "GIVEN x IS A DEONTIC Party Act"
+                , "GIVETH A NUMBER"
+                , "takesD x MEANS 1"
+                , ""
+                ]
+                "takesD f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is a DEONTIC, a contract rule. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "is told to define it, when the checker infers a record whose first field with no shape is an EVENT" $ do
+          let src = reachedThroughWith
+                [ "DECLARE Party IS ONE OF alice, bob"
+                , "DECLARE Act IS ONE OF ping, pong"
+                , "DECLARE R HAS e IS AN EVENT Party Act"
+                , "              g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN x IS AN R"
+                , "GIVETH A NUMBER"
+                , "takesR x MEANS 1"
+                , ""
+                ]
+                "takesR f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is of a record type `R` whose field `e` is an EVENT. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        it "as a control, is told to define it, when the checker infers a record with a function in a field" $ do
+          let src = reachedThroughWith
+                [ "DECLARE R HAS g IS A FUNCTION FROM NUMBER TO NUMBER"
+                , ""
+                , "GIVEN x IS AN R"
+                , "GIVETH A NUMBER"
+                , "takesR x MEANS 1"
+                , ""
+                ]
+                "takesR f"
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it; it cannot take `f` as an input, because it is of a record type `R` whose field `g` is a function. Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+
+        -- Read by the exported rule itself, it would be published as a required
+        -- input with no type, and what a request gives for it would not be bound,
+        -- so the rule could not answer wherever it reads it.
+        let readDirectly body =
+              Text.unlines
+                [ "ASSUME f"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "readsF n MEANS " <> body
+                ]
+
+        it "is refused when the exported rule reads it, and told to write its type" $ do
+          let src = readDirectly "n PLUS f"
+          problems src `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsF` cannot be deployed, because it reads the ASSUME `f`, which has no written type."
+              , "A request has to supply it, and nothing says what kind of value to send. Write its type after IS A: ASSUME `f` IS A <type>."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-assume-untyped-input"]
+
+        it "is refused when the exported rule reads it, also when the checker cannot work out its type" $ do
+          problems (readDirectly "IF f EQUALS f THEN 1 ELSE 0") `shouldBe` Right [(Just 3, "readsF", Just "f", "an ASSUME with no written type")]
+
+        it "is refused as an input of function type, and told to define it, when the exported rule applies it" $ do
+          let src = readDirectly "f n"
+          problems src `shouldBe` Right [(Just 3, "readsF", Just "f", "a function")]
+          wordsOf src `shouldBe` Right
+            [ [ "`readsF` cannot be deployed, because its input `f` is a function."
+              , "Define `f` with a DECIDE or MEANS instead of assuming it."
+              ]
+            ]
+          fmap (map exportErrorCode) (exportProblems src) `shouldBe` Right ["check/export-function-input"]
+
+        it "as a control, is accepted once its type is written" $ do
+          let src = Text.unlines
+                [ "ASSUME f IS A NUMBER"
+                , ""
+                , "@export Export it"
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "readsF n MEANS n PLUS f"
+                ]
+          problems src `shouldBe` Right []
+
+        it "as a control, is told to pass it in, when the checker infers a number" $ do
+          let src = reachedThrough "n PLUS f"
+          kindsOf (exportProblems src) `shouldBe` Right [Just AssumedValue]
+          wordsOf src `shouldBe` Right
+            [ [ "`viaF` cannot be deployed, because it reaches the ASSUME `f` through `helper`."
+              , "An @export supplies an ASSUME only from its own file, and only where its own body reads it. Pass `f` in as a GIVEN."
+              ]
+            ]
 
     describe "which types have a shape" $ do
       it "accepts a record, an enumeration, a LIST OF, a MAYBE OF and a DATE" $ do

@@ -282,6 +282,12 @@ restoreMixfixPatterns reg m0 =
   -- whose printed form checked fine in place and failed to re-parse standing
   -- alone.
   --
+  -- That was measured when the parser read the words of mixfix rules from a
+  -- hint registry. Since main's phrase reader was merged (#1141), a phrase
+  -- parses wherever it is and the type checker reads it by the rules in scope
+  -- ('L4.TypeCheck.Phrase'), so whether this restriction is still needed has
+  -- not been measured again.
+  --
   -- #967's collisions are all within one module, so nothing is lost. A
   -- cross-module head-keyword collision would still mis-resolve; that needs
   -- the imports to be in scope for whatever re-reads the output, and is a
@@ -1139,6 +1145,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App        _ n es -> printSourceName n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    Phrase     _ es -> hsep (fmap parensIfNeeded es)
     -- A named argument the checker ADDED from a TYPICALLY default
     -- ('DefaultFill') is not part of what the author wrote, and printing it
     -- would turn the default into an explicit value: the module re-checked from
@@ -1305,7 +1312,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- A BREACH with neither BY nor BECAUSE is a single keyword, i.e. an atom.
     Breach _ Nothing Nothing -> printWithLayout e
     -- REFUSE and its literal read back as one operand wherever the parser
-    -- takes an expression ('L4.Parser.baseExpr'), so they need no brackets.
+    -- takes an expression ('L4.Parser.block'), so they need no brackets.
     -- The left of 's takes an atom instead; the 'Proj' arm brackets it there.
     Refuse{} -> printWithLayout e
     -- THE JOIN \/ THE DEADLINE \/ THE ARMING: two words, one atom, admitted
@@ -1386,6 +1393,7 @@ parensIfOpenTailed e
       App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
       AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
       Update{}      -> True  -- `alice BUT WITH a IS 1` — open field list
+      Phrase{}      -> True  -- items in a row, as parsed: unbracketed, a base would be only its last
       Concat{}      -> True  -- comma list
       List{}        -> True  -- comma list
       Consider{}    -> True  -- open branch list

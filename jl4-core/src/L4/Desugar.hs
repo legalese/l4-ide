@@ -107,6 +107,7 @@ carameliseExprWithContext nd ctx = nd.readNode >>> \ case
   App        ann n es  -> App ann n (fmap (carameliseExprWithContext nd InertCtxNone) es)
   AppNamed   ann n nes morder -> AppNamed ann n (fmap (caramliseNamedExpr nd) nes) morder
   Update     ann e nes target -> Update ann (carameliseExprWithContext nd InertCtxNone e) (fmap (caramliseNamedExpr nd) nes) target
+  Phrase     ann es    -> Phrase ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext nd InertCtxNone b) (carameliseExprWithContext nd InertCtxNone t) (carameliseExprWithContext nd InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext nd InertCtxNone a) (carameliseExprWithContext nd InertCtxNone b)) es) (carameliseExprWithContext nd InertCtxNone e)
   Regulative ann o -> Regulative ann ((carameliseDeonton nd) o)
@@ -821,6 +822,15 @@ openFields table shadowed (MkModule mAnn uri sect) =
     -- an expression, so an opened field can be an update base.
     Update ann e nes target ->
       (\ e' nes' -> Update ann e' nes' target) <$> go frames e <*> traverse (goNamed frames) nes
+    -- A phrase, as parsed: which of its names are words of rules, and which
+    -- is a function applied to the items after it, the checker decides
+    -- ('L4.TypeCheck.Phrase'). Every item is walked, so a bare opened field
+    -- name in a phrase is the field, bound nearer than any rule a word of
+    -- which it is spelled like: main's rule for computed fields (847c6ebe3,
+    -- the 'Phrase' case of its @rewriteFieldRefs@), which R5 replaced. An
+    -- opened field name written as the head of an application in a phrase is
+    -- therefore opened too, where an applied head in an 'App' is not.
+    Phrase ann es -> Phrase ann <$> traverse (go frames) es
     -- Leaf nodes and everything else: unchanged
     Lit {} -> pure expr
     Fetch ann e         -> Fetch ann <$> go frames e

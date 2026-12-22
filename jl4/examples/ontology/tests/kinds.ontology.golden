@@ -1,0 +1,397 @@
+{
+    "actors": [
+        {
+            "actors": [
+                {
+                    "case": null,
+                    "clauses": [
+                        {
+                            "due": "30",
+                            "event": "c1",
+                            "eventName": "pay rent",
+                            "eventType": "t4",
+                            "line": 26,
+                            "modal": "MAY",
+                            "module": "kinds.l4",
+                            "rule": "rent is paid"
+                        },
+                        {
+                            "due": "5",
+                            "event": "c2",
+                            "eventName": "return the keys",
+                            "eventType": "t4",
+                            "line": 30,
+                            "modal": "SHANT",
+                            "module": "kinds.l4",
+                            "rule": "rent is paid"
+                        }
+                    ],
+                    "fields": [],
+                    "name": "tenant"
+                }
+            ],
+            "type": "t3"
+        }
+    ],
+    "modules": [
+        {
+            "label": "kinds.l4",
+            "role": "root",
+            "uri": "kinds.l4"
+        },
+        {
+            "label": "prelude",
+            "role": "library",
+            "uri": "prelude.l4"
+        }
+    ],
+    "types": [
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [],
+            "id": "t1",
+            "kind": "synonym",
+            "line": 7,
+            "module": "kinds.l4",
+            "name": "Age",
+            "params": [],
+            "synonym": {
+                "many": false,
+                "optional": false,
+                "pieces": [
+                    {
+                        "kind": "type",
+                        "text": "NUMBER"
+                    }
+                ]
+            }
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 10,
+                    "name": "the contents",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "a"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t2",
+            "kind": "record",
+            "line": 9,
+            "module": "kinds.l4",
+            "name": "Box",
+            "params": [
+                "a"
+            ],
+            "synonym": null
+        },
+        {
+            "actors": true,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 13,
+                    "name": "the name",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 14,
+                    "name": "the age",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "ref": "t1",
+                                "text": "Age"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 15,
+                    "name": "the payment dates",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 16,
+                    "name": "the guarantor",
+                    "type": {
+                        "many": false,
+                        "optional": true,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "MAYBE"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "ref": "t3",
+                                "text": "Tenant"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 17,
+                    "name": "the deposit",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "ref": "t5",
+                                "text": "PAIR"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ", "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t3",
+            "kind": "record",
+            "line": 12,
+            "module": "kinds.l4",
+            "name": "Tenant",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [
+                {
+                    "fields": [],
+                    "id": "c1",
+                    "line": 20,
+                    "name": "pay rent"
+                },
+                {
+                    "fields": [],
+                    "id": "c2",
+                    "line": 21,
+                    "name": "return the keys"
+                }
+            ],
+            "events": true,
+            "fields": [],
+            "id": "t4",
+            "kind": "enum",
+            "line": 19,
+            "module": "kinds.l4",
+            "name": "Tenancy Action",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 598,
+                    "name": "fst",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "a"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 599,
+                    "name": "snd",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "b"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t5",
+            "kind": "record",
+            "line": 597,
+            "module": "prelude.l4",
+            "name": "PAIR",
+            "params": [
+                "a",
+                "b"
+            ],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 829,
+                    "name": "contents",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "ref": "t5",
+                                "text": "PAIR"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "k"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ", "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "v"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t6",
+            "kind": "record",
+            "line": 825,
+            "module": "prelude.l4",
+            "name": "Dictionary",
+            "params": [
+                "k",
+                "v"
+            ],
+            "synonym": null
+        }
+    ]
+}

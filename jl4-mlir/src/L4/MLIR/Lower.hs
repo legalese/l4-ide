@@ -2230,6 +2230,8 @@ lowerExprCases expr expectedTy = case expr of
   -- number to emit
   Lifecycle _ p -> markUnsupported (lifecyclePointWords p <> " (a lifecycle value) is not supported by the WASM backend")
   Event{}      -> markUnsupported "EVENT construct not supported by the WASM backend"
+  -- A checked tree has no phrase: the checker read each into its calls.
+  Phrase{}     -> markUnsupported "a phrase the type checker did not read"
   Fetch{}      -> markUnsupported "FETCH (IO) not supported by the WASM backend"
   Post{}       -> markUnsupported "POST (IO) not supported by the WASM backend"
   Env{}        -> markUnsupported "ENV not supported by the WASM backend"
@@ -3369,6 +3371,7 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
         in Set.union (go newBound b) localFrees
       Percent _ a   -> go bound a
       List _ xs     -> Set.unions (map (go bound) xs)
+      Phrase _ xs   -> Set.unions (map (go bound) xs)
       Concat _ xs   -> Set.unions (map (go bound) xs)
       AsString _ a  -> go bound a
       Lam _ (MkGivenSig _ lamParams) b ->

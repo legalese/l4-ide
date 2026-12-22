@@ -64,11 +64,15 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `check/ambiguous-identifier`                | Several definitions fit this name, and none can be chosen.                               |
 | `check/ambiguous-operator`                  | Several types fit this operator, and none can be chosen.                                 |
+| `check/ambiguous-phrase`                    | Items written in a row read as calls in more than one way.                               |
 | `check/ambiguous-type`                      | Several types have this name, and none can be chosen.                                    |
+| `check/clause-in-mixfix-form`               | A clause is written the way a mixfix rule in scope is written.                           |
 | `check/clause-pattern-count`                | Clauses have another number of patterns than the GIVEN has inputs.                       |
 | `check/cyclic-computed-fields`              | Computed fields depend on each other in a ring.                                          |
 | `check/cyclic-type-synonyms`                | Type synonyms refer to each other in a ring.                                             |
+| `check/definition-in-mixfix-form`           | A definition is written like a mixfix rule, with a stray input.                          |
 | `check/duplicate-name`                      | A name occurs twice where names must be distinct.                                        |
+| `check/export-assume-reached`               | An `@export` reaches an ASSUME through another rule or an import.                        |
 | `check/export-clauses-without-given`        | An `@export` of clauses with no GIVEN.                                                   |
 | `check/export-deontic-type`                 | An `@export` takes a DEONTIC, or returns one inside another type.                        |
 | `check/export-event-type`                   | An `@export` takes or returns an EVENT.                                                  |
@@ -78,7 +82,6 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/internal-error`                      | A bug in the checker.                                                                    |
 | `check/invalid-type-parameter`              | A parameter of a type declaration is not of type TYPE.                                   |
 | `check/missing-named-arguments`             | A call with named arguments leaves some out.                                             |
-| `check/mixfix-mismatch`                     | An expression does not match the mixfix form of a rule.                                  |
 | `check/name-not-in-definition`              | A name in the signature is not in the definition.                                        |
 | `check/name-not-in-signature`               | A name in the definition is not in the signature.                                        |
 | `check/not-a-function`                      | Something that is not a function is applied to arguments.                                |
@@ -87,6 +90,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/type-mismatch`                       | A value has another type than the place it is in requires.                               |
 | `check/type-synonym-chain-too-long`         | A chain of type synonyms is too long to follow.                                          |
 | `check/unknown-identifier`                  | Nothing in scope defines this name.                                                      |
+| `check/unreadable-phrase`                   | Items written in a row read as no call of the rules they name.                           |
 | `check/wrong-argument-count`                | A function is applied to the wrong number of arguments.                                  |
 | `check/wrong-type-argument-count`           | A type is applied to the wrong number of arguments.                                      |
 | `check/absolute-edge-anchored`              | AFTER a DATE given an OF anchor.                                                         |

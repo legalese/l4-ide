@@ -144,8 +144,8 @@ describe('LadderModel: a case the CONSIDER has no branch for', () => {
   const lamp = (m: LadderModel) =>
     lampOf(m.shownVerdict, m.questionsLeft, m.declined, m.stopsAt)
 
-  it('says evaluation stops there, as the Wizard does', async () => {
-    // the Wizard hands over every case it names as FALSE
+  it('says evaluation stops there, as the Interview does', async () => {
+    // the Interview hands over every case it names as FALSE
     const m = await leftOut([
       ['atom-20', 'FalseV'],
       ['atom-21', 'FalseV'],

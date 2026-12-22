@@ -63,9 +63,9 @@ import Control.Applicative ((<|>))
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
-import L4.Lexer (PError(..), PosToken, execLexer)
+import L4.Lexer (PError(..))
 import L4.Syntax
-import L4.Parser (buildMixfixHintRegistry, execProgramParserForMixfixHints, execProgramParserForTokensWithHints)
+import L4.Parser (execProgramParser)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (doCheckProgramWithDependencies, initialCheckState, initialCheckEnv, applyFinalSubstitution)
 import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap, SectionPaths, UntypedAssumeReaders)
@@ -214,25 +214,21 @@ resolveImports lookupModule inProgress resolved (modName : rest)
           let uri = moduleNameToProjectUri modName
           
           -- Parse the module
-          case firstParse uri source of
+          case execProgramParser uri source of
             Left parseErrors ->
               pure $ Left $ ParseError modName $ map (.message) (toList parseErrors)
             
-            Right parsedFirst@(_, firstModule) -> do
+            Right (parsed, _warnings) -> do
               -- Extract and resolve transitive imports first
               -- Add this module to inProgress while resolving its imports
-              let transitiveImports = extractImportNames firstModule
+              let transitiveImports = extractImportNames parsed
                   newInProgress = Set.insert modName inProgress
               
               transitiveResult <- resolveImports lookupModule newInProgress resolved transitiveImports
               
               case transitiveResult of
                 Left err -> pure $ Left err
-                Right transitiveResolved ->
-                  case parseWithImportedForms transitiveResolved uri source parsedFirst of
-                    Left parseErrors ->
-                      pure $ Left $ ParseError modName $ map (.message) (toList parseErrors)
-                    Right (parsed, _warnings) -> do
+                Right transitiveResolved -> do
                       -- Type-check this module with its dependencies
                       let (depState, depEnv) = combineResolvedImports uri transitiveResolved
                           updatedParsed = updateModuleImports transitiveResolved parsed
@@ -381,14 +377,14 @@ typecheckWithDependenciesKnowingLocated
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
 typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri source = do
   -- Parse the main module
-  case firstParse uri source of
+  case execProgramParser uri source of
     Left parseErrors ->
       pure $ Left (Nothing, map (.message) (toList parseErrors))
     
-    Right parsedFirst@(_, firstModule) -> do
+    Right (parsed, annotationWarnings) -> do
       -- Extract and resolve imports
-      let importNames = extractImportNames firstModule
-          importRanges = foldTopDecls importRange firstModule
+      let importNames = extractImportNames parsed
+          importRanges = foldTopDecls importRange parsed
           importRange = \case
             Import _ (MkImport a n _) -> [(rawNameToText (rawName n), rangeOf a)]
             _ -> []
@@ -417,11 +413,7 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
         Left (CyclicImport cycleModules) ->
           pure $ Left (rangeOfImportOf cycleModules, ["Cyclic import detected: " <> Text.intercalate " -> " cycleModules])
         
-        Right resolvedImports ->
-          case parseWithImportedForms resolvedImports uri source parsedFirst of
-            Left parseErrors ->
-              pure $ Left (Nothing, map (.message) (toList parseErrors))
-            Right (parsed, annotationWarnings) -> do
+        Right resolvedImports -> do
               -- Combine environments from imports
               let (initState, initEnv) = combineResolvedImports uri resolvedImports
                   updatedParsed = updateModuleImports resolvedImports parsed
@@ -460,25 +452,6 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
 -- ----------------------------------------------------------------------------
 -- Internal Helpers
 -- ----------------------------------------------------------------------------
-
--- | A module's first parse, which its imports and its rules' forms are read
--- from before the parser knows any forms ('execProgramParserForMixfixHints'),
--- and the module's tokens.
-firstParse :: NormalizedUri -> Text -> Either (NonEmpty PError) ([PosToken], Module Name)
-firstParse uri source = do
-  ts <- execLexer uri source
-  (ts,) <$> execProgramParserForMixfixHints uri source ts
-
--- | A module parsed with the forms of its own rules and of the rules of every
--- module it imports, as the language server parses it (its
--- @GetMixfixRegistry@ rule). A call to an imported rule then parses here as it
--- does there: a parser that knows some forms takes only their words as
--- keywords, so without the imported ones it would not.
-parseWithImportedForms :: [ResolvedImport] -> NormalizedUri -> Text -> ([PosToken], Module Name) -> Either (NonEmpty PError) (Module Name, [Resolve.Warning])
-parseWithImportedForms imports uri source (ts, firstModule) =
-  execProgramParserForTokensWithHints hints uri source ts
-  where
-    hints = buildMixfixHintRegistry firstModule <> foldMap (buildMixfixHintRegistry . (.riParsed)) imports
 
 -- | Combine resolved imports into initial CheckState and CheckEnv.
 combineResolvedImports :: NormalizedUri -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)

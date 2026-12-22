@@ -87,7 +87,7 @@ hasSkippedVariantCode d = do
 
 spec :: Spec
 spec = describe "a file passed over because of its capitals, in the editor (#1080)" $ do
-  -- Design probe P12.
+  -- A file passed over for its capitals beside the IMPORT.
   it "is a Warning on the IMPORT line, with the log line's text" $ do
     ds <- diagnosticsOf "p12"
       [ ("Math.l4", "DECIDE siblingMarker IS 11\n")
@@ -104,8 +104,9 @@ spec = describe "a file passed over because of its capitals, in the editor (#108
         hasSkippedVariantCode d
       other -> expectationFailure ("expected exactly one warning, got " <> show (map (._message) other))
 
-  -- The file passed over is the importing file itself, so the editor's copy
-  -- says what is true and offers no fix that would make the file import itself.
+  -- The file passed over is
+  -- the importing file itself, so the editor's copy says what is true and
+  -- offers no fix that would make the file import itself.
   it "says so when the file passed over is the importing file itself" $ do
     ds <- diagnosticsOfFile "self" "Math.l4" [("Math.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")]
     case warnings ds of
@@ -124,7 +125,7 @@ spec = describe "a file passed over because of its capitals, in the editor (#108
     ds <- diagnosticsOf "control" [("main.l4", "IMPORT math\n#EVAL 1 PLUS 1\n")]
     map (._message) (warnings ds) `shouldBe` []
 
-  -- Review finding B: the standard library's own IMPORT is not the user's.
+  -- The standard library's own IMPORT is not the user's.
   it "is absent for an IMPORT written inside the standard library" $ do
     ds <- diagnosticsOf "stdlib-import"
       [ ("Jurisdiction.l4", "DECIDE userMarker IS 1\n")

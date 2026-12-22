@@ -1995,6 +1995,8 @@ lowerNode env cx = \case
     | all (>= 0) order, sort order == [0 .. length nargs - 1] ->
         lowerApp env cx r [ e | (_, MkNamedExpr _ _ e) <- sortOn fst (zip order nargs) ]
   AppNamed _ r _ _ -> refuse ("out of fragment: a named application of `" <> nameOf r <> "` that supplies a section GIVEN")
+  -- The checker resolves every phrase into calls.
+  Phrase {}     -> refuse "out of fragment: a phrase the checker did not resolve"
   Lam {}        -> refuse "out of fragment: a lambda (higher-order code)"
   List {}       -> refuse "out of fragment: LIST"
   Cons {}       -> refuse "out of fragment: LIST"

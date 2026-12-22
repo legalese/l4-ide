@@ -62,6 +62,7 @@ import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
 import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
+import qualified L4.Ontology as Ontology
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
 import qualified L4.Utils.IntervalMap as IV
 
@@ -119,38 +120,11 @@ data GetImports = GetImports
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
--- | What a first parse of a file finds, one that needs no mixfix hints:
--- 'Nothing' when the file does not parse. 'GetMixfixRegistry' and
--- 'GetImportEdges' both need it before there can be a full parse
--- ('GetParsedAst'), so it is made here once for the two of them.
-type instance RuleResult GetFirstParse = Maybe FirstParse
-data GetFirstParse = GetFirstParse
-  deriving stock (Generic, Show, Eq)
-  deriving anyclass (NFData, Hashable)
-
--- | What is read of the first parse afterwards, and no more, so that its syntax
--- tree is not kept.
-data FirstParse = MkFirstParse
-  { ownMixfixHints :: Parser.MixfixHintRegistry
-    -- ^ the mixfix patterns the file itself declares
-  , importNames :: [(Maybe SrcRange, Name)]
-    -- ^ the modules it IMPORTs, each with the range of its @IMPORT@, as written
-  }
-  deriving stock (Show, Generic)
-  deriving anyclass NFData
-
--- | The modules a file imports, each with the range of its @IMPORT@, from a
--- first parse that needs no mixfix hints ('GetFirstParse'). Unlike
--- 'GetImports', whose full parse needs the hints of every imported module,
--- this has an answer for a file in an import cycle. An @IMPORT@ that resolves
--- to no module is left out.
+-- | The modules a file imports, each with the range of its @IMPORT@. Unlike
+-- 'GetImports', this has an answer for a file in an import cycle. An @IMPORT@
+-- that resolves to no module is left out.
 type instance RuleResult GetImportEdges = [(Maybe SrcRange, NormalizedUri)]
 data GetImportEdges = GetImportEdges
-  deriving stock (Generic, Show, Eq)
-  deriving anyclass (NFData, Hashable)
-
-type instance RuleResult GetMixfixRegistry = Parser.MixfixHintRegistry
-data GetMixfixRegistry = GetMixfixRegistry
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
@@ -257,6 +231,14 @@ data TypeCheckResult = TypeCheckResult
   -- ^ Every module this one imports, transitively, was found and typechecks.
   -- 'success' doesn't depend on it: a module checks against what its imports
   -- did provide.
+  , importsEvaluable :: Bool
+  -- ^ Whether the imports leave this module evaluable ('evaluable'): every
+  -- module it imports, transitively, was found, typechecks, and is not in a
+  -- ring of imports. An @IMPORT@ that finds no module does not count, in this
+  -- module or in one it imports: 'GetImports' leaves it out of its result, and
+  -- it has an error of its own (@import/module-not-found@). Computed as
+  -- 'importsOk' is, so a module that imports itself counts in neither; the REPL
+  -- and 'evaluable' ask it by this name.
   , mixfixRegistry :: TypeCheck.MixfixRegistry
   , sectionPaths :: TypeCheck.SectionPaths
     -- ^ Where each binding this module can see was defined, section-wise,
@@ -305,6 +287,7 @@ instance NFData TypeCheckResult where
     `seq` descMap
     `seq` rnf success
     `seq` rnf importsOk
+    `seq` rnf importsEvaluable
     `seq` rnf environment
     `seq` rnf entityInfo
     `seq` rnf infos
@@ -356,6 +339,18 @@ transitiveDependencies root = snd (walk (Set.singleton (moduleUriOf root)) root.
         let (seen', fromD) = walk (Set.insert (moduleUriOf d) seen) d.dependencies
             (seen'', fromDs) = walk seen' ds
         in  (seen'', d : fromD <> fromDs)
+
+-- | The modules of the Ontology view: the file, then every module it reaches
+-- through IMPORT, once each, a library marked as one
+-- ('Ontology.isLibraryModule').
+ontologyModules :: TypeCheckResult -> [Ontology.OntologyModule]
+ontologyModules root =
+  Ontology.MkOntologyModule Ontology.RootModule root.module'
+    : [ Ontology.MkOntologyModule (roleOf d) d.module' | d <- transitiveDependencies root ]
+ where
+  roleOf d
+    | Ontology.isLibraryModule (moduleUriOf root) (moduleUriOf d) = Ontology.LibraryModule
+    | otherwise = Ontology.ImportModule
 
 type instance RuleResult EvaluateLazy = [EvaluateLazy.EvalDirectiveResult]
 data EvaluateLazy = EvaluateLazy
@@ -719,13 +714,13 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
 
   -- The importing file is never a near miss of what it imports: @Foo.l4@
   -- that writes @IMPORT foo@ would otherwise be told to import @Foo@, which is
-  -- itself, or to rename itself to @foo.l4@, which makes it import itself
-  -- (CLAUDE.md §5). It is still refused above, as any variant is, and it is
+  -- itself, or to rename itself to @foo.l4@, which makes it import itself, and a
+  -- module cannot do that. It is still refused above, as any variant is, and it is
   -- set apart in 'importerCaseVariant' so that the messages can say so.
   -- Compared by canonical path, because the two spellings of one file
   -- differ: from @l4 check Zzself.l4@ the importer is the relative
   -- @Zzself.l4@ and the folder's entry is @./Zzself.l4@, two strings that are
-  -- not equal (measured 2026-11-21 on nye, HFS+ and APFS).
+  -- not equal (measured 2026-11-21 on a Mac, on HFS+ and APFS volumes).
   let canonical f = either (\ (_ :: SomeException) -> normalise f) id <$> tryAny (canonicalizePath f)
   importerSelf <- traverse (canonical . fromNormalizedFilePath) mSelf
   let nearMisses i c p vs = do
@@ -1078,10 +1073,9 @@ onImportRing uri = do
   (/= imported) <$> importsThatDoNotLeadBack uri imported
 
 -- | Resolve one bare-module-name import. This is the /single/ resolution code
--- path shared by 'GetMixfixRegistry' (parser-hint resolution) and 'GetImports'
+-- path shared by 'GetImportEdges' (the import graph) and 'GetImports'
 -- (typecheck-dependency resolution), so the two rules can never load different
--- sources for the same import (LIBRARY-RESOLUTION-SHADOW-SPEC §3.3): a module
--- must not parse against source A while typechecking against source B.
+-- sources for the same import (specs/as-built/import-resolution.md §3.3).
 --
 -- VFS candidates (web/editor in-memory overlays) are checked first, then the
 -- filesystem + embedded tiers via 'resolveLibrary'. An embedded winner is
@@ -1126,8 +1120,8 @@ resolveImportShared probe recorder shadowWarnedRef caseSkipWarnedRef notFoundWar
 -- by the stand-in. jl4-repl checks each expression in an in-memory file beside
 -- the loaded one, holding a copy of its text, and registers that file here, so
 -- an IMPORT of the loaded file's own name under other capitals is still told
--- that a module cannot import itself (smucclaw/l4-ide#1080; assumed, not
--- ruled). 'jl4RulesIn' registers it empty, and no other host writes to it.
+-- that a module cannot import itself (smucclaw/l4-ide#1080). 'jl4RulesIn'
+-- registers it empty, and no other host writes to it.
 newtype ImporterStandIns = ImporterStandIns (IORef (Map.Map NormalizedFilePath NormalizedFilePath))
 instance IsIdeGlobal ImporterStandIns
 
@@ -1322,10 +1316,10 @@ resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope root
 
     -- The skipped-variant warning (smucclaw/l4-ide#1080). The import resolved,
     -- but a file ranked above the copy it used has the module's name in other
-    -- capitals (design probe P12: @Math.l4@ beside a file that writes @IMPORT
-    -- math@). Before the case rule a Mac used that file and the shadow warning
-    -- said so; under the rule the file is not a copy, and without this nothing
-    -- would say it was passed over. On Linux nothing ever did.
+    -- capitals (@Math.l4@ beside a file that writes @IMPORT math@). Before the
+    -- case rule a Mac used that file and the shadow warning said so; under the
+    -- rule the file is not a copy, and without this nothing would say it was
+    -- passed over. On Linux nothing ever did.
     --
     -- Unlike the shadow warning it is printed whether or not JL4_LIBRARY_PATH
     -- is set: the file passed over is the user's own, not ambient machine
@@ -1496,7 +1490,7 @@ copyInWords modName = \ case
 -- environment from it ("Backend.Jl4".typecheckAndEvalBundle), and reads the
 -- results of the call it wraps from it ("Backend.Jl4".evaluateModule).
 evaluable :: TypeCheckResult -> Bool
-evaluable tc = tc.success && tc.importsOk
+evaluable tc = tc.success && tc.importsEvaluable
 
 -- | The 'SuccessfulTypeCheck' of a module that is 'evaluable', and 'Nothing'
 -- for any other.
@@ -1659,63 +1653,19 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
                 langHints = map (mkSimpleFileDiagnostic uri . mkRedundantLangEnHint) (Parser.redundantLangEnRanges ts)
             pure (map mk nbspRanges <> map ignoredAnnotation (IA.ignoredAnnotations ts) <> langHints, Just (ts, contents))
 
-  define shakeRecorder $ \GetFirstParse uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
-        extractImport = \case
-          Import _ (MkImport a n _) -> [(rangeOf a, n)]
-          _ -> []
-        -- No diagnostics here: 'GetParsedAst' reports what does not parse.
-        -- The parse that finds the module's mixfix rules, before the parser
-        -- knows them ('Parser.execProgramParserForMixfixHints', #1109).
-        found = case Parser.execProgramParserForMixfixHints uri contents tokens of
-          Left _errs -> Nothing
-          Right firstProg -> Just MkFirstParse
-            { ownMixfixHints = Parser.buildMixfixHintRegistry firstProg
-              -- import syntax needs no mixfix hints
-            , importNames = foldTopDecls extractImport firstProg
-            }
-    pure ([], Just found)
-
-  -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
-  -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixRegistry uri ->
-    use_ GetFirstParse uri >>= \case
-      Nothing ->
-        -- If we can't parse at all, return empty registry
-        pure ([], Just Parser.emptyMixfixHintRegistry)
-      Just parsed -> do
-        -- Get local mixfix hints from this module
-        let localHints = parsed.ownMixfixHints
-
-        -- Resolve import URIs via the exact code path GetImports uses
-        -- ('resolveImportShared'), so parser-hint resolution can never pick a
-        -- different source than typecheck resolution (specs/as-built/import-resolution.md §3.3).
-        let resolveImportUri :: Name -> Action (Maybe NormalizedUri)
-            resolveImportUri n = do
-              let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
-              outcome <- resolveImport uri modName
-              pure outcome.importUri
-
-        -- Resolve all import URIs
-        resolvedUris <- catMaybes <$> traverse (resolveImportUri . snd) parsed.importNames
-
-        -- Recursively get mixfix hints from imported modules
-        importedHints <- mconcat . catMaybes <$> (uses GetMixfixRegistry =<< importsThatDoNotLeadBack uri resolvedUris)
-
-        -- Combine local + imported hints
-        let combinedHints = localHints <> importedHints
-        pure ([], Just combinedHints)
-
-  define shakeRecorder $ \GetImportEdges uri ->
-    use_ GetFirstParse uri >>= \case
+  define shakeRecorder $ \GetImportEdges uri -> do
+    use GetParsedAst uri >>= \ case
       Nothing -> pure ([], Just [])
-      Just parsed -> do
-        let resolveEdge (range, n) = do
+      Just prog -> do
+        let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
+            extractImport = \case
+              Import _ (MkImport a n _) -> [(rangeOf a, n)]
+              _ -> []
+            resolveEdge (range, n) = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge parsed.importNames
+        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport prog)
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
@@ -1726,10 +1676,10 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
 
   define shakeRecorder $ \GetParsedAst uri -> do
     (tokens, contents) <- use_ GetLexTokens uri
-    -- Get combined mixfix hints (local + all imports)
-    combinedHints <- use_ GetMixfixRegistry uri
-    -- Parse with full mixfix knowledge
-    case Parser.execProgramParserForTokensWithHints combinedHints uri contents tokens of
+    -- The parse needs nothing but the module's own tokens: which names in a
+    -- phrase are words of mixfix rules, its own or its imports', the type
+    -- checker decides ('L4.TypeCheck.Phrase').
+    case Parser.execProgramParserForTokens uri contents tokens of
       Left errs -> do
         let diags = toList $ fmap mkParseErrorDiagnostic errs
         pure (fmap (mkSimpleFileDiagnostic uri) diags , Nothing)
@@ -1827,8 +1777,8 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- legalese/l4-ide#748 builds it, and would replace this warning). A
         -- Warning, not an Error, so a flat upload that relies on the cut
         -- still checks and deploys. It is raised here only:
-        -- 'GetMixfixRegistry', 'GetImportEdges' and 'unresolvedImports' read
-        -- the same IMPORT and would repeat it. It is raised whether or not the
+        -- 'GetImportEdges' and 'unresolvedImports' read the same IMPORT and
+        -- would repeat it. It is raised whether or not the
         -- shortened name resolves, and the not-found error beside it is
         -- unchanged. The message does not say the folder is skipped: for
         -- `./helpers` the folder is the importer's own, which the search
@@ -2007,6 +1957,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
         , importsOk = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+        , importsEvaluable = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
         , implicitReaders = result.implicitReaders
@@ -2052,7 +2003,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
       Nothing -> pure ([], Just [])
       Just tcRes -> do
         let declares = foldMap (Shape.moduleDeclares . (.module')) (tcRes : transitiveDependencies tcRes)
-            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) tcRes.module'
+            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) (map (.module') (transitiveDependencies tcRes)) tcRes.module'
         pure (map (mkSimpleFileDiagnostic f . exportErrorToDiagnostic) errs, Just errs)
 
   -- Callers build this key with a call stack ('EvaluateLazy' below, @l4 lts@,
@@ -2096,9 +2047,8 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
       else do
         res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
         let results = snd res
-            -- A caller that prints each trace itself asks for diagnostics
-            -- without them ('EvaluateLazy.traceInDiagnostic'); the results keep
-            -- theirs.
+            -- A caller that prints each trace itself asks for diagnostics without
+            -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
             forDiagnostic r
               | evalConfig.traceInDiagnostic = r
               | otherwise                    = r { EvaluateLazy.trace = Nothing }

@@ -261,6 +261,7 @@ nlgExpr = \ case
       e' <- nlgExpr e
       ns' <- traverse nlgNamedExpr ns
       pure $ Update ann e' ns' target
+    Phrase ann es -> Phrase ann <$> traverse nlgExpr es
     IfThenElse ann b e1 e2 -> do
       b' <- nlgExpr b
       e1' <- nlgExpr e1

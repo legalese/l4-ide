@@ -3864,6 +3864,11 @@ forwardExpr env = \ case
       <> Text.pack (show (length (filter (< 0) order)))
       <> " implicit argument(s)). This is a compiler bug:"
       <> " L4.Discharge.dischargeModule must run before evaluation."
+  -- The checker reads every phrase as the calls it makes, and refuses one
+  -- it cannot read.
+  Phrase {} ->
+    internalException $ RuntimeTypeError
+      "a phrase the type checker did not read"
   AppNamed ann n nes (Just order) ->
     let
      -- move expressions into order, drop names

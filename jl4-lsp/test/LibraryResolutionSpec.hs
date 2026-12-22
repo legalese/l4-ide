@@ -16,7 +16,8 @@
 module LibraryResolutionSpec (spec) where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (IOException, bracket, finally, throwIO, try)
+import Control.DeepSeq (force)
+import Control.Exception (IOException, bracket, evaluate, finally, throwIO, try)
 import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Data.Char (toLower)
@@ -43,7 +44,6 @@ import System.Directory
   )
 import System.Environment (lookupEnv, setEnv, unsetEnv)
 import System.FilePath ((</>), (<.>), takeDirectory, takeFileName)
-import qualified System.Info
 import GHC.Stats (allocated_bytes, getRTSStats, getRTSStatsEnabled)
 import System.IO.Error (isPermissionError)
 
@@ -54,7 +54,7 @@ import L4.TracePolicy (lspDefaultPolicy)
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
 import L4.Import.ModuleNameCase (indexListing)
 import qualified LSP.Core.Shake as Shake
-import LSP.L4.FolderListing (cachedListingWith, newListingCache)
+import LSP.L4.FolderListing (cachedListingWith, keepsListingOf, newListingCache, readFolder)
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnosticsOn)
 import LSP.L4.Rules
   ( GetImportEdges (..)
@@ -143,13 +143,15 @@ tryLink target link = do
 linkOrPending :: FilePath -> FilePath -> IO ()
 linkOrPending target link = tryLink target link >>= either pendingWith pure
 
--- | Nothing is kept on Windows ('LSP.L4.FolderListing'), so an example that
--- counts how often a folder was read is not true there: each resolution reads
--- the folder it asks about. It is pending there, as the cache's own spec is.
+-- | A listing is kept only where its folder can be stamped
+-- ('LSP.L4.FolderListing.keepsListingOf': on Windows, a folder on NTFS or ReFS),
+-- so an example that counts how often a folder was read is not true elsewhere:
+-- each resolution reads the folder it asks about. It is pending there, as the
+-- cache's own spec is. The examples' folders are made in the temporary folder.
 whereKept :: IO () -> IO ()
-whereKept act
-  | System.Info.os == "mingw32" = pendingWith "nothing is kept on Windows"
-  | otherwise = act
+whereKept act = do
+  kept <- keepsListingOf =<< getTemporaryDirectory
+  if kept then act else pendingWith "a folder's listing is not kept on this filesystem"
 
 plant :: FilePath -> String -> IO FilePath
 plant dir modName = do
@@ -323,7 +325,7 @@ spec = around withSandbox $
         variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
 
       -- Linux evidence: fully stubbed. HFS+ lists `café.l4` decomposed while
-      -- the source spells it composed (design probe P11); that is the right
+      -- the source spells it composed (measured 2026-11-21 on HFS+); that is the right
       -- file, correctly named, and must not be refused as a case variant.
       it "keeps a file whose listing spells the name in another Unicode normal form" $ \sb -> do
         let probe = LibraryProbe
@@ -370,7 +372,7 @@ spec = around withSandbox $
         winnerFile res `shouldBe` Just xdgCopy
         variantsByTier res `shouldBe` [("importer-relative", ["Zzmod.l4"])]
 
-      -- Linux evidence: the real disk, and P12's shape: on a Mac the
+      -- Linux evidence: the real disk, and this shape: on a Mac the
       -- importer-relative `Zzmod.l4` used to win `IMPORT zzmod`; on Linux the
       -- XDG copy won silently. Both now record the skipped file.
       it "records a variant beside the importer above an exact XDG copy, on any disk" $ \sb -> do
@@ -415,12 +417,12 @@ spec = around withSandbox $
         res <- resolveIn sb "zzmod"
         [ p | (_, FileCandidate _ p) <- res.existing ] `shouldBe` [rootCopy]
 
-      -- `Zzself.l4` that writes `IMPORT zzself` must not be offered itself,
-      -- since either suggested fix would make it import itself; it is set
-      -- apart, so that the messages can say that a module cannot import itself.
-      -- Linux evidence: the stand-in says yes, as a Mac does, and the file is
-      -- still refused, still not a near miss, and still recognised as the
-      -- importer.
+      -- `Zzself.l4` that
+      -- writes `IMPORT zzself` must not be offered itself, since either
+      -- suggested fix would make it import itself; it is set apart, so that
+      -- the messages can say that a module cannot import itself. Linux
+      -- evidence: the stand-in says yes, as a Mac does, and the file is still
+      -- refused, still not a near miss, and still recognised as the importer.
       it "refuses the importing file under other capitals, and sets it apart from the near misses" $ \sb -> do
         self <- plant sb.siblingDir "Zzself"
         let resolveFrom probe = resolveLibraryWith probe AmbientLibraries sb.rootDir
@@ -513,16 +515,23 @@ spec = around withSandbox $
       -- their length, times the number of questions. Measured 2026-12-12 on a
       -- Mac (GHC 9.10.3), for six standard-library imports and 3,000 names of
       -- 150 characters: 47 KB allocated for each name when the folder is folded
-      -- at each question (47,051 bytes), and 10 to 11 KB when it is folded once
-      -- for as long as its listing is kept (10,162 and 10,751 bytes in two runs
-      -- of the whole suite). The example checks one file in a folder of its own
-      -- and in a folder beside 3,000 such names, both still for two seconds, and
-      -- bounds the difference at 25 KB a name. It reads the bytes the runtime
-      -- allocated (the suite runs with +RTS -T) and not a count of folds, so
-      -- that it fails for a listing whose names are folded at each question; it
-      -- says nothing about a comparison that allocates little, such as one that
-      -- stops at the first difference. It goes through the rules, so that it
-      -- fails for a cache that keeps the entries and not their index.
+      -- at each question (46,660 bytes), and 7 to 10 KB when it is folded once
+      -- for as long as its listing is kept (8,361 bytes in a run of this example
+      -- alone; 6,985, 9,293, 10,036 and 10,189 in four runs of the whole suite).
+      -- The example checks one file in a folder of its own and in a folder
+      -- beside 3,000 such names, both still for two seconds, and bounds the
+      -- difference, less one read of each folder, at 25 KB a name. The read is
+      -- left out because what it costs is the platform's: on Windows
+      -- 'listDirectory' alone allocates 59 KB for each such name, more than
+      -- the bound, and folding and indexing it 2.8 KB (measured 2026-12-20,
+      -- GHC 9.10.2, Windows 11, where the check beside the names allocated
+      -- 59,452 bytes a name with the read in: one read and one fold). It
+      -- reads the bytes the runtime allocated
+      -- (the suite runs with +RTS -T) and not a count of folds, so that it fails
+      -- for a listing whose names are folded at each question; it says nothing
+      -- about a comparison that allocates little, such as one that stops at the
+      -- first difference. It goes through the rules, so that it fails for a
+      -- cache that keeps the entries and not their index.
       it "folds a kept listing once, not once for each import that looks in it" $ \ _ -> whereKept do
         enabled <- getRTSStatsEnabled
         if not enabled then pendingWith "the runtime's statistics are off (+RTS -T)" else do
@@ -541,14 +550,23 @@ spec = around withSandbox $
                 -- every import resolved, so the cost is that of resolving them
                 [ d.fdLspDiagnostic._message | d <- diags, "not found" `T.isInfixOf` T.toLower d.fdLspDiagnostic._message ] `shouldBe` []
                 pure (fromIntegral (bytesAfter - bytesBefore) :: Integer)
+              -- one read of the folder, every name in full
+              bytesOfRead dir = do
+                bytesBefore <- allocated_bytes <$> getRTSStats
+                _ <- evaluate . force =<< readFolder dir
+                bytesAfter <- allocated_bytes <$> getRTSStats
+                pure (fromIntegral (bytesAfter - bytesBefore) :: Integer)
           withTree "fold-alone" [("main", source)] \ alone ->
             withTree "fold-crowded" [("main", source)] \ crowded -> do
               forM_ [1 .. names] \ i -> writeFile (crowded </> nameOf i) ""
               threadDelay 2200000
               bytesAlone <- bytesOfCheck alone
               bytesCrowded <- bytesOfCheck crowded
-              putStrLn ("      allocated: " <> show bytesAlone <> " alone, " <> show bytesCrowded <> " beside " <> show names <> " names, " <> show ((bytesCrowded - bytesAlone) `div` fromIntegral names) <> " bytes a name")
-              (bytesCrowded - bytesAlone) `shouldSatisfy` (< bytesPerName * fromIntegral names)
+              readAlone <- bytesOfRead alone
+              readCrowded <- bytesOfRead crowded
+              let beyondRead = (bytesCrowded - readCrowded) - (bytesAlone - readAlone)
+              putStrLn ("      allocated: " <> show bytesAlone <> " alone, " <> show bytesCrowded <> " beside " <> show names <> " names, " <> show ((bytesCrowded - bytesAlone) `div` fromIntegral names) <> " bytes a name, " <> show (beyondRead `div` fromIntegral names) <> " beyond a read of the folder")
+              beyondRead `shouldSatisfy` (< bytesPerName * fromIntegral names)
 
       -- The warning for a file passed over because of its capitals, through the
       -- rules and a kept listing. On a disk that says no to `math.l4` beside
@@ -625,8 +643,9 @@ spec = around withSandbox $
         variantsByTier second `shouldBe` [("project root", ["Rates.l4"]), ("importer-relative", ["Rates.l4"])]
 
       -- The rules that resolve an IMPORT meet one listing, so they give one
-      -- answer: GetImports (what the file imports) and GetImportEdges (the same,
-      -- with the range of each IMPORT; an unresolved one is in neither) are read for two files that write `IMPORT rates`, one
+      -- answer: GetImports (what the file imports, an unresolved one standing
+      -- for the importing file itself) and GetImportEdges (the same without the
+      -- unresolved ones) are read for two files that write `IMPORT rates`, one
       -- before `rates.l4` is renamed to `Rates.l4` and one after, in one
       -- session, on a disk that ignores capitals. The first resolves; the
       -- second is refused by both, and says so in one diagnostic. A listing
@@ -644,7 +663,7 @@ spec = around withSandbox $
                 imports <- Shake.use GetImports uri
                 edges <- Shake.use GetImportEdges uri
                 pure (uri, [ r.moduleUri | r <- fromMaybe [] imports ], [ u | (_, u) <- fromMaybe [] edges ])
-          (_, diags, (uriA, importsA, edgesA, _, importsB, edgesB)) <-
+          (_, diags, (uriA, importsA, edgesA, uriB, importsB, edgesB)) <-
             oneshotL4ActionAndDiagnosticsOn caseInsensitiveDisk AmbientLibraries evalConfig (dir </> "a.l4") \ _ -> do
               (uriA', importsA', edgesA') <- asked "a"
               liftIO $ do
@@ -656,9 +675,9 @@ spec = around withSandbox $
           length edgesA `shouldBe` 1
           importsA `shouldBe` edgesA
           importsA `shouldNotBe` [uriA]
-          -- after it: refused by both
+          -- after it: refused by both, GetImports with the placeholder
           edgesB `shouldBe` []
-          importsB `shouldBe` []
+          importsB `shouldBe` [uriB]
           length [ () | d <- diags, "I could not find a module with this name: rates" `T.isInfixOf` d.fdLspDiagnostic._message ] `shouldBe` 1
 
     -- A host that serves uploaded bundles must not let its own files or

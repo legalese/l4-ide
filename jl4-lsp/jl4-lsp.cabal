@@ -73,6 +73,8 @@ library
 
   if !os(windows)
     build-depends: unix
+  else
+    build-depends: Win32
 
   exposed-modules:
     Control.Concurrent.Strict
@@ -212,6 +214,7 @@ test-suite jl4-lsp-test
     OutOfScopeGivenFixSpec
     ProvisionEditorSpec
     SkippedVariantDiagnosticSpec
+    SkippedVariantMessageSpec
     SmartPunctuationActionsSpec
     StateGraphLensSpec
     UnknownAnnotationLspSpec

@@ -73,6 +73,7 @@ import L4.Cli.Lint (LintOptions, lintCmd, lintOptionsParser)
 import L4.Cli.ListExports (ListExportsOptions, listExportsCmd, listExportsOptionsParser)
 import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Ontology (OntologyOptions, ontologyCmd, ontologyOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
 import L4.Cli.CoverageReport (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
@@ -96,6 +97,7 @@ data Command
   | CmdListExports ListExportsOptions
   | CmdTrace      TraceOptions
   | CmdStateGraph StateGraphOptions
+  | CmdOntology   OntologyOptions
   | CmdRender     RenderOptions
   | CmdExport     ExportOptions
   | CmdOpenFisca  OpenFiscaOptions
@@ -159,6 +161,9 @@ commandParser exts =
       <> command "state-graph"
            (info (helper <*> (CmdStateGraph <$> stateGraphOptionsParser))
              (progDesc "Extract regulative-rule state transition graphs as GraphViz DOT"))
+      <> command "ontology"
+           (info (helper <*> (CmdOntology <$> ontologyOptionsParser))
+             (progDesc "The types and actors (PARTY clauses and their events) of an L4 file and its imports, as JSON"))
       <> command "render"
            (info (helper <*> (CmdRender <$> renderOptionsParser))
              (progDesc "Render an L4 file to a formatted document (html|text|json|plan)"))
@@ -348,6 +353,7 @@ mainWith exts = do
     CmdListExports opts -> listExportsCmd opts
     CmdTrace      opts -> traceCmd      opts
     CmdStateGraph opts -> stateGraphCmd opts
+    CmdOntology   opts -> ontologyCmd   opts
     CmdRender     opts -> renderCmd     opts
     CmdExport     opts -> exportCmd     opts
     CmdOpenFisca  opts -> openFiscaCmd  opts

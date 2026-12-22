@@ -1860,8 +1860,8 @@ DECIDE disclosure IS
 
 -- | An @export that reads a name nothing declares. The type checker reports it
 -- as out of scope, and the deploy turns it into an input, `flag`, of the type
--- the use implies. Only the listing is of interest: calling `above` answers
--- "flag is not in scope" on a fresh deploy too.
+-- the use implies. Only the listing is of interest: calling `above` is told
+-- that `flag` is never declared, on a fresh deploy too.
 implicitFlagJL4 :: Text
 implicitFlagJL4 =
   [i|

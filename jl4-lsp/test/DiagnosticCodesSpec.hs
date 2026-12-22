@@ -102,6 +102,24 @@ exportSource = T.unlines
   , "GIVEN n"
   , "GIVETH A BOOLEAN"
   , "`is it positive` MEANS n > 0"
+  , ""
+  , "ASSUME rate IS A NUMBER"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scaled` n MEANS n TIMES rate"
+  , ""
+  , "@export Scale it"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scale it` n MEANS `scaled` n"
+  , ""
+  , "ASSUME bonus"
+  , ""
+  , "@export Add the bonus"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`add the bonus` n MEANS n PLUS bonus"
   ]
 
 -- | A code that is a slug, with the link one formula gives.
@@ -135,7 +153,8 @@ userText =
   , ("DECLARE Foo HAS `zzq a` `zzq b`\n", "parse/unexpected-identifier")
   , ("DECLARE \"zzq\"\n", "parse/unexpected-string")
   , ("DECLARE 98765\n", "parse/unexpected-number")
-  , ("DECIDE x IS 1 \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 WHERE \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 \"zzq\"\n", "check/unreadable-phrase")
   , ("DECIDE zzq IS \"zzq\n", "parse/unexpected-end-of-input")
   , ("DECIDE zzq IS 1 \\ 98765\n", "parse/syntax-error")
   ]
@@ -288,7 +307,7 @@ spec = describe "diagnostic codes" do
         mapMaybe codeOf diags `shouldNotContain` ["internal/rule-exception"]
 
   describe "exports" do
-    it "name what an @export cannot send, and the one input that has no written type" do
+    it "name what an @export cannot send, the ASSUME one reaches through a helper, the ASSUME one reads that has no written type, and the one input that has no written type" do
       diags <- exportDiagnosticsOf exportSource
       forM_ diags \d -> d._source `shouldBe` Just "export"
       forM_ diags hasCodeAndLink
@@ -299,6 +318,8 @@ spec = describe "diagnostic codes" do
         , "check/export-deontic-type"
         , "check/export-function-input"
         , "check/export-function-input"
+        , "check/export-assume-reached"
+        , "check/export-assume-untyped-input"
         , "lint/export-untyped-given"
         ]
 

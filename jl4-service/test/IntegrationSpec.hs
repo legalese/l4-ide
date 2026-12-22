@@ -31,6 +31,9 @@ import Control.Concurrent (getNumCapabilities, setNumCapabilities, threadDelay)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO)
 import Control.Exception (bracket, finally, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
+import Data.Int (Int64)
+import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Data.Char (isSpace)
 import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
@@ -204,6 +207,30 @@ spec = describe "integration" do
               [] -> expectationFailure "Could not find may_drive function in deployment response"
           other -> expectationFailure ("Expected JSON array of deployments, got: " <> show other)
 
+    -- The type of this ASSUME is in the GIVETH above it, and not after IS A.
+    -- The export publishes it as an input of that type and the direct-AST path
+    -- binds it ('extractAssumeParamResolveds'), so a request answers.
+    it "binds an ASSUME whose type is written in a GIVETH, from the caller's input" do
+      let source = Text.unlines
+            [ "GIVETH A NUMBER"
+            , "ASSUME rate"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "addRate n MEANS n PLUS rate"
+            ]
+      withServiceFromSources "assume-giveth" [("rate.l4", source)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "assume-giveth" "addRate"
+          (Aeson.object
+            [ "arguments" Aeson..= Aeson.object
+                [ "n" Aeson..= (1 :: Int)
+                , "rate" Aeson..= (10 :: Int)
+                ]
+            ])
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 11)
+
     it "lists functions for a deployment" do
       withServiceFromSources "list-fns" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         req <- parseRequest (baseUrl <> "/deployments/list-fns/functions")
@@ -272,19 +299,20 @@ spec = describe "integration" do
 
   -- smucclaw/l4-ide#1025: `l4 run` and the editor do not evaluate a file whose
   -- import has errors. The service deploys a bundle whose imported file's only
-  -- error is a name it reads and never declares, which 'Compiler' tolerates
+  -- errors are names it reads and never declares, which 'Compiler' tolerates
   -- ('isOutOfScope'), and it builds a deployed file's environment as it did
   -- before, without the imported file. So a function that reads nothing from
   -- that file is answered on the direct path, and the wrapper path, which a
   -- `{}` for an input takes, must answer it too, not refuse what the direct
   -- path answers.
   --
-  -- A function that does read a name from the imported file is the limit
-  -- doc/reference/errors/README.md documents: on both paths it answers an
-  -- internal error that the name is not in scope. This pins today's answer, not
-  -- the right one; `l4 deploy` and the editor's Deploy refuse such a bundle,
-  -- so only one posted straight to the service reaches it.
-  describe "a function over an import whose only error is an implicit input (#1025)" do
+  -- A function that does read a name from the imported file is told, on both
+  -- paths, that the name is defined in a file that is not evaluated, and which
+  -- names that file reads and never declares ('notInScopeAnswer'). It used to
+  -- answer an internal error that the name is not in scope, which asks to be
+  -- reported as a bug. `l4 deploy` and the editor's Deploy refuse such a
+  -- bundle, so only one posted straight to `/deployments` reaches it.
+  describe "a function over an import whose only errors are names it reads and never declares (#1025)" do
     let implicitBundle =
           [ ("implicit_lib.l4", "`the answer` MEANS 42\n\n`the flag value` MEANS flag\n")
           , ("implicit_main.l4", Text.unlines
@@ -312,19 +340,87 @@ spec = describe "integration" do
       withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
         forM_ bothPaths \args -> do
           resp <- call baseUrl mgr "holds" args
-          ( statusCode' resp
-            , case Aeson.decode (responseBody resp) of
-                Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
-                _ -> Nothing )
-            `shouldBe` (200, Just (FnLitBool True))
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
 
-    it "answers a function that reads a name from the import with an internal error, on both paths (a documented limit)" do
+    it "tells a function that reads a name from the import which file is not evaluated, and why, on both paths" do
       withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
         forM_ bothPaths \args -> do
           resp <- call baseUrl mgr "answered" args
-          statusCode' resp `shouldBe` 422
-          LBS.toStrict (responseBody resp) `shouldSatisfy` BS.isInfixOf "Internal error"
-          LBS.toStrict (responseBody resp) `shouldSatisfy` BS.isInfixOf "is not in scope"
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`the answer` is defined in implicit_lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in implicit_lib.l4 and deploy again." )
+
+  -- The same tolerance in the deployed file itself: the deploy lists a name
+  -- the file reads and never declares as an input ('extractImplicitAssumeParams'),
+  -- but nothing binds a value to it, so a call that reaches it is told so, on
+  -- both paths, whatever value it gives. Such a file has no heap of its own
+  -- ('Rules.GetLazyEvaluationDependencies' needs its 'SuccessfulTypeCheck'), and
+  -- used to be called with no environment at all, so even a function that never
+  -- reaches the name answered an internal error for a name from a sound import;
+  -- it is evaluated on top of its imports now ('evaluateDeployedFile').
+  describe "a function in a file that reads a name it never declares (#1025)" do
+    let flagBundle =
+          [ ("sound_helper.l4", Text.unlines
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE `is big` IF n > 10"
+              ])
+          , ("flagged.l4", Text.unlines
+              [ "IMPORT sound_helper"
+              , ""
+              , "@export Whether the number is big"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE big IF `is big` threshold"
+              , ""
+              , "@export Whether the number is big while a standing flag holds"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE flagged IF `is big` threshold AND flag"
+              ])
+          ]
+        call baseUrl mgr fn args =
+          evalFunction baseUrl mgr "flagged-file" fn
+            (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+        bothPaths = [ [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= False ], [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= Aeson.object [] ] ]
+
+    it "answers a function that reads only a sound import, on both paths" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          resp <- call baseUrl mgr "big" args
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
+
+    it "tells a function that reads the undeclared name which name it is and where, on both paths, with or without a value for it" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ [ args <> flag | args <- bothPaths, flag <- [[], [ "flag" Aeson..= True ]] ] \args -> do
+          resp <- call baseUrl mgr "flagged" args
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`flag` is read in flagged.l4 and never declared, so it has no value, even when the call gives it one. Declare it in flagged.l4, as a GIVEN or an ASSUME, and deploy again." )
+
+    -- A library that sat on the service's host is not found ('bundleScope'),
+    -- and a name it declared is then one the file reads and never declares.
+    -- The service's WARN names the module, but the Logs page of Legalese Cloud
+    -- does not show that field, so the answer names it too.
+    it "names an IMPORT of the file that finds no module, where the name may have been meant to come from" do
+      let bundle =
+            [ ("main.l4", Text.unlines
+                [ "IMPORT sitelib"
+                , ""
+                , "@export The pay with the site's bonus"
+                , "GIVEN pay IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "DECIDE `pay with bonus` IS pay PLUS `site bonus`"
+                ])
+            ]
+      withServiceFromSources "missing-import" bundle \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "missing-import" "pay with bonus"
+          (Aeson.object [ "arguments" Aeson..= Aeson.object [ "pay" Aeson..= (1 :: Int) ] ])
+        answerOrError resp `shouldBe`
+          ( 422
+          , Left "`site bonus` is read in main.l4 and never declared, so it has no value, even when the call gives it one. main.l4 imports `sitelib`, which is neither a file of the deployment nor a module of the standard library. Add that module to the deployment, or declare it in main.l4, as a GIVEN or an ASSUME, and deploy again." )
 
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
@@ -2716,6 +2812,96 @@ spec = describe "integration" do
         callBig baseUrl mgr "refused-one"
         callRefused baseUrl mgr "refused-one"
 
+    -- One export reads the ASSUME itself, and is published with it as an input;
+    -- the other reaches it only through a helper, and is refused. The file's
+    -- deploy applies, and a call to the refused export is not found.
+    it "deploys an @export that reads an ASSUME itself, and refuses one in the same file that reaches it through a helper" do
+      let reachMixed = Text.unlines
+            [ "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled` n MEANS n TIMES rate"
+            , ""
+            , "@export Read it directly"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`direct` n MEANS n PLUS rate"
+            , ""
+            , "@export Reach it through a helper"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`via` n MEANS `scaled` n"
+            ]
+          reachReason = "it reaches the ASSUME `rate` through `scaled`"
+          refusedAsReach = \case
+            [("via", [reason])] -> reachReason `Text.isInfixOf` reason
+            _ -> False
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "reach-mixed"
+          (createZipBundle [("reach.l4", reachMixed)])
+        statusCode' resp `shouldBe` 202
+        pollUpdate baseUrl mgr "reach-mixed" resp `shouldReturn` ("applied", Nothing)
+        status <- httpGet mgr (baseUrl <> "/deployments/reach-mixed")
+        wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsReach
+        listed <- httpGet mgr (baseUrl <> "/deployments/reach-mixed/functions")
+        functionNames (responseBody listed) `shouldBe` ["direct"]
+        -- `direct` is served, and `rate` is an input of it
+        called <- evalFunction baseUrl mgr "reach-mixed" "direct"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        assertSuccess called \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
+        -- `via` is not found, and says why
+        refused <- evalFunction baseUrl mgr "reach-mixed" "via"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        statusCode' refused `shouldBe` 404
+        case wireAt refused ["error"] of
+          Right (Aeson.String e) -> do
+            e `shouldSatisfy` Text.isInfixOf "Function not found: `via` cannot be deployed, because"
+            e `shouldSatisfy` Text.isInfixOf reachReason
+          other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+
+    -- An ASSUME with no written type, read by the exported rule itself, was
+    -- published as a required input that a request could not make use of: the
+    -- rule stopped with an assumed term whatever was sent. Its export is
+    -- refused, and the file's other export is served.
+    it "refuses an @export that reads an ASSUME with no written type, and serves the rest of the file" do
+      let untyped = Text.unlines
+            [ "ASSUME rate"
+            , "ASSUME bonus IS A NUMBER"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addRate` n MEANS n PLUS rate"
+            , ""
+            , "@export Add the bonus"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addBonus` n MEANS n PLUS bonus"
+            ]
+          untypedReason = "it reads the ASSUME `rate`, which has no written type"
+          refusedAsUntyped = \case
+            [("addRate", [reason])] -> untypedReason `Text.isInfixOf` reason
+            _ -> False
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "untyped-assume"
+          (createZipBundle [("untyped.l4", untyped)])
+        statusCode' resp `shouldBe` 202
+        pollUpdate baseUrl mgr "untyped-assume" resp `shouldReturn` ("applied", Nothing)
+        status <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsUntyped
+        listed <- httpGet mgr (baseUrl <> "/deployments/untyped-assume/functions")
+        functionNames (responseBody listed) `shouldBe` ["addBonus"]
+        called <- evalFunction baseUrl mgr "untyped-assume" "addBonus"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "bonus" Aeson..= (4 :: Int)]])
+        assertSuccess called \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
+        refused <- evalFunction baseUrl mgr "untyped-assume" "addRate"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        statusCode' refused `shouldBe` 404
+
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
         let rpc method' params = do
@@ -4075,8 +4261,8 @@ spec = describe "integration" do
     it "lists an input the module never declared as it did before the restart" do
       -- The deploy turns a name the type checker finds out of scope into an
       -- input, from the type checker's errors, which a cache of the checked
-      -- module did not hold. (Calling `above` answers "flag is not in scope"
-      -- on a fresh deploy too, so only the listing is compared.)
+      -- module did not hold. (Calling `above` is told that `flag` is never
+      -- declared, on a fresh deploy too, so only the listing is compared.)
       let probe baseUrl mgr deployId =
             answerOf baseUrl deployId <$> httpGet mgr (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/above")
       (fresh, restarted) <- beforeAndAfterRestart "implicit-restart" [("flag.l4", implicitFlagJL4)] probe
@@ -6975,6 +7161,99 @@ spec = describe "integration" do
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
 
+    -- 'evaluateDirectAST' (Backend/Jl4.hs) binds the ASSUMEs that the exported
+    -- body references as local declarations around the inlined body of the
+    -- exported rule, and a helper is evaluated in its own defining environment,
+    -- so a helper's read of one is not bound: the call stopped with an assumed
+    -- term whenever that read was evaluated. The export check refuses it
+    -- instead, so the deploy leaves it out; here it is the file's only @export,
+    -- so the deploy fails, with the reason.
+    it "rejects an @export that reaches an ASSUME through a helper" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "reach.l4" $ Text.unlines
+        [ "ASSUME rate IS A NUMBER"
+        , ""
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`scaled` n MEANS n TIMES rate"
+        , ""
+        , "@export Scaled again"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`scaled again` n MEANS `scaled` n"
+        ]
+      case result of
+        Left err -> do
+          err `shouldSatisfy` Text.isInfixOf "it reaches the ASSUME `rate` through `scaled`"
+          err `shouldSatisfy` Text.isInfixOf "scaled again"
+        Right (_fns, meta) ->
+          expectationFailure $
+            "Expected rejection, but published "
+              <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- The service refuses a deployment whose compile allocates more than
+    -- @--max-compile-memory-mb@ (256 MB by default), and the export check
+    -- follows every rule that an @export calls. It used to start that walk
+    -- again for each @export, and to pay about half a megabyte for each rule it
+    -- visited: 40 exports over a chain of 60 one-line rules, with no ASSUME in
+    -- sight, needed a limit of between 1,200 and 1,280 MB, where `main` needs
+    -- between 20 and 24, and the deploy was rejected as "compilation timed out
+    -- or exceeded the memory limit" at the default (found before this change,
+    -- on 2026-12-11, by trying limits on a local service).
+    it "compiles 40 exports over a chain of 60 rules within the default compile memory" do
+      logger <- newLogger False
+      let rule i = "`helper " <> Text.pack (show i) <> "`"
+          source = Text.unlines $
+            concat
+              [ ["", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", rule i <> " n MEANS " <> (if i < 60 then rule (i + 1) <> " n PLUS 1" else "n")]
+              | i <- [1 .. 60 :: Int]
+              ]
+            ++ concat
+              [ [ ""
+                , "@export Export " <> Text.pack (show j)
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`export " <> Text.pack (show j) <> "` n MEANS " <> rule (1 :: Int) <> " n PLUS " <> Text.pack (show j)
+                ]
+              | j <- [1 .. 40 :: Int]
+              ]
+          limit = 256 * 1024 * 1024 :: Int64
+      outcome <- try
+        ( (setAllocationCounter limit *> enableAllocationLimit *> compileBundle logger "test" (Map.singleton "chain.l4" source))
+            `finally` disableAllocationLimit
+        )
+      case outcome of
+        Left AllocationLimitExceeded ->
+          expectationFailure "The compile allocated more than the default 256 MB, which the service refuses."
+        Right (Left err) -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+        Right (Right (fns, _meta)) -> Map.size fns `shouldBe` 40
+
+    -- The prelude's TBD is a REFUSE, not an ASSUME, so an @export that reads it
+    -- has no ASSUME for the check to refuse. The service reads the prelude from
+    -- its embedded copy, so this pins that it is one there too, and not only in
+    -- the editor's tree.
+    it "publishes an @export that reads the prelude's TBD, itself or through a helper" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "tbd.l4" tbdBundleJL4
+      case result of
+        Right (_fns, meta) ->
+          List.sort [fs.fsName | fs <- meta.metaFunctions] `shouldBe` ["draft", "draft via"]
+        Left err -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+
+    -- A rule that reads the prelude's TBD answers for an input that does not
+    -- reach it, and refuses, with the reason that the prelude gives, for one
+    -- that does: the answer that a rule's own REFUSE gets.
+    it "answers an input that avoids the prelude's TBD, and refuses one that reaches it" do
+      let reason = "TBD: this rule has not been written yet"
+      withServiceFromSources "tbd-refuse" [("tbd.l4", tbdBundleJL4)] \baseUrl mgr ->
+        forM_ ["draft", "draft via"] \fn -> do
+          let call n = evalFunction baseUrl mgr "tbd-refuse" fn
+                (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (n :: Int)]])
+          answered <- call 5
+          answered `shouldCarry` Answers (Aeson.Number 5)
+          refused <- call 0
+          refused `shouldCarry` RefusedWith reason
+
     -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
     -- deployed: the export check refuses it, and the service no longer takes a
     -- startTime and events for one. The rule still evaluates in the editor.
@@ -7093,6 +7372,27 @@ withNoLibraryOnTheHost act = bracket acquire release (\(_, _, empty) -> withCurr
 
 statusCode' :: Response a -> Int
 statusCode' = statusCode . responseStatus
+
+-- | Two published rules that read the prelude's TBD for an input of 0 or less:
+-- one in its own body, and one through a helper.
+tbdBundleJL4 :: Text
+tbdBundleJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft through a helper"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft via` n MEANS `pending` n"
+  ]
 
 -- | A clause group published with @export, under the given signature lines
 -- (none: no GIVEN at all).
@@ -8242,6 +8542,15 @@ assertNotSupplied resp name =
       msg `shouldSatisfy` Text.isInfixOf ("`" <> name <> " (not supplied)`")
     other ->
       expectationFailure ("Expected evaluation to stop on " <> show name <> ", got: " <> show other)
+
+-- | A call's status, and its answer or the message of its error.
+answerOrError :: Response LBS.ByteString -> (Int, Either Text FnLiteral)
+answerOrError resp =
+  ( statusCode' resp
+  , case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+      Just (SimpleResponse r) -> maybe (Left "no value") Right (Map.lookup "value" r.fnResult)
+      Just (SimpleError (InterpreterError msg)) -> Left msg
+      other -> Left ("not an answer: " <> Text.pack (show other)) )
 
 -- | Assert an evaluation stopped, with a message that names the given term.
 assertStopsOn :: Response LBS.ByteString -> Text -> IO ()

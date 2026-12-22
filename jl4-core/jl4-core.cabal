@@ -178,6 +178,7 @@ library
     L4.Lts.List
     L4.Lts.Marking
     L4.Lts.WhatIf
+    L4.Ontology
     L4.StateGraph
     L4.StateGraph.Dominators
     L4.StateGraph.Dot
@@ -211,7 +212,6 @@ library
     L4.Relational.Debug
     L4.Parser
     L4.Parser.Anno
-    L4.Parser.MixfixRegistry
     L4.Parser.AnnotationWarning
     L4.Parser.ResolveAnnotation
     L4.Parser.SrcSpan
@@ -232,6 +232,7 @@ library
     L4.Transform
     L4.TypeCheck
     L4.TypeCheck.Annotation
+    L4.TypeCheck.Phrase
     L4.TypeCheck.Environment
     L4.TypeCheck.Environment.TH
     L4.TypeCheck.Types
@@ -389,6 +390,8 @@ test-suite jl4-core-test
     SafetySpec
     TypicallyExportSpec
     NegationAsFailureSpec
+    MixfixDefinitionSpec
+    ExportReachScaleSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

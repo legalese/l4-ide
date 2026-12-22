@@ -8,7 +8,7 @@ File: postfix-in-let-block.l4
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
-    The first input of '*' is expected to be of type
+    The first argument of '*' is expected to be of type
 
       NUMBER
 
@@ -23,26 +23,13 @@ File: postfix-in-let-block.l4
   Severity: DiagnosticSeverity_Error
   Code: check/type-mismatch
   Message:
-    The second input of '*' is expected to be of type
+    The second argument of '*' is expected to be of type
 
       NUMBER
 
     but is here of type
 
       FUNCTION FROM squared8 TO NUMBER
-
-File: postfix-in-let-block.l4
-  Hidden: no
-  Range: 14:6-14:28
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/not-a-function
-  Message:
-    You are giving 1 input to
-
-      radius (defined at postfix-in-let-block.l4:11:18-24) of type NUMBER
-
-    but it is not a function, so it takes none.
 
 File: postfix-in-let-block.l4
   Hidden: no
@@ -57,4 +44,4 @@ File: postfix-in-let-block.l4
 
     which I have inferred to be of type: 
 
-      squared10
+      FUNCTION FROM NUMBER TO NUMBER

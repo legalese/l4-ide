@@ -191,6 +191,15 @@ data CheckError =
     -- clause or several, with no GIVEN to name its inputs
     -- ('L4.TypeCheck.refuseExportedClausesWithoutGiven'). Carries the range of
     -- the @\@export@ and the definition's name.
+  | DefinitionInMixfixForm (Maybe SrcRange) Text Name
+    -- ^ A definition written the way a mixfix rule in scope is written, with
+    -- a name where the rule has an input that its GIVEN does not name
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the
+    -- definition's range, the rule's form, and the name.
+  | ClauseInMixfixForm (Maybe SrcRange) Text
+    -- ^ A clause written the way a mixfix rule in scope is written
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the clause's
+    -- range and the rule's form.
   | NonDistinctError NonDistinctContext [[Name]]
   | AmbiguousTermError Name [(Resolved, Type' Resolved)]
   | AmbiguousOperatorError Text
@@ -217,8 +226,12 @@ data CheckError =
   | IllegalTypeInKindSignature (Type' Resolved)
   | MissingEntityInfo Resolved
   | DesugarAnnoRewritingError (Expr Name) HoleInfo
-  | MixfixMatchErrorCheck Name MixfixMatchError
-    -- ^ Error in mixfix pattern matching (function name, error details)
+  | AmbiguousPhrase Text Text
+    -- ^ A phrase that reads more than one way ('L4.TypeCheck.Phrase'): two of
+    -- its readings, bracketed.
+  | UnreadablePhrase [RawName] [RawName]
+    -- ^ A phrase that reads no way: the rules in scope that have words in it,
+    -- and the names in it that a nearer binding hides as words of them.
   | CyclicComputedFields Name [Name]
     -- ^ Circular dependency between computed fields (record name, cycle of field names)
   | CyclicTypeSynonyms [Name]
@@ -1142,6 +1155,8 @@ checkErrorCode = \ case
   InconsistentNameInAppForm {}   -> "check/name-not-in-signature"
   ClausePatternCountMismatch {}  -> "check/clause-pattern-count"
   ExportedClausesWithoutGiven {} -> "check/export-clauses-without-given"
+  DefinitionInMixfixForm {}      -> "check/definition-in-mixfix-form"
+  ClauseInMixfixForm {}          -> "check/clause-in-mixfix-form"
   NonDistinctError {}            -> "check/duplicate-name"
   AmbiguousTermError {}          -> "check/ambiguous-identifier"
   AmbiguousOperatorError {}      -> "check/ambiguous-operator"
@@ -1156,7 +1171,8 @@ checkErrorCode = \ case
   IllegalTypeInKindSignature {}  -> "check/invalid-type-parameter"
   MissingEntityInfo {}           -> "check/internal-error"
   DesugarAnnoRewritingError {}   -> "check/internal-error"
-  MixfixMatchErrorCheck {}       -> "check/mixfix-mismatch"
+  AmbiguousPhrase {}             -> "check/ambiguous-phrase"
+  UnreadablePhrase {}            -> "check/unreadable-phrase"
   CyclicComputedFields {}        -> "check/cyclic-computed-fields"
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
@@ -1341,6 +1357,8 @@ instance HasSrcRange CheckError where
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
   rangeOf (ExportedClausesWithoutGiven r _) = r
+  rangeOf (DefinitionInMixfixForm r _ _) = r
+  rangeOf (ClauseInMixfixForm r _) = r
   rangeOf (CheckInfo _ mr)                  = mr
   rangeOf (RegulativeActorMismatch p _ _)   = rangeOf p
   rangeOf (JoinWithoutEvery j)              = rangeOf j
@@ -1404,59 +1422,6 @@ instance HasSrcRange CheckError where
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf _                                 = Nothing
 
--- | A token in a mixfix pattern, representing either a keyword (part of the function name)
--- or a parameter slot.
--- | Errors that can occur during mixfix pattern matching.
--- These provide detailed information for user-friendly error messages.
-data MixfixMatchError
-  = UnknownMixfixKeyword RawName [RawName]
-    -- ^ Unknown keyword encountered. First is the unknown keyword, second is list of suggestions.
-  | WrongKeyword RawName RawName
-    -- ^ Expected a keyword but found a different one. (expected, actual)
-  | MissingKeyword RawName
-    -- ^ Expected keyword not found in the expression.
-  | ExtraKeyword RawName
-    -- ^ Unexpected keyword appeared in arguments.
-  | ArityMismatch Int Int
-    -- ^ Wrong number of arguments. (expected, actual)
-  deriving stock (Show, Eq, Generic)
-  deriving anyclass (NFData)
-
--- | Result of attempting to match a mixfix pattern.
--- This three-way type allows us to distinguish between:
--- 1. Pattern doesn't match at all (try next pattern or fall back)
--- 2. Pattern matches but with errors (report error to user)
--- 3. Pattern matches successfully
-data MixfixMatchResult a
-  = MixfixNoMatch
-    -- ^ Pattern doesn't match; try other patterns or non-mixfix interpretation
-  | MixfixError MixfixMatchError
-    -- ^ Pattern partially matches but has an error (report to user)
-  | MixfixSuccess a
-    -- ^ Pattern matches successfully
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Convert MixfixMatchResult to Maybe, discarding error details.
--- Useful for backwards compatibility during transition.
-mixfixResultToMaybe :: MixfixMatchResult a -> Maybe a
-mixfixResultToMaybe MixfixNoMatch = Nothing
-mixfixResultToMaybe (MixfixError _) = Nothing
-mixfixResultToMaybe (MixfixSuccess a) = Just a
-
--- | Result of matching a mixfix argument: either a keyword placeholder that was validated,
--- or a real parameter argument.
-data MixfixArgMatch a
-  = MixfixKeywordArg RawName
-    -- ^ A keyword placeholder that matched. The RawName is the expected keyword.
-  | MixfixParamArg a
-    -- ^ A real parameter argument.
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Information about a mixfix function pattern.
--- A mixfix function is one where the function name is interspersed with parameters,
--- like @person `is eligible for` program@ instead of @isEligibleFor person program@.
 -- | A checked function signature.
 data FunTypeSig = MkFunTypeSig
   { anno :: Anno
@@ -1732,6 +1697,14 @@ data CheckEnv =
     -- ^ The source range of @r@ while @l UNLESS r@ is checked. The checker
     -- reads it as @l AND (NOT r)@ ('L4.Parser.infixUnless'), so that a type
     -- error in @r@ names UNLESS rather than a NOT the author never wrote.
+    , scopeDepth           :: !Int
+    -- ^ How deep in local scopes the checker is: 0 among the module's own
+    -- and imported definitions, and one more for each scope opened inside a
+    -- body ('extendEnv'). A phrase reads a name as a word of a mixfix rule
+    -- unless a binding deeper than the rule shadows it ('bindingDepths').
+    , bindingDepths        :: !(Map Unique Int)
+    -- ^ The 'scopeDepth' each local binding was made at. A binding not here
+    -- is a definition of the module or of an import: depth 0.
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -1813,6 +1786,8 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , keptPlaceholders = Set.empty
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
+    , scopeDepth = 0
+    , bindingDepths = Map.empty
     }
 
 newtype SectionNames =
@@ -2335,7 +2310,7 @@ isTopLevelBindingInSection u (MkSection _a  _mn _maka _ decls) = any (elem u . m
     Section _ (MkSection _ mr maka _ decls') -> toResolved mr <> toResolved maka <> foldMap relevantResolveds decls'
 
 resolveTerm' :: (TermKind -> Bool) -> Name -> Check (Resolved, Type' Resolved)
-resolveTerm' p n = resolveTermFiltered False p (const True) n pure
+resolveTerm' p n = resolveTermFiltered p (const True) n pure
 
 -- | Does an in-scope lexical local take absolute priority over a same-named
 -- record selector \/ data constructor at this occurrence?
@@ -2379,7 +2354,7 @@ data LocalShadowing
 -- @specs\/done\/SECTION-LEXICAL-SCOPING-SPEC.md@ §12 FIX A′.
 resolveProjectionLabel :: Name -> Check (Resolved, Type' Resolved)
 resolveProjectionLabel n =
-  resolveTermFilteredIn LocalsSpareSelectors False (const True) (const True) n pure
+  resolveTermFilteredIn LocalsSpareSelectors (const True) (const True) n pure
 
 -- | Continuation-passing overload resolution with a candidate pre-filter
 -- (smucclaw\/l4-ide#929).
@@ -2410,15 +2385,8 @@ resolveProjectionLabel n =
 -- The single-candidate and out-of-scope arms are untouched (in particular, a
 -- single candidate is never filtered: its failures must surface exactly as
 -- today).
---
--- The leading 'Bool' says whether an Error-severity diagnostic was already
--- emitted for this application node BEFORE resolution (e.g. 'FixityConflict'
--- or 'MixfixMatchErrorCheck' in the App preamble). When set, the ambiguity
--- fallback is appended unconditionally — see 'forkWithLazyFallback' for why
--- the one-success skip is unsound in that case.
 resolveTermFiltered
-  :: Bool
-  -> (TermKind -> Bool)
+  :: (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
@@ -2429,13 +2397,12 @@ resolveTermFiltered = resolveTermFilteredIn LocalsShadowAll
 -- 'LocalShadowing' and 'resolveProjectionLabel'.
 resolveTermFilteredIn
   :: LocalShadowing
-  -> Bool
   -> (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
   -> Check r
-resolveTermFilteredIn shadowing preambleErr p viab n kont = do
+resolveTermFilteredIn shadowing p viab n kont = do
   options <- lookupRawNameInEnvironment (rawName n)
   -- Lexical scoping: among the viable candidates, prefer those defined in the
   -- nearest enclosing section (see 'selectByProximity'). Only fall through to
@@ -2581,7 +2548,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
           rn <- ambiguousTerm n' xs'
           pure (rn, v)
       in
-        forkWithLazyFallback preambleErr kept fallback kont
+        forkWithLazyFallback kept fallback kont
   where
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
@@ -2625,24 +2592,35 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- candidate branches, the fallback's expensive argument re-checking is never
 -- forced on the happy path.
 --
--- CAVEAT (the @preambleErr@ flag): the skip is byte-invisible ONLY when no
--- Error-severity diagnostic was emitted for this node before the fork. This
--- function counts successes on its LOCAL outcomes — @runCheck@ from the
--- state at the fork — but a diagnostic emitted in the caller's preamble
--- (e.g. 'FixityConflict' before falling through to flat application
--- inference, or a partial-mixfix 'MixfixMatchErrorCheck') is prefixed onto
--- EVERY branch by the enclosing bind, outside this function's view, and
--- 'softprune'\/'prune' classify successes WITH that prefix. A locally-Plain
--- outcome is then a failure upstream: with zero upstream successes the old
--- shape surfaced the LAST outcome, the fallback's curated ambiguity error —
--- so skipping the fallback would silently swap that error for the
--- erstwhile-success candidate. Callers must pass @preambleErr = True@
--- whenever such a diagnostic preceded the fork; the fallback is then
--- appended unconditionally, restoring the pre-skip behaviour byte-for-byte.
+-- Viable means 'viableCandidate', the test every consumer above applies: a
+-- success that carries only a warning counts. Counting only outcomes that
+-- carry no diagnostic at all (as legalese\/l4-ide#169 first did, before its
+-- consumers judged by severity) would see one success where 'prune' sees
+-- two, skip the fallback, and turn its 'AmbiguousTermError' into an
+-- 'InternalAmbiguityError'.
+--
+-- And the count is of the viable outcomes each one STANDS FOR
+-- ('outcomeWeight'): a plural outcome ('CheckState.plural', 'mergeAlike') is
+-- two viable outcomes run as one, and counts as two, as 'prune' and
+-- 'softprune' count it. Counting it as one makes the same mistake: one
+-- success where 'prune' sees two, and the fallback skipped. A function with
+-- two meanings called on a CONSIDER over a name with two meanings then lost
+-- the report that names the function ("multiple definitions for the
+-- identifier f"; @WarningViableForkSpec@). legalese/l4-ide#683 on unstable
+-- counts the same way.
+--
+-- The count is of the outcomes here, from the state at the fork. An error
+-- reported before the fork is carried by every branch, so the one viable
+-- outcome here is a failure for the 'softprune' of 'L4.TypeCheck.inferExpr',
+-- which surfaces it with that error. The fallback would surface instead an
+-- ambiguity of the name that is not there, so it is rightly skipped then too.
 --
 -- The one-success test must run AFTER the caller's continuation (the
 -- candidate branches can still fail inside 'matchFunTy'), which is why this
--- takes the continuation explicitly rather than composing with '>>='.
+-- takes the continuation explicitly rather than composing with '>>='. It is
+-- also only sound because nothing that can fail runs between the end of the
+-- continuation and the 'softprune' of 'L4.TypeCheck.inferExpr', the one
+-- place the continuation-taking caller is reached from.
 --
 -- A success is a VIABLE candidate ('viableCandidate'): one that carries only
 -- warnings or hints is a success, as it is for 'prune', 'softprune' and
@@ -2652,16 +2630,16 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- that misses a constructor or repeats one, and the fallback re-checks the
 -- arguments against fresh variables, each of which can fork again: a chain of
 -- n operands one of which carried a warning cost 2^n.
-forkWithLazyFallback :: forall a r. Bool -> [Check a] -> Check a -> (a -> Check r) -> Check r
-forkWithLazyFallback preambleErr cands fallback kont =
+forkWithLazyFallback :: forall a r. [Check a] -> Check a -> (a -> Check r) -> Check r
+forkWithLazyFallback cands fallback kont =
   MkCheck $ \ e s ->
     let
       -- Counted relative to the state at the fork ('fromEntry').
       ks = runCheck (choose cands >>= kont) e (fromEntry s)
     in
       backToEntry s $ case sum (map outcomeWeight ks) of
-        1 | not preambleErr -> ks
-        _                   -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
+        1 -> ks
+        _ -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
 
 -- | Whether a 'TermKind' names a value in the ordinary term namespace (as
 -- opposed to a record selector or data constructor, which are reached through
@@ -3328,10 +3306,17 @@ markLocalBindings cis env =
     insertCi acc ci = foldl' (\s r -> Set.insert (getUnique r) s) acc ci.names
 
 -- | Extend the scope of the 'CheckEnv' with all '[CheckInfo]'.
+--
+-- Inside a body ('scopeDepth' above 0) the new bindings are one scope deeper
+-- than those before them, and their depth is recorded ('bindingDepths').
 extendEnv :: [CheckInfo] -> CheckEnv -> CheckEnv
-extendEnv cis env =
+extendEnv cis env0 =
   foldl' goCheckInfo env cis
  where
+  env
+    | env0.scopeDepth > 0 = env0 { scopeDepth = env0.scopeDepth + 1 }
+    | otherwise = env0
+
   goCheckInfo :: CheckEnv -> CheckInfo -> CheckEnv
   goCheckInfo e ci =
     foldl' (goResolved ci.checkEntity) e ci.names
@@ -3364,6 +3349,9 @@ extendEnv cis env =
     , keptPlaceholders = e.keptPlaceholders
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
+    , scopeDepth = e.scopeDepth
+    , bindingDepths =
+        if e.scopeDepth > 0 then Map.insert u e.scopeDepth e.bindingDepths else e.bindingDepths
     }
     where
       u :: Unique

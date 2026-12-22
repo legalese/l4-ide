@@ -2,7 +2,7 @@
 
 A Svelte library that draws an L4 rule as a ladder diagram and lets you answer its
 questions on the picture. VS Code (the _Show decision graph_ code lens) and the web editor
-use it. It also holds the _Wizard_, which asks a rule's questions one at a time.
+use it. It also holds the _Interview_, which asks a rule's questions one at a time.
 
 ![a ladder with a CONSIDER](./images-for-docs/ladder.png)
 
@@ -36,7 +36,7 @@ The header bar shows the rule's head as written, as code, in the editor's colour
   as the answers carry; boxes that no longer matter fade.
 - Click a case chip to pick it. The other cases fold away.
 - Click a frame's name to fold the call to one box. Folded, it is answered as a whole, as
-  the _Wizard_ asks it; `+` on it opens it again.
+  the _Interview_ asks it; `+` on it opens it again.
 - `+` on a box unfolds its definition.
 - Cmd/Ctrl-click the header to go to the rule in its file.
 - Reset, Undo and the zoom buttons are in the header bar. Arrow keys move between boxes.
@@ -58,7 +58,7 @@ jl4-lsp (l4.visualize)  →  FunDecl (@repo/viz-expr)
 - `view/ladder-pane.svelte` turns the layout into Svelte Flow nodes
   (`leaf-node.svelte`, `chip-node.svelte`) and draws groups and wires in
   `look-layer.svelte`.
-- `ask/` is the _Wizard_: the server's query plan picks the next question.
+- `ask/` is the _Interview_: the server's query plan picks the next question.
 - The tree, its decoding from the wire and its three-valued reading come from
   `@repo/ladder-core`.
 

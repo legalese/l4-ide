@@ -2853,7 +2853,7 @@ spec bin = do
   -- its result. Unlike an erroring row it does NOT stop the batch (the row
   -- after it is still processed, with no -c) and does not make the command
   -- fail.
-  describe "l4 batch on a row that refuses" $
+  describe "l4 batch on a row that refuses" $ do
     it "gives a refusing batch row the status refused, its reason under its result, and still processes the next row" $ do
       Output code sout _ <-
         runL4 bin ["batch", fixtureDir </> "refuse-batch.l4", "--inputs", fixtureDir </> "refuse-batch.json"]
@@ -2875,6 +2875,43 @@ spec bin = do
               Right v | Just (Array outs) <- objField v "output" -> length outs `shouldBe` 1
               other -> expectationFailure ("Expected a row with a list of outputs, got " ++ show other)
         other -> expectationFailure ("Expected 2 rows, got " ++ show (length other))
+
+    -- The prelude's TBD is a REFUSE: a rule that reads it, itself or through a
+    -- helper, answers a row that does not reach it, and refuses a row that does,
+    -- with the prelude's reason.
+    it "answers a row that avoids the prelude's TBD, and refuses one that reaches it, in the rule's own body or through a helper" $
+      withSystemTempDirectory "l4-batch-tbd" \dir -> do
+        let file = dir </> "tbd.l4"
+            rows = dir </> "rows.json"
+            reason = "\"refused\":{\"reason\":\"TBD: this rule has not been written yet\"}"
+        writeFile file $ unlines
+          [ "IMPORT prelude"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft through a helper"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft via` n MEANS `pending` n"
+          ]
+        writeFile rows "[{\"n\":5},{\"n\":0}]"
+        forM_ ["draft", "draft via"] \entry -> do
+          Output code sout _ <- runL4 bin ["batch", file, "-e", entry, "--inputs", rows]
+          code `shouldBe` ExitSuccess
+          case filter (not . null) (lines sout) of
+            [answeredRow, refusedRow] -> do
+              answeredRow `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+              answeredRow `shouldSatisfy` ("\"result\":5" `isInfixOf`)
+              refusedRow `shouldSatisfy` ("\"status\":\"refused\"" `isInfixOf`)
+              refusedRow `shouldSatisfy` (reason `isInfixOf`)
+            other -> expectationFailure ("Expected 2 rows for " ++ entry ++ ", got " ++ show (length other))
 
   -- The REPL says a refusal is one, with its reason, where it would say
   -- "Error:" for an evaluation that raised: for an expression, for the same
@@ -6561,6 +6598,23 @@ spec bin = do
           code `shouldBe` ExitFailure 1
           serr `shouldSatisfy` ("Failed to parse or typecheck" `isInfixOf`)
 
+    -- More on stderr than any platform's pipe holds, and nothing on stdout. A
+    -- Windows pipe holds about 4 KB, so the ring above stopped the release build
+    -- there and passed everywhere else; this one would stop it everywhere.
+    it "jl4-schema refuses a ring too long for its log to fit in a pipe" $
+      withSystemTempDirectory "l4-long-ring" \dir -> do
+        let links = 100 :: Int
+            link i = "link" <> show (i `mod` links)
+        forM_ [1 .. links] \i ->
+          writeFile (dir </> link i <> ".l4") ("IMPORT " <> link (i + 1) <> "\n\nDECIDE `the rate` IS 2\n")
+        schema <- schemaGenerator
+        finished <- timeout 60000000 (runL4 schema [dir </> link 1 <> ".l4"])
+        case finished of
+          Nothing -> expectationFailure "jl4-schema did not finish within a minute"
+          Just (Output code _ serr) -> do
+            code `shouldBe` ExitFailure 1
+            length serr `shouldSatisfy` (> 65536)
+
   describe "l4 batch and what the export check refuses" $ do
     let withRule rule rows act = withSystemTempDirectory "l4-batch-refused" \dir -> do
           writeFile (dir </> "rule.l4") (unlines rule)
@@ -6737,14 +6791,17 @@ spec bin = do
       expectOk bin ["run", warningImportEntry] "Checking succeeded."
 
     -- A failed #ASSERT is published as an Error diagnostic of the evaluator's
-    -- own. It is a verdict about the rules, not a fault in the file, so it must
-    -- not become one now that every Error in the closure counts; the plain-text
-    -- case is "leaves a clean FALSE #ASSERT at exit 0" under `l4 run`.
-    -- Not run on unstable (D4): main keeps l4 run at ok=true on a failed #ASSERT;
-    -- unstable reports ok=false and exits 1 on it (ruled 2026-09-29).
-    xit "still reports ok=true in JSON for a failed #ASSERT" $ do
+    -- own, which the closure's Error check leaves out. It fails the run
+    -- (ruled by Meng 2026-09-29) through the directive results instead
+    -- ('L4.Cli.Run.evalDirectiveFailsRun'), and every directive is still
+    -- reported; the plain-text case is "fails the run on a clean FALSE
+    -- #ASSERT" under `l4 run`.
+    it "reports ok=false in JSON for a failed #ASSERT, with every result" $ do
       env <- jsonEnvelope bin ["run", fixtureDir </> "assert-clean.l4", "--json"]
-      objField env "ok" `shouldBe` Just (Bool True)
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> v `shouldSatisfy` (not . null)
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
 
   -- Not a ring, but the same blind spot: the entry file typechecks against the
   -- modules it imports, and an error INSIDE one of them, or an IMPORT that
@@ -6977,6 +7034,51 @@ spec bin = do
         forM_ ["ra.l4", "rb.l4"] \f -> copyFile (fixtureDir </> "cycle-eval" </> f) (work </> "sub" </> f)
         (_, rs) <- replSessionFor work repl (work </> "sub" </> "ra.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
         rs `shouldBe` replicate 3 (fileMessageFor "`rb`, which is in a ring of imports: rb.l4 -> ra.l4 -> rb.l4")
+
+    -- The other error on an IMPORT does not stop evaluation: the IMPORT finds
+    -- no module, and says so; the rest of the file is still evaluated.
+    it "l4 run still evaluates a file whose only import error is an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-missing" </> "eval.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf "Result:\n  2\n"
+
+    -- The same, one module down: lib is fine except for an IMPORT that finds
+    -- no module, and a file that imports lib is evaluated as it was. The error
+    -- on its IMPORT of lib still says that lib imports a module with errors,
+    -- as before; what stops evaluation is an error in a module, or a ring of
+    -- imports, and lib has neither.
+    let belowDir = fixtureDir </> "imports-missing-below"
+        belowImportError = "The imported module lib imports a module with errors."
+    it "l4 run still evaluates a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf belowImportError
+      both o `shouldSatisfy` isInfixOf "Result:\n  42\n"
+      both o `shouldSatisfy` isInfixOf "assertion satisfied"
+
+    it "l4 run still evaluates a file two imports down from an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "top.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "Result:\n  43\n"
+
+    it "l4 batch still evaluates a row of a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["batch", belowDir </> "export.l4", "--inputs", belowDir </> "inputs.json"]
+      o.outStdout `shouldNotSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+
+    it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp belowDir
+      (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
+
+    it "the REPL still evaluates every line over a module with an IMPORT that finds no module" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain belowDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 2 rs `shouldBe` ["42", "2"]
+      mapM_ (`shouldSatisfy` T.isInfixOf "42") (drop 2 rs)
 
     -- The controls.
     it "still evaluates a file whose import is clean" $ do
@@ -7531,8 +7633,8 @@ spec bin = do
           -- ...and no location is listed twice.
           nub (map asFile paths) `shouldBe` map asFile paths
 
-    -- Two rules resolve every IMPORT: the one that collects parser hints
-    -- (GetMixfixRegistry) and the one that collects typecheck dependencies
+    -- Two rules resolve every IMPORT: the one that builds the import graph
+    -- (GetImportEdges) and the one that collects typecheck dependencies
     -- (GetImports). Each used to log "Module not found" at Warning, so one
     -- mistake printed two warnings, and both landed in `--json` diagnostics.
     it "warns once about an unresolved import, not once per rule that resolves it" $
@@ -7549,11 +7651,10 @@ spec bin = do
           occurrences warning checkJson `shouldBe` 1
           Output _ runJson _ <- runIn dir ["run", "--json", "importer.l4"]
           occurrences warning runJson `shouldBe` 1
-          -- Positive control: `l4 ast` never typechecks, so the rule that
-          -- collects dependencies never runs, and the parser-hint rule is the
-          -- only one that tells you. One warning must not become none.
+          -- `l4 ast` only parses, and a parse reads no import, so it says
+          -- nothing about one.
           Output _ _ astErr <- runIn dir ["ast", "importer.l4"]
-          occurrences warning astErr `shouldBe` 1
+          occurrences warning astErr `shouldBe` 0
 
   -- smucclaw/l4-ide#1080: capitals count in a module name. `IMPORT dayDate`
   -- does not load `daydate.l4`, whatever the disk, and the error says what to
@@ -7614,7 +7715,7 @@ spec bin = do
         serr `shouldSatisfy` (not . ("multiple definitions" `isInfixOf`))
         occurrences helperHint serr `shouldSatisfy` (>= 1)
 
-    -- The skipped-variant warning (design probe P12). Linux: this resolved to
+    -- The skipped-variant warning. Linux: this resolved to
     -- the embedded `math` silently before, so the warning is the evidence;
     -- macOS and Windows: `Math.l4` was used, with the shadow warning.
     it "warns, once, when a file is passed over because of its capitals" $
@@ -7639,7 +7740,6 @@ spec bin = do
         code `shouldBe` ExitSuccess
         serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
 
-    -- The warning for a file that passed over only itself:
     -- `Math.l4` that writes `IMPORT math` passes over only itself. It is told
     -- that, and that a module cannot import itself, and is never told to
     -- change the IMPORT to `Math` or to rename itself to `math.l4`. macOS: an
@@ -7657,7 +7757,7 @@ spec bin = do
         serr `shouldSatisfy` (not . ("change the IMPORT to" `isInfixOf`))
         serr `shouldSatisfy` (not . ("rename the file" `isInfixOf`))
 
-    -- Review finding B: `currency`, in the embedded library, writes `IMPORT
+    -- `currency`, in the embedded library, writes `IMPORT
     -- jurisdiction`. A user's `Jurisdiction.l4` in the project root is kept
     -- from that import, and nothing tells the user to change an IMPORT they
     -- did not write.
@@ -7690,10 +7790,12 @@ spec bin = do
         let store = absDir </> "xdg" </> "jl4" </> "libraries"
         createDirectoryIfMissing True store
         writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
-        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        Output code _ serr0 <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
         code `shouldNotBe` ExitSuccess
         -- the capitals line comes first, then the line for the ending (a
-        -- diagnostic's message is printed indented)
+        -- diagnostic's message is printed indented); on Windows each line
+        -- also ends in a carriage return, which is dropped
+        let serr = filter (/= '\r') serr0
         serr `shouldSatisfy` (("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n    \
                               \`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`.") `isInfixOf`)
 
@@ -7714,11 +7816,11 @@ spec bin = do
         serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
 
     -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?" would
-    -- import itself (CLAUDE.md §5). It is told what is true instead. macOS: an
-    -- `l4` from before the rule loaded the file as its own import and failed
-    -- with a GraphException (measured on HFS+ for `Zzself.l4` and for this
-    -- `Foo.l4` on 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line
-    -- is the evidence.
+    -- import itself. It is told what is true instead. macOS: an `l4` from
+    -- before the rule loaded the file as its own import and failed with a
+    -- GraphException (measured on HFS+ for `Zzself.l4` and for this `Foo.l4` on
+    -- 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line is the
+    -- evidence.
     it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
       sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
         absDir <- makeAbsolute dir

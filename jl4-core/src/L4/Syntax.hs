@@ -344,6 +344,12 @@ data Expr n =
     --
     -- The 'UpdateTarget' is 'Nothing' as parsed, and the type checker fills it
     -- in, as it fills in 'AppNamed''s order list.
+  | Phrase     Anno [Expr n]
+    -- ^ Two or more items written one after another, as parsed: names,
+    -- literals, brackets and fields, and last perhaps a block such as @IF@.
+    -- Which names are words of mixfix rules, and so which calls the phrase
+    -- makes, depends on scope, so the type checker decides it
+    -- ('L4.TypeCheck.Phrase'). No checked expression is a 'Phrase'.
   | IfThenElse Anno (Expr n) (Expr n) (Expr n)
   | MultiWayIf Anno [GuardedExpr n] (Expr n)
   | Regulative Anno (Deonton n)
@@ -576,6 +582,8 @@ trailingExpr bracketed wanted = go
         Update _ _ nes _            -> ofLast (namedValues nes)
         AppNamed _ _ nes _          -> ofLast (namedValues nes)
         App _ _ es                  -> ofLast es
+        -- A phrase as parsed ends where its last item does.
+        Phrase _ es                 -> ofLast es
         List _ es                   -> ofLast es
         Concat _ es                 -> ofLast es
         And _ _ r                   -> go r

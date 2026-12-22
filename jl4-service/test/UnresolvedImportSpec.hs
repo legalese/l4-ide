@@ -196,7 +196,7 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
         compileBundle logger "spec" (Map.singleton "main.l4" (importing ["zznope"]))
       map (BS8.isInfixOf "\"hint\"") (unresolvedLines logLines) `shouldBe` [False]
 
-    -- Review finding I: deleting the session root from the folders the hint
+    -- Deleting the session root from the folders the hint
     -- searches left every example above green. Here the file is ONLY in the
     -- root: the root is `a`, the first path's folder, and the importer is in
     -- `b`. The exact spelling is checked first, to show the root is searched.
@@ -213,7 +213,8 @@ spec = describe "a bundle IMPORT that resolves to nothing is logged at WARN" do
           "Capital letters count in a module name: `Helper` and `helper` are different names. Did you mean `helper`?"
         other -> expectationFailure ("expected exactly one such line, got " <> show (length other))
 
-    -- A file is never offered itself, and is told what is true instead.
+    -- A file is never
+    -- offered itself, and is told what is true instead.
     it "tells the importing file that it cannot import itself" do
       (_, logLines) <- withLog \logger ->
         compileBundle logger "spec" (Map.singleton "Foo.l4" (importing ["foo"]))
