@@ -308,12 +308,16 @@ data ExactlyAdvice
     -- ^ A bracketed operand in which a name that is not read as a reference
     -- stands where the bracket, without the keyword, is read as a pattern for
     -- it: a constructor with a word of a rule after it, a name that is a
-    -- constructor and a value, a field selector, or a name that names nothing
-    -- in scope, as the first name of the bracket or as an argument of a
+    -- constructor and a value, or a name that names nothing in scope, as the
+    -- first name of the bracket or as an argument of a
     -- constructor that starts it. With the keyword the bracket is an
     -- expression. Without it, the pattern parser can read the bracket as a
     -- pattern, which is refused or means something else. Carries the name as
     -- written.
+  | KeepItField Name
+    -- ^ As 'KeepItBracketReadAsPattern', where the name is a field selector, as
+    -- in @EXACTLY (total order)@. The genitive, @(order's total)@, is read as an
+    -- expression without the keyword. Carries the field as written.
   | KeepItFollowedByInCall Name
     -- ^ A bracketed operand that starts with a name that refers to something
     -- and has an argument that holds a @FOLLOWED BY@, whether the name is

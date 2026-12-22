@@ -2417,7 +2417,7 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT given =
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
 --
--- The four forms that say the keyword cannot be dropped are given here, before
+-- The five forms that say the keyword cannot be dropped are given here, before
 -- the check of what is pinned, which this takes as its last argument: they say
 -- nothing about whether the file checks, and stand beside the error of an
 -- operand that does not check, as the advice for it. The form that says to drop
@@ -2429,6 +2429,7 @@ warnDeprecatedExactly ann expr pinned = do
     Just (kwRange, a@(KeepItUnresolved)) -> emitDeprecatedExactly kwRange a *> pinned
     Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
     Just (kwRange, a@(KeepItBracketReadAsPattern _)) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItField _)) -> emitDeprecatedExactly kwRange a *> pinned
     Just (kwRange, a@(KeepItFollowedByInCall _)) -> emitDeprecatedExactly kwRange a *> pinned
     _ -> pinned
 
@@ -2489,7 +2490,8 @@ emitDeprecatedExactly kwRange advice =
 --     it, a name that is a constructor and a value, a field selector, or a name
 --     that names nothing in scope, as the first name of the bracket or in the
 --     arguments of the constructors that lead from it, at any depth, and
---     in either element of a @FOLLOWED BY@ ('KeepItBracketReadAsPattern');
+--     in either element of a @FOLLOWED BY@ ('KeepItBracketReadAsPattern', and
+--     'KeepItField' for a field selector);
 --   * a bracket that starts with a name that refers to something and has an
 --     argument that holds a @FOLLOWED BY@, whether it is that name applied to
 --     the argument or a call of a rule with words of its own that has it for an
@@ -2497,11 +2499,12 @@ emitDeprecatedExactly kwRange advice =
 --     ('KeepItFollowedByInCall').
 --     See 'bracketReadAsPattern'.
 --
--- The choice for the third class is to withhold the advice, not to advise the
--- @OF@ form: the form that reads back is the rule's canonical name with @OF@,
--- as in @_ mixed with blue OF Red@, which this warning cannot write without
--- the checked rule, and for a field it is the genitive, which has no such form
--- for an arbitrary operand.
+-- For the third class the warning says what to write instead: for a field, the
+-- genitive, which a bracket without the keyword reads as an expression, and
+-- otherwise a name for the value in a @WHERE@. It does not advise the @OF@ form:
+-- the form that reads back is the rule's canonical name with @OF@, as in
+-- @_ mixed with blue OF Red@, which this warning cannot write without the
+-- checked rule.
 --
 -- Everything else gives the same verdicts. A literal is already a literal in
 -- pattern position, a constructor alone is already a constructor pattern, and a
@@ -2599,7 +2602,7 @@ bracketReadAsPattern = judge
         | otherReading                -> keep h
         | otherwise                   -> descendActionPattern (firstAdvice args)
       ReadsAsConstructorShadowingTerm -> keep h
-      ReadsAsBinder                   -> keep h
+      ReadsAsBinder                   -> keepBinder h
 
     -- A name that refers to something is read as an expression, with its items,
     -- unless a @FOLLOWED BY@ is among them; whether the name is applied to them
@@ -2628,13 +2631,21 @@ bracketReadAsPattern = judge
     argument :: Expr Name -> Check (Maybe ExactlyAdvice)
     argument = \ case
       App _ n [] -> actionNameReading n >>= \ case
-        ReadsAsBinder                   -> keep n
+        ReadsAsBinder                   -> keepBinder n
         ReadsAsConstructorShadowingTerm -> keep n
         _                               -> pure Nothing
       a -> judge a
 
     keep :: Name -> Check (Maybe ExactlyAdvice)
     keep = pure . Just . KeepItBracketReadAsPattern
+
+    -- 'ReadsAsBinder' is a field selector or a name that names nothing. A field
+    -- has a form that needs no keyword, so it gets advice of its own.
+    keepBinder :: Name -> Check (Maybe ExactlyAdvice)
+    keepBinder n = do
+      options <- lookupRawNameInEnvironment (rawName n)
+      let isField = not (null [ () | (_, _, KnownTerm _ tk) <- options, tk == Selector || tk == ComputedSelector ])
+      if isField then pure (Just (KeepItField n)) else keep n
 
     -- Does the phrase read as its head applied to the items after it? Where it
     -- cannot be read at all the check of the operand says so, and the advice
@@ -3192,7 +3203,7 @@ inferExpr' expected g =
       actT <- fresh (NormalName "action")
       let contractT = contract partyT actT
       givenContractType expected contractT
-      checkBinOp contractT contractT contractT "AND" RAnd ann e1' e2'
+      checkBinOp contractT contractT contractT "RAND" RAnd ann e1' e2'
     ROr ann e1 e2 -> do
       -- Set inert context to OR for subexpressions
       let e1' = setInertContext InertCtxOr e1
@@ -3201,7 +3212,7 @@ inferExpr' expected g =
       actT <- fresh (NormalName "action")
       let contractT = contract partyT actT
       givenContractType expected contractT
-      checkBinOp contractT contractT contractT "OR" ROr ann e1' e2'
+      checkBinOp contractT contractT contractT "ROR" ROr ann e1' e2'
     Implies ann e1 e2 -> do
       dsFun <- desugarBinOpToFunction (rawName impliesName) g ann e1 e2
       inferOperatorApp (binaryOperands ann) dsFun
@@ -6331,14 +6342,20 @@ prettyCheckWarning = \ case
     KeepItBracketReadAsPattern n ->
       [ "EXACTLY is being retired, but here it cannot simply be dropped."
       , ""
-      , "In what follows it, " <> quotedName n <> " is a constructor, a field or a name that is"
-      , "not defined here. With the keyword the whole is an expression. Without"
-      , "it, the same words in brackets are usually read as a pattern, in which"
-      , quotedName n <> " stands for that constructor, field or new name, and then the rule"
-      , "is refused or means something else."
+      , "In what follows it, " <> quotedName n <> " is a constructor, or a name that is not"
+      , "defined here. Without the keyword the brackets would be read as a"
+      , "pattern for " <> quotedName n <> ", and the rule would be refused or mean something"
+      , "else."
       , ""
-      , "Keep the keyword, or write the expression without that name in that"
-      , "place. If the name is meant to be defined, define it."
+      , "Keep the keyword, or give the whole expression a name in a WHERE and"
+      , "write that name here. If " <> quotedName n <> " is meant to be defined, define it."
+      ]
+    KeepItField n ->
+      [ "EXACTLY is being retired, but here it cannot simply be dropped."
+      , ""
+      , quotedName n <> " is a field. Written like this, it needs the keyword. Written"
+      , "with 's it does not: in place of (" <> prettyLayout n <> " x), write (x's " <> prettyLayout n <> ")."
+      , "Then the keyword can go."
       ]
     KeepItFollowedByInCall n ->
       [ "EXACTLY is being retired, but here it cannot simply be dropped."
@@ -6521,8 +6538,8 @@ prettyTypeMismatch (ExpectPatternScrutineeContext scrutinee) expected given =
   ]
 prettyTypeMismatch ExpectIfBranchesContext expected given =
   let (e, g) = prettyMismatchedTypes expected given in
-  [ "Both the THEN and the ELSE branch of an IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs must have the same type."
-  , "From looking at the context, if have inferred that this type must be"
+  [ "All branches of an IF-THEN-ELSE or a BRANCH must have the same type."
+  , "From looking at the context, I have inferred that this type must be"
   , ""
   , "  " <> e
   , ""
@@ -6590,7 +6607,7 @@ prettyTypeMismatch (ExpectNamedArgContext r nr) expected given =
     ] expected given
 prettyTypeMismatch (ExpectBinOpArgContext txt i) expected given =
   standardTypeMismatch
-    [ "The " <> prettyOrdinal i <> " argument of the " <> txt <> " operator is expected to be" ]
+    [ "The " <> prettyOrdinal i <> " argument of " <> txt <> " is expected to be of type" ]
     expected given
 prettyTypeMismatch ExpectRegulativePartyContext expected given =
   standardTypeMismatch [ "The PARTY clause of a regulative rule is expected to be of type" ] expected given

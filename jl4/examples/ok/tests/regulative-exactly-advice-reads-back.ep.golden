@@ -6,8 +6,9 @@
 -- amount that does not fit, then the one that does. The pair of rules gives the
 -- same verdict each time.
 --
--- The cases where the warning does not say to drop the keyword are in
--- regulative-exactly-call-keeps-keyword.l4.
+-- The last two pairs are cases where the keyword cannot simply be dropped, and
+-- the warning says to write the expression another way. The rest of those cases
+-- are in regulative-exactly-call-keeps-keyword.l4.
 
 DECLARE Actor IS ONE OF
     Buyer
@@ -349,3 +350,49 @@ GIVETH A DEONTIC Actor Action
     PARTY Buyer DOES pay 7 AT 10
 #TRACE `literal, as advised` AT 0 WITH
     PARTY Buyer DOES pay 100 AT 10
+
+-- a field of a record: written with 's, it needs no keyword
+DECLARE Order HAS total IS A NUMBER
+
+GIVEN order IS AN Order
+GIVETH A DEONTIC Actor Action
+`field` order MEANS
+    PARTY Buyer MUST pay (EXACTLY (total order)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN order IS AN Order
+GIVETH A DEONTIC Actor Action
+`field, as advised` order MEANS
+    PARTY Buyer MUST pay (order's total) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `field` (Order 100) AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `field` (Order 100) AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `field, as advised` (Order 100) AT 0 WITH
+    PARTY Buyer DOES pay 7 AT 10
+#TRACE `field, as advised` (Order 100) AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+
+-- a call that starts with a constructor: given a name in a WHERE, it needs no
+-- keyword
+GIVEN b IS A Box
+GIVETH A Box
+b `enlarged` MEANS Box (b's size PLUS 1)
+
+GIVETH A DEONTIC Actor Action
+`constructor first` MEANS
+    PARTY Buyer MUST store (EXACTLY (Box 3 `enlarged`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`constructor first, as advised` MEANS
+    PARTY Buyer MUST store `the larger box` WITHIN 30 HENCE FULFILLED LEST BREACH
+    WHERE `the larger box` MEANS (Box 3) `enlarged`
+
+#TRACE `constructor first` AT 0 WITH
+    PARTY Buyer DOES store (Box 3) AT 10
+#TRACE `constructor first` AT 0 WITH
+    PARTY Buyer DOES store (Box 4) AT 10
+#TRACE `constructor first, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 3) AT 10
+#TRACE `constructor first, as advised` AT 0 WITH
+    PARTY Buyer DOES store (Box 4) AT 10
