@@ -10168,6 +10168,85 @@ spec bin = do
       hasRow "must Pay (3, recorded as balance) within 14."
       renderRows >>= (`shouldSatisfy` all (not . ("((" `isInfixOf`)))
 
+  -- `l4 explore --by NAME [--goal P]`: what one party can bring about, on
+  -- the graph drawn. Each row is a case of the Cure Rulings bench (C1 to C3
+  -- and NL6), with the answer the card's own words give, written before the
+  -- run: the porch light that the others switch for ever (a circle the party
+  -- cannot be stopped on), a lock that opens only when a deadline passes, a
+  -- fine paid for a lock, a rent paid again and again (not settled), a breach
+  -- that names nobody.
+  describe "l4 explore --by says what a party can bring about" $ do
+    let cureDir = fixtureDir </> "explore-cure"
+        classOf out = case [ takeWhile (/= ':') (drop 2 l) | l <- lines (filter (/= '\r') out)
+                           , any (`isPrefixOf` drop 2 l) ["UNILATERAL:", "NEEDS COOPERATION:", "OUT OF REACH:", "unknown:"]
+                           , "  " `isPrefixOf` l ] of
+          (c : _) -> c
+          [] -> "(no answer)"
+        answerOf file args = do
+          Output _ sout _ <- runL4 bin (["explore", cureDir </> file] <> args)
+          pure sout
+        row what file args want rests = it what do
+          sout <- answerOf file args
+          classOf sout `shouldBe` want
+          ("The win rests on another's breach" `isInfixOf` sout) `shouldBe` rests
+        repairMade = ["--goal", "the repair was made"]
+    -- day 0, from the outset
+    row "porch: the lessee alone can make the repair, whatever the lessor does with the light" "porch.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch, one toggle button: the same" "porch-one-act.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch, switched on and off a finite number of times: the same" "porch-once.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch: the lessee is never blamed, whatever the lessor does with the light (the default goal)" "porch.l4"
+      ["--contract", "lease", "--by", "Lessee"] "UNILATERAL" False
+    row "porch: the lessor cannot make the repair, and needs the lessee to" "porch.l4"
+      (["--contract", "lease", "--by", "Lessor"] <> repairMade) "NEEDS COOPERATION" False
+    row "lease: the repair needs access, which only the lessor can grant" "lease.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "lease with a deposit and a lock: still needs the lessor" "lease4.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a lock that opens only when a deadline passes: needs the lessor" "latelock.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a fine for a lock: the lessor is not blamed, and the win rests on the lessee's breach" "t2-shant-fine.l4"
+      ["--contract", "deal", "--by", "Lessor"] "UNILATERAL" True
+    row "a fine for a lock: the lessee still needs the lessor to leave the door unlocked" "t2-shant-fine.l4"
+      (["--contract", "deal", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "rent paid again and again, for ever: nothing shows that time passes, so it is not settled" "rent.l4"
+      ["--contract", "tenancy", "--by", "Tenant"] "unknown" False
+    row "a MAY with a deadline and a bare BREACH: the buyer can simply pay" "nameless.l4"
+      ["--contract", "deal", "--by", "Buyer"] "UNILATERAL" False
+    -- from a position in the history
+    row "lease, after the lessor grants access: the lessee can now make the repair alone" "lease.l4"
+      (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "lease, at day 6 with no access granted: it can no longer happen" "lease.l4"
+      (["--from-trace", "--events", "0", "--now", "6", "--by", "Lessee"] <> repairMade) "OUT OF REACH" False
+    row "lease with a deposit, after the deposit is paid: the lessor may lock, so still needs the lessor" "lease4.l4"
+      (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a bare BREACH after the deadline: nobody is named, so no answer is given about blame" "nameless.l4"
+      ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer"] "unknown" False
+    row "the same, for the goal that nobody is in breach: out of reach" "nameless.l4"
+      ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer", "--goal", "fulfilled"] "OUT OF REACH" False
+
+    it "refuses a party that no act of the graph is spelled like, and says so" $ do
+      Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--by", "Lessees"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--by Lessees: names no party" `isInfixOf`)
+
+    it "refuses --goal without --by" $ do
+      Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--goal", "fulfilled"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--goal says what --by NAME is after" `isInfixOf`)
+
+    it "says which acts it took as the party's, and says when the graph is not complete" $ do
+      sout <- answerOf "porch.l4" (["--contract", "lease", "--by", "Lessor"] <> repairMade)
+      sout `shouldSatisfy` ("The acts taken as Lessor's:" `isInfixOf`)
+      sout `shouldSatisfy` ("the graph is not complete" `isInfixOf`)
+
+    it "puts the answer in the JSON under by, with the acts it took and whether the graph was complete" $ do
+      sout <- answerOf "lease.l4" ["--contract", "lease", "--by", "Lessee", "--goal", "the repair was made", "--json"]
+      sout `shouldSatisfy` ("\"class\": \"NEEDS COOPERATION\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"graphComplete\": true" `isInfixOf`)
+
   -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
   -- belongs to. A nested rule keeps one written at its own clauses, and ends
   -- at one written at the clauses of the rule it is nested in. Before, the
