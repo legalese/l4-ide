@@ -37,6 +37,7 @@ fixtures =
   , "examples/coverage-report/unread.l4"
   , "tests-cli/fixtures/coverage/lazy-field.l4"
   , "tests-cli/fixtures/coverage/io.l4"
+  , "examples/coverage-report/later-arm-compared.l4"
   , "examples/coverage-report/consider.l4"
   , "examples/coverage-report/consider-shapes.l4"
   , "examples/coverage-report/consider-limits.l4"
@@ -318,22 +319,58 @@ spec bin = describe "l4 coverage" $ do
 
   -- Where no input agrees with the inputs at which a condition raises, L4's
   -- answer at each is worked out, and each can take up to the bound. An
-  -- answer that is none, and takes more than 1,000 steps to be none, is
-  -- counted, and after 8 the report stops and does not cover the decision
-  -- (decided by Claude 2026-12-23, pending Meng's review): the reproducer, 2058
-  -- of 2401 candidates with an answer that raises after about 85,000 steps,
-  -- ran past 120 s before, and 8.7 s after. An answer that is none at once is
-  -- not counted, so the control is covered, as before.
+  -- evaluation of the check (an answer, a rung, a condition compared) that
+  -- takes more than 1,000 steps is counted, whatever it gives, and after 8
+  -- the report stops and does not cover the decision (decided by Claude
+  -- 2026-12-23, pending Meng's review): the reproducer, 2058 of 2401
+  -- candidates with an answer that raises after about 85,000 steps, ran past
+  -- 120 s before, and 8.7 s after. An answer that is none at once is not
+  -- counted, so the control is covered, as before.
   it "stops working out L4's answers at the inputs where a condition raises and none agrees, after 8 that take more than 1000 steps" $ do
     let file = "examples/coverage-report/later-arm-over-bound.l4"
     Output code sout _ <- runL4 bin ["coverage", "--decision", "answers that raise slowly", file]
     code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("  NOT COVERED: the check that a combination of the conditions holds L4's answer was stopped after 8 inputs at which a condition raises, L4 gives no answer and working that out takes more than 1000 steps (up to 100000 steps, --max-steps); it was not made at a = " `isInfixOf`)
+    sout `shouldSatisfy` ("  NOT COVERED: the check that a combination of the conditions holds L4's answer was stopped after 8 of its evaluations that took more than 1000 steps each (up to 100000 steps, --max-steps); it was not made at a = " `isInfixOf`)
     sout `shouldNotSatisfy` ("proved impossible" `isInfixOf`)
     Output code' sout' _ <- runL4 bin ["coverage", "--decision", "answers that raise at once", file]
     code' `shouldNotBe` ExitFailure 3
     sout' `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
     sout' `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+
+  -- The check also evaluates, at each input where a condition raises, the
+  -- rungs L4 reaches and the conditions it compares, each on its own, and
+  -- that can cost much more than the input's own evaluation, which stops at
+  -- the first condition that raises: where another input agrees no answer is
+  -- worked out, so the count of the answers never moved (X3 of the
+  -- adversarial pass: 14 such inputs with a date of 45,000 months took 14.4 s
+  -- against 2.4 s for their control, and 238 of them were killed at 120 s). Every
+  -- evaluation of the check that takes more than 1,000 steps is counted,
+  -- whatever it gives, and after 8 the check stops (decided by Claude
+  -- 2026-12-23, pending Meng's review). The leaf level then gives way to the
+  -- rungs, which are covered here: the first arm's conditions are one rung.
+  it "stops the check after 8 evaluations of its own that take more than 1000 steps, and does not leave the leaf level for nothing" $ do
+    let file = "examples/coverage-report/later-arm-compared.l4"
+    Output code sout _ <- runL4 bin ["coverage", "--decision", "slow compared conditions", file]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("AT RUNG LEVEL: the cover points below are the conditions as written" `isInfixOf`)
+    sout `shouldSatisfy` ("was stopped after 8 of its evaluations that took more than 1000 steps each (up to 100000 steps, --max-steps); it was not made at a = " `isInfixOf`)
+    Output code' sout' _ <- runL4 bin ["coverage", "--decision", "quick compared conditions", file]
+    code' `shouldNotBe` ExitFailure 3
+    sout' `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+    sout' `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
+    sout' `shouldNotSatisfy` ("was stopped after" `isInfixOf`)
+
+  -- A condition that L4 does not evaluate at an input (the first arm's OR
+  -- holds at `a`) is compared all the same, evaluated alone, and can go over
+  -- the bound there: the decision then loses its leaf level, and the reason
+  -- says that the condition was evaluated on its own, and not as if L4
+  -- evaluated it (C3 of the adversarial pass; a limit of the check, decided
+  -- by Claude 2026-12-23, pending Meng's review).
+  it "says that a compared condition that L4 skips went over the bound on its own" $ do
+    Output code sout _ <- runL4 bin ["coverage", "--max-steps", "5000", "--decision", "a condition that L4 skips", "examples/coverage-report/later-arm-compared.l4"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("AT RUNG LEVEL: the cover points below are the conditions as written" `isInfixOf`)
+    sout `shouldSatisfy` ("could not be made at a = TRUE, x = 0, because the condition `(IF (x EQUALS 0) THEN (DATE_DAY OF (Date OF 1, 3000, 2020)) ELSE 1) GREATER THAN 0` takes more than 5000 steps to evaluate on its own (--max-steps)" `isInfixOf`)
 
   -- The control: another input agrees with the left-out one on the
   -- conditions L4 reaches, so the answer at the left-out input is not needed,

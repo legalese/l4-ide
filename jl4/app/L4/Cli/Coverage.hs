@@ -90,9 +90,12 @@
 --   the arms of a BRANCH evaluated lazily). Where a candidate is checked and
 --   L4's answer there, a rung or a condition compared goes over the step
 --   bound, the decision is not covered, since it is not known whether an answer
---   is lost ('couldNotCheck'); and after 'lostBudget' answers that are none and
---   take more than 'cheapSteps' steps to be none, the check stops and the
---   decision is not covered ('stoppedWhy'). The check has a bound of its own
+--   is lost ('couldNotCheck', which says that a condition went over the bound
+--   "on its own": a condition that L4 skips at the input, in a rung it reaches,
+--   is compared and evaluated alone all the same); and after 'lostBudget' of its
+--   evaluations (L4's answer, a rung, a condition compared) that take more than
+--   'cheapSteps' steps, whatever they give, the check stops and the decision is
+--   not covered ('stoppedWhy'). The check has a bound of its own
 --   ('ceLostBound'): the report's @--max-steps@, so that @none@ removes it, and
 --   in the Catala gate, which has no step bound for its searches,
 --   'stepBoundDefault';
@@ -188,19 +191,20 @@ probeBudget = 2 * stopBudget
 answerBudget :: Int
 answerBudget = 5 * stopBudget
 
--- | After this many answers worked out at inputs at which a condition raises and L4 gives no answer ('lostAnswer': an
--- input no candidate agrees with, so that its answer decides whether one is lost), and that took more than 'cheapSteps' steps
--- to work out, in one search, no more are worked out, and the decision is not covered. Each takes at most the bound, so this
--- limits what that check costs, which no other count does: they count evaluations that went over the bound, and these give
--- no value (decided by Claude 2026-12-23, pending Meng's review, after a reproducer, a decision with 2058 such inputs whose
--- answer raises after about 85,000 steps, ran past 120 s). 8 is the search's count. Where the check has no bound ('ceLostBound'),
--- which is @--max-steps none@ in the standalone report, there is no count.
+-- | After this many evaluations of the check of a later arm that raises ('lostAnswer': L4's answer at an input at which a
+-- condition raises, a rung it walks, a condition it compares) that took more than 'cheapSteps' steps, whatever they gave, in one
+-- search, no more are worked out, and the decision is not covered. Each takes at most the bound, so this limits what that
+-- check costs, which no other count does: they count evaluations that went over the bound, and these may stay under it
+-- (decided by Claude 2026-12-23, pending Meng's review, after two reproducers: a decision with 2058 inputs whose answer
+-- raises after about 85,000 steps, which ran past 120 s, and then, since the count began with the answers alone, one with 238
+-- inputs at each of which a condition L4 does not evaluate counts 45,000 months, which was killed at 120 s). 8 is the search's
+-- count. Where the check has no bound ('ceLostBound'), which is @--max-steps none@ in the standalone report, there is no count.
 lostBudget :: Int
 lostBudget = stopBudget
 
--- | An answer that L4 gives under this many steps, or that is none under them, is not counted in 'lostBudget'. 1,000 steps
--- take about 5 ms, so 4096 candidates at most under it cost about 20 s, where the bound itself, 100,000, takes about 0.5 s
--- (measured 2026-12-23: 4 nested calls of a rule of 16,384 steps took 0.4 s).
+-- | An evaluation of the check that takes no more than this many steps is not counted in 'lostBudget'. 1,000 steps take about
+-- 5 ms, so 4096 candidates at most under it cost about 20 s for each evaluation that a candidate needs, where the bound itself,
+-- 100,000, takes about 0.5 s (measured 2026-12-23: 4 nested calls of a rule of 16,384 steps took 0.4 s).
 cheapSteps :: Int
 cheapSteps = 1000
 
@@ -336,6 +340,9 @@ data Cover ans = Cover
 
 hasUndecided :: Cover ans -> Bool
 hasUndecided c = or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
+
+-- | Why the walk over the rungs of 'lostAnswer' stopped: a rung went over the check's bound, or its count was spent.
+data Halt = HaltOver Text | HaltSpent
 
 -- | Why a decision is not covered.
 data Uncovered = Uncovered
@@ -585,7 +592,10 @@ coverTargetWith ce t
   -- condition it compares or L4's answer that goes over the bound is not known, so what it would have decided is not: the
   -- decision is not covered, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out after the
   -- conditions, where no candidate agrees, since an input that another candidate agrees with loses nothing whatever L4 answers
-  -- there, and first, whatever agrees, where a rung or a condition goes over the bound, since agreement is not known then;
+  -- there, and first, whatever agrees, where a rung or a condition goes over the bound, since agreement is not known then; a
+  -- condition that L4 skips at the input (the first condition of an OR holds) in a rung that it reaches is compared, and
+  -- evaluated alone, all the same, and can go over the bound there: a limit of the check (decided by Claude 2026-12-23, pending
+  -- Meng's review), which 'couldNotCheck' says in its words ("on its own");
   -- an input at which L4 raises, or gives no value, has no answer to lose, and is passed over, and a rung or a condition that goes over
   -- the bound at one is not what decides that, so it is not the reason. A stop at a limit other than the step bound is thrown, as
   -- anywhere in the search (see 'coverTarget'), except while finding the condition to name, which L4 does not reach.
@@ -593,64 +603,72 @@ coverTargetWith ce t
     [] -> pure Nothing
     vals : rest -> do
       let next = lostAnswer lb params pts pointRungs placed rest
-      reached <- rungsReached params vals
+      reached <- rungsReached lb params vals
       case reached of
-        Left what -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate") False) next
+        Left HaltSpent -> pure (Just (Uncovered (stoppedWhy vals) False))
+        Left (HaltOver what) -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate on its own") False) next
         Right rungs -> do
           let compared = [ (j, p) | (j, p, mr) <- zip3 [0 ..] pts pointRungs, maybe True (`elem` rungs) mr ]
-          rs <- for compared \(j, p) -> (\x -> (j, x)) <$> evalLost (bindAt params vals p.cpExpr)
-          case [ "the condition " <> quoted p.cpText | ((_, p), (_, OverSteps)) <- zip compared rs ] of
-            what : _ -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate") False) next
-            [] -> do
-              let agrees bs = and [ b == (bs !! j) | (j, x) <- rs, Just b <- [truthOf x] ]
-              if any agrees placed
-                then next
-                else do
-                  answer <- answerHere vals
-                  case answer of
-                    Left stopped -> pure (Just (Uncovered stopped False))
-                    Right (Value _) -> do
-                      culprit <- firstUntrue params vals pts (Map.fromList rs)
-                      pure (Just (Uncovered (lostWhy vals culprit) True))
-                    Right OverSteps -> pure (Just (Uncovered (couldNotCheck vals "L4's answer there" "to work out") False))
-                    Right _ -> next
+          comparedNow <- evalCompared vals compared
+          case comparedNow of
+            Nothing -> pure (Just (Uncovered (stoppedWhy vals) False))
+            Just rs -> case [ "the condition " <> quoted p.cpText | ((_, p), (_, OverSteps)) <- zip compared rs ] of
+              what : _ -> unlessNoAnswer vals (Uncovered (couldNotCheck vals what "to evaluate on its own") False) next
+              [] -> do
+                let agrees bs = and [ b == (bs !! j) | (j, x) <- rs, Just b <- [truthOf x] ]
+                if any agrees placed
+                  then next
+                  else do
+                    answer <- checkedEval lb (App emptyAnno t.ctName vals)
+                    case answer of
+                      Nothing -> pure (Just (Uncovered (stoppedWhy vals) False))
+                      Just (Value _) -> do
+                        culprit <- firstUntrue params vals pts (Map.fromList rs)
+                        pure (Just (Uncovered (lostWhy vals culprit) True))
+                      Just OverSteps -> pure (Just (Uncovered (couldNotCheck vals "L4's answer there" "to work out") False))
+                      Just _ -> next
    where
+    -- the compared conditions at an input, each as an evaluation of the check; 'Nothing' where its count was spent
+    evalCompared _ [] = pure (Just [])
+    evalCompared vals ((j, p) : more) = do
+      m <- checkedEval lb (bindAt params vals p.cpExpr)
+      case m of
+        Nothing -> pure Nothing
+        Just x -> fmap ((j, x) :) <$> evalCompared vals more
+
     -- where a rung or a condition goes over the bound and so is not known, what it would have decided matters only where L4 answers
     unlessNoAnswer vals why next = do
-      answer <- answerHere vals
+      answer <- checkedEval lb (App emptyAnno t.ctName vals)
       case answer of
-        Left stopped -> pure (Just (Uncovered stopped False))
-        Right (Value _) -> pure (Just why)
-        Right OverSteps -> pure (Just why)
-        Right _ -> next
+        Nothing -> pure (Just (Uncovered (stoppedWhy vals) False))
+        Just (Value _) -> pure (Just why)
+        Just OverSteps -> pure (Just why)
+        Just _ -> next
 
-    -- L4's answer at an input. One that gives no answer, and takes more than 'cheapSteps' steps to do so, is counted (see
-    -- 'lostBudget'), and once the count is spent no more are worked out: an answer is first worked out under 'cheapSteps' steps,
-    -- which most are, and only then at the bound. Where the bound is no more than 'cheapSteps', there is no first try and no count.
-    answerHere vals = do
-      spent <- isLostSpent lb
-      if spent
-        then pure (Left (stoppedWhy vals))
-        else do
-          let call = App emptyAnno t.ctName vals
-          cheap <- case ce.ceLostBound of
-            Just b | b > cheapSteps -> Just <$> evalExprUnder (Just cheapSteps) call
-            _ -> pure Nothing
-          case cheap of
-            Just r | not (isOverSteps r) -> pure (Right r)
-            _ -> do
-              r <- evalLost call
-              case r of
-                Value _ -> pure ()
-                OverSteps -> pure ()
-                _ -> when (isJust cheap) (noteStop lb)
-              pure (Right r)
+  -- An evaluation of the check: L4's answer at an input, a rung, a condition it compares. It is first worked out under
+  -- 'cheapSteps' steps, which most are, and only then at the bound, and one that takes more than 'cheapSteps' steps is counted
+  -- (see 'lostBudget'), whatever it gives, a value, none or over the bound. 'Nothing': the count is spent, and no more are worked
+  -- out. Where the bound is no more than 'cheapSteps', or there is none, there is no first try and no count.
+  checkedEval lb e = do
+    spent <- isLostSpent lb
+    if spent
+      then pure Nothing
+      else do
+        cheap <- case ce.ceLostBound of
+          Just b | b > cheapSteps -> Just <$> evalExprUnder (Just cheapSteps) e
+          _ -> pure Nothing
+        case cheap of
+          Just r | not (isOverSteps r) -> pure (Just r)
+          _ -> do
+            r <- evalLost e
+            when (isJust cheap) (noteStop lb)
+            pure (Just r)
 
   -- Why the check stopped before this input: its count was spent.
   stoppedWhy vals =
     "the check that a combination of the conditions holds L4's answer was stopped after " <> tshow lostBudget
-      <> " inputs at which a condition raises, L4 gives no answer and working that out takes more than " <> tshow cheapSteps
-      <> " steps (up to " <> lostStepsText <> ", " <> lostFlag <> "); it was not made" <> maybe "" (" at " <>) (inputsText vals)
+      <> " of its evaluations that took more than " <> tshow cheapSteps
+      <> " steps each (up to " <> lostStepsText <> ", " <> lostFlag <> "); it was not made" <> maybe "" (" at " <>) (inputsText vals)
 
   -- Why the check could not be made at an input: what went over the step bound there.
   couldNotCheck vals what verb =
@@ -661,17 +679,20 @@ coverTargetWith ce t
   -- settles the answer, which in a cascade is the first that holds, and in a
   -- proviso chain (@c AND NOT d1 AND NOT d2@, whose rungs are @c@, @d1@, @d2@)
   -- is @c@ when it fails, else the first @d@ that holds. One without a truth
-  -- value ends the list too, since L4 goes no further. 'Left' says which rung
-  -- goes over the step bound: it is not known whether L4 goes further.
-  rungsReached params vals = go (0 :: Int) t.ctRungs
+  -- value ends the list too, since L4 goes no further. 'Left' says that a rung
+  -- goes over the step bound, and which: it is not known whether L4 goes further;
+  -- or that the count of the check was spent.
+  rungsReached lb params vals = go (0 :: Int) t.ctRungs
    where
     go _ [] = pure (Right [])
     go i (rung : more) = do
-      x <- evalLost (bindAt params vals rung)
-      case (x, truthOf x) of
-        (OverSteps, _) -> pure (Left ("the rung `" <> oneLine (prettyLayout rung) <> "`"))
-        (_, Just b) | b == (provisoChain && i == 0) -> fmap (i :) <$> go (i + 1) more
-        _ -> pure (Right [i])
+      m <- checkedEval lb (bindAt params vals rung)
+      case m of
+        Nothing -> pure (Left HaltSpent)
+        Just x -> case (x, truthOf x) of
+          (OverSteps, _) -> pure (Left (HaltOver ("the rung `" <> oneLine (prettyLayout rung) <> "`")))
+          (_, Just b) | b == (provisoChain && i == 0) -> fmap (i :) <$> go (i + 1) more
+          _ -> pure (Right [i])
 
   provisoChain = case t.ctDecide of
     MkDecide _ _ _ body -> fmap (uncurry (:)) (peelProvisos body) == Just t.ctRungs
