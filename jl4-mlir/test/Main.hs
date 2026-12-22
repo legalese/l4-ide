@@ -247,11 +247,13 @@ main = do
     , test "a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A DEONTIC Party Act", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
-    -- The export check also refuses an @export that reaches an ASSUME through
-    -- another rule, or reads one that an imported module declares. The bundle
-    -- leaves it out, as jl4-service leaves it out of a deployment
-    -- ('withoutRefused'), and the file still compiles.
-    , test "an export that reaches an ASSUME through another rule is left out of the schema" $
+    -- An ASSUME of the file is an input of an @export that reads it, itself or
+    -- through another rule of the file, so the schema publishes both. The export
+    -- check refuses an @export that reads an ASSUME that an imported module
+    -- declares, itself or through a rule. The bundle leaves it out, as
+    -- jl4-service leaves it out of a deployment ('withoutRefused'), and the
+    -- file still compiles.
+    , test "an export that reaches an ASSUME of the file through another rule is published, as one that reads it directly is" $
         testExportNames []
           [ "ASSUME rate IS A NUMBER"
           , ""
@@ -269,7 +271,41 @@ main = do
           , "GIVETH A NUMBER"
           , "`direct` n MEANS n PLUS rate"
           ]
-          ["direct"]
+          ["direct", "via"]
+    , test "an export that reaches an ASSUME that an imported module declares through another rule is left out of the schema" $
+        testExportNames
+          [ ( "lib"
+            , T.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`scaled` n MEANS n TIMES rate"
+                ]
+            )
+          ]
+          [ "IMPORT lib"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`through the file` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the import"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the file"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via the file` n MEANS `through the file` n"
+          , ""
+          , "@export Read none"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`same` n MEANS n PLUS 1"
+          ]
+          ["same"]
     , test "an export that reads an ASSUME that an imported module declares is left out of the schema" $
         testExportNames [("lib", "ASSUME rate IS A NUMBER\n")]
           [ "IMPORT lib"

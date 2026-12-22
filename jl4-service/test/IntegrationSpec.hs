@@ -2812,12 +2812,22 @@ spec = describe "integration" do
         callBig baseUrl mgr "refused-one"
         callRefused baseUrl mgr "refused-one"
 
-    -- One export reads the ASSUME itself, and is published with it as an input;
-    -- the other reaches it only through a helper, and is refused. The file's
-    -- deploy applies, and a call to the refused export is not found.
-    it "deploys an @export that reads an ASSUME itself, and refuses one in the same file that reaches it through a helper" do
-      let reachMixed = Text.unlines
-            [ "ASSUME rate IS A NUMBER"
+    -- An ASSUME of the file is an input of each @export that reads it, itself
+    -- or through a helper of the file. One that an imported file declares
+    -- cannot be supplied: the @export that reaches it, here through a rule of
+    -- that file, is refused, and the deploy applies with the others.
+    it "deploys an @export that reads an ASSUME of its file, itself or through a helper, and refuses one that reaches an ASSUME of an imported file" do
+      let rates = Text.unlines
+            [ "ASSUME markup IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`marked up` n MEANS n TIMES markup"
+            ]
+          reachMixed = Text.unlines
+            [ "IMPORT rates"
+            , ""
+            , "ASSUME rate IS A NUMBER"
             , ""
             , "GIVEN n IS A NUMBER"
             , "GIVETH A NUMBER"
@@ -2832,41 +2842,51 @@ spec = describe "integration" do
             , "GIVEN n IS A NUMBER"
             , "GIVETH A NUMBER"
             , "`via` n MEANS `scaled` n"
+            , ""
+            , "@export Reach one of the import through its rule"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`marked` n MEANS `marked up` n"
             ]
-          reachReason = "it reaches the ASSUME `rate` through `scaled`"
+          reachReason = "it reaches the ASSUME `markup` through `marked up`"
           refusedAsReach = \case
-            [("via", [reason])] -> reachReason `Text.isInfixOf` reason
+            [("marked", [reason])] -> reachReason `Text.isInfixOf` reason
             _ -> False
       withEmptyService \baseUrl mgr -> do
         resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "reach-mixed"
-          (createZipBundle [("reach.l4", reachMixed)])
+          (createZipBundle [("reach.l4", reachMixed), ("rates.l4", rates)])
         statusCode' resp `shouldBe` 202
         pollUpdate baseUrl mgr "reach-mixed" resp `shouldReturn` ("applied", Nothing)
         status <- httpGet mgr (baseUrl <> "/deployments/reach-mixed")
         wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
         refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsReach
         listed <- httpGet mgr (baseUrl <> "/deployments/reach-mixed/functions")
-        functionNames (responseBody listed) `shouldBe` ["direct"]
+        List.sort (functionNames (responseBody listed)) `shouldBe` ["direct", "via"]
         -- `direct` is served, and `rate` is an input of it
         called <- evalFunction baseUrl mgr "reach-mixed" "direct"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
         assertSuccess called \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
-        -- `via` is not found, and says why
-        refused <- evalFunction baseUrl mgr "reach-mixed" "via"
+        -- so is `via`, which reads `rate` through `scaled`
+        throughHelper <- evalFunction baseUrl mgr "reach-mixed" "via"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        assertSuccess throughHelper \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 12)
+        -- `marked` is not found, and says why
+        refused <- evalFunction baseUrl mgr "reach-mixed" "marked"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "markup" Aeson..= (4 :: Int)]])
         statusCode' refused `shouldBe` 404
         case wireAt refused ["error"] of
           Right (Aeson.String e) -> do
-            e `shouldSatisfy` Text.isInfixOf "Function not found: `via` cannot be deployed, because"
+            e `shouldSatisfy` Text.isInfixOf "Function not found: `marked` cannot be deployed, because"
             e `shouldSatisfy` Text.isInfixOf reachReason
           other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
 
     -- An ASSUME with no written type, read by the exported rule itself, was
     -- published as a required input that a request could not make use of: the
-    -- rule stopped with an assumed term whatever was sent. Its export is
-    -- refused, and the file's other export is served.
-    it "refuses an @export that reads an ASSUME with no written type, and serves the rest of the file" do
+    -- rule stopped with an assumed term whatever was sent. It is a type error
+    -- now, so the file is rejected, and nothing in it is deployed.
+    it "rejects a file with an @export that reads an ASSUME with no written type, with the type error" do
       let untyped = Text.unlines
             [ "ASSUME rate"
             , "ASSUME bonus IS A NUMBER"
@@ -2881,26 +2901,15 @@ spec = describe "integration" do
             , "GIVETH A NUMBER"
             , "`addBonus` n MEANS n PLUS bonus"
             ]
-          untypedReason = "it reads the ASSUME `rate`, which has no written type"
-          refusedAsUntyped = \case
-            [("addRate", [reason])] -> untypedReason `Text.isInfixOf` reason
-            _ -> False
       withEmptyService \baseUrl mgr -> do
         resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "untyped-assume"
           (createZipBundle [("untyped.l4", untyped)])
         statusCode' resp `shouldBe` 202
-        pollUpdate baseUrl mgr "untyped-assume" resp `shouldReturn` ("applied", Nothing)
-        status <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
-        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsUntyped
-        listed <- httpGet mgr (baseUrl <> "/deployments/untyped-assume/functions")
-        functionNames (responseBody listed) `shouldBe` ["addBonus"]
-        called <- evalFunction baseUrl mgr "untyped-assume" "addBonus"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "bonus" Aeson..= (4 :: Int)]])
-        assertSuccess called \r ->
-          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
-        refused <- evalFunction baseUrl mgr "untyped-assume" "addRate"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
-        statusCode' refused `shouldBe` 404
+        (st, err) <- pollUpdate baseUrl mgr "untyped-assume" resp
+        st `shouldBe` "rejected"
+        err `shouldSatisfy` maybe False (Text.isInfixOf "The @export rule `addRate` reads `rate`, which is assumed with no type written.")
+        gone <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
+        statusCode' gone `shouldBe` 404
 
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
@@ -7161,26 +7170,33 @@ spec = describe "integration" do
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
 
-    -- 'evaluateDirectAST' (Backend/Jl4.hs) binds the ASSUMEs that the exported
-    -- body references as local declarations around the inlined body of the
-    -- exported rule, and a helper is evaluated in its own defining environment,
-    -- so a helper's read of one is not bound: the call stopped with an assumed
-    -- term whenever that read was evaluated. The export check refuses it
-    -- instead, so the deploy leaves it out; here it is the file's only @export,
-    -- so the deploy fails, with the reason.
-    it "rejects an @export that reaches an ASSUME through a helper" do
+    -- A rule of an imported file is evaluated in its own defining environment,
+    -- and nothing binds an ASSUME that it reads, whatever a request sends: the
+    -- call would stop with an assumed term whenever that read was evaluated.
+    -- The export check refuses it instead, so the deploy leaves it out; here it
+    -- is the file's only @export, so the deploy fails, with the reason.
+    it "rejects an @export that reaches an ASSUME of an imported file through a rule of that file" do
       logger <- newLogger False
-      result <- compileBundle logger "test" $ Map.singleton "reach.l4" $ Text.unlines
-        [ "ASSUME rate IS A NUMBER"
-        , ""
-        , "GIVEN n IS A NUMBER"
-        , "GIVETH A NUMBER"
-        , "`scaled` n MEANS n TIMES rate"
-        , ""
-        , "@export Scaled again"
-        , "GIVEN n IS A NUMBER"
-        , "GIVETH A NUMBER"
-        , "`scaled again` n MEANS `scaled` n"
+      result <- compileBundle logger "test" $ Map.fromList
+        [ ( "rates.l4"
+          , Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled` n MEANS n TIMES rate"
+              ]
+          )
+        , ( "reach.l4"
+          , Text.unlines
+              [ "IMPORT rates"
+              , ""
+              , "@export Scaled again"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled again` n MEANS `scaled` n"
+              ]
+          )
         ]
       case result of
         Left err -> do
