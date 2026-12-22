@@ -171,54 +171,17 @@ The action after the modal is a pattern, as in a [CONSIDER](../control-flow/CONS
 What a name in the action means depends on what the name already stands for:
 
 - a value, such as `pay 1000` or `deliver "goods"`, matches only that value;
-- a name that already means something in scope refers to it, and matches only an event that carries that value. That covers an input of the rule, a local value, a value defined elsewhere in the file, and one that is imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
-- a name that nothing else uses is a placeholder. It matches any value in that position, and names it for `PROVIDED` and for the rules after `HENCE`.
+- a name that already means something matches only that value. It can be an input of the rule, a local value, or a value defined in the file or imported. With `GIVEN price IS A NUMBER`, `MUST pay price` is fulfilled only by a payment of `price`;
+- a name that nothing else uses is a placeholder. It matches any value, and you can use it in `PROVIDED` and after `HENCE`.
 
-A name that is a constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
-A name that is only a field, such as `amount` in `` `pay invoice` amount ``, is a placeholder, so that naming the field says "any amount".
-A field whose name is also a value in scope, a constant of the file or an input of the rule, refers to that value like any other name, and a value of another type than the slot's is a type mismatch.
-A field whose name is also a function in scope is refused.
-The function can be one the file defines or an imported one, such as the prelude's `sum`, `count` or `max`.
-The field is a placeholder where it is written, so the name's only other meaning is the function, and an action cannot be compared with a function: `l4 check` says so (`check/action-pattern-not-comparable`).
-With `IMPORT prelude`, a field called `sum` is such a case:
+A constructor, such as `deliver` or `payment` above, is that constructor, as it is everywhere else.
 
-```l4
-IMPORT prelude
+The name of a field, such as `amount` in `` `pay invoice` amount ``, works as a placeholder too, as long as nothing else has that name:
 
-DECLARE Party IS ONE OF Buyer
-DECLARE Action IS ONE OF `pay invoice` HAS sum IS A NUMBER
+- If a value has the same name, the action refers to that value.
+- If a function has the same name, `l4 check` reports [an error](../errors/README.md#a-function-named-in-an-action). With `IMPORT prelude`, that includes everyday words such as `sum`, `count`, `max` and `id`. Write ``MUST `pay invoice` `invoice sum` `` instead of ``MUST `pay invoice` sum``.
 
-GIVETH A DEONTIC Party Action
-`pay a sum` MEANS
-  PARTY Buyer
-  MUST `pay invoice` sum
-  WITHIN 30
-```
-
-```text
-This pins a value that cannot be compared.
-
-  sum (defined at prelude.l4:267:1-4)
-
-is of type
-
-  FUNCTION FROM LIST OF NUMBER TO NUMBER
-
-An action written with a value in it accepts only events carrying that
-same value, which means comparing the two. Two functions cannot be
-compared, so no event could ever match this one.
-
-Pin something that can be compared, or -- if you meant a name that stands
-for anything here -- give it a spelling nothing else is using.
-```
-
-When several functions have the name, as the prelude's two `max` do, the error lists each one with its type: see [A function named in an action](../errors/README.md#a-function-named-in-an-action).
-Give the placeholder another name, one that nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``.
-A use of `sum` in the rule's `PROVIDED` may draw errors of its own, because the name still means the function as well as the placeholder.
-Write the new spelling wherever the rule means the placeholder, and those errors go with the refusal.
-
-A rule cannot be compared, so naming one as an argument is an error; to compare with what a rule gives, apply it in brackets, as in `MUST pay (double 5)`.
-If an input of the rule has the same name as a definition at the top of the file, the name is ambiguous in the action as it is in the rest of the rule, and `l4 check` says so (`check/ambiguous-identifier`): rename one of the two.
+If an input of the rule has the same name as a definition in the file, `l4 check` cannot tell which one you mean: rename one of the two.
 
 ```l4
 DECLARE Party IS ONE OF Buyer
@@ -238,18 +201,18 @@ GIVETH A DEONTIC Party Action
 
 The payment of 99 does not fit, so it does not count; the payment of 100 does.
 
-To compare with something computed, put the expression in brackets: `MUST payment (price PLUS 50)`.
-Without the brackets, `PLUS 50` would read as another argument of `payment`.
-A call of a rule that you defined with words of its own can be written in the brackets as well: ``MUST payment (price `plus` 50)``.
-To compare with a field of a record, write it with `'s`: `MUST payment (order's total)`.
-If a call starts with a constructor, as in ``(Red `mixed with blue`)``, give it a name in a `WHERE` and write that name in the action.
+To compare with something computed, put it in brackets:
 
-When a name written as an argument of the action refers to a value defined at the top of the file, or imported, `l4 check` adds a note that says which one, and where it is defined.
-There is no note for a name that is the action itself, for an input or other local value, or for an expression in brackets, such as `(price PLUS 50)`.
-A name alone in brackets, ``(`standard deposit`)``, is the same as the name without them and draws the same note.
-The note asks for nothing.
-It is there so that a rule keeps meaning what it says if a file later defines a name that a placeholder was already using.
-If a placeholder was meant, choose a name that is not already taken.
+| To compare with     | Write                                                           |
+| ------------------- | --------------------------------------------------------------- |
+| a calculation       | `MUST payment (price PLUS 50)`                                  |
+| what a rule gives   | `MUST payment (double 5)` or ``MUST payment (price `plus` 50)`` |
+| a field of a record | `MUST payment (order's total)`                                  |
+
+If the brackets start with a constructor and call a rule, as in ``(Red `mixed with blue`)``, give the value a name in a `WHERE` and write that name in the action.
+
+When a name refers to a value defined in the file or imported, `l4 check` adds [a note](../errors/README.md#a-name-in-an-action-refers-to-something-in-scope) that says which one.
+If you meant a placeholder, choose another name.
 
 ### EXACTLY (deprecated)
 

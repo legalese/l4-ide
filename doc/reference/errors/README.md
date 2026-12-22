@@ -1244,133 +1244,22 @@ GIVETH A DEONTIC Party Action
   WITHIN 10
 ```
 
-**What went wrong:** A name written as an argument of an action refers to what it names when it names something in scope (see [A name in an action](../regulative/consequences.md#a-name-in-an-action)).
-Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
-An event matches the action only when its argument equals what the name refers to, and two functions cannot be compared, so no event could match.
-This error is the only one given for the mistake: the action expects a `NUMBER` there, but that is not reported as a second error.
+**What went wrong:** A name in an action refers to what it already names, and here that is a function.
+An event matches only when it carries an equal value, and functions cannot be compared, so no event could ever match.
 
-**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
-If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+**How to fix it:**
 
-**A value that holds a function.** A value that holds a function cannot be compared either: a `LIST OF` functions, or a `MAYBE` of one, since comparing two lists compares their elements.
-The error is given once, and says that the type holds a function:
+| What you meant          | What to write                                                              |
+| ----------------------- | -------------------------------------------------------------------------- |
+| What the function gives | Apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)`` |
+| Any value               | A name that nothing else uses: ``MUST `pay rent` `any rent` ``             |
 
-```text
-This pins a value that cannot be compared.
+You also get this error for:
 
-  `the steps` (defined at steps.l4:8:1-12)
+- **A field with the same name as a function.** With `IMPORT prelude`, that includes fields called `sum`, `count`, `max` or `id`, as in ``MUST `pay invoice` sum``. Choose another name for the placeholder, such as `` `invoice sum` ``, and use it in the rest of the rule too. If several functions have the name, the error lists them all.
+- **A list or a `MAYBE` that holds a function.**
 
-is of type
-
-  LIST OF FUNCTION FROM NUMBER TO NUMBER
-
-which holds a function. An action written with a value in it accepts only
-events carrying that same value, which means comparing the two, and a
-function cannot be compared, so no event could ever match this one.
-
-Pin something that can be compared, or -- if you meant a name that stands
-for anything here -- give it a spelling nothing else is using.
-```
-
-`l4 check` does not look inside a record: a rule that names a value of a record type with a function field checks, and the first `#TRACE` of it stops with "Trying to check equality on types that do not support it".
-
-**A function named in an action whose type has a type parameter.** Take this declaration:
-
-```l4
-DECLARE Act OF a IS ONE OF
-    hand  HAS item  IS AN a
-    handm HAS mitem IS A MAYBE OF a
-```
-
-and a rule whose `GIVETH` fills the type parameter with a function: `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER))`.
-`l4 check` does not refuse `MUST hand bump` or `MUST handm (JUST step)`, for lambdas `bump` and `step` defined below the rule.
-The rule checks, and its first `#TRACE` stops with the same message.
-So does a rule whose input has the rule's own type parameter as its type, such as `GIVEN a IS A TYPE` and `v IS AN a`, with `GIVETH A DEONTIC Actor (Act OF a)` and `MUST hand v`, when it is traced with a function.
-To write such a rule so that it works, name a placeholder that nothing else in scope uses: ``MUST hand `any function` `` checks, and a trace with any function fulfils it.
-Or give the `GIVETH` a type that holds a value, `Act OF NUMBER`, and apply the function in brackets: `MUST hand (bump 3)`, which requires the number that `bump 3` gives, and not `bump`.
-
-**A wrong value in an action whose type has a type parameter.** An argument that does not fit is reported at the argument, as [Argument of the wrong type](#argument-of-the-wrong-type): `label` in a field `IS A NUMBER`, or `price` itself in `handm`'s field `IS A MAYBE OF a`.
-If two fields have the same type parameter, as in `pair HAS x IS AN a, y IS AN a`, and two arguments disagree about it, the later one is reported: the `label` of `pair price label`.
-Where the rule's `GIVETH` names the type, as `GIVETH A DEONTIC Actor (Act OF NUMBER)` does, the argument that does not fit it is reported wherever it stands: the `label` of `pair label price` as well.
-When the argument is a name, bare or in brackets, the message is one of its own: it says the name refers to something already in scope and does not fit there, and ends "There are two ways to fix this": if the thing the name names was meant, the action's type is wrong there, and if a name that stands for anything was meant, it needs a spelling nothing else is using.
-A literal, an expression or a name written with `EXACTLY`, such as `"x"`, `(LIST label)` or `(EXACTLY label)`, gets the plain message, "The first argument of function …" (or the second, and so on) "is expected to be of type", without them.
-A value that fits its field but makes the action's type differ from the one the rule's `GIVETH` names is reported at the argument in the same way, when the `GIVETH` names a type that holds no function: `MUST hand price`, with `price MEANS 5` and `GIVETH A DEONTIC Actor (Act OF STRING)`, gets the message for a name, and `MUST handm (JUST price)` the plain one.
-Where the `GIVETH` names a type that holds a function, as in `Act OF (FUNCTION FROM NUMBER TO NUMBER)`, it is reported on the whole definition instead: "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, Act OF FUNCTION FROM NUMBER TO NUMBER` but is here of type `DEONTIC OF Actor, Act OF NUMBER`".
-
-**Parts of a rule that do not fit.** In an `RAND`, an `ROR` or a `BRANCH`, each part that does not fit the rule's `GIVETH` is an error of its own, shown at that part.
-
-**Values that would compare, but are refused.** A value is refused when its type mentions a function only as a type parameter that no field uses: with `DECLARE Tag OF a HAS label IS A STRING`, a value of type `Tag OF FUNCTION FROM NUMBER TO NUMBER` compares as any `Tag` does, and is refused.
-So is a name whose declared type is a `MAYBE OF` a function and whose value is `NOTHING`.
-To name such a value, write the constructor out, without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
-A value of a type that does not mention a function does not fit, and is an [Argument of the wrong type](#argument-of-the-wrong-type).
-
-A value whose type is not settled in the file is refused in the same way, though it would compare, when the action holds a function, or a type that holds one, where the value is written.
-These are `EXACTLY NOTHING` where the action holds a `MAYBE OF` a function, `EXACTLY (LIST)` in a `LIST OF` functions, a value of the file that works for any element type (`` `no items` MEANS EMPTY ``, with `GIVEN a IS A TYPE` and `GIVETH A LIST OF a`) where the action holds a `LIST OF` functions, and `EXACTLY None` of a type `Opt OF a` where it holds an `Opt OF` a function.
-Where the value cannot fit at all, as `EXACTLY NOTHING` cannot where the action holds a function itself, the error is [Argument of the wrong type](#argument-of-the-wrong-type).
-The bare constructor, `NOTHING`, `None` or `EMPTY` written without the keyword, is a constructor pattern and is not refused.
-
-**A name with no signature, defined below the rule.** A lambda or a constant that has no signature and is defined lower in the file than the rule is refused where the action holds a function.
-The error says what the value cannot be, in a message about the place it is written:
-
-```text
-This pins a value that cannot be compared.
-
-  bump (defined at later.l4:10:1-5)
-
-is written where the action holds a value of type
-
-  FUNCTION FROM NUMBER TO NUMBER
-
-and a value of that type cannot be compared: it is, or holds, a function.
-An action written with a value in it accepts only events carrying that
-same value, which means comparing the two, so no event could ever match
-this one.
-
-Pin something that can be compared, or -- if you meant a name that stands
-for anything here -- give it a spelling nothing else is using.
-```
-
-The same error is given when such a name is part of a larger value: the first element of a `FOLLOWED BY` pattern, or its rest, a list or a `MAYBE` made of the name (`LIST bump`, `JUST bump`), or an argument of a constructor (`Box later`, for a `Box OF` a function whose field is a `LIST OF` that type parameter).
-This holds where the rule's own action type says what the argument holds.
-It does not hold where the argument's type is a type parameter that only the rule's `GIVETH` fills: see "A function named in an action whose type has a type parameter" above.
-A value whose own type is fully known is judged by that type: a number written where the action holds a function is [Argument of the wrong type](#argument-of-the-wrong-type), as a number can be compared.
-A constant defined below the rule is refused with this message too, and not as a type mismatch, although a number can be compared: `MUST scale seven`, with `seven MEANS 7` below the rule.
-
-Where the action holds a number and the name is a lambda defined below the rule, the rule gives no sign that the name is a function.
-The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as [Argument of the wrong type](#argument-of-the-wrong-type).
-If an earlier rule has already used the lambda where the action holds a number, the messages at the lambda's definition, and at a later rule that uses it where the action holds a function, name that type, `NUMBER`, and not the lambda's own type.
-
-**A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
-The field is a placeholder where it is written, so the name's only other meaning is the function.
-A field spelled like a value, a constant of the file or an input of the rule, refers to that value instead, and a value that does not fit there is [Argument of the wrong type](#argument-of-the-wrong-type).
-With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
-When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
-
-```text
-This pins a value that cannot be compared.
-
-  max
-
-names each of these functions, and no function can be compared:
-
-  max (defined at prelude.l4:405:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
-  max (defined at prelude.l4:304:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
-
-An action written with a value in it accepts only events carrying that
-same value, which means comparing the two. Two functions cannot be
-compared, so no event could ever match this one.
-
-Pin something that can be compared, or -- if you meant a name that stands
-for anything here -- give it a spelling nothing else is using.
-```
-
-Give the placeholder a name that nothing else in scope uses.
-[A name in an action](../regulative/consequences.md#a-name-in-an-action) shows the case.
-The positions are those of the prelude's own source, and change when it does.
-
-`l4 check` reports the refusal at the name.
-A use of the name in the rule's `PROVIDED` may draw errors of its own, because the name still means the function as well as the placeholder.
-If the use means the placeholder, give it a spelling that nothing else in scope uses, as the error says, and write it that way wherever the rule means the placeholder: the refusal and those errors go.
+`l4 check` does not look inside records. If a record in the action has a field that is a function, the rule checks, but its first `#TRACE` stops with "Trying to check equality on types that do not support it".
 
 ---
 
@@ -1403,16 +1292,11 @@ GIVETH A DEONTIC Firm Act
   WITHIN 10
 ```
 
-**What it means:** The note is information, and by itself the file checks; it can stand beside another error about the same name, such as [Argument of the wrong type](#argument-of-the-wrong-type) for a value that does not fit where it is written.
-A name written as an argument of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
-The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
-When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
-It is not given for a name that is the action itself, for an input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
-It is not given for a name that is ambiguous, or one that names a function, because each of those is an error of its own: see [Several definitions with the same name](#several-definitions-with-the-same-name) and [A function named in an action](#a-function-named-in-an-action).
+**What it means:** `` `standard deposit` `` is already defined, so the action refers to it: only a payment of 500 fulfils this rule.
+The note is not an error. It tells you which definition the name refers to, in case you meant a placeholder.
 
 **What to do:** Nothing, if the rule says what you meant.
-If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
-[A name in an action](../regulative/consequences.md#a-name-in-an-action) says how a name in an action is read.
+If you meant any amount, use a name that nothing else uses. See [A name in an action](../regulative/consequences.md#a-name-in-an-action).
 
 ---
 
