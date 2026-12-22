@@ -681,6 +681,18 @@ batchSectionEnumFixture, batchSectionEnumJson :: FilePath
 batchSectionEnumFixture = fixtureDir </> "batch-section-enum.l4"
 batchSectionEnumJson    = fixtureDir </> "batch-section-enum.json"
 
+-- | CSV files whose shape the reader has to get right: a file with one column
+-- (where a row of one empty cell and a blank line look alike), a UTF-8
+-- byte-order mark before the header, records with too few or too many cells,
+-- and CRLF line ends with a quoted cell that holds a line break.
+batchOneColFixture, batchOneColCsv, batchOneColSpacesCsv, batchBomCsv, batchRaggedCsv, batchCrlfCsv :: FilePath
+batchOneColFixture   = fixtureDir </> "batch-onecol.l4"
+batchOneColCsv       = fixtureDir </> "batch-onecol.csv"
+batchOneColSpacesCsv = fixtureDir </> "batch-onecol-spaces.csv"
+batchBomCsv          = fixtureDir </> "batch-bom.csv"
+batchRaggedCsv       = fixtureDir </> "batch-ragged.csv"
+batchCrlfCsv         = fixtureDir </> "batch-crlf.csv"
+
 -- | A string literal holding a line break and a tab (smucclaw/l4-ide#1028).
 batchLineBreakFixture, batchLineBreakJson :: FilePath
 batchLineBreakFixture = fixtureDir </> "batch-string-line-break.l4"
@@ -5318,6 +5330,89 @@ spec bin = do
               (_, _, validated) <- run ["--validate-only"] entry file
               (_, _, ran)       <- run [] entry file
               (entry, map outcome validated) `shouldBe` (entry, map outcome ran)
+
+    -- Ruled 2026-10-12: a blank CSV cell (empty, spaces only, or a quoted "")
+    -- is absent, and `l4 batch` reads a CSV file with its own reader, not
+    -- cassava's `decodeByName`, which drops every record that parses to one
+    -- empty field. These are the shapes where the two readers differ.
+    -- Each of the first four fails on the `decodeByName` reader.
+    describe "the CSV reader" $ do
+      let csvRowsOf args = do
+            Output code sout _ <- runL4 bin (["batch"] <> args <> ["--continue-on-error"])
+            pure ( code
+                 , sout
+                 , [ row | l <- map (filter (/= '\r')) (lines sout)
+                         , Right row <- [eitherDecode (BSL8.pack l) :: Either String Value] ] )
+          statusesOf = map (`objField` "status")
+          diagnosticsOf row = show (objField row "diagnostics")
+          inputOf row k = objField row "input" >>= (`objField` k)
+
+      -- A line holding only `""` and a blank line both parse to one empty
+      -- field, and `decodeByName` drops both: three rows in, two rows out, exit
+      -- 0. The `""` row is a row whose one cell is empty, so absent (T3c), and
+      -- the required input is missing.
+      it "reads a one-column row whose only cell is \"\" as a row, with its input missing" $ do
+        (code, _, rows) <- csvRowsOf [batchOneColFixture, "--inputs", batchOneColCsv]
+        code `shouldSatisfy` (/= ExitSuccess)
+        statusesOf rows `shouldBe` map (Just . String) ["success", "error", "success"]
+        map (`inputOf` "name") rows `shouldBe` [Just (String "alice"), Nothing, Just (String "bob")]
+        diagnosticsOf (rows !! 1) `shouldSatisfy` ("Missing required field 'name'" `isInfixOf`)
+
+      -- An unquoted line of spaces is not a row, any more than a blank line is;
+      -- `decodeByName` made it a row of one blank cell, so an error. Ruled by
+      -- Meng on 2026-10-13 (legalese/l4-ide#653): to give an empty value in a
+      -- one-column file, write `""`, which is a row whose cell is absent (the
+      -- case above).
+      it "does not read a line of spaces, or a blank line, as a row" $ do
+        (code, _, rows) <- csvRowsOf [batchOneColFixture, "--inputs", batchOneColSpacesCsv]
+        code `shouldBe` ExitSuccess
+        statusesOf rows `shouldBe` map (Just . String) ["success", "success"]
+        map (`inputOf` "name") rows `shouldBe` [Just (String "alice"), Just (String "bob")]
+
+      -- Excel's "CSV UTF-8" export starts with a byte-order mark, which
+      -- `decodeByName` left in the first column's name: the input `age` was then
+      -- missing from every row.
+      it "reads a CSV that starts with a UTF-8 byte-order mark" $ do
+        (code, _, rows) <- csvRowsOf [batchEligFixture, "--inputs", batchBomCsv]
+        code `shouldBe` ExitSuccess
+        statusesOf rows `shouldBe` [Just (String "success")]
+        map (`inputOf` "age") rows `shouldBe` [Just (Number 25)]
+
+      -- Ruled by Meng on 2026-10-13 (legalese/l4-ide#653): a record with fewer
+      -- or more cells than the header is refused, naming its line. A short
+      -- record used to leave its last input missing, and a long one lost its
+      -- extra cells and was a success. The line of a tab and a space is blank,
+      -- so it is skipped and still counted.
+      it "refuses a record whose cell count is not the header's, naming its line" $ do
+        (code, sout, rows) <- csvRowsOf [batchEligFixture, "--inputs", batchRaggedCsv]
+        code `shouldSatisfy` (/= ExitSuccess)
+        statusesOf rows `shouldBe` map (Just . String) ["success", "error", "error"]
+        -- the message says what the reader would otherwise have done, which is
+        -- to take the input's default
+        let reason = ", so the row is refused: a cell missing from a short row would otherwise"
+                     <> " take its default, and a long row's extra cells would be dropped"
+        sout `shouldSatisfy` (("Line 3 has 2 cells, but the header has 3" <> reason) `isInfixOf`)
+        sout `shouldSatisfy` (("Line 5 has 4 cells, but the header has 3" <> reason) `isInfixOf`)
+        Output vcode vout _ <-
+          runL4 bin ["batch", batchEligFixture, "--inputs", batchRaggedCsv, "--validate-only", "--continue-on-error"]
+        vcode `shouldSatisfy` (/= ExitSuccess)
+        vout `shouldSatisfy` ("Line 3 has 2 cells" `isInfixOf`)
+
+      -- Not a change: the new reader has to keep reading what cassava read. CRLF
+      -- line ends are not part of a cell, and a quoted cell may hold a line break.
+      -- The rule `echoCode` returns the cell, so the line break must also survive
+      -- the generated wrapper, which needs the exact quoting this change adds
+      -- (see the round-trip test further down).
+      it "reads CRLF line ends, and a quoted cell holding a line break, as one row each" $ do
+        (code, _, rows) <- csvRowsOf [batchCodeFixture, "--inputs", batchCrlfCsv]
+        code `shouldBe` ExitSuccess
+        map (`inputOf` "code") rows
+          `shouldBe` [Just (String "plain"), Just (String "line one\nline two")]
+        let resultOf row = case objField row "output" of
+              Just (Array outs) | (o : _) <- foldr (:) [] outs -> objField o "result"
+              _ -> Nothing
+        map resultOf rows
+          `shouldBe` [Just (String "plain"), Just (String "line one\nline two")]
 
     -- A CSV file that cannot be read stops the command before any case runs.
     -- It used to say only what the parser was called (`endOfInput`, `13: not
