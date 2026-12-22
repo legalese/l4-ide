@@ -179,7 +179,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -699,6 +699,49 @@ verdictNotes v =
     everyone = length v.bvDecisive == length v.bvFailures
     deciders = [ maybe "(nobody named)" oneLine e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
 
+-- | The failures the log records that the residual does not show and that can
+-- still matter, one line each, in no order, with their multiplicity
+-- (legalese/l4-ide#1217).
+-- When one side of an @ROR@ is lost the evaluator drops it from the value, with
+-- the failures that lost it, and keeps them outside, to name them if the
+-- @ROR@'s own breach turns out to be decided at the same instant: after dave's
+-- act and carol's, in @(carol RAND dave) ROR erin@, what is left is erin's duty
+-- either way, and who lost the other side is in the log and nowhere else.
+-- Only a failure at the clock can matter. An @ROR@ is breached at the latest of
+-- its sides' deciding instants, and a side's deciding instant is its earliest
+-- failure; every failure still to come is at or after the clock, so a side
+-- lost before it is passed by the open side and never named, and one at the
+-- clock can tie. A failure whose instant is not known is kept.
+-- Each line says the whole failure (who, what and why), because the breach that
+-- names it later prints those: two failures of one party for different reasons
+-- are not one.
+-- A breached residual prints every failure it names, and a fulfilled one has
+-- nothing left to decide, so neither has any.
+lostFailures :: Position -> [Text]
+lostFailures pos = case pos.posResidual of
+  Just (ValBreached _) -> []
+  Just ValFulfilled    -> []
+  _ -> sort [ line | (line, mInstant) <- go Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
+  where
+    -- the instant of a declared breach is the stamp of the event that reached
+    -- it, which is the last step before it that has one
+    go _ [] = []
+    go lastClock (st : rest) =
+      let clock' = maybe lastClock Just st.dsClock
+          here = case (st.dsOutcome, st.dsNorm) of
+            (Breached summary, _)        -> [ (line, lastClock) | line <- map summaryLine summary.bsFailures ]
+            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> site k, st.dsClock) ]
+            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> site k, maybe (Just d) Just st.dsEffective) ]
+            _ -> []
+      in here <> go clock' rest
+    summaryLine = \ case
+      MissedSummary mParty action _ -> "missed " <> action <> " by " <> fromMaybe "an unforced party" mParty
+      DeclaredSummary NobodyNamed reason -> "declared, naming nobody" <> because reason
+      DeclaredSummary (PartyNamed mParty) reason -> "declared by " <> fromMaybe "an unforced party" mParty <> because reason
+    because = maybe "" (" because " <>)
+    bearer k = fromMaybe (fromMaybe "an unforced party" k.nkBearer) k.nkBearerName
+    site k = maybe "" (\ r -> " at " <> textShow r.start.line <> ":" <> textShow r.start.column) k.nkSite
+
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
   { lcLedger :: !Text
@@ -1090,6 +1133,7 @@ stateKey ex pos = do
             [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
       pure (parts' <> continuation)
   let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
+                     <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures pos ]
   (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
