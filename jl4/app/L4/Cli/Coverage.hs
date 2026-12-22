@@ -408,11 +408,13 @@ coverTargetWith ce t
         pure (Right buckets, dropped, spent')
 
   guardReason = "a condition inside a rung raises at an input where an earlier condition of the rung already decides it, so that input would belong to no combination of the separate conditions"
-  hiddenReason = "some candidate inputs went over the step bound (--max-steps), and a condition after the first of a rung may raise, so the check that no condition raises where an earlier one decides it could not be made at them"
+  hiddenReason = "some candidate inputs went over the step bound (--max-steps), and a later condition of a rung may raise (it is more than literals, inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED and MODULO by a number other than 0), so the check that no condition raises where an earlier one decides it could not be made at them"
 
   -- Whether a rung has a condition after its first that may raise (decided by Claude 2026-12-22, pending Meng's review: a
-  -- narrower rule than "a rung of more than one condition", assumed and not ruled, so that a decision of one rung that is
-  -- an AND of conditions that cannot raise, such as F1 of legalese/l4-ide#1173, stays at leaf level). The conditions of a
+  -- narrower rule than "a rung of more than one condition", assumed, not ruled, so that a decision of one rung that is
+  -- an AND of conditions that cannot raise, such as F1 of legalese/l4-ide#1173, stays at leaf level). It depends on the
+  -- order: a call in a later condition (a date comparison is one) reads the decision at rung level where a candidate was
+  -- left out, and the same conditions with the one that cannot raise last do not; known, and conservative. The conditions of a
   -- rung are in the order of the ladder diagram of the rung alone; one that the diagram cannot break down counts as one
   -- that may raise.
   guardMayHide = or [ maybe True (any (not . cannotRaise) . drop 1) (rungLeaves r) | r <- t.ctRungs ]

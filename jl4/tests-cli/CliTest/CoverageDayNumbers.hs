@@ -47,7 +47,7 @@ fixtures = [ dir </> f | f <- sources <> goldens ]
  where
   goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -124,7 +124,7 @@ spec bin = describe "l4 coverage, over a day number" $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-guard.l4"]
       let sout = filter (/= '\r') soutRaw
       sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldSatisfy` ("some candidate inputs went over the step bound (--max-steps), and a condition after the first of a rung may raise, so the check that no condition raises where an earlier one decides it could not be made at them" `isInfixOf`)
+      sout `shouldSatisfy` ("some candidate inputs went over the step bound (--max-steps), and a later condition of a rung may raise (it is more than literals, inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED and MODULO by a number other than 0), so the check that no condition raises where an earlier one decides it could not be made at them" `isInfixOf`)
       sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
       code `shouldBe` ExitFailure 3
     it "does not read a decision at rung level for the candidates it left out where no later condition of a rung may raise" $ withZ3 $ do
@@ -132,6 +132,19 @@ spec bin = describe "l4 coverage, over a day number" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
       sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+    it "reads a decision at rung level that has a call after its first condition when a candidate is left out, and not with the comparison of numbers last (a known, conservative limit)" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-swapped.l4"]
+      let sout = filter (/= '\r') soutRaw
+      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+      sout `shouldSatisfy` ("a later condition of a rung may raise" `isInfixOf`)
+      code `shouldBe` ExitFailure 3
+    it "does not read a date range at rung level where no candidate is left out, though its second condition is a call" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "step-bound-range.l4"]
+      let sout = filter (/= '\r') soutRaw
+      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
+      sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
+      sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
+      code `shouldBe` ExitSuccess
     it "does not claim a combination impossible that the decision answers at a candidate it left out, where a later condition raises (the rung level reads it)" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "guard left out", dir </> "step-bound-hidden-guard.l4"]
       let sout = filter (/= '\r') soutRaw

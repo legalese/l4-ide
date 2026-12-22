@@ -1,0 +1,13 @@
+-- The order of the conditions of a rung matters to the rule that reads a decision at rung level where a candidate was left out and
+-- a condition after the first of a rung may raise (a call, a date comparison included, may; a comparison of an input with a number
+-- may not). This is `step-bound-drop.l4` with its two conditions swapped: the date comparison, a call of the library's order, is now
+-- the later one, so the decision is read at rung level when the candidates for `m` at 2999 to 3001 are left out at 3000 steps, which it is
+-- not with the comparison of numbers last. A known limit, and a conservative one.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`amount and month` m x MEANS
+      x AT LEAST 3000
+  AND Date 1 m 1 AT LEAST Date 1 13 1
