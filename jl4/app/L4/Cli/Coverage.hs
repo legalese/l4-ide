@@ -162,7 +162,7 @@ answerBudget = 5 * stopBudget
 -- batch is at most 'batchChunk' candidates (decided by Claude 2026-12-22, pending Meng's review). With 1, a candidate that
 -- goes over the bound on its own cannot ride in a batch: the batch goes over and is retried one by one, so a candidate that goes
 -- over the bound alone is never tried in a batch, and a batch that fails wastes at most the bound. (Others are not tried too: those
--- that hold a value the probe found heavy, and, once a budget is spent, those that are left.)
+-- that hold a value the probe found heavy or did not look at, and, once the search's count is spent, those that are left.)
 batchAllowance, batchChunk :: Int
 batchAllowance = 1
 batchChunk = 16
@@ -494,9 +494,9 @@ coverTargetWith ce t
   -- a division only by a numeric literal that is not 0. Anything else (a call, a field, a date) may raise, and so does MODULO
   -- (@x MODULO 1@ raises at a fractional x: "Expected an Integer but got the fractional number"), by whatever it divides: it
   -- is not on the list (round 9 of legalese/l4-ide#1173, finding U1; decided by Claude 2026-12-22, pending Meng's review).
-  -- A division by a literal other than 0 did not raise at a fractional dividend (2.5), a negative one (-7.25), or one of 401 digits,
-  -- or by a divisor of 0.000001 or of 361 digits (`l4 run`, 2026-12-22); one by a sum of literals, or by 0, is not a numeric
-  -- literal, and may.
+  -- A division by a literal other than 0 did not raise at a fractional dividend (2.5 by 2), a negative one (-7 by 2), or one of
+  -- 401 digits (by 3 it gave 1.797693134862316e308), or by a divisor of 0.000001 or of 361 digits (`l4 run`, 2026-12-22); one by
+  -- a sum of literals, or by 0, may.
   cannotRaise = \case
     Lit {} -> True
     App _ r [] -> Set.member (getUnique r) paramUniques
@@ -627,7 +627,7 @@ coverTargetWith ce t
            ("L4's answer at " <> tshow tooLong <> " of its " <> tshow total <> " witnesses takes more than " <> stepsText
              <> " to work out, and at the other " <> tshow notWorked <> " it was not worked out, " <> tshow answerBudget
              <> " answers having gone over the bound (--max-steps)")
-       | otherwise -> Undecided (budgetReason "not evaluated" "answers" answerBudget)
+       | otherwise -> Undecided (budgetReason "not worked out" "answers" answerBudget)
    where
     total = length answers
     tooLong = length (filter isTooLong answers)
@@ -688,7 +688,7 @@ coverTargetWith ce t
   -- be in a batch that stays within the bound, so none is tried that goes over alone.
   -- A batch that goes over the bound is one
   -- stop, and each input that then goes over on its own is another; once the stop
-  -- budget is spent the inputs that are left are 'Dropped' without being evaluated.
+  -- budget is spent the inputs that are left are 'Unreached' without being evaluated.
   atomVectors sb params atoms cands = concat <$> for (chunksOf chunkSize cands) \batch -> do
     spent <- isSpent sb
     if spent

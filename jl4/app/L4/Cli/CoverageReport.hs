@@ -166,16 +166,17 @@ coverageBound =
     , "  being worked out after 40. What is left is not tried, or undecided,"
     , "  never proved impossible. A witness whose answer takes more than the"
     , "  bound, or is not worked out for that reason, is left out of its"
-    , "  bucket, and the row says how many were. At leaf level, a decision in"
-    , "  which a candidate is not tried and a condition after the first of a"
-    , "  rung may raise (it is more than literals, inputs, AND, OR, NOT,"
-    , "  comparisons, PLUS, MINUS, TIMES, and DIVIDED BY a numeric literal"
-    , "  other than 0, so a call, a date comparison included, and MODULO may)"
-    , "  is read at rung level. A combination that no tried candidate realises"
-    , "  goes to the solver, and a solver's witness that takes more than the"
-    , "  bound to evaluate leaves the combination undecided. The bound and the"
-    , "  counts limit what goes over the bound, and not what a run takes in"
-    , "  all: --eval-timeout and --max-eval-memory-mb limit that."
+    , "  bucket, and a witnessed bucket's row says how many were. At leaf"
+    , "  level, a decision in which a candidate is not tried and a condition"
+    , "  after the first of a rung may raise (it is more than literals,"
+    , "  inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED BY"
+    , "  a numeric literal other than 0, so a call, a date comparison"
+    , "  included, and MODULO may) is read at rung level. A combination that"
+    , "  no tried candidate realises goes to the solver, and a solver's"
+    , "  witness that takes more than the bound to evaluate leaves the"
+    , "  combination undecided. The bound and the counts limit what goes over"
+    , "  the bound, and not a run's total: --eval-timeout and"
+    , "  --max-eval-memory-mb limit one evaluation."
     , ""
     , "  Exit status: 0 every decision covered at leaf level and every"
     , "  bucket witnessed or proved impossible; 1 the file does not"
@@ -223,7 +224,7 @@ coverageOptionsParser = CoverageOptions
   <*> evalLimitsParserStepsDefault coverageStepBound
         (". Here a candidate input that goes over on its own is not tried, and the report counts it (candidates are tried at most 16 at a time with N"
          <> " for all of them, and a search of a decision stops after 8 evaluations that went over); a solver's witness that goes over leaves its"
-         <> " combination undecided, and a witness whose answer goes over is left out of its bucket, which the row says")
+         <> " combination undecided, and a witness whose answer goes over is left out of its bucket, which a witnessed bucket's row says")
 
 -- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
 -- (decided by Claude 2026-12-22, pending Meng's review: about 3 times the most that a decision of the corpus that is not a
@@ -263,19 +264,20 @@ notTried bound n byBudget byProbe =
          <> ", and did not look at a value in " <> pron | byProbe > 0 ]
 
 -- | What the report says of the witnesses whose answer was not worked out: they went over the bound, or the answers that did had
--- spent their count. In the decision; the coverage line and the row say it shorter.
+-- spent their count. In the decision; the coverage line and the row say it shorter. It is of the witnesses of witnessed buckets
+-- ('leftOutIn'); those of a combination that is undecided because none of its witnesses has an answer are said in its row.
 leftOutNote :: Int -> Int -> Text
 leftOutNote n bound =
-  "Inputs left out of their buckets because L4's answer at them was not worked out (it took more than " <> tshow bound
+  "Inputs left out of witnessed buckets: L4's answer at them was not worked out (it took more than " <> tshow bound
     <> " steps, or " <> tshow answerBudget <> " answers had already gone over that bound; --max-steps): " <> tshow n
 
--- | The witnesses of a bucket whose answer was not worked out.
+-- | The witnesses of a witnessed bucket whose answer was not worked out; none for any other bucket.
 leftOutIn :: BucketStatus ans -> Int
 leftOutIn = \case
   Witnessed _ n -> n
   _ -> 0
 
--- | The witnesses that a decision left out of their buckets.
+-- | The witnesses that a decision left out of its witnessed buckets.
 leftOutOf :: Cover Text -> Int
 leftOutOf c = sum [ leftOutIn b.bkStatus | b <- c.cvBuckets ]
 
@@ -453,7 +455,7 @@ coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (fil
       , tshow impossible <> " proved impossible" <> (if impossible > 0 then maybe " (no solver)" (\ v -> " by " <> solverName v <> ", whose claim it is alone") solver else "")
       , if undecided == 0 then "nothing undecided" else "UNDECIDED " <> tshow undecided
       , if notTriedTotal == 0 then "" else notTried (fromMaybe 0 bound) notTriedTotal byBudgetTotal byProbeTotal
-      , if leftOutTotal == 0 then "" else count leftOutTotal "input" <> (if leftOutTotal == 1 then " left out of its bucket, its answer not worked out" else " left out of their buckets, their answers not worked out") <> " (--max-steps)"
+      , if leftOutTotal == 0 then "" else count leftOutTotal "input" <> (if leftOutTotal == 1 then " left out of a witnessed bucket, its answer not worked out" else " left out of witnessed buckets, answers not worked out") <> " (--max-steps)"
       , case [ e | e@Entry { enResult = Covered c } <- es, c.cvLevel /= LeafLevel ] of
           [] -> "every decision at leaf level"
           rs -> "AT RUNG LEVEL: " <> Text.intercalate ", " [ "`" <> e.enName <> "`" | e <- rs ]

@@ -236,8 +236,8 @@ spec bin = describe "l4 coverage, over a day number" $ do
       -- the rows whose witnesses were all worked out say nothing of it
       [ l | l <- rowOf "    F ", "witnessed by" `isInfixOf` l ] `shouldSatisfy` all (not . ("not worked out" `isInfixOf`))
       -- the decision and the coverage line say it once each, naming the flag
-      length [ l | l <- lines sout, "left out of their buckets because L4's answer at them was not worked out" `isInfixOf` l, "(it took more than 3000 steps" `isInfixOf` l, "--max-steps" `isInfixOf` l ] `shouldBe` 1
-      sout `shouldSatisfy` ("; 16 inputs left out of their buckets, their answers not worked out (--max-steps)" `isInfixOf`)
+      length [ l | l <- lines sout, "Inputs left out of witnessed buckets: L4's answer at them was not worked out" `isInfixOf` l, "(it took more than 3000 steps" `isInfixOf` l, "--max-steps" `isInfixOf` l ] `shouldBe` 1
+      sout `shouldSatisfy` ("; 16 inputs left out of witnessed buckets, answers not worked out (--max-steps)" `isInfixOf`)
       -- no candidate was left out and no budget was spent
       sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
       sout `shouldNotSatisfy` ("evaluations" `isInfixOf`)
@@ -355,6 +355,11 @@ spec bin = describe "l4 coverage, over a day number" $ do
       Output _ runHelp _ <- runL4 bin ["run", "--help"]
       unwords (words coverageHelp) `shouldSatisfy` ("(default 100000; none: no limit)" `isInfixOf`)
       unwords (words runHelp) `shouldSatisfy` ("(default 10000000, and 100000 for one that collects a trace" `isInfixOf`)
+    it "says in --help that --eval-timeout and --max-eval-memory-mb limit one evaluation and not a run's total, and that a witnessed bucket's row says how many witnesses were left out" $ do
+      Output _ coverageHelp _ <- runL4 bin ["coverage", "--help"]
+      let h = unwords (words coverageHelp)
+      h `shouldSatisfy` ("not a run's total: --eval-timeout and --max-eval-memory-mb limit one evaluation." `isInfixOf`)
+      h `shouldSatisfy` ("and a witnessed bucket's row says how many were." `isInfixOf`)
     it "does not change what a stop that has no candidate to leave out does: the decision is NOT COVERED, and the run stops" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["coverage", "--all", "--max-eval-memory-mb", "1", dir </> "step-bound-drop.l4"]
       code `shouldBe` ExitFailure 1
