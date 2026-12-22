@@ -1741,6 +1741,72 @@ callKeySpellingSrc = Text.unlines
   , "         HENCE `start b`)"
   ]
 
+-- | A ledger-reading rule with no inputs, its kept answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169).
+keptRatioSrc :: Text.Text
+keptRatioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  look"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVETH A NUMBER"
+  , "`the share` MEANS"
+  , "  CONSIDER (RECALL OFFICIAL's `share`)"
+  , "  WHEN NOTHING THEN 0"
+  , "  WHEN JUST x THEN x"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (COMMIT `share` IS (`share of` k)"
+  , "         HENCE (PARTY buyer MUST look PROVIDED (`the share` GREATER THAN 0) WITHIN 5"
+  , "                HENCE (COMMIT `share` IS 0"
+  , "                       HENCE (PARTY buyer MUST confirm WITHIN 10"
+  , "                              HENCE (COMMIT `exact third` IS (`the share` EQUALS (1 / 3))"
+  , "                                     HENCE FULFILLED)))))"
+  , ""
+  , "GIVEN `exact third` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`always an exact third` MEANS NOT (`exact third` EQUALS JUST FALSE)"
+  ]
+
+-- | A number a double cannot tell apart from another, read only in the guard of a live obligation (#1169).
+guardRatioSrc :: Text.Text
+guardRatioSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Kind IS ONE OF `the first kind`, `the second kind`"
+  , "DECLARE Act IS ONE OF"
+  , "  choose HAS kind IS A Kind"
+  , "  confirm"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "GIVETH A NUMBER"
+  , "`share of` k MEANS IF k EQUALS `the first kind` THEN 1 / 3 ELSE (1 / 3) PLUS 0.000000000000000000000000000001"
+  , ""
+  , "GIVEN share IS A NUMBER"
+  , "GIVETH A DEONTIC Person Act"
+  , "`settle` share MEANS"
+  , "  IF share GREATER THAN 0"
+  , "  THEN (PARTY buyer MAY confirm PROVIDED share GREATER THAN (1 / 3) WITHIN 10"
+  , "        HENCE COMMIT `confirmed` IS TRUE HENCE FULFILLED)"
+  , "  ELSE BREACH"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MUST choose k WITHIN 5"
+  , "  HENCE (`settle` (`share of` k))"
+  , ""
+  , "GIVEN `confirmed` IS A MAYBE BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`never confirmed` MEANS NOT (`confirmed` EQUALS JUST TRUE)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2902,6 +2968,12 @@ spec = describe "l4 explore" do
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169)" do
+      (_, rs) <- checkSrc keptRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two numbers a double cannot tell apart are two states, read only in the guard of a live obligation (#1169)" do
+      (_, rs) <- checkSrc guardRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "never confirmed"]
       verdicts rs `shouldBe` ["violated"]
     it "two constructors spelled alike, of two types, written to one cell, do not share an answer (#1188)" do
       (_, rs) <- checkSrc callKeySpellingSrc "the tender" defaultExploreOptions Nothing [ask Always "never shade red"]
