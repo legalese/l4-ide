@@ -89,13 +89,14 @@
 --   answers, which is a solver question over the definedness of the leaves, and
 --   the arms of a BRANCH evaluated lazily). Where a candidate is checked and
 --   L4's answer there, a rung or a condition compared goes over the step
---   bound, the decision is not covered, since it is not known whether an answer
---   is lost ('couldNotCheck', which says that a condition went over the bound
+--   bound, the check fails at that level, since it is not known whether an answer
+--   is lost, and the decision is read at rung level (not covered where the rungs
+--   fail the same way) ('couldNotCheck', which says that a condition went over the bound
 --   "on its own": a condition that L4 skips at the input, in a rung it reaches,
 --   is compared and evaluated alone all the same); and after 'lostBudget' of its
 --   evaluations (L4's answer, a rung, a condition compared) that take more than
---   'cheapSteps' steps, whatever they give, the check stops and the decision is
---   not covered ('stoppedWhy'). The check has a bound of its own
+--   'cheapSteps' steps, whatever they give, the check stops and fails at that
+--   level, with the same consequence ('stoppedWhy'). The check has a bound of its own
 --   ('ceLostBound'): the report's @--max-steps@, so that @none@ removes it, and
 --   in the Catala gate, which has no step bound for its searches,
 --   'stepBoundDefault';
@@ -193,7 +194,8 @@ answerBudget = 5 * stopBudget
 
 -- | After this many evaluations of the check of a later arm that raises ('lostAnswer': L4's answer at an input at which a
 -- condition raises, a rung it walks, a condition it compares) that took more than 'cheapSteps' steps, whatever they gave, in one
--- search, no more are worked out, and the decision is not covered. Each takes at most the bound, so this limits what that
+-- search, no more are worked out, and the check fails at that level (the decision is read at rung level, and is not covered
+-- where the rungs fail the same way). Each takes at most the bound, so this limits what that
 -- check costs, which no other count does: they count evaluations that went over the bound, and these may stay under it
 -- (decided by Claude 2026-12-23, pending Meng's review, after two reproducers: a decision with 2058 inputs whose answer
 -- raises after about 85,000 steps, which ran past 120 s, and then, since the count began with the answers alone, one with 238
@@ -590,7 +592,7 @@ coverTargetWith ce t
   -- because it goes over the bound, or because a count was spent, is not evaluated here, as it is not anywhere (that is the
   -- guard's work, and it does not see a condition behind an earlier arm). Where the check is made at a candidate, a rung, a
   -- condition it compares or L4's answer that goes over the bound is not known, so what it would have decided is not: the
-  -- decision is not covered, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out after the
+  -- check fails at that level, and the reason names the input and the bound ('couldNotCheck'). The answer is worked out after the
   -- conditions, where no candidate agrees, since an input that another candidate agrees with loses nothing whatever L4 answers
   -- there, and first, whatever agrees, where a rung or a condition goes over the bound, since agreement is not known then; a
   -- condition that L4 skips at the input (the first condition of an OR holds) in a rung that it reaches is compared, and

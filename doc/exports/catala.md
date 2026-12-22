@@ -60,7 +60,7 @@ high-fidelity — and unusually useful as a cross-check.
   Where the rungs lose that candidate too, no gate is built, and the rule is emitted in the plain boolean rendering instead of the ladder, as it is whenever a question after the first divides, takes a modulo or builds a date in its own text: stderr says why.
   Only the candidates are checked this way: an input outside them at which a question raises is not seen, so a combination it would realise can still be wrongly proved impossible and go untested.
   The check has a bound of its own in the export, 100000 steps for each evaluation, with a first try under 1000 steps and a count of 8 evaluations of the check that take more than that.
-  Where it goes over the bound, or the count is spent, no gate is built, the rule keeps the exhaustive grid, or the boolean rendering past 8 conditions, and stderr says why.
+  Where it goes over the bound, or the count is spent, the gate is built at rung level where the rungs pass, and no gate is built where they fail too, and then the rule keeps the exhaustive grid, or the boolean rendering past 8 conditions, and stderr says why.
   An SMT solver, [z3](https://github.com/Z3Prover/z3), is used only to show that the remaining
   combinations are impossible (a higher income band without the lower one, say), and to find a
   witness when no candidate produces a combination; the file says so when it does. Unless a
