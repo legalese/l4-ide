@@ -32,10 +32,11 @@
 --                               one is the test.
 --   * `applicant score`         reads a computed field by PROJECTION (`x's f`),
 --                               which is L4 house style;
---   * `applicant band width`    reads one by APPLICATION (`f OF x`). Both
---                               spellings fold, because both occur in real
---                               corpora and recognising only one would make
---                               the other silently worse.
+--   * `applicant band width`    reads one by APPLICATION (`f x`), which is what
+--                               jl4/examples/legal/regcf/regcf-wizard.l4
+--                               writes. Both spellings fold, because both occur
+--                               in real corpora and recognising only one would
+--                               make the other silently worse.
 --                               ITS BINDER IS ALSO SPELLED `applicant`, AND
 --                               THAT IS DELIBERATE, not the oversight
 --                               sumtype.l4:161-163 warns against. Since Phase 4
@@ -108,14 +109,11 @@ GIVETH A NUMBER
   applicant's `total income` DIVIDED BY 1000
 
 -- The APPLICATION spelling of the same thing. Both fold to a path access on the
--- hydrator; neither leaves an L4 call in the artifact. `applicant` is an input
--- of the record's type, so its fields are open by bare name, and `band width`
--- written first with `applicant` after it would be the field and no call:
--- the application is written with OF.
+-- hydrator; neither leaves an L4 call in the artifact.
 GIVEN applicant IS AN Applicant
 GIVETH A NUMBER
 `applicant band width` applicant MEANS
-  `band width` OF applicant
+  `band width` applicant
 
 -- A record-valued DECISION, so that a hydrator's source is not always an
 -- inputData and the RequiredDecision branch is not dead code.
