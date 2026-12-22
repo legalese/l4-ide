@@ -486,7 +486,8 @@ No tracked file of `jl4/`, `jl4-core/libraries/`, `doc/`, `skills/`, `specs/`, `
 - It reaches records and alternatives that carry data: that is L7's condition 5, ruled, and not assumed. A rule, a field and an alternative that carries nothing are refused, with a message of their own for the last.
 - A record with no fields takes `T WITHAL` and is that record.
 - It is not accepted in a pattern.
-- A name after it is read as a function applied to the record, so `Paint WITHAL coats` is `coats (Paint WITHAL)`; no warning is given for it.
+- A name after it was read as a function applied to the record, so `Paint WITHAL coats` was `coats (Paint WITHAL)`, with no warning.
+  Since main's reading of calls was merged into unstable (2026-12-22), a name after it is a parse error at the name; `(Paint WITHAL)'s coats` reads the field.
 - Inside an outer `WITH`, a comma after it is accepted and what follows belongs to the OUTER call; no diagnostic is added.
 - At an overload (a rule that shares the record's name) the site is the ordinary "multiple definitions" error.
   The explicit `WithalOverloaded` refusal behind it is what keeps a record with no field from resolving by elimination.
