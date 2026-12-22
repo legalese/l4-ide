@@ -2777,7 +2777,7 @@ withPercent p = do
 -- update changes would not be how the line reads (R6).
 phraseItem :: Bool -> Parser (Expr Name, Bool)
 phraseItem isFirst =
-      (\ e -> (e, isUpdate e)) <$> withPercent (try projection <|> lit <|> lifecycleExpr <|> bracketItem)
+      withPercentPair ((, False) <$> (try projection <|> lit <|> lifecycleExpr) <|> parenItem isFirst)
   <|> (, False) <$> try bulletBlock
   <|> (if isFirst then (, True) <$> namedUpdate else empty)
   <|> (, True) <$> try (standingAside namedApp)
@@ -2787,10 +2787,10 @@ phraseItem isFirst =
     appliedWithOf = \ case
       App _ _ (_ : _) -> True
       _ -> False
-    isUpdate = \ case
-      Update {} -> True
-      _ -> False
-    bracketItem = if isFirst then parenExprOrProjection else parenExprThen False
+    withPercentPair p = do
+      (e, isLast) <- p
+      e' <- maybe e ($ e) <$> optional percentSign
+      pure (e', isLast)
 
 -- | An expression that starts with a keyword of its own and takes what
 -- follows it.
@@ -4452,12 +4452,19 @@ parenExprOrProjection = parenExprThen True
 -- bracket makes it the base of an update. A later item of a phrase is no
 -- base ('phraseItem').
 parenExprThen :: Bool -> Parser (Expr Name)
-parenExprThen updates = do
+parenExprThen updates = fst <$> parenItem updates
+
+-- | 'parenExprThen', and whether a @BUT@ after the bracket made it the base of
+-- an update, which takes what follows it ('phraseItem'). A bracket that holds
+-- an update does not: @f (alice BUT WITH age IS 31) bob@ is a call of @f@ with
+-- two inputs.
+parenItem :: Bool -> Parser (Expr Name, Bool)
+parenItem updates = do
   e <- parenExpr
   isUpdate <- if updates then isJust <$> optional butAhead else pure False
   if isUpdate
-    then updateOf e
-    else fromMaybe e <$> optional (try (projectionsAfter e))
+    then (, True) <$> updateOf e
+    else (, False) . fromMaybe e <$> optional (try (projectionsAfter e))
   where
     projectionsAfter e = do
       f <- (,) <$> hidden (spacedToken_ (TIdentifiers TGenitive)) <*> name

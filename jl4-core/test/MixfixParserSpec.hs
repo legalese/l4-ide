@@ -39,6 +39,28 @@ spec =
       body <- expectBody "two inputs after within" moduleAst
       fmap length (phraseItems body) `shouldBe` Just 4
 
+    -- A bracket that holds a record update is one item like any other. Only a
+    -- @BUT@ straight after a first item's bracket makes it the base of an
+    -- update, and that update takes what follows it.
+    it "goes on after a bracket that holds a record update" $ do
+      moduleAst <- parsed $ T.unlines
+        [ "DECLARE Person HAS age IS A NUMBER"
+        , ""
+        , "GIVEN a IS A Person"
+        , "      b IS A Person"
+        , "GIVETH A NUMBER"
+        , "`combined age` a b MEANS a's age PLUS b's age"
+        , ""
+        , "GIVEN applicant IS A Person"
+        , "GIVETH A NUMBER"
+        , "`passed on` MEANS `combined age` (applicant BUT WITH age IS 44) applicant"
+        ]
+      body <- expectBody "passed on" moduleAst
+      case body of
+        Phrase _ [App _ f [], Update {}, App _ b []] ->
+          (rawNameText f, rawNameText b) `shouldBe` ("combined age", "applicant")
+        _ -> expectationFailure $ "Expected a phrase of three items, got: " <> show body
+
     describe "exact-print round-trip (issue #918)" $ do
       -- `l4 format` is exactprint of the parsed AST, so exactprint must be
       -- the identity on source text. Before the fix, infix mixfix call
