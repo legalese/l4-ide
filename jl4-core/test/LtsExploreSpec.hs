@@ -1697,6 +1697,50 @@ pendingGuardSrc = Text.unlines
   , "`dear only after delivery` MEANS (`confirmed` EQUALS JUST dear) IMPLIES (`delivered` EQUALS JUST TRUE)"
   ]
 
+-- | Two constructors spelled alike, of two types, committed to one cell by two paths (#1167, in the checker's answer table).
+callKeySpellingSrc :: Text.Text
+callKeySpellingSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF buyer, seller"
+  , "DECLARE Act IS ONE OF opta, optb, pay"
+  , ""
+  , "§ `first`"
+  , ""
+  , "DECLARE Colour IS ONE OF red, blue"
+  , ""
+  , "GIVETH A Colour"
+  , "`the colour` MEANS red"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start a` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE COMMIT `tone` IS `the colour` HENCE FULFILLED"
+  , ""
+  , "§ `second`"
+  , ""
+  , "DECLARE Shade IS ONE OF red, green"
+  , ""
+  , "GIVETH A Shade"
+  , "`the shade` MEANS red"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`start b` MEANS"
+  , "  PARTY seller MUST pay WITHIN 3"
+  , "  HENCE COMMIT `tone` IS `the shade` HENCE FULFILLED"
+  , ""
+  , "GIVEN `tone` IS A MAYBE Shade"
+  , "GIVETH A BOOLEAN"
+  , "`never shade red` MEANS NOT (`tone` EQUALS JUST red)"
+  , ""
+  , "§ `third`"
+  , ""
+  , "GIVETH A DEONTIC Person Act"
+  , "`the tender` MEANS"
+  , "  PARTY buyer MAY opta WITHIN 5"
+  , "  HENCE `start a`"
+  , "  LEST  (PARTY buyer MAY optb WITHIN 5"
+  , "         HENCE `start b`)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -2858,6 +2902,9 @@ spec = describe "l4 explore" do
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, held in a ledger cell (#1169)" do
       (_, rs) <- checkSrc ratioLedgerSrc "the tender" defaultExploreOptions Nothing [ask Always "not the shifted third"]
+      verdicts rs `shouldBe` ["violated"]
+    it "two constructors spelled alike, of two types, written to one cell, do not share an answer (#1188)" do
+      (_, rs) <- checkSrc callKeySpellingSrc "the tender" defaultExploreOptions Nothing [ask Always "never shade red"]
       verdicts rs `shouldBe` ["violated"]
     it "a breached position's pending obligations that differ only in a guard are two states (#1168)" do
       (_, rs) <- checkSrc pendingGuardSrc "the tender" defaultExploreOptions Nothing [ask Always "dear only after delivery"]

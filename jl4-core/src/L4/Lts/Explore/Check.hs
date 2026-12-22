@@ -433,8 +433,12 @@ labelGraph rig props g = do
   where
     -- the answers are kept by the arguments as they print, and a number with no
     -- finite decimal prints through a Double: two ledger values that differ by
-    -- less than a Double can tell apart shared one answer (legalese/l4-ide#1169)
-    callKey d as = d.dcName <> " " <> Text.unwords (map (prettyLayout . exactNumbers) as)
+    -- less than a Double can tell apart shared one answer (legalese/l4-ide#1169).
+    -- A name prints by its spelling, and two constructors of two types can be
+    -- spelled alike, so each argument is kept by the names in it as well
+    -- (legalese/l4-ide#1188)
+    callKey d as = d.dcName <> " " <> Text.unwords (map argKey as)
+    argKey a = prettyLayout (exactNumbers a) <> "@" <> Text.unwords [ textShow (getUnique r) | r <- namesIn a ]
     exactNumbers = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
       Lit a (NumericLit b r) -> Lit a (StringLit b ("#" <> textShow r))
       other -> other
