@@ -2393,7 +2393,7 @@ For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is u
 When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says what to do with the `ASSUME`:
 
 - It is a function, takes inputs of its own, or has another type in the table: "Define `g` with a DECIDE or MEANS instead of assuming it."
-- Its type is itself assumed, or is a type variable: "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+- Its type mentions a type variable, or is a record with a function in one field and a type that is itself assumed in another: "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
 - It stands for a value of any type, as a placeholder: "`g` stands for a value of any type, so it is a placeholder and not an input. Define `g` with REFUSE instead of assuming it."
 
 [ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
@@ -2521,7 +2521,7 @@ GIVETH A BOOLEAN
 For the other kinds of `ASSUME`, the second line ends like this:
 
 - An `EVENT`, a `DEONTIC`, or a record with a function in a field: the reason, then "Define `r` with a DECIDE or MEANS instead of assuming it."
-- A type that is itself assumed, or a type variable: the reason, then "Give `c` a type that can be sent, and pass it in as a GIVEN."
+- A type that mentions a type variable, or a record with a function in one field and a type that is itself assumed in another: the reason, then "Give `c` a type that can be sent, and pass it in as a GIVEN."
 - A placeholder that stands for a value of any type: "`TBD` stands for a value of any type, so it is a placeholder and not an input. Define `TBD` with REFUSE instead of assuming it."
 
 [ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.

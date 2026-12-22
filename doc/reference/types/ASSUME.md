@@ -240,17 +240,17 @@ Some `ASSUME`s cannot be inputs at all, whether the exported function reads them
 | ---------------------------------------------------------------------- | ----------------------------------- |
 | is a function, or takes inputs of its own                              | Define it with `DECIDE` or `MEANS`. |
 | is an `EVENT`, a `DEONTIC`, or a record with a function in a field     | Define it with `DECIDE` or `MEANS`. |
-| has a type that is itself assumed                                      | Declare the type, as below.         |
 | stands for a value of any type, as a placeholder for an unwritten rule | Define it with `REFUSE`, as below.  |
 
-No value of a type that is itself assumed can be written, so it cannot be sent:
+An `ASSUME` of a type that is itself assumed is not refused:
 
 ```l4
 ASSUME Colour IS A TYPE
 ASSUME `the colour of the car` IS A Colour
 ```
 
-Declare the type instead, and `` `the colour of the car` `` becomes an input:
+`` `the colour of the car` `` is an input of the rules that read it, as any `ASSUME` of the file is, but nothing says what a value of `Colour` looks like.
+Declare the type with its values, and a request can send one:
 
 ```l4
 DECLARE Colour IS ONE OF red, green, blue
