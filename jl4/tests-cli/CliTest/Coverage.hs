@@ -129,7 +129,7 @@ spec bin = describe "l4 coverage" $ do
   it "names the inputs that no condition reads" $ do
     Output code sout _ <- runL4 bin ["coverage", "examples/coverage-report/unread.l4"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("Inputs no condition reads (no bucket depends on them, so the answers below may vary with them): income" `isInfixOf`)
+    sout `shouldSatisfy` ("Inputs no condition reads (tried at the same values as the other inputs, so the answers below may vary with them): income" `isInfixOf`)
 
   -- The report's help, its line above and the spec once said that such an
   -- input "is tried at one value only". It is tried at the same candidates
@@ -139,7 +139,7 @@ spec bin = describe "l4 coverage" $ do
   it "tries an input no condition reads at the same values as any other input of its kind" $ do
     Output code sout _ <- runL4 bin ["coverage", "--all", "--decision", "refund", "examples/coverage-report/unread-values.l4"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("Inputs no condition reads (no bucket depends on them, so the answers below may vary with them): amount, urgent" `isInfixOf`)
+    sout `shouldSatisfy` ("Inputs no condition reads (tried at the same values as the other inputs, so the answers below may vary with them): amount, urgent" `isInfixOf`)
     mapM_ (\ row -> sout `shouldSatisfy` (row `isInfixOf`))
       [ "days = 51, amount = 0, urgent = TRUE gives 0", "days = 51, amount = 50, urgent = TRUE gives 50"
       , "days = 51, amount = 49, urgent = TRUE gives 49", "days = 51, amount = 51, urgent = FALSE gives 51" ]

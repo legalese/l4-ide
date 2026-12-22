@@ -145,11 +145,11 @@ coverageBound =
     , ""
     -- The next paragraph came after the example run that was ruled on, and
     -- was ruled separately (CROSSWORD).
-    , "  An input that no condition reads takes the same candidates, but no"
-    , "  bucket depends on it, so a bucket whose answer varies with such an"
-    , "  input may show one answer; the report names those inputs. When the"
-    , "  inputs that realise one bucket give different answers, the row says"
-    , "  so and shows an input for each answer."
+    , "  An input that no condition reads is tried at the same values as the"
+    , "  other inputs, so a bucket whose answer varies with such an input may"
+    , "  show one answer; the report names those inputs. When the inputs that"
+    , "  realise one bucket give different answers, the row says so and shows"
+    , "  an input for each answer."
     , ""
     , "  A call to another rule is one cover point: its conditions are not"
     , "  cover points, though its numbers are among the candidates."
@@ -552,8 +552,9 @@ renderEntry opts e = case e.enResult of
     <> [ "  Inputs: " <> Text.intercalate ", " (map name' e.enParams) | not (null e.enParams) ]
     -- The words in brackets were corrected on 2026-11-25 from "tried at one
     -- value only", which holds only for a number where no condition mentions
-    -- one: decided by Claude 2026-11-25, pending Meng's review.
-    <> [ "  Inputs no condition reads (no bucket depends on them, so the answers below may vary with them): "
+    -- one, and reworded on 2026-12-23 as Meng ruled (card R1 of the Coverage Fix
+    -- Rulings bench: take the recommendation).
+    <> [ "  Inputs no condition reads (tried at the same values as the other inputs, so the answers below may vary with them): "
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
