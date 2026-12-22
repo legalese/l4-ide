@@ -12,6 +12,7 @@
 > does not use. §18.1 is RULED and BUILT: #341 (merged 2026-09-05, `febcf251a`) and #356 (merged
 > 2026-09-06, `05a706519`); the "NOT BUILT" this line said until 2026-10-07 was stale.
 > **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17; it is built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17 (§18.4.1).
+> **Ruled by Meng 2026-12-22:** when `main`'s reading of mixfix calls by scope (#1141, `specs/done/MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md`) is taken into `unstable`, the fixity declarations of Phase 3d (`@infixl`, `@infixr`, `@infix`) stay on `unstable` and are read by its phrase reader (`jl4-core/src/L4/TypeCheck/Phrase.hs`), which keeps only the groupings of user infix operators that their declared priorities and directions allow, where the chain re-association it replaces read the parser's flat chain.
 > **Seed:** [`specs/roadmap/future-features.md:17`](../roadmap/future-features.md) — _"Set-theoretic syntax for UNION and INTERSECT. Sometimes set-and means logical-or."_
 > That one-liner is the whole of the prior writing on this topic. This spec expands it.
 

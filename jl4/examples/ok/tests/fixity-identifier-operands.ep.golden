@@ -1,12 +1,10 @@
 -- Regression: a fixity-declared operator chain must re-associate whether its
--- operands are literals or bare identifiers. Identifier operands parse to a
--- DIFFERENT flat shape than literals — `a OP b OP c` becomes an operand-head
--- App `App a [Var OP, b, Var OP, c]` (juxtaposition), not the operator-head
--- `App OP [a, b, Var OP, c]` that literals produce. Re-association must handle
--- both. (The original fixity implementation only handled the operator-head
--- shape, so chains over identifier operands — the common case for named
--- values, and for the prelude's own set operators — silently failed to
--- re-associate.)
+-- operands are literals or bare identifiers. Under the earlier chain parser,
+-- identifier operands parsed to a DIFFERENT flat shape than literals, and the
+-- original fixity implementation handled only the literal one, so chains over
+-- identifier operands — the common case for named values, and for the
+-- prelude's own set operators — silently failed to re-associate. The phrase
+-- reader reads both alike; this file keeps both.
 
 @infixl 6
 GIVEN p IS A NUMBER

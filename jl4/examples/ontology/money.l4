@@ -1,0 +1,5 @@
+-- Imported by escrow.l4: the Ontology view frames a file's imports.
+
+DECLARE Money
+    HAS `the amount` IS A NUMBER
+        `the currency` IS A STRING

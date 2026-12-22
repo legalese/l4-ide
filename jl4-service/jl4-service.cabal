@@ -125,6 +125,7 @@ library
     containers,
     directory,
     filepath,
+    hls-graph,
     lens,
     lsp-types,
     optics,

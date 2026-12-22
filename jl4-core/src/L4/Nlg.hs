@@ -1071,6 +1071,8 @@ instance Linearize (Expr Resolved) where
       , text "with"
       , enumerate (punctuate ",") (spaced $ text "and") (fmap lin es)
       ]
+    -- The checker resolves every phrase into calls; this reads one as written.
+    Phrase _ es -> hcat (fmap lin es)
     -- A result of FULFILLED that ends the sentence has no word of its own, as in
     -- @l4 render@ (smucclaw/l4-ide#1165): nothing further is owed, so nothing
     -- is said, nor of the arms just before it that owe nothing ('trimLadder'). It

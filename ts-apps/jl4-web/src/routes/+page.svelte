@@ -38,6 +38,7 @@
   import {
     AskRequestType,
     EvalDirectiveResultRequestType,
+    OntologyRequestType,
     QueryPlanRequestType,
     makeL4RpcRequestType,
     isStateGraphFailure,
@@ -45,9 +46,12 @@
     stateGraphTargetGone,
     trackSrcPos,
     type DirectiveResult,
+    type Ontology,
     type SrcPos,
     type StateGraphResponse,
   } from 'jl4-client-rpc'
+  // The Data Model pane's view is loaded when it is first shown (Svelte Flow and all).
+  import type { OntologyView as OntologyViewComponent } from 'l4-ladder-visualizer/ontology'
 
   import {
     AskModel,
@@ -210,8 +214,25 @@
   }
   let docsFrame: HTMLIFrameElement | undefined = $state(undefined)
   let showVisualizer = $state(false)
-  let rightPaneView: 'ladder' | 'inspector' | 'stategraph' | 'ask' =
-    $state('ladder')
+  let rightPaneView:
+    | 'ladder'
+    | 'inspector'
+    | 'stategraph'
+    | 'ask'
+    | 'ontology' = $state('ladder')
+  /** What the right pane showed before the ontology: the Inspector button goes back to it. */
+  let paneBeforeOntology: 'ladder' | 'inspector' | 'stategraph' | 'ask' =
+    'ladder'
+  let OntologyView: typeof OntologyViewComponent | undefined = $state()
+  let ontology: Ontology | undefined = $state()
+  let ontologyNote: string | undefined = $state()
+  let ontologyMessage = $state('Loading…')
+  /** Bumped when the editor gets another file, so the ontology starts at the top-left again. */
+  let ontologyFile = $state(0)
+  /** The file's URI as the ontology names it, to show where something is written. */
+  const ontologyRoot = $derived(
+    ontology?.modules.find((m) => m.role === 'root')?.uri
+  )
   // What the "Show state graph" lens last answered; shown when rightPaneView is 'stategraph'
   let stateGraph: { name: string; dot: string } | null = $state(null)
   // Set when an edit made the rule unfindable; the pane keeps the last picture and says so
@@ -264,17 +285,17 @@
   let errorMessage: string | undefined = $state(undefined)
 
   /***********************************
-          The ladder and the Wizard
+          The ladder and the Interview
   ************************************/
 
   let backendApi: LadderBackendApi
   let ladderInfo: RenderAsLadderInfo | undefined
   let ladderModel: LadderModel | undefined = $state.raw()
   let ladderError: string | undefined = $state()
-  /** Answers to hand the next ladder drawn (the Wizard's "Show on the ladder"). */
+  /** Answers to hand the next ladder drawn (the Interview's "Show decision graph"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
-  /** The rule the Wizard asks about: the "Wizard" lens's arguments, and the document it is in. */
+  /** The rule the Interview asks about: the "Interview" lens's arguments, and the document it is in. */
   interface AskRule {
     fnName: string
     srcPos?: SrcPos
@@ -333,7 +354,7 @@
     showVisualizer = true
   }
 
-  /** An edit: the Wizard works its route out again on the new text, keeping its answers. */
+  /** An edit: the Interview works its route out again on the new text, keeping its answers. */
   const followAskEdit = debounce((verDocId: VersionedDocId) => {
     const rule = askRule
     if (!rule || !askModel || rule.verDocId.uri !== verDocId.uri) return
@@ -594,6 +615,13 @@
       editor.onDidChangeModelContent((event) => {
         refreshHistoryButtons(event.isFlush)
         scheduleSave()
+        // Another file (loaded, or opened from a link): the ontology starts again.
+        if (event.isFlush) {
+          ontology = undefined
+          ontologyNote = undefined
+          ontologyFile++
+        }
+        if (showVisualizer && rightPaneView === 'ontology') scheduleOntology()
       })
 
       // Prevent the suggestion widget from auto-popping after Enter (new line).
@@ -1064,7 +1092,7 @@
     await runClient()
     console.log('✅ runClient() completed')
 
-    // The "Wizard" lens shows Ask in the right column, in place of what is there (the
+    // The "Interview" lens shows Ask in the right column, in place of what is there (the
     // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
     commandDisposables.push(
       vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>
@@ -1117,6 +1145,11 @@
   }
 
   async function handleVizualiser() {
+    // From the ontology, the Inspector button goes back to what the pane showed before.
+    if (showVisualizer && rightPaneView === 'ontology') {
+      rightPaneView = paneBeforeOntology
+      return
+    }
     showVisualizer = !showVisualizer
     // Re-initialize editor after state change
     setTimeout(() => {
@@ -1124,6 +1157,57 @@
         editor.layout()
       }
     }, 0)
+  }
+
+  /** The Data Model button: shows the file's types and actors in the right pane, or closes it. */
+  function handleOntology() {
+    if (showVisualizer && rightPaneView === 'ontology') {
+      showVisualizer = false
+      rightPaneView = paneBeforeOntology
+    } else {
+      if (rightPaneView !== 'ontology') paneBeforeOntology = rightPaneView
+      rightPaneView = 'ontology'
+      showVisualizer = true
+      if (!OntologyView)
+        void import('l4-ladder-visualizer/ontology').then(
+          (m) => (OntologyView = m.OntologyView)
+        )
+      void fetchOntology()
+    }
+    setTimeout(() => editor?.layout(), 0)
+  }
+
+  const scheduleOntology = debounce(() => void fetchOntology(), 400)
+  let ontologySeq = 0
+
+  async function fetchOntology() {
+    const model = editor?.getModel()
+    if (!monacoL4LangClient || !model) return
+    const seq = ++ontologySeq
+    try {
+      const res = await monacoL4LangClient.sendRequest(OntologyRequestType, {
+        verDocId: { uri: model.uri.toString(), version: model.getVersionId() },
+      })
+      if (seq !== ontologySeq) return
+      if (res?.ok && res.ontology) {
+        ontology = res.ontology
+        ontologyNote = undefined
+      } else if (ontology) {
+        // Keep what the file looked like when it last checked.
+        ontologyNote = 'The file has errors: this is how it last checked.'
+      } else if (res?.ontology) {
+        ontology = res.ontology
+        ontologyNote = 'The file has errors: this shows what checks.'
+      } else {
+        ontologyMessage = 'This file does not check yet.'
+      }
+    } catch (e) {
+      if (seq !== ontologySeq) return
+      console.warn(`l4/ontology failed: ${e}`)
+      if (ontology)
+        ontologyNote = 'The file has errors: this is how it last checked.'
+      else ontologyMessage = 'This file does not check yet.'
+    }
   }
 
   // Most of a share's wait is the Turnstile check, so it starts when the
@@ -1546,7 +1630,9 @@
     </button>
     {#if window.innerWidth > 1023}
       <button
-        class="fab fab-logic {showVisualizer ? 'selected' : ''}"
+        class="fab fab-logic {showVisualizer && rightPaneView !== 'ontology'
+          ? 'selected'
+          : ''}"
         onclick={handleVizualiser}
         aria-label="Toggle Visualizer"
         title="Toggle Visualizer"
@@ -1564,20 +1650,41 @@
           aria-hidden="true"
           focusable="false"
         >
-          <!-- Top node -->
-          <circle cx="12" cy="5" r="2.2" />
-          <!-- Bottom left node -->
-          <circle cx="7" cy="18" r="2.2" />
-          <!-- Bottom right node -->
-          <circle cx="17" cy="18" r="2.2" />
-          <!-- Line from top node down to split point -->
-          <line x1="12" y1="7.2" x2="12" y2="12" />
-          <!-- Curved line from split to left node -->
-          <path d="M12 12 Q9 15 7 18" />
-          <!-- Curved line from split to right node -->
-          <path d="M12 12 Q15 15 17 18" />
+          <!-- A magnifier over two lines of results -->
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="M15 15l4.5 4.5" />
+          <path d="M8 9h5M8 12h3.2" />
         </svg>
         Inspector
+      </button>
+      <button
+        class="fab fab-ontology {showVisualizer && rightPaneView === 'ontology'
+          ? 'selected'
+          : ''}"
+        onclick={handleOntology}
+        aria-pressed={showVisualizer && rightPaneView === 'ontology'}
+        title="The file's types and actors"
+      >
+        <svg
+          style="font-size: 24px; vertical-align: middle; margin-right: .5rem"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <!-- Three types, two referring to the third -->
+          <rect x="3" y="4" width="7" height="6" rx="1.2" />
+          <rect x="14" y="4" width="7" height="6" rx="1.2" />
+          <rect x="8.5" y="15" width="7" height="6" rx="1.2" />
+          <path d="M6.5 10v2.5h11V10M12 12.5V15" />
+        </svg>
+        Data Model
       </button>
     {/if}
     {#if sessionUrl}
@@ -1684,6 +1791,27 @@
                 {/key}
               </div>
             {/if}
+            <div
+              class="pane-body"
+              class:hidden-pane={rightPaneView !== 'ontology'}
+              style={l4ColorVars}
+            >
+              {#if OntologyView}
+                <OntologyView
+                  {ontology}
+                  uri={`${ontologyFile}:${ontologyRoot ?? ''}`}
+                  note={ontologyNote}
+                  placeholder={ontologyMessage}
+                  onopen={(at) => {
+                    // The web editor has the one file: a library's types stay where they are.
+                    if (!editor || at.uri !== ontologyRoot) return
+                    editor.revealLineInCenter(at.line)
+                    editor.setPosition({ lineNumber: at.line, column: 1 })
+                    editor.focus()
+                  }}
+                />
+              {/if}
+            </div>
             <div
               class="h-full"
               class:hidden-pane={rightPaneView !== 'stategraph'}

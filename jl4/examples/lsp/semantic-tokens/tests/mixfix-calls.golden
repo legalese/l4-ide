@@ -94,10 +94,10 @@ Phase: Lexer
 21:15-17 SemanticTokenTypes_Keyword
 22:3-4 SemanticTokenTypes_Variable
 22:5-11 SemanticTokenTypes_Comment
-23:3-9 SemanticTokenTypes_Variable
-23:10-15 SemanticTokenTypes_Comment
-24:3-4 SemanticTokenTypes_Variable
-24:5-13 SemanticTokenTypes_Comment
+23:5-11 SemanticTokenTypes_Variable
+23:12-17 SemanticTokenTypes_Comment
+24:5-6 SemanticTokenTypes_Variable
+24:7-15 SemanticTokenTypes_Comment
 
 Phase: Parse
 1:1-77 SemanticTokenTypes_Comment
@@ -195,10 +195,10 @@ Phase: Parse
 21:15-17 SemanticTokenTypes_Keyword
 22:3-4 SemanticTokenTypes_Variable
 22:5-11 SemanticTokenTypes_Comment
-23:3-9 SemanticTokenTypes_Variable
-23:10-15 SemanticTokenTypes_Comment
-24:3-4 SemanticTokenTypes_Variable
-24:5-13 SemanticTokenTypes_Comment
+23:5-11 SemanticTokenTypes_Variable
+23:12-17 SemanticTokenTypes_Comment
+24:5-6 SemanticTokenTypes_Variable
+24:7-15 SemanticTokenTypes_Comment
 
 Phase: Check
 1:1-77 SemanticTokenTypes_Comment
@@ -294,10 +294,10 @@ Phase: Check
 21:11-12 SemanticTokenTypes_Variable
 21:13-14 SemanticTokenTypes_Variable
 21:15-17 SemanticTokenTypes_Keyword
-23:3-9 SemanticTokenTypes_Function
-23:10-15 SemanticTokenTypes_Comment
+23:5-11 SemanticTokenTypes_Function
+23:12-17 SemanticTokenTypes_Comment
 22:3-4 SemanticTokenTypes_Variable
 22:5-11 SemanticTokenTypes_Comment
-24:3-4 SemanticTokenTypes_Variable
-24:5-13 SemanticTokenTypes_Comment
+24:5-6 SemanticTokenTypes_Variable
+24:7-15 SemanticTokenTypes_Comment
 

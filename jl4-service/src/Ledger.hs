@@ -101,8 +101,7 @@ import L4.Ledger.Replay (Commit (..), Deployment (..))
 import L4.Ledger.Row
 import L4.Ledger.Store (LedgerStore (..))
 import L4.Lts.List (TraceReport (..), reportJson)
-import L4.Lexer (execLexer)
-import L4.Parser (execProgramParserForMixfixHints)
+import L4.Parser (execProgramParser)
 
 -- | The three routes, mounted under @\/deployments\/{id}@ beside the
 -- decision routes ("DataPlane").
@@ -292,10 +291,10 @@ ledgerDeployment deployIdText version sources = do
     _ | null l4Files -> Left "the deployment holds no .l4 file"
       | not (null dupes) -> Left ("two .l4 files of the deployment share the import name " <> Text.intercalate ", " dupes)
       | otherwise -> pure ()
-  -- a module's first parse, as the import resolver and the language server
-  -- make it: with #1109's retry, which reads every input after a mixfix
-  -- keyword, so a call such as `5 \`lies within\` 1 10` does not stop it
-  let firstParse uri src = execLexer uri src >>= execProgramParserForMixfixHints uri src
+  -- a module's first parse, as the import resolver makes it ('execProgramParser'):
+  -- the parser keeps a run of items as written, and the type checker reads
+  -- the mixfix calls (specs/done/MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md)
+  let firstParse uri src = fst <$> execProgramParser uri src
   imports <- traverse (\ (n, p, src) -> case firstParse (moduleNameToProjectUri n) src of
                   Left _ -> Left (Text.pack p <> " does not parse, so what it imports is not known")
                   Right m -> Right (n, Set.fromList (extractImportNames m))) l4Files

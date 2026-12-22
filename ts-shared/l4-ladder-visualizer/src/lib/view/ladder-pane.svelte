@@ -30,6 +30,8 @@
   import LeafNode from './leaf-node.svelte'
   import ChipNode from './chip-node.svelte'
   import LookLayer from './look-layer.svelte'
+  import ZoomGroup from './zoom-group.svelte'
+  import './pane.css'
   import { setLadderActions } from './ladder-context.js'
   import { lampOf } from './verdict.js'
   import { nextBox, type NavDirection } from './nav.js'
@@ -426,15 +428,15 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="l4-ladder"
+  class="l4-ladder l4-pane"
   bind:this={root}
   {onkeydown}
   {onpointerdown}
   {onclickcapture}
   {ondblclick}
 >
-  <div class="bar">
-    <!-- A Cmd/Ctrl-click shows the rule in its file, as on the Deploy tab's cards. -->
+  <div class="l4-bar">
+    <!-- A Cmd/Ctrl-click shows the rule in its file, as on the Exports tab's cards. -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <span
       class="head"
@@ -451,33 +453,26 @@
     {#if model.declined}
       <span class="declined" title={model.declined}>· no answer</span>
     {/if}
-    <span class="spacer"></span>
+    <span class="l4-bar-spacer"></span>
     {#if showSimplified && simplified}
-      <label class="toggle">
-        <input
-          type="checkbox"
-          checked={simplified.on}
-          onchange={() => simplified.toggle()}
-        />
-        <span class="check" aria-hidden="true"
-          >{#if simplified.on}<svg viewBox="0 0 16 16"
-              ><path d="M3.5 8.5l3 3 6-7" /></svg
-            >{/if}</span
-        >
-        Simplified
-      </label>
+      <button
+        type="button"
+        class="l4-bar-text"
+        aria-pressed={simplified.on}
+        onclick={() => simplified.toggle()}>Simplified</button
+      >
     {/if}
     <button
       type="button"
-      class="text"
+      class="l4-bar-text"
       onclick={() => void change(() => (model.resetBindings(), true))}
       >Reset</button
     >
-    <div class="tools" role="toolbar" aria-label="Decision graph">
+    <div class="l4-bar-tools" role="toolbar" aria-label="Decision graph">
       {#if model.calls.size > 0}
         <button
           type="button"
-          class="icon"
+          class="l4-bar-icon"
           title={anyFolded ? 'Expand all' : 'Collapse all'}
           aria-label={anyFolded ? 'Expand all' : 'Collapse all'}
           onclick={() => foldAll(!anyFolded)}
@@ -494,11 +489,11 @@
             /></svg
           >
         </button>
-        <span class="sep"></span>
+        <span class="l4-bar-sep"></span>
       {/if}
       <button
         type="button"
-        class="icon"
+        class="l4-bar-icon"
         disabled={!model.canUndo}
         onclick={() => void change(() => model.undo())}
         title="Undo (⌘Z / Ctrl+Z)"
@@ -510,46 +505,12 @@
           /></svg
         >
       </button>
-      <span class="sep"></span>
-      <button
-        type="button"
-        class="icon"
-        title="Zoom out"
-        aria-label="Zoom out"
-        onclick={() => zoomBy(1 / ZOOM_STEP)}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"
-          ><circle cx="7" cy="7" r="4.5" /><path
-            d="M10.3 10.3 13.5 13.5M5 7h4"
-          /></svg
-        >
-      </button>
-      <button
-        type="button"
-        class="icon"
-        title="Fit the whole graph"
-        aria-label="Fit"
-        onclick={() => fit(200)}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"
-          ><path
-            d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"
-          /></svg
-        >
-      </button>
-      <button
-        type="button"
-        class="icon"
-        title="Zoom in"
-        aria-label="Zoom in"
-        onclick={() => zoomBy(ZOOM_STEP)}
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"
-          ><circle cx="7" cy="7" r="4.5" /><path
-            d="M10.3 10.3 13.5 13.5M5 7h4M7 5v4"
-          /></svg
-        >
-      </button>
+      <span class="l4-bar-sep"></span>
+      <ZoomGroup
+        onzoomout={() => zoomBy(1 / ZOOM_STEP)}
+        onfit={() => fit(200)}
+        onzoomin={() => zoomBy(ZOOM_STEP)}
+      />
     </div>
   </div>
   <div class="canvas">
@@ -663,37 +624,8 @@
 </div>
 
 <style>
+  /* The palette, and the bar's look, are in `pane.css`, shared with the ontology. */
   .l4-ladder {
-    /* The palette of the preview, light and dark. The editor's own background, text and
-       muted colours win where the host has them (VS Code). Nodes use these and never inline
-       colours, so a theme change recolours without a re-render. */
-    color-scheme: light;
-    --ladder-font: var(--vscode-font-family, Inter, system-ui, sans-serif);
-    --ladder-code-font: var(
-      --vscode-editor-font-family,
-      ui-monospace,
-      SFMono-Regular,
-      Menlo,
-      Consolas,
-      monospace
-    );
-    --ed: var(--vscode-editor-background, light-dark(#fff, #1e1e1e));
-    --eink: var(--vscode-editor-foreground, light-dark(#1f2328, #d6d6d6));
-    --emut: var(--vscode-descriptionForeground, light-dark(#646d76, #9ba2a9));
-    --eline: light-dark(#d5d9dd, #3a3d41);
-    --box: light-dark(#fff, #262b2f);
-    --boxl: light-dark(#8a959d, #6d7880);
-    --wire: light-dark(#b3bcc2, #515c63);
-    --on: light-dark(#1d9a60, #4cd68f);
-    --yes: light-dark(#1d9a60, #4cd68f);
-    --yesbg: light-dark(#e5f6ec, #16352a);
-    --no: light-dark(#d4432e, #ff8670);
-    --nobg: light-dark(#fdebe7, #3b1f1a);
-    --case: light-dark(#2d5fc4, #8fb3ff);
-    --casebg: light-dark(#eef3fd, #1a2333);
-    --grp: light-dark(#f6f8f9, #23272b);
-    --oncase: light-dark(#fff, #10141c);
-
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -702,23 +634,6 @@
     font-family: var(--ladder-font);
     color: var(--eink);
     background: var(--ed);
-  }
-  :global(body.vscode-dark) .l4-ladder,
-  :global(body.vscode-high-contrast:not(.vscode-high-contrast-light))
-    .l4-ladder {
-    color-scheme: dark;
-  }
-  /* Svelte Flow pins its own color-scheme (light by default): take the pane's */
-  .l4-ladder :global(.svelte-flow) {
-    color-scheme: inherit;
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px 6px 12px;
-    border-bottom: 1px solid var(--vscode-panel-border, var(--eline));
-    font-size: 13px;
   }
   /* The head as written, as code: the editor's font, and the colours it gives L4, which
      the host passes in as --l4-tok-* (from the theme and the user's own settings). */
@@ -759,9 +674,6 @@
     white-space: nowrap;
     cursor: help;
   }
-  .spacer {
-    flex: 1;
-  }
   button {
     font: inherit;
     font-size: 12px;
@@ -782,116 +694,6 @@
   button:disabled {
     opacity: 0.45;
     cursor: default;
-  }
-  /* The bar's controls, as VS Code draws its own: a secondary button, icon buttons in a
-     toolbar, a checkbox. The button's text takes the icons' colour beside it. */
-  .bar .text {
-    font-size: 13px;
-    line-height: 18px;
-    padding: 1px 9px;
-    border: 1px solid
-      var(
-        --vscode-button-secondaryBorder,
-        var(--vscode-input-border, var(--eline))
-      );
-    border-radius: 2px;
-    color: var(--vscode-icon-foreground, var(--eink));
-    background: var(
-      --vscode-button-secondaryBackground,
-      color-mix(in srgb, currentColor 10%, transparent)
-    );
-  }
-  .bar .text:hover {
-    background: var(
-      --vscode-button-secondaryHoverBackground,
-      color-mix(in srgb, currentColor 16%, transparent)
-    );
-  }
-  .tools {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .sep {
-    width: 1px;
-    height: 16px;
-    margin: 0 4px;
-    background: var(--vscode-panel-border, var(--eline));
-  }
-  .bar .icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border: none;
-    border-radius: 5px;
-    color: var(--vscode-icon-foreground, var(--eink));
-    background: transparent;
-  }
-  .bar .icon:hover:not(:disabled) {
-    background: var(
-      --vscode-toolbar-hoverBackground,
-      color-mix(in srgb, currentColor 14%, transparent)
-    );
-  }
-  .bar .icon:disabled {
-    opacity: 0.4;
-  }
-  .bar button:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder, var(--case));
-    outline-offset: -1px;
-  }
-  .icon svg {
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .toggle {
-    position: relative;
-    display: inline-flex;
-    gap: 6px;
-    align-items: center;
-    color: var(--vscode-foreground, var(--eink));
-    cursor: pointer;
-    user-select: none;
-  }
-  .toggle input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-  }
-  .check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
-    box-sizing: border-box;
-    border: 1px solid var(--vscode-checkbox-border, var(--boxl));
-    border-radius: 3px;
-    background: var(--vscode-checkbox-background, var(--ed));
-    color: var(--vscode-checkbox-foreground, var(--eink));
-  }
-  .check svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  .toggle input:focus-visible + .check {
-    outline: 1px solid var(--vscode-focusBorder, var(--case));
-    outline-offset: 1px;
   }
   .canvas {
     position: relative;
@@ -958,10 +760,6 @@
     color: var(--case);
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-  .l4-ladder :global(.svelte-flow) {
-    --xy-background-color: var(--ed);
-    background: var(--ed);
   }
   .l4-ladder :global(.svelte-flow__node) {
     transition: transform 300ms ease;

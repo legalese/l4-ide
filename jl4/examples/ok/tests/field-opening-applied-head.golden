@@ -1,0 +1,35 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+field-opening-applied-head.l4:25:1-22:
+  TRUE
+field-opening-applied-head.l4:26:1-20:
+  FALSE
+field-opening-applied-head.l4:27:1-20:
+  TRUE
+field-opening-applied-head.l4:28:1-18:
+  FALSE
+field-opening-applied-head.l4:44:1-55:
+  assertion satisfied
+field-opening-applied-head.l4:45:1-51:
+  assertion satisfied
+field-opening-applied-head.l4:46:1-56:
+  assertion satisfied
+field-opening-applied-head.l4:47:1-52:
+  assertion satisfied
+field-opening-applied-head.l4:61:1-44:
+  TRUE
+field-opening-applied-head.l4:62:1-42:
+  FALSE
+field-opening-applied-head.l4:76:1-50:
+  amount OF 42
+field-opening-applied-head.l4:95:1-80:
+  TRUE
+field-opening-applied-head.l4:96:1-80:
+  FALSE
+field-opening-applied-head.l4:106:1-28:
+  30
+field-opening-applied-head.l4:118:1-42:
+  20
+field-opening-applied-head.l4:139:1-52:
+  300

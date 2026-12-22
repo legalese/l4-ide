@@ -5,6 +5,7 @@ import Base
 import Control.Exception (SomeException, evaluate, throwIO, try)
 import Control.Monad.Trans.Maybe
 import Data.Char (isAlphaNum)
+import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AP
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text.Encoding as TE
@@ -26,7 +27,8 @@ import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
 import qualified L4.Lexer as Lexer
-import L4.Parser (PError (..), declaredModalWords, execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import qualified L4.Ontology as Ontology
+import L4.Parser (PError (..), declaredModalWords, execProgramParser, execProgramParserUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
 import L4.Print (prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
@@ -119,6 +121,7 @@ main = do
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
   semanticTokenFiles <- sort <$> globDir1 (compile "lsp/semantic-tokens/**/*.l4") examplesRoot
   hoverFiles <- sort <$> globDir1 (compile "lsp/hover/**/*.l4") examplesRoot
+  ontologyFiles <- sort <$> globDir1 (compile "ontology/*.l4") examplesRoot
   -- A cross-IMPORT refusal takes two files: the module that declares the
   -- section binder, and the importer whose @export reaches it. Imports resolve
   -- importer-relative, so the two have to share a directory -- and only the
@@ -161,6 +164,7 @@ main = do
       corpusNonEmpty "hover"           hoverFiles
       corpusNonEmpty "import-refusal"   importRefusalFiles
       corpusNonEmpty "import-unresolved" importUnresolvedFiles
+      corpusNonEmpty "ontology"        ontologyFiles
     describe "ok files" $ tests checkMemo evalConfig (True, True) goldenCorpus examplesRoot
     -- The legal examples are what a reader of a rendered document sees. A change
     -- to the wording shows here as a diff, line by line, across all of them.
@@ -245,6 +249,12 @@ main = do
     describe "bpmn export" BpmnExport.spec
     describe "lts list" LtsList.spec
     describe "lts explore" LtsExplore.spec
+    -- What the Ontology view of VS Code and the web editor draws: a change to
+    -- the types or actors it finds shows here as a diff.
+    describe "ontology" $
+      forM_ ontologyFiles $ \inputFile ->
+        it (makeRelative examplesRoot inputFile) $
+          jl4OntologyGolden evalConfig (takeDirectory inputFile </> "tests") inputFile
     KeywordList.keywordListTests dataDir
   where
     tests memo evalConfig (tcOk, nlgOk) files root =
@@ -446,15 +456,15 @@ jl4ExactPrintIdentity evalConfig inputFile = do
             <> "\n  exactprint:" <> show o
 
 -- | Assert that the parser answers the same on a file with its memo of
--- bracketed groups on ('execProgramParserWithHintPass', what the tools run)
--- and off: the same syntax tree, hints and warnings when the file parses, and
+-- bracketed groups on ('execProgramParser', what the tools run) and off: the
+-- same syntax tree and warnings when the file parses, and
 -- the same errors, message and position, when it does not.
 jl4ParserMemoChangesNothing :: FilePath -> IO ()
 jl4ParserMemoChangesNothing inputFile = do
   src <- Text.readFile inputFile
   let uri = toNormalizedUri (filePathToUri inputFile)
-      memoOn = execProgramParserWithHintPass uri src
-      memoOff = execProgramParserWithHintPassUnmemoised uri src
+      memoOn = execProgramParser uri src
+      memoOff = execProgramParserUnmemoised uri src
   when (memoOn /= memoOff) $
     expectationFailure $
       "the parser's memo changed its answer on " <> inputFile <> case (memoOn, memoOff) of
@@ -537,7 +547,7 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
           "prettyLayout leaked an inference variable (gensym) for " <> inputFile
             <> "\n--- leaked ---\n"
             <> unlines [ "  " <> Text.unpack v | v <- leaked ]
-      case execProgramParserWithHintPass printUri printed of
+      case execProgramParser printUri printed of
         Left perrs ->
           expectationFailure $
             "prettyLayout output did NOT re-parse for " <> inputFile
@@ -708,6 +718,37 @@ jl4RenderGolden memo evalConfig dir inputFile = do
       , actualFile = Just (dir </> takeFileName inputFile -<.> "render.actual")
       , failFirstTime = True
       }
+
+-- | What @l4 ontology@ prints for a file, with each module's URI cut to its
+-- file name, so the golden is the same on every machine.
+jl4OntologyGolden :: JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
+jl4OntologyGolden evalConfig dir inputFile = do
+  (_, moutput) <- oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use Rules.SuccessfulTypeCheck uri
+  let output = case moutput of
+        Nothing -> "Cannot draw the ontology of a module that doesn't typecheck\n"
+        Just checkResult ->
+          TE.decodeUtf8 (BL.toStrict (AP.encodePretty (fileNames (Aeson.toJSON
+            (Ontology.extractOntology (Rules.ontologyModules checkResult)))))) <> "\n"
+  pure
+    Golden
+      { output
+      , encodePretty = Text.unpack
+      , writeToFile = Text.writeFile
+      , readFromFile = Text.readFile
+      , goldenFile = dir </> takeFileName inputFile -<.> "ontology.golden"
+      , actualFile = Just (dir </> takeFileName inputFile -<.> "ontology.actual")
+      , failFirstTime = True
+      }
+ where
+  fileNames = \case
+    Aeson.String t
+      | any (`Text.isPrefixOf` t) ["file:", "jl4-embedded:"] -> Aeson.String (last (Text.splitOn "/" t))
+    Aeson.Object o -> Aeson.Object (fmap fileNames o)
+    Aeson.Array a -> Aeson.Array (fmap fileNames a)
+    v -> v
 
 -- | Which of a module's definitions a document does not show once.
 coverageNote :: Doc.ExportPlan -> Doc.Document -> Text

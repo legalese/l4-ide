@@ -123,11 +123,10 @@ GIVETH A Person
 
 [Fix errors](../../tutorials/getting-started/debugging-type-errors.md) explains the common error messages and how to fix each one. Two habits help in a large rulebase:
 
-**When in doubt, add parentheses.** A field access passed to a function needs them:
+**When in doubt, add parentheses.** They show how an expression is grouped, to the reader and to L4:
 
 ```
-length (charity's `the governors`) > 0
-all (GIVEN g YIELD g's `the age` >= 18) (charity's `the governors`)
+(`the claim is late` OR `the claim is incomplete`) AND `the fee is unpaid`
 ```
 
 **Isolate the failing part.** When a rule gives a surprising answer, evaluate its parts one at a time, starting from the input:
@@ -188,7 +187,7 @@ Three features matter once a rule is published as a service. [`TYPICALLY`](../..
 **Deployment**
 
 - [ ] Rules marked with `@export`, and every input described with `@desc`
-- [ ] The Deploy tab preview shows the expected rules
+- [ ] The Exports tab preview shows the expected rules
 - [ ] A few calls to the deployed API return the answers your tests expect
 
 ---

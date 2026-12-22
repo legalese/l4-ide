@@ -10,7 +10,7 @@ module EventExactPrintSpec (spec) where
 import Base
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import Test.Hspec
 
 spec :: Spec
@@ -34,10 +34,10 @@ spec =
 
 roundTrips :: T.Text -> Expectation
 roundTrips src =
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs ->
       expectationFailure $ "Parser failed with: " <> show errs
-    Right (moduleAst, _hints, _warnings) ->
+    Right (moduleAst, _warnings) ->
       case exactprint moduleAst of
         Left err -> expectationFailure $ "exactprint failed: " <> show err
         Right printed -> printed `shouldBe` src

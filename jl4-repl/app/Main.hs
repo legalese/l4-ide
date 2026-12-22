@@ -410,7 +410,7 @@ checkLoadedFile st uri = do
   -- Trigger type check
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck uri]
   case mtc of
-    Just tc | tc.success, not tc.importsOk -> Left <$> fileImportsHaveErrors st uri
+    Just tc | tc.success, not tc.importsEvaluable -> Left <$> fileImportsHaveErrors st uri
     Just tc | tc.success -> pure (Right ())
     Just _tc -> pure (Left "Type checking failed (see diagnostics above)")
     Nothing -> pure (Left "Failed to type check file")
@@ -461,7 +461,7 @@ brokenImports st uri = do
       Nothing -> Just . maybe "could not be checked" ringWords <$> Rules.firstImportCycleFrom imp.moduleUri
       Just tc
         | not tc.success -> pure (Just "has errors")
-        | not tc.importsOk -> pure (Just "imports a module with errors")
+        | not tc.importsEvaluable -> pure (Just "imports a module with errors")
         | otherwise -> pure Nothing
     -- as the IMPORT's own error names a ring: by its files, the first repeated
     -- at the end
@@ -909,7 +909,7 @@ evalExpression st contextFile exprText = do
       -- Extract error messages
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just _tc -> do
       -- Get evaluation results
       [meval] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.EvaluateLazy replUri]
@@ -1015,7 +1015,7 @@ evalWithTrace st contextFile exprText = do
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just tc -> do
       -- Get evaluation results WITH trace
       meval <- traceLine st replUri tc
@@ -1068,7 +1068,7 @@ evalWithTraceAscii st contextFile exprText = do
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just tc -> do
       -- Get evaluation results WITH trace
       meval <- traceLine st replUri tc

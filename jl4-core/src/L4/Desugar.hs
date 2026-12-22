@@ -21,6 +21,7 @@ module L4.Desugar (
   recordFieldTable,
   shadowCandidates,
   openFields,
+  openedFieldProjection,
   -- * Section binders
   --
   desugarSectionGivens,
@@ -107,6 +108,7 @@ carameliseExprWithContext nd ctx = nd.readNode >>> \ case
   App        ann n es  -> App ann n (fmap (carameliseExprWithContext nd InertCtxNone) es)
   AppNamed   ann n nes morder -> AppNamed ann n (fmap (caramliseNamedExpr nd) nes) morder
   Update     ann e nes target -> Update ann (carameliseExprWithContext nd InertCtxNone e) (fmap (caramliseNamedExpr nd) nes) target
+  Phrase     ann es    -> Phrase ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext nd InertCtxNone b) (carameliseExprWithContext nd InertCtxNone t) (carameliseExprWithContext nd InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext nd InertCtxNone a) (carameliseExprWithContext nd InertCtxNone b)) es) (carameliseExprWithContext nd InertCtxNone e)
   Regulative ann o -> Regulative ann ((carameliseDeonton nd) o)
@@ -650,8 +652,10 @@ mergeSectionFrames outer inner =
     , site   = SectionOpening
     }
 
--- | The writer 'openFields' runs in: collisions, and the silent-rank warnings.
-type Opening = Writer ([OpenedFieldCollision], [OpenedFieldShadow])
+-- | The writer 'openFields' runs in: collisions, the silent-rank warnings,
+-- and the names in phrases that opened fields have, by where they are
+-- written.
+type Opening = Writer ([OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
 
 -- | What a bare name resolves to under a stack of frames.
 data Lookup
@@ -690,6 +694,17 @@ lookupBare n (f : fs)
 -- rewrite this pass replaced always had, kept so that nothing which resolved
 -- before R5 resolves differently after it.
 --
+-- A name written as an item of a phrase (@age person@, @age `at least` 18@)
+-- is bare or an applied head according to how the phrase reads, which the
+-- checker decides with the rules in scope ('L4.TypeCheck.phraseOutcome').
+-- So such a name is left as it is, and listed with what opening it would
+-- mean ('PhraseOpening'): read as a value, it is the field; read as the
+-- function applied to the items after it, or as a word of a mixfix rule, it
+-- is the name in scope. A name in brackets is never a head or a word, and
+-- opens here. A computed field's body opens its siblings by the same rule
+-- ('isComputedFieldDecide'), as on unstable: main's computed-field rewrite
+-- opened every sibling's name in a phrase, head or not.
+--
 -- Collisions. When two binders of ONE signature open the same field name, a
 -- bare read of it is reported ('OpenedFieldCollision') and elaborated against
 -- the first binder so the rest of the module still checks; the caller reports
@@ -719,10 +734,10 @@ openFields
   :: RecordFieldTable
   -> Map RawName ShadowedByOpening
   -> Module Name
-  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow])
+  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
 openFields table shadowed (MkModule mAnn uri sect) =
-  let (sect', (collisions, shadows)) = runWriter (goSection [] sect)
-  in (MkModule mAnn uri sect', collisions, shadows)
+  let (sect', (collisions, shadows, inPhrases)) = runWriter (goSection [] sect)
+  in (MkModule mAnn uri sect', collisions, shadows, inPhrases)
  where
   goSection :: [Frame] -> Section Name -> Opening (Section Name)
   goSection frames (MkSection sAnn mn maka mgiven decls) = do
@@ -753,10 +768,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
 
   opened :: Anno -> OpenedBinderDecl -> Name -> Opening (Expr Name)
   opened ann b n = do
-    case Map.lookup (rawName n) shadowed of
-      Nothing   -> pure ()
-      Just what -> tell ([], [MkOpenedFieldShadow n b what])
-    pure (projectOn ann b n)
+    for_ (shadowOf b n) \ sh -> tell ([], [sh], Map.empty)
+    pure (openedFieldProjection ann b n)
+
+  shadowOf :: OpenedBinderDecl -> Name -> Maybe OpenedFieldShadow
+  shadowOf b n = MkOpenedFieldShadow n b <$> Map.lookup (rawName n) shadowed
 
   go :: [Frame] -> Expr Name -> Opening (Expr Name)
   go frames expr = case expr of
@@ -767,7 +783,7 @@ openFields table shadowed (MkModule mAnn uri sect) =
             Unchanged   -> pure expr
             Opened b    -> opened ann b n
             Collided site bs@(b :| _) -> do
-              tell ([MkOpenedFieldCollision n site (toList bs)], [])
+              tell ([MkOpenedFieldCollision n site (toList bs)], [], Map.empty)
               opened ann b n
       | otherwise ->
           App ann n <$> traverse (go frames) args
@@ -821,6 +837,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
     -- an expression, so an opened field can be an update base.
     Update ann e nes target ->
       (\ e' nes' -> Update ann e' nes' target) <$> go frames e <*> traverse (goNamed frames) nes
+    -- A phrase, as parsed: which of its names are words of rules, and which
+    -- is a function applied to the items after it, the checker decides
+    -- ('L4.TypeCheck.Phrase'), so a name in it that an opened field has is
+    -- listed for the checker ('goPhraseItem').
+    Phrase ann es -> Phrase ann <$> traverse (goPhraseItem frames) es
     -- Leaf nodes and everything else: unchanged
     Lit {} -> pure expr
     Fetch ann e         -> Fetch ann <$> go frames e
@@ -837,26 +858,28 @@ openFields table shadowed (MkModule mAnn uri sect) =
     Inert {}            -> pure expr
     Lifecycle {}        -> pure expr
 
-  -- @r's f@, carrying the bare read's source range on the projection AND on
-  -- its record operand, so that a diagnostic on either still points at what
-  -- the author wrote. The holes are range-hinted and token-free, as
-  -- 'elaborateSectionBinder' explains; the binder /occurrence/ is range-less
-  -- (its 'Name' has 'clearSourceAnno' applied) so the read is not recorded as
-  -- a reference at the GIVEN line.
-  --
-  -- TWO holes, as the parser's own projection has (@hole e@, @'s@, @hole n@).
-  -- 'flattenConcreteNodes' zips holes against child node-lists positionally
-  -- and drops the surplus, so with one hole the label @n@ was never reached:
-  -- the type-checked semantic-token pass emitted nothing at the bare read and
-  -- the editor left it unhighlighted (review 2026-09-16, witnessed by
-  -- @lsp\/semantic-tokens\/field-opening.l4@).
-  projectOn :: Anno -> OpenedBinderDecl -> Name -> Expr Name
-  projectOn ann b n =
-    Proj (Anno mempty (rangeOf ann) [ hole, mkHoleWithSrcRangeHint (rangeOf n) ])
-      (Var (Anno mempty (rangeOf ann) [hole]) (clearSourceAnno b.binderName))
-      n
-   where
-    hole = mkHoleWithSrcRangeHint (rangeOf ann)
+  -- A name written as an item of a phrase. Where an opened field has it, and
+  -- it is not in brackets, the checker decides whether it is the field, by
+  -- how the phrase reads; it is left as it is, and listed by where it is
+  -- written with the opening it would mean. A sibling in a computed field's
+  -- body is listed the same way.
+  goPhraseItem :: [Frame] -> Expr Name -> Opening (Expr Name)
+  goPhraseItem frames item = case item of
+    App ann n []
+      | not (bracketed ann)
+      , Just r <- rangeOf item
+      , Just (b, collision) <- openingOf n frames -> do
+          tell ([], [], Map.singleton r (MkPhraseOpening b collision (shadowOf b n)))
+          pure item
+    _ -> go frames item
+
+  -- The binder a bare name is a field of, and the collision, if two binders
+  -- of one signature open it.
+  openingOf :: Name -> [Frame] -> Maybe (OpenedBinderDecl, Maybe OpenedFieldCollision)
+  openingOf n frames = case lookupBare (rawName n) frames of
+    Unchanged -> Nothing
+    Opened b -> Just (b, Nothing)
+    Collided site bs@(b :| _) -> Just (b, Just (MkOpenedFieldCollision n site (toList bs)))
 
   goGuarded frames (MkGuardedExpr ann c e) =
     MkGuardedExpr ann <$> go frames c <*> go frames e
@@ -896,6 +919,31 @@ openFields table shadowed (MkModule mAnn uri sect) =
   patternNames (PatVar _ n)      = Set.singleton (rawName n)
   patternNames (PatCons _ p1 p2) = patternNames p1 <> patternNames p2
   patternNames _ = Set.empty
+
+-- | @r's f@ for a bare read of the field @f@ that the binder @r@ opens,
+-- carrying the read's source range on the projection AND on its record
+-- operand, so that a diagnostic on either still points at what the author
+-- wrote. The holes are range-hinted and token-free, as
+-- 'elaborateSectionBinder' explains; the binder /occurrence/ is range-less
+-- (its 'Name' has 'clearSourceAnno' applied) so the read is not recorded as
+-- a reference at the GIVEN line.
+--
+-- TWO holes, as the parser's own projection has (@hole e@, @'s@, @hole n@).
+-- 'flattenConcreteNodes' zips holes against child node-lists positionally
+-- and drops the surplus, so with one hole the label @n@ was never reached:
+-- the type-checked semantic-token pass emitted nothing at the bare read and
+-- the editor left it unhighlighted (review 2026-09-16, witnessed by
+-- @lsp\/semantic-tokens\/field-opening.l4@).
+--
+-- Made by 'openFields' for a read it opens, and by the checker for a name in
+-- a phrase that it reads as a value ('L4.Names.PhraseOpening').
+openedFieldProjection :: Anno -> OpenedBinderDecl -> Name -> Expr Name
+openedFieldProjection ann b n =
+  Proj (Anno mempty (rangeOf ann) [ hole, mkHoleWithSrcRangeHint (rangeOf n) ])
+    (Var (Anno mempty (rangeOf ann) [hole]) (clearSourceAnno b.binderName))
+    n
+ where
+  hole = mkHoleWithSrcRangeHint (rangeOf ann)
 
 -- ----------------------------------------------------------------------------
 -- Record update

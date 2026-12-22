@@ -681,6 +681,18 @@ batchSectionEnumFixture, batchSectionEnumJson :: FilePath
 batchSectionEnumFixture = fixtureDir </> "batch-section-enum.l4"
 batchSectionEnumJson    = fixtureDir </> "batch-section-enum.json"
 
+-- | CSV files whose shape the reader has to get right: a file with one column
+-- (where a row of one empty cell and a blank line look alike), a UTF-8
+-- byte-order mark before the header, records with too few or too many cells,
+-- and CRLF line ends with a quoted cell that holds a line break.
+batchOneColFixture, batchOneColCsv, batchOneColSpacesCsv, batchBomCsv, batchRaggedCsv, batchCrlfCsv :: FilePath
+batchOneColFixture   = fixtureDir </> "batch-onecol.l4"
+batchOneColCsv       = fixtureDir </> "batch-onecol.csv"
+batchOneColSpacesCsv = fixtureDir </> "batch-onecol-spaces.csv"
+batchBomCsv          = fixtureDir </> "batch-bom.csv"
+batchRaggedCsv       = fixtureDir </> "batch-ragged.csv"
+batchCrlfCsv         = fixtureDir </> "batch-crlf.csv"
+
 -- | A string literal holding a line break and a tab (smucclaw/l4-ide#1028).
 batchLineBreakFixture, batchLineBreakJson :: FilePath
 batchLineBreakFixture = fixtureDir </> "batch-string-line-break.l4"
@@ -2855,7 +2867,7 @@ spec bin = do
   -- its result. Unlike an erroring row it does NOT stop the batch (the row
   -- after it is still processed, with no -c) and does not make the command
   -- fail.
-  describe "l4 batch on a row that refuses" $
+  describe "l4 batch on a row that refuses" $ do
     it "gives a refusing batch row the status refused, its reason under its result, and still processes the next row" $ do
       Output code sout _ <-
         runL4 bin ["batch", fixtureDir </> "refuse-batch.l4", "--inputs", fixtureDir </> "refuse-batch.json"]
@@ -2877,6 +2889,43 @@ spec bin = do
               Right v | Just (Array outs) <- objField v "output" -> length outs `shouldBe` 1
               other -> expectationFailure ("Expected a row with a list of outputs, got " ++ show other)
         other -> expectationFailure ("Expected 2 rows, got " ++ show (length other))
+
+    -- The prelude's TBD is a REFUSE: a rule that reads it, itself or through a
+    -- helper, answers a row that does not reach it, and refuses a row that does,
+    -- with the prelude's reason.
+    it "answers a row that avoids the prelude's TBD, and refuses one that reaches it, in the rule's own body or through a helper" $
+      withSystemTempDirectory "l4-batch-tbd" \dir -> do
+        let file = dir </> "tbd.l4"
+            rows = dir </> "rows.json"
+            reason = "\"refused\":{\"reason\":\"TBD: this rule has not been written yet\"}"
+        writeFile file $ unlines
+          [ "IMPORT prelude"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+          , ""
+          , "@export Draft through a helper"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`draft via` n MEANS `pending` n"
+          ]
+        writeFile rows "[{\"n\":5},{\"n\":0}]"
+        forM_ ["draft", "draft via"] \entry -> do
+          Output code sout _ <- runL4 bin ["batch", file, "-e", entry, "--inputs", rows]
+          code `shouldBe` ExitSuccess
+          case filter (not . null) (lines sout) of
+            [answeredRow, refusedRow] -> do
+              answeredRow `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+              answeredRow `shouldSatisfy` ("\"result\":5" `isInfixOf`)
+              refusedRow `shouldSatisfy` ("\"status\":\"refused\"" `isInfixOf`)
+              refusedRow `shouldSatisfy` (reason `isInfixOf`)
+            other -> expectationFailure ("Expected 2 rows for " ++ entry ++ ", got " ++ show (length other))
 
   -- The REPL says a refusal is one, with its reason, where it would say
   -- "Error:" for an evaluation that raised: for an expression, for the same
@@ -5282,6 +5331,89 @@ spec bin = do
               (_, _, ran)       <- run [] entry file
               (entry, map outcome validated) `shouldBe` (entry, map outcome ran)
 
+    -- Ruled 2026-10-12: a blank CSV cell (empty, spaces only, or a quoted "")
+    -- is absent, and `l4 batch` reads a CSV file with its own reader, not
+    -- cassava's `decodeByName`, which drops every record that parses to one
+    -- empty field. These are the shapes where the two readers differ.
+    -- Each of the first four fails on the `decodeByName` reader.
+    describe "the CSV reader" $ do
+      let csvRowsOf args = do
+            Output code sout _ <- runL4 bin (["batch"] <> args <> ["--continue-on-error"])
+            pure ( code
+                 , sout
+                 , [ row | l <- map (filter (/= '\r')) (lines sout)
+                         , Right row <- [eitherDecode (BSL8.pack l) :: Either String Value] ] )
+          statusesOf = map (`objField` "status")
+          diagnosticsOf row = show (objField row "diagnostics")
+          inputOf row k = objField row "input" >>= (`objField` k)
+
+      -- A line holding only `""` and a blank line both parse to one empty
+      -- field, and `decodeByName` drops both: three rows in, two rows out, exit
+      -- 0. The `""` row is a row whose one cell is empty, so absent (T3c), and
+      -- the required input is missing.
+      it "reads a one-column row whose only cell is \"\" as a row, with its input missing" $ do
+        (code, _, rows) <- csvRowsOf [batchOneColFixture, "--inputs", batchOneColCsv]
+        code `shouldSatisfy` (/= ExitSuccess)
+        statusesOf rows `shouldBe` map (Just . String) ["success", "error", "success"]
+        map (`inputOf` "name") rows `shouldBe` [Just (String "alice"), Nothing, Just (String "bob")]
+        diagnosticsOf (rows !! 1) `shouldSatisfy` ("Missing required field 'name'" `isInfixOf`)
+
+      -- An unquoted line of spaces is not a row, any more than a blank line is;
+      -- `decodeByName` made it a row of one blank cell, so an error. Ruled by
+      -- Meng on 2026-10-13 (legalese/l4-ide#653): to give an empty value in a
+      -- one-column file, write `""`, which is a row whose cell is absent (the
+      -- case above).
+      it "does not read a line of spaces, or a blank line, as a row" $ do
+        (code, _, rows) <- csvRowsOf [batchOneColFixture, "--inputs", batchOneColSpacesCsv]
+        code `shouldBe` ExitSuccess
+        statusesOf rows `shouldBe` map (Just . String) ["success", "success"]
+        map (`inputOf` "name") rows `shouldBe` [Just (String "alice"), Just (String "bob")]
+
+      -- Excel's "CSV UTF-8" export starts with a byte-order mark, which
+      -- `decodeByName` left in the first column's name: the input `age` was then
+      -- missing from every row.
+      it "reads a CSV that starts with a UTF-8 byte-order mark" $ do
+        (code, _, rows) <- csvRowsOf [batchEligFixture, "--inputs", batchBomCsv]
+        code `shouldBe` ExitSuccess
+        statusesOf rows `shouldBe` [Just (String "success")]
+        map (`inputOf` "age") rows `shouldBe` [Just (Number 25)]
+
+      -- Ruled by Meng on 2026-10-13 (legalese/l4-ide#653): a record with fewer
+      -- or more cells than the header is refused, naming its line. A short
+      -- record used to leave its last input missing, and a long one lost its
+      -- extra cells and was a success. The line of a tab and a space is blank,
+      -- so it is skipped and still counted.
+      it "refuses a record whose cell count is not the header's, naming its line" $ do
+        (code, sout, rows) <- csvRowsOf [batchEligFixture, "--inputs", batchRaggedCsv]
+        code `shouldSatisfy` (/= ExitSuccess)
+        statusesOf rows `shouldBe` map (Just . String) ["success", "error", "error"]
+        -- the message says what the reader would otherwise have done, which is
+        -- to take the input's default
+        let reason = ", so the row is refused: a cell missing from a short row would otherwise"
+                     <> " take its default, and a long row's extra cells would be dropped"
+        sout `shouldSatisfy` (("Line 3 has 2 cells, but the header has 3" <> reason) `isInfixOf`)
+        sout `shouldSatisfy` (("Line 5 has 4 cells, but the header has 3" <> reason) `isInfixOf`)
+        Output vcode vout _ <-
+          runL4 bin ["batch", batchEligFixture, "--inputs", batchRaggedCsv, "--validate-only", "--continue-on-error"]
+        vcode `shouldSatisfy` (/= ExitSuccess)
+        vout `shouldSatisfy` ("Line 3 has 2 cells" `isInfixOf`)
+
+      -- Not a change: the new reader has to keep reading what cassava read. CRLF
+      -- line ends are not part of a cell, and a quoted cell may hold a line break.
+      -- The rule `echoCode` returns the cell, so the line break must also survive
+      -- the generated wrapper, which needs the exact quoting this change adds
+      -- (see the round-trip test further down).
+      it "reads CRLF line ends, and a quoted cell holding a line break, as one row each" $ do
+        (code, _, rows) <- csvRowsOf [batchCodeFixture, "--inputs", batchCrlfCsv]
+        code `shouldBe` ExitSuccess
+        map (`inputOf` "code") rows
+          `shouldBe` [Just (String "plain"), Just (String "line one\nline two")]
+        let resultOf row = case objField row "output" of
+              Just (Array outs) | (o : _) <- foldr (:) [] outs -> objField o "result"
+              _ -> Nothing
+        map resultOf rows
+          `shouldBe` [Just (String "plain"), Just (String "line one\nline two")]
+
     -- A CSV file that cannot be read stops the command before any case runs.
     -- It used to say only what the parser was called (`endOfInput`, `13: not
     -- enough input`); cassava's own reader, before `csvRows`, named the input
@@ -6440,6 +6572,145 @@ spec bin = do
       batchAnswer bin (fixtureDir </> "batch-division.l4") (fixtureDir </> "batch-division.json") "divided"
         `shouldReturn` Number 2
 
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a number
+  -- literal has to print as the number it is. Printed through a Double, the
+  -- literal 0.1234567890123456789 comes back as 0.12345678901234568 and the rule
+  -- that matches it answers "long" with "status":"success" and no diagnostic.
+  -- The expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch prints a number literal exactly" $
+    it "keeps a decimal literal of nineteen digits" $
+      batchAnswer bin (fixtureDir </> "batch-decimal.l4") (fixtureDir </> "batch-decimal.json") "probe"
+        `shouldReturn` String "other"
+
+  -- Main's "l4 batch leaves out a #TRACE" is not here: `l4 batch` runs the module's #TRACE (the sync d4cf39cdc2 did not carry #1043's drop of it),
+  -- so `batch-trace.l4` answers with the trace's division by zero ahead of the export's 42, as `l4 batch` did before.
+
+  -- `l4 batch` re-prints the module and checks the printed text. A lambda
+  -- whose input has no written type, `GIVEN x YIELD x`, is given a type
+  -- variable by the checker, and a printer that wrote it out as `GIVEN x IS x5`
+  -- made the text fail the check: there is no x5. The expected answer is the
+  -- fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a lambda whose input has no written type" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-untyped-lambda.l4") (fixtureDir </> "batch-untyped-lambda.json") "passed through"
+        `shouldReturn` Number 42
+
+  -- `l4 batch` re-prints the module and evaluates the printed text, so a BRANCH
+  -- inside an AND has to print as source that parses. The expected answer is the
+  -- fixture's own: x is 2 and b is true, so the BRANCH is TRUE and so is the AND.
+  describe "l4 batch keeps a BRANCH inside an AND" $
+    it "answers instead of refusing the printed module" $
+      batchAnswer bin (fixtureDir </> "batch-branch-under-and.l4") (fixtureDir </> "batch-branch-under-and.json") "ok"
+        `shouldReturn` Bool True
+
+  -- The same, for the other places a BRANCH can stand. One BRANCH anywhere in a
+  -- module has to print as source that parses, or no export of it runs, so each
+  -- export here puts one in a different place; the expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for x = 7.
+  describe "l4 batch keeps a BRANCH wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-branch-contexts.l4"
+        row      = fixtureDir </> "batch-branch-contexts.json"
+    it "prints a BRANCH that is the whole body of a rule" $
+      batchAnswer bin contexts row "branch as body" `shouldReturn` Number 20
+    it "prints a BRANCH inside the OTHERWISE of another" $
+      batchAnswer bin contexts row "branch in otherwise" `shouldReturn` Number 20
+    it "prints arm conditions that are conjunctions and disjunctions" $
+      batchAnswer bin contexts row "branch arm conditions" `shouldReturn` Number 20
+    it "prints a BRANCH that is an arithmetic operand" $
+      batchAnswer bin contexts row "branch in sum" `shouldReturn` Number 21
+    it "prints a BRANCH that is the argument of a call" $
+      batchAnswer bin contexts row "branch in call" `shouldReturn` Number 21
+    it "prints a BRANCH that is the condition of an IF" $
+      batchAnswer bin contexts row "branch in if" `shouldReturn` Number 1
+
+  -- A named call with several arguments jams the same way a BRANCH does inside
+  -- an AND or an OR: a layout that breaks lines is flattened by the group the
+  -- connective opens, and the printed module has to survive that. `first only`
+  -- is not symmetric in its arguments, so an argument that lost its name, or
+  -- swapped with its neighbour, would change the answer: x is 2 and b is true,
+  -- and each expected answer is the fixture's own #EVAL under `l4 run`.
+  describe "l4 batch keeps a named call with several arguments inside an AND or an OR" $ do
+    let named = fixtureDir </> "batch-with-under-and.l4"
+        row   = fixtureDir </> "batch-with-under-and.json"
+    it "prints two arguments inside an AND" $
+      batchAnswer bin named row "with under and" `shouldReturn` Bool True
+    it "prints two arguments, written in the other order, inside an OR" $
+      batchAnswer bin named row "with under or" `shouldReturn` Bool True
+    it "prints three arguments inside an AND" $
+      batchAnswer bin named row "three with under and" `shouldReturn` Bool True
+
+  -- A LET is another layout that breaks lines, and the group a connective opens
+  -- flattens its line breaks: the bindings ran into the IN. Each export puts a
+  -- LET in a different place; the expected answers are the fixture's own #EVAL
+  -- lines under `l4 run`, for x = 7 and b true.
+  describe "l4 batch keeps a LET wherever it stands" $ do
+    let contexts = fixtureDir </> "batch-let-contexts.l4"
+        row      = fixtureDir </> "batch-let-contexts.json"
+    it "prints a LET that is an operand of an AND" $
+      batchAnswer bin contexts row "let under and" `shouldReturn` Bool True
+    it "prints a LET with two bindings that is an operand of an AND" $
+      batchAnswer bin contexts row "let two bindings under and" `shouldReturn` Bool True
+    it "prints a LET that is an arithmetic operand" $
+      batchAnswer bin contexts row "let in sum" `shouldReturn` Number 15
+    it "prints a LET in the OTHERWISE of a BRANCH" $
+      batchAnswer bin contexts row "let in otherwise" `shouldReturn` Number 16
+    it "prints a LET that is the argument of a call" $
+      batchAnswer bin contexts row "let in call" `shouldReturn` Number 15
+    it "prints a LET that is the condition of an IF" $
+      batchAnswer bin contexts row "let in if" `shouldReturn` Number 1
+
+  -- A chain of obligations joined by RAND or ROR is a group of operands that
+  -- each break lines. Each export runs one chain against the same ten lists of
+  -- events, one answer for each: TRUE when they fulfil the chain. The first
+  -- list has both parties act in time; each of the others gets one party, one
+  -- amount or one deadline wrong, so a re-print that changed any of them, or
+  -- swapped RAND and ROR, changes an answer. The expected answers are the
+  -- fixture's own #EVAL lines under `l4 run`, for lim = 10.
+  describe "l4 batch keeps a chain of obligations" $ do
+    let chain = fixtureDir </> "batch-obligation-chain.l4"
+        row   = fixtureDir </> "batch-obligation-chain.json"
+    it "keeps a RAND of two obligations" $
+      batchAnswer bin chain row "both met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+    it "keeps a ROR of two obligations" $
+      batchAnswer bin chain row "either met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps a RAND of three operands" $
+      batchAnswer bin chain row "all three met"
+        `shouldReturn` toJSON [True, False, False, False, False, False, False, False, False, False]
+
+  -- An obligation that is nested in another's HENCE or LEST, or is the arm of a
+  -- BRANCH, is not the first thing on its line, and the parser reads its parts
+  -- from the column of its own PARTY. Each export runs one rule against the
+  -- same ten lists of events, so a nested obligation that the re-print moved
+  -- to another HENCE or LEST, or whose amount or deadline it changed, changes
+  -- an answer. The expected answers are the fixture's own #EVAL lines under
+  -- `l4 run`, for lim = 10 and, where a BRANCH takes its OTHERWISE, low = 2.
+  describe "l4 batch keeps an obligation nested in another" $ do
+    let nested = fixtureDir </> "batch-obligation-nested.l4"
+        row    = fixtureDir </> "batch-obligation-nested.json"
+    it "keeps an obligation in a HENCE" $
+      batchAnswer bin nested row "hence met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps an obligation in a LEST" $
+      batchAnswer bin nested row "lest met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, True, False, False, False]
+    it "keeps an obligation in a HENCE that is itself in a HENCE" $
+      batchAnswer bin nested row "two deep met"
+        `shouldReturn` toJSON [False, False, False, False, True, False, False, False, False, False]
+    it "keeps an obligation that is the arm of a BRANCH" $
+      batchAnswer bin nested row "branch met"
+        `shouldReturn` toJSON [True, True, True, True, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "branch otherwise met"
+        `shouldReturn` toJSON (replicate 10 True)
+    it "keeps a BRANCH in the condition of an obligation in a HENCE" $
+      batchAnswer bin nested row "hence with a branch met"
+        `shouldReturn` toJSON [True, False, False, False, True, True, False, False, False, False]
+    it "keeps the OTHERWISE of that BRANCH" $
+      batchAnswer bin nested row "hence with a branch otherwise met"
+        `shouldReturn` toJSON [False, False, True, False, False, False, False, False, False, False]
+
   -- `l4 batch` prints the checked module back and checks it again beside a
   -- generated record with a field for each input. An annotation that names an
   -- input (`%a%`) would then have two candidates and no expected type to choose
@@ -6582,6 +6853,23 @@ spec bin = do
           Output code _ serr <- runL4 schema [dir </> file]
           code `shouldBe` ExitFailure 1
           serr `shouldSatisfy` ("Failed to parse or typecheck" `isInfixOf`)
+
+    -- More on stderr than any platform's pipe holds, and nothing on stdout. A
+    -- Windows pipe holds about 4 KB, so the ring above stopped the release build
+    -- there and passed everywhere else; this one would stop it everywhere.
+    it "jl4-schema refuses a ring too long for its log to fit in a pipe" $
+      withSystemTempDirectory "l4-long-ring" \dir -> do
+        let links = 100 :: Int
+            link i = "link" <> show (i `mod` links)
+        forM_ [1 .. links] \i ->
+          writeFile (dir </> link i <> ".l4") ("IMPORT " <> link (i + 1) <> "\n\nDECIDE `the rate` IS 2\n")
+        schema <- schemaGenerator
+        finished <- timeout 60000000 (runL4 schema [dir </> link 1 <> ".l4"])
+        case finished of
+          Nothing -> expectationFailure "jl4-schema did not finish within a minute"
+          Just (Output code _ serr) -> do
+            code `shouldBe` ExitFailure 1
+            length serr `shouldSatisfy` (> 65536)
 
   describe "l4 batch and what the export check refuses" $ do
     let withRule rule rows act = withSystemTempDirectory "l4-batch-refused" \dir -> do
@@ -6759,14 +7047,17 @@ spec bin = do
       expectOk bin ["run", warningImportEntry] "Checking succeeded."
 
     -- A failed #ASSERT is published as an Error diagnostic of the evaluator's
-    -- own. It is a verdict about the rules, not a fault in the file, so it must
-    -- not become one now that every Error in the closure counts; the plain-text
-    -- case is "leaves a clean FALSE #ASSERT at exit 0" under `l4 run`.
-    -- Not run on unstable (D4): main keeps l4 run at ok=true on a failed #ASSERT;
-    -- unstable reports ok=false and exits 1 on it (ruled 2026-09-29).
-    xit "still reports ok=true in JSON for a failed #ASSERT" $ do
+    -- own, which the closure's Error check leaves out. It fails the run
+    -- (ruled by Meng 2026-09-29) through the directive results instead
+    -- ('L4.Cli.Run.evalDirectiveFailsRun'), and every directive is still
+    -- reported; the plain-text case is "fails the run on a clean FALSE
+    -- #ASSERT" under `l4 run`.
+    it "reports ok=false in JSON for a failed #ASSERT, with every result" $ do
       env <- jsonEnvelope bin ["run", fixtureDir </> "assert-clean.l4", "--json"]
-      objField env "ok" `shouldBe` Just (Bool True)
+      objField env "ok" `shouldBe` Just (Bool False)
+      case objField env "results" of
+        Just (Array v) -> v `shouldSatisfy` (not . null)
+        other          -> expectationFailure ("Expected results array, got " ++ show other)
 
   -- Not a ring, but the same blind spot: the entry file typechecks against the
   -- modules it imports, and an error INSIDE one of them, or an IMPORT that
@@ -6999,6 +7290,51 @@ spec bin = do
         forM_ ["ra.l4", "rb.l4"] \f -> copyFile (fixtureDir </> "cycle-eval" </> f) (work </> "sub" </> f)
         (_, rs) <- replSessionFor work repl (work </> "sub" </> "ra.l4") ["1 PLUS 1", ":trace 1 PLUS 1", ":traceascii 1 PLUS 1"]
         rs `shouldBe` replicate 3 (fileMessageFor "`rb`, which is in a ring of imports: rb.l4 -> ra.l4 -> rb.l4")
+
+    -- The other error on an IMPORT does not stop evaluation: the IMPORT finds
+    -- no module, and says so; the rest of the file is still evaluated.
+    it "l4 run still evaluates a file whose only import error is an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", fixtureDir </> "imports-missing" </> "eval.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf "Result:\n  2\n"
+
+    -- The same, one module down: lib is fine except for an IMPORT that finds
+    -- no module, and a file that imports lib is evaluated as it was. The error
+    -- on its IMPORT of lib still says that lib imports a module with errors,
+    -- as before; what stops evaluation is an error in a module, or a ring of
+    -- imports, and lib has neither.
+    let belowDir = fixtureDir </> "imports-missing-below"
+        belowImportError = "The imported module lib imports a module with errors."
+    it "l4 run still evaluates a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "main.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
+      both o `shouldSatisfy` isInfixOf belowImportError
+      both o `shouldSatisfy` isInfixOf "Result:\n  42\n"
+      both o `shouldSatisfy` isInfixOf "assertion satisfied"
+
+    it "l4 run still evaluates a file two imports down from an IMPORT that finds no module" $ do
+      o <- runL4 bin ["run", belowDir </> "top.l4"]
+      o.outExit `shouldBe` ExitFailure 1
+      noInternalError (both o)
+      both o `shouldSatisfy` isInfixOf "Result:\n  43\n"
+
+    it "l4 batch still evaluates a row of a file whose import has an IMPORT that finds no module" $ do
+      o <- runL4 bin ["batch", belowDir </> "export.l4", "--inputs", belowDir </> "inputs.json"]
+      o.outStdout `shouldNotSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+
+    it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ withLsp \lsp -> do
+      answer <- evalAppIn lsp belowDir
+      (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
+
+    it "the REPL still evaluates every line over a module with an IMPORT that finds no module" $ withRepl \repl -> do
+      (loaded, rs) <- session repl (libAndMain belowDir) replQueries
+      loaded `shouldSatisfy` T.isSuffixOf "File loaded successfully."
+      take 2 rs `shouldBe` ["42", "2"]
+      mapM_ (`shouldSatisfy` T.isInfixOf "42") (drop 2 rs)
 
     -- The controls.
     it "still evaluates a file whose import is clean" $ do
@@ -7553,8 +7889,8 @@ spec bin = do
           -- ...and no location is listed twice.
           nub (map asFile paths) `shouldBe` map asFile paths
 
-    -- Two rules resolve every IMPORT: the one that collects parser hints
-    -- (GetMixfixRegistry) and the one that collects typecheck dependencies
+    -- Two rules resolve every IMPORT: the one that builds the import graph
+    -- (GetImportEdges) and the one that collects typecheck dependencies
     -- (GetImports). Each used to log "Module not found" at Warning, so one
     -- mistake printed two warnings, and both landed in `--json` diagnostics.
     it "warns once about an unresolved import, not once per rule that resolves it" $
@@ -7571,11 +7907,10 @@ spec bin = do
           occurrences warning checkJson `shouldBe` 1
           Output _ runJson _ <- runIn dir ["run", "--json", "importer.l4"]
           occurrences warning runJson `shouldBe` 1
-          -- Positive control: `l4 ast` never typechecks, so the rule that
-          -- collects dependencies never runs, and the parser-hint rule is the
-          -- only one that tells you. One warning must not become none.
+          -- `l4 ast` only parses, and a parse reads no import, so it says
+          -- nothing about one.
           Output _ _ astErr <- runIn dir ["ast", "importer.l4"]
-          occurrences warning astErr `shouldBe` 1
+          occurrences warning astErr `shouldBe` 0
 
   -- smucclaw/l4-ide#1080: capitals count in a module name. `IMPORT dayDate`
   -- does not load `daydate.l4`, whatever the disk, and the error says what to
@@ -7636,7 +7971,7 @@ spec bin = do
         serr `shouldSatisfy` (not . ("multiple definitions" `isInfixOf`))
         occurrences helperHint serr `shouldSatisfy` (>= 1)
 
-    -- The skipped-variant warning (design probe P12). Linux: this resolved to
+    -- The skipped-variant warning. Linux: this resolved to
     -- the embedded `math` silently before, so the warning is the evidence;
     -- macOS and Windows: `Math.l4` was used, with the shadow warning.
     it "warns, once, when a file is passed over because of its capitals" $
@@ -7661,7 +7996,6 @@ spec bin = do
         code `shouldBe` ExitSuccess
         serr `shouldSatisfy` (not . ("did not use" `isInfixOf`))
 
-    -- The warning for a file that passed over only itself:
     -- `Math.l4` that writes `IMPORT math` passes over only itself. It is told
     -- that, and that a module cannot import itself, and is never told to
     -- change the IMPORT to `Math` or to rename itself to `math.l4`. macOS: an
@@ -7679,7 +8013,7 @@ spec bin = do
         serr `shouldSatisfy` (not . ("change the IMPORT to" `isInfixOf`))
         serr `shouldSatisfy` (not . ("rename the file" `isInfixOf`))
 
-    -- Review finding B: `currency`, in the embedded library, writes `IMPORT
+    -- `currency`, in the embedded library, writes `IMPORT
     -- jurisdiction`. A user's `Jurisdiction.l4` in the project root is kept
     -- from that import, and nothing tells the user to change an IMPORT they
     -- did not write.
@@ -7712,10 +8046,12 @@ spec bin = do
         let store = absDir </> "xdg" </> "jl4" </> "libraries"
         createDirectoryIfMissing True store
         writeFile (store </> "RATES.l4") "DECIDE rate IS 4\n"
-        Output code _ serr <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
+        Output code _ serr0 <- runL4WithXdgHomeIn (Just absDir) (absDir </> "xdg") bin ["check", "main.l4"]
         code `shouldNotBe` ExitSuccess
         -- the capitals line comes first, then the line for the ending (a
-        -- diagnostic's message is printed indented)
+        -- diagnostic's message is printed indented); on Windows each line
+        -- also ends in a carriage return, which is dropped
+        let serr = filter (/= '\r') serr0
         serr `shouldSatisfy` (("Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n    \
                               \`IMPORT rates` cannot use `Rates.L4`, because a module's file must be named exactly `rates.l4`, and capitals count. To use that file, rename it to `rates.l4`.") `isInfixOf`)
 
@@ -7736,11 +8072,11 @@ spec bin = do
         serr `shouldSatisfy` (not . ("Capital letters count" `isInfixOf`))
 
     -- A file is never offered itself: `Foo.l4` told "Did you mean `Foo`?" would
-    -- import itself (CLAUDE.md §5). It is told what is true instead. macOS: an
-    -- `l4` from before the rule loaded the file as its own import and failed
-    -- with a GraphException (measured on HFS+ for `Zzself.l4` and for this
-    -- `Foo.l4` on 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line
-    -- is the evidence.
+    -- import itself. It is told what is true instead. macOS: an `l4` from
+    -- before the rule loaded the file as its own import and failed with a
+    -- GraphException (measured on HFS+ for `Zzself.l4` and for this `Foo.l4` on
+    -- 2026-11-21 UTC, and on APFS for `Zzself.l4`). Linux: the line is the
+    -- evidence.
     it "tells a file whose IMPORT is its own name under other capitals that it cannot import itself" $
       sandbox "l4-1080-self" [("Foo.l4", "IMPORT foo\n")] \dir -> do
         absDir <- makeAbsolute dir

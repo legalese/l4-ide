@@ -1,11 +1,10 @@
--- An export that waits on a number the imported module leaves open. It is
--- not an input of this file's export (the import is not the file's own), so
--- the export is evaluated and comes to undetermined, and the command exits 1.
+-- An export that takes no input and reads an assumption that no input can
+-- supply: the ASSUME sits inside a WHERE, so it is no input of the export, and
+-- the value waits on it.
+@export A fact that waits on an assumption local to its definition
+`waits` MEANS rate PLUS 1
+  WHERE
+    ASSUME rate IS A NUMBER
 
-IMPORT `undetermined-lib`
-
-@export A fact that waits on the base rate
-`rate fact` MEANS `base rate`
-
-@export A fact that does not
-`plain fact` MEANS 3
+@export A fact that waits on nothing
+`plain` MEANS 2

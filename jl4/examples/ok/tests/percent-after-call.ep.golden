@@ -1,0 +1,67 @@
+-- A % after the last input of a call. A % divides only what is written just
+-- before it, so `inc 50%` is inc (50%), 1.5 (doc/reference/operators). Until
+-- this release a % after the last input of an application, or of a call of a
+-- rule that starts with a word, divided what the call gives: (inc 50)%, 0.51.
+-- Wherever a line read that way, a one-release warning says so
+-- (lint/percent-reach-changed), with both readings.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+inc n MEANS n + 1
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`halve` n MEANS n / 2 + 1
+
+GIVEN a IS A NUMBER
+      r IS A NUMBER
+GIVETH A NUMBER
+`interest on` a r MEANS a * r + 1
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a + b + 1000
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`the larger of` a `and` b MEANS IF a > b THEN a ELSE b
+
+GIVEN x IS A NUMBER
+      a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+x `between` a `and also` b MEANS x + a * b
+
+-- == Warned: the % is after the last input of the call ==
+
+-- An application, at the top of the line: inc (50%), not (inc 50)%.
+#EVAL inc 50%
+#EVAL inc 50 %
+#EVAL `halve` 50%
+#EVAL `interest on` 100 5%
+-- Brackets before the % do not keep it off the last input.
+#EVAL inc (50)%
+#EVAL inc (inc 50)%
+-- A call of a rule that starts with a word and ends with an input.
+#EVAL `the larger of` 50 `and` 1%
+-- An application or such a call that is an input of an infix call.
+#EVAL inc 50% `plus` 1
+#EVAL 50 `plus` inc 10%
+#EVAL 50 `plus` `the larger of` 1 `and` 2%
+
+-- == Not warned: these read the same until this release ==
+
+-- A % inside the call's own brackets, after OF, or on a lone number.
+#EVAL inc (50%)
+#EVAL inc OF 50%
+#EVAL 50%
+-- The call in brackets: the % divides what it gives, as it always did.
+#EVAL (inc 50)%
+-- A % after an input of an infix call divided that input, as it does now.
+#EVAL 50 `plus` 10%
+#EVAL 1 `between` 2 `and also` 50%
+#EVAL inc 50 PLUS 1%
+-- A % after an input that is not the last.
+#EVAL `interest on` 5% 100

@@ -89,10 +89,16 @@ import {
 import { VsCodeEditorContext } from './ai/editor-context.js'
 import { SettingsPermissionPolicy } from './ai/vscode-permissions.js'
 import { WebviewUserInteraction } from './ai/vscode-user-interaction.js'
-import { createCloudSessions } from './cloud/vscode-cloud.js'
+import {
+  cloudSessionsApiUrl,
+  createCloudSessions,
+} from './cloud/vscode-cloud.js'
 import { colorSettings } from './theme-colors.js'
 import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
+import { CLONE_LINK_PATH } from './clone/clone-link.js'
+import { openCloneLink } from './clone/open-clone-link.js'
+import { sessionIdFromGitUrl } from './cloud/git-sync.js'
 
 /***********************************************
      decode for RenderAsLadderInfo
@@ -155,6 +161,12 @@ const ExecuteStateGraphRequest = makeL4RpcRequestType<
   { command: string; arguments: unknown[] },
   StateGraphResponse
 >('workspace/executeCommand')
+
+/** The decision graph's panel the messenger listens to. Each registration of a panel adds a
+ *  listener: registering it on every drawing would have each message handled once more per
+ *  drawing, and each Simplified click (handled once per listener, each drawing again)
+ *  doubling them. */
+let registeredVizPanel: vscode.WebviewPanel | undefined
 
 function initializeWebviewMessenger(
   outputChannel: vscode.OutputChannel,
@@ -355,7 +367,7 @@ export async function activate(context: ExtensionContext) {
   )
   webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
 
-  // The Wizard tab ("Wizard" lens). "Show on the ladder" draws the rule, then hands the ladder
+  // The Interview tab ("Interview" lens). "Show decision graph" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
     context,
@@ -396,7 +408,7 @@ export async function activate(context: ExtensionContext) {
           await askMePanel.open(verDocId, srcPos, fnName)
         } catch (e) {
           outputChannel.appendLine(
-            `[wizard] Could not open the Wizard: ${e instanceof Error ? e.message : String(e)}`
+            `[interview] Could not open the Interview: ${e instanceof Error ? e.message : String(e)}`
           )
         }
       }
@@ -439,7 +451,7 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        // From a webview (the Wizard's "Show on the ladder") no text editor is active: the
+        // From a webview (the Interview's "Show decision graph") no text editor is active: the
         // document is the one the arguments name.
         const docUri = editor?.document.uri ?? docUriOfArgs(args)
         if (docUri) {
@@ -499,7 +511,11 @@ export async function activate(context: ExtensionContext) {
           lastVizArgs = args
 
           await panelManager.render(context, docUri)
-          webviewMessenger.registerWebviewPanel(panelManager.getPanel())
+          const panel = panelManager.getPanel()
+          if (panel && panel !== registeredVizPanel) {
+            webviewMessenger.registerWebviewPanel(panel)
+            registeredVizPanel = panel
+          }
           await panelManager.getWebviewFrontendIsReadyPromise()
 
           const response = await webviewMessenger.sendRequest(
@@ -769,8 +785,9 @@ export async function activate(context: ExtensionContext) {
   // only there: it carries a `code` the legalese.cloud login would take
   // for its own. `/cloud-session` is a link to a cloud session (e.g. a
   // "clone" button on a web page), handled by the cloud handlers, also
-  // registered further down. Everything else is the legalese.cloud login
-  // callback.
+  // registered further down. `/clone` clones a git repository, or one
+  // folder of it; a cloud session's git URL clones as `/cloud-session`
+  // does. Everything else is the legalese.cloud login callback.
   const mcpOAuthRef: {
     handleCallback: (uri: vscode.Uri) => Promise<McpOAuthCallbackResult>
   } = { handleCallback: async () => 'unknown' }
@@ -796,6 +813,21 @@ export async function activate(context: ExtensionContext) {
         }
         if (uri.path === '/cloud-session') {
           void cloudLinkRef.open(uri)
+          return
+        }
+        if (uri.path === CLONE_LINK_PATH) {
+          const sid = sessionIdFromGitUrl(
+            new URLSearchParams(uri.query).get('url') ?? undefined,
+            cloudSessionsApiUrl()
+          )
+          void (sid
+            ? cloudLinkRef.open(
+                uri.with({
+                  path: '/cloud-session',
+                  query: `sid=${sid}&action=clone`,
+                })
+              )
+            : openCloneLink(uri, (line) => outputChannel.appendLine(line)))
           return
         }
         void auth.handleAuthCallback(uri)

@@ -42,11 +42,15 @@
   const ruleOf = (i: RenderAsLadderInfo | undefined) =>
     ownTab && i ? i.funDecl.name.label : undefined
 
+  /** The drawing shown last: a slower one asked for before it must not replace it. */
+  let shown = 0
+
   /** A rule's ladder, with the answers given so far when it is the same rule. */
   async function show(
     next: RenderAsLadderInfo,
     answers?: ReadonlyMap<string, UBoolValue>
   ): Promise<void> {
+    const seq = ++shown
     const sameRule =
       info !== undefined &&
       info.verDocId.uri === next.verDocId.uri &&
@@ -60,6 +64,7 @@
     if (carried) m.applyAnswers(carried)
     if (folds) m.applyFolds(folds)
     m.setDeclined(await declineOf(next))
+    if (seq !== shown) return
     info = next
     simplifies = next.simplifies
     model = m

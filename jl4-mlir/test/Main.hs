@@ -5,6 +5,7 @@
 module Main (main) where
 
 import Control.Monad (when)
+import Data.List (sort)
 import qualified Data.Text as Text
 import System.Exit (ExitCode (..), exitFailure, exitSuccess)
 import System.Directory (findExecutable)
@@ -246,6 +247,80 @@ main = do
     , test "a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A DEONTIC Party Act", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
+    -- An ASSUME of the file is an input of an @export that reads it, itself or
+    -- through another rule of the file, so the schema publishes both. The export
+    -- check refuses an @export that reads an ASSUME that an imported module
+    -- declares, itself or through a rule. The bundle leaves it out, as
+    -- jl4-service leaves it out of a deployment ('withoutRefused'), and the
+    -- file still compiles.
+    , test "an export that reaches an ASSUME of the file through another rule is published, as one that reads it directly is" $
+        testExportNames []
+          [ "ASSUME rate IS A NUMBER"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`scaled` n MEANS n TIMES rate"
+          , ""
+          , "@export Reach it through a helper"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS `scaled` n"
+          , ""
+          , "@export Read it directly"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`direct` n MEANS n PLUS rate"
+          ]
+          ["direct", "via"]
+    , test "an export that reaches an ASSUME that an imported module declares through another rule is left out of the schema" $
+        testExportNames
+          [ ( "lib"
+            , T.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`scaled` n MEANS n TIMES rate"
+                ]
+            )
+          ]
+          [ "IMPORT lib"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`through the file` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the import"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the file"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via the file` n MEANS `through the file` n"
+          , ""
+          , "@export Read none"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`same` n MEANS n PLUS 1"
+          ]
+          ["same"]
+    , test "an export that reads an ASSUME that an imported module declares is left out of the schema" $
+        testExportNames [("lib", "ASSUME rate IS A NUMBER\n")]
+          [ "IMPORT lib"
+          , ""
+          , "@export Read it from the import"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS n PLUS rate"
+          , ""
+          , "@export Read none"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`same` n MEANS n PLUS 1"
+          ]
+          ["same"]
     , test "a rule the check has nothing to say about is compiled" testPlainExportCompiled
     , test "REFUSE in a called definition is unsupported" $
         testExportMark refuseMark [] (feeInYear oldFeeRefuses "`the old fee`")
@@ -429,6 +504,35 @@ testExportRefused rule = do
     (c, j) -> do
       putStrLn $ "\n    compiled: " <> show c <> "\n    exports: " <> show (exportedNames <$> j)
       pure False
+
+-- | A module that imports the given modules (name and source) and has these
+-- lines: the names that the schema of its bundle publishes, as the export check
+-- leaves them. A module with no import is compiled as well, as it is where it is
+-- compiled that the file must still stand.
+testExportNames :: [(T.Text, T.Text)] -> [T.Text] -> [T.Text] -> IO Bool
+testExportNames imports srcLines want =
+  case checkWithImportsAndUri (vfsFromList imports) "main" src of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
+              (_mlir, diags) = lowerProgramWithDiagnostics r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps
+              bundle = applyDiagnostics diags
+                (bundleExports "test.wasm" "test" r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
+              names = exportedNames (TE.decodeUtf8 (LBS.toStrict (encodeBundle bundle)))
+          compiled <- if null imports then compileFixture src else pure Nothing
+          if sort names == sort want && compiled == Nothing
+            then pure True
+            else do
+              putStrLn $ "\n    exports: " <> show names <> ", wanted " <> show want <> "\n    compiled: " <> show compiled
+              pure False
+ where
+  src = T.unlines srcLines
 
 -- | The names of the functions a schema publishes.
 exportedNames :: T.Text -> [T.Text]

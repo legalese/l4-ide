@@ -6,23 +6,6 @@ File: fixity-conflict.l4
   Range: 17:7-17:28
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-identifier
-  Message:
-    There are multiple definitions for the identifier
-
-      CLASHOP
-
-    and I do not have sufficient information to make a choice between them.
-    The options are:
-
-      CLASHOP (predefined) of type FUNCTION FROM STRING AND STRING TO STRING
-      CLASHOP (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
-
-File: fixity-conflict.l4
-  Hidden: no
-  Range: 17:7-17:28
-  Source: check
-  Severity: DiagnosticSeverity_Error
   Code: check/fixity-conflict
   Message:
     The operator `CLASHOP` has conflicting fixity declarations visible here:
@@ -32,20 +15,3 @@ File: fixity-conflict.l4
 
     so I cannot re-associate this operator chain. Parenthesize the
     expression, or make the declarations agree.
-
-File: fixity-conflict.l4
-  Hidden: no
-  Range: 17:19-17:26
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/ambiguous-identifier
-  Message:
-    There are multiple definitions for the identifier
-
-      CLASHOP
-
-    and I do not have sufficient information to make a choice between them.
-    The options are:
-
-      CLASHOP (predefined) of type FUNCTION FROM STRING AND STRING TO STRING
-      CLASHOP (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER

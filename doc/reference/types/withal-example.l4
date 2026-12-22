@@ -19,10 +19,10 @@ GIVETH A Paint
 -- It is the same record as spelling every usual value out.
 #ASSERT `stock paint` EQUALS (Paint WITH colour IS Red, coats IS 2, rush IS FALSE)
 
--- A name after WITHAL is read as a function applied to the record, not as a field
--- being set: this is the number of coats.
-#ASSERT (Paint WITHAL coats) EQUALS 2
-#ASSERT (Paint WITHAL coats) EQUALS (coats (Paint WITHAL))
+-- No name may follow WITHAL: Paint WITHAL coats is a parse error. To read a field,
+-- bracket the record first: this is the number of coats.
+#ASSERT (Paint WITHAL)'s coats EQUALS 2
+#ASSERT (Paint WITHAL)'s coats EQUALS (coats (Paint WITHAL))
 
 -- To change one field, name it with WITH. The others still take their usual value.
 GIVETH A Paint
