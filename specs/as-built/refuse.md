@@ -40,7 +40,8 @@ Code is cited by module and function, not by line.
 - **The query plan.** `L4.Refusal`: `refusalReasons` reads, from what is written and without evaluating, the reason of every `REFUSE` a definition may reach, following names through every module it is given; `planDecline` and `declineMessage` give a planner's decline and its sentence.
   The callers are jl4-service (`Backend.DecisionQueryPlan`), the language server (`LSP.L4.Actions`), the REPL, and the web editor's planner (`L4.Decision.EditorQueryPlan` in jl4-query-plan, which jl4-wasm's `QueryPlanWasm` exports to JavaScript); the ladder, in VS Code and the web editor, gives no verdict for a declined rule and shows the sentence instead (`LadderModel.setDeclined`), and the Wizard shows the sentence and asks nothing (`AskModel`), both in `ts-shared/l4-ladder-visualizer`.
 - **Depth.** A directive reads a value to a fixed depth; an `#ASSERT REFUSED` whose value goes deeper is "could not be evaluated", with the sentence in `L4.EvaluateLazy.Exceptions`.
-  `answerInJust` (`EvalConfig`) makes a caller that asks for `JUST (f args)`, as `l4 batch` and the service's wrapper do, read as deep as a directive that asks for `f args`.
+  `answerInJust` (`EvalConfig`) makes a caller that asks for `JUST (f args)` read as deep as a directive that asks for `f args`.
+  `l4 batch` sets it (`jl4/app/L4/Cli/Batch.hs:581`); the service's wrapper does not (`jl4-service/src/Backend/Jl4.hs:2527-2530`), where `main`'s sets it (`jl4-service/src/Backend/Jl4.hs:1787` at `aabd6968d`).
 - **The WASM backend.** `jl4-mlir`'s `L4.MLIR.Schema` marks a function that may refuse, by `refusalReasons`, unsupported, with `refuseUnsupportedReason`.
 
 ## Behaviour and rules
