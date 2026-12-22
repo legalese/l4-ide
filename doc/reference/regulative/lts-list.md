@@ -87,7 +87,7 @@ Reading it from the top:
   The machine does not sort events, so after events at day 5 and then day 3 the clock stands at day 3, and a countdown is counted from there.
   A start or a stamp that the file writes as a name or a computed date, such as `AT Day (March 4 2025)`, is worked out by the evaluator, not read from the file; if it cannot be, the heading says the clock is not known here and no date is printed.
   Every "due by" below is on that clock.
-  The events themselves are listed under it, as written in the file.
+  The events themselves are listed under it, in the form the command prints them, which is not always the form the file uses: `WAITUNTIL 31` is printed `WAITUNTIL OF 31`, and `pay 1000` is printed `pay OF 1000`.
 - **Standing** is the short answer: _in progress_, _FULFILLED_, or _BREACHED_ with who and why.
   If the contract could not be run, it says _could not be worked out_ with the reason.
   An `ROR` whose alternatives are all breached, or an `RAND` that has such an `ROR` as one of its parts, shows _BREACHED_ with the one breach the evaluator reduces them to.
