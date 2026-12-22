@@ -9,7 +9,7 @@
   shown stays, its form and buttons disabled, with a bar moving along its top edge.
 -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { tick } from 'svelte'
   import type { UBoolValue } from '@repo/ladder-core'
   import {
     AskModel,
@@ -64,17 +64,32 @@
     return seen?.model === model ? seen.state : live
   })
 
-  onMount(() => focusCard())
+  /** The first question has the focus once it is worked out, as each next one does. */
+  let started = false
+  $effect(() => {
+    if (started || busy) return
+    started = true
+    void focusCard()
+  })
 
+  /** Focus what the card is answered or ended with: the button marked for it (an ending's
+   *  Start again), else its first field or button. */
   async function focusCard() {
     await tick()
-    card
-      ?.querySelector<HTMLElement>('input, select, textarea, button')
-      ?.focus({ preventScroll: true })
+    const first =
+      card?.querySelector<HTMLElement>('[data-focus]') ??
+      card?.querySelector<HTMLElement>('input, select, textarea, button')
+    first?.focus({ preventScroll: true })
   }
 
   async function give(a: AskAnswer) {
     await model.answer(a)
+    void focusCard()
+  }
+
+  /** Start again, or try again: the focus goes on to the question that comes. */
+  async function begin(again: () => Promise<void>) {
+    await again()
     void focusCard()
   }
 
@@ -105,10 +120,26 @@
     }))
   }
 
+  let root: HTMLElement | undefined = $state()
+
+  /** A question's key (Y, N, U, or a choice's number) answers it: pressed in the Interview, or
+   *  where nothing has the focus, as after a click on the page, but not in a field, and not in
+   *  anything else on the page, such as an editor beside it. */
   function onkeydown(e: KeyboardEvent) {
-    if (s.kind !== 'asking' || e.metaKey || e.ctrlKey || e.altKey) return
+    if (busy || s.kind !== 'asking') return
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
     const target = e.target as HTMLElement
-    if (target.closest('.answered, input, select, textarea')) return
+    if (target !== document.body && !root?.contains(target)) return
+    // a dropdown does not send its form on Enter, as a field does
+    if (e.key === 'Enter' && target instanceof HTMLSelectElement) {
+      if (target.form && draft !== undefined) {
+        e.preventDefault()
+        void give(draft)
+      }
+      return
+    }
+    if (target.closest('.answered, input, select, textarea, [contenteditable]'))
+      return
     const k = e.key.toLowerCase()
     const hit = buttons(s.question)?.find((b) => b.key === k)
     if (hit) {
@@ -140,15 +171,31 @@
     <p class="why">{why}</p>
     <div class="row">
       {#if graph && onshowladder}
+        <!-- as the Exports tab shows it (the webview's tool-card.svelte): an icon and a word,
+             without a border -->
         <button
           type="button"
+          class="lens"
           onclick={() => onshowladder(model.answersForLadder())}
-          >Decision graph</button
         >
+          <svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true">
+            <path
+              d="M2 6h3.5M10 3.8H7.3a1.8 1.8 0 0 0-1.8 1.8v.8a1.8 1.8 0 0 0 1.8 1.8H10"
+            />
+            <g class="dots">
+              <circle cx="2" cy="6" r="1.4" />
+              <circle cx="10" cy="3.8" r="1.4" />
+              <circle cx="10" cy="8.2" r="1.4" />
+            </g>
+          </svg>
+          Decision graph
+        </button>
       {/if}
       {#if restart}
-        <button type="button" onclick={() => model.restart()}
-          >Start again</button
+        <button
+          type="button"
+          data-focus
+          onclick={() => begin(() => model.restart())}>Start again</button
         >
       {/if}
     </div>
@@ -175,7 +222,9 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="l4-ask" {onkeydown}>
+<svelte:window {onkeydown} />
+
+<div class="l4-ask" bind:this={root}>
   <div class="column">
     <header>
       <div class="heading">
@@ -365,8 +414,8 @@
           <section class="card">
             <p class="question">The next question could not be worked out</p>
             <p class="why">{s.message}</p>
-            <div class="row">
-              <button type="button" onclick={() => model.refresh()}
+            <div class="row retry">
+              <button type="button" onclick={() => begin(() => model.refresh())}
                 >Try again</button
               >
             </div>
@@ -383,11 +432,24 @@
             <span>{step.question.label} · <b>{answerText(step)}</b></span>
             <button
               type="button"
+              class="edit"
+              title="Change"
+              aria-label="Change {step.question.label}"
               onclick={async () => {
                 await model.change(step.question.key)
                 void focusCard()
-              }}>Change</button
+              }}
             >
+              <!-- a pencil, drawn as the list's bin is (value-editor.svelte) -->
+              <svg
+                viewBox="0 0 16 16"
+                width="16"
+                height="16"
+                aria-hidden="true"
+              >
+                <path d="M10.5 2.5l3 3L6 13H3v-3zM9 4l3 3" />
+              </svg>
+            </button>
           </li>
         {/each}
       </ul>
@@ -564,6 +626,10 @@
     gap: 6px;
     align-items: center;
   }
+  /* Try again: apart from the message above it */
+  .row.retry {
+    margin-top: 12px;
+  }
   /* the end of an Interview: the buttons on the right, beside the text, under it when the card
      is too narrow for both */
   .ending {
@@ -580,6 +646,31 @@
   }
   .ending .row {
     margin-left: auto;
+  }
+  /* the decision graph: an icon and a word, without a border, as in the Exports tab */
+  button.lens {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 4px;
+    border: none;
+    background: none;
+    color: var(--vscode-descriptionForeground, var(--ask-muted));
+  }
+  button.lens:hover {
+    color: var(--vscode-foreground, var(--ask-ink));
+  }
+  button.lens svg {
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  button.lens .dots {
+    fill: currentColor;
+    stroke: none;
   }
   button {
     font: inherit;
@@ -629,15 +720,21 @@
     display: grid;
     gap: 6px;
   }
+  /* the answer on the left, however long, and its edit button always in the top right */
   .answered li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-    align-items: center;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: start;
     border: 1px solid var(--ask-line);
     border-radius: 6px;
-    padding: 6px 10px;
+    padding: 4px 4px 4px 10px;
+  }
+  .answered li > span {
+    /* a line as tall as the button, so that a one-line answer sits level with it */
+    padding: 4px 0;
+    line-height: 18px;
+    overflow-wrap: anywhere;
   }
   button:disabled {
     opacity: 0.5;
@@ -646,9 +743,31 @@
   form.row {
     align-items: flex-start;
   }
-  .answered button {
-    min-height: 26px;
-    font-size: 12px;
+  /* an icon without a border, as the list's bin is (value-editor.svelte) */
+  button.edit {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    color: var(--vscode-icon-foreground, var(--ask-muted, currentColor));
+    background: none;
+    border: none;
+    opacity: 0.75;
+  }
+  button.edit:hover {
+    opacity: 1;
+    background: var(
+      --vscode-toolbar-hoverBackground,
+      color-mix(in srgb, currentColor 12%, transparent)
+    );
+  }
+  button.edit svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   /* the value a rule works out: a long text as it is written, a record field by field */
   .answer {
