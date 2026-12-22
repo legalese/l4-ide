@@ -483,6 +483,43 @@ spec = describe "integration" do
             other ->
               expectationFailure ("Expected FnObject with named fields, got: " <> show other)
 
+    -- A synonym for a MAYBE is a MAYBE: the service read only a type written
+    -- as MAYBE itself, so a value given for `MaybeYear` reached the rule as a
+    -- bare number ("reached a CONSIDER that has no branch for it") and a null
+    -- or an omitted one was "missing required parameter", both a 422.
+    it "reads a synonym for a MAYBE as a MAYBE: a value, a null and an omitted one" do
+      withServiceFromSources "maybe-synonym" [("synonym.l4", maybeSynonymJL4)] \baseUrl mgr ->
+        forM_ ["year maybe", "optional number" :: Text] \fn -> do
+          let answer args = do
+                resp <- evalFunction baseUrl mgr "maybe-synonym" fn
+                  (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+                pure ( statusCode' resp
+                     , case Aeson.decode (responseBody resp) of
+                         Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
+                         _ -> Nothing )
+          answer [ "y" Aeson..= (2020 :: Int) ] >>= (`shouldBe` (200, Just (FnLitInt 2021)))
+          answer [ "y" Aeson..= Aeson.Null ]    >>= (`shouldBe` (200, Just (FnLitInt 0)))
+          answer []                             >>= (`shouldBe` (200, Just (FnLitInt 0)))
+
+    -- The same fault showed on a synonym for a record, an enum and a list: the
+    -- service looked for each by the synonym's own name, and answered
+    -- "FnObject but expected type is not a known record", "check equality on
+    -- types that do not support it" and "FnArray but expected type is not LIST".
+    -- The spare MAYBE input, pad, is left out, so each request takes the direct path.
+    it "reads a synonym for a record, an enum and a list as the type it stands for" do
+      withServiceFromSources "kinds-synonym" [("kinds.l4", synonymWrapperJL4)] \baseUrl mgr -> do
+        let answer fn args = do
+              resp <- evalFunction baseUrl mgr "kinds-synonym" fn
+                (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+              pure ( statusCode' resp
+                   , case Aeson.decode (responseBody resp) of
+                       Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
+                       _ -> Nothing )
+        answer "point x" [ "p" Aeson..= Aeson.object [ "x" Aeson..= (5 :: Int) ] ]
+          >>= (`shouldBe` (200, Just (FnLitInt 5)))
+        answer "hue code" [ "h" Aeson..= ("Red" :: Text) ] >>= (`shouldBe` (200, Just (FnLitInt 1)))
+        answer "hue code" [ "h" Aeson..= ("Green" :: Text) ] >>= (`shouldBe` (200, Just (FnLitInt 2)))
+        answer "first year" [ "ys" Aeson..= [2020, 2021 :: Int] ] >>= (`shouldBe` (200, Just (FnLitInt 2020)))
     -- A synonym for a MAYBE twenty deep is a MAYBE too. The service's wrapper
     -- and the decoder followed a chain for 16 steps, so past that a null for the
     -- input was refused although JSONDECODE accepted one for a field.
