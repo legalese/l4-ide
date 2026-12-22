@@ -70,6 +70,10 @@ From tightest to loosest:
 - So two infix calls in a row, ``1 `plus` 2 `times` 3``, read two ways. No
   rule comes before another: the checker shows two readings and asks for
   brackets.
+  On `unstable` this holds only for operators that declare no fixity: an
+  operator whose definition declares one (`@infixl`, `@infixr`, `@infix`)
+  is grouped by its priority and direction, as ruled on 2026-12-22 in
+  `specs/todo/SET-OPERATORS-SPEC.md` (its status header).
 - Of the readings, those that use the most names as words are kept. A phrase
   that still reads more than one way is an error that shows two readings.
   Nothing inside a phrase that reads more than one way, or none, is checked.

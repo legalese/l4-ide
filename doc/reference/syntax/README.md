@@ -293,7 +293,8 @@ p INTERSECT q MEANS ...
   applies to a plain binary infix definition (`a OP b MEANS ...`); anywhere
   else it is ignored with a warning.
 - **No default fixity.** An operator without a declaration cannot be chained
-  without parentheses (you get the usual arity error). This is a deliberate
+  without parentheses: the chain reads two ways, and you get
+  `check/ambiguous-phrase`, which shows both. This is a deliberate
   divergence from Haskell's `infixl 9` default: existing programs keep their
   meaning exactly.
 - Fixity travels with the operator across `IMPORT`, so a library can declare
