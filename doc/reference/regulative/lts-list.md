@@ -290,13 +290,28 @@ In that case it lists each rule with the line it is defined on, because two sect
   A rule can take its party as an input (`PARTY borrower`).
   The list works the party out as the contract does when an event arrives, and lists each act under that party (`alice does repay`), where **Owed now** keeps the rule's words (`borrower MUST repay`).
   It does not try the act when the party is, or holds, a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
-- **A rule used for two obligations can leave the list unable to tell which of them passed an act over.**
-  Each act is built for one obligation, and is listed with the reason that obligation gives.
-  The list finds that obligation among the contract's own steps, and cannot when another obligation of the same rule was still waiting when the events ran out but is no longer in force, because the compound it belonged to was settled without it: an alternative of an `ROR` when another alternative was met, or a part of an `RAND` whose other part was breached, inside an `ROR` that still stands.
-  It then reads the reason from the steps at that rule that name the act's party, or from all the steps at that rule when the party is not worked out yet.
-  When those steps all give the same reason, that is the one it lists.
-  The exception is that the act is not this party's to do: the act is built with its own obligation's party, so the list puts it under **What could not be tried** and says that it was built with that party and was not taken as that party's.
-  When they give more than one, it lists the act under **What could not be tried**, and says that no obligation took it and that it cannot tell this act's obligation from another of the same rule.
+- **When one rule is used for several obligations, the list can sometimes not tell which of them passed an act over.**
+  The list tries an act for each obligation in force, and says why the contract passed it over, for example that its `PROVIDED` condition does not hold.
+  It gets that reason from the steps that the act's own obligation logged.
+  It finds those steps by the place in the file where the rule's action is written, and by the order in which the obligations were entered.
+  This works as long as every obligation of the rule that was still waiting when the events ran out is still in force.
+  It stops working when one of them is gone.
+  Here is a case.
+  A rule `guarded` is used for Alice and for Bob, in the two alternatives of an `ROR`, and for Alice again in an `RAND` beside that `ROR`.
+  The three obligations are written at the same place.
+  Bob does his act, and that meets the `ROR`.
+  Alice's alternative in the `ROR` goes with it, but it was still waiting when the events ran out, so its step stays in the log.
+  The log now has two such steps at that place, and only one obligation is in force.
+  The list cannot tell which of the two steps belongs to it, and it does not guess.
+  It looks instead at the steps at that rule that name the act's party.
+  When the party is not worked out yet, it looks at all the steps at that rule.
+  What it says then depends on what those steps give:
+  - When they all give the same reason, it lists the act with that reason.
+  - When they say that the act was by the wrong party, it has no reason to give.
+    The act was built with its own obligation's party, so "wrong party" cannot be the whole story.
+    It lists the act under **What could not be tried**, and says that the act was built with that party and was not taken as that party's.
+  - When they give different reasons, it lists the act under **What could not be tried**.
+    It says that no obligation took the act, and that it cannot tell this act's obligation from another of the same rule.
 - **A tick that reveals no expiry is not reported as a deadline.**
   The list works out the deadline it ticks past, and holds that arithmetic to what the machine does with the tick.
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
