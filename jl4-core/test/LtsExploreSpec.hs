@@ -1877,6 +1877,110 @@ forcedLocalSrc = Text.unlines
   , "`the tender` MEANS `settle` 5"
   ]
 
+-- | One rule used for two parties in one RAND (#1170).
+twicePartiesSrc :: Text.Text
+twicePartiesSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob"
+  , "DECLARE Act IS ONE OF deliver"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery by` who MEANS PARTY who MUST deliver WITHIN 10"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver` MEANS `delivery by` alice RAND `delivery by` bob"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver bob first` MEANS `delivery by` bob RAND `delivery by` alice"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver written out` MEANS"
+  , "  (PARTY alice MUST deliver WITHIN 10) RAND (PARTY bob MUST deliver WITHIN 10)"
+  ]
+
+-- | The same, with a window that opens later (#1170).
+twiceWindowSrc :: Text.Text
+twiceWindowSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob"
+  , "DECLARE Act IS ONE OF deliver"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery by` who MEANS PARTY who MUST deliver AFTER 5 WITHIN 10"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver` MEANS `delivery by` alice RAND `delivery by` bob"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver written out` MEANS"
+  , "  (PARTY alice MUST deliver AFTER 5 WITHIN 10) RAND (PARTY bob MUST deliver AFTER 5 WITHIN 10)"
+  ]
+
+-- | One rule used for two parties, each delivery recorded in a cell: "alice delivers before bob" (#1170).
+twiceRecordedSrc :: Text.Text
+twiceRecordedSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob"
+  , "DECLARE Act IS ONE OF deliver"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery by` who MEANS"
+  , "  PARTY who MUST deliver WITHIN 10"
+  , "  HENCE COMMIT `delivered` IS who"
+  , "        HENCE FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`both deliver` MEANS `delivery by` alice RAND `delivery by` bob"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "      history IS A LIST OF Actor"
+  , "GIVETH A BOOLEAN"
+  , "`was recorded` who history MEANS"
+  , "  CONSIDER history"
+  , "  WHEN EMPTY THEN FALSE"
+  , "  WHEN x FOLLOWED BY rest THEN IF x EQUALS who THEN TRUE ELSE `was recorded` who rest"
+  , ""
+  , "GIVEN `delivered` IS A LIST OF Actor"
+  , "GIVETH A BOOLEAN"
+  , "`alice first` MEANS"
+  , "  NOT (`was recorded` bob `delivered` AND NOT (`was recorded` alice `delivered`))"
+  ]
+
+-- | One rule used for two parties whose deadlines differ and print alike (the @IF@ forces the anchor @d@, so the explorer can read it), and what a delivery starts is handed in (#1170).
+twiceTiedSrc :: Text.Text
+twiceTiedSrc = Text.unlines
+  [ "DECLARE Actor IS ONE OF alice, bob, carol"
+  , "DECLARE Act IS ONE OF deliver, pay"
+  , ""
+  , "GIVEN who IS AN Actor"
+  , "      d IS A NUMBER"
+  , "      k IS A DEONTIC Actor Act"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`delivery from` who d k MEANS"
+  , "  IF d GREATER THAN 0"
+  , "  THEN PARTY who MUST deliver WITHIN 3 OF d"
+  , "       HENCE k"
+  , "       LEST FULFILLED"
+  , "  ELSE FULFILLED"
+  , ""
+  , "-- bob's use is due at 8 and alice's at 5; alice's delivery starts carol's payment, due 5 later,"
+  , "-- so alice delivering at 3 puts carol's deadline on bob's"
+  , "GIVETH A DEONTIC Actor Act"
+  , "`tie used` MEANS"
+  , "       `delivery from` bob 5 FULFILLED"
+  , "  RAND `delivery from` alice 2 (PARTY carol MUST pay WITHIN 5)"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`tie used, alice first` MEANS"
+  , "       `delivery from` alice 2 (PARTY carol MUST pay WITHIN 5)"
+  , "  RAND `delivery from` bob 5 FULFILLED"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`tie written` MEANS"
+  , "       (PARTY bob MUST deliver WITHIN 3 OF 5 HENCE FULFILLED LEST FULFILLED)"
+  , "  RAND (PARTY alice MUST deliver WITHIN 3 OF 2 HENCE (PARTY carol MUST pay WITHIN 5) LEST FULFILLED)"
+  ]
+
 -- | A contract held by name that is breached, handed round.
 heldBreachSrc :: Text.Text
 heldBreachSrc = Text.unlines
@@ -3061,6 +3165,34 @@ spec = describe "l4 explore" do
       g <- exploreSrc recordHandoverSrc "the tenancy" defaultExploreOptions []
       [ s.snResidual | s <- g.gStates, "hand over" `Text.isInfixOf` s.snResidual, "MUST" `Text.isInfixOf` s.snResidual, not ("the join" `Text.isInfixOf` s.snResidual), not ("BREACHED" `Text.isInfixOf` s.snResidual) ]
         `shouldBe` ["PARTY Person OF \"Ms Ng\" MUST `hand over the keys` WITHIN 5 HENCE FULFILLED"]
+    it "a rule used for two parties draws both parties' acts from the outset (#1170)" do
+      g <- exploreSrc twicePartiesSrc "both deliver" defaultExploreOptions []
+      let fromOutset = [ t.tnLabel | t <- g.gTransitions, t.tnFrom == 0 ]
+      fromOutset `shouldSatisfy` any ("PARTY alice DOES deliver" `Text.isInfixOf`)
+      fromOutset `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+    it "the same with the parties the other way round, and with a window (#1170)" do
+      g <- exploreSrc twicePartiesSrc "both deliver bob first" defaultExploreOptions []
+      let fromOutset = [ t.tnLabel | t <- g.gTransitions, t.tnFrom == 0 ]
+      fromOutset `shouldSatisfy` any ("PARTY alice DOES deliver" `Text.isInfixOf`)
+      fromOutset `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+      w <- exploreSrc twiceWindowSrc "both deliver" defaultExploreOptions []
+      [ t.tnLabel | t <- w.gTransitions, t.tnFrom == 0 ] `shouldSatisfy` any ("PARTY bob DOES deliver" `Text.isInfixOf`)
+    it "a rule used for two parties explores as many states and transitions as the two obligations written out (#1170)" do
+      used <- exploreSrc twicePartiesSrc "both deliver" defaultExploreOptions []
+      written <- exploreSrc twicePartiesSrc "both deliver written out" defaultExploreOptions []
+      counts used `shouldBe` counts written
+      w1 <- exploreSrc twiceWindowSrc "both deliver" defaultExploreOptions []
+      w2 <- exploreSrc twiceWindowSrc "both deliver written out" defaultExploreOptions []
+      counts w1 `shouldBe` counts w2
+    it "a property that only the second party's act can break is not said to hold because the act was never drawn (#1170)" do
+      (_, rs) <- checkSrc twiceRecordedSrc "both deliver" defaultExploreOptions Nothing [ask Always "alice first"]
+      verdicts rs `shouldBe` ["violated"]
+    it "the instants one use of a rule is tried at do not depend on the other use being written first or second (#1170)" do
+      used <- exploreSrc twiceTiedSrc "tie used" defaultExploreOptions []
+      swapped <- exploreSrc twiceTiedSrc "tie used, alice first" defaultExploreOptions []
+      written <- exploreSrc twiceTiedSrc "tie written" defaultExploreOptions []
+      counts used `shouldBe` counts written
+      counts swapped `shouldBe` counts written
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

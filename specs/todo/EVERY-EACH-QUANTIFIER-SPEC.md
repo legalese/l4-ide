@@ -3634,7 +3634,7 @@ did — so the list header now claims nothing about when each entry was revealed
 which the stamp does vouch for, is printed in the singleton's words. Both goldens re-blessed and
 read twice.
 
-**The wire** (`ValueLazyJSON.hs:108-168`; jl4-service `Backend/Jl4.hs:1260`; the jl4-mlir runtime
+**The wire** (`ValueLazyJSON.hs`, `reasonToJson` and `blameFields`; jl4-service `Backend/Jl4.hs:1260`; the jl4-mlir runtime
 mirror `jl4-runtime.mjs:981`, its pure unit tests updated, the parity harness NOT run on this
 branch). Additive over the one-party form:
 
@@ -3655,6 +3655,9 @@ branch). Additive over the one-party form:
   `{"type":"explicit_breach","party","reason"}` (`"reason"`-keyed on the service wire, with
   `detail` for the text, matching its scalar vocabulary).
 - `anchor`: the anchor's index into `failures`.
+- In `l4 batch`'s output (every `--format`), a party or an action that carries data is written in a breach with its field names, as in a `result` (`{"pay":{"amount":1100}}`, not `{"pay":[1100]}`): `eventParty`, `eventAction`, `obligatedParty` (or `party` for an explicit breach), every entry of `obligatedParties` / `parties`, and each failure's `party`.
+  `obligationAction` and a failure's `action` stay text, the action as the rule writes it, and `reason` is a STRING.
+  The `ToJSON` instance of a breach still writes such a value by position (`nfToJsonWithFieldNames`, `reasonToJson`; `ValueLazyJSON.hs`'s header).
 
 **Two invariants a downstream projection depends on, stated here because it re-pins against this
 sentence** (cross-track notes of 2026-09-15 from the lts-diagrams sessions; the BPMN shape — one
