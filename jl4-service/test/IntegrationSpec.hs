@@ -3708,15 +3708,27 @@ spec = describe "integration" do
       -- finished in 2.6 s, 80 kinds and more ran out (500 after 2.8 s, 3.6 s at
       -- 160, 4.1 s at 240).
       let impatient = testOptions { evalTimeout = 2 }
+      --
+      -- The decision structure is built once, cached, and held to the same
+      -- limit. Asking for the ladder first builds it, so that only the plan is
+      -- left to run out. On a host so loaded that the structure itself takes
+      -- longer than the limit (seen 2026-12-22 on 4 cores, with the other
+      -- suites running beside this one), the ladder runs out instead, and the
+      -- plan request answers with the structure's own timeout. Both are this
+      -- limit, so both are accepted.
       withServiceFromSourcesOpts impatient "qp-timeout" [("carries.l4", considerPlanJL4 160)]
         \baseUrl mgr -> do
+          _ <- getLadder baseUrl mgr "qp-timeout" "carries"
           started <- getCurrentTime
           resp <- queryPlan' baseUrl mgr "qp-timeout" "carries"
             (Aeson.object ["arguments" Aeson..= Aeson.object []])
           finished <- getCurrentTime
           statusCode' resp `shouldBe` 500
           lookupKey "error" (decodeObject (responseBody resp))
-            `shouldBe` Just (Aeson.String "Query plan timed out")
+            `shouldSatisfy` (`elem`
+              [ Just (Aeson.String "Query plan timed out")
+              , Just (Aeson.String "Building the decision structure for this function exceeded the evaluation timeout")
+              ])
           -- The client gives up at 30 s, so a bound at that is no bound.
           diffUTCTime finished started `shouldSatisfy` (< 15)
 
