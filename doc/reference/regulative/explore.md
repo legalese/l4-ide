@@ -153,11 +153,13 @@ Two positions are **the same state** when five things agree:
    On `unstable`, with the clock fixed (`--fixed-now`), such an imported constant also keeps from one path to the next the answer it gave the first path that asked it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
-5. **Which failure decides a breach, in a state that is in breach.**
+5. **Which failure decides a breach, in a state that is in breach, and who lost a side of an `ROR` that was lost.**
    When a contract is breached by several failures, the earliest breach decides who is blamed, and failures that happened together are all blamed ([RAND and ROR](consequences.md#rand-and-ror) says how an `ROR` differs).
    A declared breach (`LEST BREACH BY …`) prints the same whichever failure came first: `BREACH BY alice BY bob` is what a contract prints whether alice's duty lapsed first, bob's did, or both lapsed together.
    So two positions that name the same parties in the same order can differ in who is blamed, and they are different states: before this was kept, the three orders were one state, and a question about who is blamed was answered for all three alike.
    `decisive` in `--json` says which ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)).
+   When one side of an `ROR` is lost, the contract that is left does not say who lost it, and the failures that did are named later if the `ROR` is breached at that same instant: in `(carol RAND dave) ROR erin` what is left after carol's act and after dave's is erin's duty alone.
+   A state keeps those failures that fell at the clock, in full (who, what and why, and each as many times as it happened), because only they can tie with a later failure, and the duties of the lost side that are still running, as it keeps the verdict of a breach; it did not until #1217, and the graph then blamed a party who never acted.
 
 Two positions that agree on all five are merged into one, and that is what makes the exploration stop.
 A contract that renews itself would otherwise never finish: each lap would be a new position.
@@ -633,6 +635,13 @@ Where which duty lapses first depends on when the acts that armed them were done
 The text output and `--dot` mark it too: a state whose breach names several parties but is decided by fewer has a line `breach decided by …` under its number in the text output, and `decided by …` in its label in `--dot`; a failure that names nobody is written `(nobody named)`; and a provisional state says `may still grow`.
 A state where every failure decides, and nothing is open, says nothing.
 
+A contract that is not in breach can hold failures too.
+When one side of an `ROR` is lost, the evaluator takes it out of the contract it prints, and keeps who lost it, and the duties of that side that are still running, because what the `ROR`'s breach names depends on them.
+In `jl4/examples/explore/breach-order/breach-order.l4`, `lost side` is `((PARTY carol MAY go … HENCE BREACH BY carol) RAND (PARTY dave MAY go … HENCE BREACH BY dave)) ROR (PARTY erin MAY go … HENCE BREACH BY erin)`: after dave's act and then erin's, at day 0, the breach names dave and erin; after carol's and then erin's, carol and erin.
+The state after the first act is two states, one for each way the side was lost, and in `lost running` a duty of the lost side goes on: carol's act, erin's at day 0 and then time passing day 5 give a breach that names carol, dave and erin with their days; carol's act, time passing day 5 and then erin's act on day 6 give one that names erin alone.
+The same holds for the other side of an `ROR` that has been fulfilled, when a side holds a refusal and L4 runs the sides one after the other (`jl4/tests-cli/fixtures/sibling-reads/ror-in-rand-swapped.l4`): what it still waits on is a move.
+`jl4-core/test/LtsExploreSpec.hs`, block 15, follows those histories through the graph and through the evaluator and requires the same names, and the reasons where a party can lose two sides for different reasons.
+
 `jl4-core/test/LtsExploreSpec.hs`, block 14, checks this on the evaluator.
 For every breached state of those contracts, and of the 29 corpus files where an order could have been lost (`corpus-files.txt` in the same directory, three of which import another file and are not read alone), it replays the path that first reached the state and requires the verdict to equal the state's.
 For each of those contracts it also requires the graph under regions to have the same breach verdicts as a graph that tries every day (`--grid 1 --until 20`), where the clock tells states apart, and that the three orders of `two clocks` are three states.
@@ -911,13 +920,13 @@ These are all in the output, on the coverage line or the property's own line, an
   Under `l4 run`, a trace in which Bob's purchase is recorded while the payment is pending never records it (`taken` is absent from the official record), and one in which it is recorded after the payment does.
   So the graph of such a contract is the graph of a world in which Bob cannot buy while Alice owes the restaurant, and a property checked on it is checked on that world.
   Keep the recurring permission a `MAY` throughout, as the files on this page do.
-- **A lost side of an `ROR` is not in the state, so the graph can name a party who never acted (legalese/l4-ide#1217).**
-  When one side of an `ROR` is lost, the evaluator holds who lost it, and the obligations of that side that are still running, outside the contract as it now stands, and the state does not keep them.
-  Measured 2026-12-22 on `unstable` at 304e4012d5, on `((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave)) ROR (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)`: after dave's act and then erin's, `l4 run` blames dave and erin, and the graph's state says carol and erin, because dave's act and carol's leave the same contract and one state.
-  Nothing on the coverage line says so, and the exit status does not.
-  Whatever reads who is blamed along a path is wrong there: `breach` and `failures` in `--json`, the label in `--dot`, and the per-party breach sets of an `--emit` model.
-  A property checked with `--always` or `--eventually` cannot read the breach, so it is not affected.
-  The fixture is `lost side` in `jl4/examples/explore/breach-order/breach-order.l4`, and block 14 pins the wrong answer, so that fixing it is noticed.
+- **A duty still running on a lost side of an `ROR` is sometimes neither a move of the graph nor named (legalese/l4-ide#1225).**
+  A state keeps the duties of a lost side that the position before held ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)), with two exceptions that say nothing: the members of an `EVERY` on the lost side, and every duty of a position whose own obligations cannot all be matched to a step, such as one rule used twice for one party.
+  After the losing act the graph then has no edge for such a duty's act or deadline, and the state shows no waiting line and no unread note, although `l4 run` takes the act or names the failure.
+  A duty that the losing act itself armed is named unread (loud), not missing.
+  One more thing the state does not keep: the `BECAUSE` of a declared breach on a lost side.
+  The step log records such a breach without its reason, so two histories that differ only in which side a party lost, for different reasons, are told apart by who is named and not by the reason, and the breach after one can show the other's `BECAUSE`.
+  The parties named are right.
 - **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
   The language itself calls a mention of `NAME` outside both sections ambiguous (`check/ambiguous-identifier`) when the rules are of one type, and takes the contract beside a number declared with `GIVETH` (`different-types.l4`, below); with the `#TRACE` before the first section, as this page tests it, a number written with no `GIVETH` after it makes the name ambiguous (`number-no-giveth-section.l4`); `--contract` refuses the name either way (measured 2026-11-30).
   Where some rule of the name may be a contract, it lists each candidate by the name the language prints for it, with its section, and the line it is defined on, and says how to pick one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings):
