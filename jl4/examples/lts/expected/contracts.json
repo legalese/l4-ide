@@ -283,8 +283,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "B"
+          "party": "B"
         },
         "outcome": {
           "deadline": 5,
@@ -477,8 +476,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "B"
+          "party": "B"
         },
         "outcome": {
           "what": "waiting"

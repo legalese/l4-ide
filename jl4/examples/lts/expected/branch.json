@@ -99,8 +99,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
           "what": "waiting"
@@ -249,8 +248,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Landlord"
+          "party": "Landlord"
         },
         "outcome": {
           "what": "waiting"

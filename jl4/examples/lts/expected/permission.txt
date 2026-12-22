@@ -14,7 +14,7 @@
   Next deadline: 30 (Tenant: renew)
 
   Steps, in order:
-    at —: Tenant (as written; not yet resolved) MAY — no more events; still waiting
+    at —: Tenant MAY — no more events; still waiting
 
 `renewal option` — after 1 event, the clock stands at 10 (the #TRACE on line 24)
     PARTY Tenant DOES renew AT 10
@@ -33,11 +33,11 @@
 
   Steps, in order:
     at 10: Tenant does renew at 10; Tenant MAY — done; on to what follows
-    at 10: Landlord (as written; not yet resolved) MUST — no more events; still waiting
+    at 10: Landlord MUST — no more events; still waiting
 
 `renewal option` — after 1 event, the clock stands at 31 (the #TRACE on line 28)
     WAITUNTIL OF 31
   Standing: FULFILLED — nothing more is owed.
 
   Steps, in order:
-    at 0: the clock runs to 31 with nothing happening; Tenant (as written; not yet resolved) MAY — deadline 30 passed without the act; on to the fallback
+    at 0: the clock runs to 31 with nothing happening; Tenant MAY — deadline 30 passed without the act; on to the fallback

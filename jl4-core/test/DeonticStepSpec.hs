@@ -155,7 +155,7 @@ spec = describe "the deontic step log" do
         , "  PARTY Bob DOES pay 50 AT 7"
         ])
       map row steps `shouldBe`
-        [ Row Nothing 1 (Just DMust) (Expired ToLest 3) WitnessedOnly (Just 5) (Just 0)
+        [ Row (Just "Alice") 1 (Just DMust) (Expired ToLest 3) WitnessedOnly (Just 5) (Just 0)
         , Row (Just "Bob") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 5) (Just 5)
         , Row (Just "Bob") 1 (Just DMust) (Matched ToHence) Consumed (Just 7) (Just 7)
         ]
@@ -237,7 +237,13 @@ spec = describe "the deontic step log" do
         [ "c MEANS PARTY Alice MUST deliver WITHIN 10" ]
         [ "#TRACE c AT 0 WITH" ])
       map row steps `shouldBe`
-        [ Row Nothing 1 (Just DMust) Waiting NoEvent Nothing Nothing ]
+        [ Row (Just "Alice") 1 (Just DMust) Waiting NoEvent Nothing Nothing ]
+    it "knows a party written as a constructor that takes nothing from the start, and keeps no written form of it" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS PARTY Alice MUST deliver WITHIN 10" ]
+        [ "#TRACE c AT 0 WITH" ])
+      map (\ s -> ((row s).bearer, bearerName s, bearerSource s)) steps `shouldBe`
+        [ (Just "Alice", Just "Alice", Nothing) ]
     it "after an event, logs Waiting on the clock of the last event" do
       steps <- stepsOf 0 <$> runLogged (module'
         [ "c MEANS PARTY Alice MUST deliver WITHIN 10" ]
@@ -278,7 +284,7 @@ spec = describe "the deontic step log" do
         , "  WAITUNTIL 6"
         ])
       map row steps `shouldBe`
-        [ Row Nothing 1 (Just DMustNot) (Expired ToHence 5) WitnessedOnly (Just 6) (Just 0) ]
+        [ Row (Just "Alice") 1 (Just DMustNot) (Expired ToHence 5) WitnessedOnly (Just 6) (Just 0) ]
 
   describe "8. a PROVIDED that comes out false" do
     it "logs GuardFailed and passes the event over" do

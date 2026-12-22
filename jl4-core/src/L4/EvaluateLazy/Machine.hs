@@ -452,27 +452,49 @@ eventKeyAt stamp mParty actRef = do
 -- | The key an obligation is armed with when it meets its event stream (the
 -- @App1@ arm below). With the log off this is a constant nothing reads; with
 -- it on, the site's activation counter is bumped.
-armNormKey :: MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey party act = asks (.deonticLog) >>= \ case
+armNormKey :: Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey env party act = asks (.deonticLog) >>= \ case
   Nothing -> pure inertNormKey
   Just l  -> do
     let site = rangeOf act
     n <- liftIO (bumpCounter l.dlActivations site)
-    -- the name is known at arming only if something before this point
-    -- happened to force the party's fields; usually nothing has, and the name
-    -- is first learned at Contract8 ('naming')
-    name <- either (const (pure Nothing)) peekName party
+    -- the party as a value, when it is one already: a party that arrived as a
+    -- value, or one written as a constructor that takes nothing, which the
+    -- environment holds evaluated. Anything else is not looked into: the
+    -- party's value is first learned at Contract8 ('naming'), and until then
+    -- it is the party as written
+    known <- either (peekConstant env) (pure . Just) party
+    -- the name is read off a known value only where its fields have been
+    -- forced; a constructor that takes nothing has none
+    name <- maybe (pure Nothing) peekName known
     pure MkNormKey
       { nkSite = site
       , nkActivation = n
-      , nkBearer = either (const Nothing) (Just . partyKeyWHNF) party
+      , nkBearer = partyKeyWHNF <$> known
       , nkBearerName = name
       -- the party as written: syntax, so rendering it forces nothing. A party
-      -- that arrived as a value has no written form here, and its bearer is
-      -- known anyway
-      , nkBearerSource = either (Just . prettyLayout) (const Nothing) party
+      -- that is known as a value has no use for it, since its bearer is known
+      , nkBearerSource = case (known, party) of
+          (Nothing, Left written) -> Just (prettyLayout written)
+          _                       -> Nothing
       , nkModal = act.modal
       }
+
+-- | The value of a party written as a constructor that takes nothing, when the
+-- environment already holds it evaluated. Peeked, never forced. A name that is
+-- bound to such a value, an input of the rule or a @MEANS@, is not read: its
+-- value is first learned where the machine reads the party.
+peekConstant :: Environment -> RExpr -> Eval (Maybe WHNF)
+peekConstant env = \ case
+  App _ n [] | Just rf <- lookupTerm env n -> do
+    info <- getEntityInfo
+    case Map.lookup (getUnique n) info of
+      Just (_, TypeCheck.KnownTerm _ Constructor) ->
+        peekWHNF rf >>= pure . \ case
+          Just v@(ValConstructor _ []) -> Just v
+          _                            -> Nothing
+      _ -> pure Nothing
+  _ -> pure Nothing
 
 -- | The key every frame carries while the log is off. Nothing reads it.
 inertNormKey :: NormKey
@@ -2141,7 +2163,7 @@ backward val = withPoppedFrame $ \ case
           [t, r] -> pure (t, r)
           rs' -> internalException $ RuntimeTypeError $
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
-        norm <- armNormKey party act
+        norm <- armNormKey env party act
         pushFrame (ContractFrame (Contract1 ScrutinizeEvents {..}))
         continueRef events
       ValROp env op rexpr1 rexpr2 -> do

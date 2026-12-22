@@ -14,7 +14,7 @@
   Next deadline: 30 (Tenant: sublet)
 
   Steps, in order:
-    at —: Tenant (as written; not yet resolved) SHANT — no more events; still waiting
+    at —: Tenant SHANT — no more events; still waiting
 
 `no subletting` — after 1 event, the clock stands at 5 (the #TRACE on line 30)
     PARTY Tenant DOES sublet AT 5
@@ -33,14 +33,14 @@
 
   Steps, in order:
     at 5: Tenant does sublet at 5; Tenant SHANT — done; on to the fallback
-    at 5: Tenant (as written; not yet resolved) MUST — no more events; still waiting
+    at 5: Tenant MUST — no more events; still waiting
 
 `no subletting` — after 1 event, the clock stands at 31 (the #TRACE on line 34)
     WAITUNTIL OF 31
   Standing: FULFILLED — nothing more is owed.
 
   Steps, in order:
-    at 0: the clock runs to 31 with nothing happening; Tenant (as written; not yet resolved) SHANT — deadline 30 passed without the act; on to what follows
+    at 0: the clock runs to 31 with nothing happening; Tenant SHANT — deadline 30 passed without the act; on to what follows
 
 `no subletting, no remedy` — after 1 event, the clock stands at 5 (the #TRACE on line 38)
     PARTY Tenant DOES sublet AT 5

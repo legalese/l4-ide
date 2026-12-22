@@ -14,7 +14,7 @@ rent — before anything has happened, the clock stands at 0 (the #TRACE on line
   Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out
 
   Steps, in order:
-    at —: Tenant (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Tenant MUST — no more events; still waiting
 
 rent — after 1 event, the clock stands at 1 (the #TRACE on line 25)
     PARTY Landlord DOES `issue receipt` AT 1

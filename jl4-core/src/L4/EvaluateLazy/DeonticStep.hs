@@ -103,7 +103,9 @@ data NormKey = MkNormKey
     -- @PARTY p@ obligation evaluates @p@ lazily, on the match path and on the
     -- expiry path. The log PEEKS and never forces, so a 'Waiting' step before
     -- any event, or an expiry that goes straight to a breach with a computed
-    -- party, may not know its bearer.
+    -- party, may not know its bearer. A party written as a constructor that
+    -- takes nothing (@PARTY Buyer@) is the exception: the environment holds it
+    -- evaluated, so it is known from the start.
   , nkBearerName :: !(Maybe Text)
     -- ^ the party as the list writes it: the forced value rendered through
     -- the same printer "L4.Lts.Marking" renders 'L4.Lts.Marking.lnBearer'
@@ -114,9 +116,11 @@ data NormKey = MkNormKey
     -- thunk. Where it is 'Nothing', 'nkBearer' is what there is.
   , nkBearerSource :: !(Maybe Text)
     -- ^ the party AS WRITTEN: the pretty layout of the @PARTY p@ expression's
-    -- syntax, taken at arming. It is a rendering of source, so computing it
-    -- forces nothing, which is what lets it be known on a step neither field
-    -- above can be: the no-@LEST@ breach of a computed party. A consumer that
+    -- syntax, taken at arming, for a party whose value is not known yet (a
+    -- constructor that takes nothing is, so it has none). It is a rendering of
+    -- source, so computing it forces nothing, which is what lets it be known on
+    -- a step neither field above can be: the no-@LEST@ breach of a computed
+    -- party. A consumer that
     -- prints it must mark it as the written form: a name is not a resolved
     -- party, and @theLandlord@ and @Landlord OF "Ms Ng"@ do not compare by
     -- equality.

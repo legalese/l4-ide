@@ -212,10 +212,13 @@ The list is the future.
 ```text
   Steps, in order:
     at 2: Seller does delivery at 2; Seller MUST — done; on to what follows
-    at 2: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+    at 2: Buyer MUST — no more events; still waiting
 ```
 
 Each line names the clock, the event, the party who owes the obligation, and what happened: the event was passed over (and why), the act was done and the contract moved on, or the deadline had passed.
+A party that the rule writes as a constructor, such as `Buyer`, is named as it is.
+A party that the rule writes as a name or an expression, such as `borrower`, is named as the rule wrote it, followed by `(as written; not yet resolved)`, until the machine has worked out whose it is.
+After that the line names the party.
 The number after `at` is the time on the contract clock.
 Usually it is the time of the event the line is about.
 A line about a missed deadline is the exception: it shows the time before that event, and says where the clock runs to.
@@ -225,7 +228,7 @@ The steps then read:
 ```text
   Steps, in order:
     at 2: Seller does delivery at 2; Seller MUST — done; on to what follows
-    at 2: the clock runs to 10 with nothing happening; Buyer (as written; not yet resolved) MUST — deadline 9 passed without the act; on to the fallback
+    at 2: the clock runs to 10 with nothing happening; Buyer MUST — deadline 9 passed without the act; on to the fallback
     at 10: the clock runs to 10 with nothing happening; Buyer MUST — not this party's event; passed over
     at 10: Buyer MUST — no more events; still waiting
 ```
@@ -243,6 +246,8 @@ Every kind of answer is a stable token in camelCase (`"kind": "owed"`, `"what": 
 Numbers on the contract clock are JSON numbers.
 `"format"` is the version of the shape; it changes only when a key or a token changes meaning.
 The step log appears under `"steps"` only with `--steps`.
+In a step, `"party"` is the party's name once the machine knows it, and a party that the rule writes as a constructor is known from the start.
+Until then `"party"` is `null` and `"partyAsWritten"` holds the party as the rule wrote it.
 
 Every breach, wherever it appears, says what it names under `"names"`, a list of the failures, and which of them the other keys of the breach describe under `"anchor"`, counting from 0.
 A breach names one failure, so `"names"` has one entry and `"anchor"` is 0.

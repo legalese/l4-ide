@@ -18,8 +18,8 @@
   Next deadline: 7 (Tenant: `pay rent`)
 
   Steps, in order:
-    at —: Tenant (as written; not yet resolved) MUST — no more events; still waiting
-    at —: Landlord (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Tenant MUST — no more events; still waiting
+    at —: Landlord MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
 `both duties` — after 1 event, the clock stands at 3 (the #TRACE on line 27)
@@ -48,7 +48,7 @@
   Standing: BREACHED — Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it.
 
   Steps, in order:
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; that is a breach
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: Landlord MUST — no more events; still waiting
     at —: both parts together: breached by Tenant (decided by the first part)
@@ -75,8 +75,8 @@
   Next deadline: 7 (Tenant: `pay rent`)
 
   Steps, in order:
-    at —: Tenant (as written; not yet resolved) MUST — no more events; still waiting
-    at —: Landlord (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Tenant MUST — no more events; still waiting
+    at —: Landlord MUST — no more events; still waiting
     at —: either part: kept as two parts, not combined into one
 
 `either duty` — after 1 event, the clock stands at 3 (the #TRACE on line 38)
@@ -104,7 +104,7 @@
   Next deadline: 10 (Landlord: repair)
 
   Steps, in order:
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; that is a breach
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: Landlord MUST — no more events; still waiting
     at —: either part: kept as two parts, not combined into one
@@ -115,7 +115,7 @@
   Standing: BREACHED — Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it.
 
   Steps, in order:
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; that is a breach
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; that is a breach
     at —: either part: breached by Landlord (decided by the second part)
@@ -144,7 +144,7 @@
     at 2: Landlord does repair at 2; Tenant MUST — not this party's event; passed over
     at 2: Tenant MUST — no more events; still waiting
     at 2: Landlord does repair at 2; Landlord MUST — done; on to what follows
-    at 2: Landlord (as written; not yet resolved) MUST — no more events; still waiting
+    at 2: Landlord MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
 `either, breach each` — after 1 event, the clock stands at 8 (the #TRACE on line 74)
@@ -164,7 +164,7 @@
   Next deadline: 10 (Landlord: repair)
 
   Steps, in order:
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: Landlord MUST — no more events; still waiting
@@ -176,7 +176,7 @@
   Standing: BREACHED — Landlord is in breach — "no repair".
 
   Steps, in order:
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
@@ -202,9 +202,9 @@
   Steps, in order:
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
     at 11: Agent MUST — no more events; still waiting
-    at 0: the clock runs to 11 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
-    at 0: the clock runs to 11 with nothing happening; Landlord (as written; not yet resolved) MUST — deadline 10 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
     at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
     at —: either part: kept as two parts, not combined into one
@@ -226,9 +226,9 @@
   Next deadline: 20 (Agent: inspect)
 
   Steps, in order:
-    at 0: the clock runs to 11 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
-    at 0: the clock runs to 11 with nothing happening; Landlord (as written; not yet resolved) MUST — deadline 10 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
     at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
@@ -261,7 +261,7 @@
   Steps, in order:
     at 8: the clock runs to 8 with nothing happening; Agent MUST — not this party's event; passed over
     at 8: Agent MUST — no more events; still waiting
-    at 0: the clock runs to 8 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: Landlord MUST — no more events; still waiting
@@ -273,9 +273,9 @@
   Standing: BREACHED — Landlord is in breach — "no repair".
 
   Steps, in order:
-    at 0: the clock runs to 11 with nothing happening; Tenant (as written; not yet resolved) MUST — deadline 7 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
     at —: BREACH declared by Tenant
-    at 0: the clock runs to 11 with nothing happening; Landlord (as written; not yet resolved) MUST — deadline 10 passed without the act; on to the fallback
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
     at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over

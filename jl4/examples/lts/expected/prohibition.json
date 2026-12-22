@@ -70,8 +70,7 @@
         "norm": {
           "activation": 1,
           "modal": "SHANT",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
           "what": "waiting"
@@ -179,8 +178,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
           "what": "waiting"
@@ -218,8 +216,7 @@
         "norm": {
           "activation": 1,
           "modal": "SHANT",
-          "party": null,
-          "partyAsWritten": "Tenant"
+          "party": "Tenant"
         },
         "outcome": {
           "deadline": 30,
