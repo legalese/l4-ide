@@ -4,11 +4,12 @@
 -- its Interview, 'L4.Decision.EditorQueryPlan.l4Ask'.
 module QueryPlanWasm (l4QueryPlan, l4Ask) where
 
-import L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask)
+import L4.Decision.EditorQueryPlan
 
 #if defined(wasm32_HOST_ARCH)
 import qualified Data.Text as Text
 import GHC.Wasm.Prim (JSString(..), fromJSString, toJSString)
+import L4.API.CheckedSource (editorSource)
 #endif
 
 -- ----------------------------------------------------------------------------
@@ -21,10 +22,10 @@ foreign export javascript "l4_query_plan"
   js_l4_query_plan :: JSString -> JSString -> JSString -> JSString -> IO JSString
 
 js_l4_query_plan :: JSString -> JSString -> JSString -> JSString -> IO JSString
-js_l4_query_plan source uri functionName bindingsJson =
+js_l4_query_plan source uri functionName bindingsJson = do
+  checked <- editorSource $ Text.pack $ fromJSString source
   pure $ toJSString $ Text.unpack $
-    l4QueryPlan
-      (Text.pack $ fromJSString source)
+    l4QueryPlanOf checked
       (Text.pack $ fromJSString uri)
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString bindingsJson)
@@ -35,10 +36,10 @@ foreign export javascript "l4_ask"
   js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
 
 js_l4_ask :: JSString -> JSString -> JSString -> JSString -> JSString -> IO JSString
-js_l4_ask source uri functionName valuesJson answersJson =
+js_l4_ask source uri functionName valuesJson answersJson = do
+  checked <- editorSource $ Text.pack $ fromJSString source
   toJSString . Text.unpack <$>
-    l4Ask
-      (Text.pack $ fromJSString source)
+    l4AskOf checked
       (Text.pack $ fromJSString uri)
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString valuesJson)
