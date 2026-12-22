@@ -803,7 +803,7 @@ termName = \case
   _ -> "an input"
 
 -- | Whether the evaluator stopped at its limit of recursion depth, which it
--- reaches in the library's @Date@ at a month of about a million. As in
+-- reaches in the library's @Date@ at a month of about 500,000. As in
 -- @l4 prove@ ('L4.Cli.Prove.isDepthStop', decided by Claude 2026-12-18,
 -- pending Meng's review), that is the evaluator's limit and not an answer
 -- about the assertion.
