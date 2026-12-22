@@ -718,7 +718,7 @@ spec = do
       failsWith ["  PARTY Seller", "  MUST delivery", "  HENCE pick WITH y IS " <> leftover] (bodyLine 3, 69) outerHas
     it "a named argument's value with no rule outside: as before, bare at the HENCE (once at WITH)" $
       failsWithContaining ["  pick WITH y IS " <> leftover] (bodyLine 1, 63) "unexpected HENCE\n"
-    it "a bullet block as a function's argument ('parseAppArgs'; once a bare \"unexpected \8226\")" $
+    it "a bullet block as a function's argument ('bulletBlock' in 'phraseItem'; once a bare \"unexpected \8226\")" $
       failsWith ["  PARTY Seller", "  MUST delivery", "  HENCE firstOf", "          \8226 " <> leftover] (bodyLine 4, 58) outerHas
     -- Needs nothing: every alternative after the try fails too, so the
     -- refusal is the error furthest on. The rule names it.
@@ -933,6 +933,37 @@ spec = do
         [ "  PARTY Seller MUST delivery LEST BREACH BY Seller"
         ]
 
+  -- Codes are what tools match on ('L4.Lexer.parseFailureCode'), so each
+  -- refusal has one of its own, and the bare error where a refusal is
+  -- backtracked keeps the code of its unexpected token.
+  describe "each refusal has a code of its own" $ do
+    it "a second LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "        LEST BREACH BY Buyer"]
+        "parse/second-lest"
+    it "a second HENCE" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "  HENCE FULFILLED"]
+        "parse/second-hence"
+    it "a HENCE after the LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "  HENCE FULFILLED"]
+        "parse/hence-after-lest"
+    it "a HENCE or LEST that belongs to no rule" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "LEST BREACH BY Seller"]
+        "parse/hence-or-lest-belongs-to-no-rule"
+    it "a refusal backtracked in an operator's right operand: the operator's" $
+      failsWithCode
+        [ "  (PARTY Seller MUST delivery WITHIN 3)"
+        , "  ROR"
+        , "  PARTY Buyer"
+        , "    MUST payment 100"
+        , "    LEST BREACH BY Buyer"
+        , "    LEST BREACH BY Seller"
+        ]
+        "parse/unexpected-ROR"
+
   describe "the parser's memo changes nothing on these layouts" $
     for_ memoCases \ (name, body) ->
       it name $ memoChangesNothing (rule body)
@@ -1011,6 +1042,13 @@ failsWith body at expected =
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
       [T.takeEnd (T.length expected) e.message | e <- toList errs] `shouldBe` [expected]
+
+-- | Exactly one error, with this code.
+failsWithCode :: [Text] -> Text -> Expectation
+failsWithCode body expected =
+  case execProgramParser uri (rule body) of
+    Right _ -> expectationFailure "parsed, but should have failed"
+    Left errs -> [e.code | e <- toList errs] `shouldBe` [expected]
 
 -- | Like 'failsWith', for a bare error whose list of expected tokens is
 -- long: the message contains @expected@.
