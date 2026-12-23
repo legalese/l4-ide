@@ -25,7 +25,7 @@ It is not a translation of the author's code: start from the source, because the
 Each one starts from a short extract of a public statute, a formalization of the kind this skill is asked to review, and the L4 that came out.
 The formalizations are constructed to show the fault and are not taken from any project. The files teach shapes: take every fact, number and rule from the passage under review, never from an example file, which is not the Act.
 The extracts are from the Anti-social Behaviour, Crime and Policing Act 2014 and the Consumer Rights Act 2015 (UK), read from a consolidated copy and not from the official pages, and the files say so under the Open Government Licence v3.0.
-All four files check clean with `l4 check` and run with every assertion satisfied on L4 1.7.115 and 1.7.116 and on a development build of `l4` (its `--version` prints `dev`), measured 2026-12-15, and on 1.7.117, measured 2026-12-18. The two that count dates need build 109 or later: builds 98 to 108 have no `YMD` and reject them.
+All four files check clean with `l4 check` and run with every assertion satisfied.
 
 ### 1. One word, two nouns (S1) — [cpn-attribute-on-the-noun.l4](../assets/examples/cpn-attribute-on-the-noun.l4)
 

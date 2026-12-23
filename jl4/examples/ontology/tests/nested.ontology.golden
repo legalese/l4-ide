@@ -1,0 +1,474 @@
+{
+    "actors": [],
+    "modules": [
+        {
+            "label": "nested.l4",
+            "role": "root",
+            "uri": "nested.l4"
+        },
+        {
+            "label": "prelude",
+            "role": "library",
+            "uri": "prelude.l4"
+        }
+    ],
+    "types": [
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 8,
+                    "name": "the name",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 9,
+                    "name": "the rows",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 10,
+                    "name": "the dates",
+                    "type": {
+                        "many": false,
+                        "optional": true,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "MAYBE"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 11,
+                    "name": "the pairs",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "type",
+                                "ref": "t2",
+                                "text": "PAIR"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ", "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 12,
+                    "name": "the options",
+                    "type": {
+                        "many": false,
+                        "optional": true,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "MAYBE"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "type",
+                                "text": "MAYBE"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t1",
+            "kind": "record",
+            "line": 7,
+            "module": "nested.l4",
+            "name": "Roll call",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 601,
+                    "name": "fst",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "a"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 602,
+                    "name": "snd",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "b"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t2",
+            "kind": "record",
+            "line": 600,
+            "module": "prelude.l4",
+            "name": "PAIR",
+            "params": [
+                "a",
+                "b"
+            ],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 832,
+                    "name": "contents",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "punct",
+                                "text": "("
+                            },
+                            {
+                                "kind": "type",
+                                "ref": "t2",
+                                "text": "PAIR"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "k"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ", "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "v"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": ")"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t3",
+            "kind": "record",
+            "line": 828,
+            "module": "prelude.l4",
+            "name": "Dictionary",
+            "params": [
+                "k",
+                "v"
+            ],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 1247,
+                    "name": "elements",
+                    "type": {
+                        "many": true,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "keyword",
+                                "text": "LIST"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "keyword",
+                                "text": "OF"
+                            },
+                            {
+                                "kind": "punct",
+                                "text": " "
+                            },
+                            {
+                                "kind": "type",
+                                "text": "a"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t4",
+            "kind": "record",
+            "line": 1246,
+            "module": "prelude.l4",
+            "name": "SET",
+            "params": [
+                "a"
+            ],
+            "synonym": null
+        }
+    ]
+}

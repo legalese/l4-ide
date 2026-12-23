@@ -1,0 +1,23 @@
+-- A part of an RAND, an ROR or a BRANCH that does not fit the rule's GIVETH is
+-- reported at that part, and the message names the operator as it is written.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Actor Action
+`the first part of an RAND` MEANS
+    (PARTY 5 MUST pay 1 WITHIN 10) RAND (PARTY Buyer MUST pay 2 WITHIN 10)
+
+GIVETH A DEONTIC Actor Action
+`the second part of an ROR` MEANS
+    (PARTY Buyer MUST pay 1 WITHIN 10) ROR 7
+
+GIVEN urgent IS A BOOLEAN
+GIVETH A DEONTIC Actor Action
+`both arms of a BRANCH` urgent MEANS
+    BRANCH
+        IF urgent THEN 5
+        OTHERWISE 6

@@ -63,7 +63,7 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExpr, carameliseNode)
 import L4.Export (isExportedDecide)
 import L4.Mixfix (MixfixInfo (..), MixfixPatternToken (..))
-import L4.Nlg (Linearize, daydateLiteral, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, constantWordings, constantSlots, constantSlotsInside, textNlg, sentenceForUse, inlineActWordings, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
+import L4.Nlg (Linearize, daydateLiteral, mixfixTokens, markedLinearizer, markFrame, possessiveOf, stripFrameMarks, NlgFnInfo (..), nlgFnInfo, constantWordings, constantSlots, constantSlotsInside, textNlg, sentenceForUse, inlineActWordings, substituteNlgCallMarked, renderNlgWith, normalizeWs, oxford)
 import qualified L4.Nlg as Nlg
 import L4.Syntax
 import L4.Names (isSectionBinderElaboration, sectionGivenNames, stripSectionBinderElaborations)
@@ -3053,14 +3053,6 @@ scalarInputs :: TypeSig Resolved -> Set.Set Text
 scalarInputs (MkTypeSig _ (MkGivenSig _ names) _) = Set.fromList
   [ spaceCamel (cleanParam (resolvedText r))
   | MkOptionallyTypedName _ r mty _ <- names, isNothing (mty >>= userTypeName) ]
-
--- | A call whose name is a mixfix pattern with a hole for each argument: the
--- pattern's words.
-mixfixTokens :: Resolved -> [Expr Resolved] -> Maybe [Text]
-mixfixTokens n args =
-  let toks  = Text.words (nameToText (getActual n))
-      holes = length (filter (== "_") toks)
-  in if holes >= 1 && holes == length args then Just toks else Nothing
 
 -- | The arguments in a mixfix pattern's holes ('slotArg').
 interleaveMixfix :: Reading -> Resolved -> [Expr Resolved] -> Maybe Text

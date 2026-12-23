@@ -1,0 +1,132 @@
+-- Fixture for `l4 batch`, which prints the module and parses it again for each row.
+-- A rule is printed on one line, so an argument of its action that has parts of its
+-- own has to be in brackets, or it reads as one with the arguments after it:
+-- `transfer (EXACTLY 100) recipient` as `transfer EXACTLY 100 recipient`, in which
+-- `EXACTLY` takes `100 recipient`, and `pay (Cash 100) recipient` as three arguments.
+-- The recipient is a `Payee`, not a `Party`: the checker takes a field of type `Party`
+-- for the one who performs the action.
+
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Payee IS ONE OF Bank
+DECLARE Numbers IS A LIST OF NUMBER
+DECLARE NumberLists IS A LIST OF Numbers
+DECLARE Pair HAS left IS A NUMBER, right IS A NUMBER
+DECLARE Pairs IS A LIST OF Pair
+DECLARE Money IS ONE OF Cash HAS amount IS A NUMBER
+DECLARE Action IS ONE OF
+  transfer HAS amount IS A NUMBER, recipient IS A Payee
+  pay HAS what IS A Money, recipient IS A Payee
+  deliver HAS goods IS A STRING, quantity IS A NUMBER
+  send HAS items IS A Numbers, recipient IS A Payee
+  sendl HAS lists IS A NumberLists, recipient IS A Payee
+  sendp HAS pairs IS A Pairs, recipient IS A Payee
+
+-- EXACTLY on an argument before the last
+`exactly first` MEANS
+  PARTY Buyer
+  MUST transfer (EXACTLY 100) recipient
+  WITHIN 10
+
+-- the same, with an expression after EXACTLY
+`exactly a sum` MEANS
+  PARTY Buyer
+  MUST transfer (EXACTLY (90 + 10)) recipient
+  WITHIN 10
+
+-- the same, under another rule's HENCE
+`exactly under hence` MEANS
+  PARTY Seller
+  MUST deliver "goods" 1
+  WITHIN 5
+  HENCE `exactly first`
+
+-- EXACTLY on the last argument, and on the whole action
+`exactly last` MEANS
+  PARTY Seller
+  MUST deliver "goods" (EXACTLY 1)
+  WITHIN 10
+
+`exactly whole` MEANS
+  PARTY Buyer
+  MUST EXACTLY transfer 100 Bank
+  WITHIN 10
+
+-- a constructor with arguments, as an argument before the last
+`constructor first` MEANS
+  PARTY Buyer
+  MUST pay (Cash 100) recipient
+  WITHIN 10
+
+-- a pattern with FOLLOWED BY, as an argument before the last
+`list first` MEANS
+  PARTY Buyer
+  MUST send (1 FOLLOWED BY rest) recipient
+  WITHIN 10
+
+-- a FOLLOWED BY whose head is a FOLLOWED BY, which matches a list whose first element is a list:
+-- printed without brackets it reads as a list of two or more elements, which `LIST (LIST 1, 2)` is not
+`cons in cons first` MEANS
+  PARTY Buyer
+  MUST sendl ((a FOLLOWED BY b) FOLLOWED BY rest) recipient
+  WITHIN 10
+
+-- a FOLLOWED BY whose head is an EXACTLY
+`exactly in cons first` MEANS
+  PARTY Buyer
+  MUST send ((EXACTLY 1) FOLLOWED BY rest) recipient
+  WITHIN 10
+
+-- a FOLLOWED BY whose head is a constructor that ends in an EXACTLY: the EXACTLY would take
+-- what follows the head, as `Pair a (EXACTLY (1 FOLLOWED BY rest))`
+`constructor with exactly head` MEANS
+  PARTY Buyer
+  MUST sendp ((Pair a (EXACTLY 1)) FOLLOWED BY rest) recipient
+  WITHIN 10
+
+-- the same as the tail of a FOLLOWED BY
+`constructor with exactly in tail` MEANS
+  PARTY Buyer
+  MUST sendp (p FOLLOWED BY ((Pair a (EXACTLY 1)) FOLLOWED BY rest)) recipient
+  WITHIN 10
+
+#TRACE `exactly first` AT 0 WITH
+  PARTY Buyer DOES transfer 100 Bank AT 3
+
+#TRACE `exactly first` AT 0 WITH
+  PARTY Buyer DOES transfer 99 Bank AT 3
+
+#TRACE `exactly a sum` AT 0 WITH
+  PARTY Buyer DOES transfer 100 Bank AT 3
+
+#TRACE `exactly under hence` AT 0 WITH
+  PARTY Seller DOES deliver "goods" 1 AT 2
+  PARTY Buyer DOES transfer 100 Bank AT 3
+
+#TRACE `exactly last` AT 0 WITH
+  PARTY Seller DOES deliver "goods" 1 AT 3
+
+#TRACE `exactly whole` AT 0 WITH
+  PARTY Buyer DOES transfer 100 Bank AT 3
+
+#TRACE `constructor first` AT 0 WITH
+  PARTY Buyer DOES pay (Cash 100) Bank AT 3
+
+#TRACE `list first` AT 0 WITH
+  PARTY Buyer DOES send (LIST 1, 2) Bank AT 3
+
+#TRACE `cons in cons first` AT 0 WITH
+  PARTY Buyer DOES sendl (LIST (LIST 1, 2)) Bank AT 3
+
+#TRACE `exactly in cons first` AT 0 WITH
+  PARTY Buyer DOES send (LIST 1, 2) Bank AT 3
+
+#TRACE `constructor with exactly head` AT 0 WITH
+  PARTY Buyer DOES sendp (LIST Pair 5 1) Bank AT 3
+
+#TRACE `constructor with exactly in tail` AT 0 WITH
+  PARTY Buyer DOES sendp (LIST Pair 4 4, Pair 5 1) Bank AT 3
+
+@export Doubles a number; it does not read any of the rules above
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+double n MEANS n * 2

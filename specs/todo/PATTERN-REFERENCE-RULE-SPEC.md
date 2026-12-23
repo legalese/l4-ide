@@ -12,7 +12,9 @@ unless a different tree is named beside it. The paragraphs marked "AS BUILT 2026
 Phase A and supersede the `95dcd92d` design-memo numbers this section carried before the build; A.1
 records the small delta (canon vendoring landed between the memo and this base).
 
-Branch: `lang/action-binder-reference`, worktree `~/src/legalese/l4wt/exactly-lexical`.
+Branch on `unstable`: `lang/action-binder-reference`.
+
+**Merged with `main`'s copy of this page, 2026-12-23.** `main` took this change as #1021, with a reading of calls that `unstable` did not have when the change was built (#1141), and a review that added some fixes. They came in with the second merge of `main` into `unstable`: a bracket in an action argument read as the checker reads the same text in an expression, the advice forms of the `EXACTLY` warning for brackets, the type a rule's `GIVETH` names reaching the head of its action, a reference in an argument resolving among the meanings that are not field selectors, and the name of `RAND` and `ROR` in the message for an operand that does not fit. "Limits that came with `main`'s review" at the end of R7 says what each does; the fixtures it names run on this tree. `main`'s measurements of its own corpus are in Appendix M.
 
 ---
 
@@ -95,10 +97,10 @@ tables.
 
 Recorded so the next reader does not assume the marker was a considered choice for deontics.
 
-- **2025-05-06, upstream #390 "Kosmikus/contracts" (Andres Löh).** Actions became patterns,
+- **2025-05-06, upstream #390 "contracts".** Actions became patterns,
   inheriting `CONSIDER`'s pattern language: a lowercase name always binds. The corpus of the day
   pinned a value with a guard — `MUST payment fine PROVIDED fine = 10` in `ok/contracts.l4`.
-- **2025-06-03, upstream #524 "[chore] allow the use of the EXACTLY keyword" (mangoiv).** Added
+- **2025-06-03, upstream #524 "[chore] allow the use of the EXACTLY keyword".** Added
   `TKExact`, `patExpr`, `PatExpr`, and `inferPattern (PatExpr …)`, as a **general** pattern-position
   expression: the same commit added `CONSIDER 5 WHEN EXACTLY 3`. The `contracts.l4` guard was
   rewritten to `MUST EXACTLY payment fine WHERE fine MEANS 10`. A chore-grade PR: the minimal
@@ -115,7 +117,7 @@ Recorded so the next reader does not assume the marker was a considered choice f
   make — the sentence Meng's principle in §1 is aimed at.
 
 Meng's reading of this history (2026-09-16), recorded as his surmise and not verified with either
-author: _"I have to imagine that Andreas and mangoiv had vague plans to eventually move in this
+author: _"I have to imagine that [the two authors] had vague plans to eventually move in this
 direction but lacked the round tuits at the time to grind out the work needed. Especially when
 there were competing priorities."_ The record is consistent with it — a chore-labelled escape
 hatch, then a year later the head-position rule with a comment that reads as the first instalment
@@ -130,12 +132,12 @@ hatch, then a year later the head-position rule with a comment that reads as the
 For `PatApp n []` in any argument position of a regulative action pattern (and, unchanged, at the
 head — `checkActionPattern` already does this for arity 0):
 
-| `n` resolves to                                                                                                 | reading                                                          |
-| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| any data constructor                                                                                            | constructor pattern (unchanged)                                  |
-| a **lexical local** — GIVEN, lambda parameter, WHERE/LET local, outer action binder, CONSIDER or EVERY variable | **reference** (`PatExpr (Var n)`), type-checked against the slot |
-| any other in-scope term that is not a selector — same-module top-level, section-level, `ASSUME`d, **imported**  | **reference**, plus the R5 notice                                |
-| only `Selector` / `ComputedSelector` candidates, or nothing                                                     | fresh binder (unchanged)                                         |
+| `n` resolves to                                                                                                                                  | reading                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| any data constructor                                                                                                                             | constructor pattern (unchanged)                                  |
+| a **lexical local** — GIVEN, lambda parameter, WHERE/LET local (but see the exception under R5), outer action binder, CONSIDER or EVERY variable | **reference** (`PatExpr (Var n)`), type-checked against the slot |
+| any other in-scope term that is not a selector — same-module top-level, section-level, `ASSUME`d, **imported**                                   | **reference**, plus the R5 notice                                |
+| only `Selector` / `ComputedSelector` candidates, or nothing                                                                                      | fresh binder (unchanged)                                         |
 
 The checker can already tell lexical from module-level: `extendKnownMany` marks its bindings in
 `CheckEnv.localBindings` (`TypeCheck/Types.hs:727`, `:1981-1987`, whose comment lists "parameters,
@@ -179,7 +181,7 @@ quiet wrong one. Function-typed referents are the case that _is_ refused, at che
 Anything in pattern position that is **not** a name, a literal, a constructor application, a cons
 or a parenthesised pattern is an expression, evaluated and compared for equality — what `PatExpr`
 does today. Literals already work without the keyword: measured 2026-09-16 with the
-`lang/r5-field-opening` worktree binary (base `0b640727`), `MUST pay 100` stays pending on `pay 1`
+binary built from `lang/r5-field-opening` (base `0b640727`), `MUST pay 100` stays pending on `pay 1`
 and is fulfilled by `pay 100`, and `CONSIDER 3 WHEN 3` matches only 3 (probe `lit3.l4`). Arithmetic
 does not: `MUST pay (price PLUS 50)` is a parser error, `unexpected PLUS` (probe `lit.l4`). The
 build re-measures both on this branch's own binary.
@@ -273,6 +275,12 @@ is unambiguous and the corpus is unanimous) and not for constructors. The build 
 fire over the swept corpus; if the count is noisy, the severity is Meng's to lower, not the
 build's.
 
+**One exception on this tree, 2026-12-23: a `WHERE` sibling named in an action.**
+When one definition of a `WHERE` has an action that names another definition of the same `WHERE`, as `inner` names `cost` in `r MEANS inner WHERE cost MEANS 7 / inner MEANS PARTY Buyer MUST pay cost WITHIN 30 …`, the name is read as a reference, as R1 says, and the checker also gives the R5 notice (`lint/action-pattern-reference`, severity Information): "In this action, `cost` refers to", then the sibling and where it is defined, then "If you wanted a placeholder variable that matches any value, choose a name not already taken."
+The `WHERE`'s names count as local here only in the body of the expression that has the `WHERE`, and not while its own definitions are checked, so a sibling is not yet local when the action is read; the same name in the body draws no notice.
+`main` gives no notice there, so the two differ on this one case.
+The port that would stop it, marking the `WHERE`'s names as local while its definitions are checked, is left out, because it changes which name a sibling's body means: with it, 3 of the 947 files of this repository with a `WHERE` or `LET` in their import closure go from a clean check to a type error, and so do 4 of the 2,037 files of the Commons with one in their own text (decided by Claude 2026-12-23, pending Meng's review).
+
 **NARROWED 2026-09-16 (Phase E review, Phase F build): arity-0 only.** R1's applied form — a head
 that names something in scope and takes arguments, `(`Forfeiture Reason` `award state`) — was also
 drawing the notice, whose text ("refers to … rather than introducing a new name of its own", "a
@@ -337,9 +345,11 @@ holds, the build applies R1–R3 to `CONSIDER` in the same PR and records the nu
 site is a deliberate wildcard, the rule stays deontic-only, `EXACTLY` stays undeprecated in
 `CONSIDER`, and the site list goes to §10 for Meng.
 
-**DECIDED 2026-09-16 (phase B, commit `b8f2dc3b`, 2026-09-16T09:20:31+08:00), by the criterion above: DEONTIC-ONLY.** R1, R2 and R3 are
+**DECIDED 2026-09-16 (phase B, commit `b8f2dc3b`, 2026-09-16), by the criterion above: DEONTIC-ONLY.** R1 and R3 are
 **not** applied to `CONSIDER`; `EXACTLY` stays undeprecated there and remains the only way to pin a
-value in a `WHEN`.
+bare name in a `WHEN`. R2 is not limited to actions, because one production reads both: a bracketed
+expression in a `WHEN` is also compared with the scrutinee as a value, as `EXACTLY` would compare it
+(run on `main` with this change and on `unstable`; before R2 it was a parse error).
 
 Phase A1 measured, at base `11b7534b`, with the same scope model as the deontic survey: 993
 `CONSIDER` nodes, 2303 branches, 1094 branch bare-name binders, **57** colliding with an in-scope
@@ -386,7 +396,7 @@ sites to rewrite."_ So on 2026-10-01 the keyword leaves `CONSIDER` too (that dat
 `ok/contracts.l4:56` `WHEN EXACTLY 3` (a literal already pins) and `ok/consider-exactly-enum.l4:14`
 `WHEN EXACTLY red` (`red` is a constructor) — both become the bare pattern with the same meaning, and the enum
 file's regression purpose (an expression pattern mid-match vs. exhaustiveness) is re-pointed at a literal. The
-general case, a pinned **non-constructor name** in a `WHEN`, has zero corpus uses. **GM recommendation, awaiting
+general case, a pinned **non-constructor name** in a `WHEN`, has zero corpus uses. **Recommendation, awaiting
 Meng's confirmation of the spelling:** a new production `WHEN <pattern> PROVIDED <cond> THEN …`, mirroring the
 action guard that already exists (`MUST payment price PROVIDED price >= 20`, `ok/contracts.l4:13`): a failed guard
 falls through to the later arms (a nested `IF` cannot), a guarded arm counts as non-covering for exhaustiveness,
@@ -495,9 +505,12 @@ Where the field holds a function, a `LIST OF` functions or a type that is still 
 The refusal is the only diagnostic at the refused name.
 A later use that leaves open whether it means the placeholder or the function — the argument of a function that takes a value of any type, or the same name in a later action whose field holds a function — draws `check/ambiguous-identifier`, as on `main` and on #1021; on `unstable` before this change, a name that is no field of any record drew the refusal alone there, because it was not kept as the placeholder.
 Ruled by Meng 2026-12-19: in an action argument, a name whose meanings other than a field are all functions is refused (`check/action-pattern-not-comparable`), alone, naming both fixes, whether the function is the file's own, imported from the author's own module or imported from a library; the name stays the placeholder for the rest of the rule where the type of its field is settled and holds no function (as above); `consequences.md`, the errors reference and this page's limits name the case; the corpus is patched wherever the refusal breaks a file; and the same change goes to `unstable` as a pull request of its own.
-One limit, run on 2026-12-19: where the field's type is a type parameter of the action's type that no earlier argument of the action has settled, and the rule's `GIVETH` does not settle it, the name is not bound.
-With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b` and `GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)`, `MUST hand count Buyer PROVIDED count > 0` with `IMPORT prelude` draws the refusal and a `check/ambiguous-identifier` for the operator, shown as `__GT__`, and with the placeholder spelled `cnt` it checks.
-The same holds for a rule with no `GIVETH` (its top rule, and an action under its `HENCE`, even after an earlier action settled the type) and for `pair count 5 Buyer`, where no earlier argument settles the parameter; `pair 5 count Buyer`, where an earlier argument settles it, draws the refusal alone, with a `GIVETH` and without one (run on 2026-12-20).
+One limit, as of 2026-12-23: where the field's type is a type parameter of the action's type that no earlier argument of the action has settled, and the rule's `GIVETH` does not give the action's type to the head of the action ("Limits that came with `main`'s review" says when it does), the name is not bound.
+With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b` and no `GIVETH`, `MUST hand count Buyer PROVIDED count > 0` with `IMPORT prelude` draws the refusal and a `check/ambiguous-identifier` for the operator, shown as `__GT__`, and with the placeholder spelled `cnt` it checks.
+With `GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)` it draws the refusal alone: before 2026-12-23 it drew both, as the rule with no `GIVETH` does.
+The same holds for a `GIVETH` whose action type holds a type variable of the rule (`GIVEN a IS A TYPE` and `Act OF a, Actor`), and for `pair count 5 Buyer` with no `GIVETH`, where no earlier argument settles the parameter; `pair 5 count Buyer`, where an earlier argument settles it, draws the refusal alone, with a `GIVETH` and without one (run on 2026-12-23).
+A rule with no `GIVETH` is checked against the type that the rule above it has settled when it stands under that rule's `HENCE` or `LEST`, and against the type that an earlier branch of a `CONSIDER` has settled when it stands in a later branch, so there it draws the refusal alone: `MUST hand 5 Buyer … HENCE (… MUST hand count Buyer PROVIDED count > 0 …)`, the same under a `LEST`, and the same in the second branch of a `CONSIDER` (run on 2026-12-23).
+Where the rule above does not settle the parameter, `MUST hand cnt Buyer … HENCE (… MUST hand count Buyer PROVIDED count > 0 …)`, it draws both.
 Fixtures: `jl4/examples/not-ok/tc/action-field-spelled-like-function.l4`, `action-field-spelled-like-overloaded-function.l4`, `action-field-spelled-like-function-used-again.l4`, `action-name-refused-as-function-used-again.l4` and `action-refused-name-used-again-where-either-fits.l4`; the functions of `prelude` are checked by the command-line tests (`jl4/tests-cli/fixtures/action-field-spelled-like-library-function.l4`), because a golden of a file that imports a library records where the library was found.
 
 **Limits of this change, as built 2026-12-14.**
@@ -526,6 +539,48 @@ an argument-position-only rule (above, "CORRECTED"), and R5 fires at arity 0 onl
 §6 instead of collected in one diff.
 
 ---
+
+**Limits that came with `main`'s review of this change (carried 2026-12-23).**
+The items are `main`'s, run on this tree by the fixtures named; each fixture's golden is in the corpus.
+Decided by Claude 2026-12-20 and 2026-12-18 on `main`, pending Meng's review, and carried here as they stood.
+
+- **A bracket in an argument is read as the checker reads the same text anywhere in an expression** (`patternAsExpr` and `phraseOutcome`, `jl4-core/src/L4/TypeCheck.hs`).
+  A name applied with `OF`, `(bump OF price)`, is the application it says.
+  A name followed by items without `OF` is a phrase, so a call of a mixfix rule in scope, ``(price `plus` 50)``, ``(n `doubled`)`` or `(price plus 50)`, is read as the call, whether the head is an input, a rule or any other name that R1 reads as a reference.
+  With no word of a rule in the bracket, the head is applied to the items after it when the head is a function.
+  A bracket that reads two ways, such as ``(price `plus` 50 `plus` 1)`` with one rule `_ plus _`, is `check/ambiguous-phrase`, as it is in an expression.
+  Fixtures: `ok/regulative-reference-mixfix-call.l4`, `ok/regulative-reference-of-form.l4` and `not-ok/tc/action-bracket-reads-two-ways.l4`.
+  Before this merge a bracket of names read as a pattern, and ``MUST pay (price `plus` 50)`` was refused as a name applied to inputs.
+- **A call of a mixfix rule whose first item is a constructor or a field selector, in a bracket in an argument, is refused.**
+  ``(Red `mixed with blue`)`` is read as a pattern (`check/not-a-function` for the constructor, and `check/action-pattern-not-comparable` for the rule's word), though the same text is a call in an expression.
+  The exception is a bracket that the pattern parser cannot read, such as ``(Red `mixed with` o's colour)``, which is read as an expression and works.
+  The call can be written with `OF` and the rule's canonical name, or a call on a field of an input as a genitive, ``(o's total `plus` 1)``.
+  `EXACTLY` before such a bracket draws the warning that keeps the keyword (R3).
+  Fixtures: `not-ok/tc/action-bracket-starts-with-constructor.l4` and `ok/regulative-exactly-call-keeps-keyword.l4`.
+- **A call that starts with a name that refers to something and has an argument written with `FOLLOWED BY` is refused** (`check/unknown-identifier`), though the same text is an application in an expression, because `patternAsExpr` has no expression for a pattern `FOLLOWED BY`.
+  A `FOLLOWED BY` on its own is a pattern and works, and so does the call with a name that stands for the list in a `WHERE`.
+  `EXACTLY` before such a bracket draws the warning that keeps the keyword.
+  Decided by Claude 2026-12-20, pending Meng's review: such a bracket stays a limit, and the warning keeps the keyword.
+  Fixture: `ok/regulative-exactly-call-keeps-keyword.l4`.
+- **A juxtaposed call whose head is typed through a type synonym** is read as a call of that head, in an action and in an expression: the phrase reader asks whether a name can be a function by looking through the synonym (`mayBeFunction` in `phraseOutcome`, `jl4-core/src/L4/TypeCheck.hs`), so with `DECLARE Applier IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER` and `GIVEN g IS AN Applier`, `g five` applies `g` to `five`, as `g OF five` does.
+  Until 2026-12-23 it did not: an expression read `g five` as `five` applied to `g` (#1148), which on `main` an action still does, and `f price`, with `GIVEN f IS A Pricer` and `price MEANS 100`, was refused with `check/not-a-function`.
+  On `unstable` before the merge of `main` an action argument read the bracket as a call of `g`, so the merge would have changed an answer without a message; the fix keeps `unstable`'s.
+  Decided by Claude 2026-12-23, pending Meng's review: the merge fixes #1148 for the phrase reader, in expressions as well as actions.
+  A bracket written with `OF` was and is the other way to write the call.
+  Fixtures: `ok/regulative-reference-synonym-head.l4` and `ok/application-head-typed-through-synonym.l4`; `ok/regulative-reference-of-form.l4` writes the same calls with `OF`.
+- **The type a rule is given reaches the head of its action** (`inferRegulative`, `givenActionType`, `checkActionPattern` and `givenToHead`, `jl4-core/src/L4/TypeCheck.hs`).
+  Where a rule is checked against a type, as the body of a function is against its `GIVETH`, and the action type that the type names holds no function and no type variable of the rule, a constructor at the head of the action is unified with it before its arguments are read, all or nothing (`unifyOrLeaveAlone`).
+  So in an action type with a parameter, a name refused as a function is the one error, and a value that does not fit its field is reported at the argument, not on the whole definition.
+  A rule inside `LIST (…)` or `JUST (…)` does not get the type, because those are inferred and not checked against it.
+  An `RAND` and an `ROR` unify the type they are checked against with their own before their operands are read, as they already did, and a `BRANCH` does so now (`givenContractType`), so that two operands or two branches that do not fit are two errors, one at each; the message for an operand says which operator it is of (`RAND` or `ROR`).
+  Where the action type holds a function, or a type variable of the rule, the type is not given, so that no rule that checks is refused by this: with `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER), Actor)`, `MUST hand bump Buyer` for a lambda `bump` defined below the rule checks, as before.
+  Decided by Claude 2026-12-18, pending Meng's review (on `main`): the type is not given where it holds a function or a type variable of the rule, and is given to `RAND`, `ROR` and `BRANCH` as well as to a rule.
+  The party/action agreement of a rule (`check/type-mismatch`, "An actor may only be obligated to perform its own actions") reads the last type argument of the action type as its actor, so a fixture of this kind is written with the actor in the last parameter, as `Act OF NUMBER, Actor`.
+  Fixtures: `not-ok/tc/action-name-refused-in-action-with-type-parameter.l4`, `not-ok/tc/action-function-where-action-holds-one.l4` (its fifth rule, with the type variable) and `not-ok/tc/rule-parts-do-not-fit.l4`.
+- **A reference in an argument resolves among the meanings that are not field selectors**, whatever the other meanings are: a field beside a value of another type is not an ambiguity between the two, since the field is a placeholder and not one of the meanings the reference has.
+  The error is the one for a reference that does not fit its slot (`check/type-mismatch`, with its two corrections), where this change's first build gave `check/ambiguous-identifier`.
+  Decided by Claude 2026-12-13, pending Meng's review (on `main`); carried 2026-12-23, so that the goldens of `not-ok/tc/action-reference-beside-field-of-another-type.l4` changed.
+- **The note that a name refers to something writes the definition as `(at file:line:col)`**, as it did on `unstable` before this merge; `main`'s copy writes `(defined at file:line:col)`, a wording decided by Claude 2026-12-13 pending Meng's review, which is not carried.
 
 ## 5. The corpus sweep
 
@@ -626,8 +681,10 @@ base**, on `l4-base` with a base-printed module.
 Fourteen modules mention `PatExpr` at this base: `Catala/Lower`, `Dmn/Analysis`,
 `EvaluateLazy/Machine`, `Export/Document`, `Parser/ResolveAnnotation`, `TypeCheck/Annotation`,
 `Viz/GuardedRows`, `Desugar`, `Print`, `Parser`, `Nlg`, `Syntax`, `StateGraph`, `TypeCheck`.
-While R6 keeps the rule deontic-only, the set of `PatExpr` values reaching the `CONSIDER`-side
-consumers (Catala, DMN, GuardedRows, Nlg) does not change. `StateGraph` and `Export/Document` read
+While R6 keeps R1 and R3 deontic-only, R2 admits a bracketed expression in a `WHEN` without
+`EXACTLY`, and it builds the same `PatExpr` that `EXACTLY` does there. So the `CONSIDER`-side
+consumers (Catala, DMN, GuardedRows, Nlg) see no new kind of value, only a second spelling of one
+they already receive. `StateGraph` and `Export/Document` read
 regulative patterns and must be checked. Phase A inventories each consumer's handling; the build
 lists any whose output changes and why.
 
@@ -645,7 +702,7 @@ LSP golden covers a regulative rule at all); hover is a SHOULD if it is cheap in
 
 ## 9. Acceptance
 
-- `etc/verify-branch.sh /Users/mengwong/src/legalese/l4wt/exactly-lexical` green (full, not
+- `etc/verify-branch.sh <absolute path of the worktree>` green (full, not
   `--quick`), and the script's own "not run" list stated in the PR.
 - New fixtures under `jl4/examples/ok/regulative/` (or beside their siblings): R1 lexical
   reference for each binder kind; R1 top-level and imported reference with the R5 notice in the
@@ -667,7 +724,7 @@ LSP golden covers a regulative rule at all); hover is a SHOULD if it is cheap in
 
 1. **Keyword removal.** **DEFERRED 2026-09-30 (Meng):** the removal does not happen on 2026-10-01. It
    waits until the retiring-`EXACTLY` feature lands on `main` as its own synthetic PR, in the per-feature
-   re-carve of main..unstable (session `scalpel`, trigger word WHITTLE). Until then, measured at
+   re-cut of the difference between `main` and `unstable`. Until then, measured at
    `f9a504b77` on 2026-09-30:
 
    - the keyword is still lexed (`jl4-core/src/L4/Lexer.hs:289`) and parsed;
@@ -822,7 +879,7 @@ refined by `PROVIDED`: `Pay Alice \`Ms Ng\` amount` (`doc/tutorials/obligations/
 (`doc/reference/regulative/every-example.l4:23,40,63`), `ok/every/\*.l4`, `maintain eligible
 service status Service Status PROVIDED …`, `Convert SAFE issue PROVIDED issue EQUALS …`.
 
-### A.5 `CONSIDER` binders (Phase A1, base `11b7534b`, measured 2026-09-16, tool committed as `1b0b5bfe` at 2026-09-16T09:20:03+08:00)
+### A.5 `CONSIDER` binders (Phase A1, base `11b7534b`, measured 2026-09-16, tool committed as `1b0b5bfe`, 2026-09-16)
 
 Tool: `etc/survey-pattern-binders.py`, `--mode consider`, over the same 1066 tracked `.l4` files
 (the same 53 files fail to yield a record, for the same two reasons as A.1 — confirmed identical
@@ -844,7 +901,7 @@ All 22 are deliberate wildcards; see §4 R6 for the reading of each and the deci
 ### A.6 Literals and expressions in pattern position
 
 Re-measured 2026-09-16 on **this branch's own binary** (`41809c4d`, copied from the phase-F snapshot
-`l4-fix2`/`jl4-test-fix2` to `work-g/l4`; not the `lang/r5-field-opening` worktree the first
+`l4-fix2`/`jl4-test-fix2`; not the `lang/r5-field-opening` binary the first
 measurement used). Probe `lit3.l4`: `MUST pay 100` pending on `pay 1`, `FULFILLED` on `pay 100`;
 `CONSIDER 5 WHEN 3` → `"other"`, `CONSIDER 3 WHEN 3` → `"three"` — unchanged from the earlier probe,
 as expected (R1/R2 do not touch literal patterns).
@@ -939,6 +996,8 @@ The annotations and delayed errors collected inside a group are joined to the en
 
 ---
 
+---
+
 ## Appendix B. Build plan (the ultracode workflow)
 
 One worktree, one `cabal` at a time (CLAUDE.md §2.1). Parallel agents edit disjoint file sets and
@@ -957,3 +1016,52 @@ snapshotted to the session scratchpad after each build and every probe points at
 | G     | sonnet              | update this spec's status and Appendix A; commit                                                                                                                                                                           |
 
 Deputies and workflow agents do not push, open PRs, comment on PRs or file issues; the GM does.
+
+## Appendix M. Measurements on `main` (2026-12-12)
+
+Everything above this appendix is `unstable`'s measurement.
+These are `main`'s, taken on `main` at bf268022ee and on the tree with this change.
+The survey, the `l4 run` comparison and the timing were taken when `main` was at d908c38587, which differs from bf268022ee in no file under `jl4/`, `jl4-core/`, `jl4-lsp/`, `jl4-service/`, `doc/`, `specs/` or `ts-shared/` (`git diff --stat d908c38587 bf268022ee` over those paths is empty), so they hold for it; they were not taken again.
+The counts in M.1 were taken again at bf268022ee, and are the same.
+
+### M.1 The keyword in the corpus
+
+`git grep -w EXACTLY -- '*.l4'` on `main` at bf268022ee finds 48 tokens in 9 files: 36 in code and 12 in comments.
+Of the 36 in code, 23 are in the actions of deontic rules, 12 are in the clauses of `ok/pattern-matching-literal-clauses.l4`, and 1 is in a `CONSIDER` (`ok/contracts.l4`).
+With this change it finds 41 tokens in 6 files: 21 in code and 20 in comments.
+Of the 21 in code, 8 are in deontic actions and each draws the deprecation warning (7 in `ok/regulative-exactly-later-argument.l4`, which keeps them to test the evaluator change, and 1 in `not-ok/tc/action-pinned-function.l4`), and the other 13 are the same 12 clauses and 1 `CONSIDER`, which R6 leaves alone.
+Every other deontic action of `main`'s own corpus lost its keyword.
+
+### M.2 Colliding names, before the change
+
+The survey of Appendix A, adapted to the shape of `main`'s syntax tree (the script is not committed), read 849 of the 851 tracked `.l4` files; 55 of them gave no syntax tree.
+It found 270 deontic actions, 69 bare names in argument position and 21 `EXACTLY` in argument position.
+Of the 69 bare names, 38 collide with an in-scope term.
+Ten collide only with a field selector, and stay fresh names.
+Twenty-eight collide with something that now makes them a reference: 14 with a `GIVEN`, 5 with a `WHERE` local, 2 with an outer action's name, 1 with a `CONSIDER` variable and 6 with a top-level name.
+They are in `doc/courses/advanced` (module A1 1, A2 6, A3 3), `doc/tutorials/getting-started/loan-rules-example.l4` (1), `jl4/examples/legal/ceo-performance-award.l4` (1) and `jl4/experiments` (16, in three files).
+
+`l4 run` over all 851 tracked files, with a binary built from `main` and with one built from this change before the sweep, compared `#EVAL` and `#TRACE` results.
+In 839 files they are identical, or there are none.
+In 8 files the result is a residual obligation that prints differently: an action prints on one line, and a pinned expression keeps its brackets.
+In 1 file the result is a random identifier.
+Six files in `jl4/experiments` stopped at a parse error before and parse now (R2): three of them run, one checks clean, and two stop at a type error.
+No result in a file that ran before changed its verdict.
+So `main`'s own corpus contains no trace whose verdict turned on the defect, and the defect is shown by the new fixtures, not by an old one.
+
+### M.3 Notices and warnings, after the sweep
+
+`l4 run` over all 863 tracked `.l4` files (the 851 of `main` and the 12 new fixtures), with a binary built from this change after the sweep, draws 35 `lint/action-pattern-reference` notices in 10 files and 8 `lint/deprecated-exactly` warnings in 2 files.
+The 8 warnings are the deliberate ones, in `ok/regulative-exactly-later-argument.l4` and `not-ok/tc/action-pinned-function.l4`.
+Of the 35 notices, 6 are in three fixtures that exist to draw them, 3 are in `legal/promissory-note.l4` (`The Lender`, a top-level definition used as a value), and 26 are in six files of `jl4/experiments`, which no golden glob covers.
+The notice is Information, so none of these is a failure.
+
+### M.4 The cost of trying the pattern reading first
+
+`l4 check` over the 234 `.l4` files of `jl4/examples/ok` on `main` (the same files at d908c38587 and at bf268022ee), copied outside the worktree so that both binaries read the same text, one process per file, five rounds alternating the two binaries, the first built from `main` at d908c38587 and the second from this change, both built with `cabal build`'s default optimisation (-O1).
+Allocation, from `+RTS -s`: 55,595,137,000 bytes before and 55,816,625,624 after in the first round, which is 221.5 million bytes more, or 0.40%.
+The same figure varies by about 12 thousand bytes from round to round, so the difference is not noise.
+CPU time summed over the 234 files, per round: 13.90 to 14.80 s before (median 14.26 s) and 14.24 to 14.89 s after (median 14.71 s), which is 0.45 s more, or 3.2%, at the medians.
+The host's one-minute load was between 5 and 10 during those rounds, so the timing is a bound and not a ratio; an earlier three-round run under a load of 10 to 45 gave 21 to 24 s per round for both and could not tell them apart, though its allocation agreed with this one.
+The file with the largest increase, `ok/legal-persons-tests.l4`, allocates 9.1 million bytes more.
+Depth is covered by `NestedParenParserSpec`, which nests a bracket 40 levels deep in each pattern position, and passes.

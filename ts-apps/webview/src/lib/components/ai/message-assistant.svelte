@@ -10,7 +10,7 @@
     RenderedToolCall,
   } from '$lib/stores/ai-chat.svelte'
   import { aiPrefs } from '$lib/stores/ai-prefs.svelte'
-  import { activityRow, omittedBlocks } from 'jl4-client-rpc'
+  import { activityRow, fileNameOf, omittedBlocks } from 'jl4-client-rpc'
 
   import type { Messenger } from 'vscode-messenger-webview'
 
@@ -171,6 +171,8 @@
      *  full turn-wide delta rather than just the last edit. A move's
      *  two rows share one. */
     callId: string
+    /** An edit whose diff can be shown; everything else opens the file. */
+    diff: boolean
   }
   const fileChanges = $derived.by<FileChange[]>(() => {
     if (!blocks) return []
@@ -242,10 +244,12 @@
       return out
     }
     const byPath = new Map<string, PathState>()
+    const withoutDiff = new Set<string>()
     let nextOrder = 0
     for (const b of blocks) {
       if (b.kind !== 'tool-call' || b.call.status !== 'done') continue
       const call = b.call
+      if (call.hasDiff === false) withoutDiff.add(call.callId)
       for (const { path, kind } of touches(
         call.name,
         call.argsJson,
@@ -276,7 +280,7 @@
         }
       }
     }
-    const rows: Array<FileChange & { order: number }> = []
+    const rows: Array<Omit<FileChange, 'diff'> & { order: number }> = []
     for (const [path, s] of byPath) {
       // Created then deleted in the same turn cancels out — nothing
       // for the user to look at afterwards, so drop the row entirely.
@@ -305,7 +309,12 @@
       }
     }
     rows.sort((a, b) => a.order - b.order)
-    return rows.map(({ path, action, callId }) => ({ path, action, callId }))
+    return rows.map(({ path, action, callId }) => ({
+      path,
+      action,
+      callId,
+      diff: action === 'edited' && !withoutDiff.has(callId),
+    }))
   })
 
   // Turn-end review card: web-search citations the model provider
@@ -475,15 +484,17 @@
                     type="button"
                     class="review-path"
                     onclick={() =>
-                      change.action === 'edited'
+                      change.diff
                         ? onOpenFileDiff(change.callId)
                         : onOpenFile(change.callId)}
-                    title={change.action === 'edited'
-                      ? 'Open applied diff'
-                      : 'Open file'}>{change.path}</button
+                    title={`${change.path}\n${
+                      change.diff ? 'Open applied diff' : 'Open file'
+                    }`}>{fileNameOf(change.path)}</button
                   >
                 {:else}
-                  <span class="review-path plain">{change.path}</span>
+                  <span class="review-path plain" title={change.path}
+                    >{fileNameOf(change.path)}</span
+                  >
                 {/if}
               </li>
             {/each}

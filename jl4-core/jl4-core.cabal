@@ -61,7 +61,6 @@ library
   build-depends:
     aeson,
     bytestring,
-    placeholder,
     containers,
     data-default,
     deepseq,
@@ -80,14 +79,12 @@ library
     mtl,
     optics,
     optics-core,
-    pretty-simple,
     prettyprinter,
     time,
     tz,
     scientific,
     split,
     text >= 2 && < 2.1.2,
-    tree-diff,
     vector,
     template-haskell,
 
@@ -265,6 +262,7 @@ library
     L4.Interchange.Typically
     L4.Instances.Serialise
     L4.API
+    L4.API.CheckedSource
     L4.API.VirtualFS
     L4.API.EmbeddedLibraries
     L4.API.EmbeddedLibraries.TH
@@ -320,12 +318,15 @@ test-suite jl4-core-test
     DirectiveAmbiguitySpec
     MultiClausePrintSpec
     ConsiderScaleSpec
+    LateEventScaleSpec
+    StateGraphLapseSpec
     OverloadScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
+    BreachJsonSpec
     ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec

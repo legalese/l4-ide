@@ -47,6 +47,7 @@ module L4.Nlg (
   calledRule,
   headingOf,
   daydateLiteral,
+  mixfixTokens,
   substituteNlgCallsIn,
   substituteNlgDirective,
   substituteNlgDirectiveIn,
@@ -949,15 +950,15 @@ instance Linearize (Expr Resolved) where
       , lin e2
       ]
     Equals _ e1 e2 -> hcat
-      [ groupedUnder isUpdateNode e1
+      [ groupedUnder (\ n -> isUpdateNode n || isMixfixCall n) e1
       , frame "is"
       , frame "equal"
       , frame "to"
-      , lin e2
+      , bracketMixfix e2
       ]
     Not _ e -> hcat
       [ frame "not"
-      , groupedUnder (\n -> isAndNode n || isOrNode n) e
+      , groupedUnder (\n -> isAndNode n || isOrNode n || isMixfixCall n) e
       ]
     Plus _ e1 e2 -> hcat
       [ frame "the"
@@ -965,12 +966,12 @@ instance Linearize (Expr Resolved) where
       , frame "of"
       , leftOperand e1
       , frame "and"
-      , groupedUnder isArithNode e2
+      , rightOperand e2
       ]
     Minus _ e1 e2 -> hcat
       [ leftOperand e1
       , frame "minus"
-      , groupedUnder isArithNode e2
+      , rightOperand e2
       ]
     Times _ e1 e2 -> hcat
       [ frame "the"
@@ -978,7 +979,7 @@ instance Linearize (Expr Resolved) where
       , frame "of"
       , leftOperand e1
       , frame "and"
-      , groupedUnder isArithNode e2
+      , rightOperand e2
       ]
     DividedBy _ e1 e2 -> hcat
       [ frame "the"
@@ -987,7 +988,7 @@ instance Linearize (Expr Resolved) where
       , frame "dividing"
       , leftOperand e1
       , frame "by"
-      , groupedUnder isArithNode e2
+      , rightOperand e2
       ]
     Modulo _ e1 e2 -> hcat
       [ frame "the"
@@ -995,45 +996,45 @@ instance Linearize (Expr Resolved) where
       , frame "of"
       , leftOperand e1
       , frame "modulo"
-      , groupedUnder isArithNode e2
+      , rightOperand e2
       ]
     Cons _ e1 e2 -> hcat
-      [ lin e1
+      [ bracketMixfix e1
       , frame "followed"
       , frame "by"
-      , lin e2
+      , bracketMixfix e2
       ]
     Leq _ e1 e2 -> hcat
-      [ lin e1
+      [ bracketMixfix e1
       , frame "is"
       , frame "at"
       , frame "most"
-      , lin e2
+      , bracketMixfix e2
       ]
     Geq _ e1 e2 -> hcat
-      [ lin e1
+      [ bracketMixfix e1
       , frame "is"
       , frame "at"
       , frame "least"
-      , lin e2
+      , bracketMixfix e2
       ]
     Lt _ e1 e2 -> hcat
-      [ lin e1
+      [ bracketMixfix e1
       , frame "is"
       , frame "less"
       , frame "than"
-      , lin e2
+      , bracketMixfix e2
       ]
     Gt _ e1 e2 -> hcat
-      [ lin e1
+      [ bracketMixfix e1
       , frame "is"
       , frame "greater"
       , frame "than"
-      , lin e2
+      , bracketMixfix e2
       ]
     Proj _ e1 e2 -> hcat
       -- "alice but with age is 31's name" would be the name of 31.
-      [ groupedUnder isUpdateNode e1
+      [ groupedUnder (\ n -> isUpdateNode n || isMixfixCall n) e1
       , possessive "s"
       , linearize e2
       ]
@@ -1045,6 +1046,8 @@ instance Linearize (Expr Resolved) where
       ]
     App _ n es
       | Just (d, m, y) <- daydateLiteral n es -> hcat [ text d, frame m, text y ]
+    App _ n es
+      | Just toks <- mixfixTokens n es, not (nameHasNlg n) -> hcat (fillPattern toks es)
     App _ n es -> hcat $
       [ linearize n
       ]
@@ -1160,7 +1163,7 @@ instance Linearize (Expr Resolved) where
     List _ es -> hcat
       [ frame "list"
       , frame "of"
-      , enumerate (punctuate ",") (spaced $ frame "and") (fmap lin es)
+      , enumerate (punctuate ",") (spaced $ frame "and") (fmap bracketMixfix es)
       ]
     Where _ e lcl -> hcat
       [ lin e
@@ -1179,8 +1182,8 @@ instance Linearize (Expr Resolved) where
     Post _ e1 e2 e3 -> hcat [ frame "post", lin e1, lin e2, lin e3 ]
     Record _ mParty cell val isOfficial mHence -> hcat ([ frame (if isOfficial then "commit" else "record") ] <> maybe [] (\p -> [ lin p, frame "'s" ]) mParty <> [ lin cell, frame "is", lin val ] <> maybe [] (\k -> [ frame "hence", lin k ]) mHence)
     ReadCell _ mParty isOfficial mode cell -> hcat ([ frame "recall" ] <> (case mode of RecallAll -> [ frame "all" ]; RecallLast -> []) <> (if isOfficial then [ frame "official's" ] else []) <> maybe [] (\p -> [ lin p, frame "'s" ]) mParty <> [ lin cell ])
-    Concat _ exprs -> hcat [ frame "concatenate", enumerate (punctuate ",") (spaced $ frame "and") (fmap lin exprs) ]
-    AsString _ e -> hcat [ lin e, frame "as", frame "string" ]
+    Concat _ exprs -> hcat [ frame "concatenate", enumerate (punctuate ",") (spaced $ frame "and") (fmap bracketMixfix exprs) ]
+    AsString _ e -> hcat [ bracketMixfix e, frame "as", frame "string" ]
     Breach _ mParty mReason -> hcat $
       [ frame "breach" ]
       <> maybe [] (\p -> [ frame "by", lin p ]) mParty
@@ -1249,12 +1252,69 @@ endsInClause = \ case
   Refuse{} -> True
   _        -> False
 
+-- | A mixfix call beside words the linearizer supplies, in brackets: it can open
+-- and end with an input, so "TRUE is equal to 5 exceeds 3" does not show which
+-- words are the call's. Beside AND, OR and IMPLIES it has none, since those join
+-- whole statements.
+bracketMixfix :: Expr Resolved -> LinTree
+bracketMixfix = groupedUnder isMixfixCall
+
+-- | The right operand of an arithmetic phrase. A mixfix call can open with an
+-- input, so nothing says where it starts: "10 minus (5 less 2)".
+rightOperand :: Expr Resolved -> LinTree
+rightOperand = groupedUnder (\ n -> isArithNode n || isMixfixCall n)
+
 -- | An argument of a call. An infix "minus" in the last argument runs on as if
 -- it applied to the call, so @`f2` 2 (5 MINUS 3)@ reads "`f2` with 2 and (5
--- minus 3)". A phrase that opens with "the" says where it starts. A BUT WITH
--- ends in a list, which the next argument would seem to continue.
+-- minus 3)", and a mixfix call does the same. A phrase that opens with "the"
+-- says where it starts. A BUT WITH ends in a list, which the next argument would
+-- seem to continue.
 callArgument :: Expr Resolved -> LinTree
-callArgument = groupedUnder (\ case Minus{} -> True; Update{} -> True; _ -> False)
+callArgument = groupedUnder (\ n -> case n of Minus{} -> True; Update{} -> True; _ -> isMixfixCall n)
+
+-- | A call whose name is a mixfix pattern with a hole for each argument: the
+-- words of the pattern, with @_@ for a hole. The checker gives such a call the
+-- pattern as its name.
+mixfixTokens :: Resolved -> [Expr Resolved] -> Maybe [Text]
+mixfixTokens n args
+  | holes >= 1, holes == length args = Just toks
+  | otherwise                        = Nothing
+ where
+  toks  = Text.words (nameToText (getActual n))
+  holes = length (filter (== "_") toks)
+
+-- | A mixfix call, as its author wrote it: the pattern's words, with the
+-- arguments in its holes. The words are the author's, like those of a sentence,
+-- so they carry no backticks. An argument of more than one part is bracketed,
+-- since the words around it would read as part of it: "(3 less 4) percent" is
+-- not "3 less (4 percent)".
+fillPattern :: [Text] -> [Expr Resolved] -> [LinTree]
+fillPattern (t : ts) (e : es) | t == "_" = groupedUnder (not . standsAlone) e : fillPattern ts es
+fillPattern (t : ts) es = user t : fillPattern ts es
+fillPattern []       _  = []
+
+-- | A call that reads as its pattern ('fillPattern').
+isMixfixCall :: Expr Resolved -> Bool
+isMixfixCall = \ case
+  App _ n es -> isJust (mixfixTokens n es) && not (nameHasNlg n)
+  _ -> False
+
+-- | An expression that reads as one thing wherever it stands: a name, a value, a
+-- date, a field of such a thing. Text already spliced in is bracketed where that
+-- is done ('substituteNlgCallsIn').
+standsAlone :: Expr Resolved -> Bool
+standsAlone = \ case
+  Var{}      -> True
+  Lit{}      -> True
+  Percent{}  -> True
+  Inert{}    -> True
+  App _ n es -> null es || isJust (daydateLiteral n es)
+  Proj _ e _ -> let owner = carameliseNode e in standsAlone owner || isMixfixCall owner
+  _          -> False
+
+-- | Whether a name reads as a sentence, its own or that of its definition.
+nameHasNlg :: Resolved -> Bool
+nameHasNlg n = any (\ name -> isJust (name ^. annoOf % annNlg)) [getActual n, getOriginal n]
 
 instance Linearize (Event Resolved) where
   linearize (MkEvent _ p a t _) = hcat
@@ -1825,6 +1885,10 @@ substituteNlgCallsIn mlang info = go . inlineActWordings info
     (Modulo _ a b,    Modulo ann a' b')    -> Modulo ann (operand a a') (operand b b')
     (App _ _ [a, b],  App ann n [a', b'])
       | isArithNode (carameliseNode new), not (heralded new) -> App ann n [operand a a', operand b b']
+    -- The holes of a mixfix call are bracketed as operands are ('fillPattern').
+    (App _ _ oargs, App ann n args)
+      | isMixfixCall new, not (heralded new), length oargs == length args ->
+          App ann n (zipWith operand oargs args)
     -- A slot that the sentence goes on after, filled by an argument with no
     -- closing word ('endsOpen'), is bracketed. Told by the argument as it was
     -- written, because a call with a sentence of its own is 'Inert' text once
@@ -1860,6 +1924,8 @@ substituteNlgCallsIn mlang info = go . inlineActWordings info
           in case [ x | (p, x) <- bound, p `notElem` nlgRefs nlg ] of
                []       -> or [ endsOpen x | (p, x) <- bound, not (p `Set.member` refsFollowedByWords nlg), not (p `Set.member` omittedRefs nlg) ]
                leftover -> endsOpen (last leftover)
+      -- A pattern brackets what fills its holes, so it has nothing open.
+      | isMixfixCall (carameliseNode a) -> False
       | otherwise -> endsOpen (last es)
     _ -> False
   -- A rule with no inputs has a phrase, not a sentence with slots, and is left.
@@ -2210,7 +2276,8 @@ renderNlgWithIn mlang argMap = \case
   -- An arithmetic filler is bracketed: the sentence goes on after the slot, and
   -- @%a% doubled@ filled with @5 MINUS 2@ would read "5 minus 2 doubled", as
   -- @5 MINUS `dbl` 2@ does. Decided by the filler's shape, not the sentence's
-  -- words; a filler with a sentence of its own is left as it is.
+  -- words; a filler with a sentence of its own is left as it is. A mixfix call
+  -- is bracketed for the same reason: "(3 less 4) doubled".
   -- So is a denial, an IMPLIES, an IF, an AND or an OR in a slot that the
   -- sentence's words come after: "not X is disclosed" is also how
   -- @NOT (`disclosed` X)@ reads, because "not" reaches as far as the words go,
@@ -2219,7 +2286,7 @@ renderNlgWithIn mlang argMap = \case
   -- so a call whose last argument is such a condition is bracketed too.
   frag followed (MkNlgRef _ r)  = case Map.lookup (getUnique r) argMap of
     Just a
-      | isNothing (a ^. annoOf % annNlg), isArithNode (carameliseNode a) ->
+      | isNothing (a ^. annoOf % annNlg), isArithNode (carameliseNode a) || isMixfixCall (carameliseNode a) ->
           "(" <> fst (simpleLinearizerIn mlang a) <> ")"
       | getUnique r `Set.member` followed, endsOpen a ->
           "(" <> fst (simpleLinearizerIn mlang a) <> ")"

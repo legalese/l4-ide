@@ -6,6 +6,7 @@ import {
   PendingInteractions,
   ToolDispatcher,
   fixedPermissionPolicy,
+  savedToolCalls,
   type ToolProvider,
 } from '../src/index.js'
 import {
@@ -203,6 +204,79 @@ describe('ToolDispatcher', () => {
     )
     assert.equal(d.snapshotFor('c1')?.before, 'before')
     assert.equal(d.snapshotFor('c1')?.relativePath, 'a.txt')
+  })
+
+  // After a reload the dispatcher has only what the conversation saved.
+  test("a saved call's file still resolves", () => {
+    const { dispatcher: d } = dispatcher()
+    const file = (name: string, args: object, result?: string) =>
+      d.resolveFile({
+        callId: 'old',
+        name,
+        argsJson: JSON.stringify(args),
+        result,
+      })
+    const path = 'rules/tax.l4'
+    assert.equal(file('fs__read_file', { path }), 'file:///ws/rules/tax.l4')
+    assert.equal(file('fs__edit_file', { path }), 'file:///ws/rules/tax.l4')
+    assert.equal(
+      file('fs__create_file', { path }, 'Created rules/tax.l4 (3 lines)'),
+      'file:///ws/rules/tax.l4'
+    )
+    // The name it asked for was taken.
+    assert.equal(
+      file(
+        'fs__create_file',
+        { path },
+        'Created rules/tax-1.l4 (3 lines). rules/tax.l4 already existed and was not changed.'
+      ),
+      'file:///ws/rules/tax-1.l4'
+    )
+    assert.equal(
+      file(
+        'docx__review',
+        { path: 'lease.docx' },
+        'Wrote lease-reviewed.docx: 2 tracked changes. lease.docx is unchanged.'
+      ),
+      'file:///ws/lease-reviewed.docx'
+    )
+    // The source isn't the file a failed review wrote.
+    assert.equal(file('docx__review', { path: 'lease.docx' }), null)
+  })
+
+  test('a create names the file its own result says it wrote', async () => {
+    const { dispatcher: d } = dispatcher({ files: { 'a.txt': 'taken' } })
+    const call = {
+      callId: 'c1',
+      name: 'fs__create_file',
+      argsJson: '{"path":"a.txt","content":"new"}',
+    }
+    const run = await d.run(call, ctxA)
+    const result = run.ok ? run.output : ''
+    const live = d.resolveFile(call)
+    assert.notEqual(live, 'file:///ws/a.txt')
+    assert.equal(dispatcher().dispatcher.resolveFile({ ...call, result }), live)
+  })
+
+  test('the tool calls saved with a conversation', () => {
+    const call = {
+      kind: 'tool-call',
+      callId: 'c1',
+      name: 'fs__read_file',
+      argsJson: '{"path":"a.txt"}',
+      status: 'done',
+    }
+    const conversation = {
+      messages: [
+        { role: 'user', content: 'Read a.txt' },
+        {
+          role: 'assistant',
+          content: 'Done.',
+          _meta: { blocks: [call, { kind: 'text', text: 'Done.' }] },
+        },
+      ],
+    } as unknown as Parameters<typeof savedToolCalls>[0]
+    assert.deepEqual(savedToolCalls(conversation), [call])
   })
 
   test('advertises provider tools after the built-ins and routes by prefix', async () => {

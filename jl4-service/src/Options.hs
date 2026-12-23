@@ -76,7 +76,13 @@ data Options = Options
   -- contract with its imports, twice, and allocated about 2.1 GB (measured
   -- 2026-10-26), so the 256 MB a decision gets would refuse every append.
   -- The default is that measurement with room for a longer history and a
-  -- larger contract (D-O10: sized by the first deployment).
+  -- larger contract (D-O10: sized by the first deployment). Since the check
+  -- of an embedded library is shared by the requests that import it (main's
+  -- #1189) an append to the dinner fixture allocates between 192 and 256 MB,
+  -- and creating the instance between 96 and 128 (measured 2026-12-23: stopped
+  -- at 192 and at 96, not at 256 and at 128), so a decision's 256 MB no longer
+  -- refuses an append there, by less than 64 MB. The default has not been
+  -- sized again.
   , ledgerMcpWrite        :: !Bool
   -- ^ Whether the ledger's MCP write tools exist (OPERATIONAL-LOWERING-SPEC
   -- §9 WPO6, D-O13): one per act the caller's party may perform. Off by

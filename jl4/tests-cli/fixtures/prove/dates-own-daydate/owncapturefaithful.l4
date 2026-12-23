@@ -1,6 +1,9 @@
--- The same as owncapture.l4, with every reading of the local written `y _`, so that each is the local
--- and the section GIVEN y below is read by nothing: this is the library's meaning, and its text is
--- the library's, so `Date` of this copy is read in closed form. (capturefaithful.l4 imports it.)
+-- The library's five definitions, with a section GIVEN y (default 1) beside `is leap year`, which
+-- nothing reads: the local of `is leap year` is written y, as the library writes it, so each of its
+-- three readings is the local, which hides the section GIVEN. The text of every definition is the
+-- library's, and so is what every name in it is bound to, so `Date` of this copy is read in closed
+-- form. Under `l4 run` it gives the library's dates, `Date 1 3 100` among them. (capturefaithful.l4
+-- imports it; owncapture.l4 writes the local differently.)
 
 @nlg the number of months in a year
 `Months in a year`      MEANS 12
@@ -61,8 +64,8 @@ GIVEN year  IS A NUMBER
 GIVETH A BOOLEAN
 @nlg %year% is a leap year
 `is leap year` MEANS
-            `y _` MODULO 4   EQUALS 0
-    AND NOT `y _` MODULO 100 EQUALS 0
-    OR      `y _` MODULO 400 EQUALS 0
+            y MODULO 4   EQUALS 0
+    AND NOT y MODULO 100 EQUALS 0
+    OR      y MODULO 400 EQUALS 0
     WHERE
-      `y _` MEANS FLOOR year
+      y MEANS FLOOR year

@@ -32,7 +32,7 @@ GIVETH A DEONTIC Actor Action              -- ← "Show state graph" appears abo
 
 Click it and a pane opens beside the editor with the map for that one rule.
 
-You may already know the editor's other small grey offer, **Show decision graph**, which draws a
+You may already know the editor's other small grey offer, **Decision graph**, which draws a
 yes-or-no rule as a ladder. The two never appear on the same rule: a rule is either a yes-or-no
 question or a set of obligations, and each offer knows which it is for. If you see neither above a
 rule, the rule is one the tools cannot yet draw — see the limits below.
@@ -55,7 +55,7 @@ usually does not parse — a `LEST` with no arm yet, a half-typed `WITHIN` — a
 pane keeps the last picture up with a note that it is waiting for the file to parse; it redraws
 as soon as the file does. In the web editor the picture and the decision graph share one pane,
 but an edit no longer hands the pane back to the decision graph while the map is showing; click
-**Show decision graph** to switch. The pane keeps hold of the rule in one of two ways: in Visual
+**Decision graph** to switch. The pane keeps hold of the rule in one of two ways: in Visual
 Studio Code by _where it is_ in the file, and in the web editor usually by its _name_ (the web
 editor normally runs L4 inside your browser; when it is instead connected to a language server
 over the network it follows the rule by place, as Visual Studio Code does). So an edit that

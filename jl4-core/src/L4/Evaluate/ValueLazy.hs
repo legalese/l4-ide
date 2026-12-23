@@ -687,6 +687,13 @@ instance NFData TernaryBuiltinFun where
   rnf TernaryTimeFromHMS = ()
   rnf TernaryDatetimeFromDTZ = ()
 
+-- | Get the constructor name as Text from a Resolved name.
+--
+-- It stays here, beside the values it names, and not with the JSON instances
+-- that also use it: code outside this package imports it from this module.
+resolvedNameText :: Resolved -> Text
+resolvedNameText = rawNameToText . rawName . getOriginal
+
 -- NOTE: the ToJSON instances for 'NF', 'Value' and 'ReasonForBreach' (used by
 -- @l4 batch --json@) live in "L4.Evaluate.ValueLazyJSON". They render the
 -- obligation action via 'L4.Print.prettyLayout', and "L4.Print" imports this

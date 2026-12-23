@@ -1,0 +1,12 @@
+-- The Ontology view's test of a type argument that has arguments of its own:
+-- it is written in brackets, as the other printers of a type write it, since
+-- LIST OF LIST OF NUMBER does not say which list takes the number.
+
+IMPORT prelude
+
+DECLARE `Roll call`
+    HAS `the name` IS A STRING
+        `the rows` IS A LIST OF (LIST OF NUMBER)
+        `the dates` IS A MAYBE (LIST OF NUMBER)
+        `the pairs` IS A LIST OF (PAIR OF NUMBER, STRING)
+        `the options` IS A MAYBE (MAYBE (LIST OF NUMBER))

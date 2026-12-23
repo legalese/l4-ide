@@ -36,7 +36,7 @@ data RawToken =
     , end     :: !Offset
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | A pos token is a token with position information attached.
 data PosToken =
@@ -45,13 +45,13 @@ data PosToken =
     , payload :: !TokenType
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data AnnoType
   = InlineAnno
   | LineAnno
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | A language subtag on an @\@nlg@ annotation: the @he@ in @\@nlg:he@.
 --
@@ -64,7 +64,7 @@ data AnnoType
 -- @\@nlg:klingon@ belongs later, where a diagnostic can carry a source span.
 newtype LangTag = MkLangTag Text
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The language part of a tag, before its first hyphen: the @he@ of @he-IL@.
 langPrimary :: LangTag -> Text
@@ -97,7 +97,7 @@ data TDirectives
   | TAssertDirective
   | TDirectiveContinue  -- ^ '# ' at start of line continues a directive
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 directives :: Map Text TDirectives
 directives = Map.fromList
@@ -144,7 +144,7 @@ data TAnnotations
     -- a name written twice, a word with a character a word does not have) is
     -- not this token: 'ignoredAnnotation' lexes it as trivia and warns.
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The four modals whose printed word a module can choose with @\@modals@.
 -- These are the slots of the setting, named for the word each one prints by
@@ -156,13 +156,13 @@ data ModalSlot
   | SlotMay
   | SlotShall
   deriving stock (Eq, Ord, Show, Enum, Bounded, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The word each slot of a @\@modals@ line chooses. A slot the line does not
 -- name is absent, and prints its default word.
 newtype ModalWords = MkModalWords (Map.Map ModalSlot Text)
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | No word chosen: every modal prints its default word.
 noModalWords :: ModalWords
@@ -205,7 +205,7 @@ data FixityDirection
   | FixityRight  -- ^ "@infixr"
   | FixityNone   -- ^ "@infix" (non-associative)
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | Render the herald that produced a 'FixityDirection'.
 fixityHerald :: FixityDirection -> Text
@@ -219,7 +219,7 @@ data TIdentifiers
   | TQuoted     !Text
   | TGenitive
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data TSymbols
   = TRefOpen
@@ -242,7 +242,7 @@ data TSymbols
   | TCopy (Maybe TokenType)
   | TOtherSymbolic !Text
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 symbols :: Map Text TSymbols
 symbols = Map.fromList
@@ -377,7 +377,7 @@ data TKeywords
   | TKBefore     -- ^ @BEFORE@: the window's absolute CLOSING edge, @BEFORE \<date\>@ (§5.1.2, R-X5;
                  --   built 2026-09-16). A duration there is a check error naming @WITHIN@.
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 keywords :: Map Text TKeywords
 keywords = Map.fromList
@@ -497,7 +497,7 @@ data TOperators
   | TImplies
   | TDividedBy
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 operators :: Map Text TOperators
 operators = Map.fromList
@@ -531,7 +531,7 @@ data TSpaces
     -- byte; a warning ("L4.IgnoredAnnotation") is the only trace it leaves.
   | EOF
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data TLiterals
   = TIntLit       !Text !Integer
@@ -543,7 +543,7 @@ data TLiterals
   -- exactprint reproduce the source byte-for-byte instead of re-escaping
   -- non-ASCII characters through 'showLitString'.
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The type of token, plus information needed to reconstruct its contents.
 data TokenType
@@ -556,7 +556,7 @@ data TokenType
   | TIdentifiers !TIdentifiers
   | TOperators   !TOperators
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The annotation names the editor offers as completions ("LSP.L4.Actions").
 -- Four of them: this is NOT the list of annotations the lexer knows, which is
