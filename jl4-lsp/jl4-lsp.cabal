@@ -187,7 +187,6 @@ test-suite jl4-lsp-test
     CosmosExprSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
-    ExportDocumentSpec
     ExportedDefaultsSpec
     FolderListingSpec
     HoverDisplaySpec

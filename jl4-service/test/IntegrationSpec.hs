@@ -20,7 +20,7 @@ import ControlPlane (DeploymentStatusResponse (..))
 import Logging (newLogger, newLoggerTo)
 import Options (Options (..))
 import Ledger.Store.Config (defaultLedgerStoreConfig)
-import Shared (encodeMetadataCache, presumptionSchema, sanitizePropertyName)
+import Shared (encodeMetadataCache, presumptionKey, presumptionSchema, sanitizePropertyName)
 import Types
 import WebMCPPage (mkOriginTrialToken)
 import L4.FunctionSchema (Parameter (..), Parameters (..))
