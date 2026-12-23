@@ -42,8 +42,13 @@
 -- first trace's buy is passed over too, and both end with one @COMMIT@ and
 -- @WITHIN 9@. The pair still pins that an imported rule gives what the same
 -- rule in the file gives, but a copy left over from the other trace would be
--- re-read at the other version, so it no longer tells the two apart: a witness
--- that does needs two traces whose ledgers differ at one version (owed).
+-- re-read at the other version, so it no longer tells the two apart: the
+-- witnesses that do are the @two-ledgers@ files, two traces whose ledgers differ
+-- at one version, in the shapes the guard was written for (legalese/l4-ide#1262):
+-- one import away (@two-ledgers.l4@, which records what it read, and
+-- @two-ledgers-guard.l4@, which acts on it), two imports away
+-- (@two-ledgers-hop.l4@), and an imported rule with an input
+-- (@two-ledgers-fn.l4@), each under @l4 run@ and @l4 lts@.
 module CliTest.RunImported (spec, fixtures) where
 
 import Control.Monad (forM_)
@@ -68,7 +73,7 @@ fixtures :: [FilePath]
 fixtures =
   [ dir </> f
   | f <-
-      [ "taken.l4", "two-traces.l4", "two-traces-local.l4", "skip-alone.l4", "eval-first.l4"
+      [ "taken.l4", "two-traces.l4", "two-traces-local.l4", "two-ledgers.l4", "two-ledgers-local.l4", "two-ledgers-guard.l4", "two-ledgers-guard-local.l4", "two-ledgers-hop.l4", "two-ledgers-fn.l4", "skip-alone.l4", "eval-first.l4"
       , "hop-b.l4", "hop-via.l4", "hop-both.l4", "fn-lib.l4", "fn.l4"
       , "own-eval-b.l4", "own-eval.l4", "own-eval-self-b.l4", "own-eval-self.l4"
       , "trace-alone.l4", "trace-after-skip.l4"
@@ -149,6 +154,17 @@ succeeded (Output code out err) = do
     ExitFailure n -> expectationFailure ("exited " <> show n <> "\n--- stdout ---\n" <> out <> "\n--- stderr ---\n" <> err)
   pure out
 
+-- | What each evaluation of an @l4 run@ recorded as @seen@ in its official
+-- record, in order (the value after @COMMIT `seen` IS@).
+seenValues :: String -> [String]
+seenValues out =
+  [ takeWhile (/= ' ') (drop (length prefix) l)
+  | block <- evaluations out
+  , l <- take 1 [ l | l <- block, prefix `isPrefixOf` l ]
+  ]
+  where
+    prefix = "  COMMIT `seen` IS "
+
 firstTracePassesBuyOver, secondTracePassesBuyOver :: String
 firstTracePassesBuyOver = "WITHIN 9, 1 COMMIT"
 secondTracePassesBuyOver = "WITHIN 9, 1 COMMIT"
@@ -193,6 +209,30 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
       it ("l4 run, " <> describeClock clock <> ": the second trace passes the buy over, as it does alone") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "two-traces.l4"]
         summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
+
+    -- legalese/l4-ide#1262: two traces whose ledgers hold different things at
+    -- one version. A copy of `taken now` left over from the first trace would
+    -- be served to the second, as the ledger's version is 1 in both.
+    forM_ clocks \ clock -> do
+      it ("l4 run, " <> describeClock clock <> ": two traces that commit `taken` as TRUE and as FALSE each read `taken now` at their own ledger") $ do
+        out <- succeeded =<< runAt bin clock ["run", dir </> "two-ledgers.l4"]
+        seenValues out `shouldBe` ["TRUE", "FALSE"]
+      it ("guard: l4 run, " <> describeClock clock <> ": the same two traces with the rules written in the file give the same") $ do
+        out <- succeeded =<< runAt bin clock ["run", dir </> "two-ledgers-local.l4"]
+        seenValues out `shouldBe` ["TRUE", "FALSE"]
+
+    -- the same pair of traces in the other shapes, acting on what it reads: the
+    -- first trace's `buy` is made (FULFILLED), the second's is passed over
+    -- (WITHIN 9 left, and the one duty `l4 lts` lists as due by 11)
+    forM_ [ ("one hop", "two-ledgers-guard.l4"), ("two hops", "two-ledgers-hop.l4"), ("an imported rule with an input", "two-ledgers-fn.l4")
+          , ("the rules in the file (the control)", "two-ledgers-guard-local.l4") ] \ (shape, file) ->
+      forM_ clocks \ clock -> do
+        it ("l4 run, " <> describeClock clock <> ": " <> shape <> ", two traces that commit `taken` as TRUE and as FALSE: the first buy is made, the second passed over (" <> file <> ")") $ do
+          out <- succeeded =<< runAt bin clock ["run", dir </> file]
+          summaries out `shouldBe` ["FULFILLED", "WITHIN 9, 1 COMMIT"]
+        it ("l4 lts, " <> describeClock clock <> ": " <> shape <> ", only the second trace still owes the buy (" <> file <> ")") $ do
+          out <- succeeded =<< runAt bin clock ["lts", dir </> file]
+          dueBy out `shouldBe` ["due by 11 (9 from now)"]
 
     forM_ clocks \ clock -> do
       -- the issue's control: the rules written in the file
