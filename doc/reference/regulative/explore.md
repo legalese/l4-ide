@@ -696,18 +696,24 @@ Waiting is NAME's own choice, so a party can always let a deadline pass.
 
 With no `--goal`, `--by` means `unblamed`, and the output says "(assumed, not ruled)".
 
-When NAME's win is that someone else is in breach, the output says so:
+When the others can end the contract in a breach that is not NAME's, and NAME is still unblamed, the output says so:
 
 ```text
 By Lessor, goal: unblamed (assumed, not ruled):
   UNILATERAL: Lessor can make sure of it, whatever the others do, in the model
-  The win rests on another's breach: someone else is in breach where the route ends.
+  The win rests on another's breach in some of the others' plays: they can end this in a breach that is not Lessor's, and Lessor is unblamed all the same.
   The acts taken as Lessor's: PARTY Lessor DOES `pay fine`; PARTY Lessor DOES lock
 ```
 
+The line is printed when NAME can make sure it is unblamed and cannot make sure nobody is ever in breach: whatever NAME does, some play of the others ends in a breach, and it is not NAME's.
+It does not say that NAME's own route involves a breach: if the others do their part, nobody need be in breach at all.
+
 NAME's acts are found as `--fair` finds an actor: a party, an act's constructor, or the first words of a constructor's name.
+A name that is written in backticks in the file can be given with or without them.
 The output lists the acts it took, so a name that matches too much shows.
-A name that matches no act of a graph that has acts is refused, exit 1.
+A name that matches no act of a graph that is complete, and that no breach names, is refused, exit 1.
+A party with no act of its own, such as a guarantor who is only ever named in a breach, is not refused.
+A graph that was cut short may have left out every act of a real party, so there the name is not refused and the answer is `unknown`.
 
 ### When the graph is not finished
 
@@ -726,6 +732,8 @@ By Lessee, goal: the repair was made:
 That is the porch contract of `jl4/tests-cli/fixtures/explore-cure/porch.l4`, where the landlord switches a light on and off, with the run exiting 2 for the same untried ties.
 With `--chains`, which tries those ties, the graph is complete and the answer is UNILATERAL.
 A rent paid again and again for ever is `unknown` for `unblamed`, because nothing in the graph shows time passing.
+The same holds, more cautiously than it needs to, where an act of NAME's can be repeated with no deadline passing in between and NAME also needs that act once on the way into a loop that does have a deadline in it: the answer is `unknown`, and the exit status 5.
+A goal that is a decision of the module is `unknown` where the decision could not be worked out in some state (it divides by zero there, or reads a cell written to different ledgers in different states): those states are counted open and named.
 A contract after its last deadline, where a breach names nobody, is `unknown` too:
 
 ```text
@@ -739,7 +747,8 @@ By Buyer, goal: unblamed (assumed, not ruled):
 
 - It reads the graph the explorer drew, at the instants it tried. `--grid` tries more.
 - It treats everyone but NAME as one player who chooses against NAME. A contract whose other parties are known to cooperate is not modelled; that is what NEEDS COOPERATION says.
-- It does not print the route that wins. It says when the win rests on a breach, and does not show which.
+- It does not print the route that wins. It says when some plays of the others end in a breach that is not NAME's, and does not show which.
+- With `--dot` the graph is the output, so the answer is written to standard error, as the coverage line is. With `--json` it is under `by`, with `openStates` (how many states the answer could not read) and `graphComplete`.
 
 The exit status is the run's, as in the table above: 2 where something was left untried, 3 where a bound stopped the run.
 Status 5 is also given where the answer at the outset is `unknown` and nothing else is wrong.

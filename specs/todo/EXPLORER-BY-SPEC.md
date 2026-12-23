@@ -1,7 +1,7 @@
 # `l4 explore --by NAME`: what a party can bring about
 
 **Status:** written 2026-12-23, with the pull request that adds the flag; it is not on `unstable` until that merges.
-Checked against the code at the head of that pull request by function name and file, and against the tests it adds (26 examples in the CLI block `l4 explore --by says what a party can bring about`, 17 in `LtsCureSpec`).
+Checked against the code at the head of that pull request by function name and file, and against the tests it adds (34 examples in the CLI block `l4 explore --by says what a party can bring about`, 20 in `LtsCureSpec`).
 What is built is marked **built**, what is written down and not built is marked **not built**.
 The rulings in §2 are Meng's, relayed by GM (a Claude session) on 2026-12-22; the default goal (§2, "The default goal") is not one of them.
 
@@ -63,6 +63,8 @@ Then the next state is reached and the others move again.
 - **A goal to reach** is a least fixpoint.
   A state is won when every move of the others keeps to won states and NAME has a move into one.
   A whole circle of the others' moves is won when every way off it is won and NAME can still get to a win from every point on it: that is the circle rule, and it is why the others cannot stop NAME by going round for ever.
+  A state where the goal already holds ends the play, so it is no part of a circle: the others' moves out of it are not counted, and a state they can reach only through it is not one they can reach.
+  (A first version took whole components of the others' graph with goal states in them, and read UNILATERAL as NEEDS COOPERATION wherever a goal or an open state lay on the others' circle. A blind review found it, with the reference solver of the spec sharing the misreading.)
 - **A goal never to be in a bad state** is a greatest fixpoint, and needs no end to the contract.
 - **The three words**: UNILATERAL is won; NEEDS COOPERATION is not won but some course of events, of anyone's moves, reaches the goal; OUT OF REACH is neither.
 - **unknown** is a three-valued run.
@@ -70,7 +72,7 @@ Then the next state is reached and the others move again.
   For a goal never to be in a bad state the two runs also differ in whether a cycle of NAME's own acts that has no tick on it counts as a way to go on for ever: it does in the run that reads open states as good, and does not in the other, so a rent paid again and again, which shows no time passing, is not settled.
   A verdict that is provisional, and a decisive failure that names nobody, are each read both ways in the same manner, and the answers of all the readings must agree.
 
-`LtsCureSpec` has hand-built graphs for the cases the bench names (the porch light the others switch on and off for ever, the rent, open states, an open state that was drawn with moves) and 400 small games, drawn the same way each run, against a solver that finds the same sets by trying every subset of the states.
+`LtsCureSpec` has hand-built graphs for the cases the bench names (the porch light the others switch on and off for ever, the rent, open states, an open state that was drawn with moves, a circle that runs through the goal) and 1500 small games, drawn the same way each run, against a reference that does not share its method: for a goal to reach, the nested fixpoint that the rules state outright (the party wins when the goal is reached or when it moves only finitely often), with no components and no circle rule in it; for a goal never to be in a bad state, the greatest set that keeps itself in, found by trying every subset of the states.
 That agreement shows the fixpoints compute the closure they are meant to; the semantics are checked by §5.
 
 ## 4. Open states
@@ -83,6 +85,7 @@ A state is open if any of these holds:
 - an untried note of the coverage line places it (`unAt` on `UntriedNote`), or a note that cannot be placed leaves every state open (`openStates`);
 - the explorer left it unexpanded at the depth bound, or kept a successor of it out at the state bound, or did not take a tick of it past the clock bound, or refused an act there (`gOpenAt`);
 - it names a norm that the explorer cannot draw (`snUnread`, legalese/l4-ide#1225);
+- a goal that is a decision of the module could not be worked out in it (the checker's label for it is not TRUE or FALSE), which is neither read as false nor guessed;
 - it has no move and is not terminal.
 
 UNILATERAL survives an open state only if NAME's winning route avoids every open state, and OUT OF REACH never survives an open state that can still be reached.
@@ -121,13 +124,20 @@ The CLI block takes each case the cards give an answer for, from the cards' own 
 
 - **The route is not printed.**
   C3 asked that the output say when the route leaves someone else in breach.
-  **built** as a line, "The win rests on another's breach", which says it holds where the win relies on the verdict, `unblamed` and not `fulfilled`; it does not show the route.
+  **built** as a line, "The win rests on another's breach in some of the others' plays", printed where NAME can make sure of the goal and cannot make sure nobody is ever in breach: whatever NAME does, some play of the others ends in a breach that is not NAME's.
+  It does not say that NAME's own route involves a breach (with independent duties, if the other party does its part nobody is in breach), and it does not show the route.
   Printing the route is **not built**.
 - **The cases not run.**
   The bench's `t6_skip` (a prohibition kept for 20 days, which a jump to its deadline would get wrong) and the other positions the cards name (the relay on days 1, 8 and 21) are **not run** here.
 - **A graph that is not complete** gives `unknown` wherever the untried part can change the answer, and the exit status stays the coverage's: 2 for untried or refused, 3 for a stop, 5 where only the answer at the outset is unknown.
-- **A name that is spelled like no act** of a graph that has acts is refused, exit 1, as a `--fair` name is.
-  Where a graph has no act at all (after the last deadline) the name is not refused and the answer is read there.
+- **A name that is spelled like no act** of a graph that has acts, that is complete, and that no breach names, is refused, exit 1, as a `--fair` name is.
+  A party that has no act of its own and is only named in a breach is not refused.
+  Where a graph has no act at all (after the last deadline), or was cut short, the name is not refused and the answer is read there.
+  A name that the file writes in backticks is matched with or without them, both as an actor and as the party a breach names.
+- **A cycle of NAME's own acts with no deadline passing on it** makes a goal never to be in a bad state `unknown`, as the rent is.
+  The reading that refuses the credit does it by dropping the act edges inside such a cycle, so it is more cautious than it needs to be where NAME needs one of those acts once on the way into a loop that has a deadline in it: the answer is then `unknown` and the run exits 5 though a finer reading would settle it.
+  Never a wrong definite answer.
+- **`--dot`** writes the answer to standard error, as it does the coverage line; `--json` writes it under `by`.
 - **The others are one player.**
   Every act that is not NAME's is the others', and they are taken to choose against NAME.
   A contract whose other parties are known to cooperate is not modelled; that is what NEEDS COOPERATION says.
