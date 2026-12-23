@@ -96,6 +96,7 @@ l4VerbTable =
   , ("install", NotResult "installs a companion tool")
   , ("nlg", NotResult "writes a module's directives as prose, from its type check")
   , ("verify", NotResult "reads the AND/OR shape of each BOOLEAN decision, and evaluates nothing")
+  , ("lsp", Listed "the methods of jl4-lsp")
   , ("coverage", NotRunHere "evaluates each decision at the inputs it finds, and shows the answer there; l4-cli-test's \"shows where a decision REFUSEs, with its reason, as an answer and not an error\" pins its refusal")
   ]
 
@@ -309,14 +310,14 @@ literals t = case T.breakOn "\"" t of
 
 lspMethods :: FilePath -> IO (Either T.Text [T.Text])
 lspMethods root = do
-  srcs <- hsSources [root </> "jl4-lsp" </> "app", root </> "jl4-lsp" </> "src"]
+  srcs <- hsSources [root </> "jl4-lsp" </> "server", root </> "jl4-lsp" </> "src"]
   pure (nonEmpty "SMethod_" (sort (nub (concatMap (occurrences "SMethod_" Char.isAlphaNum) srcs))))
  where
   nonEmpty what xs = if null xs then Left ("no " <> what <> " found") else Right (map ("SMethod_" <>) xs)
 
 lspCustom :: FilePath -> IO (Either T.Text [T.Text])
 lspCustom root = do
-  srcs <- hsSources [root </> "jl4-lsp" </> "app", root </> "jl4-lsp" </> "src"]
+  srcs <- hsSources [root </> "jl4-lsp" </> "server", root </> "jl4-lsp" </> "src"]
   let items = sort (nub (concat [map (p <>) (occurrences ("\"" <> p) (/= '"') s) | s <- srcs, p <- ["l4/", "l4."]]))
   pure (if null items then Left "no custom method found" else Right items)
 
