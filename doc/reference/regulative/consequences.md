@@ -942,6 +942,9 @@ What this does **not** promise:
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
+  After two records of the same value, a `RECALL` made at a later event is answered and gives that value, unless one of the other cases here refuses it.
+  Two sides that would record different values at one event cannot get round the error by each reading the cell first and recording it only when it is empty, because that read and that record are made at one event, which is the second case above.
+  Record the value on one side only, or make the two sides record the same value.
   An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
   A read made there before the settle, of a cell that the settle changes, passes only if it is dated before the `ROR` that settles started.
   A `RAND` is run in step under `#EVALTRACE`, in the REPL and in a decision-service request for a full trace too, so they give the answers `l4 run` gives; the trace then shows the `RAND`'s stream and its value but not its sides' own steps, and a part of an event that only the sides looked at prints as `(...)`.

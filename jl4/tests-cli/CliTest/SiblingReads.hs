@@ -27,7 +27,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
@@ -40,11 +40,13 @@ traced = dir </> "traced.l4"
 twoValues = dir </> "two-values.l4"
 lateRecord = dir </> "late-record.l4"
 lateRecordSwapped = dir </> "late-record-swapped.l4"
+equalValuesRead = dir </> "equal-values-read.l4"
+readFirstWriteIfEmpty = dir </> "read-first-write-if-empty.l4"
 -- the single-party original, which has no RAND and must not change
 dinnerOne = ".." </> "doc" </> "reference" </> "regulative" </> "explore-example.l4"
 
 fixtures :: [FilePath]
-fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped]
+fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty]
 
 property :: [String]
 property = ["--until", "100", "--always", "every dinner was accepted while open"]
@@ -150,6 +152,17 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     (scode, sserr) `shouldBe` (ExitSuccess, sserr)
     officialRecord ssout `shouldBe` ["COMMIT `x` IS 1", "COMMIT `x` IS 2"]
 
+  it "l4 run answers a RECALL made after two clauses recorded the same value of one cell at one event, exit 0 (legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", equalValuesRead]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    resultLines sout `shouldBe` ["  FULFILLED", "  FULFILLED", "  FULFILLED"]
+
+  it "l4 run refuses, exit 1, two sides that each read a cell and record it only when it is empty: that is no way round the error for two values (legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", readFirstWriteIfEmpty]
+    code `shouldBe` ExitFailure 1
+    (sout <> serr) `shouldSatisfy` ("read each other's records" `isInfixOf`)
+
   it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
     Output code sout serr <- runL4 bin ["run", rorInStep]
     (code, serr) `shouldBe` (ExitSuccess, serr)
@@ -159,3 +172,5 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     (csout <> cserr) `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
   where
     for_' xs f = mapM_ f xs
+    -- the line after each "Result:" heading
+    resultLines out = [ l | (prev, l) <- zip ("" : lines out) (lines out), prev == "Result:" ]
