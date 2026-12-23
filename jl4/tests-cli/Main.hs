@@ -10232,6 +10232,11 @@ spec bin = do
       ["--contract", "lease", "--by", "the tenant"] "NEEDS COOPERATION" False
     row "the same with the backticks in the name given to --by" "backticked-party.l4"
       ["--contract", "lease", "--by", "`the tenant`"] "NEEDS COOPERATION" False
+    -- parties built by one constructor are one party to --by Person, and --by 'Person OF Ann' names one of them
+    row "Ann and Bob built by one constructor are one party to --by Person, so Bob's choice is the party's" "constructor-parties.l4"
+      ["--contract", "deal", "--by", "Person"] "UNILATERAL" False
+    row "--by 'Person OF Ann' takes Ann alone: Bob can declare her in default whatever she does" "constructor-parties.l4"
+      ["--contract", "deal", "--by", "Person OF Ann"] "NEEDS COOPERATION" False
     -- a party with no act of its own is still a party
     row "a guarantor with no act of its own cannot stop the call, so needs the lender" "guarantor.l4"
       ["--contract", "guarantee", "--by", "Guarantor"] "NEEDS COOPERATION" False
