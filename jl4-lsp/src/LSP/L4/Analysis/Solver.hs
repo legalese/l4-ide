@@ -70,10 +70,15 @@ kindEnv = \case
 -- so a counterexample whose two fields hold equal records was unknown. On
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> Maybe Int -> [String]
-kindArgs k limit = case k of
-  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ]
-  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+--
+-- Each is also given two seconds more than the time limit kept by 'runBounded',
+-- which so decides nothing while this program is there to keep it. When the
+-- program ends while a solver works (the editor is closed, say), nothing here
+-- stops the solver, and it then stops itself (legalese/l4-ide#1275).
+kindArgs :: SolverKind -> Maybe Int -> Int -> [String]
+kindArgs k limit secs = case k of
+  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ] <> ["-T:" <> show (secs + 2)]
+  Cvc5 -> ["--lang=smt2", "--dag-thresh=0", "--tlimit=" <> show ((secs + 2) * 1000)]
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
 -- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
@@ -206,7 +211,7 @@ openSolver k exe = memoryLimit k >>= \case
         , solverRun = \secs script -> do
             -- the time limit is the driver's, not a solver option: the script
             -- stays portable, and killing the process is solver-agnostic
-            res <- try (runBounded secs exe (kindArgs k limit) (Text.unpack script))
+            res <- try (runBounded secs exe (kindArgs k limit secs) (Text.unpack script))
             pure case res of
               Right Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
               Left (e :: IOException) -> Left ("the solver failed: " <> Text.pack (show e))
