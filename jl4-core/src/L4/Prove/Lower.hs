@@ -72,7 +72,7 @@
 -- as written if it does not.
 -- A REFUSE of a sort this module reads (the library's @YMD@ has one, for a DATE, and so
 -- can a rule of the user's) is a point where the question is not defined, and a solver's
--- model there is reported @unknown@, and not @refuted@ ('L4.Cli.Prove'): see "Refusals"
+-- model there is reported @unknown@, and not @refuted@ ("L4.Prove.Engine"): see "Refusals"
 -- below.
 -- @l4 prove@ reads a DATE and a day number. The lowering that @l4 coverage@ and the Catala
 -- witness gate share ('lowerAtoms') is asked what it may read ('AtomDates'): @l4 coverage@ reads a
@@ -1670,7 +1670,7 @@ refusedAtom = "|l4.refused|"
 -- | A REFUSE. It is a point where the question is not decided, so it is not
 -- defined: whatever reads it, where L4 would evaluate it, raises a refusal, which
 -- is said as a division by zero is said (@def@ is false), reported differently
--- ('L4.Cli.Prove': a raise is refuted, a refusal is unknown) and given its
+-- ("L4.Prove.Engine": a raise is refuted, a refusal is unknown) and given its
 -- value only by the position that learns its sort ('asSort'). Its value is never
 -- observable, because the script asks for @defined AND goal@. Like every term of the
 -- sort 'PRefused', its value is exactly 'refusedAtom', and what is built from two of
@@ -2507,7 +2507,7 @@ lowerApp env cx r args
   -- is floored. The evaluator itself stops, for a month of about 500,000 (measured
   -- 2026-12-22: a value at 498,750, a stack overflow at 499,999), at its recursion
   -- depth, where this has a value; the replay counts that as a limit and not as a
-  -- raise ('L4.Cli.Prove', isDepthStop).
+  -- raise ("L4.Prove.Engine", isDepthStop).
   libraryDate a b c = do
     useDates
     modify \st -> st { lsDays = True }
@@ -2930,7 +2930,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
   -- each has a smallest value of 1,572,863 parts, which the evaluator took four
   -- seconds and a gigabyte and a half to compare with itself (measured before
   -- the limit existed). A type left with no value at all makes the proof
-  -- unknown (see "L4.Cli.Prove"), never proved.
+  -- unknown (see "L4.Prove.Engine"), never proved.
   --
   -- The values of a sort come as a sequence, made once for each sort and depth
   -- however many records hold it: the inner choice of a choice of choices is the

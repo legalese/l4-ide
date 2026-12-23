@@ -2,7 +2,7 @@
 --
 -- A proof (the solver's @unsat@) is only as good as the encoding it is about,
 -- so the evaluator, which does the sums itself, is asked at a few values and
--- must say TRUE at each (see "L4.Cli.Prove").
+-- must say TRUE at each (see "L4.Prove.Engine").
 -- There are few of them (64 for the inputs of an assertion), so what they hold
 -- is what a wrong encoding is found by, and this module is where that is
 -- decided, once, for every level: the values of a number, the values of a choice,
