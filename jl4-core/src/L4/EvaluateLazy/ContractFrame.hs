@@ -195,6 +195,17 @@ data PeriodLastDay = PeriodLastDay
 -- @Right (Just _)@ is EARLY: a nullity, reported (R-X6, @Contract10@).
 type MaybeOpened = Either (Maybe (Opening Resolved)) (Maybe WHNF)
 
+-- | The edges of an obligation's window that are dates, once an event has
+-- measured them: the instants themselves. What is left waiting holds the time
+-- left and no longer the date, and a duty reused as the next step of another
+-- contract keeps a date, where a number of days begins again
+-- ('L4.EvaluateLazy.Machine.rearmed', legalese/l4-ide#1279).
+data Fixed = MkFixed
+  { fixedDue  :: Maybe Rational
+  , fixedOpen :: Maybe Rational
+  }
+  deriving stock Show
+
 data ScrutinizeEvents = ScrutinizeEvents
   { party :: MaybeEvaluated, act :: RAction Resolved, opens :: MaybeOpened, due :: MaybeEvaluated' (Maybe (Deadline Resolved)), followup :: RExpr, lest :: Maybe RExpr
   , time :: Reference
@@ -204,6 +215,7 @@ data ScrutinizeEvents = ScrutinizeEvents
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -256,6 +268,7 @@ data ScrutinizeEvent = ScrutinizeEvent
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -271,6 +284,7 @@ data CurrentTimeWHNF = CurrentTimeWHNF
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -286,6 +300,7 @@ data ScrutinizeDue = ScrutinizeDue
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -302,6 +317,7 @@ data ScrutinizeAnchor = ScrutinizeAnchor
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , duration :: RExpr        -- ^ the @d@ of @WITHIN d OF …@, evaluated once the anchor is known
   , norm :: NormKey  -- ^ the step log's key for this obligation (P2b); lazy, and never forced when the log is off
@@ -322,6 +338,7 @@ data ScrutinizeOpeningAnchor = ScrutinizeOpeningAnchor
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , offset :: RExpr          -- ^ the @d@ of @AFTER d OF …@, evaluated once the anchor is known
   }
@@ -338,6 +355,7 @@ data ScrutinizeOpening = ScrutinizeOpening
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , openAnchorT :: Maybe Rational
     -- ^ the opening's anchor on the trace's clock, when the @AFTER@ names
@@ -356,6 +374,7 @@ data CheckTiming = CheckTiming
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   , origin :: Maybe Rational
@@ -394,6 +413,7 @@ data PartyWHNF = PartyWHNF
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -409,6 +429,7 @@ data PartyEqual = PartyEqual
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -424,6 +445,7 @@ data ScrutinizeParty = ScrutinizeParty
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -439,6 +461,7 @@ data ScrutinizeEnvironment = ScrutinizeEnvironment
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -454,6 +477,7 @@ data ScrutinizeActions = ScrutinizeActions
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   }
   deriving stock Show
@@ -468,6 +492,7 @@ data ActionDoesn'tmatch = ActionDoesn'tmatch
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }

@@ -695,7 +695,10 @@ Meng's answer, verbatim: "I'll take your recommendation on the deadline clock."
 The recommendation: a deadline is a date and does not move, with one exception, a leftover duty that is deliberately reused as the next step of another contract, whose clock starts when that step is reached.
 _Built with it:_ `ResumeDuty` in `jl4-core/src/L4/EvaluateLazy/Machine.hs` counts from the clock the earlier call left the duty at, and `rearmed` makes the exception at every `HENCE` and `LEST`, that of a `RECORD` or `COMMIT` included (assumed, not ruled); `jl4/examples/ok/rand-final/later-start.l4` has the example, both sides of the exception and an earlier start.
 _Not part of the ruling:_ a second call that starts earlier than the first one ended is refused with an error, because the events up to that point have been taken (assumed, not ruled).
-_Nor:_ a deadline written as a date (`BEFORE`) moves with the duty when a leftover that has seen an event is reused as a next step, because the residual holds the days left and not the date; that was so before.
+_Nor:_ a deadline written as a date stays that date when a leftover duty is reused as a next step, and only a number of days begins again there (legalese/l4-ide#1279; assumed, not ruled, GM, 24 December 2026).
+An edge counts as a date when it is one (`BEFORE`, an `AFTER` with a date), when it is anchored to an instant (`WITHIN 10 OF closing`), and when it is a bare `WITHIN` beside an opening that is one.
+An anchor in the life of an obligation (`OF THE ARMING`) is not.
+`Fixed` in `jl4-core/src/L4/EvaluateLazy/ContractFrame.hs` carries the instants, and `jl4/examples/ok/rand-final/reused-date.l4` has the cases.
 
 ### 6.2 What is built, ruling by ruling (2026-11-22, `unstable` @ `a12991789`)
 
