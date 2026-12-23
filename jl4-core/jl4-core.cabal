@@ -422,5 +422,4 @@ test-suite jl4-core-test
     QuickCheck,
     text,
     time,
-    tree-diff,
     vector
