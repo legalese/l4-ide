@@ -827,13 +827,21 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
             , "`left on 10 June` MEANS EVALTRACE duty (DATE_SERIAL (DATE_FROM_DMY 1 6 2026)) (LIST (WAITUNTIL (DATE_SERIAL (DATE_FROM_DMY 10 6 2026))))"
             , "#TRACE `left at 10` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 21 6 2026)"
             , "#TRACE `left on 10 June` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 1 7 2026)"
-            , "#TRACE `left on 10 June` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 2 7 2026)" ]
+            , "#TRACE `left on 10 June` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 2 7 2026)"
+            -- a run in plain numbers that a guard of a dated trace makes is
+            -- one from end to end: P acts at 30, on the last day
+            , "GIVEN k IS A DEONTIC Actor Action"
+            , "GIVETH A BOOLEAN"
+            , "`is done` k MEANS", "  CONSIDER k", "    WHEN FULFILLED THEN TRUE", "    OTHERWISE FALSE"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`if done` MEANS PARTY P MUST x PROVIDED (`is done` (EVALTRACE `left at 10` 12 (LIST (EVENT P x 30)))) WITHIN 50"
+            , "#TRACE `if done` AT (DATE_FROM_DMY 1 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 2 6 2026)" ]
       results <- runRaw src
       [ case res.result of
           Reduction (ReducedErrored e) -> "counted in plain numbers" `Text.isInfixOf` Text.unlines (prettyEvalException e)
           _ -> False
-        | res <- results ] `shouldBe` [True, False, False]
-      [ v == Fulfilled | v <- drop 1 (map verdictOf results) ] `shouldBe` [True, False]
+        | res <- results ] `shouldBe` [True, False, False, False]
+      [ v == Fulfilled | v <- drop 1 (map verdictOf results) ] `shouldBe` [True, False, True]
     it "but a call cannot start before the one it goes on from ended, and what a duty has left counts from where another rule reaches it (legalese/l4-ide#1273)" do
       let src = Text.unlines $
             [ "DECLARE Actor IS ONE OF P, Q, R"

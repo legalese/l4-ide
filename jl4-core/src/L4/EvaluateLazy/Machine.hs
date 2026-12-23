@@ -1539,15 +1539,16 @@ startsBefore _ _                                 = False
 -- when, is what they made it. The ruling on a later start
 -- (legalese/l4-ide#1273) does not speak of this one (assumed, not ruled).
 --
--- Nor can a dated trace go on from a call that counted in plain numbers: its
--- deadlines would be dates in the first years of the calendar. The machine
--- cannot tell such a number from a day's, so it refuses a clock before
--- about the year 1000, which no contract stands at.
+-- Nor can a call that starts at a date go on from one that counted in plain
+-- numbers: its deadlines would be dates in the first years of the calendar. The
+-- machine cannot tell such a number from a day's, so on a dated trace it
+-- refuses a clock before about the year 1000 for a start after it. Both can be
+-- before it, in a run in plain numbers that a guard of the trace makes.
 checkResumption :: WHNF -> WHNF -> Eval ()
 checkResumption start ended = do
   traceClock <- asks (.traceClock)
-  case ended of
-    ValNumber n | traceClock == DatedClock, n < 365000 -> userException $ UserError $ Text.unwords
+  case (start, ended) of
+    (ValNumber t, ValNumber n) | traceClock == DatedClock, t >= 365000, n < 365000 -> userException $ UserError $ Text.unwords
       [ "This contract goes on from an earlier call that counted in plain numbers and ended at " <> prettyRatio n <> ", and this trace counts in dates."
       , "Write the dates of the earlier call with DATE_SERIAL." ]
     _ -> pure ()
@@ -5558,7 +5559,9 @@ backwardContractFrame val = \ case
     case val of
       ValBreached _ -> for_ mlifecycle (setBreachOrigin . (.origin))
       _             -> pure ()
-    mark <- allocateValue ValNil
+    -- the mark takes no address from the evaluation's supply, which printed
+    -- output shows ('instantCarrier')
+    mark <- maybe (instantCarrier ValNil) (pure . (.armed)) mlifecycle
     continueBackward (rebindLifecycle kind mark mlifecycle val)
   -- SEESAW: the hand-off clock a declared breach takes ('StampBreach'). It
   -- is observed at that clock too, unless the stream it was handed starts

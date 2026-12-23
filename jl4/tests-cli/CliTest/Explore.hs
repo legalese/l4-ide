@@ -686,7 +686,7 @@ spec bin = describe "l4 explore" $ do
     describe "resumed-late.l4: a contract resumed later than it was left" $ do
       let late = breached </> "resumed-late.l4"
       it "explore counts each duty from where it was left, so it finds the act that can only be done before the day it once took for the deadline" $ do
-        for_ ["left", "unread", "beside"] $ \ contract -> do
+        for_ ["left", "unread", "beside", "named"] $ \ contract -> do
           Output code sout _ <- runL4 bin ["explore", late, "--contract", contract, "--at", "4", "--always", "never cured"]
           (contract, code) `shouldBe` (contract, ExitFailure 4)
           sout `shouldSatisfy` ("always `never cured`: violated" `isInfixOf`)
@@ -701,9 +701,13 @@ spec bin = describe "l4 explore" $ do
           , "- P MUST x — due by 10 (6 from now; the window opens at 6)"
           , "- P MUST x — due by 5 (1 from now)"
           , "- Q MUST y — due by 13 (9 from now)"
-          , "- P MUST x — due by 5 (4 ago)" ]
+          , "- P MUST x — due by 5 (4 ago)"
+          , "- P MUST x — due by 6 (AFTER one OF 1 WITHIN 4)" ]
+        -- nothing can happen before the start: the event that shows a miss at 5
+        -- comes at 9, when R's day to cure is over too
+        [ dropWhile (== ' ') l | l <- lines listed, "the clock reaches" `isInfixOf` l, "by 5" `isInfixOf` l, "9" `isInfixOf` l ] `shouldSatisfy` any ("R is in breach" `isInfixOf`)
         Output _ ran _ <- runL4 bin ["run", late]
-        [ dropWhile (== ' ') l | l <- lines ran, "NOTE: the clock stands at" `isInfixOf` l ] `shouldBe` replicate 4 "NOTE: the clock stands at 2"
+        [ dropWhile (== ' ') l | l <- lines ran, "NOTE: the clock stands at" `isInfixOf` l ] `shouldBe` (replicate 4 "NOTE: the clock stands at 2" <> ["NOTE: the clock stands at 1"])
 
     -- legalese/l4-ide#1260: what an earlier call returned can hold more than it says
     describe "earlier-call.l4: the answer of an earlier call, explored" $ do

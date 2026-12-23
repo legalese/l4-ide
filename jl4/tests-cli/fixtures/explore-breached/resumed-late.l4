@@ -26,6 +26,20 @@ window MEANS EVALTRACE (PARTY P MUST x AFTER 6 WITHIN 4) 0 (LIST (WAITUNTIL 2))
 GIVETH A DEONTIC Who Act
 beside MEANS left RAND (PARTY Q MUST y WITHIN 9)
 
+-- Q has acted at 1, which works `one` out. P's window is from 2 to 6, and R
+-- can cure by 7: the window counts from 1 and not from the start of the trace,
+-- although it is written as a name
+`one` MEANS 1
+GIVETH A DEONTIC Who Act
+named MEANS
+    EVALTRACE
+      ( PARTY Q MUST y WITHIN `one`
+        HENCE PARTY P MUST x AFTER `one` WITHIN 4
+              LEST PARTY R MUST z WITHIN 1
+                   HENCE COMMIT `cured` IS TRUE HENCE FULFILLED )
+      0
+      (LIST (EVENT Q y 1))
+
 GIVEN `cured` IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
 `never cured` MEANS `cured` EQUALS NOTHING
@@ -39,6 +53,8 @@ GIVETH A BOOLEAN
 #TRACE beside AT 4 WITH
 
 #TRACE left AT 9 WITH
+
+#TRACE named AT 4 WITH
 
 #TRACE left AT 4 WITH
     WAITUNTIL 6

@@ -145,7 +145,7 @@ import qualified Optics
 import Language.LSP.Protocol.Types (uriToFilePath)
 import System.FilePath (takeBaseName, takeFileName)
 
-import L4.Annotation (emptyAnno, rangeOf)
+import L4.Annotation (emptyAnno, getAnno, rangeOf)
 import L4.Discharge (Binder (..), implicitSupplySites, sectionBinders)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
@@ -768,8 +768,11 @@ position rig tr = traverse atItsOwnClock . positionFrom rig tr [] =<< replay rig
 -- two, and can be less than nothing; and a @WITHIN@ or an @AFTER@ that no event
 -- has measured yet is said to count from that instant (@WITHIN 5 OF 2@).
 --
--- An @AFTER@ that is not a number written out is left as it was, and so is a
--- @WITHIN@ beside it: neither is known here ('openingOf', 'deadlineOf').
+-- An @AFTER@ written as a name or an expression is said to count from that
+-- instant too, whether or not anything has worked it out yet: it is not known
+-- here until something has, and is then counted from the right place
+-- ('openingOf', 'deadlineOf'). Only an @AFTER@ that is a date is left alone,
+-- because it counts from nothing.
 atItsOwnClock :: Position -> IO Position
 atItsOwnClock pos = case pos.posResidual of
   Just v | any stands (liveObligations v) -> do
@@ -796,7 +799,7 @@ atItsOwnClock pos = case pos.posResidual of
     from at opens due =
       ( case opens of
           Right (Just (ValNumber o)) -> Right (if o > gap then Just (ValNumber (o - gap)) else Nothing)
-          Left (Just (MkOpening ann o@(Lit _ (NumericLit _ _)) Nothing)) -> Left (Just (MkOpening ann o (Just instant)))
+          Left (Just (MkOpening ann o Nothing)) | not (isDate o) -> Left (Just (MkOpening ann o (Just instant)))
           _ -> opens
       , case (due, opens) of
           -- what is left counts from the opening while the window is closed
@@ -808,6 +811,9 @@ atItsOwnClock pos = case pos.posResidual of
           _ -> due )
       where
         gap = pos.posClock - at
+        isDate e = case view annInfo (getAnno e) of
+          Just (TypeInfo (TyApp _ n []) _) -> getUnique n == TypeCheck.dateUnique
+          _ -> False
         instant = AnchorAt emptyAnno (Lit emptyAnno (NumericLit emptyAnno at))
 
 -- | The position a replay of the trace, with these events appended, stands
@@ -1041,7 +1047,9 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         ticks =
           [ MkCandidate
               { cdKind = TickPast d (reverse ns)
-              , cdHypothetical = Right (Tick (tickPast (Map.keys deadlines) d))
+              -- never earlier than the clock: a deadline the clock has
+              -- already passed is revealed by an event at the clock
+              , cdHypothetical = Right (Tick (max pos.posClock (tickPast (Map.keys deadlines) d)))
               , cdShape = Nothing
               , cdBound = Nothing
               , cdObligation = Nothing }
