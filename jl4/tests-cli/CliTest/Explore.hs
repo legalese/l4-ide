@@ -102,9 +102,9 @@ fixtures =
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
-  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
+  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
-  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
+  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "section-party-in-place.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
 
 -- | The acceptance run of the fixtures' README: the clock bounded at
 -- closing, the cells the properties read kept.
@@ -1757,6 +1757,59 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitSuccess
       out `shouldSatisfy` ("the deal, explored from its outset at 0: 3 states, 4 transitions" `isInfixOf`)
       out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES pay" `isInfixOf`)
+
+    -- legalese/l4-ide#1255: a party written in place as a call on a section GIVEN that a WITH
+    -- supplies was worked out in the module, at the GIVEN's default, so the act it tried was
+    -- another party's, and the run's own was left out with "nothing untried" and exit 0
+    let inPlaceWhy = "the party reads `the payer`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and the act cannot be tried here"
+        libWhy = "a section GIVEN of section-party-supplied-lib.l4, which a WITH can supply only inside that file, so it is worked out only in a run and the act cannot be tried here"
+    forM_
+      [ ("the deal", "a party written in place as a call on a section GIVEN that a WITH supplies", inPlaceWhy)
+      , ("the deal through a rule", "a party that is a rule's call on a section GIVEN that a WITH supplies", inPlaceWhy)
+      ] \ (contract, what, why) ->
+      it ("explore-actions/section-party-in-place.l4: " <> contract <> ", " <> what <> ", is untried and not worked out at the default") $ do
+        Output code out _ <- runL4 bin ["explore", actions </> "section-party-in-place.l4", "--contract", contract]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: pay (" <> why <> ")") `isInfixOf`)
+        out `shouldSatisfy` ("0 acts passed over" `isInfixOf`)
+        out `shouldNotSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+        out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    it "explore-actions/section-party-in-place.l4: l4 lts at the position after the ask says the payment could not be tried, not that it is not the party's to do" $ do
+      Output code out _ <- runL4 bin ["lts", actions </> "section-party-in-place.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` (("other OF `the payer` does pay \8212 " <> inPlaceWhy) `isInfixOf`)
+      out `shouldNotSatisfy` ("it is not this party's to do" `isInfixOf`)
+    forM_
+      [ ("the forced deal", "where the contract has worked the GIVEN out", "PARTY other OF Bob DOES pay")
+      , ("the plain deal", "where the GIVEN has a default and no WITH names it", "PARTY other OF `the helper` DOES pay")
+      , ("the unsupplied deal", "a party that is a GIVEN with no default that no WITH names", "PARTY `the unnamed payer` DOES pay")
+      ] \ (contract, what, edge) ->
+      it ("explore-actions/section-party-in-place.l4: " <> contract <> ", " <> what <> ", is still tried") $ do
+        Output code out _ <- runL4 bin ["explore", actions </> "section-party-in-place.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (edge `isInfixOf`)
+    forM_
+      [ ("main through lib rule, at default", "PARTY `lib other payer` DOES pay")
+      , ("main in place, at default", "PARTY other OF `the lib payer` DOES pay")
+      ] \ (contract, edge) ->
+      it ("explore-imported/section-party-main.l4: " <> contract <> ", a party that reads an imported section GIVEN that nothing supplies, with a default, is tried at the default as the run takes it") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> "section-party-main.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (edge `isInfixOf`)
+    forM_
+      [ ("main via lib deal", "the imported contract that the import supplies with a WITH", "the party reads `the lib payer`, " <> libWhy)
+      , ("main in place", "an in-place party that reads the imported GIVEN, which a WITH in the import names in a rule this file never reaches", "the party reads `the lib payer`, " <> libWhy)
+      , ("main through lib rule", "a party that names an imported rule that reads the imported GIVEN, which a WITH in the import names", "the party reads `lib other payer`, which reads `the lib payer`, " <> libWhy)
+      ] \ (contract, what, why) ->
+      it ("explore-imported/section-party-supplied-main.l4: " <> contract <> ", " <> what <> ", is untried") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> "section-party-supplied-main.l4", "--contract", contract]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: pay (" <> why <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
   where
     liveness =
       [ "--eventually", "Alice has bought or stopped"
