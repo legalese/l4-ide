@@ -15,7 +15,8 @@ import qualified Base.Text as Text
 
 import L4.Annotation (HasSrcRange (..), emptyAnno)
 import L4.Lexer (LangTag (..))
-import L4.Parser.ResolveAnnotation (NlgWithSpan, NotReachChange (..), Warning (..), WithSpan (..))
+import L4.Parser.ArithGrouping (ArithTree (..))
+import L4.Parser.ResolveAnnotation (ArithLayoutChange (..), NlgWithSpan, NotReachChange (..), Warning (..), WithSpan (..))
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import qualified L4.Print as Print
@@ -50,6 +51,8 @@ annotationWarningCode = \ case
   -- decided by Claude 2026-12-17, pending Meng's review: the transition
   -- warning of SET-OPERATORS-SPEC §18.4 (R-NOT-2, Q3), one release only
   NotReachChanged {}                   -> "lint/not-reach-changed"
+  -- decided by Claude 2026-12-23, pending Meng's review (legalese/l4-ide#1234)
+  ArithLayoutChanged {}                -> "lint/arithmetic-layout-changed"
 
 annotationWarningMessage :: Warning -> Text
 annotationWarningMessage = \ case
@@ -146,6 +149,7 @@ annotationWarningMessage = \ case
   EndsBecauseAnnotationNoLocation _ ->
     "An @ends-because annotation has no source location. This might be an internal compiler error."
   NotReachChanged change -> notReachChangedMessage change.payload
+  ArithLayoutChanged change -> arithLayoutChangedMessage change.payload
  where
   tagOf :: NlgWithSpan -> Text
   tagOf nlg = maybe "" (\ (MkLangTag t) -> t) (nlgLangTag nlg.payload)
@@ -189,6 +193,7 @@ annotationWarningSpan = \ case
   EndsBecauseAnnotationSuperseded eb   -> Just eb.range
   EndsBecauseAnnotationNoLocation _    -> Nothing
   NotReachChanged change               -> Just change.range
+  ArithLayoutChanged change            -> Just change.range
 
 -- | The transition warning for a tight @NOT@ (SET-OPERATORS-SPEC §18.4,
 -- R-NOT-2, Q3): what the @NOT@ negates now, what it used to negate, and the
@@ -226,3 +231,82 @@ notReachChangedMessage change = Text.unlines
   short t =
     let flat = Text.unwords (Text.words t)
     in if Text.length flat > 72 then Text.take 71 flat <> "…" else flat
+
+-- | The warning for arithmetic over several lines (legalese/l4-ide#1234):
+-- the layout groups a run of @PLUS@, @MINUS@, @TIMES@, @DIVIDED BY@ and
+-- @MODULO@ otherwise than precedence would, as on one line, and the value can
+-- differ. Both groupings are printed, every group of operators but the whole in
+-- brackets, and what keeps each one.
+arithLayoutChangedMessage :: ArithLayoutChange -> Text
+arithLayoutChangedMessage change = Text.unlines
+  [ "This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line."
+  , "Grouped by precedence, they read"
+  , ""
+  , "  " <> shown change.onOneLine
+  , ""
+  , "and the layout groups them as"
+  , ""
+  , "  " <> shown change.byLayout
+  , ""
+  , "If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes."
+  ]
+ where
+  -- A long run is shown with each operand cut to 24 characters, so that the
+  -- grouping can still be read; past 400 characters in all, it is cut.
+  shown tree
+    | Text.length full <= 400 = full
+    | Text.length abbreviated <= 400 = abbreviated
+    | otherwise = Text.take 399 abbreviated <> "…"
+   where
+    full = render operandText tree
+    abbreviated = render (cut 24 . operandText) tree
+
+  cut n t = if Text.length t > n then Text.take (n - 1) t <> "…" else t
+
+  -- every group of operators in brackets but the whole, so that the grouping
+  -- can be read off the line
+  render operand = \ case
+    ArithOperand e -> operand e
+    ArithNode w l r -> inner operand l <> " " <> w <> " " <> inner operand r
+
+  inner operand = \ case
+    t@ArithNode {} -> "(" <> render operand t <> ")"
+    t -> render operand t
+
+  -- An operand of more than one word outside names and strings (an operator
+  -- expression, an IF, a call) is shown in brackets, so that it cannot be read
+  -- as part of this run; one that is in brackets already is not bracketed twice.
+  operandText e =
+    let flat = Text.unwords (Text.words (Print.prettyLayout e))
+    in if multiWord flat && not (wrapped flat) then "(" <> flat <> ")" else flat
+
+  multiWord :: Text -> Bool
+  multiWord = go Nothing . Text.unpack
+   where
+    go :: Maybe Char -> String -> Bool
+    go _ [] = False
+    go Nothing (c : cs)
+      | c == ' ' = True
+      | c == '`' || c == '"' = go (Just c) cs
+      | otherwise = go Nothing cs
+    go (Just q) (c : cs)
+      | c == q = go Nothing cs
+      | otherwise = go (Just q) cs
+
+  -- Is the whole text one bracketed group: does the bracket it opens with close
+  -- at its last character?
+  wrapped :: Text -> Bool
+  wrapped t = case Text.unpack t of
+    '(' : cs -> go (1 :: Int) Nothing cs
+    _ -> False
+   where
+    go :: Int -> Maybe Char -> String -> Bool
+    go _ _ [] = False
+    go depth Nothing (c : cs)
+      | c == '`' || c == '"' = go depth (Just c) cs
+      | c == '(' = go (depth + 1) Nothing cs
+      | c == ')' = if depth == 1 then null cs else go (depth - 1) Nothing cs
+      | otherwise = go depth Nothing cs
+    go depth (Just q) (c : cs)
+      | c == q = go depth Nothing cs
+      | otherwise = go depth (Just q) cs

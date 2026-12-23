@@ -48,7 +48,9 @@ From the tightest-binding to the loosest:
 - `NOT` takes a comparison, arithmetic or a function call but not a connective, as `not` does in Python: `NOT a AND b` means `(NOT a) AND b`, and `NOT n EQUALS 0` means `NOT (n EQUALS 0)`. Write `NOT (a AND b)` to negate a group. See [How far does NOT reach?](logical.md#how-far-does-not-reach).
 - A bare `UNLESS b`, with nothing before it, means `NOT b`, and keeps `UNLESS`'s own level: `UNLESS a AND b` means `NOT (a AND b)`. See [UNLESS](UNLESS.md).
 - Parentheses override precedence: `(2 + 3) * 4` is `20`.
-- When an expression spans several lines, an operator written further left than the lines above it applies to all of them together. See [Several lines](logical.md#several-lines).
+- When an expression spans several lines, an operator written further left than the lines above it applies to all of them together.
+  See [Several lines](logical.md#several-lines).
+  For a sum this can change the amount, and `l4 check` warns of it: see [A sum over several lines](arithmetic/README.md#a-sum-over-several-lines).
 
 **Example files:** [precedence-example.l4](precedence-example.l4), [associativity-example.l4](associativity-example.l4)
 

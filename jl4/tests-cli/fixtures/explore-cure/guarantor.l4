@@ -1,0 +1,14 @@
+IMPORT prelude
+
+-- The lender may call on the guarantee within 10, and the guarantor is then
+-- in breach. The guarantor has no act of its own: it cannot stop the call.
+DECLARE Party IS ONE OF Lender, Guarantor
+DECLARE Act IS ONE OF `call the guarantee`
+
+GIVETH A DEONTIC Party Act
+guarantee MEANS
+    PARTY Lender
+    MAY   `call the guarantee`
+    WITHIN 10
+    HENCE BREACH BY Guarantor
+    LEST  FULFILLED

@@ -1,0 +1,41 @@
+IMPORT prelude
+
+-- The tenant may repair within 10; the landlord may lock within 10, and a
+-- lock stops the repair. The goal cannot be worked out once the door is
+-- locked (it divides by zero there), so whether the tenant can be sure of it
+-- turns on states whose label is not known.
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF repair, lock
+DECLARE Access IS ONE OF locked
+DECLARE Repair IS ONE OF repaired
+
+GIVEN `access record` IS A LIST OF Access
+GIVETH A BOOLEAN
+`not locked` MEANS NOT (elem locked `access record`)
+
+GIVEN `repair record` IS A LIST OF Repair
+      `access record` IS A LIST OF Access
+GIVETH A BOOLEAN
+`the goal` MEANS
+    IF elem locked `access record`
+    THEN (1 DIVIDED BY 0) EQUALS 1
+    ELSE elem repaired `repair record`
+
+GIVETH A DEONTIC Party Act
+house MEANS `the repair` RAND `the lock`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Tenant
+    MAY   repair PROVIDED `not locked` (RECALL ALL OFFICIAL's `access record`)
+    WITHIN 10
+    HENCE COMMIT `repair record` IS repaired HENCE FULFILLED
+    LEST  FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the lock` MEANS
+    PARTY Landlord
+    MAY   lock
+    WITHIN 10
+    HENCE COMMIT `access record` IS locked HENCE FULFILLED
+    LEST  FULFILLED
