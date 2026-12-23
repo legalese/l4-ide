@@ -204,6 +204,20 @@ After the clock passes the tenant's deadline in `ROR`, the tenant's alternative 
 The lost alternative is listed under **Owed now**, marked `no longer available`, so that a reader sees that it was there and that the contract is not breached.
 Under `RAND` the same miss breaches the whole contract at once, and the list says so under **Standing**.
 
+### With three or more alternatives
+
+Two lost alternatives share one entry only when they are bracketed together.
+Without brackets, the last two rules count as bracketed together.
+Say the rent and the repairs are both late, and the inspection can still be done:
+
+| The rule                                      | Listed as `no longer available`          |
+| --------------------------------------------- | ---------------------------------------- |
+| `` `rent` ROR `repairs` ROR `inspection` ``   | the rent and the repairs, one entry each |
+| `` (`rent` ROR `repairs`) ROR `inspection` `` | one entry for the two together           |
+
+Either way the contract stands, and doing the inspection fulfils it.
+To see what is still open, read the duties that are owed rather than counting the lost ones.
+
 ## `--steps`: what the contract did with each event
 
 The list is the future.
@@ -240,6 +254,9 @@ The third line is the late-price clause that takes over, looking at the same wai
 An event that reveals a missed deadline is not used up by the obligation that missed it: the rule that follows is offered it, as [Deadlines and consequences](consequences.md#within) says, and here passes it over, because it is not the buyer's act.
 The fourth line is the late-price clause waiting for what comes next.
 
+If the contract names the same rule twice, with the same inputs or with none, the rule is run once.
+Its steps then appear once, even where **Owed now** lists the duty twice.
+
 ## `--json`
 
 `l4 lts --json FILE` prints the same answers as JSON, one object per trace, for a program to read.
@@ -265,6 +282,7 @@ Everywhere else an act is spelled as an event would write it, `"payment OF 100"`
 An act with no arguments reads the same in both.
 The party and the modal are spelled the same in both, so match on those and compare the act with that difference in mind.
 Each entry of `"owed"` has a `"kind"`: `owed` for an obligation, permission or prohibition in force, and `lapsed` for an alternative of an `ROR` that is lost while the contract stands.
+Two lost alternatives can share one `lapsed` entry, so do not count them; see [With three or more alternatives](#with-three-or-more-alternatives).
 A violated prohibition is a breach whose `"missed"` is the prohibition (`MUST NOT sublet`) and whose `"due"` is the stamp of the act; no key names the modal, so a program tells it from a missed duty by that text.
 `"clock"` is `null` when the clock is not known here.
 
@@ -348,8 +366,7 @@ In that case it lists each rule with the line it is defined on, because two sect
 
   Nothing is left that could meet the contract, so it is not in progress, and the list never says that the contract stands.
   A tick that leads to this position is listed under **What would put someone in breach**.
-  If one alternative of the `ROR` is still open, the lost alternatives are listed as `no longer available`, and the contract stands by the open one.
-  Lost alternatives that the evaluator has reduced to one breach are listed as that one breach: in a three-way `ROR` with a lost pair and a live alternative, the pair is one `no longer available` entry, not two.
+  If one alternative of the `ROR` is still open, the contract stands by it, and the lost ones are listed as `no longer available`; see [With three or more alternatives](#with-three-or-more-alternatives).
   An `RAND` that has such an `ROR` as one of its parts cannot be met either: the evaluator reduces it to a breach too, and the list offers no act or tick, because none would change it.
 
 - **Each candidate is a full run, and so is the position.**

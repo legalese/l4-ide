@@ -34,9 +34,16 @@
 -- missed deadline, so the step is 'WitnessedOnly', and the continuation logs
 -- its own steps for the same event. So an event can appear in the log more than
 -- once, once for the obligation whose expiry it revealed and once for each rule
--- it is offered to, and the log does not mark the later looks as repeats. A
--- sibling operand of an @RAND@ or @ROR@ reads the same events from the start,
--- and logs its own steps for it.
+-- it is offered to, and the log does not mark the later looks as repeats.
+--
+-- == What the operands of an @RAND@ or @ROR@ log
+--
+-- Each operand reads the same events from the start and logs its own steps for
+-- them, with one exception. An operand that is the same rule applied to the
+-- same arguments, clock and events as one the machine has already run is
+-- answered from a memo (NOTE [Applying RAND and ROR operands once] in
+-- "L4.EvaluateLazy.Machine"): it is not run again and logs nothing. So an
+-- obligation that the residual holds twice can be in the log once.
 module L4.EvaluateLazy.DeonticStep
   ( -- * The step
     DeonticStep (..)

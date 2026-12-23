@@ -815,8 +815,8 @@ tryCandidate rig tr pos cand = case cand.cdHypothetical of
 -- decided here.
 --
 -- Which step's reason: the one the candidate's own obligation logged. Under an
--- @RAND@\/@ROR@ every obligation scrutinises the same event and logs its own
--- pass-over, in the machine's order, so the first reason in the log is not
+-- @RAND@\/@ROR@ every obligation the machine runs scrutinises the same event and
+-- logs its own pass-over, in the machine's order, so the first reason in the log is not
 -- always the candidate's. The step is found by its key: the place the action
 -- is written and the entry into it ('NormRef'), which the candidate carries
 -- ('liveRefs'). The party's name does not tell obligations apart: one rule used

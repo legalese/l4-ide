@@ -709,7 +709,7 @@ resetContractMemo = do
 -- What it does not change: the result. An application answered from the memo
 -- returns the very value the first one did. What it does change: a trace
 -- (#EVALTRACE) shows that operand returning at once, without the steps the
--- first application took.
+-- first application took, and the deontic step log has no steps for it.
 memoKey :: WHNF -> [Reference] -> Eval [AppliedKey]
 memoKey (ValObligation env (Left party) act (Left due) followup lest) [time, events] = do
   memoR <- asks (.contractMemo)

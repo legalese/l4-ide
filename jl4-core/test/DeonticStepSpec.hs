@@ -34,6 +34,8 @@
 --      is Joined from the short-circuit;
 --  14. a recursive continuation: the same site entered twice, activations 1
 --      and 2;
+--  15. the same rule twice among the operands of an RAND and an ROR: it is run
+--      once, and its steps are logged once;
 --
 -- plus: the log-off path returns the same results as the log-on path, and a
 -- directive with no regulative content logs nothing.
@@ -388,6 +390,25 @@ spec = describe "the deontic step log" do
         , (2, Matched ToHence)
         , (3, Waiting)
         ]
+
+  describe "15. the same rule twice among the operands" do
+    it "logs its steps once, though its obligation stands twice" do
+      -- the second `a` is answered from the machine's memo and not run again
+      rs <- runLogged (module'
+        [ "a MEANS PARTY Alice MUST deliver WITHIN 10"
+        , ""
+        , "GIVETH DEONTIC Person Action"
+        , "b MEANS PARTY Bob MUST deliver WITHIN 10"
+        , ""
+        , "GIVETH DEONTIC Person Action"
+        , "d MEANS PARTY Bob MUST pay 5 WITHIN 10"
+        ]
+        [ "#TRACE ((a RAND b) ROR (a ROR d)) AT 0 WITH"
+        , "  WAITUNTIL 3"
+        ])
+      [ r.bearer | r <- map row (stepsOf 0 rs), r.outcome == Waiting ]
+        `shouldBe` [Just "Alice", Just "Bob", Just "Bob"]
+      map (Text.count "PARTY Alice" . prettyEvalDirectiveResult . fst) rs `shouldBe` [2]
 
   describe "the log is optional" do
     it "gives the same result with the log off as on" do
