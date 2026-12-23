@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-dropped-record-named.l4:47:1-50:40:
+  FULFILLED
+  Official record:
+    COMMIT `channel` IS "online"   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+ror-dropped-record-named.l4:52:1-55:40:
+  FULFILLED
+  Official record:
+    COMMIT `channel` IS "online"   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)

@@ -94,11 +94,12 @@
 -- * Silent: a read whose evaluation is deferred (a @RECALL@ inside a value
 --   that is stored unevaluated and forced later) is checked where it is
 --   forced, not where it is written; and a top-level rule with no inputs that
---   reads the ledger is forced once and its answer shared, so a second
---   operand that uses it makes no read of its own (outside compounds too: a
---   later use in the same chain gets the stale answer; smucclaw/l4-ide#1034,
---   which N12's option D, ruled 2026-10-26, answers by keying the read cache
---   on the ledger's version, not built).
+--   reads the ledger is given the answer it already has while nothing has been
+--   recorded since (the read cache is keyed on the ledger's version, N12's
+--   option D, legalese/l4-ide#1237), so a second operand that uses it then
+--   makes no read of its own, and nothing is lost: the answer is the one a
+--   read made now would give. After a record, the use is read again and
+--   checked as any other.
 -- * Over-refusal, by design (assumed, not ruled): @EVAL AS OF SYSTEM TIME@
 --   and @EVAL UNDER VALID TIME@ bounds are not applied, so a write such a
 --   bound would hide is still compared; a @RECALL ALL@ that sees two sibling

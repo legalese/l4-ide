@@ -1,0 +1,41 @@
+-- legalese/l4-ide#1237, NORM-LOG-SPEC N12 (option D, ruled 2026-10-26): a rule
+-- with no input that reads the record with RECALL is read again once the record
+-- has changed, as the same rule with an input that nothing uses always was.
+-- The Tenant keeps an animal on day 2, so on day 3 there is no right to a
+-- second visit, whether or not the rule that asks has an input.
+-- Before the fix the first trace printed FULFILLED (the second visit was taken)
+-- and the second left the second visit open.
+IMPORT prelude
+
+DECLARE Side IS ONE OF Landlord, Tenant
+DECLARE Act IS ONE OF `keep an animal`, `first visit`, `second visit`
+
+GIVETH A BOOLEAN
+`no animal so far` MEANS null (RECALL ALL OFFICIAL's `animal`)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`no animal so far, asked at` MEANS null (RECALL ALL OFFICIAL's `animal`)
+
+GIVETH A DEONTIC Side Act
+`the animal` MEANS PARTY Tenant DO `keep an animal` HENCE COMMIT `animal` IS "yes" HENCE FULFILLED
+
+GIVETH A DEONTIC Side Act
+`visits, no input` MEANS
+    PARTY Landlord MAY `first visit` PROVIDED `no animal so far`
+    HENCE PARTY Landlord MAY `second visit` PROVIDED `no animal so far`
+
+GIVETH A DEONTIC Side Act
+`visits, with an input` MEANS
+    PARTY Landlord MAY `first visit` PROVIDED `no animal so far, asked at` 1
+    HENCE PARTY Landlord MAY `second visit` PROVIDED `no animal so far, asked at` 2
+
+#TRACE `the animal` RAND `visits, no input` AT 0 WITH
+    PARTY Landlord DOES `first visit` AT 1
+    PARTY Tenant DOES `keep an animal` AT 2
+    PARTY Landlord DOES `second visit` AT 3
+
+#TRACE `the animal` RAND `visits, with an input` AT 0 WITH
+    PARTY Landlord DOES `first visit` AT 1
+    PARTY Tenant DOES `keep an animal` AT 2
+    PARTY Landlord DOES `second visit` AT 3

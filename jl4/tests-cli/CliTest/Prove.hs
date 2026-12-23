@@ -51,6 +51,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
+  rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
@@ -189,6 +190,9 @@ backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
+rebateBuggyFixture   = fixtureDir </> "prove" </> "rates-rebate-buggy.l4"
+rebateFixedFixture   = fixtureDir </> "prove" </> "rates-rebate-fixed.l4"
+rebateNoFloorFixture = fixtureDir </> "prove" </> "rates-rebate-no-floor.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -222,7 +226,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownspaced.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
-           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
+           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
+           , rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -286,6 +291,28 @@ isSha256 = \case
 -- | An exact fraction as @--json@ writes a number.
 fraction :: Integer -> Integer -> Aeson.Value
 fraction n d = Aeson.object [(Key.fromString "num", Aeson.toJSON n), (Key.fromString "den", Aeson.toJSON d)]
+
+-- | The value a counterexample gives to a name, read from the row's
+-- @counterexample:@ line up to the comma that ends it or the end of the line:
+-- @x = 0.5@ gives @0.5@, and @x = 4 DIVIDED BY 3@ gives @4 DIVIDED BY 3@.
+valueOf :: String -> [String] -> Maybe String
+valueOf name row = case filter ("counterexample:" `isInfixOf`) row of
+  (l : _) -> go (words l)
+  [] -> Nothing
+ where
+  go (n : "=" : rest) | n == name = Just (unwords (upToComma rest))
+  go (_ : rest) = go rest
+  go [] = Nothing
+  upToComma (t : ts) = case reverse t of
+    ',' : r -> [reverse r]
+    _ -> t : upToComma ts
+  upToComma [] = []
+
+-- | A value that is not a whole number: one printed with a decimal point, or
+-- as a division, which is how @l4 prove@ prints a number with no short
+-- decimal form (@4 DIVIDED BY 3@).
+isFraction :: String -> Bool
+isFraction v = '.' `elem` v || "DIVIDED BY" `isInfixOf` v
 
 ----------------------------------------------------------------------------
 -- Stub solvers, and the real cvc5
@@ -475,6 +502,74 @@ spec bin = describe "l4 prove" $ do
     verdictOf 7 sout `shouldBe` "refuted"
     unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
     verdictOf 10 sout `shouldBe` "proved"
+
+  -- The guards a drafter has for "whole" or "bounded" are hypotheses of the
+  -- one obligation they sit in. A refutation at a fraction must survive
+  -- outside the guard (lines 7 and 19) and inside a bound that does not imply
+  -- wholeness (line 25); the guarded twins are proved (lines 10, 16, 22).
+  it "admits an ISINTEGER, FLOOR or bound guard only as a hypothesis, so a fraction still refutes" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", integersFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [10, 16, 22] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [7, 19, 25] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+      fmap isFraction (valueOf "x" (rowFor n sout)) `shouldBe` Just True
+    sout `shouldSatisfy` ("coverage: 6 #ASSERT: 0 decided by evaluation, not re-proved; 6 obligations: 3 proved, 3 refuted, 0 unknown" `isInfixOf`)
+
+  -- The same property, stated where no solver is needed: no declaration is an
+  -- Int, and the ISINTEGER guard is the antecedent of the goal.
+  it "declares every NUMBER Real in the emitted SMT-LIB2, with a guard as the antecedent of the goal" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      files <- sort <$> listDirectory dir
+      -- one script for each obligation, and beside it, where the assertion
+      -- has premises, a script that asks whether the premises can hold
+      length (filter (not . ("-premises.smt2" `isSuffixOf`)) files) `shouldBe` 6
+      forM_ files \f -> do
+        script <- readFile (dir </> f)
+        script `shouldSatisfy` ("(declare-const |l4_x| Real)" `isInfixOf`)
+        filter ("(declare" `isPrefixOf`) (lines script) `shouldSatisfy` all (not . ("Int" `isInfixOf`))
+      guarded <- readFile (dir </> "integers-10-1.smt2")
+      guarded `shouldSatisfy` ("(=> (is_int |l4_x|)" `isInfixOf`)
+
+  -- The New Zealand rates rebate (the deck "20190514 Multilateral Isomorphism
+  -- in L4"): the buggy form takes a bare MINUS for the income excess.
+  it "finds the rates-rebate bug: the rebate over its ceiling is refuted, with a counterexample the evaluator replays" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateBuggyFixture]
+    -- 2, not 4: the replay agrees, so no ENCODING DEFECT
+    code `shouldBe` ExitFailure 2
+    -- the deck's worked number, decided by the evaluator and not the solver
+    verdictOf 63 sout `shouldBe` "decided"
+    unwords (rowFor 63 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    verdictOf 67 sout `shouldBe` "decided"
+    forM_ [77, 81] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 4 #ASSERT: 2 decided by evaluation, not re-proved; 2 obligations: 0 proved, 2 refuted, 0 unknown" `isInfixOf`)
+
+  it "proves the same assertions on the clamped rates-rebate rule, monotonicity in income among them" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateFixedFixture]
+    code `shouldBe` ExitSuccess
+    -- the deck's worked number again: 560 where the buggy form pays 630
+    verdictOf 74 sout `shouldBe` "decided"
+    unwords (rowFor 74 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    forM_ [89, 93, 99] \n -> verdictOf n sout `shouldBe` "proved"
+    sout `shouldSatisfy` ("coverage: 5 #ASSERT: 2 decided by evaluation, not re-proved; 3 obligations: 3 proved, 0 refuted, 0 unknown" `isInfixOf`)
+
+  -- Monotonicity cannot tell the two forms apart, because the bug is in the
+  -- size of the rebate and not in its direction: with the FLOOR out of the
+  -- income excess it is proved of both, and only the ceiling is refuted.
+  it "proves monotonicity of both rates-rebate forms, so only the ceiling finds the bug" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateNoFloorFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 75 sout `shouldBe` "proved"
+    verdictOf 78 sout `shouldBe` "proved"
+    verdictOf 81 sout `shouldBe` "refuted"
+    unwords (rowFor 81 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    verdictOf 84 sout `shouldBe` "proved"
+    sout `shouldSatisfy` ("coverage: 4 #ASSERT: 0 decided by evaluation, not re-proved; 4 obligations: 3 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   it "fails with a named reason when Z3_EXE names a file that does not exist" $ do
     Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", assumedFixture]

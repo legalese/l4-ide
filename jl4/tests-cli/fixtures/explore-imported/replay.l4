@@ -1,7 +1,10 @@
--- Two --always properties whose counterexamples pass through `taken now`, a
--- constant that reads a ledger, in an imported file (taken.l4). On the skip
--- path it is first asked by `look`, after `taken` is committed, and is TRUE;
--- on the peek path it is asked by `go`, before, and is FALSE. Each
+-- Two --always properties that pass through `taken now`, a constant that
+-- reads a ledger, in an imported file (taken.l4). On the skip path it is first
+-- asked by `look`, after `taken` is committed, and is TRUE; on the peek path
+-- it is asked by `go`, before, and is FALSE. Until legalese/l4-ide#1237 the
+-- evaluator kept that first answer, so both properties had a counterexample;
+-- it now reads the constant again once the ledger has changed, so
+-- `never seen false` holds and only `nothing seen` is violated. Each
 -- counterexample is replayed before it is printed, and each replay has its
 -- own copy of the constant, as the exploration's do. On a build whose
 -- counterexample replay shared one copy, with the clock fixed, the second

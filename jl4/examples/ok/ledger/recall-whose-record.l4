@@ -1,0 +1,51 @@
+-- legalese/l4-ide#1259, NORM-LOG-SPEC N12 (option D): a name for a bare RECALL
+-- reads the record of whoever is acting, as the same read written in place does.
+-- `I have noted` has no input and reads `mine`, the acting party's own record.
+-- P noted, Q did not, and nothing is recorded between their two acts, so the
+-- ledger's version is the same at both reads: the answer must still differ.
+-- Each pair of traces (by name, in place) must give the same verdicts, with P
+-- first or with Q first: BREACH BY Q because Q had not noted.
+-- Before, a name served the first party's answer to the other, so the by-name
+-- traces came out FULFILLED, and with Q first blamed P as well.
+IMPORT prelude
+
+DECLARE Who IS ONE OF P, Q
+DECLARE Act IS ONE OF note, x
+
+GIVETH A BOOLEAN
+`I have noted` MEANS (RECALL `mine`) EQUALS (JUST TRUE)
+
+GIVETH A DEONTIC Who Act
+`P notes` MEANS PARTY P DO note HENCE RECORD `mine` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+`each, by name` MEANS
+    (PARTY P DO x HENCE IF `I have noted` THEN FULFILLED ELSE BREACH BY P BECAUSE "P had not")
+    RAND (PARTY Q DO x HENCE IF `I have noted` THEN FULFILLED ELSE BREACH BY Q BECAUSE "Q had not")
+
+GIVETH A DEONTIC Who Act
+`each, in place` MEANS
+    (PARTY P DO x HENCE IF (RECALL `mine`) EQUALS (JUST TRUE) THEN FULFILLED ELSE BREACH BY P BECAUSE "P had not")
+    RAND (PARTY Q DO x HENCE IF (RECALL `mine`) EQUALS (JUST TRUE) THEN FULFILLED ELSE BREACH BY Q BECAUSE "Q had not")
+
+-- P first, by name, then in place
+#TRACE `P notes` RAND `each, by name` AT 0 WITH
+    PARTY P DOES note AT 1
+    PARTY P DOES x AT 2
+    PARTY Q DOES x AT 3
+
+#TRACE `P notes` RAND `each, in place` AT 0 WITH
+    PARTY P DOES note AT 1
+    PARTY P DOES x AT 2
+    PARTY Q DOES x AT 3
+
+-- Q first, by name, then in place
+#TRACE `P notes` RAND `each, by name` AT 0 WITH
+    PARTY P DOES note AT 1
+    PARTY Q DOES x AT 2
+    PARTY P DOES x AT 3
+
+#TRACE `P notes` RAND `each, in place` AT 0 WITH
+    PARTY P DOES note AT 1
+    PARTY Q DOES x AT 2
+    PARTY P DOES x AT 3
