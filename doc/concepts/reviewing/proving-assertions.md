@@ -520,7 +520,7 @@ The prelude's functions over a list or text stay refused for the list or the tex
 What `l4 prove` refuses here, by name, as `unknown`: a `JUST` whose contents do not show their own type (`JUST NOTHING`, a `JUST` of a `REFUSE`), wherever it stands and even beside a value that tells it, a `NOTHING` whose type it cannot tell from the position it is in, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
 A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
-## A worked example: a rebate that pays too much to the poor
+## A worked example: a rebate that pays some people too much
 
 New Zealand's rates rebate gives a ratepayer on a low income some of their council rates back.
 A 2019 conference deck, "Multilateral Isomorphism in L4", encodes it in L4 and prints the rule in words.
