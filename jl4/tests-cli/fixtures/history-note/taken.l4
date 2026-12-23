@@ -1,0 +1,11 @@
+-- Every event is taken: no note.
+DECLARE Person IS ONE OF Guest
+DECLARE Act IS ONE OF pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+`pay the bill` MEANS
+    PARTY Guest MUST pay 100 WITHIN 10 LEST BREACH BY Guest BECAUSE "unpaid"
+
+#TRACE `pay the bill` AT 0 WITH
+    PARTY Guest DOES pay 100 AT 3
+    WAITUNTIL 11

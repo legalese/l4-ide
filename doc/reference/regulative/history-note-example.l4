@@ -1,0 +1,16 @@
+-- A #TRACE whose result is FULFILLED although one of its events was taken by no
+-- obligation: `l4 run` says so under the result.
+--
+-- The ban is the Guest's. The event in the trace is the Host's, so the ban
+-- does not take it, and the contract is fulfilled when the clock reaches 101.
+
+DECLARE Person IS ONE OF Guest, Host
+DECLARE Act IS ONE OF smoke, `air the room`
+
+GIVETH A DEONTIC Person Act
+`no smoking` MEANS
+    PARTY Guest SHANT smoke WITHIN 100
+
+#TRACE `no smoking` AT 0 WITH
+    PARTY Host DOES smoke AT 10
+    WAITUNTIL 101

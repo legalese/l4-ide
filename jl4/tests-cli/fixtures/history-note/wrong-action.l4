@@ -1,0 +1,12 @@
+-- The act in the trace is not the one the ban names, and one obligation was live.
+DECLARE Person IS ONE OF Guest
+DECLARE Act IS ONE OF smoke, `air the room`
+
+GIVETH A DEONTIC Person Act
+`no smoking` MEANS
+    PARTY Guest SHANT smoke WITHIN 100
+
+#TRACE `no smoking` AT 0 WITH
+    PARTY Guest DOES `air the room` AT 10
+    PARTY Guest DOES `air the room` AT 11
+    WAITUNTIL 101
