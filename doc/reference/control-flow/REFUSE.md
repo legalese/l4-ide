@@ -158,7 +158,7 @@ When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a
 | `l4 run --json`       | a refusing `#EVAL` gets `"kind": "refused"` with `"reason"`; a refused `#ASSERT` keeps `"kind": "assertion"` with a null `"value"` and its reason under `"refused"`, **not** under `"error"` |
 | `l4 batch`            | the row's `"status"` is `"refused"` — a third terminal status beside `"success"` and `"error"` — and the batch does **not** stop on it                                                       |
 | editor diagnostics    | a **Warning**, not an Error: a refusal is a designed outcome, and Error would squiggle every deliberate refusal in the corpus                                                                |
-| the decision service  | its own error kind, never an interpreter error (which would read as a server fault)                                                                                                          |
+| the decision service  | an answer: status `200`, body tagged `Refused`; a batch case's `@refused`; an MCP result with no `isError`. Never an interpreter error, which would read as a server fault                   |
 | `l4/getDirectiveInfo` | `success` is **absent** (and `null` on the `L4.API` envelope), never `false`: a refusal is not a negative verdict                                                                            |
 | the REPL              | `Refused: ` and the reason                                                                                                                                                                   |
 | an execution trace    | `↯ refused: <reason>` — a first-class event, distinct from a crash. Both renders say so: `l4 trace` text, and the `--format dot` node label                                                  |
@@ -176,6 +176,38 @@ schema as
 and in that function's `required` list — a caller of the money decisions was being asked to supply
 the encoding floor. Written as a `REFUSE`, which it now is, it leaves the schema entirely; the
 schema golden beside that file records the removal.
+
+## How the decision service answers a refusal
+
+The decision service answers a refusal with `200`, as it answers an answer, because declining is how the rules answer that case.
+A `422` is only an evaluation that stops with an error.
+The body is tagged `Refused`, and its `contents` is the refusal: its `tag` is `EvaluatorRefused`, its `contents` is the reason as the rule's author wrote it, and its `presumed` lists the defaults the refusal rests on, as an answer's does:
+
+```json
+{
+  "contents": {
+    "contents": "this schedule is not encoded for years before 2000",
+    "presumed": [],
+    "tag": "EvaluatorRefused"
+  },
+  "report": "default",
+  "tag": "Refused"
+}
+```
+
+Tell a refusal by its `tag`: an answer is tagged `SimpleResponse`, `TraceResponse` or `GraphVizResponse`, and its `contents` has a `result`.
+An evaluation that stops with an error is tagged `Error`.
+
+The service's other doors agree:
+
+- A case of `/evaluation/batch` that refuses carries `@refused`, with the reason, in place of a `value`, and is counted in `casesProcessed`.
+- An MCP tool call answers a refusal without `isError`, as it answers an answer, with that body as its text, so that an agent relays the refusal instead of treating the tool as broken.
+  A task, which a client that asks for one gets while the deployment is still compiling, ends with the same result.
+- The WebMCP script for a web page reads the status and the tag the same way.
+  Its tool result is an error for a status that is not `2xx` or a body tagged `Error`, so a refusal is a tool result with no error.
+- The query plan answers `200` with `"verdict": "Refused"` and the reason under `"refusal"`, as the table above says.
+
+The published OpenAPI document says so too: an evaluation's `200` is a `oneOf` an answer or a refusal, with a discriminator on `tag`, so a client generated from the document knows that a `200` may carry a reason and no result.
 
 ## The query plan reaches a refusal where evaluation does
 
