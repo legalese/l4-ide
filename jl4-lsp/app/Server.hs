@@ -16,6 +16,7 @@ import LSP.Core.Types.Monitoring
 import LSP.Core.Types.Options
 import LSP.Core.Types.Shake
 
+import LSP.L4.SolverProcess (endingSolvers)
 import LSP.L4.BuildInfo (buildInfoLine)
 import LSP.L4.Config
 import LSP.L4.Handlers hiding (Log (..))
@@ -61,7 +62,7 @@ import qualified Options.Applicative as Opa
 -- ----------------------------------------------------------------------------
 
 main :: IO ()
-main = do
+main = endingSolvers do -- the editor can quit while a request waits for a solver
   -- Setup the logger
   recorder <- makeDefaultStderrRecorder Nothing
   let prettyRecorder = cmapWithPrio pretty recorder
