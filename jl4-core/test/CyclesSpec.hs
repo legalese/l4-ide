@@ -822,7 +822,7 @@ spec = describe "cycle report (#1075 layer 2)" do
   -- 44%. The control below is unchanged, 16.02. The limit is 13, between this
   -- input's 10.6 and the control's 16.0, as 8 was between 6.0 and 16.0.
   describe "the report's work does not grow with the square of the edges of a cycle" $ do
-    it "allocates for a cycle of 4,000 edges under 8 times what it does for one of 1,000" $ do
+    it "allocates for a cycle of 4,000 edges under 13 times what it does for one of 1,000" $ do
       ((small, large), r) <- allocationRatio (checked . namedTenTimes) report 1 100 400
       -- both runs happened, and judged the one cycle each was built for
       map snd [small, large] `shouldBe` replicate 2 ["function:unproved-mutual+fans"]
