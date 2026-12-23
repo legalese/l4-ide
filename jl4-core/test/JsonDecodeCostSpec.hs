@@ -40,9 +40,10 @@ spec = describe "the passes over JSONDECODE" $ do
   -- the change to 'gplate' described under the control, beside a check that
   -- allocates 1,729.2 MB there. The limit is 0.5%: over the passes' own
   -- 0.39%, and under what they cost with one more walk over every expression,
-  -- 0.60% or 1.19% as the control says, so that passes that walked again fail
-  -- this test. It was 1%, which one walk did not bring them to in the first of
-  -- the builds described under the control (0.39% and 0.20% make 0.60%).
+  -- 1.19% by the figures the control measured and 0.60% by an earlier figure
+  -- that was not reproduced, so that passes that walked again fail this test.
+  -- It was 1%, which one walk passes at 1.19% and not at 0.60% (0.39% and 0.20%
+  -- make 0.60%).
   it "cost a module with none under 0.5% of checking it" $ do
     (checkCost, r, m) <- checkedModule (manyRules 400)
     passCost <- allocated (passes r m)
@@ -51,23 +52,24 @@ spec = describe "the passes over JSONDECODE" $ do
   -- The control: on the same module, the passes and one walk over every
   -- expression more (the cheapest way the passes have found their nodes) are
   -- over the limit above, so that passes that walked again would fail the test
-  -- above. A walk alone was over the limit when this was written: 2.0%. A walk
-  -- over expressions no longer goes through the type, the names and the tokens
-  -- in each node's annotation ('Optics.gplate' stops at an annotation: main's
-  -- 67400defb9, #1190, the only change to a walk in "L4.Syntax" between the two
-  -- builds below), and the same walk allocated 2.95 MB for this module, 0.20%
-  -- of checking it, where it allocated 65.3 MB, 3.8%, without that change
-  -- (measured 2026-12-23, on a build of unstable before it and on one with it:
-  -- the first build below). What one walk costs depends on the build, as above:
-  -- on x86_64 Linux with GHC 9.10.3 (the second build) the same walk allocated
-  -- 11.45 MB, 0.79%, the same day, beside the same check and the same passes
-  -- (1,444.6 MB and 5.7 MB). So the passes with one more walk cost 0.60% of
-  -- checking the module in the first build and 1.19% in the second, and a limit
-  -- of 1% saw the walk in the second and not in the first. At 0.5% both are
-  -- over it, and the passes alone are not (0.39%). The test adds a walk to the
-  -- passes and checks that the sum is over the limit, so that a limit that no
-  -- longer sees a walk is found here. What shows that the limit still sees the
-  -- passes' own work is the second control.
+  -- above. A walk alone was over the limit when this was written: 2.0%. What
+  -- one walk costs depends on the build, as above. Measured 2026-12-23 on
+  -- x86_64 Linux with GHC 9.10.3: the check 1,444.6 MB, the passes 5.7 MB
+  -- (0.39%), one walk 11.45 MB (0.79%), the passes and the walk 17.1 MB, 1.19%.
+  -- A walk over expressions no longer goes through the type, the names and the
+  -- tokens in each node's annotation ('Optics.gplate' stops at an annotation:
+  -- main's 67400defb9, #1190, which this tree has). An earlier figure for the
+  -- same walk, from a build that is not recorded, was 2.95 MB with that change
+  -- (0.20% of the check, 0.60% with the passes) and 65.3 MB without it (3.8%).
+  -- The 2.95 MB was looked for on 2026-12-23 and not found again; the 65.3 MB
+  -- and the 1,729.2 MB above were not rerun. At 0.5% the passes with a walk are over the limit by either
+  -- figure, and the passes alone, at 0.39%, are not, with 0.11 points of
+  -- headroom. CI builds with GHC 9.10.2, and no figure here is known to come
+  -- from it, so the first run of this suite there is the first measurement with
+  -- that compiler. The test adds a walk to the passes and checks that the sum
+  -- is over the limit, so that a limit that no longer sees a walk is found
+  -- here. What shows that the limit still sees the passes' own work is the
+  -- second control.
   it "would be over it with one more walk over every expression (the control)" $ do
     (checkCost, r, m) <- checkedModule (manyRules 400)
     passCost <- allocated (passes r m)
