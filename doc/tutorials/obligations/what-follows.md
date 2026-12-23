@@ -435,7 +435,7 @@ Result:
   NOTE: the clock stands at 3
 ```
 
-(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does. A side that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.)
+(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does. A side that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`. An obligation that another side follows is in brackets too, so that its `HENCE` and `LEST` are not read as taking in what comes after it.)
 
 And if neither pays by the seventh:
 
