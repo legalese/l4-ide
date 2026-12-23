@@ -24,6 +24,7 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
+import System.Environment (lookupEnv)
 import System.FilePath ((<.>), (</>))
 import System.Timeout (timeout)
 
