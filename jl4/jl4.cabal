@@ -94,7 +94,6 @@ library l4-cli
     L4.Cli.Prove
     L4.Cli.Render
     L4.Cli.Run
-    L4.Cli.SolverProcess
     L4.Cli.StateGraph
     L4.Cli.Trace
     L4.Cli.Verify
