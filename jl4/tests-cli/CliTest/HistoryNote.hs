@@ -1,0 +1,95 @@
+-- | Black-box tests for legalese/l4-ide#1232: a @#TRACE@ whose result is
+-- @FULFILLED@ although an event of its history was taken by no obligation said
+-- nothing, so an author who expected a breach saw no sign of the mistake.
+-- @l4 run@ now notes such an event under the result, in the words of the
+-- coverage line of @l4 explore --from-trace@ (@HISTORY EVENTS PASSED OVER@). It
+-- is a note: the result and the exit status are as they were. It names only an
+-- event that no obligation took and that did nothing else; a late event, an
+-- early act and an event after the contract ended are left out, and so is every
+-- trace whose result is not @FULFILLED@.
+module CliTest.HistoryNote (spec, fixtures) where
+
+import Data.List (isInfixOf)
+import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
+import Test.Hspec
+
+import CliTest.Common
+
+dir :: FilePath
+dir = "tests-cli" </> "fixtures" </> "history-note"
+
+wrongParty, wrongAction, breach, late, afterFulfilled, taken, twoTraces :: FilePath
+wrongParty = dir </> "wrong-party.l4"
+wrongAction = dir </> "wrong-action.l4"
+breach = dir </> "breach.l4"
+late = dir </> "late.l4"
+afterFulfilled = dir </> "after-fulfilled.l4"
+taken = dir </> "taken.l4"
+twoTraces = dir </> "two-traces.l4"
+
+fixtures :: [FilePath]
+fixtures = [wrongParty, wrongAction, breach, late, afterFulfilled, taken, twoTraces]
+
+passedOver :: String
+passedOver = "HISTORY EVENTS PASSED OVER"
+
+occurrences :: String -> String -> Int
+occurrences needle = length . filter (needle `isInfixOf`) . lines
+
+-- | The coverage line's words for the one event of 'wrongParty'.
+hostSmokes :: String
+hostSmokes = "HISTORY EVENTS PASSED OVER 1: event 1, `PARTY Host DOES smoke AT 10` (no obligation took it)"
+
+spec :: FilePath -> Spec
+spec bin = describe "a history event no obligation took, under l4 run (legalese/l4-ide#1232)" $ do
+  it "notes the event of a FULFILLED trace, in the words of l4 explore, and leaves the result and the exit status" $ do
+    Output ec sout _ <- runL4 bin ["run", wrongParty]
+    ec `shouldBe` ExitSuccess
+    map (filter (/= '\r')) (lines sout) `shouldSatisfy` ("  FULFILLED" `elem`)
+    sout `shouldSatisfy` ("Notes:" `isInfixOf`)
+    sout `shouldSatisfy` (hostSmokes `isInfixOf`)
+    sout `shouldSatisfy` ("1 obligation for another party" `isInfixOf`)
+    Output _ eout _ <- runL4 bin ["explore", wrongParty, "--from-trace", "--max-depth", "0"]
+    eout `shouldSatisfy` (hostSmokes `isInfixOf`)
+
+  it "says when the act was not the one the obligation names, for each event" $ do
+    Output ec sout _ <- runL4 bin ["run", wrongAction]
+    ec `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 1, `PARTY Guest DOES `air the room` AT 10` (no obligation took it); event 2," `isInfixOf`)
+    sout `shouldSatisfy` ("1 obligation wanting another action" `isInfixOf`)
+
+  it "puts the note under the trace that has the event, and under no other" $ do
+    Output ec sout _ <- runL4 bin ["run", twoTraces]
+    ec `shouldBe` ExitSuccess
+    occurrences passedOver sout `shouldBe` 1
+    let (first, second) = break ("Evaluation[2]" `isInfixOf`) (lines sout)
+    unlines first `shouldNotSatisfy` (passedOver `isInfixOf`)
+    unlines second `shouldSatisfy` (hostSmokes `isInfixOf`)
+
+  it "carries the note in the notes of the JSON" $ do
+    Output ec sout _ <- runL4 bin ["run", "--json", wrongParty]
+    ec `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("\"notes\":[\"HISTORY EVENTS PASSED OVER 1: event 1" `isInfixOf`)
+
+  it "says nothing where the result is a breach, whatever was passed over" $ do
+    Output ec sout _ <- runL4 bin ["run", breach]
+    ec `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)
+
+  it "says nothing of an event that only moved the clock past a deadline" $ do
+    Output ec sout _ <- runL4 bin ["run", late]
+    ec `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)
+
+  it "says nothing of an event after the contract was fulfilled" $ do
+    Output ec sout _ <- runL4 bin ["run", afterFulfilled]
+    ec `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)
+
+  it "says nothing where every event was taken" $ do
+    Output ec sout _ <- runL4 bin ["run", taken]
+    ec `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)
