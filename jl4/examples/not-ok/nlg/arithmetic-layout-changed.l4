@@ -1,0 +1,114 @@
+-- Arithmetic over several lines that the layout groups otherwise than the same
+-- tokens on one line (legalese/l4-ide#1234, `lint/arithmetic-layout-changed`).
+-- Each rule marked WARNS draws the warning, with both groupings; the others draw none.
+
+-- Not warned: on one line the usual precedence applies, and this is the reference.
+`on one line` MEANS 200 TIMES 1 PLUS 7
+
+-- WARNS: an operator at the end of a line takes what follows first.
+`operator at the end` MEANS
+    200 TIMES 1 PLUS
+    7
+
+-- WARNS: a second line indented further right takes its neighbours first.
+`second line indented` MEANS
+    200 TIMES 1
+          PLUS 7
+
+-- Not warned: each operator is at the start of its line, all in one column.
+`operators in one column` MEANS
+    200
+    TIMES 1
+    PLUS 7
+
+-- Not warned: a later line that begins with a weaker operator, further left, applies to all above it.
+`weaker operator on a later line` MEANS
+    200 TIMES 1
+    PLUS 7
+
+-- WARNS: a later line that begins with a stronger operator, further left, takes all above it too.
+`stronger operator on a later line` MEANS
+    200 PLUS 1
+    TIMES 7
+
+-- Not warned: brackets say what is meant.
+`with brackets` MEANS
+    (200 TIMES 1) PLUS
+    7
+
+-- WARNS: two deductions, the second operand on the next line.
+`two deductions` MEANS
+    100 MINUS 10 MINUS
+    5
+
+-- WARNS: a line that begins with an operator and holds a second one.
+`second line holds two operators` MEANS
+    100
+    MINUS 10 MINUS 5
+
+-- WARNS: the first operand on a line of its own after MEANS.
+`first operand on its own line` MEANS
+  200
+    TIMES 1 PLUS 7
+
+-- WARNS: a quotient that the layout makes a divisor.
+`quotient` MEANS
+    8 DIVIDED BY 4 TIMES
+    2
+
+-- WARNS: a modulo is never taken to be the same under another grouping.
+`modulo` MEANS
+    10 MODULO 4 TIMES
+    2
+
+-- WARNS: the shape of the HELP debt function, where later deductions were added.
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      c IS A NUMBER
+      d IS A NUMBER
+      e IS A NUMBER
+      f IS A NUMBER
+`debt` a b c d e f MEANS
+    (a PLUS b MINUS c
+        MINUS d MINUS e PLUS f)
+
+-- Not warned: a regrouping that gives the same value, a sum and a deduction.
+`a sum and a deduction` MEANS
+    100 PLUS 10 MINUS
+    5
+
+-- Not warned: a regrouping that gives the same value, a product.
+`a product` MEANS
+    2 TIMES 3 TIMES
+    4
+
+-- Not warned: a product and a quotient that give the same value.
+`a product and a quotient` MEANS
+    8 TIMES 4 DIVIDED BY
+    2
+
+-- Not warned: AND and OR over several lines are grouped by their columns on purpose.
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+      d IS A BOOLEAN
+`connectives over lines` a b c d MEANS
+        a
+    AND b
+    AND     c
+         OR d
+
+#EVAL `on one line`                    -- 207
+#EVAL `operator at the end`            -- 1600
+#EVAL `second line indented`           -- 1600
+#EVAL `operators in one column`        -- 207
+#EVAL `weaker operator on a later line`  -- 207
+#EVAL `stronger operator on a later line`  -- 1407
+#EVAL `with brackets`                  -- 207
+#EVAL `two deductions`                 -- 95
+#EVAL `second line holds two operators`  -- 95
+#EVAL `first operand on its own line`  -- 1600
+#EVAL `quotient`                       -- 1
+#EVAL `a sum and a deduction`          -- 105
+#EVAL `a product`                      -- 24
+#EVAL `a product and a quotient`       -- 16
