@@ -69,6 +69,7 @@ import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 import L4.EvaluateLazy (EvalConfig (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Engine
+import L4.Prove.Restate (restatements, restating)
 
 import L4.Cli.Common
 
@@ -272,11 +273,24 @@ proveBound =
     , "  obligation no solver answers takes up to --timeout per solver asked,"
     , "  and as long as a solver takes to stop when it is told to."
     , ""
+    , "  A third solver, axeyum, is experimental and is asked only where"
+    , "  --solver names it (AXEYUM_EXE, else l4-axeyum and then axeyum on PATH)."
+    , "  It is sent each question in an equivalent form, after a narrower one"
+    , "  about everyday values, of which only a counterexample counts, and a"
+    , "  wider one in which a whole number may be a fraction, of which only a"
+    , "  proof does; --timeout is for all three. A question that cannot be put in"
+    , "  that form is sent as it is, and only a counterexample to it counts."
+    , "  Lines under a verdict give what axeyum says its answer rests on, and"
+    , "  --json has them as solver_notes. --emit-smt also writes the questions"
+    , "  axeyum is sent, ending -axeyum-whole, -everyday and -wider.smt2;"
+    , "  the SHA-256 in --json is that of the question before it was restated."
+    , ""
     , "  Exit status: 0 nothing refuted, unknown or in defect (every obligation"
     , "  proved, and every #ASSERT the evaluator decided came out TRUE or was a"
     , "  REFUSE, the rule's own answer, on which `l4 run' also exits 0); 1 the"
     , "  file, an option, z3 or a solver --solver names could not be used, or"
-    , "  Z3_EXE or CVC5_EXE names a file that does not exist, or an evaluation"
+    , "  Z3_EXE or CVC5_EXE names a file that does not exist (or AXEYUM_EXE,"
+    , "  where --solver names axeyum), or an evaluation"
     , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
     , "  after the report, in which every obligation the solver answered is"
     , "  unknown, those before the stop included, because the evaluator's check"
@@ -324,7 +338,7 @@ proveOptionsParser = ProveOptions
         ( option (eitherReader readSolverKind)
             ( long "solver"
            <> metavar "NAME"
-           <> help "Ask this solver, z3 or cvc5; give two to ask both in that order, the second only where the first gave no answer (default: z3, then cvc5 if it is installed)"
+           <> help "Ask this solver: z3, cvc5 or axeyum. Give two to ask both in that order, the second only where the first gave no answer (default: z3, then cvc5 if it is installed; axeyum, which is experimental, only when named)"
             )
         )
   <*> switch
@@ -339,19 +353,21 @@ proveOptionsParser = ProveOptions
 ----------------------------------------------------------------------------
 
 -- | The solvers @l4 prove@ can ask (smucclaw/l4-ide#1098).
-data SolverKind = Z3 | Cvc5
+data SolverKind = Z3 | Cvc5 | Axeyum
   deriving stock (Eq, Show)
 
 kindName :: SolverKind -> Text
 kindName = \case
   Z3 -> "z3"
   Cvc5 -> "cvc5"
+  Axeyum -> "axeyum"
 
 -- | The variable that names a solver's executable.
 kindEnv :: SolverKind -> Text
 kindEnv = \case
   Z3 -> "Z3_EXE"
   Cvc5 -> "CVC5_EXE"
+  Axeyum -> "AXEYUM_EXE"
 
 -- | How each solver is told to read SMT-LIB2 on standard input. cvc5 1.4.2
 -- reads it so, and answers as it does given the script as a file (measured
@@ -361,10 +377,18 @@ kindEnv = \case
 -- so a counterexample whose two fields hold equal records was unknown. On
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> [String]
-kindArgs = \case
+--
+-- Axeyum is told the seconds it has, a tenth less than the limit kept here.
+-- It shares its time out by that: of 817 restated scripts, told nothing, it had
+-- not answered 13 when it was stopped at 4 s, to which it said sat when told 3 s.
+-- (Two others it proved inside the 4 s and not when told 3. Measured at
+-- b7cecdf420, 2026-12-23.) The driver of experiments/axeyum also needs to know, to
+-- give a proof without its certificate when that is not ready in time.
+kindArgs :: SolverKind -> Int -> [String]
+kindArgs k secs = case k of
   Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+  Axeyum -> ["-", "--timeout-ms", show (secs * 900)]
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
 -- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
@@ -386,7 +410,7 @@ outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "
 
 memoryText :: SolverKind -> Text
 memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
-memoryText Cvc5 = "the solver ran out of memory (l4 prove gives it no limit)"
+memoryText _ = "the solver ran out of memory (l4 prove gives it no limit)"
 
 -- | What to say of a solver that has given no answer, though it ran: it
 -- crashed, was killed, stopped at a limit it enforces on itself, or printed
@@ -403,25 +427,33 @@ describeExit code err out =
           | otherwise = " after printing part of an answer"
   why = Text.take 200 (oneLine (Text.pack err))
 
--- | Did the solver stop on a signal, or with a status that is neither 0 nor 1?
+-- | Did the solver stop on a signal, or with a status it does not end with when
+-- it has answered? Then it has not answered, whatever it printed.
 -- z3 exits 1 after the @(error ...)@ it prints beside an @unsat@ (the script's
 -- closing get-value has no model to read, measured on z3 4.16.0), so 0 and 1
 -- are statuses of a solver that answered; 101 is its out-of-memory status, and
--- 134 and 139 are an abort and a segmentation fault.
-stoppedAbnormally :: ExitCode -> Bool
-stoppedAbnormally = \case
+-- 134 and 139 are an abort and a segmentation fault. Axeyum's own command exits
+-- 3 in the place of z3's 1 (measured at b7cecdf420), and the driver in
+-- experiments/axeyum exits 0, or 2 or 3 having printed nothing; a Rust program
+-- that panics exits 101. cvc5's are not measured, and are not read.
+stoppedAbnormally :: SolverKind -> ExitCode -> Bool
+stoppedAbnormally k = \case
   ExitSuccess -> False
-  ExitFailure n -> n < 0 || n >= 2
+  ExitFailure n -> case k of
+    Z3 -> n < 0 || n >= 2
+    Axeyum -> n < 0 || n > 3
+    Cvc5 -> False
 
 readSolverKind :: String -> Either String SolverKind
 readSolverKind = \case
   "z3" -> Right Z3
   "cvc5" -> Right Cvc5
-  other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
+  "axeyum" -> Right Axeyum
+  other -> Left ("unknown solver " <> other <> ": the solvers are z3, cvc5 and axeyum")
 
 -- | Where a solver is: its variable first (a path that does not exist is a
 -- hard failure, 'Left'), then, for z3, the one shipped beside this program,
--- then its name on @PATH@ ('Right' 'Nothing' when it is in neither place).
+-- then its name ('pathNames') on @PATH@ ('Right' 'Nothing' when it is in neither place).
 -- The middle step is #978's (main), carried by the sync of 2026-12-19.
 locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
 locateSolver k = do
@@ -431,11 +463,18 @@ locateSolver k = do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
     _ -> do
-      let name = Text.unpack (kindName k)
       shipped <- case k of
-        Z3 -> besideProgram name
-        Cvc5 -> pure Nothing
-      Right <$> maybe (onPath name) (pure . Just) shipped
+        Z3 -> besideProgram "z3"
+        _ -> pure Nothing
+      Right . listToMaybe . catMaybes . (shipped :) <$> traverse onPath (pathNames k)
+
+-- | What each solver's program is called. For Axeyum, the driver that
+-- experiments/axeyum builds comes first, since it says more about an answer
+-- than Axeyum's own command does.
+pathNames :: SolverKind -> [String]
+pathNames = \case
+  Axeyum -> ["l4-axeyum", "axeyum"]
+  k -> [Text.unpack (kindName k)]
 
 -- | The executable of this name in the folder that holds this program, with
 -- links followed: the VS Code extension ships the z3 that l4-ide pins
@@ -478,13 +517,16 @@ openSolver k exe = do
   r <- try (readProcessWithExitCode exe ["--version"] "")
   case r of
     Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
-    Right (_, out, _) -> pure $ Right Solver
+    Right (_, out, _) -> pure $ Right $ asked Solver
       { solverName = kindName k
-      , solverVersion = Text.strip (Text.pack (takeWhile (/= '\n') out))
+      , solverVersion = case Text.strip (Text.pack (takeWhile (/= '\n') out)) of
+          -- Axeyum's own command had no @--version@ at b7cecdf420
+          "" | k == Axeyum -> "Axeyum, which did not give its version"
+          v -> v
       , solverRun = \secs script -> do
           -- the time limit is the driver's, not a solver option: the script
           -- stays portable (R-V6), and killing the process is solver-agnostic
-          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k) (Text.unpack script)))
+          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k secs) (Text.unpack script)))
           pure case res of
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
@@ -506,10 +548,19 @@ openSolver k exe = do
               -- cvc5 exits with some other status after `unsat`, that is how it
               -- would be answered.
               | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
-              | k == Z3, stoppedAbnormally code -> Left (describeExit code err' out')
+              | stoppedAbnormally k code -> Left (describeExit code err' out')
+              -- Axeyum's driver gives its reason for an `unknown` on standard error
+              | k == Axeyum, "unknown" `Text.isPrefixOf` Text.pack out', not (null (words err')) ->
+                  Left ("the solver said unknown: " <> oneLine (Text.pack err'))
               | Text.null (Text.strip (Text.pack out')), k == Z3 || code /= ExitSuccess -> Left (describeExit code err' out')
               | otherwise -> Right (Text.pack out')
       }
+ where
+  -- Axeyum settles more of these scripts when whole numbers are put over Int, so
+  -- it is sent an equivalent script ("L4.Prove.Restate", which has the figures).
+  asked s = case k of
+    Axeyum -> restating s
+    _ -> s
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then the
 -- z3 beside this program ('besideProgram'), then @z3@ on @PATH@.
@@ -556,7 +607,7 @@ resolveChain = \case
   named k = locateSolver k >>= \case
     Left why -> pure (Left why)
     Right Nothing -> pure (Left ("--solver " <> kindName k <> " was asked for, but no " <> kindName k
-                                 <> " was found: set " <> kindEnv k <> " or put " <> kindName k <> " on PATH"))
+                                 <> " was found: set " <> kindEnv k <> " or put " <> Text.pack (concat (take 1 (pathNames k))) <> " on PATH"))
     Right (Just exe) -> openSolver k exe
 
 -- | A solver named twice in @--solver@'s list.
@@ -618,10 +669,16 @@ proveWith opts evalConfig = do
           -- An obligation whose assertion has premises ('premisesOf') also
           -- gets the question whether they can hold, which a run asks only
           -- when no sample point meets them, under a name of its own.
+          -- Beside each goes what Axeyum is sent in its place, if Axeyum is named.
           let named r suffix = dir </> (takeBaseName opts.proveFile <> "-" <> posOf r <> suffix <> ".smt2")
               obligationTargets = [ (named r "", script) | (r, script) <- obligationScripts prepared ]
               premisesTargets = [ (named r "-premises", script) | (r, script) <- premisesScripts prepared ]
-              targets = obligationTargets <> premisesTargets
+              restatedTargets =
+                [ (named r (suffix <> "-axeyum-" <> Text.unpack form), restated)
+                | Axeyum `elem` opts.proveSolvers
+                , (suffix, scripts) <- [("", obligationScripts prepared), ("-premises", premisesScripts prepared)]
+                , (r, script) <- scripts, (form, restated) <- restatements script ]
+              targets = obligationTargets <> premisesTargets <> restatedTargets
               clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _) <- targets ]), n > 1 ]
           unless (null clashes) $ do
             Text.hPutStrLn stderr ("l4 prove: two obligations would be written to the same file, so neither was written: "
@@ -634,7 +691,9 @@ proveWith opts evalConfig = do
           Text.putStrLn $
             tshow (length obligationTargets) <> " obligation script(s)"
               <> (if null premisesTargets then "" else " and " <> tshow (length premisesTargets) <> " premises script(s)")
-              <> " written; no solver was run"
+              <> " written"
+              <> (if null restatedTargets then "" else ", and " <> tshow (length restatedTargets) <> " restated for axeyum")
+              <> "; no solver was run"
         Nothing -> do
           mchain <- if needsSolver prepared then Just <$> resolveChain opts.proveSolvers else pure Nothing
           chain <- for mchain \case

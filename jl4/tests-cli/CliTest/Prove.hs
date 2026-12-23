@@ -39,13 +39,14 @@ import System.Exit (ExitCode (..))
 import System.FilePath (takeFileName, (</>))
 import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 import CliTest.Common
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
-  secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
+  secondHoldsFixture, roundingFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
@@ -142,6 +143,7 @@ lazyFieldFixture     = fixtureDir </> "prove" </> "lf2.l4"
 sameLineFixture      = fixtureDir </> "prove" </> "same-line.l4"
 assumedFixture       = fixtureDir </> "assert-assumed.l4"
 secondHoldsFixture   = fixtureDir </> "prove" </> "second-holds.l4"
+roundingFixture      = fixtureDir </> "prove" </> "rounding.l4"
 secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
@@ -346,7 +348,7 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 -- it was started at all.
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
--- directory ALONE and @Z3_EXE@ and @CVC5_EXE@ are unset: no solver installed
+-- directory ALONE and @Z3_EXE@, @CVC5_EXE@ and @AXEYUM_EXE@ are unset: no solver installed
 -- on this machine can answer in a stub's place. So a stub runs @cat@ and
 -- @sleep@, the only tools it needs, by absolute path: the one each has on this
 -- test process's own @PATH@ when the stub is written (NixOS has no @/bin/cat@),
@@ -359,7 +361,7 @@ withStubSolvers stubs body
       createDirectory stubBin
       forM_ stubs \(name, reply) -> writeStub dir (stubBin </> name) name reply
       parent <- getEnvironment
-      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
+      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE"] ])
 
 writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
 writeStub dir path name reply = do
@@ -1300,8 +1302,174 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 28 sout) `shouldSatisfy` ("out of fragment" `isInfixOf`)
 
   secondSolverSpec bin
+  axeyumSpec bin
   premisesSpec bin
   datesSpec bin
+
+-- | @--solver axeyum@ ("L4.Prove.Restate"), with stubs in Axeyum's place: what
+-- it is sent, and which of its answers count. None of these runs Axeyum itself.
+axeyumSpec :: FilePath -> Spec
+axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
+  let run env args = runL4WithEnv (Just env) bin ("prove" : "--solver" : "axeyum" : args)
+      noted = "unsat\n; note: certificate (stub) accepted\n"
+      unknownAt n (Output code sout _) = do
+        code `shouldBe` ExitFailure 3
+        verdictOf n sout `shouldBe` "unknown"
+        sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  it "sends the question restated, everyday values first, and shows what the answer rests on" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+      drop 1 (rowFor 6 sout) `shouldBe` ["      certificate (stub) accepted", "      asked in an equivalent form"]
+      asked <- readUtf8 (dir </> "l4-axeyum.all")
+      length (filter ("; restated" `isPrefixOf`) (lines asked)) `shouldBe` 2
+      timesAsked dir "l4-axeyum" `shouldReturn` 2
+      -- the limit is kept here, and it is told a little less
+      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      Output _ json _ <- run env [secondHoldsFixture, "--json"]
+      jsonAt ["solver"] (recordAt 6 (jsonRecords json)) `shouldBe` Aeson.String "axeyum"
+      jsonAt ["solver_notes"] (recordAt 6 (jsonRecords json))
+        `shouldBe` Aeson.toJSON ["certificate (stub) accepted", "asked in an equivalent form" :: T.Text]
+
+  -- bands.l4's two assertions are too large to restate, so they are sent as
+  -- written. Such a script may hold a term whose value SMT-LIB leaves open, and
+  -- a solver that has settled on one would say unsat where another value would
+  -- do: no proof may come of it.
+  it "never counts unsat to a question it could not restate as a proof" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      out@(Output _ sout _) <- run env [bandsFixture]
+      forM_ [38, 40] \n -> do
+        unknownAt n out
+        unwords (rowFor n sout) `shouldSatisfy` ("it said unsat, which is not counted as a proof here" `isInfixOf`)
+      sout `shouldSatisfy` ("2 obligations: 0 proved, 0 refuted, 2 unknown" `isInfixOf`)
+      asked <- readUtf8 (dir </> "l4-axeyum.all")
+      asked `shouldNotSatisfy` ("; restated" `isInfixOf`)
+
+  it "asks the next solver where the first said unsat to a question it could not restate" $
+    withStubSolvers [("l4-axeyum", Says noted 0), ("z3", stubUnsat)] \dir env -> do
+      Output _ sout _ <- run env [bandsFixture, "--solver", "z3"]
+      timesAsked dir "z3" `shouldReturn` 2
+      unwords (rowFor 38 sout) `shouldSatisfy` ("proved by z3 after axeyum gave no answer" `isInfixOf`)
+
+  -- a sat without its values was an ENCODING DEFECT, which told a rule's author
+  -- that a right encoding was wrong
+  it "reports a sat without its values as unknown, whether or not the question was restated" $
+    withStubSolvers [("l4-axeyum", Says "sat\nunsupported ; get-value: no spelling" 0)] \_ env ->
+      forM_ [(bandsFixture, 38), (secondFailsFixture, 6)] \(fixture, n) -> do
+        out@(Output _ sout _) <- run env [fixture]
+        unknownAt n out
+        unwords (rowFor n sout) `shouldSatisfy` ("it said sat, but would not give the values" `isInfixOf`)
+
+  it "does not believe an unsat from a solver that then crashed" $
+    withStubSolvers [("l4-axeyum", Says noted 139)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("exited with status 139 after printing part of an answer" `isInfixOf`)
+
+  -- Axeyum's own command, as it was at b7cecdf420: no --version, status 3 beside
+  -- an unsat (its error for the closing get-value), and no reason for an unknown
+  it "reads an unsat with status 3, as Axeyum's own command gives it, found under its own name" $
+    withStubSolvers [("axeyum", Says "unsat\n(error \"get-value: no model is available\")" 3)] \_ env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+
+  it "gives the reason for an unknown that comes on standard error" $
+    withStubSolvers [("l4-axeyum", SaysBoth "unknown" "too hard: a reason" 0)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver said unknown: too hard: a reason" `isInfixOf`)
+
+  it "keeps what an answer about the premises rests on apart from the proof's own" $
+    withStubSolvers [("l4-axeyum", ByPosition [("whether the premises", Says "unsat\n; note: no certificate" 0)] (Says noted 0))] \_ env -> do
+      Output _ sout _ <- run env [vacuousFixture]
+      rowFor 14 sout `shouldSatisfy` ("      certificate (stub) accepted" `elem`)
+      rowFor 14 sout `shouldSatisfy` ("      on the premises: no certificate" `elem`)
+      Output _ json _ <- run env [vacuousFixture, "--json"]
+      let r14 = recordAt 14 (jsonRecords json)
+      jsonAt ["solver_notes"] r14 `shouldBe` Aeson.toJSON ["certificate (stub) accepted", "asked in an equivalent form" :: T.Text]
+      jsonAt ["premises", "solver_notes"] r14 `shouldBe` Aeson.toJSON ["no certificate", "asked in an equivalent form" :: T.Text]
+
+  it "says how to provide it where there is none, and refuses an AXEYUM_EXE that is not there" $
+    withStubSolvers [("z3", stubUnsat)] \_ env -> do
+      Output code _ serr <- run env [secondHoldsFixture]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("no axeyum was found: set AXEYUM_EXE or put l4-axeyum on PATH" `isInfixOf`)
+      Output code' _ serr' <- run (("AXEYUM_EXE", "/nonexistent/axeyum") : env) [secondHoldsFixture]
+      code' `shouldBe` ExitFailure 1
+      serr' `shouldSatisfy` ("AXEYUM_EXE is set to /nonexistent/axeyum, which does not exist" `isInfixOf`)
+      -- and it is nothing to a run that does not name Axeyum
+      Output code'' _ _ <- runL4WithEnv (Just (("AXEYUM_EXE", "/nonexistent/axeyum") : env)) bin ["prove", secondHoldsFixture]
+      code'' `shouldBe` ExitSuccess
+
+  it "--emit-smt writes the question as the record's hash has it, and beside it what axeyum is sent" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      let out = dir </> "scripts"
+          sha file = Aeson.String . T.pack . show . (hash :: BS.ByteString -> Digest SHA256) <$> BS.readFile (out </> file)
+      Output code sout _ <- run env [secondHoldsFixture, "--emit-smt", out]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("1 obligation script(s) written, and 2 restated for axeyum; no solver was run" `isInfixOf`)
+      listDirectory out >>= (`shouldBe` ["second-holds-6-1-axeyum-everyday.smt2", "second-holds-6-1-axeyum-whole.smt2", "second-holds-6-1.smt2"]) . sort
+      Output _ json _ <- run env [secondHoldsFixture, "--json"]
+      sha "second-holds-6-1.smt2" >>= (jsonAt ["smt_sha256"] (recordAt 6 (jsonRecords json)) `shouldBe`)
+      -- the last script sent is the one written
+      sent <- readUtf8 (dir </> "l4-axeyum.in")
+      readUtf8 (out </> "second-holds-6-1-axeyum-whole.smt2") `shouldReturn` sent
+
+  -- the four claims that hold, each true by a different fact about whole numbers, and the four that do not
+  it "is asked about rounding on both sides of zero, as z3 is" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", roundingFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [28, 34, 40, 46] `shouldBe` replicate 4 "proved"
+    map (`verdictOf` sout) [31, 37, 43, 49] `shouldBe` replicate 4 "refuted"
+
+  -- a counterexample to the wider question may be none of the rule's
+  it "takes a proof from the wider question, and never a counterexample" $ do
+    let answers wider = withStubSolvers [("l4-axeyum", ByPosition [("; widened", wider)] (SaysBoth "unknown" "too hard" 0))]
+    answers (Says "unsat" 0) \_ env -> do
+      Output _ sout _ <- run env [roundingFixture]
+      verdictOf 28 sout `shouldBe` "proved"
+      unwords (rowFor 28 sout) `shouldSatisfy` ("asked in a wider form, which lets a whole number be a fraction" `isInfixOf`)
+    answers (Says "sat\n((l4x0 1.0))" 0) \_ env -> do
+      out@(Output _ sout _) <- run env [roundingFixture]
+      unknownAt 28 out
+      sout `shouldSatisfy` ("8 obligations: 0 proved, 0 refuted, 8 unknown" `isInfixOf`)
+
+  -- The restatement is an equivalence, and the everyday question a part of it:
+  -- z3 must not say sat to one form of a question and unsat to the other. The
+  -- wider question holds this one: its unsat must be this one's too.
+  describe "the restated questions, by z3" $
+    forM_ [("numbers", numbersFixture), ("records", recordsFixture), ("whole numbers", integersFixture), ("choices", sampleOptionsFixture), ("divisions", raisesFixture), ("rounding", roundingFixture), ("a rebate that rounds", rebateFixedFixture), ("dates", datesOrderFixture), ("the calendar", datesCalendarFixture), ("large months", datesBigMonthFixture), ("MAYBE", maybeSamplesFixture), ("premises", vacuousFixture)] \(what, fixture) ->
+      it ("have the answers of the questions as written: " <> what) $ withZ3 $
+        withSystemTempDirectory "l4-prove-restated" \dir -> do
+          Output code _ _ <- runL4 bin ["prove", "--solver", "axeyum", fixture, "--emit-smt", dir]
+          code `shouldBe` ExitSuccess
+          files <- listDirectory dir
+          let ending = "-axeyum-whole.smt2"
+              restated = [ take (length f - length ending) f | f <- sort files, ending `isSuffixOf` f ]
+          restated `shouldNotBe` []
+          forM_ restated \f -> do
+            original <- answerOf (dir </> f <> ".smt2")
+            whole <- answerOf (dir </> f <> ending)
+            everyday <- answerOf (dir </> f <> "-axeyum-everyday.smt2")
+            (f, sort [original, whole]) `shouldNotBe` (f, ["sat", "unsat"])
+            (f, original, everyday) `shouldNotBe` (f, "unsat", "sat")
+            -- there is a wider question only where there is a whole number
+            let wider = dir </> f <> "-axeyum-wider.smt2"
+            there <- doesFileExist wider
+            when there $ do
+              answer <- answerOf wider
+              (f, original, answer) `shouldNotBe` (f, "sat", "unsat")
+ where
+  answerOf file = do
+    configured <- lookupEnv "Z3_EXE"
+    z3 <- case configured of
+      Just p | not (null p) -> pure p
+      _ -> fromMaybe "z3" <$> findExecutable "z3"
+    (_, out, _) <- readProcessWithExitCode z3 ["-smt2", "-T:5", file] ""
+    pure (takeWhile (/= '\n') out)
 
 -- | smucclaw/l4-ide#1098: where z3 gives no answer, cvc5 is asked the same
 -- question. second-holds.l4 and second-fails.l4 have their one #ASSERT on
@@ -1707,11 +1875,11 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("--solver cvc5 was asked for, but no cvc5 was found: set CVC5_EXE or put cvc5 on PATH" `isInfixOf`)
 
-  it "--solver refuses a solver it does not know, naming the two it does" $
+  it "--solver refuses a solver it does not know, naming the three it does" $
     withStubSolvers [("z3", unsatReply)] \_ env -> do
       Output code _ serr <- run env [secondHoldsFixture, "--solver", "yices"]
       code `shouldBe` ExitFailure 1
-      serr `shouldSatisfy` ("the solvers are z3 and cvc5" `isInfixOf`)
+      serr `shouldSatisfy` ("the solvers are z3, cvc5 and axeyum" `isInfixOf`)
 
   it "--solver refuses a solver named twice" $
     withStubSolvers [("z3", unsatReply)] \_ env -> do

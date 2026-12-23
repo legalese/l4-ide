@@ -112,7 +112,7 @@ data ProveConfig = ProveConfig
 
 data Solver = Solver
   { solverName    :: Text
-    -- ^ @z3@ or @cvc5@, as the report names it
+    -- ^ @z3@, @cvc5@ or @axeyum@, as the report names it
   , solverVersion :: Text
   , solverRun     :: Int -> Text -> IO (Either Text Text)
     -- ^ seconds, script; 'Left' names a timeout or a crash
