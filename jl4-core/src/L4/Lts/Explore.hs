@@ -525,6 +525,11 @@ data StateNode = MkStateNode
     -- names, in the order it lists them (none, for a bare @LEST BREACH@). The
     -- key holds the residual's text, which prints the same entries, so the
     -- merged positions agree on it
+  , snUnread   :: ![Text]
+    -- ^ the norms the log shows waiting in this state that the explorer holds
+    -- no obligation for, one line each ('unreadLine'): what is running there
+    -- and cannot be drawn, so what is said of the state is not settled
+    -- (legalese/l4-ide#1225)
   , snVerdict  :: !(Maybe BreachVerdict)
     -- ^ 'Nothing' unless the residual is breached; then which of its failures
     -- decide it. The residual's text does not always say it (a declared
@@ -2441,6 +2446,7 @@ stateNode i depth events key pos = MkStateNode
   , snClock = pos.posClock
   , snTerminal = False
   , snBlame = blamedBy pos
+  , snUnread = map unreadLine pos.posUnread
   , snVerdict = breachVerdictOf pos
   }
 
@@ -2665,7 +2671,7 @@ expand ex node = do
     -- another) is in no residual the explorer can read; naming it is the least
     -- it owes, because the breached position looks finished and is not
     unreadTried = [ TriedUntried (unreadLine k)
-                      "it is waiting behind a breach and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), so what it asks and when cannot be read back"
+                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), or on a side of an ROR that was lost or dropped, so what it asks and when cannot be read back"
                   | k <- node.ndPos.posUnread ]
     tickLabel cand d = case cand.cdHypothetical of
       Right (Tick t) -> "time passes the deadline " <> prettyRatio d <> " (WAITUNTIL " <> prettyRatio t <> ")"

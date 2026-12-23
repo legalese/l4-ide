@@ -46,7 +46,7 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
 import Data.Foldable (find, toList)
 import Data.List (nub, sort)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, isNothing)
 import qualified Data.Map.Strict as Map
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import qualified Data.Set as Set
@@ -3465,6 +3465,35 @@ spec = describe "l4 explore" do
         (name, breachVerdicts r) `shouldBe` (name, breachVerdicts gr)
         (checked, wrong) <- pathVerdictsOfSource src name Nothing
         (name, checked > 0, wrong) `shouldBe` (name, True, [])
+  describe "16. what a lost side still runs is named where it is not carried (legalese/l4-ide#1225)" do
+    root <- runIO (getCurrentDirectory >>= findBreachOrderRoot)
+    src <- runIO (Text.readFile (root </> "jl4/examples/explore/breach-order/breach-order.l4"))
+    let unreadAfter name evs = do
+          g <- exploreSrc src name defaultExploreOptions []
+          rig <- rigOfSource src
+          (_, _, end) <- walkSays rig g evs
+          pure (end, [ st.snUnread | st <- g.gStates, Just st.snId == end ], g)
+    it "the members of an EVERY on the lost side are named unread after the act that lost it" do
+      (end, unread, g) <- unreadAfter "lost fork" ["PARTY carol DOES go AT 0"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
+      coverageComplete g.gCoverage `shouldBe` False
+    it "the duties of a lost side that cannot be told apart from the live ones are named unread" do
+      (end, unread, _) <- unreadAfter "twins" ["PARTY carol DOES go AT 0"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
+    it "a side lost by its barrier's join deadline names the fork beside it unread" do
+      (end, unread, _) <- unreadAfter "lost by join" ["PARTY dave DOES stop AT 0", "PARTY fay DOES stop AT 20"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
+    it "the other side of an ROR that was fulfilled names the fork it still runs unread, with no failure in the log" do
+      (end, unread, _) <- unreadAfter "sibling fork" ["PARTY bob DOES go AT 0", "PARTY alice DOES go AT 1"]
+      end `shouldSatisfy` isJust
+      concat unread `shouldSatisfy` (not . null)
+    it "a barrier that is not on a lost side, and a lost side whose duty is carried, name nothing in a state that is not in breach" do
+      forM_ ["staggered signing", "lost running", "lost side", "lost right", "lost nested", "twice"] \ name -> do
+        g <- exploreSrc src name defaultExploreOptions []
+        (name, [ st.snId | st <- g.gStates, isNothing st.snVerdict, not (null st.snUnread) ]) `shouldBe` (name, [])
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

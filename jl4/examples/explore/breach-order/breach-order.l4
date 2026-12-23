@@ -13,7 +13,7 @@
 -- jl4-core/test/LtsExploreSpec.hs, block 14.
 
 DECLARE Person IS ONE OF alice, bob, carol, dave, erin, fay, gus
-DECLARE Step IS ONE OF go, stop
+DECLARE Step IS ONE OF go, stop, pay
 
 -- a RAND: both duties must hold, so the breach is decided by the EARLIEST failure
 GIVETH A DEONTIC Person Step
@@ -78,6 +78,60 @@ GIVETH A DEONTIC Person Step
           RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave))
          ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin))
   ROR  (PARTY fay MAY go WITHIN 10 HENCE BREACH BY fay)
+
+-- #1225: the lost side holds a fork whose members record when they act. After carol's act the machine still runs the fork
+-- (`l4 run` on `carol go AT 0, dave stop AT 1` records `stopped`), and the explorer cannot draw its members, so the state
+-- names them unread
+team MEANS LIST dave, fay
+
+GIVETH A DEONTIC Person Step
+`lost fork` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+         RAND (EVERY p IN team
+                 MUST stop
+                 WITHIN 5
+                 UPON EACH
+                 HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED))
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+-- #1225: erin owes the same duty twice on the right, so the explorer cannot tell her two waiting steps apart and carries
+-- nothing for that position; dave's `dues`, due on day 3, keeps running on the left after carol's act, so that
+-- `carol go AT 0, alice go AT 0, (WAITUNTIL 4)` names dave. The state after carol's act names it unread
+GIVEN p IS A Person
+GIVETH A DEONTIC Person Step
+dues p MEANS PARTY p MUST pay WITHIN 3 HENCE FULFILLED LEST BREACH BY p
+
+GIVETH A DEONTIC Person Step
+`twins` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (dues dave))
+  ROR  ((duty erin) RAND (duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))
+
+-- #1225 (review): the lost side is lost by its barrier's own join deadline, not by a member's missed deadline. dave acts
+-- on day 0 and fay on day 20, after the `ONCE ALL HAVE WITHIN 5`, so the left barrier breaches and the left side is
+-- lost; the fork beside it (alice and bob owe a payment) keeps running, and `l4 run` records `paid` when alice pays
+-- on day 20
+crew MEANS LIST alice, bob
+
+GIVETH A DEONTIC Person Step
+`lost by join` MEANS
+       ((EVERY p IN team MUST stop WITHIN 20 ONCE ALL HAVE WITHIN 5 HENCE FULFILLED)
+         RAND (EVERY q IN crew
+                 MUST pay
+                 WITHIN 20
+                 UPON EACH
+                 HENCE COMMIT `paid` IS TRUE HENCE FULFILLED))
+  ROR  (PARTY erin MUST go WITHIN 30)
+
+-- #1225 (review): no failure at all. The left side is fulfilled, and a refusal in it makes L4 run the sides one after
+-- the other, so the right side, a fork that bob's act armed, keeps running after alice's act and `l4 run` records
+-- `stopped` when dave stops on day 1
+GIVETH A DEONTIC Person Step
+`sibling fork` MEANS
+       ((PARTY bob MAY go WITHIN 100
+           HENCE (EVERY p IN team MUST stop WITHIN 100 UPON EACH HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED)
+           LEST (IF FALSE THEN REFUSE "never" ELSE FULFILLED))
+         ROR (PARTY alice MUST go WITHIN 100 HENCE FULFILLED))
+  RAND (PARTY carol MUST pay WITHIN 400)
 
 -- one act of carol's can break one of her promises or two, depending on whether the second has lapsed: carol is named
 -- once or twice, and the state must not count her once whichever it was

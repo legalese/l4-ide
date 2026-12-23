@@ -158,7 +158,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
 import L4.Lts.Marking
@@ -543,12 +543,12 @@ obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos
 -- an @ROR@ that has been fulfilled, when the machine runs the sides one after
 -- the other (a refusal held by one side), and what it still waits on is carried.
 --
--- What this does not reach, and says nothing of (legalese/l4-ide#1225): the
--- members of an @EVERY@ on a lost side, which are left alone because those of
--- a live barrier look the same here, and every duty when the residual's own
--- obligations cannot all be matched to a step (two uses of one rule for one
--- party). A duty the losing act itself armed was never held by the position
--- before, and is listed unread.
+-- What this does not carry (legalese/l4-ide#1225): the members of an @EVERY@ on
+-- a lost side, and every duty when the residual's own obligations cannot all
+-- be matched to a step (two uses of one rule for one party). They are named
+-- unread where a site has more steps waiting than the residual has live
+-- obligations. A duty the losing act itself armed was never held by the
+-- position before, and is listed unread.
 --
 -- The carried obligation's countdown is moved to the child's clock from its
 -- absolute deadline and opening, read at the clock they were counted from. A
@@ -572,20 +572,34 @@ carryBreach closed parent child = case child.posResidual of
   Just residual -> do
     let live = liveObligations residual
     mine <- matchKeys [ (raw, keysFor child raw) | raw <- live ]
-    let waiting = [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+    let waiting = nubBy sameActivation [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
         -- a member of an @EVERY@ is the join's to carry (it has its own
         -- handling and, for a breach, its own note above), so only a norm that
         -- is not a member is taken here
         stranded = [ k | k <- waiting, isNothing k.nkMember, not (any (sameKey k . snd) mine) ]
-    if length mine /= length live || null stranded
-      then pure child
-      else do
-        knownHere <- known parent
-        carried <- for [ (raw, key) | (raw, key) <- knownHere, any (sameKey key) stranded ] \ (raw, key) -> do
-          moved <- retime closed parent child.posClock raw
-          pure (MkPending {pdRaw = moved, pdKey = key})
-        let unread = [ k | k <- stranded, not (any (\ p -> sameKey p.pdKey k) carried) ]
-        pure child {posPending = carried, posUnread = unread}
+        -- what is left over that is not carried is still named (legalese/l4-ide#1225): wherever a site has more steps
+        -- waiting than the residual has live obligations, something is running there that the residual does not hold,
+        -- and which of the steps it is cannot always be told, so all of the site's are named
+        -- only where the log holds a failure or a decided ROR, which is how a side comes to be lost or dropped: a barrier
+        -- that is beside neither has more members waiting than the residual lists them as live, and it is not named.
+        -- The gate is a heuristic: a barrier beside a lost side whose own LEST has fired has members that no longer run,
+        -- and they are named all the same (loud, exit 2, not a wrong answer)
+        failed = or [ True | s <- child.posSteps, isFailure s.dsOutcome ]
+        liveSites = [ (renderLive child.posContext raw).lnSite | raw <- live ]
+        beyond = [ k | failed, k <- waiting
+                     , length [ () | w <- waiting, w.nkSite == k.nkSite ] > length [ () | site <- liveSites, site == k.nkSite ] ]
+        members = [ k | k <- beyond, isJust k.nkMember ]
+    if length mine /= length live
+      then pure child {posUnread = beyond}
+      else if null stranded
+        then pure child {posUnread = members}
+        else do
+          knownHere <- known parent
+          carried <- for [ (raw, key) | (raw, key) <- knownHere, any (sameKey key) stranded ] \ (raw, key) -> do
+            moved <- retime closed parent child.posClock raw
+            pure (MkPending {pdRaw = moved, pdKey = key})
+          let unread = [ k | k <- stranded, not (any (\ p -> sameKey p.pdKey k) carried) ]
+          pure child {posPending = carried, posUnread = unread <> [ k | k <- members, not (any (sameActivation k) unread) ]}
   Nothing -> pure child
   where
     known pos = case pos.posResidual of
@@ -602,7 +616,18 @@ carryBreach closed parent child = case child.posResidual of
       in case live.lnBearer of
            KnownParty name -> [ k | k <- waits, maybe True (== name) k.nkBearerName ]
            UnforcedParty _ -> waits
-    sameKey a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation && bearerAgrees a b
+    sameKey a b = sameActivation a b && bearerAgrees a b
+    sameActivation a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation
+    isFailure = \ case
+      Breached _     -> True
+      Matched ToBreach -> True
+      Expired ToBreach _ -> True
+      -- a barrier whose join deadline passed, or whose member failed, and that breaches
+      JoinExpired ToBreach _ -> True
+      JoinFailed ToBreach -> True
+      -- an ROR decided on one side: the other is dropped from the value and may still run
+      Joined ValROr _ -> True
+      _ -> False
     bearerAgrees a b = case (a.nkBearerName, b.nkBearerName) of
       (Just x, Just y) -> x == y
       _                -> True
