@@ -1,0 +1,82 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+later-start.l4:17:1-19:24:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+later-start.l4:21:1-22:24:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+later-start.l4:24:1-25:24:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+later-start.l4:28:1-29:24:
+  FULFILLED
+later-start.l4:32:1-29:
+  PARTY P MUST x WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 2
+later-start.l4:38:1-40:25:
+  FULFILLED
+later-start.l4:42:1-44:25:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      24
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      23
+later-start.l4:48:1-49:24:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+later-start.l4:53:1-54:24:
+  This contract goes on from an earlier call that ended at 2, and it cannot start again at 1, which is before that. Start it at 2 or later: its deadlines stay where they are.

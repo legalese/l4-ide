@@ -688,6 +688,13 @@ _Options not taken, as the card printed them:_
 **A:** left then right, documented.
 **C:** A plus a loud error when a read and a sibling's write overlap at one event, in either direction.
 
+**legalese/l4-ide#1273 — ANSWERED 2026-12-24 (Singapore time), in chat and not on a bench: a contract that is resumed later than it was paused keeps its original deadlines.**
+Asked: "Should L4 keep a contract's original deadlines when it's resumed later than it was paused, so that in this example P is in breach at day 5?"
+Meng's answer, verbatim: "I'll take your recommendation on the deadline clock."
+The recommendation: a deadline is a date and does not move, with one exception, a leftover duty that is deliberately reused as the next step of another contract, whose clock starts when that step is reached.
+_Built with it:_ `ResumeDuty` in `jl4-core/src/L4/EvaluateLazy/Machine.hs` counts from the clock the earlier call left the duty at, and `rearmed` makes the exception at every `HENCE` and `LEST`; `jl4/examples/ok/rand-final/later-start.l4` has the example, both sides of the exception and an earlier start.
+_Not part of the ruling:_ a second call that starts earlier than the first one ended is refused with an error, because the events up to that point have been taken (assumed, not ruled).
+
 ### 6.2 What is built, ruling by ruling (2026-11-22, `unstable` @ `a12991789`)
 
 The phase column is the build plan of the status header (decided by Claude 2026-11-22, pending Meng's review).

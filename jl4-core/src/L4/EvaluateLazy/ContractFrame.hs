@@ -142,6 +142,9 @@ data ContractFrame
   | ResumeHeld ResumeHeldFrame
   -- ^ A 'L4.Evaluate.ValueLazy.ValHeld' has met its @[time, events]@; the time
   -- is being forced, before what it holds is applied to them.
+  | ResumeDuty ResumeDutyFrame
+  -- ^ An obligation an earlier run left waiting has met its @[time, events]@:
+  -- the time, and then the clock that run left it at, are being forced.
   | StampBreach StampBreachFrame
   -- ^ SEESAW (EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a breach that names a
   -- declared failure with no timing yet has met the @[time, events]@ of the
@@ -717,6 +720,17 @@ data ResumeHeldFrame = ResumeHeldFrame
   , compound :: WHNF        -- ^ the compound still running
   , args     :: [Reference] -- ^ the time and the events
   , startAt  :: Maybe WHNF  -- ^ the time, once it is forced: the clock the earlier call ended at is forced next
+  }
+  deriving stock Show
+
+-- | An obligation left waiting by an earlier run is applied to a time and
+-- events. Its deadline counts from the clock that run left it at.
+data ResumeDutyFrame = ResumeDutyFrame
+  { duty    :: WHNF       -- ^ the obligation
+  , start   :: Reference  -- ^ the time it is given
+  , events  :: Reference
+  , kept    :: Reference  -- ^ the clock the earlier run left it at
+  , startSeen :: Maybe WHNF -- ^ the time, once it is forced: 'kept' is forced next
   }
   deriving stock Show
 

@@ -930,7 +930,7 @@ The wording `PROVISIONALLY` and the key's name are not ruled.
 
 ### A run in more than one call
 
-`EVALTRACE` applied to what an earlier `EVALTRACE` returned goes on with the contract, and the second call starts at the time of the first call's last event.
+`EVALTRACE` applied to what an earlier `EVALTRACE` returned goes on with the contract.
 The answer of a first call does not show everything the contract still holds, but the second call has it:
 
 - **After a breach, the duties that were still running.**
@@ -941,11 +941,17 @@ The answer of a first call does not show everything the contract still holds, bu
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
   If that side turns out to have failed at that same instant, the second call blames both sides (but not when the failed side holds an `EVERY … ONCE ALL HAVE` that is still waiting; see below).
+- **When a waiting duty is due.**
+  A deadline is a date, and does not move because the second call starts late.
+  With `PARTY P MUST x WITHIN 5` and a first call that ends at 2, P must act by 5, whether the second call starts at 2 or at 4.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
-  (Where the first call's answer is instead written as the `HENCE` or `LEST` of another rule, its duties begin when they are reached there.)
 
-A second call that is started earlier than the first call ended has only the printed answer to go on with, and none of the running duties or failed sides above.
+A second call cannot start earlier than the first call ended: it stops with an error that says so.
+
+The first call's answer can instead be written as the `HENCE` or `LEST` of another rule.
+Its duties then begin when they are reached there: a duty with 3 days left has 3 days from that instant.
+If the answer is a breach and it is reached before the first call ended, it is only what it prints, and has none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.
 `l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).

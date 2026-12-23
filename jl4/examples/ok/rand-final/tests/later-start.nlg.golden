@@ -1,0 +1,9 @@
+executing contract `duty` at 0 with the following events: `WAITUNTIL` with 2 party `P` did `x` at 6
+executing contract `left` at 2 with the following events: party `P` did `x` at 6
+executing contract `left` at 4 with the following events: party `P` did `x` at 6
+executing contract `left` at 4 with the following events: party `P` did `x` at 5
+`EVALTRACE` with `left`, 4 and `EMPTY`
+executing contract `R first` at 0 with the following events: party `R` did `z` at 20 party `P` did `x` at 23
+executing contract `R first` at 0 with the following events: party `R` did `z` at 20 party `P` did `x` at 24
+executing contract `left` and party `Q` must `y` has  within 9 at 4 with the following events: party `P` did `x` at 6
+executing contract `left` at 1 with the following events: party `P` did `x` at 6

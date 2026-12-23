@@ -1459,9 +1459,12 @@ lostJoinError = UserError $ Text.unwords
 -- | Where the clock of the run that left this compound stood when its events
 -- ended: every obligation left waiting in it keeps the same one
 -- ('lifecycleClockUnique'), so the first that is found will do.
-clockLeft :: WHNF -> Maybe Reference
+--
+-- 'Left' in a compound that has since been handed off to as another rule's
+-- continuation ('rearmed'), 'Right' in one that only goes on.
+clockLeft :: WHNF -> Maybe (Either Reference Reference)
 clockLeft = \ case
-  ValObligation env _ _ _ _ _ _ -> Map.lookup lifecycleClockUnique env
+  ValObligation env _ _ _ _ _ _ -> (Right <$> Map.lookup lifecycleClockUnique env) <|> (Left <$> Map.lookup lifecyclePausedUnique env)
   ValROp _ _ l r                -> listToMaybe (mapMaybe clockLeft [ v | Right v <- [l, r] ])
   ValHeld _ whole               -> clockLeft whole
   _                             -> Nothing
@@ -1491,6 +1494,63 @@ pastJoin = \ case
   ValROp env op l r                 -> ValROp env op (pastJoin <$> l) (pastJoin <$> r)
   ValConstructor n _ | isSentinel n -> ValConstructor n []
   v                                 -> v
+
+-- | Is this start before the clock an earlier run stopped at?
+startsBefore :: WHNF -> WHNF -> Bool
+startsBefore (ValNumber start) (ValNumber ended) = start < ended
+startsBefore _ _                                 = False
+
+-- | A run cannot go on from before the point the contract has reached: the
+-- events up to there have been taken, and which duties are left, and since
+-- when, is what they made it. The ruling on a later start
+-- (legalese/l4-ide#1273) does not speak of this one (assumed, not ruled).
+refuseEarlierStart :: WHNF -> WHNF -> Eval ()
+refuseEarlierStart start ended = do
+  inst <- instantRenderer
+  let at = \ case { ValNumber t -> inst t; v -> prettyLayout v }
+  userException $ UserError $ Text.unwords
+    [ "This contract goes on from an earlier call that ended at " <> at ended <> ", and it cannot start again at " <> at start <> ", which is before that."
+    , "Start it at " <> at ended <> " or later: its deadlines stay where they are." ]
+
+-- | An obligation meets its stream: at the time it is given, its first clock
+-- unless an earlier run left it waiting, when its clock is where that run's
+-- stood. The time it is given is what the logs and the sibling-read check see.
+armObligation :: Reference -> Reference -> Reference -> WHNF -> Machine Config
+armObligation time clock events = \ case
+  ValObligation env0 party act opens due followup lest -> do
+    -- what an earlier run that left this obligation waiting said about it
+    -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
+    -- are evaluated in 'env', and must not take it for their own
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique]
+        armed = Map.findWithDefault time lifecycleArmedUnique env0
+    -- P2b: this is the ENTRY into the obligation's site — the activation
+    -- the step log's key counts. Lazy when the log is off.
+    norm <- armNormKey env0 party act
+    noteHandoff (rangeOf act)
+    noteArming act
+    -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
+    -- happened to it; the entry an "outstanding" read is made through
+    whenDeonticLog \ l -> when l.dlWriteFates do
+      handoff <- handoffFromEnv l env
+      tellArmed l norm time (handoff >>= snd)
+      -- the wrong writer of 'MutantForce': evaluate a party nothing
+      -- has asked for yet
+      forcing <- asks (.normLogMutant)
+      when (forcing == MutantForce) do
+        hook <- asks (.normLogForce)
+        for_ (either Just (const Nothing) party) (hook env)
+    -- smucclaw/l4-ide#1069: the sibling-read check's clock is the arming
+    -- time until an event is taken
+    noteClock time
+    -- this is the arming point: the clock now is what THE ARMING will
+    -- name in this obligation's continuation (R-Q7B), so keep it —
+    -- 'time' itself advances with every scrutinised event; no event has
+    -- been taken from the stream yet. An obligation an earlier run left
+    -- waiting was armed then, and not now ('leaveResidual')
+    pushFrame (ContractFrame (Contract1 ScrutinizeEvents {seen = 0, env = withOwnArming armed env, time = clock, ..}))
+    continueRef events
+  v -> internalException $ RuntimeTypeError $
+    "expected an obligation to arm but found: " <> prettyLayout v
 
 -- | What a held compound goes on as: itself, or, where it is lost already, with
 -- what is left of a lost join made idle.
@@ -4335,42 +4395,21 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
         continueBackward (ValConstructor r rs)
-      ValObligation env0 party act opens due followup lest -> do
+      ValObligation env0 _ _ _ _ _ _ -> do
         (time, events) <- case rs of
           [t, r] -> pure (t, r)
           rs' -> internalException $ RuntimeTypeError $
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
-        -- what an earlier run that left this obligation waiting said about it
-        -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
-        -- are evaluated in 'env', and must not take it for their own
-        let env   = Map.delete lifecycleResumedUnique (Map.delete lifecycleArmedUnique env0)
-            armed = Map.findWithDefault time lifecycleArmedUnique env0
-        -- P2b: this is the ENTRY into the obligation's site — the activation
-        -- the step log's key counts. Lazy when the log is off.
-        norm <- armNormKey env0 party act
-        noteHandoff (rangeOf act)
-        noteArming act
-        -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
-        -- happened to it; the entry an "outstanding" read is made through
-        whenDeonticLog \ l -> when l.dlWriteFates do
-          handoff <- handoffFromEnv l env
-          tellArmed l norm time (handoff >>= snd)
-          -- the wrong writer of 'MutantForce': evaluate a party nothing
-          -- has asked for yet
-          forcing <- asks (.normLogMutant)
-          when (forcing == MutantForce) do
-            hook <- asks (.normLogForce)
-            for_ (either Just (const Nothing) party) (hook env)
-        -- smucclaw/l4-ide#1069: the sibling-read check's clock is the arming
-        -- time until an event is taken
-        noteClock time
-        -- this is the arming point: the clock now is what THE ARMING will
-        -- name in this obligation's continuation (R-Q7B), so keep it —
-        -- 'time' itself advances with every scrutinised event; no event has
-        -- been taken from the stream yet. An obligation an earlier run left
-        -- waiting was armed then, and not now ('leaveResidual')
-        pushFrame (ContractFrame (Contract1 ScrutinizeEvents {seen = 0, env = withOwnArming armed env, ..}))
-        continueRef events
+        case Map.lookup lifecycleClockUnique env0 of
+          -- An obligation an earlier run left waiting goes on from where that
+          -- run's clock stood, and not from the start it is given: its
+          -- deadline is a date, and does not move because the next call
+          -- started later (ruled by Meng 2026-12-24, legalese/l4-ide#1273).
+          -- Both are forced, to refuse a start before that clock.
+          Just kept -> do
+            pushFrame (ContractFrame (ResumeDuty ResumeDutyFrame {duty = val, start = time, events, kept, startSeen = Nothing}))
+            continueRef time
+          Nothing -> armObligation time time events val
       ValQuantified env deonton -> do
         -- EVERY meets its event stream: this is the arming point, so the roll
         -- call runs here (spec §2.2.7.5 point 5, R-Q6).
@@ -5497,21 +5536,30 @@ backwardContractFrame val = \ case
   ResumeHeld frame@ResumeHeldFrame {startAt = Nothing} -> do
     datedClockGuard "the time a contract goes on from" val
     case clockLeft frame.compound of
-      Just clock -> pushCFrame (ResumeHeld frame {startAt = Just val}) >> continueRef clock
+      Just clock -> pushCFrame (ResumeHeld frame {startAt = Just val}) >> continueRef (either id id clock)
       Nothing    -> pushFrame (App1 frame.args Nothing) >> continueBackward (goingOn frame)
   ResumeHeld frame@ResumeHeldFrame {startAt = Just start, ..} -> do
     -- A run that goes on from an earlier one starts no earlier than that one
-    -- ended. An answer started before then is not going on with its
-    -- contract: it is used as a value of its own, as the @HENCE@ of another
-    -- rule may be, and it is then what it prints, as it was before a compound
-    -- was held beside it. Going on would count what is left of the duties
-    -- still running from too early, and could move the breach's instant and
-    -- its blame (assumed, not ruled).
-    let before = case (start, val) of
-          (ValNumber t, ValNumber ended) -> t < ended
-          _                              -> False
+    -- ended ('refuseEarlierStart'). As the @HENCE@ or @LEST@ of another rule
+    -- the answer is a value of its own, which may be reached before then: it
+    -- is then what it prints, as it was before a compound was held beside it.
+    -- Going on would count what is left of the duties still running from too
+    -- early, and could move the breach's instant and its blame (assumed, not
+    -- ruled).
+    let before = startsBefore start val
+        goesOn = maybe False (either (const False) (const True)) (clockLeft compound)
+    when (before && goesOn) (refuseEarlierStart start val)
     pushFrame (App1 args Nothing)
     continueBackward (if before then answer else goingOn frame)
+  -- the time an obligation left waiting goes on from has been forced; so is,
+  -- next, the clock the earlier run left it at
+  ResumeDuty frame@ResumeDutyFrame {startSeen = Nothing} -> do
+    datedClockGuard "the time a contract goes on from" val
+    pushCFrame (ResumeDuty frame {startSeen = Just val})
+    continueRef frame.kept
+  ResumeDuty ResumeDutyFrame {startSeen = Just from, ..} -> do
+    when (startsBefore from val) (refuseEarlierStart from val)
+    armObligation start kept events duty
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
   -- group is.
@@ -6853,7 +6901,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -6870,9 +6918,14 @@ lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
 -- out (@Contract1@ at 'ValNil'), and read by the printer: the display copy of
 -- a dated trace ('L4.EvaluateLazy.datedDisplayResidual') and, since
 -- legalese/l4-ide#1135, the clock line of a number trace
--- ('L4.EvaluateLazy.numberTraceClock'). Not an anchor: no program can read
--- it, and nothing the machine computes reads it.
+-- ('L4.EvaluateLazy.numberTraceClock'); and by the machine when the
+-- obligation is applied to more events, whose deadline counts from it
+-- ('ResumeDuty'). Not an anchor: no program can read it.
 lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
+-- | The same clock, once the obligation has been handed off to as another
+-- rule's continuation ('rearmed'): its own clock starts there, so this one only
+-- says when the call that left it ended ('ResumeHeld').
+lifecyclePausedUnique   = MkUnique 'l' 9 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.
@@ -6895,11 +6948,19 @@ bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
   -- an obligation an earlier run left waiting, handed off to as another
   -- rule's continuation, is armed there
-  Map.delete lifecycleArmedUnique
+  rearmed
   . Map.insert lifecycleArmingUnique lc.armed
   . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline
   . maybe (Map.delete lifecycleJoinUnique) (Map.insert lifecycleJoinUnique) lc.join
+
+-- | An obligation an earlier run left waiting, handed off to as the next step
+-- of another contract, begins when that step is reached: it is armed there, and
+-- what is left of its deadline counts from there (ruled by Meng 2026-12-24,
+-- legalese/l4-ide#1273).
+rearmed :: Environment -> Environment
+rearmed env = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleClockUnique env)
+  (Map.delete lifecycleClockUnique (Map.delete lifecycleArmedUnique env))
 
 -- | Rebind a hand-off's lifecycle into the continuation VALUE it is about to
 -- apply, so the anchors inside name this hand-off's obligation whatever the
@@ -6930,7 +6991,7 @@ rebindLifecycle lc = \ case
     -- ('leaveResidual'), as 'bindLifecycle' has it for a single obligation
     armedAnew = \ case
       ValObligation env party act opens due followup lest ->
-        ValObligation (Map.delete lifecycleArmedUnique env) party act opens due followup lest
+        ValObligation (rearmed env) party act opens due followup lest
       ValROp env op r1 r2  -> ValROp env op (armedAnew <$> r1) (armedAnew <$> r2)
       ValHeld answer whole -> ValHeld (armedAnew answer) (armedAnew whole)
       v                    -> v

@@ -78,7 +78,7 @@ module BreachClocksSpec (spec) where
 
 import Data.Foldable (for_)
 import Data.List (nub, sort, sortOn)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import qualified Data.Aeson as Aeson
 import qualified Data.Text as Text
 import qualified Data.Text.Lazy as LText
@@ -486,9 +486,19 @@ c3Counterexamples strong runs =
 -- | C2's calls: the contract over the events cut into the given parts, each
 -- part a call that starts at the last event of the parts before it.
 inCalls :: Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
-inCalls contract parts times = foldl call contract (zip3 starts parts [0 :: Int ..])
+inCalls = inCallsFrom AtLastEvent
+
+-- | Where a later call starts: at the last event of the calls before it, or as
+-- late as its own first event, when it has one.
+data CallStart = AtLastEvent | AtNextEvent
+
+inCallsFrom :: CallStart -> Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
+inCallsFrom from contract parts times = foldl call contract (zip3 starts parts [0 :: Int ..])
   where
-    starts = map lastOr0 (scanl (<>) [] times)
+    starts = case from of
+      AtLastEvent -> ends
+      AtNextEvent -> 0 : [ fromMaybe end (listToMaybe ts) | (end, ts) <- drop 1 (zip ends times) ]
+    ends = map lastOr0 (scanl (<>) [] times)
     lastOr0 ts = if null ts then 0 else last ts
     call c (start, evs, _) = "(EVALTRACE " <> c <> " " <> Text.pack (show start) <> " " <> listOf evs <> ")"
     listOf evs = if null evs then "EMPTY" else "(LIST " <> Text.intercalate ", " evs <> ")"
@@ -507,9 +517,12 @@ cuts evs = [ [take j evs, drop j evs] | j <- [1 .. length evs] ] <> [ map pure e
 -- the declarations. The answers of one call and of every cut, printed whole
 -- and serialised, so that nothing a user could read is left out.
 c2Runs :: Text.Text -> [(Text.Text, [(Text.Text, Integer)])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
-c2Runs decls cases = do
+c2Runs = c2RunsFrom AtLastEvent
+
+c2RunsFrom :: CallStart -> Text.Text -> [(Text.Text, [(Text.Text, Integer)])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2RunsFrom from decls cases = do
   let runs = [ (rule, k, cut) | (rule, evs) <- cases, (k, cut) <- zip [0 :: Int ..] ([evs] : cuts evs) ]
-      directives = [ "#EVAL " <> inCalls ("`" <> rule <> "`") (map (map fst) cut) (map (map snd) cut) | (rule, _, cut) <- runs ]
+      directives = [ "#EVAL " <> inCallsFrom from ("`" <> rule <> "`") (map (map fst) cut) (map (map snd) cut) | (rule, _, cut) <- runs ]
   results <- runRaw (decls <> Text.unlines directives)
   length results `shouldBe` length runs
   let answers = [ (rule, k, report res) | ((rule, k, _), res) <- zip runs results ]
@@ -524,7 +537,10 @@ c2Runs decls cases = do
 
 -- | C2's trees, one rule each.
 c2Trees :: [(Tree, [Ev])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
-c2Trees cs = c2Runs decls [ (name n, [ (eventValue e, evTime e) | e <- evs ]) | (n, (_, evs)) <- zip [0 :: Int ..] cs ]
+c2Trees = c2TreesFrom AtLastEvent
+
+c2TreesFrom :: CallStart -> [(Tree, [Ev])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2TreesFrom from cs = c2RunsFrom from decls [ (name n, [ (eventValue e, evTime e) | e <- evs ]) | (n, (_, evs)) <- zip [0 :: Int ..] cs ]
   where
     name n = "c" <> Text.pack (show n)
     decls = Text.unlines $
@@ -747,6 +763,41 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
     it "on the first generator's trees, which have more leaves and later deadlines" do
       runs <- c2Trees (filter (not . null . snd) cs)
       differ runs `shouldBe` []
+    it "and it is still that where a later call starts as late as its own first event: a deadline is a date, and does not move (legalese/l4-ide#1273)" do
+      runs <- c2TreesFrom AtNextEvent s2
+      differ runs `shouldBe` []
+      more <- c2TreesFrom AtNextEvent (filter (not . null . snd) cs)
+      differ more `shouldBe` []
+    it "but a call cannot start before the one it goes on from ended, and what a duty has left counts from where another rule reaches it (legalese/l4-ide#1273)" do
+      let src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`three left at 2` MEANS EVALTRACE (PARTY P MUST x WITHIN 5) 0 (LIST (WAITUNTIL 2))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`Q beside` MEANS PARTY Q MUST y WITHIN 90"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`window` MEANS EVALTRACE (PARTY P MUST x AFTER 4 WITHIN 3) 0 (LIST (WAITUNTIL 2))" ]
+            <> [ "#TRACE " <> c <> " AT " <> at <> " WITH" <> foldMap ("\n  " <>) evs
+               | (c, at, evs) <-
+                 -- due at 5, whichever call says so
+                 [ ("`three left at 2`", "4", ["PARTY P DOES x AT 6"])
+                 , ("(`three left at 2` RAND `Q beside`)", "4", ["PARTY P DOES x AT 6"])
+                 , ("(EVALTRACE `three left at 2` 8 EMPTY)", "9", ["WAITUNTIL 9"])
+                 -- open from 4, due at 7
+                 , ("`window`", "4", ["PARTY P DOES x AT 8"])
+                 -- reached at 20, so due at 23; and at 1, so due at 4
+                 , ("(PARTY R MUST z WITHIN 90 HENCE `three left at 2`)", "0", ["PARTY R DOES z AT 20", "PARTY P DOES x AT 24"])
+                 , ("(PARTY R MUST z WITHIN 90 HENCE (`Q beside` RAND `three left at 2`))", "0", ["PARTY R DOES z AT 20", "PARTY P DOES x AT 24"])
+                 , ("(PARTY R MUST z WITHIN 90 HENCE `three left at 2`)", "0", ["PARTY R DOES z AT 1", "PARTY P DOES x AT 5"])
+                 -- a start before 2
+                 , ("`three left at 2`", "1", ["PARTY P DOES x AT 6"])
+                 , ("(`three left at 2` RAND `Q beside`)", "0", ["PARTY P DOES x AT 6"]) ] ]
+      results <- runRaw src
+      let vs = map verdictOf results
+      [ v.vDecisive | v@Breached {} <- vs ] `shouldBe` map (\ t -> [("P", t)]) [5, 5, 5, 7, 23, 23, 4]
+      [ "cannot start again at" `Text.isInfixOf` Text.unlines (prettyEvalException e) | Reduction (ReducedErrored e) <- map (.result) results ]
+        `shouldBe` [True, True]
     it "on an EVERY, with ONCE ALL HAVE and with UPON EACH, and a compound beside or inside another" do
       let decls = Text.unlines
             [ "DECLARE Actor IS ONE OF P0, P1, P2"
@@ -941,16 +992,20 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
             , "`left at 5` MEANS EVALTRACE ((PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)) 0 (LIST (WAITUNTIL 5))"
             , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of either`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
             , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of both`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
-            , "#TRACE `left at 5` AT 1 WITH", "  WAITUNTIL 9"
-            , "#TRACE `left at 5` AT 5 WITH", "  WAITUNTIL 9"
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left at 5`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 9"
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left at 5`) AT 0 WITH", "  PARTY R DOES z AT 5", "  WAITUNTIL 9"
             -- a call with no events ended where it started, whether or not
             -- anything looked at that time while it ran
             , "GIVETH A DEONTIC Actor Action"
             , "`P alone` MEANS EVALTRACE (PARTY P MUST x WITHIN 1) 0 (LIST (WAITUNTIL 2))"
             , "GIVETH A DEONTIC Actor Action"
             , "`from 5` MEANS EVALTRACE (`P alone` RAND (PARTY Q MUST y WITHIN 5)) 5 EMPTY"
-            , "#TRACE `from 5` AT 3 WITH", "  WAITUNTIL 20"
-            , "#TRACE `from 5` AT 5 WITH", "  WAITUNTIL 20" ]
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `from 5`) AT 0 WITH", "  PARTY R DOES z AT 3", "  WAITUNTIL 20"
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `from 5`) AT 0 WITH", "  PARTY R DOES z AT 5", "  WAITUNTIL 20"
+            -- with no other rule in between it is the same contract, and
+            -- cannot start again before then
+            , "#TRACE `left at 5` AT 1 WITH", "  WAITUNTIL 9"
+            , "#TRACE `from 5` AT 3 WITH", "  WAITUNTIL 20" ]
       results <- runRaw src
       let vs = map verdictOf results
           failures res = case res.result of
@@ -959,7 +1014,8 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       [ (v.vEffective, v.vDecisive) | v@Breached {} <- vs ] `shouldBe`
         [(Just 1, [("Q", 1)]), (Just 5, [("P", 5)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)])]
       -- how many failures each names: Q's joins the list only in a run that goes on
-      drop 2 (map failures results) `shouldBe` [1, 2, 1, 2]
+      take 4 (drop 2 (map failures results)) `shouldBe` [1, 2, 1, 2]
+      length [ () | Reduction (ReducedErrored _) <- map (.result) results ] `shouldBe` 2
     it "a duty an earlier call left waiting, handed to another rule, begins there: alone, in a RAND and in an EVERY" do
       -- each is handed off at 20, P's x at 22 arms Q's y, due 12 after its
       -- predecessor began: at 32 and not at 12
